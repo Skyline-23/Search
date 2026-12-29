@@ -38,16 +38,7 @@ final class TabSwitcher: ObservableObject {
         }
     }
 
-    /// The tabs left, latest first, in every space: going back to a space
-    /// finds its order where it was. Kept only while the switcher is on.
-    private var recentIDs: [Tab.ID] = []
-    /// The grid's order: the tabs left and the links opened behind the page,
-    /// latest first: of a dozen links opened from one page, the newest keep
-    /// their cards and the oldest go out. A link never on screen was never
-    /// left, and fell after every tab left, past the tenth card.
-    /// Apart from `recentIDs` so that `lastLeft`, which closing a tab and a
-    /// pin's number go back to, still names only tabs you were on.
-    private var usedIDs: [Tab.ID] = []
+    private var recency = TabRecency()
     @Published private(set) var candidates: [Tab.ID] = []
     /// The small windows (Little.swift), the one in front first: out of the
     /// grid, beside it, as a moon is beside its planet. They aren't the
@@ -152,19 +143,26 @@ final class TabSwitcher: ObservableObject {
     /// The latest tab left that is still among `row`, other than `id`: where
     /// a pin's number pressed again goes back to.
     func lastLeft(among row: Set<Tab.ID>, other id: Tab.ID) -> Tab.ID? {
-        recentIDs.first { $0 != id && row.contains($0) }
+        recency.lastLeft(among: row, other: id)
     }
 
     /// The tab just left goes to the front, with a picture of it as it was.
     /// Tabs that are gone fall out, and only the ten latest keep a picture.
     func left(_ tab: Tab, alive: Set<Tab.ID>, current: Tab.ID? = nil) {
-        recentIDs = [tab.id] + recentIDs.filter { $0 != tab.id && alive.contains($0) }
-        usedIDs = [tab.id] + usedIDs.filter { $0 != tab.id && alive.contains($0) }
+        left(tab, revision: nil, alive: alive.contains, current: current)
+    }
+
+    func left(_ tab: Tab, directory: TabDirectory, current: Tab.ID?) {
+        left(tab, revision: directory.revision, alive: directory.contains, current: current)
+    }
+
+    private func left(_ tab: Tab, revision: UUID?, alive: (Tab.ID) -> Bool, current: Tab.ID?) {
+        recency.leave(tab.id, revision: revision, alive: alive)
         prune { kept($0) }
         // The current page gets a fresh picture when the grid opens.
         // A hop away and straight back needn't ask it to draw twice.
         leftBehind = leftBehind.filter { kept($0.key) && $0.key != current }
-        if tab.isWeb, tab.id != current, alive.contains(tab.id) { leftBehind[tab.id] = Waiting(tab: tab) }
+        if tab.isWeb, tab.id != current, alive(tab.id) { leftBehind[tab.id] = Waiting(tab: tab) }
         picturing?.cancel()
         picturing = nil
         guard !leftBehind.isEmpty else { return }
@@ -181,7 +179,7 @@ final class TabSwitcher: ObservableObject {
     /// wait again even if WebKit is still finishing the previous picture.
     private func pictureNext() {
         guard capturing == nil, picturing == nil else { return }
-        for id in recentIDs.prefix(Self.maxCards) {
+        for id in recency.recent.prefix(Self.maxCards) {
             guard let tab = leftBehind.removeValue(forKey: id)?.tab, tab.isWeb else { continue }
             let ticket = UUID()
             capturing = ticket
@@ -222,7 +220,7 @@ final class TabSwitcher: ObservableObject {
         guard active else {
             guard moons.contains(moon) else { return }
             var seen: Set<Tab.ID> = []
-            let latest = ([moon] + recentIDs + moons).filter { moons.contains($0) && seen.insert($0).inserted }
+            let latest = ([moon] + recency.recent + moons).filter { moons.contains($0) && seen.insert($0).inserted }
             begin(home: moon, planet: Array(planet.prefix(Self.maxCards)), moons: latest, moonsLead: true, backwards: backwards)
             return
         }
@@ -234,22 +232,12 @@ final class TabSwitcher: ObservableObject {
     /// order; ten at most. Without `behindFirst` (Settings › Tabs) the last
     /// tab left keeps the second card, so a quick ⌃Tab still goes back to it.
     func ordered(row: [Tab.ID], current: Tab.ID?, behindFirst: Bool) -> [Tab.ID] {
-        let valid = Set(row)
-        let back = behindFirst ? [] : recentIDs.first { $0 != current && valid.contains($0) }.map { [$0] } ?? []
-        var seen: Set<Tab.ID> = []
-        var cards: [Tab.ID] = []
-        for group in [[current].compactMap({ $0 }), back, usedIDs, row] {
-            for id in group where valid.contains(id) && seen.insert(id).inserted {
-                cards.append(id)
-                if cards.count == Self.maxCards { return cards }
-            }
-        }
-        return cards
+        recency.cards(row: row, current: current, behindFirst: behindFirst, limit: Self.maxCards)
     }
 
     /// A link just opened behind the page: the latest in the grid.
     func openedBehind(_ id: Tab.ID) {
-        usedIDs = [id] + usedIDs.filter { $0 != id }
+        recency.openedBehind(id)
     }
 
     private func begin(home: Tab.ID, planet: [Tab.ID], moons: [Tab.ID], moonsLead: Bool, backwards: Bool) {
@@ -360,7 +348,7 @@ final class TabSwitcher: ObservableObject {
     /// Whether a tab's picture is kept between gestures: one of the ten tabs
     /// left last. Pictures are only ever kept in memory, never on disk.
     private func kept(_ id: Tab.ID) -> Bool {
-        recentIDs.prefix(Self.maxCards).contains(id)
+        recency.recent.prefix(Self.maxCards).contains(id)
     }
 
     /// Closing a background tab needn't change the selection. Drop its
@@ -378,8 +366,7 @@ final class TabSwitcher: ObservableObject {
         picturing = nil
         capturing = nil
         leftBehind.removeAll()
-        recentIDs = []
-        usedIDs = []
+        recency = TabRecency()
         previewRequests = [:]
         if !previews.isEmpty { previews = [:] }
     }

@@ -20,6 +20,7 @@ final class Browser: NSObject, ObservableObject {
             // What was worked out from the row goes with it (see grouped, active).
             groupedRow = nil
             activeHit = nil
+            cachedDirectory = nil
             arrangeGroupedTabs()
             if !selectedTabIDs.isEmpty {
                 let valid = selectedTabIDs.intersection(Set(tabs.map(\.id)))
@@ -56,94 +57,12 @@ final class Browser: NSObject, ObservableObject {
 
     @Published var activeID: Tab.ID? {
         didSet {
-            // The tab just left is the tab just looked at. Whether a tab has
-            // gone unwatched long enough to sleep is counted from here, not
-            // from when it was first picked.
-            // A question the page asked while it was in the background.
-            if let id = activeID, id != oldValue, let held = heldDialogs.removeValue(forKey: id) {
+            guard oldValue != activeID else { return }
+            if let id = activeID, let held = heldDialogs.removeValue(forKey: id) {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
-            guard oldValue != activeID else { return }
-            fieldQuery.cancel()
-            tabQuery.cancel()
-            if prefs.usesTabGroups {
-                let folded = Set(tabGroups.filter(\.collapsed).map(\.id))
-                if !folded.isEmpty, tabs.contains(where: { tab in
-                    (tab.id == oldValue || tab.id == activeID) && tab.groupID.map(folded.contains) == true
-                }) { foldedPicks += 1 }
-            }
-            leavePrivateWords()
-            if let oldValue { tabs.first { $0.id == oldValue }?.built?.clearMessageCodeHint() }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
-            // Previous and Next Visited Tab's trail. A pair is one place,
-            // under its first page, so focus moving within it adds nothing.
-            if let id = activeID {
-                tabJumps.visit(prefs.splitView ? splits.first { $0.contains(id) }?.left ?? id : id)
-            }
-            // A Meet call left gets Meet's own little window, as in Chrome;
-            // the one come back to loses it (see MeetPiP.swift).
-            MeetPiP.switched(from: oldValue.flatMap { id in tabs.first { $0.id == id } },
-                             to: activeID.flatMap { id in tabs.first { $0.id == id } })
-            // A tab with a peek waiting on it comes back with it; the one in
-            // front over another tab waits on its own (see Peek.swift).
-            if let id = activeID, !parkedPeeks.isEmpty { switchPeeks(to: id) }
-            followPeek()
-            // Going to another tab ends a page's run of links (see
-            // placeForLink) — but with links opened in front beside their
-            // page, not going between the page and the tabs it opened: each
-            // of them is in front as it opens, and you go back to the page
-            // for the next.
-            if !(frontLinksBeside && linkRun.map({ run in
-                [oldValue, activeID].allSatisfy { $0 == run.opener || $0.map(run.opened.contains) == true }
-            }) == true) {
-                linkRun = nil
-            }
-            if veiling { stopHiding() }
-            if snapping { stopSnapping() }
-            if styling != nil { styling = nil }
-            if displayTab?.id == oldValue { cancelDisplay() }
-            if decideTab?.id == oldValue { settleCapture() }
-            clearTabSelection()
-            // What was found belongs to the page just left; the words typed
-            // go on to be looked for on this one.
-            invalidateFindPage(retryOnActiveTab: true)
-            guard let old = oldValue else { return }
-            linkStatus.dismiss()
-            let left = tabs.first { $0.id == old }
-            left?.touch()
-            // Let the caller finish using its tab indexes before removing
-            // the field. A draft, a split or a page now owns a real tab.
-            if let left, left.isFloatingPlaceholder, activeID != nil, typed.isEmpty {
-                DispatchQueue.main.async { [weak self, weak left] in
-                    guard let self, let left, left.isFloatingPlaceholder,
-                          let active, active !== left, !splits.contains(where: { $0.contains(left.id) })
-                    else { return }
-                    close(left)
-                }
-            }
-            if prefs.splitView, let pair = splits.first(where: { $0.contains(old) }),
-               activeID.map({ !pair.contains($0) }) ?? true {
-                for other in tabs where pair.others(than: old).contains(other.id) { other.touch() }
-            }
-            // The page to come back to, when the pair is chosen again.
-            if prefs.splitView, let id = activeID,
-               let index = splits.firstIndex(where: { $0.contains(id) }), splits[index].focused != id {
-                splits[index].focused = id
-            }
-            // The switcher's order and pictures, most recently used first.
-            // Focus moving within a pair isn't leaving it; a pair left is
-            // one entry, under its first page.
-            let departed: Tab?
-            if prefs.splitView, let pair = splits.first(where: { $0.contains(old) }) {
-                if let id = activeID, pair.contains(id) { return }
-                departed = tabs.first { $0.id == pair.left }
-            } else {
-                departed = left
-            }
-            tabSwitcher.cancel()
-            if let departed {
-                tabSwitcher.left(departed, alive: Set((tabs + parkedTabs).map(\.id)), current: activeSplit?.left ?? activeID)
-            }
+            focusChanged(from: oldValue)
         }
     }
 
@@ -337,6 +256,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// See active. Let go of whenever the row changes.
     var activeHit: Tab?
+    var cachedDirectory: TabDirectory?
 
     /// The editing was started in the address line (AddressLine.swift), not
     /// by ⌘L: the field is that line's, and its suggestions hang under it.
@@ -705,7 +625,9 @@ final class Browser: NSObject, ObservableObject {
     /// The key each loose row of the column is drawn under (see rowKey).
     var rowKeys: [Tab.ID: Int] = [:]
     var lastRowKey = 0
-    var parked: [UUID: Parked] = [:]
+    var parked: [UUID: Parked] = [:] {
+        didSet { cachedDirectory = nil }
+    }
     /// With profiles in one window, the other profiles' spaces past this
     /// window's first (-1) and last (1), as a swipe draws them (PeekBeyond).
     var beyond: [Int: BeyondPage] = [:]

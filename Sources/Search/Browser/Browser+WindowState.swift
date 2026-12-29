@@ -11,7 +11,13 @@ extension Browser {
     /// tab in front changes, rather than the row walked each time.
     var active: Tab? {
         if let activeHit, activeHit.id == activeID { return activeHit }
-        let found = tabs.first { $0.id == activeID }
+        let found: Tab?
+        if let positions = cachedDirectory {
+            found = activeID.flatMap(positions.position).map { tabs[$0] }
+        } else {
+            // A read during insertion need not build the switcher index.
+            found = tabs.first { $0.id == activeID }
+        }
         activeHit = found
         return found
     }
