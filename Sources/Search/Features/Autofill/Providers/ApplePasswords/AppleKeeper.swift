@@ -66,12 +66,13 @@ final class AppleKeeper {
             // Where Search is now: an update puts the new one at the same
             // place, an uninstall leaves nothing there.
             let home = Bundle.main.bundlePath
-            let keeper = AppleKeeper(helper: HelperLink(program: program), admits: Signature.isSearch,
+            let hosts = NativeHosts()
+            let keeper = AppleKeeper(helper: HelperLink(hosts: hosts, program: program), admits: Signature.isSearch,
                                      installed: { FileManager.default.fileExists(atPath: home) })
             // Only a real keeper process exits when the helper and its
             // process group have stopped. A test owns its own lifetime.
             let shutdown = keeper.finished.sink {
-                HostPipe.stopAll(within: HostPipe.killGrace)
+                hosts.stopAll(within: HostPipe.killGrace)
                 exit(0)
             }
             let signals = keeper.hearSignals()

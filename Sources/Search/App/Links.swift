@@ -105,7 +105,7 @@ final class Links: NSObject, NSApplicationDelegate {
         Disk.drain()
         // No app an extension started stays running once Search has gone,
         // as with Chrome (idea 1549).
-        if #available(macOS 15.4, *) { ExtensionNative.stopAll() }
+        windows.stopNativeHosts()
         windows.updater.relaunchAfterQuit()
     }
 

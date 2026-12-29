@@ -11,6 +11,9 @@ protocol ApplePasswordHelper {
 
 @MainActor
 final class InstalledPasswordHelper: ApplePasswordHelper {
+    private let hosts: NativeHosts
+    init(hosts: NativeHosts) { self.hosts = hosts }
+
     /// Signature lookup is only needed on the first eligible form.
     private(set) lazy var canOffer: Bool = {
         guard #available(macOS 15.4, *) else { return false }
@@ -26,7 +29,7 @@ final class InstalledPasswordHelper: ApplePasswordHelper {
         guard let program = AppleHelper.program() else {
             throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't on this Mac")
         }
-        return ApplePasswords.link(to: program, kept: kept)
+        return ApplePasswords.link(to: program, kept: kept, hosts: hosts)
     }
 
     func silence() -> String {

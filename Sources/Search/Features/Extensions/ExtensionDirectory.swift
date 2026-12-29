@@ -54,9 +54,10 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     @available(macOS 15.4, *)
     @MainActor private final class Surfaces: NSObject {
         let popup: ExtensionPopup
-        let ports = ExtensionNative()
+        let ports: ExtensionNative
         let fetch: ExtensionFetch
-        init(settings: UserDefaults) {
+        init(settings: UserDefaults, hosts: NativeHosts) {
+            ports = ExtensionNative(hosts: hosts)
             fetch = ExtensionFetch(settings: settings)
             popup = ExtensionPopup(settings: settings)
         }
@@ -74,7 +75,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     @available(macOS 15.4, *)
     private var surfaces: Surfaces {
         if let surface = surface as? Surfaces { return surface }
-        let surface = Surfaces(settings: storage.preferences(for: Profile.personalID))
+        let surface = Surfaces(settings: storage.preferences(for: Profile.personalID), hosts: processes.hosts)
         self.surface = surface
         return surface
     }

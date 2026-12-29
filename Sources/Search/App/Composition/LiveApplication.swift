@@ -90,7 +90,7 @@ final class LiveApplication: ApplicationSource {
         locationNotice = location.refused.sink { [weak windows] in
             windows?.front?.announce("macOS isn't sharing your location with Search")
         }
-        let processes = PageProcesses(location: location)
+        let processes = PageProcesses(location: location, hosts: NativeHosts())
         let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: DownloadPicker(),
                               processes: processes, network: network)
         let screenshots = Screenshots(settings: settings)
@@ -138,7 +138,7 @@ final class LiveApplication: ApplicationSource {
         let permission = PasskeyPermission(source: !Store.testing && preferences.passkeysPossible ? MacPasskeyPermission() : nil)
         let signIn = SignInProviders(
             protection: protection, cards: cards, passwords: passwords, library: passwords, importer: PasswordImport(),
-            apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings(),
+            apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings(), hosts: processes.hosts,
                                                probe: Store.testing ? ProbeAppleConnections() : nil),
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
@@ -251,9 +251,11 @@ private struct ApplicationNews: OptIn.Site {
 private final class ApplicationAppleConnections: AppleConnections {
     private let preferences: Preferences
     private let pairings: any PairingStore
+    private let hosts: NativeHosts
     private let probe: ProbeAppleConnections?
 
-    init(preferences: Preferences, pairings: any PairingStore, probe: ProbeAppleConnections?) {
+    init(preferences: Preferences, pairings: any PairingStore, hosts: NativeHosts, probe: ProbeAppleConnections?) {
+        self.hosts = hosts
         self.preferences = preferences
         self.pairings = pairings
         self.probe = probe
@@ -261,7 +263,7 @@ private final class ApplicationAppleConnections: AppleConnections {
 
     // A debug process may resume its own made-up pairing across launches.
     // The helper for an individual window must never perform that recovery.
-    private lazy var helper: any ApplePasswordHelper = probe == nil ? InstalledPasswordHelper() : StandInLink()
+    private lazy var helper: any ApplePasswordHelper = probe == nil ? InstalledPasswordHelper(hosts: hosts) : StandInLink()
     private(set) lazy var keeper = ApplePasswords(helper: helper,
                                                  prefs: preferences, pairings: pairings, findKept: {
         guard #available(macOS 15.4, *) else { return nil }

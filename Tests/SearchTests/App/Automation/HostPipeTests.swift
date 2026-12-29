@@ -6,6 +6,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 final class HostPipeTests: XCTestCase {
+    private let hosts = NativeHosts()
     private var subscriptions: Set<AnyCancellable> = []
     private var folder: URL!
     private var pids: [URL] = []
@@ -77,7 +78,7 @@ final class HostPipeTests: XCTestCase {
     }
 
     private func pipe(_ script: URL, exits: Counter, messages: Counter? = nil) -> HostPipe {
-        let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+        let pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
         pipe.events.sink { event in
             switch event {
             case .message(let value): messages?.add(value)
@@ -200,7 +201,7 @@ final class HostPipeTests: XCTestCase {
         }
         let (quitting, _) = try host("sys.exit(3)")
         let quit = Note()
-        let first = HostPipe(program: quitting, origin: "chrome-extension://test/")
+        let first = HostPipe(hosts: hosts, program: quitting, origin: "chrome-extension://test/")
         first.terminations.sink { quit.set($0) }.store(in: &subscriptions)
         try first.start()
         XCTAssertTrue(settle { quit.value != nil })
@@ -208,7 +209,7 @@ final class HostPipeTests: XCTestCase {
 
         let (sleeping, pidFile) = try host("time.sleep(60)")
         let stopped = Note()
-        let second = HostPipe(program: sleeping, origin: "chrome-extension://test/")
+        let second = HostPipe(hosts: hosts, program: sleeping, origin: "chrome-extension://test/")
         second.terminations.sink { stopped.set($0) }.store(in: &subscriptions)
         try second.start()
         XCTAssertTrue(settle { self.alive(pidFile) })
@@ -317,7 +318,7 @@ final class HostPipeTests: XCTestCase {
         """)
         let exits = Counter()
         // A one-shot host's: a connected one's lasts while its group runs (see (m)).
-        let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        let pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
         pipe.events.sink { if case .closed = $0 { exits.bump() } }.store(in: &subscriptions)
         try pipe.start()
         XCTAssertTrue(settle { self.alive(childFile) })
@@ -349,7 +350,7 @@ final class HostPipeTests: XCTestCase {
         for n in 0..<41 {
             if n == 1 { try await Task.sleep(nanoseconds: UInt64((HostPipe.killGrace + 0.5) * 1e9)) }
             let before = n == 1 ? open() : nil
-            let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+            let pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
             try pipe.start()
             let reply = try await pipe.request(["n": n]) as? [String: Int]
             XCTAssertEqual(reply?["echo"], n)
@@ -386,7 +387,7 @@ final class HostPipeTests: XCTestCase {
                 if fd < 0 { break }
                 fillers.append(fd)
             }
-            pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+            pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
             XCTAssertThrowsError(try pipe.start()) {
                 XCTAssertEqual($0.localizedDescription, "Native host could not start: Search has no file descriptors left.")
             }
@@ -394,7 +395,7 @@ final class HostPipeTests: XCTestCase {
             pipe.stop()
         }
         // And once there are descriptors again, a new one runs as ever.
-        let again = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        let again = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
         let exits = Counter()
         again.events.sink { if case .closed = $0 { exits.bump() } }.store(in: &subscriptions)
         try again.start()
@@ -538,6 +539,23 @@ final class HostPipeTests: XCTestCase {
 
     // (j) idea 1549: Search quitting stops every host at once, one that
     // ignores SIGTERM and its input's end included, and what a host left.
+    func testStoppingOneApplicationLeavesTheOtherHostRunning() throws {
+        let (one, firstPID) = try host("while read() is not None: pass")
+        let (two, otherPID) = try host("while read() is not None: pass")
+        let other = NativeHosts()
+        let first = HostPipe(hosts: hosts, program: one, origin: "chrome-extension://test/")
+        let second = HostPipe(hosts: other, program: two, origin: "chrome-extension://test/")
+        defer { first.stop(); second.stop() }
+        try first.start()
+        try second.start()
+        XCTAssertTrue(settle { self.alive(firstPID) && self.alive(otherPID) })
+        hosts.stopAll()
+        XCTAssertTrue(settle { !self.alive(firstPID) })
+        XCTAssertTrue(alive(otherPID))
+        other.stopAll()
+        XCTAssertTrue(settle { !self.alive(otherPID) })
+    }
+
     func testStopAllEndsEveryHostAtOnce() throws {
         let (stubborn, stubbornPid) = try host("""
         import signal
@@ -553,7 +571,7 @@ final class HostPipeTests: XCTestCase {
         try second.start()
         XCTAssertTrue(settle { self.alive(stubbornPid) && self.alive(childFile) })
         let began = Date()
-        HostPipe.stopAll()
+        hosts.stopAll()
         XCTAssertLessThan(Date().timeIntervalSince(began), 1)
         XCTAssertTrue(settle(1) { !self.alive(stubbornPid) && !self.alive(childFile) }, "a host outlived the quit")
     }
@@ -569,14 +587,14 @@ extension HostPipeTests {
         let (deaf, deafPid) = try host("""
         while True: time.sleep(60)
         """)
-        let pipe = HostPipe(program: deaf, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+        let pipe = HostPipe(hosts: hosts, program: deaf, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
         try pipe.start()
         XCTAssertTrue(settle { self.alive(deafPid) })
         let big = String(repeating: "x", count: 500_000)
         DispatchQueue.global().async { try? pipe.write(big) }
         Thread.sleep(forTimeInterval: 0.3)
         let done = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { HostPipe.stopAll(); done.signal() }
+        DispatchQueue.global().async { [hosts] in hosts.stopAll(); done.signal() }
         XCTAssertEqual(done.wait(timeout: .now() + 2), .success, "the quit waited on a stuck write")
         XCTAssertTrue(settle(2) { !self.alive(deafPid) })
     }
@@ -595,7 +613,7 @@ extension HostPipeTests {
         read()
         send({"ok": True})
         """)
-        let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        let pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
         try pipe.start()
         let reply = try await pipe.request(["go": 1])
         pipe.stop()
@@ -679,7 +697,7 @@ extension HostPipeTests {
         try pipe.start()
         XCTAssertTrue(settle { self.alive(childFile) })
         // Gone from the host's view: no exit grace runs out meanwhile.
-        HostPipe.stopAll()
+        hosts.stopAll()
         XCTAssertTrue(settle(1) { !self.alive(childFile) }, "a daemonized grandchild outlived the quit")
         withExtendedLifetime(pipe) {}
     }
@@ -709,13 +727,13 @@ extension HostPipeTests {
             }
             let pipe: HostPipe
             if n % 2 == 0 {
-                pipe = HostPipe(program: try host(stubborn).0, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+                pipe = HostPipe(hosts: hosts, program: try host(stubborn).0, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
             } else {
                 let childFile = folder.appendingPathComponent("child-\(n).pid")
                 pids.append(childFile)
                 files.append(childFile)
                 let (script, _) = try host(escaping(childFile))
-                pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+                pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
             }
             try pipe.start()
             let reply = try await result(Task { try await pipe.request(["n": n]) }, within: 10).get() as? [String: Any]

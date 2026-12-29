@@ -291,7 +291,7 @@ private struct OfflineDescriptions: SiteDescriptions {
 }
 
 extension PageProcesses {
-    static func isolated() -> PageProcesses { PageProcesses(location: SiteLocation(source: nil)) }
+    static func isolated() -> PageProcesses { PageProcesses(location: SiteLocation(source: nil), hosts: NativeHosts()) }
 }
 
 @MainActor

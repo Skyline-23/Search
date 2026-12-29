@@ -2963,7 +2963,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             throw ExtensionNative.Refused(why: "Access to native messaging requires the nativeMessaging permission.")
         }
         do {
-            return try await ExtensionNative.send(message, to: host, from: id)
+            return try await ports.send(message, to: host, from: id)
         } catch {
             // An extension asking an app that isn't there, over and over —
             // a retry loop — is answered slowly once it has asked a dozen

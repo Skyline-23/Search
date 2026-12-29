@@ -1427,8 +1427,8 @@ final class ApplePasswordsTests: XCTestCase {
         // A KeeperLink's socket is in Search's folder: the test world's.
         TestWorld.enter()
         let program = URL(fileURLWithPath: "/usr/bin/true")
-        XCTAssertTrue(ApplePasswords.link(to: program, kept: false) is HelperLink)
-        XCTAssertTrue(ApplePasswords.link(to: program, kept: true) is KeeperLink)
+        XCTAssertTrue(ApplePasswords.link(to: program, kept: false, hosts: NativeHosts()) is HelperLink)
+        XCTAssertTrue(ApplePasswords.link(to: program, kept: true, hosts: NativeHosts()) is KeeperLink)
 
         let fake = FakeHelper(code: "246810")
         let kept = Keeping(fake)
@@ -1863,7 +1863,7 @@ final class ApplePasswordsTests: XCTestCase {
 
         for base64 in [false, true] {
             setenv("APW_FAKE_BASE64", base64 ? "1" : "0", 1)
-            let apple = ApplePasswords(helper: TestAppleHelper { HelperLink(program: launcher) })
+            let apple = ApplePasswords(helper: TestAppleHelper { HelperLink(hosts: NativeHosts(), program: launcher) })
             await apple.connect()
             XCTAssertEqual(apple.state, .code, "base64 \(base64): \(apple.trouble ?? "")")
             await apple.enter("314159")

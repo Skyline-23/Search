@@ -47,7 +47,7 @@ final class SiteLocationTests: WindowTestCase {
         _ = NSApplication.shared
         let a = Source(), b = Source()
         let first = SiteLocation(source: a), second = SiteLocation(source: b)
-        let pools = [PageProcesses(location: first), PageProcesses(location: second)]
+        let pools = [PageProcesses(location: first, hosts: NativeHosts()), PageProcesses(location: second, hosts: NativeHosts())]
         let pages = pools.map { $0.pool }
         defer { withExtendedLifetime(pages) {} }
         XCTAssertEqual(a.opened, 0)

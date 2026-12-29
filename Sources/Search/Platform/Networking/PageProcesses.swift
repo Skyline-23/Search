@@ -4,7 +4,12 @@ import WebKit
 final class PageProcesses {
     private let location: SiteLocation
 
-    init(location: SiteLocation) { self.location = location }
+    let hosts: NativeHosts
+
+    init(location: SiteLocation, hosts: NativeHosts) {
+        self.location = location
+        self.hosts = hosts
+    }
 
     /// One pool for every tab. The property is deprecated and said to do
     /// nothing now, but a configuration without it gets a pool of its own

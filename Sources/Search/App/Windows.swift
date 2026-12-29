@@ -364,6 +364,7 @@ final class Browsers {
     private(set) lazy var enrollment = OptIn.Enrollment(store: preferences.store, site: application.tools.news)
     private(set) lazy var quitConfirmation = QuitConfirmation(settings: preferences.store)
     var appleKeeper: ApplePasswords { application.signIn.apple.keeper }
+    func stopNativeHosts() { application.pages.processes.hosts.stopAll() }
     var proxy: BrowserProxy { source.proxy }
     var spotify: SpotifyPlayer { source.spotify }
     var updater: Updater { source.updater }

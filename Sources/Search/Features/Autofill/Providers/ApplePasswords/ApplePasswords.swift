@@ -85,8 +85,8 @@ final class HelperLink: AppleLink {
     private let pipe: HostPipe
     private var reading: AnyCancellable?
 
-    init(program: URL, origin: String = AppleHelper.origin) {
-        pipe = HostPipe(program: program, origin: origin)
+    init(hosts: NativeHosts, program: URL, origin: String = AppleHelper.origin) {
+        pipe = HostPipe(hosts: hosts, program: program, origin: origin)
         reading = pipe.events.receive(on: DispatchQueue.main).sink { [weak self] event in
             switch event {
             case .message(let value):
@@ -460,8 +460,8 @@ final class ApplePasswords: ObservableObject {
     /// chosen otherwise; or held by a keeper that can outlive Search
     /// (AppleKeeper.swift), which runs the helper checked here.
     @available(macOS 15.4, *)
-    static func link(to program: URL, kept: Bool) -> AppleLink {
-        kept ? KeeperLink(launch: KeeperLink.launcher()) : HelperLink(program: program)
+    static func link(to program: URL, kept: Bool, hosts: NativeHosts) -> AppleLink {
+        kept ? KeeperLink(launch: KeeperLink.launcher()) : HelperLink(hosts: hosts, program: program)
     }
 
     /// Paired through the keeper: the pairing is kept for the next Search,
