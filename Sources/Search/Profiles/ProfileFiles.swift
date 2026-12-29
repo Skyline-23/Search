@@ -1,23 +1,34 @@
 import Foundation
 
-/// The existing disk format and backup recovery remain available to
-/// synchronous restore and migration before the first window exists.
-extension Profiles {
-    private nonisolated static var file: URL { Store.file("profiles.json") }
+/// A recovery source belongs to the root containing the files. A reader
+/// for another root cannot import a backup from the running browser.
+protocol ProfileFileBackups: Sendable {
+    func restore(_ file: URL, reads: (Data) -> Bool) -> Data?
+    func before(replacing file: URL, bytes: Int)
+    func wrote(_ file: URL, _ data: Data)
+}
 
-    nonisolated static func read() -> [Profile] {
-        var saved: [Profile] = []
-        if let data = try? Data(contentsOf: file) {
-            if let list = try? JSONDecoder().decode([Profile].self, from: data) {
-                saved = list
-            } else {
-                // Read as none, every other profile and its spaces were out
-                // of reach (idea 1458): set aside, the newest copy that
-                // reads brought back.
-                let kept = Store.recover(file) { (try? JSONDecoder().decode([Profile].self, from: $0)) != nil }
-                saved = kept.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
-            }
-        }
+/// The on-disk formats are shared by startup, migration and a directory.
+/// Readers use a value snapshot of the order preference.
+struct ProfileFiles: Sendable {
+    let folder: URL
+    let backups: (any ProfileFileBackups)?
+
+    private var profiles: URL { folder.appendingPathComponent("profiles.json") }
+    private var spaces: URL { folder.appendingPathComponent("spaces.json") }
+
+    /// A broken list must not be treated as a deliberate deletion and
+    /// synchronized to other devices. Prefer the latest readable backup
+    /// and let the recovery adapter quarantine the damaged file (#1458).
+    private func list<T: Decodable>(_ type: T.Type, in file: URL) -> [T] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        func decode(_ data: Data) -> [T]? { try? JSONDecoder().decode([T].self, from: data) }
+        if let saved = decode(data) { return saved }
+        return backups?.restore(file) { decode($0) != nil }.flatMap(decode) ?? []
+    }
+
+    func readProfiles() -> [Profile] {
+        let saved = list(Profile.self, in: profiles)
         let personal = saved.first(where: \.isPersonal).map { Profile(id: Profile.personalID, name: $0.name, home: $0.home) } ?? .personal
         let others = saved.filter { !$0.isPersonal }
         // Where Personal stands in the file is where it was moved to; a file
@@ -28,15 +39,43 @@ extension Profiles {
         return list
     }
 
-    static func persist(_ snapshot: [Profile]) {
+    func layout(moved: Bool) -> SpaceLayout {
+        let saved = list(Space.self, in: spaces)
+        return SpaceLayout(saved: saved, profiles: saved.isEmpty ? [] : readProfiles(), moved: moved)
+    }
+
+    private func replace<T: Encodable>(_ snapshot: [T], at file: URL) -> Bool {
+        do {
+            let data = try JSONEncoder().encode(snapshot)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            backups?.before(replacing: file, bytes: data.count)
+            try data.write(to: file, options: .atomic)
+            backups?.wrote(file, data)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func saveProfiles(_ snapshot: [Profile]) {
         // A list with only Personal, named as it always was, is no file at all.
         if snapshot.count == 1, snapshot[0] == .personal {
-            try? FileManager.default.removeItem(at: Profiles.file)
+            try? FileManager.default.removeItem(at: profiles)
             return
         }
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        try? FileManager.default.createDirectory(at: Profiles.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        Backups.before(replacing: Profiles.file, with: data.count)
-        if (try? data.write(to: Profiles.file, options: .atomic)) != nil { Backups.wrote(Profiles.file, data) }
+        _ = replace(snapshot, at: profiles)
     }
+
+    func saveSpaces(_ list: [Space]) -> Bool { replace(list, at: spaces) }
+}
+
+@MainActor
+struct DiskProfiles: ProfileStorage, SpaceStorage {
+    let files: ProfileFiles
+    let settings: UserDefaults
+
+    func loadProfiles() -> [Profile] { files.readProfiles() }
+    func saveProfiles(_ profiles: [Profile]) { files.saveProfiles(profiles) }
+    func loadLayout() -> SpaceLayout { files.layout(moved: settings.bool(forKey: "spaces.orderKept")) }
+    func saveSpaces(_ spaces: [Space]) -> Bool { files.saveSpaces(spaces) }
 }

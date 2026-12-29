@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 @testable import Search
 
-/// Run alone in a fresh process. Both paths read the same temporary files
-/// as a user's window. Each observation starts with an invalidated row.
+/// Both paths read the same private files through the browser's disk
+/// adapter. Each observation starts with an invalidated row.
 @MainActor
 final class SpaceLayoutTimingTests: XCTestCase {
     override class func setUp() {
@@ -20,25 +20,14 @@ final class SpaceLayoutTimingTests: XCTestCase {
         guard let output = ProcessInfo.processInfo.environment["SEARCH_LAYOUT_SAMPLES"] else {
             throw XCTSkip("Opt-in profile and space read comparison")
         }
-        guard Store.testing, Store.folder.path.hasPrefix(TestWorld.home.path + "/") else {
-            return XCTFail("The timing fixture requires an isolated test world")
-        }
+        let root = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let disk = FileManager.default
-        try disk.createDirectory(at: Store.folder, withIntermediateDirectories: true)
-        let spacesFile = Store.file("spaces.json")
-        let profilesFile = Store.file("profiles.json")
-        let old = [spacesFile, profilesFile].map { ($0, try? Data(contentsOf: $0)) }
-        let key = "spaces.orderKept"
-        let previous = Store.settings.object(forKey: key)
-        defer {
-            for (file, bytes) in old {
-                if let bytes { try? bytes.write(to: file, options: .atomic) }
-                else { try? disk.removeItem(at: file) }
-            }
-            Store.settings.set(previous, forKey: key)
-            Spaces.forgetCached()
-        }
-        Store.settings.removeObject(forKey: key)
+        try disk.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? disk.removeItem(at: root) }
+        let spacesFile = root.appendingPathComponent("spaces.json")
+        let profilesFile = root.appendingPathComponent("profiles.json")
+        let source = DiskProfiles(files: ProfileFiles(folder: root, backups: nil), settings: isolatedSettings())
+        let rows = SpaceRows(storage: source)
         var results = [Sample]()
         for count in [1, 8, 32] {
             var profiles = [Profile.personal]
@@ -58,11 +47,11 @@ final class SpaceLayoutTimingTests: XCTestCase {
             try JSONEncoder().encode(spaces).write(to: spacesFile, options: .atomic)
             let ids = profiles.map(\.id)
             for round in -1..<7 {
-                Spaces.forgetCached()
+                rows.invalidate()
                 let start = DispatchTime.now().uptimeNanoseconds
-                let read = Spaces.read(profile: profiles[count - 1].id)
+                let read = source.loadLayout().spaces(for: profiles[count - 1].id)
                 let middle = DispatchTime.now().uptimeNanoseconds
-                let row = ids.flatMap { Spaces.cached(profile: $0) }
+                let row = ids.flatMap { rows.spaces(for: $0) }
                 let end = DispatchTime.now().uptimeNanoseconds
                 XCTAssertEqual(read.map(\.id), spaces.suffix(6).map(\.id))
                 XCTAssertEqual(row.map(\.id), spaces.map(\.id))

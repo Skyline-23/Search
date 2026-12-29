@@ -36,7 +36,9 @@ enum TestProfiles {
             let fixture = ProfileFixture([.first()], settings: settings)
             return ProfileDirectory(websites: WebsiteStores(data: fixture),
                                     libraries: ProfileLibraries(files: DiskLibraries()),
-                                    storage: DiskProfiles(), deletion: deletion ?? fixture)
+                                    storage: DiskProfiles(files: ProfileFiles(folder: Store.folder, backups: ProfileArchives()),
+                                                          settings: settings),
+                                    deletion: deletion ?? fixture)
         }
     }
 }

@@ -10,6 +10,33 @@ final class ProfileDirectoryTests: XCTestCase {
         super.setUp()
     }
 
+    func testFailedAtomicWriteDoesNotPublishAnUnstoredSpace() throws {
+        let root = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let blocked = root.appendingPathComponent("spaces.json", isDirectory: true)
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = isolatedSettings()
+        let disk = DiskProfiles(files: ProfileFiles(folder: root, backups: nil), settings: settings)
+        let models = ProfileFixture([.first()], settings: settings)
+        let directory = ProfileDirectory(websites: WebsiteStores(data: models), libraries: ProfileLibraries(files: models),
+                                         storage: disk, deletion: models)
+        var messages = 0
+        let observation = directory.changes.sink { _ in messages += 1 }
+        defer { observation.cancel() }
+        let work = Space(id: UUID(), name: "Work", colour: 1)
+        let batch = [Space.first(), work]
+        let initial = directory.rows.all
+        directory.replace(batch)
+        XCTAssertEqual(messages, 0)
+        XCTAssertNil(directory.known[work.id])
+        XCTAssertEqual(directory.rows.all, initial)
+        try FileManager.default.removeItem(at: blocked)
+        directory.replace(batch)
+        XCTAssertEqual(messages, 1)
+        XCTAssertEqual(directory.known[work.id], work)
+        XCTAssertEqual(directory.rows.all, batch)
+    }
+
     func testWindowsShareOneReadAcrossProfilesButRestoreSeesFreshData() {
         let id = UUID()
         var second = Space(id: UUID(), name: "Home", colour: 3, profile: id)

@@ -24,19 +24,26 @@ struct DiskLibraries: LibraryFiles {
     func remove(_ file: String) { Disk.remove(Store.file(file)) }
 }
 
-@MainActor
-struct DiskProfiles: ProfileStorage, SpaceStorage {
-    func loadProfiles() -> [Profile] { Profiles.read() }
-    func saveProfiles(_ profiles: [Profile]) { Profiles.persist(profiles) }
-    func loadLayout() -> SpaceLayout { Spaces.layout() }
-    func saveSpaces(_ spaces: [Space]) -> Bool { Spaces.persist(spaces) }
+struct ProfileArchives: ProfileFileBackups {
+    func restore(_ file: URL, reads: (Data) -> Bool) -> Data? { Store.recover(file, reads: reads) }
+    func before(replacing file: URL, bytes: Int) { Backups.before(replacing: file, with: bytes) }
+    func wrote(_ file: URL, _ data: Data) { Backups.wrote(file, data) }
+}
+
+extension ProfileFiles {
+    static var application: Self { Self(folder: Store.folder, backups: ProfileArchives()) }
+}
+
+extension Profiles {
+    nonisolated static func read() -> [Profile] { ProfileFiles.application.readProfiles() }
 }
 
 extension ProfileDirectory {
     static func production() -> ProfileDirectory {
         let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData()),
                                          libraries: ProfileLibraries(files: DiskLibraries()),
-                                         storage: DiskProfiles(), deletion: AppProfileDeletion())
+                                         storage: DiskProfiles(files: .application, settings: Store.settings),
+                                         deletion: AppProfileDeletion())
         // Only the running application's sync adapters use process notifications.
         directory.changeForwarding = directory.changes.sink { spaces in
             NotificationCenter.default.post(name: Spaces.changed, object: spaces)

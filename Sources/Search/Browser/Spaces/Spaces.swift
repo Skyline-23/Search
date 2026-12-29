@@ -118,12 +118,8 @@ enum Spaces {
         "Studies", "Shopping", "Travel", "Sport", "Nature", "Personal",
     ]
 
-    private static var file: URL { Store.file("spaces.json") }
-
     static func layout() -> SpaceLayout {
-        let spaces = saved()
-        return SpaceLayout(saved: spaces, profiles: spaces.isEmpty ? [] : Profiles.read(),
-                           moved: Store.settings.bool(forKey: "spaces.orderKept"))
+        ProfileFiles.application.layout(moved: Store.settings.bool(forKey: "spaces.orderKept"))
     }
 
     static func read() -> [Space] { layout().all }
@@ -138,31 +134,11 @@ enum Spaces {
     /// order without a write to the spaces file.
     @MainActor static func forgetCached() { Shared.directory.rows.invalidate() }
 
-    /// spaces.json as it is. One that is there but doesn't read is not no
-    /// spaces (idea 1458): read as none, every space but the first was gone
-    /// from every window, the next write of the list made that so for
-    /// good, and sync carried it to every device. It is set aside and the
-    /// newest copy kept that reads (Backups) put back in its place.
-    private static func saved() -> [Space] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
-        if let list = try? JSONDecoder().decode([Space].self, from: data) { return list }
-        let kept = Store.recover(file) { (try? JSONDecoder().decode([Space].self, from: $0)) != nil }
-        return kept.flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
-    }
-
     /// A profile's home as profiles.json has it: for Personal the first
     /// space, unless that was deleted (see Browser.deleteSpace).
     static func home(of profile: UUID, or other: UUID? = nil) -> UUID {
         Profiles.read().first { $0.id == profile }?.home
             ?? (profile == Profile.personalID ? Space.firstID : other ?? Space.firstID)
-    }
-
-    static func persist(_ spaces: [Space]) -> Bool {
-        guard let data = try? JSONEncoder().encode(spaces) else { return false }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        Backups.before(replacing: file, with: data.count)
-        if (try? data.write(to: file, options: .atomic)) != nil { Backups.wrote(file, data) }
-        return true
     }
 
     static func write(_ spaces: [Space]) {
