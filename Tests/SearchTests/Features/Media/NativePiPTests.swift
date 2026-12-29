@@ -7,22 +7,22 @@ import XCTest
 /// in picture is chosen, and the choice kept (idea 376). Entering picture
 /// in picture puts a system window on screen, so that part is by eye.
 @MainActor
-final class NativePiPTests: XCTestCase {
+final class NativePiPTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testSearchsWindowUnlessChosen() {
-        let saved = Store.settings.object(forKey: "float.style")
-        defer { Store.settings.set(saved, forKey: "float.style") }
-        Store.settings.removeObject(forKey: "float.style")
-        XCTAssertEqual(Preferences().floatStyle, .search)
-        let prefs = Preferences()
+        let saved = testWindows.preferences.store.object(forKey: "float.style")
+        defer { testWindows.preferences.store.set(saved, forKey: "float.style") }
+        testWindows.preferences.store.removeObject(forKey: "float.style")
+        XCTAssertEqual(reloadedPreferences().floatStyle, .search)
+        let prefs = reloadedPreferences()
         prefs.floatStyle = .system
-        XCTAssertEqual(Preferences().floatStyle, .system)
-        Store.settings.set("nonsense", forKey: "float.style")
-        XCTAssertEqual(Preferences().floatStyle, .search)
+        XCTAssertEqual(reloadedPreferences().floatStyle, .system)
+        testWindows.preferences.store.set("nonsense", forKey: "float.style")
+        XCTAssertEqual(reloadedPreferences().floatStyle, .search)
     }
 
     func testScriptsAskOnlyForPictureInPicture() {
@@ -38,14 +38,14 @@ final class NativePiPTests: XCTestCase {
     func testWebKitPiPDelegateTracksStateKeepsTabAwakeAndExcludesPlayer() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let video = Tab(configuration: config)
+        let video = Tab(services: testWindows.pageServices, configuration: config)
         video.setAddressOptimistically(URL(string: "https://video.example/watch")!)
-        let other = Tab(configuration: config)
+        let other = Tab(services: testWindows.pageServices, configuration: config)
         other.setAddressOptimistically(URL(string: "https://other.example/")!)
         let web = video.web
         _ = other.web
@@ -123,8 +123,8 @@ final class NativePiPTests: XCTestCase {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let video = Tab(configuration: config)
-        let other = Tab(configuration: config)
+        let video = Tab(services: testWindows.pageServices, configuration: config)
+        let other = Tab(services: testWindows.pageServices, configuration: config)
         defer {
             video.close()
             other.close()
@@ -176,8 +176,8 @@ final class NativePiPTests: XCTestCase {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let video = Tab(configuration: config)
-        let other = Tab(configuration: config)
+        let video = Tab(services: testWindows.pageServices, configuration: config)
+        let other = Tab(services: testWindows.pageServices, configuration: config)
         defer {
             video.close()
             other.close()
@@ -209,14 +209,14 @@ final class NativePiPTests: XCTestCase {
     func testPausedPiPTabDoesNotHushOrSleepAndProcessTerminationClearsPiP() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let video = Tab(configuration: config)
+        let video = Tab(services: testWindows.pageServices, configuration: config)
         video.setAddressOptimistically(URL(string: "https://video.example/watch")!)
-        let other = Tab(configuration: config)
+        let other = Tab(services: testWindows.pageServices, configuration: config)
         let web = video.web
         _ = other.web
         browser.showRow([video, other], active: other.id)
@@ -287,9 +287,9 @@ final class NativePiPTests: XCTestCase {
         let screen = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX })
         let onScreen = NSRect(origin: screen?.frame.origin ?? .zero, size: NSSize(width: 640, height: 360))
 
-        let browser = Browser(record: WindowRecord())
-        let front = Shared.windows.focus.browser
-        Shared.windows.focus.set(browser)
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let front = testWindows.focus.browser
+        testWindows.focus.set(browser)
         let saved = (browser.prefs.floatStyle, browser.prefs.floatsAway)
         browser.prefs.floatStyle = .system
         browser.prefs.floatsAway = true
@@ -305,9 +305,9 @@ final class NativePiPTests: XCTestCase {
         defer {
             browser.prefs.floatStyle = saved.0
             browser.prefs.floatsAway = saved.1
-            Shared.windows.focus.set(front)
+            testWindows.focus.set(front)
             browser.window = nil
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
             browser.closeAll()
             window.close()
         }
@@ -355,9 +355,9 @@ final class NativePiPTests: XCTestCase {
         window.fakeOcclusion = []
         window.setFrame(onScreen, display: false)
         browser.windowMoved(appActive: false)
-        let other = Browser(record: WindowRecord())
+        let other = testWindows.makeWindow(record: WindowRecord())
         defer { other.closeAll() }
-        Shared.windows.focus.set(other)
+        testWindows.focus.set(other)
         browser.appBack()
         XCTAssertTrue(browser.playback.liftedAway, "Activating Search through another window leaves PiP out while the source is covered")
         browser.windowReturned(appActive: true)

@@ -7,48 +7,32 @@ import XCTest
 /// All, so the old switch turned on reads as Never and nothing moves for
 /// anyone who never touched it.
 @MainActor
-final class AutoplayChoiceTests: XCTestCase {
-    private let keys = [Preferences.waitsKey, Preferences.soundKey]
-    private var saved: [String: Any] = [:]
-
+final class AutoplayChoiceTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
-    override func setUp() {
-        super.setUp()
-        for key in keys { saved[key] = Store.settings.object(forKey: key) }
-    }
-
-    override func tearDown() {
-        for key in keys {
-            if let value = saved[key] { Store.settings.set(value, forKey: key) } else { Store.settings.removeObject(forKey: key) }
-        }
-        super.tearDown()
-    }
-
     func testDefaultIsStopMediaWithSound() {
-        keys.forEach { Store.settings.removeObject(forKey: $0) }
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         XCTAssertEqual(prefs.autoplay, .muted)
-        XCTAssertEqual(Web.playback, .audio)
+        XCTAssertEqual(testWindows.pageServices.playback, .audio)
     }
 
     func testOldSwitchOnReadsAsNever() {
-        Store.settings.removeObject(forKey: Preferences.soundKey)
-        Store.settings.set(true, forKey: Preferences.waitsKey)
-        XCTAssertEqual(Preferences().autoplay, .never)
-        XCTAssertEqual(Web.playback, .all)
+        testWindows.preferences.store.removeObject(forKey: Preferences.soundKey)
+        testWindows.preferences.store.set(true, forKey: Preferences.waitsKey)
+        XCTAssertEqual(reloadedPreferences().autoplay, .never)
+        XCTAssertEqual(testWindows.pageServices.playback, .all)
     }
 
     func testEachChoiceIsKeptAndSaysWhatWaits() {
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         let expected: [(AutoplayChoice, WKAudiovisualMediaTypes)] = [(.all, []), (.never, .all), (.muted, .audio)]
         for (choice, waits) in expected {
             prefs.autoplay = choice
-            XCTAssertEqual(Preferences().autoplay, choice)
-            XCTAssertEqual(Web.playback, waits, choice.title)
+            XCTAssertEqual(reloadedPreferences().autoplay, choice)
+            XCTAssertEqual(testWindows.pageServices.playback, waits, choice.title)
             XCTAssertTrue(SettingsIndex.apply("media.click", choice.rawValue, to: prefs))
             XCTAssertEqual(prefs.autoplay, choice)
         }

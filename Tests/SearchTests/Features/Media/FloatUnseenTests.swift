@@ -11,7 +11,7 @@ import XCTest
 /// stays put. One never heard doesn't float on its own at all (Isolate.real,
 /// idea 923; Tests/float_preview.py).
 @MainActor
-final class FloatUnseenTests: XCTestCase {
+final class FloatUnseenTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -146,11 +146,11 @@ final class FloatUnseenTests: XCTestCase {
         listed: Bool = true,
         _ body: (Browser, NSWindow, Tab, @escaping () -> Bool) async throws -> Void
     ) async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         // Leaving the app floats only the front browser's video, and a test
         // run before this one may have left its own browser in front.
-        let front = Shared.windows.focus.browser
-        Shared.windows.focus.set(browser)
+        let front = testWindows.focus.browser
+        testWindows.focus.set(browser)
         let previous = (browser.prefs.floatStyle, browser.prefs.floatsAway)
         let away = Float.benchAway
         let hosts = Players.benchHosts
@@ -161,7 +161,7 @@ final class FloatUnseenTests: XCTestCase {
             Players.benchHosts = hosts
             browser.prefs.floatStyle = previous.0
             browser.prefs.floatsAway = previous.1
-            Shared.windows.focus.set(front)
+            testWindows.focus.set(front)
         }
         browser.prefs.floatStyle = style
         browser.prefs.floatsAway = true

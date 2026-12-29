@@ -3,7 +3,7 @@ import WebKit
 import XCTest
 @testable import Search
 
-@MainActor final class HoverPlayerTests: XCTestCase {
+@MainActor final class HoverPlayerTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     func testTimeline() throws {
@@ -44,7 +44,7 @@ import XCTest
     func testWebMediaControls() async throws {
         guard let fixture = ProcessInfo.processInfo.environment["SEARCH_SILENT_VIDEO"] else { throw XCTSkip("Supply a silent 30-second MP4") }
         _ = NSApplication.shared
-        let tab = Tab(bench: true)
+        let tab = Tab(services: testWindows.pageServices, bench: true)
         let web = tab.web
         web.frame = NSRect(x: 0, y: 0, width: 500, height: 320)
         let window = NSWindow(contentRect: web.frame, styleMask: .borderless, backing: .buffered, defer: false)

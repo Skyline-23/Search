@@ -6,7 +6,7 @@ import XCTest
 /// Which tab the player at the foot of the sidebar is for (Player.swift),
 /// from the tabs' own sound and pause, without a page playing anything.
 @MainActor
-final class PlayerTests: XCTestCase {
+final class PlayerTests: WindowTestCase {
     private var browser: Browser!
     private var sidebar = false
     private var shows = false
@@ -18,7 +18,7 @@ final class PlayerTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         sidebar = browser.prefs.sidebar
         shows = browser.prefs.showsPlayer
         browser.prefs.sidebar = true
@@ -35,7 +35,7 @@ final class PlayerTests: XCTestCase {
     private func tab(_ url: String) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: false, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: false, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         browser.prepare(tab)
         browser.insert(tab, at: browser.tabs.count)
@@ -131,7 +131,7 @@ final class PlayerTests: XCTestCase {
 /// them pinned, a stream, one of them left in another space): every one out
 /// of sight is listed, the newest first, not only the newest.
 @MainActor
-final class PlayerStackTests: XCTestCase {
+final class PlayerStackTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -140,7 +140,7 @@ final class PlayerStackTests: XCTestCase {
     func testEveryTabPlayingOutOfSightIsListed() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let sidebar = browser.prefs.sidebar, shows = browser.prefs.showsPlayer
         let usesSpaces = browser.prefs.usesSpaces, spaces = browser.spaces
         defer {
@@ -161,7 +161,7 @@ final class PlayerStackTests: XCTestCase {
         func tab(_ url: String) -> Tab {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
-            let tab = Tab(shy: false, configuration: configuration)
+            let tab = Tab(services: testWindows.pageServices, shy: false, configuration: configuration)
             tab.setAddressOptimistically(URL(string: url)!)
             browser.prepare(tab)
             browser.insert(tab, at: browser.tabs.count)
@@ -197,7 +197,7 @@ final class PlayerStackTests: XCTestCase {
 /// that profile's window takes the first one's place and tucks it behind;
 /// a click on the row brings the first one back, at the tab.
 @MainActor
-final class PlayerOtherProfileTests: XCTestCase {
+final class PlayerOtherProfileTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -206,19 +206,19 @@ final class PlayerOtherProfileTests: XCTestCase {
     func testATabPlayingInATuckedProfileWindowKeepsItsRow() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let sidebar = prefs.sidebar, shows = prefs.showsPlayer, oneWindow = prefs.profilesInOneWindow
-        let work = Profiles.shared.add(named: "Player Work")
-        let previous = Shared.windows.focus.browser
-        let personal = Browser(record: WindowRecord(space: Space.firstID))
-        let other = Browser(record: WindowRecord(space: work.home))
+        let work = testWindows.directory.profiles.add(named: "Player Work")
+        let previous = testWindows.focus.browser
+        let personal = testWindows.makeWindow(record: WindowRecord(space: Space.firstID))
+        let other = testWindows.makeWindow(record: WindowRecord(space: work.home))
         defer {
             personal.closeAll()
             other.closeAll()
-            Shared.windows.discard(other)
-            Shared.windows.discard(personal)
-            Shared.windows.focus.set(previous)
-            Profiles.shared.delete(work.id)
+            testWindows.discard(other)
+            testWindows.discard(personal)
+            testWindows.focus.set(previous)
+            testWindows.directory.profiles.delete(work.id)
             prefs.sidebar = sidebar
             prefs.showsPlayer = shows
             prefs.profilesInOneWindow = oneWindow
@@ -227,8 +227,8 @@ final class PlayerOtherProfileTests: XCTestCase {
         prefs.showsPlayer = true
         prefs.profilesInOneWindow = true
         // Registered, not opened: no window is ever made or shown.
-        Shared.windows.register(personal)
-        Shared.windows.register(other)
+        testWindows.register(personal)
+        testWindows.register(other)
         let merge = UUID()
         personal.mergeID = merge
         other.mergeID = merge
@@ -236,7 +236,7 @@ final class PlayerOtherProfileTests: XCTestCase {
         func tab(_ url: String, in browser: Browser) -> Tab {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
-            let tab = Tab(shy: false, configuration: configuration)
+            let tab = Tab(services: testWindows.pageServices, shy: false, configuration: configuration)
             tab.setAddressOptimistically(URL(string: url)!)
             browser.prepare(tab)
             browser.insert(tab, at: browser.tabs.count)
