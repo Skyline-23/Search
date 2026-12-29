@@ -2,7 +2,7 @@ import XCTest
 @testable import Search
 
 final class PasswordListTests: XCTestCase {
-    private actor Delayed {
+    private actor Delayed: PasswordCatalogReading {
         private var pending: [Int: CheckedContinuation<PasswordCatalog, Never>] = [:]
         private(set) var reads = 0
 
@@ -49,7 +49,7 @@ final class PasswordListTests: XCTestCase {
     @MainActor
     func testReorderedReadsAndLatestFilter() async throws {
         let source = Delayed()
-        let list = PasswordList { await source.read() }
+        let list = PasswordList(reader: source)
         list.changed()
         XCTAssertEqual(list.count, 0)
         let one = UUID(), two = UUID()
@@ -79,7 +79,7 @@ final class PasswordListTests: XCTestCase {
     @MainActor
     func testRetiredWindowIgnoresItsReplyAndKeepsNoMetadata() async throws {
         let source = Delayed()
-        var list: PasswordList? = PasswordList { await source.read() }
+        var list: PasswordList? = PasswordList(reader: source)
         let released = { [weak list] in list == nil }
         list?.appear(UUID())
         try await source.untilRead(1)
@@ -92,10 +92,14 @@ final class PasswordListTests: XCTestCase {
     @MainActor
     func testReadAndGroupingCanRunWhileTheMainActorAcceptsAnotherJob() async {
         let entry = first
-        let list = PasswordList(load: {
-            XCTAssertFalse(Thread.isMainThread)
-            return [entry]
-        })
+        struct Inventory: PasswordInventory {
+            let entry: Kept
+            func all() -> [Kept] {
+                XCTAssertFalse(Thread.isMainThread)
+                return [entry]
+            }
+        }
+        let list = PasswordList(library: Inventory(entry: entry))
         list.appear(UUID())
         await list.settle()
         XCTAssertFalse(list.loading)

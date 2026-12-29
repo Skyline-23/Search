@@ -3,8 +3,7 @@ import Foundation
 /// The local library also backs the management screen and file imports.
 /// Reading account metadata, authorizing and reading a secret are separate
 /// operations. Background import and bulk removal never hold a window.
-protocol PasswordLibrary: Sendable {
-    func all() -> [Kept]
+protocol PasswordLibrary: PasswordInventory {
     func exact(_ host: String) -> [Kept]
     func save(_ login: Login) -> Bool
     func touch(_ login: Login)

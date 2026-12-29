@@ -1,12 +1,32 @@
 import Combine
 import Foundation
 
+/// The list only needs account metadata. It cannot request a secret.
+protocol PasswordInventory: Sendable {
+    func all() -> [Kept]
+}
+
+protocol PasswordCatalogReading: Sendable {
+    func read() async -> PasswordCatalog
+}
+
+private struct CatalogReader: PasswordCatalogReading {
+    let inventory: any PasswordInventory
+
+    func read() async -> PasswordCatalog {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async {
+                done.resume(returning: PasswordCatalog(inventory.all()))
+            }
+        }
+    }
+}
+
 /// A window's Passwords panels share one read. A request for another list
 /// after a write supersedes any lookup that may still see the old contents.
 @MainActor
 final class PasswordList: ObservableObject {
-    typealias Read = @Sendable () async -> PasswordCatalog
-    private let read: Read
+    private let reader: any PasswordCatalogReading
     private var panels = Set<UUID>()
     private var task: Task<Void, Never>?
     private var catalog: PasswordCatalog?
@@ -18,20 +38,10 @@ final class PasswordList: ObservableObject {
     var count: Int { catalog?.count ?? 0 }
     var loading: Bool { catalog == nil }
 
-    init(read: @escaping Read) { self.read = read }
+    init(reader: any PasswordCatalogReading) { self.reader = reader }
 
-    convenience init(library: any PasswordLibrary) {
-        self.init(load: { library.all() })
-    }
-
-    convenience init(load: @escaping @Sendable () -> [Kept]) {
-        self.init(read: {
-            await withCheckedContinuation { done in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    done.resume(returning: PasswordCatalog(load()))
-                }
-            }
-        })
+    convenience init(library: any PasswordInventory) {
+        self.init(reader: CatalogReader(inventory: library))
     }
 
     func appear(_ id: UUID) {
@@ -61,9 +71,9 @@ final class PasswordList: ObservableObject {
     private func refresh(replacing: Bool = false) {
         if task != nil, !replacing { return }
         task?.cancel()
-        task = Task { [weak self, read] in
+        task = Task { [weak self, reader] in
             guard !Task.isCancelled else { return }
-            let result = await read()
+            let result = await reader.read()
             guard !Task.isCancelled, let self else { return }
             self.task = nil
             self.catalog = result
@@ -71,7 +81,7 @@ final class PasswordList: ObservableObject {
         }
     }
 
-    func inventoryCount() async -> Int { await read().count }
+    func inventoryCount() async -> Int { await reader.read().count }
 
     func settle() async {
         while let task { await task.value }
