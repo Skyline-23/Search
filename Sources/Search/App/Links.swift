@@ -515,11 +515,11 @@ final class Links: NSObject, NSApplicationDelegate {
     @MainActor
     private static func accept(_ url: URL, sender: String?, pid: pid_t?, in windows: Browsers) {
         if url.scheme?.lowercased() == "mailto" {
-            if let compose = Mail.compose(for: url) {
-                if Store.testing { Mail.seen.append("app: " + compose.absoluteString) }
+            if let compose = windows.mail.compose(for: url) {
+                if Store.testing { windows.linkProbe.mail.append("app: " + compose.absoluteString) }
                 accept(compose, sender: sender, pid: pid, in: windows)
             } else {
-                Mail.handToSystem(url)
+                windows.mail.handToSystem(url)
             }
             return
         }
@@ -676,7 +676,8 @@ final class Links: NSObject, NSApplicationDelegate {
     /// ⌘⇧F, the Help menu, and the About page all come here: a draft, in
     /// Mail, that already knows what build this is. The person still reads
     /// it and presses send themselves — nothing here sends anything.
-    static func writeFeedback() {
+    @MainActor
+    static func writeFeedback(in windows: Browsers) {
         var text = URLComponents()
         text.scheme = "mailto"
         text.path = "hello@searchbrowser.app"
@@ -688,17 +689,14 @@ final class Links: NSObject, NSApplicationDelegate {
         // With a webmail chosen, its compose page, in a tab of the window in
         // front: no round trip through macOS, which may not send email
         // links here at all.
-        let compose = MainActor.assumeIsolated { Mail.compose(for: url) }
-        if let compose {
-            MainActor.assumeIsolated {
-                if Store.testing { Mail.seen.append("feedback: " + compose.absoluteString) }
-                land(compose, in: Shared.windows)
-                comeForward()
-            }
+        if let compose = windows.mail.compose(for: url) {
+            if Store.testing { windows.linkProbe.mail.append("feedback: " + compose.absoluteString) }
+            land(compose, in: windows)
+            comeForward()
             return
         }
         // A test run opens no other app (Tests/webmail.py).
-        if Store.testing { MainActor.assumeIsolated { Mail.seen.append("feedback: system") }; return }
+        if Store.testing { windows.linkProbe.mail.append("feedback: system"); return }
         NSWorkspace.shared.open(url)
     }
 

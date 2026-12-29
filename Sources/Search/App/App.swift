@@ -698,7 +698,7 @@ private struct QuitAndHelp: Commands {
             .keyboardShortcut("q", modifiers: .command)
         }
         CommandGroup(replacing: .help) {
-            Button("Send Feedback…") { Links.writeFeedback() }
+            Button("Send Feedback…") { Links.writeFeedback(in: browser.windows) }
             Button("Search Website") { Links.openWebsite() }
             // For now, until the iPhone beta opens (IPhoneAsk.swift).
             if iphoneAsk {

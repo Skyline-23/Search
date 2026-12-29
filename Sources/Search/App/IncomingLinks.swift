@@ -1,6 +1,14 @@
 import Combine
 import Foundation
 
+/// Synthetic navigation probes can observe only the application running
+/// the probe. An item in a menu doesn't need to retain a browser.
+@MainActor
+final class LinkProbe {
+    var handedOff: [String] = []
+    var mail: [String] = []
+}
+
 /// Addresses can arrive before the first scene. Queue these in order
 /// and install one receiver, even when multiple windows arrive together.
 @MainActor

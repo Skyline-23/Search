@@ -1764,9 +1764,9 @@ final class Bench {
             out["asking"] = browser.asking.map { "\($0.host) \($0.wants)" + ($0.once ? " once" : "") + ($0.keeps ? "" : " unkept") } ?? ""
             out["locationAnswered"] = Browser.locationAnswered ?? ""
             out["passkeyAsks"] = Passkeys.asked
-            out["handedOff"] = Browser.handedOff
+            out["handedOff"] = browser.windows.linkProbe.handedOff
             // Email links: compose pages opened, links handed on (Webmail.swift).
-            out["mail"] = Mail.seen
+            out["mail"] = browser.windows.linkProbe.mail
             out["passkeyLast"] = Passkeys.last
             answer(out)
 
@@ -2613,8 +2613,8 @@ final class Bench {
             // email links did (Webmail.swift). Only on a SEARCH_PROBE run:
             // with no webmail chosen it would open the Mac's mail app.
             guard Store.testing else { answer(["error": "mail only works on a --test run"]); return }
-            if request["action"] as? String == "feedback" { Links.writeFeedback() }
-            answer(["seen": Mail.seen, "webmail": browser.prefs.webmail.rawValue])
+            if request["action"] as? String == "feedback" { Links.writeFeedback(in: browser.windows) }
+            answer(["seen": browser.windows.linkProbe.mail, "webmail": browser.prefs.webmail.rawValue])
 
         case "keeppage":
             // The page on screen kept, or let go ("keep": false), on the

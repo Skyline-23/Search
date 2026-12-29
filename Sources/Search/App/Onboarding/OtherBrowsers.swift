@@ -14,6 +14,7 @@ struct OtherBrowsers {
 
     let url: URL
     let apps: [App]
+    private let probe: LinkProbe?
 
     init?(_ url: URL?, from tab: Tab?, enabled: Bool,
           installed: @MainActor () -> [App] = { OtherBrowsers.installedApps() }) {
@@ -27,6 +28,7 @@ struct OtherBrowsers {
         }
         guard !choices.isEmpty else { return nil }
         self.url = url
+        probe = tab.services.windows?.linkProbe
         apps = choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -42,7 +44,7 @@ struct OtherBrowsers {
     private func open(_ app: App) {
         // Automated probes record the choice without launching another app.
         if getenv("SEARCH_PROBE") != nil {
-            Browser.handedOff.append("browser: " + app.id)
+            probe?.handedOff.append("browser: " + app.id)
             return
         }
         NSWorkspace.shared.open([url], withApplicationAt: app.path, configuration: NSWorkspace.OpenConfiguration())

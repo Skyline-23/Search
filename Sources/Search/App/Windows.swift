@@ -388,6 +388,8 @@ final class Browsers {
     private(set) lazy var launcher = Launcher(windows: self, shortcuts: shortcuts)
     private(set) lazy var linkChooser = LinkChooserPanel(windows: self)
     let incomingLinks = IncomingLinks()
+    let linkProbe = LinkProbe()
+    private(set) lazy var mail = Mail(options: preferences, probe: linkProbe)
     private(set) lazy var stayBehind = StayBehind(windows: self)
     private(set) lazy var tabDrag = TabDrag(input: input)
     let undo = TabUndo()

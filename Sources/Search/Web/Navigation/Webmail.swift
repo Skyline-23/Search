@@ -170,18 +170,29 @@ struct MailDraft: Equatable {
     }
 }
 
+@MainActor
+protocol MailOptions {
+    var webmail: Webmail { get }
+}
+
+extension Preferences: MailOptions {}
+
 /// Where an email link goes: the webmail chosen, or the Mac's mail app.
 @MainActor
-enum Mail {
-    /// The compose pages opened, and the links handed to another app, on a
-    /// test run (Bench's probe says them; Tests/webmail.py).
-    static var seen: [String] = []
+final class Mail {
+    private let options: any MailOptions
+    private let activity: LinkProbe
 
-    static var webmail: Webmail { Shared.prefs.webmail }
+    init(options: any MailOptions, probe: LinkProbe) {
+        self.options = options
+        activity = probe
+    }
+
+    var webmail: Webmail { options.webmail }
 
     /// The webmail's compose page for `url`, or nil when none is chosen or
     /// it isn't a mailto: link.
-    static func compose(for url: URL) -> URL? {
+    func compose(for url: URL) -> URL? {
         guard url.scheme?.lowercased() == "mailto", let draft = MailDraft(url) else { return nil }
         return webmail.compose(draft)
     }
@@ -190,13 +201,13 @@ enum Mail {
     /// made the Mac's email app, and then None picked. It goes to the next
     /// app that takes email links, never back to Search (any copy of it): the
     /// Mac's own default when that isn't Search, else Mail, else the first.
-    static func handToSystem(_ url: URL) {
-        guard let app = otherMailApp(for: url) else {
-            if Store.testing { seen.append("system: none") }
+    func handToSystem(_ url: URL) {
+        guard let app = Self.otherMailApp(for: url) else {
+            if Store.testing { activity.mail.append("system: none") }
             return
         }
         if Store.testing {
-            seen.append("system: " + name(of: app))
+            activity.mail.append("system: " + Self.name(of: app))
             return
         }
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
@@ -250,7 +261,7 @@ extension Browser {
     /// the one you're signed in to. A small window for links is for links
     /// from other apps; this is one from here.
     func openCompose(_ compose: URL, beside source: Tab?) {
-        if Store.testing { Mail.seen.append("page: " + compose.absoluteString) }
+        if Store.testing { windows.linkProbe.mail.append("page: " + compose.absoluteString) }
         // Nor in the private window: in the regular window you were last in.
         if privateWindow {
             windows.regularWindow(profile: profileID, foreground: true).open(compose, foreground: true)

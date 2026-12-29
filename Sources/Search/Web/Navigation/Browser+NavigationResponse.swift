@@ -3,9 +3,6 @@ import Combine
 import WebKit
 
 extension Browser {
-    /// What handOff decided, in a test run, for the bench.
-    static var handedOff: [String] = []
-
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if let page = webView as? PageView {
             page.documentIn = false
@@ -64,20 +61,20 @@ extension Browser {
             popupTab(for: webView)?.popupGesture.takeHandOff(origin: PopupGesture.origin(frame)) ?? false
         } ?? false
         guard action.targetFrame?.isMainFrame ?? false || clicked || ownSite || clickedIn else {
-            if Store.testing { Browser.handedOff.append("\(scheme): ignored") }
+            if Store.testing { windows.linkProbe.handedOff.append("\(scheme): ignored") }
             return
         }
         // An email link, with a webmail chosen (Settings › General): its
         // compose page beside the page, clicked, or once you've said so when
         // the page's script asked (see Webmail.swift).
-        if scheme == "mailto", let compose = Mail.compose(for: url) {
+        if scheme == "mailto", let compose = windows.mail.compose(for: url) {
             let source = tab(for: webView)
             if clicked {
                 openCompose(compose, beside: source)
             } else if Store.testing {
-                Browser.handedOff.append("\(scheme): asked")
+                windows.linkProbe.handedOff.append("\(scheme): asked")
             } else {
-                let name = Mail.webmail.title
+                let name = windows.mail.webmail.title
                 ask(from: webView) { actions in
                     actions.sink { action in
                         guard action == .present else { return }
@@ -96,7 +93,7 @@ extension Browser {
             return
         }
         guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else {
-            if Store.testing { Browser.handedOff.append("\(scheme): no app") }
+            if Store.testing { windows.linkProbe.handedOff.append("\(scheme): no app") }
             return
         }
         // The site and the app, for Always allow (AppSites.swift): a web
@@ -111,7 +108,7 @@ extension Browser {
         let appID = AppSites.id(of: app)
         if appAllowed(appID, site: site, in: page) {
             if Store.testing {
-                Browser.handedOff.append("\(scheme): allowed")
+                windows.linkProbe.handedOff.append("\(scheme): allowed")
             } else {
                 NSWorkspace.shared.open(url)
             }
@@ -120,13 +117,13 @@ extension Browser {
         }
         // A test run can't show the question (see Dialogs): it says it would.
         if Store.testing {
-            Browser.handedOff.append("\(scheme): asked")
+            windows.linkProbe.handedOff.append("\(scheme): asked")
             return
         }
         if clicked, ["mailto", "tel"].contains(scheme) {
             // Never back to Search, made the Mac's email app with no webmail
             // chosen: the next app that takes email links.
-            if scheme == "mailto" { Mail.handToSystem(url) } else { NSWorkspace.shared.open(url) }
+            if scheme == "mailto" { windows.mail.handToSystem(url) } else { NSWorkspace.shared.open(url) }
             return
         }
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")

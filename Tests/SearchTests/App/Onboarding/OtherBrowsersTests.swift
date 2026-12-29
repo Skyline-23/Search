@@ -10,6 +10,20 @@ final class OtherBrowsersTests: StoredPageTestCase {
         super.setUp()
     }
 
+    func testFeedbackUsesTheCurrentApplicationMailChoice() throws {
+        let first = isolatedWindows()
+        let other = isolatedWindows()
+        let url = try XCTUnwrap(URL(string: "mailto:one@example.com"))
+        first.preferences.webmail = .gmail
+        XCTAssertEqual(first.mail.compose(for: url)?.host, "mail.google.com")
+        XCTAssertNil(other.mail.compose(for: url))
+        first.preferences.webmail = .none
+        XCTAssertNil(first.mail.compose(for: url))
+        Links.writeFeedback(in: first)
+        XCTAssertEqual(first.linkProbe.mail, ["feedback: system"])
+        XCTAssertTrue(other.linkProbe.mail.isEmpty)
+    }
+
     private func app(_ name: String, _ id: String) -> OtherBrowsers.App {
         .init(id: id, name: name, path: URL(fileURLWithPath: "/Applications/\(name).app"))
     }
@@ -89,9 +103,9 @@ final class OtherBrowsersTests: StoredPageTestCase {
         XCTAssertEqual(options.url, url)
         let menu = try XCTUnwrap(options.linkItem.submenu)
         XCTAssertEqual(menu.items.map(\.title), ["Firefox", "Safari"])
-        let before = Browser.handedOff
-        defer { Browser.handedOff = before }
+        let other = isolatedWindows()
         menu.performActionForItem(at: 0)
-        XCTAssertEqual(Browser.handedOff, before + ["browser: org.mozilla.firefox"])
+        XCTAssertEqual(testWindows.linkProbe.handedOff, ["browser: org.mozilla.firefox"])
+        XCTAssertTrue(other.linkProbe.handedOff.isEmpty)
     }
 }
