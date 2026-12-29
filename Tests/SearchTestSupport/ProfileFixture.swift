@@ -106,12 +106,27 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     }
 }
 
+@MainActor
+final class TestPinFiles: PinFiles {
+    var archive: Pins.Archive? = .init()
+    var folders: [UUID: [PinFolder]] = [:]
+    var oldPins: [UUID: [PinDef]] = [:]
+    private(set) var reads = 0
+    private(set) var writes = 0
+    private(set) var migrations = 0
+    private(set) var folderReads = 0
+
+    func read() -> Pins.Archive? { reads += 1; return archive }
+    func write(_ value: Pins.Archive) { writes += 1; archive = value }
+    func legacy() -> [UUID: [PinDef]] { migrations += 1; return oldPins }
+    func readFolders() -> [UUID: [PinFolder]] { folderReads += 1; return folders }
+    func writeFolders(_ folders: [UUID: [PinFolder]]) { self.folders = folders }
+}
+
 extension PinLibrary {
     /// Each registry owns its pins, folder order and delivery of changes.
     static var isolated: PinLibrary {
-        PinLibrary(files: PinFiles(read: { .init() }, write: { _ in }, legacy: { [:] },
-                                   readFolders: { [:] }, writeFolders: { _ in }),
-                   changes: NotificationCenter())
+        PinLibrary(files: TestPinFiles(), changes: NotificationCenter())
     }
 }
 

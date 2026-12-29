@@ -70,7 +70,8 @@ final class LiveApplication: ApplicationSource {
     func makeWindows() -> Browsers {
         precondition(registry == nil)
         let rows = DiskSessionRows(folder: folder, writer: writer)
-        let pins = PinLibrary(files: .disk(sessions: rows, directory: directory), changes: .default)
+        let files = DiskPinFiles(folder: folder, writer: writer, sessions: rows, spaces: directory.spaceFiles)
+        let pins = PinLibrary(files: files, changes: .default)
         let records = DiskWindowRecords(file: folder.appendingPathComponent("windows.json"), writer: writer)
         let windows = Browsers(pins: pins, records: records, sessions: rows, input: .application, application: self)
         registry = windows

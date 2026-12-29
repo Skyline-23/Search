@@ -34,43 +34,40 @@ final class PinLibraryTests: XCTestCase {
         let folder = PinFolder(id: UUID(), name: "Folder")
         let data = try XCTUnwrap(Pins.encode(bySpace: [removed: [local], kept: [local]], shared: [shared],
                                               others: [profile: [shared], other: [elsewhere]]))
-        var archive = try XCTUnwrap(Pins.archive(data))
-        var folders = [removed: [folder], kept: [folder]]
-        var reads = 0
-        let files = PinFiles(read: { reads += 1; return archive }, write: { archive = $0 },
-                             legacy: { XCTFail("This file is readable"); return [:] },
-                             readFolders: { folders }, writeFolders: { folders = $0 })
+        let files = TestPinFiles()
+        files.archive = try XCTUnwrap(Pins.archive(data))
+        files.folders = [removed: [folder], kept: [folder]]
         let store = PinLibrary(files: files, changes: NotificationCenter())
         store.forget(removed)
-        XCTAssertEqual(archive.bySpace, [kept: [local]])
-        XCTAssertEqual(folders, [kept: [folder]])
-        XCTAssertEqual(archive.shared[profile], [shared])
+        XCTAssertEqual(files.archive?.bySpace, [kept: [local]])
+        XCTAssertEqual(files.folders, [kept: [folder]])
+        XCTAssertEqual(files.archive?.shared[profile], [shared])
         store.forgetShared(of: profile)
-        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(files.reads, 1)
         let reopened = PinLibrary(files: files, changes: NotificationCenter())
         XCTAssertEqual(reopened.defs(kept), [local])
         XCTAssertTrue(reopened.defs(removed).isEmpty)
         XCTAssertEqual(reopened.shared(Profile.personalID), [shared])
         XCTAssertEqual(reopened.shared(other), [elsewhere])
         XCTAssertTrue(reopened.shared(profile).isEmpty)
-        XCTAssertEqual(reads, 2)
+        XCTAssertEqual(files.reads, 2)
+        XCTAssertEqual(files.migrations, 0)
     }
 
     func testOnlyMissingPinsMigrateFromSessionsAndFolderReadsStayLazy() {
         let space = UUID()
         let existing = pin("Before")
-        var migrations = 0, folderReads = 0, writes = 0
-        let files = PinFiles(read: { nil }, write: { _ in writes += 1 },
-                             legacy: { migrations += 1; return [space: [existing]] },
-                             readFolders: { folderReads += 1; return [:] }, writeFolders: { _ in })
+        let files = TestPinFiles()
+        files.archive = nil
+        files.oldPins = [space: [existing]]
         let store = PinLibrary(files: files, changes: NotificationCenter())
         XCTAssertEqual(store.defs(space), [existing])
         XCTAssertEqual(store.defs(space), [existing])
-        XCTAssertEqual(migrations, 1)
-        XCTAssertEqual(writes, 1)
-        XCTAssertEqual(folderReads, 0)
+        XCTAssertEqual(files.migrations, 1)
+        XCTAssertEqual(files.writes, 1)
+        XCTAssertEqual(files.folderReads, 0)
         XCTAssertTrue(store.folders(space).isEmpty)
         XCTAssertTrue(store.folders(space).isEmpty)
-        XCTAssertEqual(folderReads, 1)
+        XCTAssertEqual(files.folderReads, 1)
     }
 }

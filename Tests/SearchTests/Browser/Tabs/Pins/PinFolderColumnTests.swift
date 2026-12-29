@@ -14,17 +14,11 @@ final class PinFolderColumnTests: WindowTestCase {
     private var pinsFile: URL { testFolder.appendingPathComponent("pins.json") }
     private var foldersFile: URL { testFolder.appendingPathComponent("pin-folders.json") }
 
+    private let writer = FileWriter(backups: nil)
+
     override var testPins: PinLibrary {
-        let pins = pinsFile, folders = foldersFile
-        let files = PinFiles(read: { (try? Data(contentsOf: pins)).flatMap(Pins.archive) },
-                             write: { archive in
-            Disk.write(pins) {
-                Pins.encode(bySpace: archive.bySpace, shared: archive.shared[Profile.personalID] ?? [],
-                            others: archive.shared.filter { $0.key != Profile.personalID })
-            }
-        }, legacy: { [:] }, readFolders: { PinFolders.read(folders) }, writeFolders: { value in
-            Disk.write(folders) { PinFolders.encode(value) }
-        })
+        let files = DiskPinFiles(folder: testFolder, writer: writer, sessions: TestSessionRows(),
+                                 spaces: ProfileFixture([.first()]))
         return PinLibrary(files: files, changes: NotificationCenter())
     }
 
@@ -54,7 +48,7 @@ final class PinFolderColumnTests: WindowTestCase {
         }
         made.removeAll()
         FolderPeek.hide()
-        Disk.drain()
+        writer.drain()
         try? FileManager.default.removeItem(at: testFolder)
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
@@ -308,8 +302,8 @@ final class PinFolderColumnTests: WindowTestCase {
         XCTAssertEqual(browser.listedPins.map(\.title), ["one", "four", "three", "two"])
 
         // Persist the pin's id, not the tab id of the window where it moved.
-        Disk.drain()
-        let saved = try XCTUnwrap(PinFolders.read(foldersFile)[browser.spaceID])
+        writer.drain()
+        let saved = try XCTUnwrap(PinFolders.read(foldersFile, writer: writer)[browser.spaceID])
         let defs = try XCTUnwrap(Pins.decode(Data(contentsOf: pinsFile))?.bySpace[browser.spaceID])
         XCTAssertEqual(saved.first { $0.id == work }?.afterPin, try XCTUnwrap(four.pinID))
         XCTAssertEqual(PinTree.ordered(defs, folders: saved).map(\.title), ["one", "four", "three", "two"])

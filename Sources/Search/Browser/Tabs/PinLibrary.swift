@@ -4,7 +4,7 @@ import Foundation
 /// independently. A change is visible in sibling windows of this app only.
 @MainActor
 final class PinLibrary {
-    private let files: PinFiles
+    private let files: any PinFiles
     let changes: NotificationCenter
     private var bySpace: [UUID: [PinDef]] = [:]
     private var sharedBy: [UUID: [PinDef]] = [:]
@@ -12,7 +12,7 @@ final class PinLibrary {
     private var foldersBySpace: [UUID: [PinFolder]] = [:]
     private var foldersLoaded = false
 
-    init(files: PinFiles, changes: NotificationCenter) {
+    init(files: any PinFiles, changes: NotificationCenter) {
         self.files = files
         self.changes = changes
     }

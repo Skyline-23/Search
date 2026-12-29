@@ -44,6 +44,8 @@ final class ProfileDirectory {
         Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// A migration must see the current files even when a window already has a row cached.
+    var spaceFiles: any SpaceReading { storage }
     func allSpaces() -> [Space] { storage.loadLayout().all }
 
     func spaces(of profile: UUID) -> [Space] { storage.loadLayout().spaces(for: profile) }

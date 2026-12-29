@@ -221,12 +221,12 @@ final class DataLossTests: ProfileFileTestCase {
         try good.write(to: file)
         Backups.wrote(file, good)
         try files.removeItem(at: file)
-        XCTAssertEqual(PinFolders.read(file)[space], [work, news])
+        XCTAssertEqual(PinFolders.read(file, writer: sessions.writer)[space], [work, news])
         XCTAssertEqual(PinFolders.decode(try Data(contentsOf: file))[space], [work, news], "and put back on disk")
         // Never there, no copy: no folders, nothing made up.
         try files.removeItem(at: file)
         try? files.removeItem(at: Backups.folder)
-        XCTAssertEqual(PinFolders.read(file), [:])
+        XCTAssertEqual(PinFolders.read(file, writer: sessions.writer), [:])
         XCTAssertFalse(files.fileExists(atPath: file.path))
     }
 

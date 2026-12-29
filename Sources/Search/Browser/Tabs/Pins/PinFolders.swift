@@ -538,14 +538,10 @@ enum PinFolders {
     /// reads brought back: never every folder taken for none, the pins left
     /// flat, and an empty list written over it at the next change. A file
     /// that never was has no copy, and is no folders.
-    static func read(_ file: URL) -> [UUID: [PinFolder]] {
+    static func read(_ file: URL, writer: FileWriter) -> [UUID: [PinFolder]] {
         let object = { (data: Data) in (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) != nil }
-        guard let data = try? Data(contentsOf: file) else {
-            guard !Backups.copies(of: file.lastPathComponent).isEmpty else { return [:] }
-            return Store.recover(file, reads: object).map(decode) ?? [:]
-        }
-        if !object(data) { return Store.recover(file, reads: object).map(decode) ?? [:] }
-        return decode(data)
+        if let data = try? Data(contentsOf: file), object(data) { return decode(data) }
+        return writer.recover(file, reads: object).map(decode) ?? [:]
     }
 
     /// Leniently: a space whose list won't read is a space with no folders,
