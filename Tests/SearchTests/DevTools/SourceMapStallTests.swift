@@ -39,7 +39,7 @@ final class SourceMapStallTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         server = try LocalPageServer(Self.pages())
-        browser = Browser(record: WindowRecord())
+        browser = isolatedWindows().makeWindow(record: WindowRecord())
         window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
