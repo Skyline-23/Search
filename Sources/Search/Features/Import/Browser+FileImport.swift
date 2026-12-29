@@ -87,10 +87,7 @@ extension Browser {
 
     func takePasswords(from source: ImportSource, profile: String?) async -> Result<PasswordImport.Receipt, Error> {
         let library = signIn.library
-        let outcome = await signIn.importer.run(
-            read: { try source.read(profile: profile) },
-            save: { library.save($0) }
-        )
+        let outcome = await signIn.importer.run(from: source, profile: profile, to: library)
         if case .success(let receipt) = outcome {
             library.exclude(receipt.never)
             importRecords.note(source.name, passwords: receipt.kept)

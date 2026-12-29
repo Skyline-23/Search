@@ -1390,7 +1390,7 @@ enum Mozilla {
 /// Chrome and Firefox sit side by side without either knowing about the
 /// other. Everything that reads takes a profile: its folder's name, or nil
 /// for every profile at once.
-enum ImportSource: Identifiable, Hashable {
+enum ImportSource: Identifiable, Hashable, PasswordReading {
     case chromium(Chromium.Source)
     case mozilla(Mozilla.Source)
     /// Orion and Safari: bookmarks and history (see ImportWebKit.swift).
