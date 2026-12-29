@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// Resolve the profile before handing a store to a platform adapter.
@@ -17,7 +18,10 @@ struct LivePageConnections: PageConnections {
     let servers: any WKURLSchemeHandler
 
     func prepareNetwork() { Store.network() }
-    func interacted(with page: WKWebView) { Store.interacted(with: page) }
+    func interacted(with page: WKWebView) {
+        guard !Store.keepsSignIns, let url = page.url else { return }
+        _ = WebKitInteraction.record(url, in: page.configuration.websiteDataStore)
+    }
 
     func proxy(_ store: WKWebsiteDataStore, profile: UUID) {
         BrowserProxy.shared.attach(store, profile: profile, private: true)
@@ -28,4 +32,28 @@ struct LivePageConnections: PageConnections {
     }
 
     func notifications(_ page: WKWebView) { PageNotifications.provide(page, for: sites) }
+}
+
+@MainActor
+enum WebKitInteraction {
+    /// Something done to a page through Search's own controls on its behalf
+    /// — the floating video's play, pause and skip, the player at the foot
+    /// of the sidebar, ⇧⌘M — counted as using the site, as a click on the
+    /// page is. Tracking prevention (above) wipes a site it counts as a
+    /// tracker once nobody has used it for 30 days, and youtube.com, framed
+    /// on every other site, is one: someone who only ever watched, pausing
+    /// from the floating video, was signed out every few weeks. A script
+    /// run in the page never counts, even with the gesture WebKit lends it
+    /// (measured), so it is told so through a name outside the public
+    /// framework, the one Safari's own testing uses. Only for a site's own
+    /// http(s) page, and only while tracking prevention is on.
+    static func record(_ url: URL, in store: WKWebsiteDataStore) -> Future<Void, Never> {
+        Future { reply in
+            let log = NSSelectorFromString("_logUserInteraction:completionHandler:")
+            guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host() != nil,
+                  store.responds(to: log) else { return reply(.success(())) }
+            typealias Log = @convention(c) (AnyObject, Selector, NSURL, @escaping @convention(block) () -> Void) -> Void
+            unsafeBitCast(store.method(for: log), to: Log.self)(store, log, url as NSURL) { reply(.success(())) }
+        }
+    }
 }

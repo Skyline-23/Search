@@ -52,12 +52,12 @@ enum YouTubePiPSkip {
         """
     }
 
-    @MainActor static func activate(_ page: WKWebView, armed mode: Any?) {
+    @MainActor static func activate(_ page: PageView, armed mode: Any?) {
         guard page.window != nil, enabled, isYouTube(page.url),
               let mode = mode as? String, mode == "control-option" || mode == "control" else { return }
         let flags: NSEvent.ModifierFlags = mode == "control-option" ? [.control, .option] : .control
         if PageHands.key(page, code: accessKeyCode, characters: accessKey, flags: flags) != nil {
-            Store.interacted(with: page)
+            page.pageServices.connections.interacted(with: page)
         }
     }
 

@@ -1,9 +1,10 @@
+import Combine
 import WebKit
 import XCTest
 @testable import Search
 
 /// Search's own controls count as using the site, for tracking prevention
-/// (Store.interacted): what WebKit itself reads back says so.
+/// (WebKitInteraction.record): what WebKit itself reads back says so.
 @MainActor
 final class SiteInteractionTests: XCTestCase {
     private typealias Answer = @convention(c) (Bool, UnsafeMutableRawPointer?) -> Void
@@ -37,17 +38,13 @@ final class SiteInteractionTests: XCTestCase {
 
         let before = try await used(site, in: store)
         XCTAssertFalse(before, "nothing yet")
-        await withCheckedContinuation { done in
-            Store.interacted(with: URL(string: site)!, in: store) { done.resume() }
-        }
+        _ = await WebKitInteraction.record(URL(string: site)!, in: store).value
         let after = try await used(site, in: store)
         XCTAssertTrue(after, "counted as used")
         let elsewhere = try await used(other, in: store)
         XCTAssertFalse(elsewhere, "and only that site")
         // Never a page of Search's own.
-        await withCheckedContinuation { done in
-            Store.interacted(with: URL(string: "about:blank")!, in: store) { done.resume() }
-        }
+        _ = await WebKitInteraction.record(URL(string: "about:blank")!, in: store).value
         await withCheckedContinuation { done in WKWebsiteDataStore.remove(forIdentifier: id) { _ in done.resume() } }
     }
 }
