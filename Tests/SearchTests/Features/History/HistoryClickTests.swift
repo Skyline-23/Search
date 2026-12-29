@@ -35,7 +35,7 @@ final class HistoryClickTests: XCTestCase {
 
     func testCommandClickOpensThePageInATabBehind() async throws {
         let (browser, first) = try await listed()
-        let window = try panel(browser)
+        let window = try await panel(browser)
         let before = browser.tabs.count
 
         let opened = try await clickRow(in: window, browser: browser, command: true)
@@ -47,7 +47,7 @@ final class HistoryClickTests: XCTestCase {
 
     func testShiftCommandClickOpensThePageInATabInFront() async throws {
         let (browser, first) = try await listed()
-        let window = try panel(browser)
+        let window = try await panel(browser)
         let before = browser.tabs.count
 
         let opened = try await clickRow(in: window, browser: browser, command: true, shift: true)
@@ -58,7 +58,7 @@ final class HistoryClickTests: XCTestCase {
 
     func testPlainClickGoesToThePageItIsListedOn() async throws {
         let (browser, first) = try await listed()
-        let window = try panel(browser)
+        let window = try await panel(browser)
         let before = browser.tabs.count
 
         _ = try await clickRow(in: window, browser: browser, command: false)
@@ -71,7 +71,7 @@ final class HistoryClickTests: XCTestCase {
     /// Delete then removes it, and only it.
     func testTheCheckPicksARowAndDeleteRemovesIt() async throws {
         let (browser, first) = try await listed()
-        let window = try panel(browser)
+        let window = try await panel(browser)
         browser.window = window
         window.contentView?.layoutSubtreeIfNeeded()
         let list = try XCTUnwrap(listBounds(in: window), "the list of pages")
@@ -115,7 +115,7 @@ final class HistoryClickTests: XCTestCase {
         return (browser, first)
     }
 
-    private func panel(_ browser: Browser) throws -> NSWindow {
+    private func panel(_ browser: Browser) async throws -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 600, height: 700),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -128,7 +128,15 @@ final class HistoryClickTests: XCTestCase {
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)
-        return window
+        // The panel prepares its rows asynchronously. Wait for the real
+        // scroll view before locating the row, as a click needs its frame.
+        for _ in 0..<100 {
+            host.layoutSubtreeIfNeeded()
+            if listBounds(in: window) != nil { return window }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("History did not present the list")
+        throw CocoaError(.fileNoSuchFile)
     }
 
     /// Clicks down the list, top to bottom, until a row answers: the first

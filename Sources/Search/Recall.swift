@@ -45,9 +45,9 @@ struct HistoryPanel: View {
     @FocusState private var hunting: Bool
     @State private var list: HistoryListWorker?
     @State private var pending: Task<Void, Never>?
-    @State private var page = HistoryListWorker.Page()
-    private var traces: [History.Trace] { page.traces }
-    private var lines: [HistoryListWorker.Line] { page.lines }
+    @State private var page: HistoryListWorker.Page?
+    private var traces: [History.Trace] { page?.traces ?? [] }
+    private var lines: [HistoryListWorker.Line] { page?.lines ?? [] }
 
     /// Which history Clear takes: nil for every space's, as Safari's All
     /// Profiles; shown only when a signed-out space keeps one of its own.
@@ -68,7 +68,11 @@ struct HistoryPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 Hunt(text: $browser.recallHunt, prompt: "Search everywhere you have been", focus: $hunting)
 
-                if traces.isEmpty {
+                if page == nil {
+                    // Reserve the list's space without announcing an empty
+                    // history while the first snapshot is still being read.
+                    Color.clear.frame(height: 420).accessibilityHidden(true)
+                } else if traces.isEmpty {
                     Card { Nothing(browser.recallHunt.isEmpty ? "Nothing yet." : "Nothing matches.") }
                 } else {
                     // Lazy: only the lines in view are made. Two thousand of
@@ -151,6 +155,7 @@ struct HistoryPanel: View {
             } else {
                 HStack {
                     Text(traces.count == 1 ? "1 page" : "\(traces.count) pages")
+                        .opacity(page == nil ? 0 : 1)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                     Spacer()
@@ -170,14 +175,14 @@ struct HistoryPanel: View {
             pending?.cancel()
             pending = nil
             list = nil
-            page = HistoryListWorker.Page()
+            page = nil
             HistoryPickKeys.ended()
         }
         .onChange(of: browser.recallHunt) { _, _ in refresh() }
         // Another space may keep a history of its own (Spaces.history).
         .onChange(of: browser.spaceID) { _, _ in
             clearSelection()
-            page = HistoryListWorker.Page()
+            page = nil
             list = nil
             refresh()
         }
