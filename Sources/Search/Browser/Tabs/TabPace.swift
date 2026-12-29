@@ -17,16 +17,27 @@ import QuartzCore
 // small window), are told at once, as before.
 
 @MainActor
-enum TabPace {
+final class TabPace {
     static let every: TimeInterval = 0.5
     /// A page's title, address and icon come one after the other.
     static let together: TimeInterval = 1.0 / 60
 
-    private static let waiting = NSHashTable<Tab>.weakObjects()
-    private static var last: TimeInterval = -.infinity
-    private static var queued = false
+    private let now: () -> TimeInterval
+    private let schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
 
-    static func changing(_ tab: Tab) {
+    init(now: @escaping () -> TimeInterval = CACurrentMediaTime,
+         schedule: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, tick in
+             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { tick() }
+         }) {
+        self.now = now
+        self.schedule = schedule
+    }
+
+    private let waiting = NSHashTable<Tab>.weakObjects()
+    private var last: TimeInterval = -.infinity
+    private var queued = false
+
+    func changing(_ tab: Tab) {
         guard let browser = tab.delegate as? Browser, browser.keepsBehind(tab) else {
             tab.objectWillChange.send()
             return
@@ -34,15 +45,13 @@ enum TabPace {
         waiting.add(tab)
         guard !queued else { return }
         queued = true
-        let wait = max(together, last + every - CACurrentMediaTime())
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-            MainActor.assumeIsolated { tell() }
-        }
+        let wait = max(Self.together, last + Self.every - now())
+        schedule(wait) { [weak self] in self?.tell() }
     }
 
-    private static func tell() {
+    private func tell() {
         queued = false
-        last = CACurrentMediaTime()
+        last = now()
         let tabs = waiting.allObjects
         waiting.removeAllObjects()
         tabs.forEach { $0.objectWillChange.send() }
@@ -75,7 +84,7 @@ struct Paced<Value> {
         get { tab[keyPath: storage].value }
         set {
             // In @Published's order: told, then heard, then set.
-            TabPace.changing(tab)
+            tab.services.pace.changing(tab)
             tab[keyPath: storage].heard.send(newValue)
             tab[keyPath: storage].value = newValue
         }
@@ -87,6 +96,6 @@ extension Browser {
     /// on screen: what it says about itself can wait a beat to be drawn.
     func keepsBehind(_ tab: Tab) -> Bool {
         tab.id != activeID && !tab.floating && activeSplit?.contains(tab.id) != true
-            && (tabs.contains { $0 === tab } || parkedTabs.contains { $0 === tab })
+            && tabDirectory.contains(tab.id)
     }
 }

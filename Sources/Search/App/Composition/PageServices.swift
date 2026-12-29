@@ -11,6 +11,7 @@ final class PageServices {
     let web: WebServices
     let directory: ProfileDirectory
     let turns: LoadTurns
+    let pace = TabPace()
     let views = NSHashTable<PageView>.weakObjects()
     private var reading: AnyCancellable?
 
