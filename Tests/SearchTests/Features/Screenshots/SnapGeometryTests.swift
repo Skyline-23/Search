@@ -169,13 +169,11 @@ final class SnapCopyOnlyTests: XCTestCase {
 
     func testOffUnlessAskedForAndAChoiceStands() {
         let key = "pages.capture.copyOnly"
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.removeObject(forKey: key)
-        XCTAssertFalse(Preferences().copiesCapturesOnly)
-        XCTAssertNil(Store.settings.object(forKey: key), "nothing written just for reading it")
-        Store.settings.set(true, forKey: key)
-        XCTAssertTrue(Preferences().copiesCapturesOnly)
+        let store = isolatedSettings()
+        XCTAssertFalse(isolatedPreferences(store: store).copiesCapturesOnly)
+        XCTAssertNil(store.object(forKey: key), "nothing written just for reading it")
+        store.set(true, forKey: key)
+        XCTAssertTrue(isolatedPreferences(store: store).copiesCapturesOnly)
     }
 
     func testCopyOnlyNamesNoFile() throws {
@@ -195,9 +193,7 @@ final class SnapCopyOnlyTests: XCTestCase {
         XCTAssertTrue(row.advanced)
         XCTAssertEqual(row.group, "pages")
         XCTAssertEqual(row.keys, ["pages.capture.copyOnly"])
-        let prefs = Preferences()
-        let captures = prefs.capturesPages
-        defer { prefs.capturesPages = captures }
+        let prefs = isolatedPreferences()
         prefs.capturesPages = false
         XCTAssertFalse(SettingsIndex.applies(row, prefs), "nothing to copy with Capture pages off")
         prefs.capturesPages = true
