@@ -72,6 +72,7 @@ final class DeveloperToolsSession: ObservableObject {
     private(set) lazy var sourceMaps = DeveloperSourceMaps(session: self, queue: files.mapQueue)
     /// The Sources panel's debugger sidebar: scopes, watches, breakpoints.
     let debugger: DeveloperDebugger
+    let elementSettings: DeveloperElementsSettings
     /// Elements-panel state beyond the tree: hidden nodes, layout badges, fonts.
     let elements = DeveloperElementsState()
 
@@ -214,6 +215,7 @@ final class DeveloperToolsSession: ObservableObject {
         self.defaults = defaults
         consoleStore = console
         debugger = DeveloperDebugger(defaults: defaults)
+        elementSettings = DeveloperElementsSettings(defaults: defaults)
         debugger.session = self
         pump = Task { [weak self] in
             do {
@@ -287,7 +289,7 @@ final class DeveloperToolsSession: ObservableObject {
         try await updateEventDomains()
         // Elements' DOM mirror listens from the start (DeveloperElementsBridgeScript).
         _ = try? await elementsBridge("return searchElements.setUserAgentShadowDOM(on);", [
-            "on": DeveloperElementsSettings.showUserAgentShadowDOM,
+            "on": elementSettings.showUserAgentShadowDOM,
         ])
         ready = true
         debugger.connected()
@@ -581,6 +583,7 @@ final class DeveloperToolsSession: ObservableObject {
         var logs = console
         var record = timeline
         var dom = nodes
+        lazy var showBrowserNodes = elementSettings.showUserAgentShadowDOM
         var editedTree = false
         var changedNodes = Set<Int>()
         var workersChanged = false
@@ -650,7 +653,8 @@ final class DeveloperToolsSession: ObservableObject {
                  "DOM.shadowRootPushed", "DOM.pseudoElementAdded", "DOM.shadowRootPopped",
                  "DOM.pseudoElementRemoved", "DOM.childNodeRemoved",
                  "DOM.attributeModified", "DOM.attributeRemoved", "DOM.characterDataModified":
-                Self.applyTreeEvent(method, params, to: &dom, changed: &changedNodes, edited: &editedTree)
+                Self.applyTreeEvent(method, params, showBrowserNodes: showBrowserNodes,
+                                        to: &dom, changed: &changedNodes, edited: &editedTree)
             case "Console.messageAdded", "Search.evaluated", "Console.messageRepeatCountUpdated",
                  "Console.messagesCleared":
                 applyConsoleEvent(method, params, targetID: targetID, to: &logs)
@@ -773,13 +777,14 @@ final class DeveloperToolsSession: ObservableObject {
     // type checker never meets the whole switch at once.
 
     /// The DOM mirror's tree events, applied to `dom`.
-    private static func applyTreeEvent(_ method: String, _ params: [String: Any], to dom: inout [Int: DOMNode],
+    private static func applyTreeEvent(_ method: String, _ params: [String: Any], showBrowserNodes: Bool,
+                                       to dom: inout [Int: DOMNode],
                                        changed changedNodes: inout Set<Int>, edited editedTree: inout Bool) {
         switch method {
         case "DOM.setChildNodes":
             guard let parent = params["parentId"] as? Int, let children = params["nodes"] as? [[String: Any]],
                   dom[parent] != nil else { return }
-            let childrenIDs = Self.addNodes(children, into: &dom, parent: parent)
+            let childrenIDs = Self.addNodes(children, into: &dom, parent: parent, showBrowserNodes: showBrowserNodes)
             // ::before, the shadow root and the rest stay beside them.
             let extras = (dom[parent]?.children ?? []).filter { dom[$0]?.isExtraChild ?? false }
             let ordered = DOMNode.treeOrder(extras + childrenIDs, in: dom)
@@ -798,7 +803,7 @@ final class DeveloperToolsSession: ObservableObject {
         case "DOM.childNodeInserted":
             guard let parent = params["parentNodeId"] as? Int, var container = dom[parent],
                   let child = params["node"] as? [String: Any],
-                  let id = Self.addNodes([child], into: &dom, parent: parent).first,
+                  let id = Self.addNodes([child], into: &dom, parent: parent, showBrowserNodes: showBrowserNodes).first,
                   !container.children.contains(id) else { return }
             let previous = (params["previousNodeId"] as? Int).flatMap { container.children.firstIndex(of: $0) }
             container.children.insert(id, at: previous.map { $0 + 1 } ?? 0)
@@ -813,8 +818,8 @@ final class DeveloperToolsSession: ObservableObject {
             let childKey = method == "DOM.shadowRootPushed" ? "root" : "pseudoElement"
             guard let parent = params[parentKey] as? Int, var container = dom[parent],
                   let child = params[childKey] as? [String: Any],
-                  DeveloperElementsSettings.showUserAgentShadowDOM || child["shadowRootType"] as? String != "user-agent",
-                  let id = Self.addNodes([child], into: &dom, parent: parent).first,
+                  showBrowserNodes || child["shadowRootType"] as? String != "user-agent",
+                  let id = Self.addNodes([child], into: &dom, parent: parent, showBrowserNodes: showBrowserNodes).first,
                   !container.children.contains(id) else { return }
             container.children = DOMNode.treeOrder(container.children + [id], in: dom)
             container.count += 1
@@ -960,7 +965,7 @@ final class DeveloperToolsSession: ObservableObject {
         }
         guard let raw, domRevision == revision else { return }
         var tree: [Int: DOMNode] = [:]
-        guard let id = Self.addNodes([raw], into: &tree, parent: nil).first else { return }
+        guard let id = Self.addNodes([raw], into: &tree, parent: nil, showBrowserNodes: elementSettings.showUserAgentShadowDOM).first else { return }
         nodes = tree
         root = id
         expanded = [id]
@@ -1019,7 +1024,8 @@ final class DeveloperToolsSession: ObservableObject {
         return name.lowercased().hasPrefix("search-")
     }
 
-    static func addNodes(_ raw: [[String: Any]], into tree: inout [Int: DOMNode], parent: Int?) -> [Int] {
+    static func addNodes(_ raw: [[String: Any]], into tree: inout [Int: DOMNode], parent: Int?,
+                         showBrowserNodes: Bool) -> [Int] {
         raw.prefix(800).compactMap { node in
             guard let id = node["nodeId"] as? Int, id > 0, tree[id] != nil || tree.count < Self.mirrorLimit,
                   !Self.isSearchOverlay(node) else { return nil }
@@ -1039,10 +1045,10 @@ final class DeveloperToolsSession: ObservableObject {
                 tree[id] = DOMNode(id: id, parent: parent, type: type, name: name, text: "", attributes: [],
                                    children: [], count: 0, pseudoType: pseudoType, shadowRootType: shadowRootType)
             }
-            let light = (node["children"] as? [[String: Any]]).map { addNodes($0, into: &tree, parent: id) }
+            let light = (node["children"] as? [[String: Any]]).map { addNodes($0, into: &tree, parent: id, showBrowserNodes: showBrowserNodes) }
             // What WebKit sends beside the children, as raw protocol nodes.
-            let extras = Self.extraPayloads(of: node)
-            let extraIDs = extras.map { addNodes($0, into: &tree, parent: id) } ?? []
+            let extras = Self.extraPayloads(of: node, showBrowserNodes: showBrowserNodes)
+            let extraIDs = extras.map { addNodes($0, into: &tree, parent: id, showBrowserNodes: showBrowserNodes) } ?? []
             let children: [Int]
             if light == nil && extras == nil {
                 children = existing?.children ?? []
@@ -1074,13 +1080,12 @@ final class DeveloperToolsSession: ObservableObject {
     /// only with Settings › Preferences › Elements › "Show user agent
     /// shadow DOM" on, as in Chrome),
     /// template content and frame document; nil when it sent none.
-    static func extraPayloads(of node: [String: Any]) -> [[String: Any]]? {
+    static func extraPayloads(of node: [String: Any], showBrowserNodes: Bool) -> [[String: Any]]? {
         var output: [[String: Any]] = []
         var found = false
         if let pseudo = node["pseudoElements"] as? [[String: Any]] { output += pseudo; found = true }
         if let shadows = node["shadowRoots"] as? [[String: Any]] {
-            let browsers = DeveloperElementsSettings.showUserAgentShadowDOM
-            output += shadows.filter { browsers || $0["shadowRootType"] as? String != "user-agent" }
+            output += shadows.filter { showBrowserNodes || $0["shadowRootType"] as? String != "user-agent" }
             found = true
         }
         for key in ["templateContent", "contentDocument"] {
@@ -1121,7 +1126,7 @@ final class DeveloperToolsSession: ObservableObject {
                 guard session.domRevision == revision, let current = session.nodes[node.id],
                       let children, children.count > current.children.count else { return }
                 var tree = session.nodes
-                let ids = Self.addNodes(children, into: &tree, parent: node.id)
+                let ids = Self.addNodes(children, into: &tree, parent: node.id, showBrowserNodes: session.elementSettings.showUserAgentShadowDOM)
                 tree[node.id]?.children = ids
                 session.nodes = tree
                 session.syncNodes(Set(ids))
@@ -1341,7 +1346,7 @@ final class DeveloperToolsSession: ObservableObject {
         var tree = nodes
         var parent: Int?
         for node in path {
-            guard let id = Self.addNodes([node], into: &tree, parent: parent).first else { break }
+            guard let id = Self.addNodes([node], into: &tree, parent: parent, showBrowserNodes: elementSettings.showUserAgentShadowDOM).first else { break }
             if let parent, let siblings = tree[parent]?.children, !siblings.contains(id) {
                 let ordered = DOMNode.treeOrder(siblings + [id], in: tree)
                 tree[parent]?.children = ordered
@@ -1392,7 +1397,7 @@ final class DeveloperToolsSession: ObservableObject {
     func highlightNode(_ id: Int, config: DeveloperHighlight) {
         showHighlight(.node(id, config)) { session, target in
             _ = try await session.command("DOM.highlightNode", [
-                "nodeId": id, "highlightConfig": config.protocolValue,
+                "nodeId": id, "highlightConfig": config.protocolValue(detailed: session.elementSettings.detailedInspectTooltip),
             ], targetID: target)
             await session.showRulers(true, target: target)
         }
@@ -1410,7 +1415,7 @@ final class DeveloperToolsSession: ObservableObject {
         }
         showHighlight(.selector(selector, config)) { session, target in
             _ = try await session.command("DOM.highlightSelector", [
-                "selectorString": selector, "highlightConfig": config.protocolValue,
+                "selectorString": selector, "highlightConfig": config.protocolValue(detailed: session.elementSettings.detailedInspectTooltip),
             ], targetID: target)
             await session.showRulers(true, target: target)
         }
@@ -1428,7 +1433,7 @@ final class DeveloperToolsSession: ObservableObject {
     private var rulersShown = false
 
     func showRulers(_ on: Bool, target: String?) async {
-        let wanted = on && DeveloperElementsSettings.showRulersOnHover
+        let wanted = on && elementSettings.showRulersOnHover
         guard wanted != rulersShown else { return }
         rulersShown = wanted
         // Not every WebKit has Page.setShowRulers; without it there are none.
@@ -1442,7 +1447,7 @@ final class DeveloperToolsSession: ObservableObject {
         let tree = nodes
         nodes = tree
         guard ready else { return }
-        let on = DeveloperElementsSettings.showUserAgentShadowDOM
+        let on = elementSettings.showUserAgentShadowDOM
         run { session in
             _ = try? await session.elementsBridge("return searchElements.setUserAgentShadowDOM(on);", ["on": on])
             if session.panel == .elements {
@@ -1634,7 +1639,7 @@ final class DeveloperToolsSession: ObservableObject {
         if let id {
             // The same boxes and label as a hover in the tree.
             _ = try? await command("DOM.highlightNode", [
-                "objectId": id, "highlightConfig": DeveloperHighlight.chrome.protocolValue,
+                "objectId": id, "highlightConfig": DeveloperHighlight.chrome.protocolValue(detailed: elementSettings.detailedInspectTooltip),
             ], targetID: domTargetID)
         } else {
             _ = try? await command("DOM.hideHighlight", targetID: domTargetID)

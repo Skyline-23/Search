@@ -346,7 +346,7 @@ extension DeveloperToolsSession {
         ]) as? [[String: Any]] else { return }
         var tree = nodes
         let old = Set(tree[parent]?.children ?? [])
-        let ids = Self.addNodes(children, into: &tree, parent: parent)
+        let ids = Self.addNodes(children, into: &tree, parent: parent, showBrowserNodes: elementSettings.showUserAgentShadowDOM)
         tree[parent]?.children = ids
         tree[parent]?.count = ids.count
         for gone in old.subtracting(ids) { tree.removeValue(forKey: gone) }
@@ -362,7 +362,7 @@ extension DeveloperToolsSession {
         var added = Set<Int>()
         for item in chain[...start].reversed() {
             guard let parent = item["parentId"] as? Int, tree[parent] != nil,
-                  let id = Self.addNodes([item], into: &tree, parent: parent).first else { break }
+                  let id = Self.addNodes([item], into: &tree, parent: parent, showBrowserNodes: elementSettings.showUserAgentShadowDOM).first else { break }
             if let siblings = tree[parent]?.children, !siblings.contains(id) {
                 let ordered = DOMNode.treeOrder(siblings + [id], in: tree)
                 tree[parent]?.children = ordered
@@ -399,7 +399,7 @@ extension DeveloperToolsSession {
             ]) as? [String: Any]
             guard let raw, let node = session.nodes[id] else { return }
             var tree = session.nodes
-            _ = Self.addNodes([raw], into: &tree, parent: node.parent)
+            _ = Self.addNodes([raw], into: &tree, parent: node.parent, showBrowserNodes: session.elementSettings.showUserAgentShadowDOM)
             var open = session.expanded
             var stack = [id]
             while let next = stack.popLast(), open.count < 3_000 {

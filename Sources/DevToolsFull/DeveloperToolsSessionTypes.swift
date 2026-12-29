@@ -434,8 +434,8 @@ struct DeveloperHighlight: Equatable {
     }
 
     /// DOM.HighlightConfig.
-    var protocolValue: [String: Any] {
-        var config: [String: Any] = ["showInfo": showInfo && DeveloperElementsSettings.detailedInspectTooltip]
+    func protocolValue(detailed: Bool) -> [String: Any] {
+        var config: [String: Any] = ["showInfo": showInfo && detailed]
         if let content { config["contentColor"] = content.protocolValue }
         if let padding { config["paddingColor"] = padding.protocolValue }
         if let border { config["borderColor"] = border.protocolValue }

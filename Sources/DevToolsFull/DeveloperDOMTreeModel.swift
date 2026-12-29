@@ -102,7 +102,7 @@ final class DeveloperDOMTreeModel: ObservableObject {
         guard let session else { return }
         let elements = session.elements
         let next = Self.flatten(nodes: session.nodes, root: session.root, expanded: session.expanded,
-                                comments: DeveloperElementsSettings.showHTMLComments,
+                                comments: session.elementSettings.showHTMLComments,
                                 adopted: elements.adoptedSheets, adoptedOpen: elements.adoptedOpen)
         loadAdoptedSheets(next, session)
         rebuilds += 1
