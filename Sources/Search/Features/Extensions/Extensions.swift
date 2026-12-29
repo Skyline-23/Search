@@ -95,7 +95,8 @@ final class Extensions: NSObject, ObservableObject {
     private let storage: any ExtensionStorage
     var proxy: BrowserProxy { storage.proxy }
     func announceProxy(_ message: String) { (browser ?? registry?.front)?.announce(message) }
-    var clipboard: NSPasteboard { storage.clipboard }
+    let devices: any ExtensionDevices
+    var clipboard: NSPasteboard { devices.clipboard }
     /// A refusal lasts through a reload of the extension. Uninstalling
     /// forgets it along with the corresponding saved grant.
     var clipboardReadRefused: Set<String> = []
@@ -306,7 +307,8 @@ final class Extensions: NSObject, ObservableObject {
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
     init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
-         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative, fetch: ExtensionFetch,
+         storage: any ExtensionStorage, devices: any ExtensionDevices, separate: Bool,
+         watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative, fetch: ExtensionFetch,
          processes: PageProcesses, capture: ExtensionCapture) {
         self.capture = capture
         self.processes = processes
@@ -319,6 +321,7 @@ final class Extensions: NSObject, ObservableObject {
         registry = windows
         self.profiles = profiles
         self.storage = storage
+        self.devices = devices
         separateProfiles = separate
         root = storage.directory(for: profile)
         defaults = storage.preferences(for: profile)

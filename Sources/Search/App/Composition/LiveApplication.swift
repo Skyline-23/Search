@@ -147,6 +147,7 @@ final class LiveApplication: ApplicationSource {
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(folder: folder, settings: preferences.store, proxy: proxy),
+            extensionDevices: MacExtensionDevices(),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),

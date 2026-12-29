@@ -15,7 +15,6 @@ protocol ExtensionStorage: AnyObject {
     var separateProfiles: Bool { get }
     var activity: any IdleSource { get }
     var requests: any ExtensionRequests { get }
-    var clipboard: NSPasteboard { get }
     var nativeHostFolders: [URL] { get }
     var safariApplications: [URL] { get }
     func directory(for profile: UUID) -> URL
@@ -38,6 +37,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     private let processes: PageProcesses
     private let motion: Motion
     private let storage: any ExtensionStorage
+    private let devices: any ExtensionDevices
     var safariApplications: [URL] { storage.safariApplications }
     private let watch: ExtensionWatch
     private(set) lazy var indicator = RecordingIndicator(windows: windows)
@@ -92,12 +92,14 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     @available(macOS 15.4, *)
     var ports: ExtensionNative { surfaces.ports }
 
-    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage, processes: PageProcesses, motion: Motion) {
+    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage,
+         devices: any ExtensionDevices, processes: PageProcesses, motion: Motion) {
         self.motion = motion
         self.processes = processes
         self.windows = windows
         self.profiles = profiles
         self.storage = storage
+        self.devices = devices
         watch = ExtensionWatch(activity: storage.activity)
         separate = storage.separateProfiles
     }
@@ -107,7 +109,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
         let owner = Extensions(profile: id, windows: windows, profiles: profiles,
-                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports, fetch: surfaces.fetch,
+                               storage: storage, devices: devices, separate: separate, watch: watch, popup: popup, ports: ports, fetch: surfaces.fetch,
                                processes: processes, capture: capture)
         owners[id] = owner
         return owner

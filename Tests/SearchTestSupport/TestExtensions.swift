@@ -25,15 +25,6 @@ final class TestExtensions: ExtensionStorage {
     private let folder: URL
     private let settings: UserDefaults
     private var domains = [UUID: String]()
-    private var board: NSPasteboard?
-
-    var clipboard: NSPasteboard {
-        if let board { return board }
-        let made = NSPasteboard.withUniqueName()
-        board = made
-        return made
-    }
-
     init(folder: URL, settings: UserDefaults, requests: any ExtensionRequests, sessions: ProxySessions) {
         self.sessions = sessions
         self.requests = requests
@@ -68,8 +59,6 @@ final class TestExtensions: ExtensionStorage {
     }
 
     func clear() {
-        board?.releaseGlobally()
-        board = nil
         for domain in domains.values { settings.removePersistentDomain(forName: domain) }
         domains.removeAll()
     }
@@ -92,5 +81,35 @@ private struct QuietDesktop: IdleSource {
 struct OfflineExtensions: ExtensionRequests {
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         throw URLError(.notConnectedToInternet)
+    }
+}
+
+@MainActor
+final class TestExtensionDevices: ExtensionDevices {
+    private var board: NSPasteboard?
+
+    var clipboard: NSPasteboard {
+        if let board { return board }
+        let made = NSPasteboard.withUniqueName()
+        board = made
+        return made
+    }
+
+    let speech: any ExtensionSpeech = TestVoice()
+    func keepAwake(display: Bool) -> AnyCancellable? { nil }
+    func reportActivity() {}
+
+    func clear() {
+        board?.releaseGlobally()
+        board = nil
+    }
+
+    private final class TestVoice: ExtensionSpeech {
+        private(set) var isSpeaking = false
+        var voices: [[String: Any]] { [] }
+        func speak(_ text: String, enqueue: Bool, voice: String?, rate: Double?) { isSpeaking = true }
+        func stop() { isSpeaking = false }
+        func pause() { isSpeaking = false }
+        func resume() { isSpeaking = true }
     }
 }

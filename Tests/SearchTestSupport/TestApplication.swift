@@ -39,6 +39,7 @@ extension XCTestCase {
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
         let transports = ProxySessions()
+        let devices = TestExtensionDevices()
         let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests, sessions: transports)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
@@ -51,6 +52,7 @@ extension XCTestCase {
         addTeardownBlock { @MainActor in
             writer.drain()
             extensions.clear()
+            devices.clear()
             for id in ["lite", "full"] { store.removePersistentDomain(forName: packages.suite(id)) }
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
@@ -67,7 +69,7 @@ extension XCTestCase {
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: OfflineDescriptions()),
             connections: connections,
-            extensionStorage: extensions,
+            extensionStorage: extensions, extensionDevices: devices,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             sessions: sessions,
             loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev, packages: packages),

@@ -41,6 +41,7 @@ struct PageDependencies {
     let learnedSites: LearnedSites
     let connections: any PageConnections
     let extensionStorage: any ExtensionStorage
+    let extensionDevices: any ExtensionDevices
     var memory: PageMemoryInput
     let sessions: WebsiteSessions
     var loading: PageLoading
@@ -122,7 +123,8 @@ final class PageServices {
         loading = inputs.loading
         loading.packages.windows = windows
         connections = inputs.connections
-        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage, processes: processes, motion: prefs.motion)
+        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage,
+                                        devices: inputs.extensionDevices, processes: processes, motion: prefs.motion)
         display.icons.extensionIcons = extensions
         panels = inputs.panels
         if inputs.observeCapture { capture.observe(extensions) }

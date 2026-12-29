@@ -18,14 +18,6 @@ final class InstalledExtensions: ExtensionStorage {
         requests = StoreRequests(sessions: proxy.sessions)
     }
 
-    /// The browser and its extensions share the Mac's clipboard. The
-    /// hidden copy probe can supply a named pasteboard of its own.
-    private(set) lazy var clipboard: NSPasteboard = {
-        guard Store.testing, let name = ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"],
-              !name.isEmpty else { return .general }
-        return NSPasteboard(name: NSPasteboard.Name(name))
-    }()
-
     var safariApplications: [URL] {
         Store.testing ? [folder.appendingPathComponent("Applications")] : SafariApps.places
     }

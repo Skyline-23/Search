@@ -3,7 +3,6 @@ import WebKit
 import Combine
 import NaturalLanguage
 import UserNotifications
-import IOKit.pwr_mgt
 import CryptoKit
 
 // The Chrome APIs WebKit doesn't have, filled in by the browser itself.
@@ -7412,9 +7411,6 @@ enum ExtensionShims {
 
     // MARK: - answering
 
-    /// One voice for every extension that reads aloud.
-    static let speaker = NSSpeechSynthesizer()
-
     static func answer(_ message: Any, from context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
         guard let body = message as? [String: Any], let api = body["api"] as? String else {
             return ["error": "Not a Search message"]
@@ -8216,32 +8212,22 @@ enum ExtensionShims {
         // MARK: speech
         case "tts.speak":
             let options = (args.count > 1 ? args[1] : nil) as? [String: Any] ?? [:]
-            if !(options["enqueue"] as? Bool ?? false) { speaker.stopSpeaking() }
-            if let voice = options["voiceName"] as? String,
-               let match = NSSpeechSynthesizer.availableVoices.first(where: { NSSpeechSynthesizer.attributes(forVoice: $0)[.name] as? String == voice }) {
-                speaker.setVoice(match)
-            }
-            if let rate = options["rate"] as? Double { speaker.rate = Swift.Float(180 * rate) }
-            speaker.startSpeaking(first as? String ?? "")
+            owner.devices.speech.speak(first as? String ?? "", enqueue: options["enqueue"] as? Bool ?? false,
+                                       voice: options["voiceName"] as? String, rate: options["rate"] as? Double)
             return nil
         case "tts.stop":
-            speaker.stopSpeaking()
+            owner.devices.speech.stop()
             return nil
         case "tts.pause":
-            speaker.pauseSpeaking(at: .immediateBoundary)
+            owner.devices.speech.pause()
             return nil
         case "tts.resume":
-            speaker.continueSpeaking()
+            owner.devices.speech.resume()
             return nil
         case "tts.isSpeaking":
-            return speaker.isSpeaking
+            return owner.devices.speech.isSpeaking
         case "tts.getVoices":
-            return NSSpeechSynthesizer.availableVoices.map { voice -> [String: Any] in
-                let attributes = NSSpeechSynthesizer.attributes(forVoice: voice)
-                return ["voiceName": attributes[.name] as? String ?? voice.rawValue,
-                        "lang": (attributes[.localeIdentifier] as? String ?? "").replacingOccurrences(of: "_", with: "-"),
-                        "remote": false, "eventTypes": ["start", "end"]]
-            }
+            return owner.devices.speech.voices
 
         // MARK: the worker, up before a page talks to it
         case "background.observe":
@@ -8609,18 +8595,13 @@ enum ExtensionShims {
             let display = (first as? String) == "display"
             let run = owner.runs[id]
             run.keepAwake = nil
-            var assertion: IOPMAssertionID = 0
-            let kind = (display ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep) as CFString
-            if IOPMAssertionCreateWithName(kind, IOPMAssertionLevel(kIOPMAssertionLevelOn), "An extension in Search" as CFString, &assertion) == kIOReturnSuccess {
-                run.keepAwake = AnyCancellable { [assertion] in IOPMAssertionRelease(assertion) }
-            }
+            run.keepAwake = owner.devices.keepAwake(display: display)
             return nil
         case "power.releaseKeepAwake":
             owner.runs[id].keepAwake = nil
             return nil
         case "power.reportActivity":
-            var assertion: IOPMAssertionID = 0
-            IOPMAssertionDeclareUserActivity("An extension in Search" as CFString, kIOPMUserActiveLocal, &assertion)
+            owner.devices.reportActivity()
             return nil
 
         // MARK: browsing data

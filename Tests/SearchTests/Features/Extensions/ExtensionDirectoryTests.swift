@@ -7,6 +7,19 @@ import XCTest
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionDirectoryTests: WindowTestCase {
+    func testSpeechUsesOneVoicePerApplicationWithoutSystemAudio() {
+        let other = isolatedWindows()
+        let first = testExtensions.devices.speech
+        let second = other.pageServices.extensions.owner(for: Profile.personalID).devices.speech
+        first.speak("one", enqueue: false, voice: nil, rate: nil)
+        XCTAssertTrue(first.isSpeaking)
+        XCTAssertFalse(second.isSpeaking)
+        second.speak("two", enqueue: false, voice: nil, rate: nil)
+        first.stop()
+        XCTAssertFalse(first.isSpeaking)
+        XCTAssertTrue(second.isSpeaking)
+    }
+
     func testReloadDetachesOldPanelAndHeaderResultsAndEndsOnlyItsOwnActivity() {
         let a = testWindows.pageServices.extensions.owner(for: Profile.personalID)
         let other = isolatedWindows()
