@@ -19,17 +19,10 @@ final class RoomySquaresTests: XCTestCase {
     }
 
     func testThePrefsGiveTheSquare() {
-        let keys = ["sidebar.roomy", "sidebar.roomy.squares"]
-        let saved = Dictionary(uniqueKeysWithValues: keys.map { ($0, Store.settings.object(forKey: $0)) })
-        defer {
-            for (key, value) in saved {
-                if let value { Store.settings.set(value, forKey: key) } else { Store.settings.removeObject(forKey: key) }
-            }
-        }
-        keys.forEach(Store.settings.removeObject)
-        let prefs = Preferences()
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
         XCTAssertTrue(prefs.roomySquares, "no line: on")
-        XCTAssertNil(Store.settings.object(forKey: "sidebar.roomy.squares"), "nothing written for the default")
+        XCTAssertNil(store.object(forKey: "sidebar.roomy.squares"), "nothing written for the default")
         for roomy in [false, true] {
             for squares in [false, true] {
                 prefs.roomyTabs = roomy
@@ -38,11 +31,11 @@ final class RoomySquaresTests: XCTestCase {
             }
         }
         // Read again from the file, a missing line puts it back on.
-        Store.settings.removeObject(forKey: "sidebar.roomy.squares")
+        store.removeObject(forKey: "sidebar.roomy.squares")
         prefs.reread()
         XCTAssertTrue(prefs.roomySquares)
-        Store.settings.set(false, forKey: "sidebar.roomy.squares")
-        XCTAssertFalse(Preferences().roomySquares)
+        store.set(false, forKey: "sidebar.roomy.squares")
+        XCTAssertFalse(isolatedPreferences(store: store).roomySquares)
     }
 
     func testALineInsideRoomierTabsOnlyWhileItIsOn() throws {
@@ -50,9 +43,7 @@ final class RoomySquaresTests: XCTestCase {
         XCTAssertEqual(line.within, "sidebar.roomy")
         XCTAssertFalse(SettingsIndex.drawn.contains { $0.id == line.id }, "a line, not a row")
         XCTAssertTrue(SettingsIndex.find("pinned squares").contains { $0.id == line.id })
-        let prefs = Preferences()
-        let was = (prefs.sidebar, prefs.sideIcons, prefs.roomyTabs)
-        defer { (prefs.sidebar, prefs.sideIcons, prefs.roomyTabs) = was }
+        let prefs = isolatedPreferences()
         prefs.sidebar = true
         prefs.sideIcons = false
         prefs.roomyTabs = false

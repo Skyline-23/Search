@@ -4,36 +4,20 @@ import XCTest
 /// Checks the Arc-inspired sidebar preference, Settings entry, and pin grid sizing.
 @MainActor
 final class ArcSidebarTests: XCTestCase {
-    private var previousArcSidebar: Any?
-
     override class func setUp() {
         TestWorld.enter()
     }
 
-    override func setUp() {
-        super.setUp()
-        previousArcSidebar = Store.settings.object(forKey: Preferences.arcSidebarKey)
-        Store.settings.removeObject(forKey: Preferences.arcSidebarKey)
-    }
-
-    override func tearDown() {
-        if let previousArcSidebar {
-            Store.settings.set(previousArcSidebar, forKey: Preferences.arcSidebarKey)
-        } else {
-            Store.settings.removeObject(forKey: Preferences.arcSidebarKey)
-        }
-        super.tearDown()
-    }
-
     func testArcSidebarDefaultsOffAndPersistsToggle() {
-        let prefs = Preferences()
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
         XCTAssertFalse(prefs.arcSidebar)
         XCTAssertFalse(prefs.usesArcSidebar)
 
         prefs.arcSidebar = true
-        XCTAssertTrue(Store.settings.bool(forKey: Preferences.arcSidebarKey))
+        XCTAssertTrue(store.bool(forKey: Preferences.arcSidebarKey))
 
-        let reloaded = Preferences()
+        let reloaded = isolatedPreferences(store: store)
         XCTAssertTrue(reloaded.arcSidebar)
     }
 

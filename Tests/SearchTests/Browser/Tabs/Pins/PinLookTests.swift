@@ -10,15 +10,7 @@ final class PinLookTests: XCTestCase {
     }
 
     func testDefaultsMatchToday() {
-        let saved = (Store.settings.object(forKey: Preferences.pinCornerKey),
-                     Store.settings.object(forKey: Preferences.pinSizeKey))
-        defer {
-            Store.settings.set(saved.0, forKey: Preferences.pinCornerKey)
-            Store.settings.set(saved.1, forKey: Preferences.pinSizeKey)
-        }
-        Store.settings.removeObject(forKey: Preferences.pinCornerKey)
-        Store.settings.removeObject(forKey: Preferences.pinSizeKey)
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertEqual(prefs.pinCorner, .rounded)
         XCTAssertEqual(prefs.pinSize, .compact)
         XCTAssertEqual(PinCorner.rounded.ratio, 9 / 34)
@@ -51,7 +43,7 @@ final class PinLookTests: XCTestCase {
                             ("essentials", "pins.size"), ("boxy", "pins.corner")] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == id }, words)
         }
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         prefs.sidebar = true
         prefs.sideIcons = false
         XCTAssertTrue(SettingsIndex.applies(SettingsIndex.item("pins.size")!, prefs))

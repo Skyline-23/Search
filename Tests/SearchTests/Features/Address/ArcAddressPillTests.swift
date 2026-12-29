@@ -33,9 +33,7 @@ final class ArcAddressPillTests: XCTestCase {
     }
 
     func testTheArcSwitchLeavesShowOnlyTheSiteAsItWas() {
-        let prefs = Preferences()
-        let saved = (prefs.arcSidebar, prefs.siteOnlyAddress)
-        defer { (prefs.arcSidebar, prefs.siteOnlyAddress) = saved }
+        let prefs = isolatedPreferences()
         prefs.siteOnlyAddress = false
         prefs.arcSidebar = true
         XCTAssertFalse(prefs.siteOnlyAddress)

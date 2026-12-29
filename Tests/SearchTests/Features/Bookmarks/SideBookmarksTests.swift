@@ -7,39 +7,23 @@ import XCTest
 /// model only.
 @MainActor
 final class SideBookmarksTests: XCTestCase {
-    override class func setUp() {
-        setenv("SEARCH_PROBE", "side-bookmarks-\(getpid())", 1)
-        super.setUp()
-    }
-
-    private let keys = ["sidebar", "bookmarks.bar", "bookmarks.side", "bookmarks.iconsOnly"]
-    private var saved: [(String, Any?)] = []
-
-    override func setUp() async throws {
-        saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        keys.forEach(Store.settings.removeObject(forKey:))
-    }
-
-    override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
-    }
-
     func testOffUnlessAskedForAndOnlyDownASide() {
-        Store.settings.set(true, forKey: "sidebar")
-        let prefs = Preferences()
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
+        prefs.sidebar = true
         prefs.bookmarksBar = true
         XCTAssertFalse(prefs.bookmarksInSidebar)
         XCTAssertFalse(prefs.sideBookmarks)
         prefs.bookmarksInSidebar = true
         XCTAssertTrue(prefs.sideBookmarks)
-        XCTAssertTrue(Preferences().bookmarksInSidebar, "kept")
+        XCTAssertTrue(isolatedPreferences(store: store).bookmarksInSidebar, "kept")
         prefs.sidebar = false
         XCTAssertFalse(prefs.sideBookmarks, "with the tabs across the top the bar stays above the page")
     }
 
     func testOnlyWithTheBarShown() {
-        Store.settings.set(true, forKey: "sidebar")
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        prefs.sidebar = true
         prefs.bookmarksInSidebar = true
         XCTAssertFalse(prefs.sideBookmarks, "the bar hidden is hidden in the column too")
         let item = try! XCTUnwrap(SettingsIndex.item("bookmarks.side"))
@@ -50,8 +34,8 @@ final class SideBookmarksTests: XCTestCase {
     }
 
     func testTheBarAboveThePageKeepsItsOwnSwitch() {
-        Store.settings.set(true, forKey: "sidebar")
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        prefs.sidebar = true
         prefs.bookmarksBar = true
         prefs.bookmarksInSidebar = true
         prefs.bookmarksInSidebar = false
@@ -84,8 +68,8 @@ final class SideBookmarksTests: XCTestCase {
         XCTAssertEqual(SideBookmarks.lines(roots, tiles: false, room: 120, row: 28).count, roots.count, "off: a row each")
         XCTAssertEqual(SideBookmarks.lines([mark(0), mark(1)], tiles: true, room: 0, row: 28).count, 2, "never fewer than one across")
 
-        Store.settings.set(true, forKey: "sidebar")
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        prefs.sidebar = true
         prefs.bookmarksBar = true
         prefs.bookmarksInSidebar = true
         prefs.bookmarksIconsOnly = false
@@ -123,13 +107,16 @@ final class SideBookmarksTests: XCTestCase {
         XCTAssertNil(SettingsIndex.item("bookmarks.sideFolders"), "no row of its own")
         let side = try XCTUnwrap(SettingsIndex.item("bookmarks.side"))
         XCTAssertTrue(side.detail.contains("inline"), "the sidebar's own row says so")
-        let bookmarks = Bookmarks(file: "side-folders-\(getpid()).json")
+        TestWorld.enter()
+        let store = isolatedSettings()
+        let file = "side-folders-\(UUID().uuidString).json"
+        let bookmarks = Bookmarks(file: file, settings: store)
         defer { bookmarks.retire() }
         XCTAssertNotNil(SideBookmarks.open(bookmarks, compact: false))
         XCTAssertNil(SideBookmarks.open(bookmarks, compact: true), "the column icons only keeps the menus")
         bookmarks.toggleSideOpen(work.id)
         XCTAssertEqual(bookmarks.sideOpen, [work.id])
-        XCTAssertEqual(Bookmarks(file: "side-folders-\(getpid()).json").sideOpen, [work.id], "kept between launches")
+        XCTAssertEqual(Bookmarks(file: file, settings: store).sideOpen, [work.id], "kept between launches")
         bookmarks.toggleSideOpen(work.id)
         XCTAssertTrue(bookmarks.sideOpen.isEmpty)
     }

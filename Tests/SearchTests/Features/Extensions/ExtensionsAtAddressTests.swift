@@ -75,18 +75,6 @@ final class ExtensionsAtAddressShownTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["extensions.atAddress", "sidebar", "sidebar.icons", "sidebar.narrowIcons", "sidebar.narrowed",
-                        "address.shown", "address.place"]
-    private var saved: [(String, Any?)] = []
-
-    override func setUp() async throws {
-        saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-    }
-
-    override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
-    }
-
     func testOnlyWithTitlesDownTheSideAndTheAddressInTheColumn() throws {
         let item = try XCTUnwrap(SettingsIndex.item("extensions.atAddress"))
         let shown = laidOut()
@@ -114,7 +102,7 @@ final class ExtensionsAtAddressShownTests: XCTestCase {
     }
 
     private func laidOut() -> Preferences {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         prefs.extensionsAtAddress = true
         prefs.sidebar = true
         prefs.sideIcons = false

@@ -12,21 +12,17 @@ final class ListedPinsTilesTests: XCTestCase {
     }
 
     func testOffByDefault() {
+        let store = isolatedSettings()
         let key = Preferences.listedPinsTilesKey
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.removeObject(forKey: key)
-        let prefs = Preferences()
+        let prefs = isolatedPreferences(store: store)
         XCTAssertFalse(prefs.listedPinsTiles)
-        XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
+        XCTAssertNil(store.object(forKey: key), "nothing written for the default")
         prefs.listedPinsTiles = true
-        XCTAssertTrue(Preferences().listedPinsTiles, "turned on, it stays on")
+        XCTAssertTrue(isolatedPreferences(store: store).listedPinsTiles, "turned on, it stays on")
     }
 
     func testShowsOnlyWithPinnedRows() {
-        let prefs = Preferences()
-        let before = (prefs.sidebar, prefs.listsPins, prefs.listedPinsTiles)
-        defer { (prefs.sidebar, prefs.listsPins, prefs.listedPinsTiles) = before }
+        let prefs = isolatedPreferences()
         prefs.sidebar = true
         prefs.listsPins = true
         prefs.listedPinsTiles = true
@@ -42,9 +38,7 @@ final class ListedPinsTilesTests: XCTestCase {
         for words in ["zen essentials", "bare tile", "listed pins"] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "pins.listedTiles" }, words)
         }
-        let prefs = Preferences()
-        let before = (prefs.sidebar, prefs.listsPins)
-        defer { (prefs.sidebar, prefs.listsPins) = before }
+        let prefs = isolatedPreferences()
         (prefs.sidebar, prefs.listsPins) = (true, true)
         XCTAssertTrue(SettingsIndex.applies(item, prefs))
         prefs.listsPins = false
