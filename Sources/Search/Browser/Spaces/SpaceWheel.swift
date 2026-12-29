@@ -134,18 +134,18 @@ struct WheelSteps {
 /// (tabletProximity), the pointer's events while it is near are the
 /// tablet's (subtype tabletPoint), and the driver's own process posts them.
 @MainActor
-enum PenPan {
+struct PenPan {
     /// A pen near the tablet, as last told.
-    static var near = false
+    var near = false
 
     /// Any event the app sees: a pen coming near or going, or the pointer
     /// moved by the pen or by something else.
-    static func note(_ event: NSEvent) {
+    mutating func note(_ event: NSEvent) {
         switch event.type {
         case .tabletProximity:
             near = event.isEnteringProximity
         case .mouseMoved, .leftMouseDown, .leftMouseDragged, .rightMouseDown, .otherMouseDown:
-            near = isTablet(subtype: event.subtype)
+            near = Self.isTablet(subtype: event.subtype)
         default:
             break
         }
@@ -156,22 +156,22 @@ enum PenPan {
     }
 
     /// A scroll event of the pen's pan.
-    static func isPen(_ event: NSEvent) -> Bool {
+    mutating func isPen(_ event: NSEvent) -> Bool {
         if near { return true }
         guard let cg = event.cgEvent else { return false }
         return fromTabletDriver(pid: pid_t(cg.getIntegerValueField(.eventSourceUnixProcessID)))
     }
 
-    private static var known: (pid: pid_t, tablet: Bool)?
+    private var known: (pid: pid_t, tablet: Bool)?
 
     /// The process that posted an event is a tablet's driver (Wacom's
     /// TabletDriver, WacomTabletDriver and the like).
-    static func fromTabletDriver(pid: pid_t) -> Bool {
+    mutating func fromTabletDriver(pid: pid_t) -> Bool {
         guard pid > 0, pid != getpid() else { return false }
         if let known, known.pid == pid { return known.tablet }
         var buffer = [CChar](repeating: 0, count: 256)
         let name = proc_name(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
-        let tablet = isTabletDriver(name)
+        let tablet = Self.isTabletDriver(name)
         known = (pid, tablet)
         return tablet
     }

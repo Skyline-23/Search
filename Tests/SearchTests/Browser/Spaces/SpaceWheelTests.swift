@@ -178,22 +178,22 @@ final class SpaceWheelTests: XCTestCase {
         XCTAssertTrue(PenPan.isTabletDriver("TabletDriver"))
         XCTAssertFalse(PenPan.isTabletDriver("logioptionsplus_agent"))
         XCTAssertFalse(PenPan.isTabletDriver(""))
-        XCTAssertFalse(PenPan.fromTabletDriver(pid: getpid()))
-        XCTAssertFalse(PenPan.fromTabletDriver(pid: 0))
+        var pan = PenPan(), other = PenPan()
+        XCTAssertFalse(pan.fromTabletDriver(pid: getpid()))
+        XCTAssertFalse(pan.fromTabletDriver(pid: 0))
         XCTAssertTrue(PenPan.isTablet(subtype: .tabletPoint))
         XCTAssertFalse(PenPan.isTablet(subtype: .mouseEvent))
-        let saved = PenPan.near
-        defer { PenPan.near = saved }
         // The pen near: the scroll events are its pan; a plain wheel's not.
         let event = try panEvent(dx: -1, points: false, inverted: true)
-        PenPan.near = true
-        XCTAssertTrue(PenPan.isPen(event))
-        PenPan.near = false
-        XCTAssertFalse(PenPan.isPen(event))
+        pan.near = true
+        XCTAssertTrue(pan.isPen(event))
+        XCTAssertFalse(other.isPen(event))
+        pan.near = false
+        XCTAssertFalse(pan.isPen(event))
         // The mouse moved by a mouse: the pen is not what's scrolling.
-        PenPan.near = true
+        pan.near = true
         let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        PenPan.note(moved)
-        XCTAssertFalse(PenPan.near)
+        pan.note(moved)
+        XCTAssertFalse(pan.near)
     }
 }

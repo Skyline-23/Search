@@ -41,6 +41,7 @@ final class SpaceSwipe {
     /// A mouse's wheel over the tabs, as steps between spaces: each notch
     /// one, however quickly they come (SpaceWheel.swift).
     private var wheel = WheelSteps()
+    private var penPan = PenPan()
     /// Until when a new gesture is let go by: the hand that just brought a
     /// space is often still moving, and its next stroke would take one more.
     private var resting = Date.distantPast
@@ -130,12 +131,12 @@ final class SpaceSwipe {
             return pressed(event)
         case .mouseMoved:
             // Once the rows stand still, a moving pointer is going for a tab.
-            PenPan.note(event)
+            penPan.note(event)
             if abs(event.deltaX) + abs(event.deltaY) > 2 { reached() }
         case .tabletProximity:
-            PenPan.note(event)
+            penPan.note(event)
         case .keyDown, .leftMouseDown, .rightMouseDown:
-            PenPan.note(event)
+            penPan.note(event)
             // ⌃1–⌃9 go on from the space on its way in (Browser.goToSpace).
             if event.type != .keyDown || !event.modifierFlags.contains(.control) { interrupted() }
         default:
@@ -605,17 +606,17 @@ final class SpaceSwipe {
     /// The bench's way in (Bench "spacestroke"): a trackpad's scroll
     /// events, made up off any window, read as the monitor reads the real
     /// ones, told which window they are over and where.
-    func feed(_ event: NSEvent, in window: NSWindow, at point: NSPoint) -> Bool {
+    func feed(_ event: NSEvent, in window: NSWindow, at point: NSPoint, pen: Bool? = nil) -> Bool {
         fed = (window, point)
         defer { fed = nil }
-        return takes(event)
+        return takes(event, pen: pen)
     }
     private var fed: (window: NSWindow, point: NSPoint)?
     private func window(of event: NSEvent) -> NSWindow? { fed?.window ?? event.window }
     private func point(of event: NSEvent) -> NSPoint { fed?.point ?? event.locationInWindow }
 
     /// True for an event the swipe keeps for itself.
-    private func takes(_ event: NSEvent) -> Bool {
+    private func takes(_ event: NSEvent, pen simulated: Bool? = nil) -> Bool {
         // The window the fingers are over, at the start of a gesture or a
         // turn of the wheel; the rest of a gesture stays with it.
         let wheeled = WheelSteps.isWheel(precise: event.hasPreciseScrollingDeltas, phase: event.phase, momentum: event.momentumPhase)
@@ -640,7 +641,7 @@ final class SpaceSwipe {
         // a spin used to bring one, and then wait for the wheel to rest.
         if wheeled {
             // A pen's pan carries the spaces the way it carries the page (PenPan).
-            let pen = PenPan.isPen(event)
+            let pen = simulated ?? penPan.isPen(event)
             let along = WheelSteps.along(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, sidebar: browser.prefs.sidebar, pen: pen)
             guard along != 0, overTabs(event, in: browser), !overEditing(event) else { return false }
             let step = wheel.feed(along, notched: !event.hasPreciseScrollingDeltas, pen: pen, at: CACurrentMediaTime())

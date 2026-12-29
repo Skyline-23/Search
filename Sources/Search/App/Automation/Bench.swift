@@ -2393,7 +2393,6 @@ final class Bench {
             // it, as the event says (isDirectionInvertedFromDevice).
             let pen = request["pen"] as? Bool ?? false
             let inverted = request["inverted"] as? Bool ?? false
-            if pen { PenPan.near = true }
             func notch() -> NSEvent? {
                 guard let points else {
                     guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return nil }
@@ -2414,11 +2413,10 @@ final class Bench {
             var taken = 0
             for n in 0..<count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * every) {
-                    if let event = n == 0 ? first : notch(), browser.windows.swipes.feed(event, in: window, at: inWindow) { taken += 1 }
+                    if let event = n == 0 ? first : notch(), browser.windows.swipes.feed(event, in: window, at: inWindow, pen: pen) { taken += 1 }
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(count - 1) * every + 0.8) {
-                if pen { PenPan.near = false }
                 answer(["taken": count == 1 ? (taken == 1) as Any : taken as Any, "precise": first.hasPreciseScrollingDeltas,
                         "space": browser.space.name, "index": browser.spaces.firstIndex { $0.id == browser.spaceID } ?? -1,
                         "making": browser.makingSpace])
