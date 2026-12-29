@@ -388,6 +388,7 @@ final class Browsers {
     private(set) lazy var commands = WindowCommands(windows: self, input: input)
     private(set) lazy var launcher = Launcher(windows: self, shortcuts: shortcuts)
     private(set) lazy var linkChooser = LinkChooserPanel(windows: self)
+    private(set) lazy var about = AboutWindow(windows: self)
     let incomingLinks = IncomingLinks()
     let linkProbe = LinkProbe()
     private(set) lazy var mail = Mail(options: preferences, probe: linkProbe)

@@ -707,9 +707,9 @@ final class Links: NSObject, NSApplicationDelegate {
 
     /// The site in a tab of the window in front, as a link from another app.
     @MainActor
-    static func openWebsite() {
-        AboutWindow.close()
-        land(website, in: Shared.windows)
+    static func openWebsite(in windows: Browsers) {
+        windows.about.close()
+        land(website, in: windows)
         if !Store.testing { comeForward() }
     }
 }

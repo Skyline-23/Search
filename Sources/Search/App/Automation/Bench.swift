@@ -1154,7 +1154,7 @@ final class Bench {
                 let opened = request["opened"] as? Bool == true
                 let root: AnyView
                 switch spot {
-                case .about: root = AnyView(AboutView(enrollment: browser.windows.enrollment, whatsNew: {}))
+                case .about: root = AnyView(AboutView(enrollment: browser.windows.enrollment))
                 case .help: root = AnyView(IPhoneAskCard(enrollment: browser.windows.enrollment, close: {}).padding(40).background(Palette.ground))
                 case .newTab: root = AnyView(IPhoneAskLine(spot: .newTab, enrollment: browser.windows.enrollment, centred: true, opened: opened)
                     .frame(width: Metrics.fieldWidth).padding(30).background(Palette.ground))
@@ -1215,7 +1215,7 @@ final class Bench {
             }
             guard let path = request["path"] as? String else { answer(["error": "news needs a path"]); return }
             let root: AnyView = request["about"] as? Bool == true
-                ? AnyView(AboutView(enrollment: browser.windows.enrollment, whatsNew: {}))
+                ? AnyView(AboutView(enrollment: browser.windows.enrollment))
                 : request["notes"] as? Bool == true
                 ? AnyView(ReleaseNotesPanel {}.padding(40).background(Palette.ground))
                 : AnyView(WhatsNewCard(release: release, close: {}, settings: {}, prefs: browser.prefs, enrollment: browser.windows.enrollment).padding(40).background(Palette.ground))

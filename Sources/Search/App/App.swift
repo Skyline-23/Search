@@ -639,7 +639,7 @@ struct SearchApp: App {
             // (About.swift); then Check for Updates…, as in any Mac app, and
             // What's New…, this version's card again (idea 968).
             CommandGroup(replacing: .appInfo) {
-                Button("About Search") { AboutWindow.show() }
+                Button("About Search") { browser.windows.about.show() }
                 UpdateMenuItem(updater: Shared.windows.updater)
                 Button("What's New…") { WhatsNew.showAgain(in: browser) }
                     .disabled(WhatsNew.current == nil)
@@ -699,7 +699,7 @@ private struct QuitAndHelp: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("Send Feedback…") { Links.writeFeedback(in: browser.windows) }
-            Button("Search Website") { Links.openWebsite() }
+            Button("Search Website") { Links.openWebsite(in: browser.windows) }
             // For now, until the iPhone beta opens (IPhoneAsk.swift).
             if iphoneAsk {
                 Button(IPhoneAsk.menuTitle) { Shared.windows.frontBrowser.iphoneAsking = true }

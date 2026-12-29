@@ -13,6 +13,6 @@ final class SearchWebsiteTests: XCTestCase {
     func testHelpMenuOffersTheWebsite() throws {
         let app = RepositoryFiles.root.appendingPathComponent("Sources/Search/App/App.swift")
         let source = try String(contentsOf: app, encoding: .utf8)
-        XCTAssertTrue(source.contains("Button(\"Search Website\") { Links.openWebsite() }"))
+        XCTAssertTrue(source.contains("Button(\"Search Website\") { Links.openWebsite(in: browser.windows) }"))
     }
 }

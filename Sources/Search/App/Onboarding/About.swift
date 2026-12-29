@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // Search › About Search: the icon, the name and the version, as the
@@ -7,23 +8,37 @@ import SwiftUI
 // own, because the standard panel takes no button.
 
 @MainActor
-enum AboutWindow {
-    private static var window: NSWindow?
+final class AboutWindow {
+    private weak var windows: Browsers?
+    private var window: NSWindow?
+    private var selection: AnyCancellable?
+
+    init(windows: Browsers) {
+        self.windows = windows
+    }
 
     /// Shown, or brought forward if it is already up. Never in a test run:
     /// a probe stays off every screen (the view is drawn by the bench).
-    static func show() {
-        guard !Store.testing else { return }
+    func show() {
+        guard !Store.testing, let windows else { return }
         if let window {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let host = NSHostingView(rootView: AboutView(enrollment: Shared.windows.enrollment, whatsNew: {
-            AboutWindow.close()
-            let browser = Shared.windows.frontBrowser
-            browser.window?.makeKeyAndOrderFront(nil)
-            WhatsNew.showAgain(in: browser)
-        }))
+        let content = AboutView(enrollment: windows.enrollment)
+        selection = content.actions.sink { [weak self, weak windows] action in
+            guard let windows else { return }
+            switch action {
+            case .website:
+                Links.openWebsite(in: windows)
+            case .whatsNew:
+                self?.close()
+                let browser = windows.frontBrowser
+                browser.window?.makeKeyAndOrderFront(nil)
+                WhatsNew.showAgain(in: browser)
+            }
+        }
+        let host = NSHostingView(rootView: content)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -37,7 +52,8 @@ enum AboutWindow {
         self.window = window
     }
 
-    static func close() {
+    func close() {
+        selection = nil
         window?.close()
         window = nil
     }
@@ -46,7 +62,8 @@ enum AboutWindow {
 /// What the About window holds. Its own view, so the bench can draw it.
 struct AboutView: View {
     let enrollment: OptIn.Enrollment
-    let whatsNew: () -> Void
+    enum Action { case website, whatsNew }
+    let actions = PassthroughSubject<Action, Never>()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -64,7 +81,7 @@ struct AboutView: View {
                 .padding(.top, 3)
             // The site, as a link: a web search for "Search" no longer
             // finds it first.
-            Button { Links.openWebsite() } label: {
+            Button { actions.send(.website) } label: {
                 Text(verbatim: Links.website.host() ?? "searchbrowser.app")
                     .font(.system(size: 11))
                     .underline()
@@ -74,7 +91,7 @@ struct AboutView: View {
             .help("Open searchbrowser.app in a tab")
             .padding(.top, 3)
             if WhatsNew.current != nil {
-                Pill("What's New", action: whatsNew)
+                Pill("What's New") { actions.send(.whatsNew) }
                     .padding(.top, 12)
             }
             // For now: the iPhone beta's waitlist (IPhoneAsk.swift).
