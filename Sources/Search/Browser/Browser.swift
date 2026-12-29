@@ -106,6 +106,7 @@ final class Browser: NSObject, ObservableObject {
     let pageServices: PageServices
     let webPermissions: WebPermissions
     let windowTools: WindowTools
+    let popovers: WindowPopovers
     let fileTransfers: TransferServices
     let automation: AutomationServices
     let otherDevices: any DeviceSuggestions
@@ -622,6 +623,7 @@ final class Browser: NSObject, ObservableObject {
         pageServices = dependencies.pages
         webPermissions = dependencies.permissions
         windowTools = dependencies.tools
+        popovers = dependencies.popovers
         fileTransfers = dependencies.fileTransfers
         automation = dependencies.automation
         findSession = FindSession(page: dependencies.pageFind)

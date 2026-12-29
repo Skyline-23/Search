@@ -12,6 +12,24 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testTransientPanelsHaveAnApplicationOwner() {
+        let left = isolatedWindows(), right = isolatedWindows()
+        let first = left.makeWindow(record: WindowRecord())
+        let second = left.makeWindow(record: WindowRecord())
+        let separate = right.makeWindow(record: WindowRecord())
+        XCTAssertTrue(first.popovers === second.popovers)
+        XCTAssertTrue(first.popovers.spaceTip === second.popovers.spaceTip)
+        XCTAssertFalse(first.popovers.spaceTip === separate.popovers.spaceTip)
+        weak var pending: SpaceTip?
+        do {
+            let tip = SpaceTip(input: nil)
+            pending = tip
+            tip.hover(true, space: .first(), over: nil, beside: false)
+            tip.hover(false, space: .first(), over: nil, beside: false)
+        }
+        XCTAssertNil(pending)
+    }
+
     func testPointerDecisionsAndReturnedEscapeStayWithTheirApplication() throws {
         _ = NSApplication.shared
         let a = isolatedWindows(), b = isolatedWindows()

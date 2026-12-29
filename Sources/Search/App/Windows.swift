@@ -400,6 +400,7 @@ final class Browsers {
     private(set) lazy var mail = Mail(options: preferences, probe: linkProbe)
     private(set) lazy var stayBehind = StayBehind(windows: self)
     private(set) lazy var tabDrag = TabDrag(input: input)
+    private(set) lazy var popovers = WindowPopovers(input: input)
     let undo = TabUndo()
     let focus = Front()
 

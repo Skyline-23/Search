@@ -1793,9 +1793,9 @@ private struct SpaceButton: View {
         .background(AnchorView(anchor: anchor))
         .onHover { on in
             hovering = on
-            if dots { SpaceTip.hover(on, space: space, over: anchor.view, beside: vertical) }
+            if dots { browser.popovers.spaceTip.hover(on, space: space, over: anchor.view, beside: vertical) }
         }
-        .onDisappear { if hovering { SpaceTip.hover(false, space: space, over: nil, beside: vertical) } }
+        .onDisappear { if hovering { browser.popovers.spaceTip.hover(false, space: space, over: nil, beside: vertical) } }
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: current)
         .animation(Motion.quick, value: dots)
@@ -1859,51 +1859,58 @@ private struct AnchorView: NSViewRepresentable {
 /// it off: drawn only, clicks go through, and it goes at any click, key or
 /// scroll.
 @MainActor
-enum SpaceTip {
-    static let firstDelay: TimeInterval = 0.6
-    static let nextDelay: TimeInterval = 0.05
-    /// Left this long ago, the next one still comes at once.
-    static let warm: TimeInterval = 0.5
-    /// How far past the window the panel reaches, for a tip at its edge.
-    private static let reach: CGFloat = 160
+final class SpaceTip {
+    private let input: WindowInput?
 
-    private static let tip = SpaceTipModel()
-    private static var panel: NSPanel?
-    private static var waiting: DispatchWorkItem?
-    private static var leaving: DispatchWorkItem?
-    private static var retiring: DispatchWorkItem?
-    private static var monitor: Any?
-    private static var hiddenAt = Date.distantPast
-
-    static func hover(_ on: Bool, space: Space, over view: NSView?, beside: Bool) {
-        waiting?.cancel()
-        waiting = nil
-        guard on else {
-            // A moment's grace from one button to the next: the tip is
-            // taken by the next one, not put away first.
-            let away = DispatchWorkItem { MainActor.assumeIsolated { if tip.id == space.id { hide() } } }
-            leaving?.cancel()
-            leaving = away
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: away)
-            return
-        }
-        leaving?.cancel()
-        leaving = nil
-        guard NSEvent.pressedMouseButtons == 0 else { return }
-        let quick = tip.shown || Date().timeIntervalSince(hiddenAt) < warm
-        let work = DispatchWorkItem { [weak view] in
-            MainActor.assumeIsolated {
-                guard let view else { return }
-                show(space, over: view, beside: beside)
-            }
-        }
-        waiting = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? nextDelay : firstDelay), execute: work)
+    init(input: WindowInput?) {
+        self.input = input
     }
 
-    private static func show(_ space: Space, over view: NSView, beside: Bool) {
+    deinit {
+        if let panel {
+            Task { @MainActor in
+                panel.parent?.removeChildWindow(panel)
+                panel.orderOut(nil)
+            }
+        }
+    }
+
+    private let firstDelay: TimeInterval = 0.6
+    private let nextDelay: TimeInterval = 0.05
+    /// Left this long ago, the next one still comes at once.
+    private let warm: TimeInterval = 0.5
+    /// How far past the window the panel reaches, for a tip at its edge.
+    private let reach: CGFloat = 160
+
+    private let tip = SpaceTipModel()
+    private var panel: NSPanel?
+    private var waiting: AnyCancellable?
+    private var leaving: AnyCancellable?
+    private var retiring: AnyCancellable?
+    private var monitor: AnyCancellable?
+    private var hiddenAt = Date.distantPast
+
+    func hover(_ on: Bool, space: Space, over view: NSView?, beside: Bool) {
+        waiting = nil
+        leaving = nil
+        guard on else {
+            leaving = Just(space.id).delay(for: .milliseconds(100), scheduler: DispatchQueue.main)
+                .sink { [weak self] id in
+                    if self?.tip.id == id { self?.hide() }
+                }
+            return
+        }
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        let quick = tip.shown || Date().timeIntervalSince(hiddenAt) < warm
+        waiting = Just(space).delay(for: .seconds(quick ? nextDelay : firstDelay), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak view] space in
+                guard let view else { return }
+                self?.show(space, over: view, beside: beside)
+            }
+    }
+
+    private func show(_ space: Space, over view: NSView, beside: Bool) {
         guard let window = view.window, window.isVisible, NSEvent.pressedMouseButtons == 0 else { return }
-        retiring?.cancel()
         retiring = nil
         let spot = window.convertToScreen(view.convert(view.bounds, to: nil))
         let gap = 4 - SpaceTipLabel.air
@@ -1942,13 +1949,12 @@ enum SpaceTip {
             // Which way the pointer went: the next name comes from there.
             // Set first, so the name going out leaves the other way.
             tip.step = along >= tip.along ? 1 : -1
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    withAnimation(Motion.timed(.easeOut(duration: 0.2))) {
-                        tip.id = space.id
-                        tip.name = space.name
-                        tip.along = along
-                    }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, tip.shown else { return }
+                withAnimation(Motion.timed(.easeOut(duration: 0.2))) {
+                    self.tip.id = space.id
+                    self.tip.name = space.name
+                    self.tip.along = along
                 }
             }
         } else {
@@ -1966,14 +1972,12 @@ enum SpaceTip {
         panel.orderFront(nil)
         self.panel = panel
         if monitor == nil {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
-                MainActor.assumeIsolated { hide() }
-                return event
-            }
+            monitor = input?.publisher(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel])
+                .sink { [weak self] _ in self?.hide() }
         }
     }
 
-    private static func make(in window: NSWindow) -> NSPanel {
+    private func make(in window: NSWindow) -> NSPanel {
         let host = NSHostingView(rootView: SpaceTipLayer(tip: tip))
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
@@ -1986,25 +1990,21 @@ enum SpaceTip {
         return panel
     }
 
-    static func hide() {
-        waiting?.cancel()
+    private func hide() {
         waiting = nil
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        leaving = nil
         monitor = nil
         guard tip.shown else { return }
         hiddenAt = Date()
         withAnimation(Motion.timed(.easeOut(duration: 0.12))) { tip.shown = false }
         tip.id = nil
         // The panel away once the tip has gone out.
-        let away = DispatchWorkItem {
-            MainActor.assumeIsolated {
-                guard let panel, !tip.shown else { return }
+        retiring = Just(()).delay(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self, let panel, !tip.shown else { return }
                 panel.parent?.removeChildWindow(panel)
                 panel.orderOut(nil)
             }
-        }
-        retiring = away
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: away)
     }
 }
 
