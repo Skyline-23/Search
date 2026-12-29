@@ -27,6 +27,7 @@ final class Links: NSObject, NSApplicationDelegate {
     private static var watching: [Any] = []
     /// A first quit waits for an import worker to remove its temporary files.
     /// AppKit calls us again when that cleanup has finished.
+    private var sessionSave: AnyCancellable?
     private var terminationPending = false
     private var finishedWaitingForFiles = false
 
@@ -53,10 +54,10 @@ final class Links: NSObject, NSApplicationDelegate {
             // shutdown isn't held up: cancelled, it would be cancelled too;
             // the stores are read every few seconds while in use anyway.
             if !Links.systemQuit {
-                let saving = MainActor.assumeIsolated {
-                    SessionCookies.saveBeforeQuit { sender.terminate(nil) }
+                if let saved = MainActor.assumeIsolated({ SessionCookies.saveBeforeQuit() }) {
+                    sessionSave = saved.sink { [weak sender] in sender?.terminate(nil) }
+                    return .terminateCancel
                 }
-                if saving { return .terminateCancel }
             }
             // Only once the quit goes ahead: while it waits on an import,
             // a window closed is closed for good.

@@ -321,12 +321,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// The longest a page waits for a restore of its store's cookies.
     nonisolated static let restoreWait: TimeInterval = 1
 
-    /// Search is quitting: every store watched is read once more and what
-    /// changed written, `done` called once that is over or after
-    /// `quitLimit` at most. False, and `done` never called, if there is
-    /// nothing to read.
-    static func saveBeforeQuit(within limit: TimeInterval = quitLimit, then done: @escaping @MainActor () -> Void) -> Bool {
-        shared.saveAll(within: limit, then: done)
+    /// One last save per launch. There is nothing to await if there are
+    /// no watched stores or if the delegate has already requested the save.
+    static func saveBeforeQuit(within limit: TimeInterval = quitLimit) -> AnyPublisher<Void, Never>? {
+        shared.saveAll(within: limit)
     }
 
     /// A store's cookies gone, in Settings or with its space or profile: the
@@ -467,22 +465,15 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
     }
 
-    private func saveAll(within limit: TimeInterval, then done: @escaping @MainActor () -> Void) -> Bool {
-        guard !quitSave, !watched.isEmpty else { return false }
+    private func saveAll(within limit: TimeInterval) -> AnyPublisher<Void, Never>? {
+        guard !quitSave, !watched.isEmpty else { return nil }
         quitSave = true
         polling?.cancel(); polling = nil
         for task in waiting.values { task.cancel() }
         waiting.removeAll()
         for task in retrying.values { task.cancel() }
         retrying.removeAll()
-        var answered = false
-        let answer: @MainActor () -> Void = {
-            guard !answered else { return }
-            answered = true
-            done()
-        }
-        // A network process that doesn't answer doesn't keep Search open.
-        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { MainActor.assumeIsolated { answer() } }
+        let finished = LoadGate()
         let keys = watched.keys.sorted()
         let jars = keys.compactMap { watched[$0]?.httpCookieStore }
         Task { @MainActor [weak self] in
@@ -494,9 +485,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
                 // found at the next launch as it was before that (#1953).
                 for jar in jars { group.addTask { @MainActor in await Self.flushToDisk(jar) } }
             }
-            answer()
+            finished.open()
         }
-        return true
+        // A stalled network process must not hold the app open.
+        return finished.signal.firstSignal(within: limit)
     }
 
     /// `erased`: the store is gone for good (a deleted space or profile), so
