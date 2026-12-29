@@ -75,7 +75,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertFalse(Vault.kept(for: key.host).contains { $0.user == credential.user })
     }
 
-    func testHTTPAndFormPasswordsShareTheNormalVaultWithoutColliding() throws {
+    func testHTTPAndFormPasswordsShareTheNormalVaultWithoutColliding() async throws {
         let key = try space()
         defer {
             Vault.forgetHTTP(key)
@@ -104,10 +104,12 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(Vault.secret(of: http), "http-fixture")
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
-        browser.relist()
-        XCTAssertEqual(browser.saved.filter { $0.host == key.host }.count, 2)
+        browser.passwordList.appear(UUID())
+        await browser.passwordList.settle()
+        XCTAssertEqual(browser.passwordList.sites.flatMap(\.logins).filter { $0.host == key.host }.count, 2)
         browser.forget(http)
-        XCTAssertEqual(browser.saved.filter { $0.host == key.host }.count, 1)
+        await browser.passwordList.settle()
+        XCTAssertEqual(browser.passwordList.sites.flatMap(\.logins).filter { $0.host == key.host }.count, 1)
         XCTAssertEqual(Vault.secret(of: try XCTUnwrap(Vault.kept(for: key.host).first)), "updated-form")
     }
 

@@ -77,6 +77,7 @@ extension Browser {
 
     /// Its window closed for good, with others open: every page let go.
     func closeAll() {
+        passwordList.close()
         typing.query.cancel()
         typing.tabQuery.cancel()
         // Before it stops being one of the windows listing the same tabs.

@@ -9,38 +9,18 @@ extension Browser {
         set { if newValue { show(InternalPage(.passwords)) } else { putAway(.passwords) } }
     }
 
-    struct SiteRow {
-        let host: String
-        let logins: [Kept]
-    }
-
-    /// Grouped by site, filtered by what has been typed.
-    var shownSites: [SiteRow] {
-        let needle = hunting.trimmingCharacters(in: .whitespaces).lowercased()
-        let rows = needle.isEmpty ? saved : saved.filter {
-            $0.host.contains(needle) || $0.user.lowercased().contains(needle)
-                || $0.http?.origin.contains(needle) == true || $0.http?.realm?.lowercased().contains(needle) == true
-        }
-        let groups = Dictionary(grouping: rows, by: \.host)
-        return groups.keys.sorted().map { host in
-            SiteRow(host: host, logins: groups[host]!.sorted { $0.user < $1.user })
-        }
-    }
-
-    func relist() { saved = signIn.library.all() }
-
     func keep(host: String, user: String, password: String) {
         guard signIn.library.save(Login(host: host, user: user, password: password)) else {
             announce("The keychain refused it")
             return
         }
-        relist()
+        passwordList.changed()
         announce("Kept for \(host)")
     }
 
     func forget(_ login: Kept) {
         _ = signIn.library.forget(login)
-        relist()
+        passwordList.changed()
     }
 
     /// The panel's Remove All…, or Remove N… while its search narrows the
@@ -50,8 +30,8 @@ extension Browser {
     /// once, rather than one Remove at a time (#469). Asked, then proved the
     /// way showing one is, since it can't be undone; Return is Cancel's.
     func forgetShown() {
-        let shown = shownSites.flatMap(\.logins)
-        guard !shown.isEmpty, !forgetting else { return }
+        let shown = passwordList.sites.flatMap(\.logins)
+        guard !shown.isEmpty, !passwordList.forgetting else { return }
         let count = shown.count
         let many = count == 1 ? "1 password" : "\(count) passwords"
         Ask.sure(
@@ -62,17 +42,17 @@ extension Browser {
         ) { [weak self] in
             guard let library = self?.signIn.library else { return }
             library.prove("remove \(many)") { ok in
-                guard ok, let self, !self.forgetting else { return }
+                guard ok, let self, !self.passwordList.forgetting else { return }
                 // A keychain delete is a few milliseconds, a few hundred of
                 // them a second: off the main thread, as imports are (#380).
-                self.forgetting = true
+                self.passwordList.forgetting = true
                 DispatchQueue.global(qos: .userInitiated).async {
                     // Counted as the keychain answers, not as asked: one
                     // it kept is not reported gone.
                     let gone = shown.filter { library.forget($0) }.count
                     DispatchQueue.main.async {
-                        self.forgetting = false
-                        self.relist()
+                        self.passwordList.forgetting = false
+                        self.passwordList.changed()
                         let removed = gone == 1 ? "1 password" : "\(gone) passwords"
                         self.announce(gone == count ? "Removed \(removed)"
                             : gone == 0 ? "The keychain refused them"

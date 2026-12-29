@@ -543,7 +543,7 @@ extension Browser {
             if let self, let key, self.httpAuthSpace(for: webView, challenge: challenge) == key {
                 if self.signIn.library.submit(credential, for: key, remember: prompt.remember.state == .on,
                                               remembered: rememberedUser) {
-                    self.relist()
+                    self.passwordList.changed()
                 } else {
                     self.announce("The keychain couldn't update this sign-in. It will be used for this session.")
                 }

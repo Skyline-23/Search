@@ -4,7 +4,9 @@ import SwiftUI
 /// rest, and the same rule: a password is never shown until you have proved
 /// you are you, and never for longer than it takes to read it.
 struct PasswordsPanel: View {
-    @ObservedObject var browser: Browser
+    let browser: Browser
+    @ObservedObject var list: PasswordList
+    @State private var panelID = UUID()
 
     @FocusState private var hunting: Bool
     @State private var open: String?
@@ -14,7 +16,7 @@ struct PasswordsPanel: View {
         Plate("Passwords", width: 620, close: { browser.managing = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    Hunt(text: $browser.hunting, prompt: "Search sites and accounts", focus: $hunting)
+                    Hunt(text: $list.hunting, prompt: "Search sites and accounts", focus: $hunting)
                     Pill(adding ? "Cancel" : "Add", filled: !adding) { adding.toggle() }
                 }
 
@@ -23,16 +25,18 @@ struct PasswordsPanel: View {
                         .transition(.opacity)
                 }
 
-                if browser.shownSites.isEmpty {
+                if list.loading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if list.sites.isEmpty {
                     Card {
-                        Nothing(browser.saved.isEmpty
+                        Nothing(list.count == 0
                                 ? "Nothing kept yet. Sign in somewhere and say yes, or bring yours in below."
                                 : "Nothing matches.")
                     }
                 } else {
                     ScrollView {
                         Card {
-                            ForEach(Array(browser.shownSites.enumerated()), id: \.element.host) { index, site in
+                            ForEach(Array(list.sites.enumerated()), id: \.element.host) { index, site in
                                 if index > 0 { Rule() }
                                 Site(
                                     library: browser.signIn.library, host: site.host,
@@ -61,14 +65,14 @@ struct PasswordsPanel: View {
                     Spacer(minLength: 0)
                     // What the list shows, all of it or what the search
                     // leaves: never more than can be seen (Browser.forgetShown).
-                    let shown = browser.shownSites.reduce(0) { $0 + $1.logins.count }
+                    let shown = list.sites.reduce(0) { $0 + $1.logins.count }
                     if shown > 0 {
-                        Pill(browser.hunting.trimmingCharacters(in: .whitespaces).isEmpty ? "Remove All…" : "Remove \(shown)…") {
+                        Pill(list.hunting.trimmingCharacters(in: .whitespaces).isEmpty ? "Remove All…" : "Remove \(shown)…") {
                             browser.forgetShown()
                         }
-                        .disabled(browser.forgetting)
+                        .disabled(list.forgetting)
                     }
-                    Text(browser.saved.count == 1 ? "1 password" : "\(browser.saved.count) passwords")
+                    Text(list.count == 1 ? "1 password" : "\(list.count) passwords")
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                 }
@@ -80,7 +84,11 @@ struct PasswordsPanel: View {
         }
         .animation(Motion.settle, value: adding)
         .animation(Motion.settle, value: open)
-        .onAppear { hunting = true }
+        .onAppear {
+            list.appear(panelID)
+            hunting = true
+        }
+        .onDisappear { list.disappear(panelID) }
     }
 
     /// A site, and under it its accounts once opened.

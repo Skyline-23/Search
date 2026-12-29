@@ -3434,7 +3434,6 @@ final class Bench {
                 case .failure(let error): out["error"] = "\(error)"
                 }
                 browser.took(outcome, from: source.name)
-                out["saved"] = browser.saved.count
             }
             if what.contains("spaces") {
                 if let sidebar = source.arcSidebar(profile: profile) {
@@ -3462,7 +3461,14 @@ final class Bench {
                 out["record"] = ["bookmarks": record.bookmarks, "places": record.places, "passwords": record.passwords,
                                  "ids": record.bookmarkIDs.count]
             }
-            answer(out)
+            if what.contains("passwords") {
+                Task { @MainActor in
+                    out["saved"] = await browser.passwordList.inventoryCount()
+                    answer(out)
+                }
+            } else {
+                answer(out)
+            }
 
         case "import-preview":
             // What the sheet counts as it opens, for every browser found:
@@ -3495,9 +3501,10 @@ final class Bench {
             guard let path = request["path"] as? String else { answer(["error": "import-file needs a path"]); return }
             Task { @MainActor in
                 let took = await browser.takeFile(URL(fileURLWithPath: path))
+                let count = await browser.passwordList.inventoryCount()
                 answer(["said": took.said, "bookmarks": took.bookmarks, "already": took.already, "places": took.places,
                         "kept": took.kept, "skipped": took.skipped, "cancelled": took.cancelled,
-                        "total": browser.bookmarks.count, "top": browser.bookmarks.roots.map(\.title), "saved": browser.saved.count])
+                        "total": browser.bookmarks.count, "top": browser.bookmarks.roots.map(\.title), "saved": count])
             }
 
         case "export-spaces":
@@ -3533,21 +3540,20 @@ final class Bench {
             // `ui confirm` answers. Only on a SEARCH_PROBE run: it takes
             // passwords out of the keychain (the test world's own, by label).
             guard Store.testing else { answer(["error": "passwords only works on a --test run"]); return }
-            if let filter = request["filter"] as? String { browser.hunting = filter }
-            // "shown": the list as the page holds it now, not read again,
-            // so a route to the page that never read it shows as empty.
-            if request["shown"] as? Bool != true { browser.relist() }
-            if request["remove"] as? Bool == true { browser.forgetShown() }
-            // Answered once the removals, off the main thread, are done.
-            func settled() {
-                guard !browser.forgetting else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { settled() }
-                    return
-                }
-                answer(["count": browser.saved.count, "shown": browser.shownSites.reduce(0) { $0 + $1.logins.count },
+            let list = browser.passwordList
+            if let filter = request["filter"] as? String { list.hunting = filter }
+            Task { @MainActor in
+                // "shown" only waits for work the page itself started.
+                let probe = request["shown"] as? Bool == true ? nil : UUID()
+                if let probe { list.appear(probe) }
+                defer { if let probe { list.disappear(probe) } }
+                await list.settle()
+                if request["remove"] as? Bool == true { browser.forgetShown() }
+                while list.forgetting { try? await Task.sleep(nanoseconds: 50_000_000) }
+                await list.settle()
+                answer(["count": list.count, "shown": list.sites.reduce(0) { $0 + $1.logins.count },
                         "announced": browser.announcement ?? ""])
             }
-            settled()
 
         case "history":
             // History on a --test run: "take" puts an address in as an import

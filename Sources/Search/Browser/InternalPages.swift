@@ -199,8 +199,7 @@ struct InternalPageView: View {
             // tab going from one of these pages to another keeps: there it
             // ran once, and the page reached from Settings said "Nothing kept
             // yet" while the sign-in box offered the accounts.
-            PasswordsPanel(browser: browser)
-                .onAppear { browser.relist() }
+            PasswordsPanel(browser: browser, list: browser.passwordList)
         case .archive:
             ArchivePanel(browser: browser, archive: browser.archive)
         case .importing:

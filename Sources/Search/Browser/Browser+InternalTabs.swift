@@ -21,7 +21,8 @@ extension Browser {
         if page.kind == .settings, let detail = page.detail, let section = SettingsPanel.Page.named( detail) {
             settingsPage = section
         }
-        if page.kind == .passwords { relist() }
+        // Reopening the selected page does not cause another appearance.
+        if page.kind == .passwords, active?.page?.kind == .passwords { passwordList.changed() }
         if page.kind == .history, pageTab(.history) == nil { recallMode = .history }
         let tab: Tab
         if let open = pageTab(page.kind) {
@@ -73,8 +74,6 @@ extension Browser {
         if page.kind == .settings, let detail = page.detail, let section = SettingsPanel.Page.named( detail) {
             settingsPage = section
         }
-        // As show(_:) does: the list read before the page is drawn.
-        if page.kind == .passwords { relist() }
         here.show(page)
         writeSessionSoon()
     }

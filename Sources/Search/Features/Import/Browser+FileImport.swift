@@ -90,7 +90,7 @@ extension Browser {
         var kept = 0
         for login in found.logins where signIn.library.save(login) { kept += 1 }
         signIn.library.exclude(Set(found.never))
-        relist()
+        passwordList.changed()
         return kept
     }
 
@@ -291,13 +291,7 @@ extension Browser {
         } catch {
             failed = !control.isCancelled
         }
-        if kept > 0 || skipped > 0 {
-            saved = await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async { [library = signIn.library] in
-                    continuation.resume(returning: library.all())
-                }
-            }
-        }
+        if kept > 0 || skipped > 0 { passwordList.changed() }
         func count(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
         var parts: [String] = []
         if mergedBookmarks, confirm != nil {

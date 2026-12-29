@@ -340,11 +340,7 @@ final class Browser: NSObject, ObservableObject {
 
     let signIn: SignInServices
 
-    /// The list, without secrets: see `Kept` and `Vault.all()`.
-    @Published var saved: [Kept] = []
-    @Published var hunting = ""
-    /// A Remove All… under way, off the main thread (see `forgetShown`).
-    @Published var forgetting = false
+    let passwordList: PasswordList
 
     // One state keeps closing History from leaving its clearing controls open.
     @Published var recallMode: RecallMode?
@@ -622,6 +618,7 @@ final class Browser: NSObject, ObservableObject {
         credentials = CredentialSession(settings: dependencies.defaults)
         defaults = dependencies.defaults
         signIn = dependencies.signIn
+        passwordList = PasswordList(library: dependencies.signIn.library)
         otherDevices = dependencies.otherDevices
         let stores = dependencies.profile
         profileStores = stores

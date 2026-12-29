@@ -131,7 +131,7 @@ extension Browser {
             announce("The keychain refused it")
             return
         }
-        relist()
+        passwordList.changed()
         announce(offer.changed ? "Password updated for \(login.host)" : "Password saved for \(login.host)")
     }
 

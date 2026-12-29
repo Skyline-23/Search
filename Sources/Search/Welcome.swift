@@ -588,7 +588,6 @@ struct WelcomePanel: View {
         group.notify(queue: .main) {
             bringing = false
             brought = lines.joined(separator: " · ")
-            browser.relist()
         }
     }
 
