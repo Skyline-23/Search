@@ -24,3 +24,12 @@ swift test --test-product SearchWindowTests --filter IndependentApplicationTests
 ```
 
 The individual product examples use a SwiftPM toolchain that emits per-target test bundles. The full runner also supports a combined bundle for discovery. WebKit download lifecycle tests must run in separate processes [due to shared WebKit state](https://github.com/driceroland/Search/pull/579). Choose SearchDownloadTests through the runner to preserve this behavior. An empty journey list or a filter that ran zero tests fails the run.
+
+To include the optional developer packages, build local test bundles and provide their directory to the runner.
+
+```sh
+SEARCH_SIGN_IDENTITY=- ./build.sh debug devtools
+SEARCH_TEST_DEVTOOLS="$PWD/build/devtools" python3 Tests/run-ci-tests.py --suite SearchDeveloperTests
+```
+
+A loaded package stays in the process. With this setting the runner gives Lite, Full and the source-map probe one fresh process each, preserving the order of the methods within a suite. Running the package tests together through a single filter can leave Full loaded while Lite checks its initial state.

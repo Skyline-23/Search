@@ -9,21 +9,19 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
-from swift_suites import CORE, ROOT, TestPlan, changed_files, download_cases
+from swift_suites import (CORE, ROOT, TestPlan, cases_in_suite, changed_files,
+                          finished_cases, isolated_suites)
 
 
-def run(command, folder, env=None, journey=None):
+def run(command, folder, env=None, expected=None):
     print("+", *command, flush=True)
     started = time.monotonic()
-    if journey:
+    if expected:
         result = subprocess.run(command, cwd=folder, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace")
         print(result.stdout, end="")
-        # Both test drivers can exit successfully when the filter matched
-        # nothing. Count a skipped case but never an empty invocation.
-        name = journey.replace("/", " ")
-        if f"-[{name}]" not in result.stdout or "Executed 1 test," not in result.stdout:
-            print(f"Expected one XCTest result for {journey}", file=sys.stderr, flush=True)
+        if finished_cases(result.stdout) != sorted(expected):
+            print(f"Expected exactly these XCTest results: {expected}", file=sys.stderr, flush=True)
             return False
     else:
         result = subprocess.run(command, cwd=folder, env=env)
@@ -31,24 +29,28 @@ def run(command, folder, env=None, journey=None):
     return result.returncode == 0
 
 
-def downloads(folder):
-    # Hosted Macs can retain WebKit state across journeys (#579). Keep
-    # every discovered case in a fresh process even in a focused run.
+def isolated(folder, product, suites):
     directory = subprocess.check_output(["swift", "build", "--show-bin-path"], cwd=folder, text=True)
-    bundle = Path(directory.strip()) / "SearchDownloadTests.xctest"
-    # Avoid reloading the unrelated suites on toolchains with per-target bundles.
-    selection = ["--test-product", "SearchDownloadTests"] if bundle.is_dir() else []
+    bundle = Path(directory.strip()) / f"{product}.xctest"
+    selection = ["--test-product", product] if bundle.is_dir() else []
     listing = subprocess.check_output(
         ["swift", "test", "list", "--skip-build", *selection], cwd=folder, text=True
     )
-    cases = download_cases(listing)
-    print(f"Isolating {len(cases)} WebKit download journeys", flush=True)
     passed = True
-    for index, case in enumerate(cases):
-        env = dict(os.environ, SEARCH_PROBE=f"ci-download-{os.getpid()}-{index}")
-        command = (["xcrun", "xctest", "-XCTest", case, str(bundle)] if bundle.is_dir()
-                   else ["swift", "test", "--skip-build", *selection, "--filter", f"^{re.escape(case)}$"])
-        passed &= run(command, folder, env, case)
+    for name in suites:
+        cases = cases_in_suite(listing, product, name)
+        # WebKit downloads get one process per journey (#579). A developer
+        # tools package stays loaded, and its tests run in order as a class.
+        groups = [[case] for case in cases] if name == "DownloadLifecycleTests" else [cases]
+        print(f"Isolating {len(cases)} {name} cases in {len(groups)} processes", flush=True)
+        for index, group in enumerate(groups):
+            env = dict(os.environ, SEARCH_PROBE=f"ci-{name}-{os.getpid()}-{index}")
+            if bundle.is_dir():
+                command = ["xcrun", "xctest", "-XCTest", ",".join(group), str(bundle)]
+            else:
+                pattern = "^(" + "|".join(map(re.escape, group)) + ")$"
+                command = ["swift", "test", "--skip-build", "--filter", pattern]
+            passed &= run(command, folder, env, group)
     return passed
 
 
@@ -61,11 +63,12 @@ def suite(folder, products, all_products, jobs):
     passed = True
     for target in selected:
         selection = ["--test-product", target] if target else []
-        isolates = folder == ROOT and target in (None, "SearchDownloadTests")
-        skip = ["--skip", "DownloadLifecycleTests"] if isolates else []
+        separate = isolated_suites({target} if target else products, "SEARCH_TEST_DEVTOOLS" in os.environ)
+        names = [name for group in separate.values() for name in group]
+        skip = ["--skip", "|".join(names)] if names else []
         passed &= run(["swift", "test", *jobs, *selection, *skip], folder)
-        if isolates:
-            passed &= downloads(folder)
+        for product, suites in separate.items():
+            passed &= isolated(folder, product, suites)
     return passed
 
 

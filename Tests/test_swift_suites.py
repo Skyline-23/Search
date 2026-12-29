@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, download_cases
+from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, finished_cases, isolated_suites
 
 
 class SwiftSuitesTests(unittest.TestCase):
@@ -49,10 +49,25 @@ class SwiftSuitesTests(unittest.TestCase):
     def test_all_webkit_journeys_must_be_discovered_once(self):
         case = "SearchDownloadTests.DownloadLifecycleTests/testJourney"
         other = "SearchDownloadTests.OtherTests/testNotAJourney"
-        self.assertEqual(download_cases(f"{case}\n{other}"), [case])
+        self.assertEqual(cases_in_suite(f"{case}\n{other}", "SearchDownloadTests", "DownloadLifecycleTests"), [case])
         for listing in (other, f"{case}\n{case}"):
             with self.assertRaises(RuntimeError):
-                download_cases(listing)
+                cases_in_suite(listing, "SearchDownloadTests", "DownloadLifecycleTests")
+
+    def test_loaded_developer_packages_need_fresh_processes(self):
+        product = "SearchDeveloperTests"
+        self.assertFalse(isolated_suites({product}, packages_built=False))
+        groups = isolated_suites(self.plan.all, packages_built=True)
+        self.assertEqual(groups[product], ("DevToolsTests", "DevToolsFullTests", "SourceMapStallTests"))
+        self.assertEqual(groups["SearchDownloadTests"], ("DownloadLifecycleTests",))
+
+    def test_empty_filter_and_incomplete_test_do_not_count_as_success(self):
+        started = "Test Case '-[Module.Suite testOne]' started."
+        self.assertFalse(finished_cases("Executed 0 tests"))
+        self.assertFalse(finished_cases(started))
+        for result in ("passed", "skipped", "failed"):
+            output = f"{started}\nTest Case '-[Module.Suite testOne]' {result} (0.3 seconds)."
+            self.assertEqual(finished_cases(output), ["Module.Suite/testOne"])
 
 
 if __name__ == "__main__":

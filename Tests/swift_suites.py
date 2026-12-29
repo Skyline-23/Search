@@ -93,7 +93,7 @@ class TestPlan:
                         or not link.is_dir() or link.resolve() != ROOT / FIXTURES):
                     raise ValueError(f"Missing test fixtures for {name}")
         for fixture in (ROOT / FIXTURES).rglob("*.swift"):
-            if re.search(r":\s*XCTestCase\b|@Test\b", fixture.read_text()):
+            if re.search(r"\bfunc\s+test\w*\s*\(\s*\)|@Test\b", fixture.read_text()):
                 raise ValueError(f"Move test cases out of shared fixtures: {fixture.name}")
         for feature, others in CONSUMERS.items():
             for group in others | {feature}:
@@ -165,10 +165,25 @@ class TestPlan:
         return chosen
 
 
-def download_cases(listing):
-    """A missing WebKit suite must fail CI, even after a target rename."""
-    cases = [s.strip() for s in listing.splitlines()
-             if re.fullmatch(r"SearchDownloadTests\.DownloadLifecycleTests/test\w+", s.strip())]
+def isolated_suites(products, packages_built):
+    """WebKit state survives a download. Loaded plug-ins survive test cases."""
+    groups = {}
+    if "SearchDownloadTests" in products:
+        groups["SearchDownloadTests"] = ("DownloadLifecycleTests",)
+    if packages_built and "SearchDeveloperTests" in products:
+        groups["SearchDeveloperTests"] = ("DevToolsTests", "DevToolsFullTests", "SourceMapStallTests")
+    return groups
+
+
+def cases_in_suite(listing, product, suite):
+    prefix = f"{product}.{suite}/"
+    cases = [s.strip() for s in listing.splitlines() if s.strip().startswith(prefix)]
     if not cases or len(set(cases)) != len(cases):
-        raise RuntimeError("Expected distinct WebKit download journeys")
+        raise RuntimeError(f"Expected distinct cases for {product}.{suite}")
     return cases
+
+
+def finished_cases(output):
+    # XCTest exits successfully for a filter that selected zero cases.
+    return sorted(f"{suite}/{method}" for suite, method in re.findall(
+        r"Test Case '-\[(\S+) (\w+)\]' (?:passed|failed|skipped)\b", output))
