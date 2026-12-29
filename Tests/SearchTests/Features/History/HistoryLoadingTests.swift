@@ -10,13 +10,9 @@ final class HistoryLoadingTests: XCTestCase {
     }
 
     private func fixture() throws -> (String, URL) {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let file = root.appendingPathComponent(".build/history-load-\(UUID().uuidString).json")
-        let from = Store.folder.standardizedFileURL.pathComponents
-        let to = file.standardizedFileURL.pathComponents
-        let common = zip(from, to).prefix { $0 == $1 }.count
-        let name = (Array(repeating: "..", count: from.count - common) + to.dropFirst(common)).joined(separator: "/")
+        let name = "history-load-\(UUID().uuidString).json"
+        let file = Store.file(name)
+        try FileManager.default.createDirectory(at: Store.folder, withIntermediateDirectories: true)
         let rows: [[String: Any]] = (0..<2_000).map { i in
             let url = "https://site\(i).example/article/\(i)"
             return ["url": url, "key": url, "title": "Page \(i) " + String(repeating: "x", count: 350),
