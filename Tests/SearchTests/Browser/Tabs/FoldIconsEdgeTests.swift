@@ -125,6 +125,7 @@ final class FoldIconsEdgeTests: XCTestCase {
     /// tile stays on it as they open (idea 1604).
     func testTheTitlesOpenWithoutMovingWhatIsOnScreen() async throws {
         let (prefs, browser) = set(foldsToIcons: true, staysPut: false)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         browser.toggleFold()
         XCTAssertTrue(prefs.iconColumn)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: prefs.columnWidth, height: 600),
@@ -134,11 +135,11 @@ final class FoldIconsEdgeTests: XCTestCase {
         window.orderFrontRegardless()
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(500))
-        let icons = IconTiles.frames
+        let icons = tiles.frames
         XCTAssertFalse(icons.isEmpty, "the tiles are drawn")
         prefs.iconsOpened = true
         try await Task.sleep(for: .milliseconds(500))
-        let titled = IconTiles.frames
+        let titled = tiles.frames
         for (id, frame) in icons {
             let now = try XCTUnwrap(titled[id], "the tile is still the tile")
             XCTAssertEqual(now.minX, frame.minX, accuracy: 0.5, "in the same place across")
@@ -154,6 +155,7 @@ final class FoldIconsEdgeTests: XCTestCase {
     /// column before and after for the eye (the pins and the bookmark too).
     func testTheTitlesComeOverPinsSplitsAndBookmarks() async throws {
         let (prefs, browser) = set(foldsToIcons: true, staysPut: false)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         prefs.listsPins = true
         prefs.splitView = true
         prefs.bookmarksBar = true
@@ -187,14 +189,14 @@ final class FoldIconsEdgeTests: XCTestCase {
         window.orderFrontRegardless()
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(600))
-        let tiles = IconTiles.frames
-        XCTAssertFalse(tiles.isEmpty, "the tiles are drawn")
+        let before = tiles.frames
+        XCTAssertFalse(before.isEmpty, "the tiles are drawn")
         try dumpIfAsked(window, "icons")
         prefs.iconsOpened = true
         try await Task.sleep(for: .milliseconds(600))
         try dumpIfAsked(window, "opened")
-        for (id, frame) in tiles {
-            let now = try XCTUnwrap(IconTiles.frames[id], "the tile is still the tile")
+        for (id, frame) in before {
+            let now = try XCTUnwrap(tiles.frames[id], "the tile is still the tile")
             XCTAssertEqual(now.minY, frame.minY, accuracy: 0.5, "the tile keeps its place down the column")
         }
         prefs.iconsOpened = false

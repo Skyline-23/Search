@@ -31,10 +31,11 @@ final class IconColumnTests: WindowTestCase {
 
     func testTilesOfAFixedNarrowWidth() async throws {
         let browser = makeBrowser(count: 4)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let window = makeWindow(browser)
         try await settle()
         XCTAssertEqual(browser.prefs.columnWidth, Metrics.iconColumn)
-        let frames = browser.tabs.compactMap { IconTiles.frames[$0.id] }
+        let frames = browser.tabs.compactMap { tiles.frames[$0.id] }
         XCTAssertEqual(frames.count, 4, "every tab a tile")
         for frame in frames {
             XCTAssertEqual(frame.size, CGSize(width: Metrics.iconTile, height: Metrics.iconTile))
@@ -43,7 +44,7 @@ final class IconColumnTests: WindowTestCase {
         }
         // The title and, on every tile, where the page is: a tile has no
         // room to say it (X, 26 Nov).
-        let tips = browser.tabs.compactMap { IconTiles.tips[$0.id] }
+        let tips = browser.tabs.compactMap { tiles.tip(for: $0.id) }
         XCTAssertEqual(tips, ["one", "two", "three", "four"].map { "\($0)\nexample.com" })
         // A pulled width is kept, not used.
         XCTAssertGreaterThanOrEqual(browser.prefs.sideWidth, Metrics.sideMin)
@@ -51,44 +52,47 @@ final class IconColumnTests: WindowTestCase {
 
     func testNothingGrowsUnderThePointer() async throws {
         let browser = makeBrowser(count: 3)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         _ = makeWindow(browser)
         try await settle()
         let tab = browser.tabs[1]
-        let before = try XCTUnwrap(IconTiles.frames[tab.id])
+        let before = try XCTUnwrap(tiles.frames[tab.id])
         XCTAssertNotNil(browser.automation.bench.hoverRows[tab.id], "the tile can be hovered from here")
         browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await settle()
-        XCTAssertEqual(IconTiles.frames[tab.id], before, "the tile stays the tile under the pointer")
+        XCTAssertEqual(tiles.frames[tab.id], before, "the tile stays the tile under the pointer")
         XCTAssertEqual(browser.prefs.columnWidth, Metrics.iconColumn, "the column doesn't widen")
         browser.automation.bench.hoverRows[tab.id]?.send(false)
     }
 
     func testATileCarriedUpTheColumnMovesItsTab() async throws {
         let browser = makeBrowser(count: 4)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let window = makeWindow(browser)
         try await settle()
         let order = browser.tabs.map(\.id)
-        let from = try XCTUnwrap(IconTiles.frames[order[3]])
-        let to = try XCTUnwrap(IconTiles.frames[order[0]])
+        let from = try XCTUnwrap(tiles.frames[order[3]])
+        let to = try XCTUnwrap(tiles.frames[order[0]])
         try await drag(from: point(from.midX, from.midY, window), to: point(to.midX, to.minY + 6, window), in: window)
         XCTAssertEqual(browser.tabs.map(\.id), [order[3], order[0], order[1], order[2]])
         try await settle()
-        let moved = try XCTUnwrap(IconTiles.frames[order[3]])
+        let moved = try XCTUnwrap(tiles.frames[order[3]])
         XCTAssertEqual(moved.minY, to.minY, accuracy: 0.5, "drawn at the top")
     }
 
     func testAPairIsOneTileOfTwo() async throws {
         let browser = makeBrowser(count: 3, split: true)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         _ = makeWindow(browser)
         try await settle()
         browser.pair(browser.tabs[2], with: browser.tabs[1], onLeft: false)
         try await Task.sleep(for: .milliseconds(800))
         let left = browser.tabs[1].id, right = browser.tabs[2].id
-        XCTAssertEqual(IconTiles.pairs[left], right)
-        let top = try XCTUnwrap(IconTiles.frames[left]), bottom = try XCTUnwrap(IconTiles.frames[right])
+        XCTAssertEqual(tiles.pairs[left], right)
+        let top = try XCTUnwrap(tiles.frames[left]), bottom = try XCTUnwrap(tiles.frames[right])
         XCTAssertEqual(top.minX, bottom.minX)
         XCTAssertEqual(bottom.minY - top.minY, Metrics.iconTile, accuracy: 0.5, "one above the other, in one tile")
-        XCTAssertEqual(IconTiles.tips[right], "three")
+        XCTAssertEqual(tiles.tip(for: right), "three")
     }
 
     /// The cross sits in a corner, small, clear of the middle a click to
@@ -109,10 +113,11 @@ final class IconColumnTests: WindowTestCase {
 
     func testHoveredActiveTileClosesOnlyFromTheCornerAfterTheDwell() async throws {
         let browser = makeBrowser(count: 3)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let tab = try XCTUnwrap(browser.active)
         let window = makeWindow(browser)
         try await settle()
-        let frame = try XCTUnwrap(IconTiles.frames[tab.id])
+        let frame = try XCTUnwrap(tiles.frames[tab.id])
         browser.automation.bench.hoverRows[tab.id]?.send(true)
         // At once, the corner is still the tile's: nothing closes.
         try await Task.sleep(for: .milliseconds(100))
@@ -144,10 +149,11 @@ final class IconColumnTests: WindowTestCase {
 
     func testHoveredBackgroundTileSelectsBeforeItCanClose() async throws {
         let browser = makeBrowser(count: 3)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let tab = browser.tabs[1]
         let window = makeWindow(browser)
         try await settle()
-        let frame = try XCTUnwrap(IconTiles.frames[tab.id])
+        let frame = try XCTUnwrap(tiles.frames[tab.id])
         browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await Task.sleep(for: .milliseconds(800))
         try await click(corner(frame), in: window)
@@ -171,6 +177,7 @@ final class IconColumnTests: WindowTestCase {
     func testCloseButtonOnEveryTabWhenTurnedOn() async throws {
         XCTAssertFalse(reloadedPreferences().iconCrossOnEvery, "off unless turned on")
         let browser = makeBrowser(count: 3)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let previous = browser.prefs.iconCrossOnEvery
         defer { browser.prefs.iconCrossOnEvery = previous }
         browser.prefs.iconCrossOnEvery = true
@@ -179,7 +186,7 @@ final class IconColumnTests: WindowTestCase {
         XCTAssertNotEqual(behind.id, front.id)
         let window = makeWindow(browser)
         try await settle()
-        let frame = try XCTUnwrap(IconTiles.frames[behind.id])
+        let frame = try XCTUnwrap(tiles.frames[behind.id])
         browser.automation.bench.hoverRows[behind.id]?.send(true)
         try await Task.sleep(for: .milliseconds(800))
         try await click(corner(frame), in: window)
@@ -190,7 +197,7 @@ final class IconColumnTests: WindowTestCase {
         XCTAssertNil(browser.editingTab)
         // Another tile behind, at once: its corner is still the tile's.
         let other = try XCTUnwrap(browser.tabs.first { $0.id != front.id })
-        let otherFrame = try XCTUnwrap(IconTiles.frames[other.id])
+        let otherFrame = try XCTUnwrap(tiles.frames[other.id])
         browser.automation.bench.hoverRows[other.id]?.send(true)
         try await Task.sleep(for: .milliseconds(100))
         try await click(corner(otherFrame), in: window)
@@ -205,17 +212,18 @@ final class IconColumnTests: WindowTestCase {
     func testCloseButtonInTheMiddleWhenTurnedOn() async throws {
         XCTAssertFalse(reloadedPreferences().iconCrossInMiddle, "off unless turned on")
         let browser = makeBrowser(count: 3)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let previous = browser.prefs.iconCrossInMiddle
         defer { browser.prefs.iconCrossInMiddle = previous }
         browser.prefs.iconCrossInMiddle = true
         let tab = try XCTUnwrap(browser.active)
         let window = makeWindow(browser)
         try await settle()
-        let frame = try XCTUnwrap(IconTiles.frames[tab.id])
+        let frame = try XCTUnwrap(tiles.frames[tab.id])
         // A background tile's middle picks it, and never closes it.
         let other = browser.tabs[0]
         browser.automation.bench.hoverRows[other.id]?.send(true)
-        try await click(try XCTUnwrap(IconTiles.frames[other.id]), in: window)
+        try await click(try XCTUnwrap(tiles.frames[other.id]), in: window)
         XCTAssertEqual(browser.activeID, other.id)
         XCTAssertEqual(browser.tabs.count, 3, "the selecting click must not also close the tab")
         if browser.editing { browser.edit() }
@@ -241,6 +249,7 @@ final class IconColumnTests: WindowTestCase {
 
     func testHoveredSplitHalfClosesOnlyFocusedPage() async throws {
         let browser = makeBrowser(count: 3, split: true)
+        let tiles = try XCTUnwrap(browser.columnProbe?.tiles)
         let left = browser.tabs[1], right = browser.tabs[2]
         browser.pair(right, with: left, onLeft: false)
         let window = makeWindow(browser)
@@ -248,7 +257,7 @@ final class IconColumnTests: WindowTestCase {
         browser.focusPane(right)
         browser.automation.bench.hoverRows[right.id]?.send(true)
         try await Task.sleep(for: .milliseconds(800))
-        try await click(corner(try XCTUnwrap(IconTiles.frames[right.id])), in: window)
+        try await click(corner(try XCTUnwrap(tiles.frames[right.id])), in: window)
         XCTAssertEqual(browser.tabs.count, 2)
         XCTAssertTrue(browser.tabs.contains { $0.id == left.id })
         XCTAssertFalse(browser.tabs.contains { $0.id == right.id })

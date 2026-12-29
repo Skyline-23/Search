@@ -696,7 +696,7 @@ final class Bench {
                     "taken": taken.map { $0 as Any } ?? NSNull(),
                     // A pinned row's icon while it takes the pin home
                     // (PinIconHome): its centre, from the window's top left.
-                    "icon": PinIconHome.centre(of: tab.id).map { $0 as Any } ?? NSNull()])
+                    "icon": browser.columnProbe?.homes.centre(of: tab.id).map { $0 as Any } ?? NSNull()])
 
         case "dnsfail":
             // Test run: the next TIMES loads of HOST fail as if its name
@@ -4390,22 +4390,22 @@ final class Bench {
             // off as Settings' Icons only does; the answer is every tile the
             // column has drawn — where, in the window from its top-left, and
             // its tooltip — and the pairs among them. Test runs only.
-            guard Store.testing else { answer(["error": "icons only works on a --test run"]); return }
+            guard let probe = browser.columnProbe?.tiles else { answer(["error": "icons only works on a --test run"]); return }
             if let on = request["on"] as? Bool { browser.prefs.tabsLayout = on ? .icons : .left }
             // "opened": the titles over the page, as the pointer on the icons
             // opens them (Fold.followIcons), held there for the look.
             if let opened = request["opened"] as? Bool {
                 self.iconsHeld = opened
                 browser.prefs.iconsOpened = opened
-                if !opened { IconTitles.clear() }
+                if !opened { probe.clearTitles() }
             }
             let waits = request["on"] != nil || request["opened"] != nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + (waits ? 0.6 : 0)) {
+            channel.keep(Just(()).delay(for: .milliseconds(waits ? 600 : 0), scheduler: DispatchQueue.main).sink {
                 let named = Dictionary(uniqueKeysWithValues: browser.tabs.map { ($0.id, Bench.short($0)) })
-                let tiles = IconTiles.frames.compactMap { id, frame -> [String: Any]? in
+                let tiles = probe.frames.compactMap { id, frame -> [String: Any]? in
                     guard let short = named[id] else { return nil }
                     return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init),
-                            "tip": IconTiles.tips[id] ?? "", "pair": IconTiles.pairs[id].flatMap { named[$0] } ?? ""]
+                            "tip": probe.tip(for: id) ?? "", "pair": probe.pairs[id].flatMap { named[$0] } ?? ""]
                 }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
                 func titled(_ frames: [Tab.ID: CGRect]) -> [[String: Any]] {
                     frames.compactMap { id, frame in
@@ -4418,10 +4418,10 @@ final class Bench {
                     "opened": browser.prefs.iconsOpened,
                     "columnWidth": Double(browser.prefs.columnWidth), "sideWidth": Double(browser.prefs.sideWidth),
                     "tiles": tiles,
-                    "titles": titled(IconTitles.frames), "pinTitles": titled(IconTitles.pins),
+                    "titles": titled(probe.titles), "pinTitles": titled(probe.pinTitles),
                     "lights": (browser.window ?? browser.windows.frontWindow).map(Bench.lights(of:)) ?? [],
                 ])
-            }
+            })
 
         #if DEBUG
         case "applekeeper":
@@ -5322,7 +5322,7 @@ final class Bench {
             // its click, on the way up (OneClick). A hidden probe's window
             // hands a made event to no view, so both are given here, each
             // asked first, as the tab's gestures ask, whether the click is a
-            // cross's (CloseClick.holds). "unguarded": true leaves the
+            // cross's (TabClicks.holds). "unguarded": true leaves the
             // asking out, as before #1783: the tab came forward, then closed.
             // The pointer is never over a hidden tab, so the cross is shown
             // as though it were. Which tabs were on screen meanwhile comes

@@ -32,47 +32,8 @@ extension Metrics {
     static let iconLights: CGFloat = 80
 }
 
-/// What the tiles say, for the bench (`icons`): where each one is, its
-/// tooltip, and whether it is a tile at all. Test runs only.
 @MainActor
-enum IconTiles {
-    /// Each tab's tile as the one that speaks for it last measured it.
-    static var frames: [Tab.ID: CGRect] {
-        owner.compactMapValues { measured[$0]?.frame }
-    }
-    static var tips: [Tab.ID: String] {
-        owner.compactMapValues { measured[$0]?.tip }
-    }
-    static var pairs: [Tab.ID: Tab.ID] = [:]
-    /// Which of a tab's tiles speaks for it: the one that came last. When a
-    /// tab joins a pair or leaves one, the old tile goes as the new comes,
-    /// in either order, and keeps reporting while it animates away.
-    private static var owner: [Tab.ID: UUID] = [:]
-    /// What every tile up last said of itself, the old ones included.
-    private static var measured: [UUID: (frame: CGRect, tip: String)] = [:]
-
-    static func frame(of tile: UUID) -> CGRect? { measured[tile]?.frame }
-
-    static func appeared(_ id: Tab.ID, tile: UUID) {
-        guard Store.testing else { return }
-        owner[id] = tile
-    }
-
-    static func seen(_ id: Tab.ID, tile: UUID, frame: CGRect, tip: String) {
-        guard Store.testing else { return }
-        // Measured before it said it appeared: it is the one.
-        if owner[id] == nil { owner[id] = tile }
-        measured[tile] = (frame, tip)
-    }
-
-    static func gone(_ id: Tab.ID, tile: UUID) {
-        guard Store.testing else { return }
-        measured[tile] = nil
-        guard owner[id] == tile else { return }
-        owner[id] = nil
-        pairs[id] = nil
-    }
-
+private enum IconTooltip {
     /// The tooltip: the title, then where the page is — on every tile, as
     /// a tile has no room to say it (X, 26 Nov) — and what a row would have
     /// said beside it.
@@ -87,21 +48,6 @@ enum IconTiles {
         if !tab.nav.loading && tab.muted { marks.append("Muted") } else if !tab.nav.loading && tab.noisy { marks.append("Playing sound") }
         if !marks.isEmpty { lines.append(marks.joined(separator: " · ")) }
         return lines.joined(separator: "\n")
-    }
-}
-
-/// Where the titles sit while the icons are opened over the page, for the
-/// bench (`icons` with "opened"): each tab's title, beside its tile. Test
-/// runs only.
-@MainActor
-enum IconTitles {
-    static var frames: [Tab.ID: CGRect] = [:]
-    /// A pinned square's name, beside its square.
-    static var pins: [Tab.ID: CGRect] = [:]
-
-    static func clear() {
-        frames.removeAll()
-        pins.removeAll()
     }
 }
 
@@ -191,9 +137,9 @@ struct IconTileRow<Content: View>: View {
                     // Where it is drawn, for the bench (`icons` with
                     // "opened"). Test runs only.
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-                        if Store.testing { IconTitles.frames[tab.id] = $0 }
+                        browser.columnProbe?.tiles.titles[tab.id] = $0
                     }
-                    .onDisappear { if Store.testing { IconTitles.frames[tab.id] = nil } }
+                    .onDisappear { browser.columnProbe?.tiles.titles[tab.id] = nil }
                     .padding(.trailing, speakerShows ? 8 : 10)
                     // In the one pill the air after the tile is the title's
                     // own, so the pill is pressed across it all.
@@ -307,9 +253,9 @@ struct PinSquareTitle: View {
                 IconColumnTitle(tab: tab, size: prefs.sideTitle)
                     .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-                        if Store.testing { IconTitles.pins[tab.id] = $0 }
+                        browser.columnProbe?.tiles.pinTitles[tab.id] = $0
                     }
-                    .onDisappear { if Store.testing { IconTitles.pins[tab.id] = nil } }
+                    .onDisappear { browser.columnProbe?.tiles.pinTitles[tab.id] = nil }
                     .padding(.trailing, speakerShows ? 8 : 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -350,9 +296,9 @@ struct PinSquareTitle: View {
             IconColumnTitle(tab: tab, size: prefs.sideTitle)
                 .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-                    if Store.testing { IconTitles.pins[tab.id] = $0 }
+                    browser.columnProbe?.tiles.pinTitles[tab.id] = $0
                 }
-                .onDisappear { if Store.testing { IconTitles.pins[tab.id] = nil } }
+                .onDisappear { browser.columnProbe?.tiles.pinTitles[tab.id] = nil }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: Metrics.iconTile)
                 .contentShape(Rectangle())
@@ -429,7 +375,7 @@ struct IconTile: View {
     /// This tile, for the bench's list of them (IconTiles).
     @State private var me = UUID()
 
-    private var tip: String { IconTiles.tip(tab, address: tab.addressLabel(always: true)) }
+    private var tip: String { IconTooltip.tip(tab, address: tab.addressLabel(always: true)) }
     private var speaker: Bool { CornerSpeaker.shows(for: tab) }
     /// In the opened pill, while that look is asked for: off, the tile
     /// keeps its own ground and corner controls.
@@ -554,30 +500,32 @@ struct IconTile: View {
             if let events = browser.automation.bench.hoverRows.events(for: tab.id) {
                 benchHover = events.sink { hovering = $0 }
             }
-            IconTiles.appeared(tab.id, tile: me)
+            browser.columnProbe?.tiles.appeared(tab.id, tile: me)
         }
         .onDisappear {
             guard interactive else { return }
             benchHover = nil
-            IconTiles.gone(tab.id, tile: me)
+            browser.columnProbe?.tiles.gone(tab.id, tile: me)
         }
         // Another space's tab come into this tile (Browser.rowKey): the
         // tile is the same, where it is too, and now stands for that tab.
         .onChange(of: tab.id) { was, now in
             guard interactive else { return }
-            let frame = IconTiles.frame(of: me)
-            IconTiles.gone(was, tile: me)
+            let frame = browser.columnProbe?.tiles.frame(of: me)
+            browser.columnProbe?.tiles.gone(was, tile: me)
             if let events = browser.automation.bench.hoverRows.events(for: now) {
                 benchHover = events.sink { hovering = $0 }
             }
-            IconTiles.appeared(now, tile: me)
-            if let frame { IconTiles.seen(now, tile: me, frame: frame, tip: tip) }
+            browser.columnProbe?.tiles.appeared(now, tile: me)
+            if let frame { browser.columnProbe?.tiles.seen(now, tile: me, frame: frame, tip: tip) }
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
-            if interactive { IconTiles.seen(tab.id, tile: me, frame: frame, tip: tip) }
+            if interactive { browser.columnProbe?.tiles.seen(tab.id, tile: me, frame: frame, tip: tip) }
         }
         .onChange(of: tip) { _, tip in
-            if interactive, let frame = IconTiles.frame(of: me) { IconTiles.seen(tab.id, tile: me, frame: frame, tip: tip) }
+            if interactive, let tiles = browser.columnProbe?.tiles, let frame = tiles.frame(of: me) {
+                tiles.seen(tab.id, tile: me, frame: frame, tip: tip)
+            }
         }
         .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
         // A tile has no address to open: its card hangs from it (ideas 1081, 1118).
@@ -746,15 +694,19 @@ struct IconPair: View {
                 .strokeBorder(Palette.hairline, lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .onAppear { if interactive && Store.testing, let first, let last { IconTiles.pairs[first] = last } }
+        .onAppear {
+            if interactive, let first, let last { browser.columnProbe?.tiles.pairs[first] = last }
+        }
         .onDisappear {
-            if interactive && Store.testing, let first, let last, IconTiles.pairs[first] == last { IconTiles.pairs[first] = nil }
+            if interactive, let tiles = browser.columnProbe?.tiles, let first, let last, tiles.pairs[first] == last {
+                tiles.pairs[first] = nil
+            }
         }
         // Another space's pair come into this place (Browser.rowKey).
         .onChange(of: [first, last]) { was, now in
-            guard interactive && Store.testing else { return }
-            if let a = was[0], let b = was[1], IconTiles.pairs[a] == b { IconTiles.pairs[a] = nil }
-            if let a = now[0], let b = now[1] { IconTiles.pairs[a] = b }
+            guard interactive, let tiles = browser.columnProbe?.tiles else { return }
+            if let a = was[0], let b = was[1], tiles.pairs[a] == b { tiles.pairs[a] = nil }
+            if let a = now[0], let b = now[1] { tiles.pairs[a] = b }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Split tabs")

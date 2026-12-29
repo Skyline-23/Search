@@ -64,7 +64,9 @@ struct PinIconHome: ViewModifier {
                     guard browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
                     PinIconHome.clicked(tab, in: browser)
                 }
-                .background { if Store.testing { Spot(id: tab.id) } }
+                .background {
+                    if let probe = browser.columnProbe { Spot(id: tab.id, spots: probe.homes) }
+                }
         } else {
             content
         }
@@ -73,28 +75,39 @@ struct PinIconHome: ViewModifier {
     // MARK: - for the bench
 
     /// Each armed icon on screen, by its tab: where the bench clicks.
-    private static let spots = NSMapTable<NSString, NSView>.strongToWeakObjects()
+    @MainActor
+    final class Spots {
+        fileprivate let markers = NSHashTable<Marker>.weakObjects()
 
-    /// The icon's centre, in the window's points from its top left corner.
-    static func centre(of id: Tab.ID) -> [Double]? {
-        guard let view = spots.object(forKey: id.uuidString as NSString), let window = view.window else { return nil }
-        let rect = view.convert(view.bounds, to: nil)
-        return [Double(rect.midX), Double(window.frame.height - rect.midY)]
+        /// The icon's centre, in the window's points from its top left corner.
+        func centre(of id: Tab.ID) -> [Double]? {
+            guard let view = markers.allObjects.first(where: { $0.id == id && $0.window != nil }),
+                  let window = view.window else { return nil }
+            let rect = view.convert(view.bounds, to: nil)
+            return [Double(rect.midX), Double(window.frame.height - rect.midY)]
+        }
     }
 
     private struct Spot: NSViewRepresentable {
         let id: Tab.ID
-        func makeNSView(context: Context) -> NSView {
-            let view = Blind()
-            PinIconHome.spots.setObject(view, forKey: id.uuidString as NSString)
-            return view
+        let spots: Spots
+
+        func makeNSView(context: Context) -> Marker { Marker() }
+
+        func updateNSView(_ view: Marker, context: Context) {
+            view.id = id
+            if view.spots !== spots {
+                view.spots?.markers.remove(view)
+                view.spots = spots
+                spots.markers.add(view)
+            }
         }
-        func updateNSView(_ view: NSView, context: Context) {
-            PinIconHome.spots.setObject(view, forKey: id.uuidString as NSString)
-        }
-        private final class Blind: NSView {
-            override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        }
+    }
+
+    fileprivate final class Marker: NSView {
+        var id: Tab.ID?
+        weak var spots: Spots?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
