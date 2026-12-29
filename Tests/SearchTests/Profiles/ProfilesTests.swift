@@ -190,6 +190,23 @@ final class ProfilesTests: ProfileFileTestCase {
         XCTAssertFalse(testWindows.directory.libraries.history(.profile(made.id)).everything().contains { $0.url == url }, "a deleted profile's history is not read back")
     }
 
+    func testProfileTargetsAreReleasedWithTheirMenuItems() throws {
+        _ = NSApplication.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+
+        weak var target: NSObject?
+        try autoreleasepool {
+            let item = try XCTUnwrap(ProfileMenu.items(for: browser).last)
+            target = try XCTUnwrap(item.target as? NSObject)
+            let another = try XCTUnwrap(ProfileMenu.items(for: browser).last)
+            XCTAssertTrue(target === item.target)
+            XCTAssertFalse(target === another.target)
+            XCTAssertNotNil(item.target)
+        }
+        XCTAssertNil(target)
+    }
+
     func testManageProfilesMenuOpensSpacesSettings() throws {
         let savedPage = testWindows.preferences.store.object(forKey: "settings.page")
         defer { testWindows.preferences.store.set(savedPage, forKey: "settings.page") }
