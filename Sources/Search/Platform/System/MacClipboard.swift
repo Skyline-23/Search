@@ -7,6 +7,14 @@ protocol ClipboardSource: AnyObject {
     var board: NSPasteboard { get }
 }
 
+extension ClipboardSource {
+    func copy(_ text: String) {
+        let destination = board
+        destination.clearContents()
+        destination.setString(text, forType: .string)
+    }
+}
+
 @MainActor
 final class MacClipboard: ClipboardSource {
     private let name: NSPasteboard.Name?

@@ -8,6 +8,12 @@ import XCTest
 /// shown: WebKit's items as identifiers, as WebKit hands them over.
 @MainActor
 final class PictureMenuTests: XCTestCase {
+    private lazy var board: NSPasteboard = {
+        let board = NSPasteboard.withUniqueName()
+        addTeardownBlock { @MainActor in board.releaseGlobally() }
+        return board
+    }()
+
     private let picture = URL(string: "https://example.com/p.png")!
     private let link = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow",
                         "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierCopyLink"]
@@ -34,7 +40,7 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertFalse(PictureMenu.replaces(link + image, keep: false))
         let shown = menu(link + image)
         var retargeted: [String] = []
-        let replaced = PictureMenu.shape(shown, picture: picture, keep: false, items: own, retarget: { retargeted.append($0.title) })
+        let replaced = PictureMenu.shape(shown, picture: picture, keep: false, board: board, items: own, retarget: { retargeted.append($0.title) })
         XCTAssertFalse(replaced)
         XCTAssertEqual(shown.items.map(\.title), link + withAddress, "Open Link in New Tab and the rest stay")
         XCTAssertEqual(Set(retargeted), ["WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierCopyImage"])
@@ -46,8 +52,6 @@ final class PictureMenuTests: XCTestCase {
     }
 
     func testCopyImageAddressCopiesThePicturesAddress() throws {
-        let board = NSPasteboard(name: NSPasteboard.Name("search.picturemenu.test.\(getpid())"))
-        defer { board.releaseGlobally() }
         board.clearContents()
         board.setString("before", forType: .string)
         let item = PictureMenu.copyAddress(picture, to: board)
@@ -59,21 +63,21 @@ final class PictureMenuTests: XCTestCase {
     /// closed shadow root) is still WebKit's link, and its items stay.
     func testWebKitsLinkWinsWhateverThePageScriptThought() {
         let shown = menu(["WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierCopyLink"] + image)
-        XCTAssertFalse(PictureMenu.shape(shown, picture: picture, keep: false, items: own, retarget: { _ in }))
+        XCTAssertFalse(PictureMenu.shape(shown, picture: picture, keep: false, board: board, items: own, retarget: { _ in }))
         XCTAssertTrue(shown.items.contains { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" })
     }
 
     func testAPictureAloneGetsThisAppsMenu() {
         XCTAssertTrue(PictureMenu.replaces(image, keep: false))
         let shown = menu(image)
-        XCTAssertTrue(PictureMenu.shape(shown, picture: picture, keep: false, items: own, retarget: { _ in }))
+        XCTAssertTrue(PictureMenu.shape(shown, picture: picture, keep: false, board: board, items: own, retarget: { _ in }))
         XCTAssertEqual(shown.items.map(\.title), ["Open Image in New Tab", "Copy Image", "Download Image", "Copy Image Address"])
     }
 
     func testAnExtensionsItemsKeepWebKitsMenu() {
         XCTAssertFalse(PictureMenu.replaces(image, keep: true))
         let shown = menu(image)
-        XCTAssertFalse(PictureMenu.shape(shown, picture: picture, keep: true, items: own, retarget: { _ in }))
+        XCTAssertFalse(PictureMenu.shape(shown, picture: picture, keep: true, board: board, items: own, retarget: { _ in }))
         XCTAssertEqual(shown.items.map(\.title), withAddress)
     }
 
@@ -82,7 +86,7 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertFalse(PictureMenu.replaces(["WKMenuItemIdentifierReload"], keep: false))
         let shown = menu(image)
         var retargeted = 0
-        XCTAssertFalse(PictureMenu.shape(shown, picture: nil, keep: false, items: own, retarget: { _ in retargeted += 1 }))
+        XCTAssertFalse(PictureMenu.shape(shown, picture: nil, keep: false, board: board, items: own, retarget: { _ in retargeted += 1 }))
         XCTAssertEqual(shown.items.map(\.title), image)
         XCTAssertEqual(retargeted, 0)
     }

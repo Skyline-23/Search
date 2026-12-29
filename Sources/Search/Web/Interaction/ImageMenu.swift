@@ -187,7 +187,7 @@ enum PictureMenu {
     /// Image and Download Image done by this app (`retarget`) and Copy Image
     /// Address under Copy Image.
     @MainActor
-    static func shape(_ menu: NSMenu, picture url: URL?, keep: Bool, items: (URL) -> [NSMenuItem],
+    static func shape(_ menu: NSMenu, picture url: URL?, keep: Bool, board: NSPasteboard, items: (URL) -> [NSMenuItem],
                       retarget: (NSMenuItem) -> Void) -> Bool {
         let identifiers = menu.items.compactMap { $0.identifier?.rawValue }
         if let url, replaces(identifiers, keep: keep) {
@@ -203,12 +203,12 @@ enum PictureMenu {
             retarget(item)
         }
         if let copy = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyImage" }) {
-            menu.insertItem(copyAddress(url), at: copy + 1)
+            menu.insertItem(copyAddress(url, to: board), at: copy + 1)
         }
         return false
     }
 
-    static func copyAddress(_ url: URL, to board: NSPasteboard = .general) -> NSMenuItem {
+    static func copyAddress(_ url: URL, to board: NSPasteboard) -> NSMenuItem {
         ImageMenuItem("Copy Image Address") {
             board.clearContents()
             board.setString(url.absoluteString, forType: .string)
@@ -284,7 +284,7 @@ extension Browser {
             self?.downloadImage(at: url, from: webView)
         })
         menu.addItem(.separator())
-        menu.addItem(PictureMenu.copyAddress(url))
+        menu.addItem(PictureMenu.copyAddress(url, to: pageServices.clipboard.board))
         let items = menu.items
         menu.removeAllItems()
         return items
@@ -300,8 +300,9 @@ extension Browser {
                 announce("Couldn't copy that image")
                 return
             }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.writeObjects([image])
+            let board = pageServices.clipboard.board
+            board.clearContents()
+            board.writeObjects([image])
             announce("Image copied")
         }
     }

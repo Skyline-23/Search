@@ -737,9 +737,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// said at the foot of the window as the browser's window says it.
     private func copy(markdown: Bool) {
         guard let url = tab.address else { return }
-        let board = tab.services.clipboard.board
-        board.clearContents()
-        board.setString(markdown ? Browser.markdownLink(Browser.ownTitle(of: tab), url) : url.absoluteString, forType: .string)
+        tab.services.clipboard.copy(markdown ? Browser.markdownLink(Browser.ownTitle(of: tab), url) : url.absoluteString)
         note.say(markdown ? "Link copied" : "Address copied")
     }
 

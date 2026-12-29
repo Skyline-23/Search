@@ -277,8 +277,7 @@ struct BookmarkActions: View {
         Button("Rename…") { browser.bookmarkCommands(for: bookmarks).rename(node) }
         Button("Edit Address…") { browser.bookmarkCommands(for: bookmarks).editAddress(node) }
         Button("Copy Link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            browser.pageServices.clipboard.copy(url.absoluteString)
         }
         Divider()
         moveMenu(node)

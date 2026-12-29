@@ -50,9 +50,7 @@ extension Browser {
     /// links, not a bare address to explain in your own words.
     func copyMarkdownLink(of tab: Tab? = nil) {
         guard let tab = tab ?? tabInFront, let url = tab.address else { return }
-        let board = pageServices.clipboard.board
-        board.clearContents()
-        board.setString(Browser.markdownLink(Browser.ownTitle(of: tab), url), forType: .string)
+        pageServices.clipboard.copy(Browser.markdownLink(Browser.ownTitle(of: tab), url))
         announce("Link copied")
     }
 

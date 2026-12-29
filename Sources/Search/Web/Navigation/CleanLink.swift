@@ -52,7 +52,7 @@ enum CleanLink {
     }
 
     /// Into the clipboard, as Copy Address puts one there.
-    static func copy(_ url: URL, to board: NSPasteboard = .general) {
+    static func copy(_ url: URL, to board: NSPasteboard) {
         board.clearContents()
         board.setString(clean(url).absoluteString, forType: .string)
     }
@@ -61,7 +61,7 @@ enum CleanLink {
     /// address is read from the clipboard because only WebKit knows which
     /// link the right-click was on. WebKit may write it a moment later, so
     /// this waits for the clipboard to change, for a second at most.
-    @MainActor static func rewrite(_ board: NSPasteboard = .general, since count: Int, tries: Int = 20) {
+    @MainActor static func rewrite(_ board: NSPasteboard, since count: Int, tries: Int = 20) {
         guard board.changeCount != count else {
             if tries > 0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { rewrite(board, since: count, tries: tries - 1) }

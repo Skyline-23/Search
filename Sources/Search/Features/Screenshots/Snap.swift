@@ -194,7 +194,7 @@ enum SnapGeometry {
     /// On the clipboard of this Mac only — Universal Clipboard would hand it
     /// to your other devices. A private tab's is marked transient, which is
     /// what clipboard managers go by to keep it out of their history.
-    static func copy(png: Data, tiff: Data, passing: Bool, to board: NSPasteboard = .general) {
+    static func copy(png: Data, tiff: Data, passing: Bool, to board: NSPasteboard) {
         board.prepareForNewContents(with: .currentHostOnly)
         board.setData(png, forType: .png)
         board.setData(tiff, forType: .tiff)
@@ -543,7 +543,8 @@ extension Browser {
     /// `file` (or into `folder`, unless Copy captures only is on) and
     /// copied to `board` rather than to Downloads and the Mac's clipboard.
     func snap(_ choice: SnapGeometry.Choice, in tab: Tab, to file: URL? = nil, folder: URL? = nil,
-              board: NSPasteboard = .general, finished: (([String: Any]) -> Void)? = nil) {
+              board destination: NSPasteboard? = nil, finished: (([String: Any]) -> Void)? = nil) {
+        let board = destination ?? pageServices.clipboard.board
         let web = tab.web
         let backing = web.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         guard let plan = SnapGeometry.plan(choice, zoom: web.pageZoom, backing: backing) else {

@@ -98,7 +98,7 @@ extension Browser {
     }
 
     private func copySecret(_ secret: String) {
-        let board = NSPasteboard.general
+        let board = pageServices.clipboard.board
         board.prepareForNewContents(with: .currentHostOnly)
         board.setString(secret, forType: .string)
         board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))

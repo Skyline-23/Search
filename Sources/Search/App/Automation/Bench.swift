@@ -1463,7 +1463,7 @@ final class Bench {
             let url = (request["src"] as? String).flatMap(URL.init(string:))
             let web = tab.web
             let replaced = PictureMenu.shape(menu, picture: url, keep: request["keep"] as? Bool == true,
-                                             items: { web.surfaceOwner?.pagePictureItems(for: $0) ?? [] }, retarget: { $0.representedObject = url })
+                                             board: tab.services.clipboard.board, items: { web.surfaceOwner?.pagePictureItems(for: $0) ?? [] }, retarget: { $0.representedObject = url })
             answer(["replaced": replaced, "titles": menu.items.filter { !$0.isSeparatorItem }.map(\.title),
                     "retargeted": menu.items.filter { $0.representedObject != nil }.map(\.title)])
 

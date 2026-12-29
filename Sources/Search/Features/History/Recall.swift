@@ -536,7 +536,7 @@ struct DownloadsPanel: View {
                                 ForEach(Array(current.enumerated()), id: \.element.id) { index, entry in
                                     if index > 0 { Rule() }
                                     FetchRow(
-                                        entry: entry,
+                                        entry: entry, clipboard: browser.pageServices.clipboard,
                                         prefs: browser.prefs,
                                         pause: { browser.pauseDownload(entry) },
                                         resume: { browser.resumeDownload(entry) },
@@ -555,7 +555,7 @@ struct DownloadsPanel: View {
                                 ForEach(Array(loot.kept.enumerated()), id: \.element.id) { index, keep in
                                     if index > 0 { Rule() }
                                     KeptRow(
-                                        keep: keep,
+                                        keep: keep, clipboard: browser.pageServices.clipboard,
                                         prefs: browser.prefs,
                                         compact: compact,
                                         open: { loot.open(keep) },
@@ -631,6 +631,7 @@ struct DownloadsPanel: View {
 
     private struct FetchRow: View {
         @ObservedObject var entry: FetchEntry
+        let clipboard: any ClipboardSource
         @ObservedObject var prefs: Preferences
         let pause: () -> Void
         let resume: () -> Void
@@ -746,7 +747,7 @@ struct DownloadsPanel: View {
             .background(Palette.ink.opacity(entry.spotlit ? 0.07 : 0))
             .animation(.easeOut(duration: 0.3), value: entry.spotlit)
             .contentShape(Rectangle())
-            .contextMenu { if let address = entry.address { CopyAddress(address: address) } }
+            .contextMenu { if let address = entry.address { CopyAddress(address: address, clipboard: clipboard) } }
         }
 
         /// Resume and Remove as an outlined ▶ and a red ✕ to the right of
@@ -806,6 +807,7 @@ struct DownloadsPanel: View {
 
     private struct KeptRow: View {
         let keep: Keep
+        let clipboard: any ClipboardSource
         @ObservedObject var prefs: Preferences
         let compact: Bool
         let open: () -> Void
@@ -851,7 +853,7 @@ struct DownloadsPanel: View {
             .padding(.vertical, 9)
             .background(hovering ? Palette.hover : .clear)
             .contentShape(Rectangle())
-            .contextMenu { if let address = keep.address { CopyAddress(address: address) } }
+            .contextMenu { if let address = keep.address { CopyAddress(address: address, clipboard: clipboard) } }
             .modifier(DragOut(keep: keep))
             .onTapGesture { if keep.stillThere { open() } }
             .onHover { hovering = $0 }
@@ -884,11 +886,11 @@ struct DownloadsPanel: View {
     /// A row's right-click, for handing the download to another app.
     private struct CopyAddress: View {
         let address: String
+        let clipboard: any ClipboardSource
 
         var body: some View {
             Button("Copy Address") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(address, forType: .string)
+                clipboard.copy(address)
             }
         }
     }

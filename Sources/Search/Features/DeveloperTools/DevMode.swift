@@ -345,8 +345,7 @@ struct DevBar: View {
     private func address(_ url: URL) -> some View {
         let hot = hoveredTool == .copy
         return Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            browser.pageServices.clipboard.copy(url.absoluteString)
             copied = true
         } label: {
             HStack(spacing: 4) {

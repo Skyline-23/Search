@@ -52,7 +52,7 @@ extension PageView {
         // on some sites do nothing, done by this app's own (PictureMenu).
         if let kept = menuState.picture, Date().timeIntervalSince(kept.at) < PictureMenu.fresh {
             menuState.picture = nil
-            let replaced = PictureMenu.shape(menu, picture: kept.url, keep: kept.keep, items: { [weak self] in
+            let replaced = PictureMenu.shape(menu, picture: kept.url, keep: kept.keep, board: pageServices.clipboard.board, items: { [weak self] in
                 self?.surfaceOwner?.pagePictureItems(for: $0) ?? []
             }, retarget: { [weak self] item in
                 guard let self else { return }
@@ -302,14 +302,15 @@ extension PageView {
 
     @objc private func copyCleanLink(_ item: NSMenuItem) {
         guard let action = menuState.copyLink.action else { return }
-        let count = NSPasteboard.general.changeCount
+        let board = pageServices.clipboard.board
+        let count = board.changeCount
         NSApp.sendAction(action, to: menuState.copyLink.target, from: item)
-        CleanLink.rewrite(since: count)
+        CleanLink.rewrite(board, since: count)
     }
 
     @objc private func copyCleanPage(_ item: NSMenuItem) {
         guard let url = item.representedObject as? URL else { return }
-        CleanLink.copy(url)
+        CleanLink.copy(url, to: pageServices.clipboard.board)
     }
 
     func keepPicture(_ url: URL?, keep: Bool) {
