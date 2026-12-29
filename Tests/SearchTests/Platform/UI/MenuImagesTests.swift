@@ -13,6 +13,30 @@ final class MenuImagesTests: WindowTestCase {
         super.setUp()
     }
 
+    func testOpeningAnotherSpaceMenuPreservesTheFirstWindowsCommands() throws {
+        _ = NSApplication.shared
+        let left = testWindows.makeWindow(record: WindowRecord())
+        let right = isolatedWindows().makeWindow(record: WindowRecord())
+        defer { left.closeAll(); right.closeAll() }
+
+        let symbol = try XCTUnwrap(Spaces.icons.first { $0 != left.space.symbol && $0 != right.space.symbol })
+        let index = try XCTUnwrap(Spaces.icons.firstIndex(of: symbol))
+        let other = right.space.symbol
+        weak var target: NSObject?
+        try autoreleasepool {
+            let menu = SpaceMenu.icons(for: left.space, in: left)
+            target = try XCTUnwrap(menu.items[index].target as? NSObject)
+            let another = SpaceMenu.menu(for: right)
+            XCTAssertNotNil(target)
+            XCTAssertTrue(target === menu.items[index].target)
+            menu.performActionForItem(at: index)
+            XCTAssertEqual(left.space.symbol, symbol)
+            XCTAssertEqual(right.space.symbol, other)
+            XCTAssertFalse(another.items.isEmpty)
+        }
+        XCTAssertNil(target)
+    }
+
     func testTheSpaceMenuShowsEachSpacesIcon() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
