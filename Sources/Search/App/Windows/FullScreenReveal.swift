@@ -25,11 +25,12 @@ import Combine
 final class FullScreenReveal: NSObject {
     private weak var window: NSWindow?
     private weak var browser: Browser?
-    private var watch: NSKeyValueObservation?
+    private var watch: AnyCancellable?
+    private var closing: AnyCancellable?
     private var watchLights: AnyCancellable?
     private var accessory: NSTitlebarAccessoryViewController?
     private var sliding = false
-    private var moves: [NSObjectProtocol] = []
+    private var moves: AnyCancellable?
     private weak var watched: NSWindow?
     private weak var hiddenTitleBar: NSView?
     private weak var clickThroughWindow: NSWindow?
@@ -37,53 +38,51 @@ final class FullScreenReveal: NSObject {
     /// The accessory's own word for how far the title bar is out in full
     /// screen, 0 to 1, changed at every step of the slide. Not in AppKit's
     /// headers; read only where it answers.
-    private static let revealKey = "revealAmount"
+    nonisolated private static let revealKey = "revealAmount"
 
-    /// One reveal to a window, not to a view: a window in full screen handed
-    /// to another browser (the profiles trading windows) takes that one's
-    /// view, and a second reveal would put a second accessory in the title
-    /// bar. The entry holds the reveal and not the window.
-    private struct Entry { weak var window: NSWindow?; let reveal: FullScreenReveal }
-    private static var kept: [ObjectIdentifier: Entry] = [:]
-
-    /// The reveal for `window`, made on first ask. Asked again for another
-    /// browser it lets the one that was in the window go with no inset, since
-    /// nothing of it is left to be pushed down, and follows the new one.
+    /// A profile trade replaces the content, but the native window keeps
+    /// its title bar accessory. Only the reveal now assigned to a browser
+    /// may publish its inset (#2005).
     static func of(_ window: NSWindow, browser: Browser) -> FullScreenReveal {
-        // A freed window's reveal still observes its accessory: let that go
-        // with it, and with it the entry a new window at the same address
-        // would otherwise be taken for.
-        for (key, entry) in kept where entry.window == nil {
-            entry.reveal.leaving()
-            kept[key] = nil
-        }
-        if let reveal = kept[ObjectIdentifier(window)]?.reveal {
-            // Unless another window's reveal follows it now: after a trade
-            // the browser that left this window is in the other one.
-            if let old = reveal.browser, old !== browser,
-               !kept.values.contains(where: { $0.reveal !== reveal && $0.reveal.browser === old }) {
-                old.revealInset = 0
-            }
-            reveal.browser = browser
+        let key = Unmanaged.passUnretained(FullScreenReveal.self as AnyObject).toOpaque()
+        if let reveal = objc_getAssociatedObject(window, key) as? FullScreenReveal {
+            reveal.bind(browser)
             reveal.measure()
             return reveal
         }
         let reveal = FullScreenReveal(window: window, browser: browser)
-        kept[ObjectIdentifier(window)] = Entry(window: window, reveal: reveal)
+        objc_setAssociatedObject(window, key, reveal, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return reveal
     }
 
     init(window: NSWindow, browser: Browser) {
         self.window = window
-        self.browser = browser
         super.init()
-        watch = window.observe(\.contentLayoutRect, options: [.new]) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.measure() }
+        bind(browser)
+        watch = window.publisher(for: \.contentLayoutRect, options: [.new])
+            .sink { [weak self] _ in self?.measure() }
+        closing = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)
+            .sink { [weak self, weak window] note in
+                if let window, note.object as? NSWindow === window { self?.leaving() }
+            }
+    }
+
+    deinit {
+        if let accessory, sliding { accessory.removeObserver(self, forKeyPath: Self.revealKey) }
+    }
+
+    private func bind(_ browser: Browser) {
+        guard self.browser !== browser || browser.columnMotion.reveal !== self else { return }
+        if let old = self.browser, old.columnMotion.reveal === self {
+            old.columnMotion.reveal = nil
+            old.revealInset = 0
         }
-        watchLights = browser.prefs.$lightsInFullScreen.dropFirst().sink { [weak self] _ in
+        self.browser = browser
+        browser.columnMotion.reveal = self
+        watchLights = browser.prefs.$lightsInFullScreen.dropFirst()
             // Published sends before storing the new preference.
-            DispatchQueue.main.async { self?.measure() }
-        }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.measure() }
     }
 
     /// Entering full screen: the accessory goes in, so there is something in
@@ -129,7 +128,7 @@ final class FullScreenReveal: NSObject {
             window.removeTitlebarAccessoryViewController(at: at)
         }
         follow(nil)
-        browser?.revealInset = 0
+        if let browser, browser.columnMotion.reveal === self { browser.revealInset = 0 }
     }
 
     override nonisolated func observeValue(forKeyPath keyPath: String?, of object: Any?,
@@ -162,15 +161,15 @@ final class FullScreenReveal: NSObject {
     /// The window the title bar slides in, followed as it moves.
     private func follow(_ bar: NSWindow?) {
         guard bar !== watched else { return }
-        for move in moves { NotificationCenter.default.removeObserver(move) }
-        moves = []
+        moves = nil
         watched = bar
         guard let bar else { return }
-        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            moves.append(NotificationCenter.default.addObserver(forName: name, object: bar, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.measure() }
-            })
-        }
+        let center = NotificationCenter.default
+        moves = center.publisher(for: NSWindow.didMoveNotification)
+            .merge(with: center.publisher(for: NSWindow.didResizeNotification))
+            .sink { [weak self, weak bar] note in
+                if let bar, note.object as? NSWindow === bar { self?.measure() }
+            }
     }
 
     /// AppKit can move or replace the title bar during a transition. Restore
@@ -199,7 +198,7 @@ final class FullScreenReveal: NSObject {
     }
 
     func measure() {
-        guard let window, let browser else { return }
+        guard let window, let browser, browser.columnMotion.reveal === self else { return }
         let full = accessory != nil && window.styleMask.contains(.fullScreen)
         let content = window.contentView
         let bar = full ? container : nil

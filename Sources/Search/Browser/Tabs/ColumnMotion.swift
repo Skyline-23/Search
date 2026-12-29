@@ -10,6 +10,8 @@ struct ColumnMotion {
     }
 
     private(set) lazy var corners = WindowCorners()
+    /// A window can acquire a different browser during a profile trade.
+    weak var reveal: FullScreenReveal?
 
     /// Discard both the region and any outstanding WebKit reply when
     /// the page at the edge changes, without warming unused columns.
