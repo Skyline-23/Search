@@ -19,6 +19,34 @@ import WebKit
 // of this file, and a WebKit that does not answer keeps the inspector as it
 // came.
 
+@MainActor
+protocol InspectorOptions: AnyObject {
+    var inspectorChrome: Bool { get }
+    var inspectorDark: Bool { get }
+}
+
+extension Preferences: InspectorOptions {}
+
+/// WebKit may keep an inspector page across openings. After styling one
+/// we must also remove its style when the switches are turned off.
+@MainActor
+final class InspectorStyle {
+    private let options: any InspectorOptions
+    private var touched = false
+
+    init(options: any InspectorOptions) { self.options = options }
+
+    var chrome: Bool { options.inspectorChrome }
+    var appearance: NSAppearance? { options.inspectorDark ? NSAppearance(named: .darkAqua) : nil }
+    var needsUpdate: Bool { chrome || options.inspectorDark || touched }
+
+    func begin() -> Bool {
+        guard needsUpdate else { return false }
+        touched = true
+        return true
+    }
+}
+
 extension Browser {
     /// ⌥⌘I: the inspector, or put away if it is up.
     func toggleInspector() {
@@ -91,7 +119,7 @@ extension Browser {
     /// this only puts the coat on, the same as the View menu. The inspector
     /// can arrive a moment after the menu item runs.
     func dressInspector(of web: WKWebView, tries: Int = 12) {
-        guard Shared.prefs.inspectorChrome || Shared.prefs.inspectorDark || Self.touched else { return }
+        guard pageServices.inspectorStyle.needsUpdate else { return }
         if let inspector = Self.inspector(of: web) {
             watch(inspector, tries: tries)
             return
@@ -156,11 +184,6 @@ extension Browser {
         }
     }
 
-    /// Dark when asked. Otherwise the page follows its window.
-    private static var inspectorAppearance: NSAppearance? {
-        Shared.prefs.inspectorDark ? NSAppearance(named: .darkAqua) : nil
-    }
-
     /// The inspector's own page, once WebKit has made it. Nil until then.
     private static func inspectorPage(_ inspector: NSObject) -> WKWebView? {
         let get = NSSelectorFromString("inspectorWebView")
@@ -168,17 +191,10 @@ extension Browser {
         return inspector.perform(get)?.takeUnretainedValue() as? WKWebView
     }
 
-    /// Whether a coat was put on this launch. Until then an open does
-    /// nothing; after, an open with both switches off takes the coat off a
-    /// page WebKit kept.
-    private static var touched = false
-
     /// The page arrives after show, so this asks a few times. With both
     /// switches off, and nothing put on yet, it does not ask at all.
     private func watch(_ inspector: NSObject, tries: Int) {
-        let on = Shared.prefs.inspectorChrome || Shared.prefs.inspectorDark
-        guard on || Self.touched else { return }
-        if on { Self.touched = true }
+        guard pageServices.inspectorStyle.begin() else { return }
         if let page = Self.inspectorPage(inspector) {
             apply(page, inspector: inspector, tries: tries)
             return
@@ -195,8 +211,8 @@ extension Browser {
     }
 
     private func apply(_ page: WKWebView, inspector: NSObject, tries: Int) {
-        page.appearance = Self.inspectorAppearance
-        let script = Shared.prefs.inspectorChrome ? Self.paintScript : Self.clearScript
+        page.appearance = pageServices.inspectorStyle.appearance
+        let script = pageServices.inspectorStyle.chrome ? Self.paintScript : Self.clearScript
         page.evaluateJavaScript(script) { [weak self, weak inspector] result, _ in
             guard let self, let inspector, (result as? String) != "ok" else { return }
             self.later(inspector, tries: tries)

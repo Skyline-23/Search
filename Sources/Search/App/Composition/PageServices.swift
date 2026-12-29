@@ -47,6 +47,7 @@ final class PageServices {
     let midi: WebMIDI
     var settings: UserDefaults { prefs.store }
     let display: PageDisplay
+    private(set) lazy var inspectorStyle = InspectorStyle(options: prefs)
     let labels = AtRest.Labels()
     private(set) lazy var contrast = IncreasedContrast(changes: display.contrast)
     let titles: TidyTitles

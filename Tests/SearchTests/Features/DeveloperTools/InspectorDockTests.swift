@@ -11,6 +11,28 @@ final class WKInspectorDockStandInView: NSView {}
 /// fills the height it was clipped to, and follows WebKit laying it out again.
 @MainActor
 final class InspectorDockTests: XCTestCase {
+    func testOnlyPreviouslyStyledInspectorsNeedCleaningAfterTheSwitchesTurnOff() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        for windows in [a, b] {
+            windows.preferences.inspectorChrome = false
+            windows.preferences.inspectorDark = false
+        }
+        let first = a.pageServices.inspectorStyle
+        let second = b.pageServices.inspectorStyle
+        XCTAssertFalse(first.begin())
+        a.preferences.inspectorDark = true
+        XCTAssertTrue(first.begin())
+        XCTAssertEqual(first.appearance?.name, .darkAqua)
+        XCTAssertFalse(first.chrome)
+        a.preferences.inspectorDark = false
+        a.preferences.inspectorChrome = true
+        XCTAssertNil(first.appearance)
+        XCTAssertTrue(first.chrome)
+        a.preferences.inspectorChrome = false
+        XCTAssertTrue(first.begin())
+        XCTAssertFalse(second.begin())
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
