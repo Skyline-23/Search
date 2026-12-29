@@ -28,6 +28,7 @@ final class LiveApplication: ApplicationSource {
     private let sync: SyncEnvironment
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
+    private var trim: Trim?
     private var locationNotice: AnyCancellable?
     private var updateNotices: AnyCancellable?
     private lazy var packages = DevToolsPackages(
@@ -116,6 +117,10 @@ final class LiveApplication: ApplicationSource {
             windows?.front?.announce("macOS isn't sharing your location with Search")
         }
         let processes = PageProcesses(location: location, hosts: NativeHosts())
+        trim = Trim(
+            background: NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+                .map { _ in () }.eraseToAnyPublisher(),
+            rulesBuilt: processes.rulesBuilt.eraseToAnyPublisher(), heap: MacHeap())
         let fetches = Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: DownloadPicker(),
                               processes: processes, network: network)
         let screenshots = Screenshots(settings: settings)

@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 @MainActor
@@ -5,6 +6,7 @@ final class PageProcesses {
     private let location: SiteLocation
 
     let hosts: NativeHosts
+    let rulesBuilt = PassthroughSubject<Void, Never>()
 
     init(location: SiteLocation, hosts: NativeHosts) {
         self.location = location

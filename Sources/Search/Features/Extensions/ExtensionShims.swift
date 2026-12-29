@@ -8336,7 +8336,7 @@ enum ExtensionShims {
             owner.noteError(first as? String ?? "?", for: id)
             return nil
         case "memory.rulesBuilt":
-            Trim.rulesBuilt()
+            owner.rulesBuilt()
             return nil
 
         // MARK: its own pages, for clients.matchAll() (see the shim)

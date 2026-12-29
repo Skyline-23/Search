@@ -91,6 +91,7 @@ final class Extensions: NSObject, ObservableObject {
     private weak var registry: Browsers?
     private let profiles: ProfileDirectory
     private let processes: PageProcesses
+    func rulesBuilt() { processes.rulesBuilt.send() }
     private let storage: any ExtensionStorage
     var proxy: BrowserProxy { storage.proxy }
     func announceProxy(_ message: String) { (browser ?? registry?.front)?.announce(message) }
@@ -385,7 +386,7 @@ final class Extensions: NSObject, ObservableObject {
                 guard !retired else { return }
                 markStarted()
                 // Their rules, built as they loaded (Trim.swift).
-                Trim.rulesBuilt()
+                rulesBuilt()
                 checkForUpdates()
             }
         }

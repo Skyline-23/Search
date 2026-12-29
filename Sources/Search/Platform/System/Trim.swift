@@ -1,4 +1,5 @@
-import AppKit
+import Combine
+import Foundation
 import Darwin
 
 // Memory the app has finished with, handed back to the Mac.
@@ -19,36 +20,36 @@ import Darwin
 // grown by a good margin since the last look, malloc is asked to give back
 // what it is holding empty. Nothing runs on a timer. The work is a walk over
 // malloc's free lists, off the main thread.
-enum Trim {
-    /// Growth worth a walk. Below this, what comes back isn't worth noticing.
-    private static let margin: UInt64 = 64 << 20
-    /// Read and written on `queue` only.
-    nonisolated(unsafe) private static var after: UInt64 = 0
-    private static let queue = DispatchQueue(label: "com.officecommun.search.trim", qos: .utility)
+final class Trim {
+    private let work: AnyCancellable
 
-    /// Started once, at launch: the background is one moment to look.
-    static func start() {
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: nil
-        ) { _ in look() }
+    init(background: AnyPublisher<Void, Never>, rulesBuilt: AnyPublisher<Void, Never>,
+         heap: any ApplicationHeap, grace: DispatchQueue.SchedulerTimeType.Stride = .seconds(2),
+         queue: DispatchQueue = DispatchQueue(label: "com.officecommun.search.trim", qos: .utility)) {
+        // Give WebKit time to finish up after its reply. The queue and the
+        // last measurement belong to this subscription, including at quit.
+        work = background.merge(with: rulesBuilt.delay(for: grace, scheduler: queue))
+            .receive(on: queue)
+            .scan(UInt64(0)) { after, _ in
+                let bytes = heap.footprint()
+                guard bytes > after, bytes - after > 64 << 20 else { return after }
+                heap.giveBackUnusedMemory()
+                return heap.footprint()
+            }
+            .sink { _ in }
     }
+}
 
-    /// An extension's rules were just built; what building them took can go.
-    /// A moment later, for the last of the work WebKit does after answering.
-    static func rulesBuilt() {
-        queue.asyncAfter(deadline: .now() + 2) { lookNow() }
-    }
+protocol ApplicationHeap: Sendable {
+    func footprint() -> UInt64
+    func giveBackUnusedMemory()
+}
 
-    private static func look() { queue.async { lookNow() } }
-
-    private static func lookNow() {
-        guard footprint() > after + margin else { return }
-        malloc_zone_pressure_relief(nil, 0)
-        after = footprint()
-    }
+struct MacHeap: ApplicationHeap {
+    func giveBackUnusedMemory() { malloc_zone_pressure_relief(nil, 0) }
 
     /// What Activity Monitor calls Memory for this process.
-    static func footprint() -> UInt64 {
+    func footprint() -> UInt64 {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
