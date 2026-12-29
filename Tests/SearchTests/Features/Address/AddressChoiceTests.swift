@@ -6,13 +6,12 @@ import XCTest
 /// the same field: the peek, the page in front, or a tab of its own (#2771).
 /// No window is drawn, and nothing typed here leaves the Mac.
 @MainActor
-final class AddressChoiceTests: XCTestCase {
+final class AddressChoiceTests: WindowTestCase {
     private let page = URL(string: "http://127.0.0.1:9/page")!
     private let peeked = URL(string: "http://127.0.0.1:9/peeked")!
     private let visited = URL(string: "http://127.0.0.1:9/visited")!
     private let site = SearchSite(name: "Site", host: "site.example", template: "http://127.0.0.1:9/site?q=%s")
     private let shifted = "http://127.0.0.1:9/shift?q=otters"
-    private var undo: [() -> Void] = []
     private var browser: Browser!
     private var home: Search.Tab!
 
@@ -34,7 +33,7 @@ final class AddressChoiceTests: XCTestCase {
         set(\.customSuggest, "http://127.0.0.1:9/suggest?q=%s")
         set(\.shiftEngine, .custom)
         set(\.shiftCustom, "http://127.0.0.1:9/shift?q=%s")
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         home = tab(page)
@@ -51,19 +50,15 @@ final class AddressChoiceTests: XCTestCase {
         browser.closeAll()
         browser = nil
         home = nil
-        undo.reversed().forEach { $0() }
-        undo = []
     }
 
     /// A preference for this test alone.
     private func set<Value>(_ path: ReferenceWritableKeyPath<Preferences, Value>, _ value: Value) {
-        let was = Shared.prefs[keyPath: path]
-        undo.append { Shared.prefs[keyPath: path] = was }
-        Shared.prefs[keyPath: path] = value
+        testWindows.preferences[keyPath: path] = value
     }
 
     private func tab(_ url: URL? = nil) -> Search.Tab {
-        let tab = Search.Tab(configuration: Web.configuration(space: Spaces.current))
+        let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: testWindows.directory.current))
         if let url { tab.restore(url: url, title: "Page") }
         return tab
     }

@@ -5,7 +5,7 @@ import XCTest
 /// Set SEARCH_FIELD_SAMPLES to an output file for this local timing probe.
 /// Use only synthetic visits. Engine requests are explicitly turned off.
 @MainActor
-final class AddressTimingTests: XCTestCase {
+final class AddressTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -63,9 +63,9 @@ final class AddressTimingTests: XCTestCase {
 
     private func run(visits: Int, bookmarks: Int) async throws -> [Measurement] {
         _ = NSApplication.shared
-        let profile = Profiles.shared.add(named: "Field timing")
-        defer { Profiles.shared.delete(profile.id) }
-        let browser = Browser(record: WindowRecord(space: profile.home))
+        let profile = testWindows.directory.profiles.add(named: "Field timing")
+        defer { testWindows.directory.profiles.delete(profile.id) }
+        let browser = testWindows.makeWindow(record: WindowRecord(space: profile.home))
         defer { browser.closeAll() }
         let prefs = browser.prefs
         let settings = (prefs.engineSuggests, prefs.commandBar, prefs.searchesSites)

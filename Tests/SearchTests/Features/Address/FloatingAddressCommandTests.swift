@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class FloatingAddressCommandTests: XCTestCase {
+final class FloatingAddressCommandTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,9 +11,9 @@ final class FloatingAddressCommandTests: XCTestCase {
 
     func testCommandLCanFloatWithTheBarVisibleInEachLayout() throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.sideIcons, prefs.addressPlace, prefs.addressLine, prefs.floatingAddressOnCommand)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.closeAll()
             (prefs.sidebar, prefs.sideIcons, prefs.addressPlace, prefs.addressLine, prefs.floatingAddressOnCommand) = before
@@ -63,14 +63,14 @@ final class FloatingAddressCommandTests: XCTestCase {
 
     func testTheOptionIsOffByDefaultAndBelongsToTheAddressBarSetting() throws {
         let key = "address.floatingOnCommand"
-        let saved = Store.settings.object(forKey: key)
-        let savedBar = Store.settings.object(forKey: "address.shown")
+        let saved = testWindows.preferences.store.object(forKey: key)
+        let savedBar = testWindows.preferences.store.object(forKey: "address.shown")
         defer {
-            Store.settings.set(saved, forKey: key)
-            Store.settings.set(savedBar, forKey: "address.shown")
+            testWindows.preferences.store.set(saved, forKey: key)
+            testWindows.preferences.store.set(savedBar, forKey: "address.shown")
         }
-        Store.settings.removeObject(forKey: key)
-        let prefs = Preferences()
+        testWindows.preferences.store.removeObject(forKey: key)
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.floatingAddressOnCommand)
 
         let item = try XCTUnwrap(SettingsIndex.item(key))
@@ -82,8 +82,8 @@ final class FloatingAddressCommandTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.applies(item, prefs))
 
         prefs.floatingAddressOnCommand = true
-        XCTAssertTrue(Preferences().floatingAddressOnCommand)
+        XCTAssertTrue(reloadedPreferences().floatingAddressOnCommand)
         prefs.floatingAddressOnCommand = false
-        XCTAssertFalse(Preferences().floatingAddressOnCommand)
+        XCTAssertFalse(reloadedPreferences().floatingAddressOnCommand)
     }
 }
