@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -16,27 +17,55 @@ final class OpenMenusTests: XCTestCase {
 
     func testMenusOpenAndCloseInTurn() {
         _ = NSApplication.shared
-        OpenMenus.watch()
-        XCTAssertFalse(OpenMenus.isOpen)
+        let menus = OpenMenus(tracking: WindowInput.application.menuTracking)
+        XCTAssertFalse(menus.isOpen)
         let menu = NSMenu()
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
-        XCTAssertTrue(OpenMenus.isOpen)
+        XCTAssertTrue(menus.isOpen)
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
-        XCTAssertFalse(OpenMenus.isOpen)
+        XCTAssertFalse(menus.isOpen)
     }
 
     /// A submenu is a menu of its own: the column stays out while it is up,
     /// and still after it ends, while its menu is.
     func testASubmenuHoldsTheColumnUntilItAndItsMenuAreDone() {
         _ = NSApplication.shared
-        OpenMenus.watch()
+        let menus = OpenMenus(tracking: WindowInput.application.menuTracking)
         let menu = NSMenu()
         let submenu = NSMenu()
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: submenu)
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: submenu)
-        XCTAssertTrue(OpenMenus.isOpen, "its menu is still open")
+        XCTAssertTrue(menus.isOpen, "its menu is still open")
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
-        XCTAssertFalse(OpenMenus.isOpen, "nothing is open: the pointer decides again")
+        XCTAssertFalse(menus.isOpen, "nothing is open: the pointer decides again")
+    }
+
+    func testDeactivationAndLateEndsStayWithTheApplicationThatReceivedThem() {
+        let first = PassthroughSubject<WindowInput.MenuTracking, Never>()
+        let second = PassthroughSubject<WindowInput.MenuTracking, Never>()
+        let a = OpenMenus(tracking: first.eraseToAnyPublisher())
+        let b = OpenMenus(tracking: second.eraseToAnyPublisher())
+        first.send(.begin)
+        first.send(.begin)
+        XCTAssertTrue(a.isOpen)
+        XCTAssertFalse(b.isOpen)
+        second.send(.begin)
+        first.send(.reset)
+        first.send(.end)
+        XCTAssertFalse(a.isOpen)
+        XCTAssertTrue(b.isOpen)
+        first.send(.begin)
+        XCTAssertTrue(a.isOpen)
+    }
+
+    func testApplicationDoesNotKeepTheColumnObserverAlive() {
+        weak var observer: OpenMenus?
+        autoreleasepool {
+            let menus = OpenMenus(tracking: WindowInput.application.menuTracking)
+            observer = menus
+            XCTAssertNotNil(observer)
+        }
+        XCTAssertNil(observer)
     }
 }

@@ -19,6 +19,22 @@ enum WindowInput {
 
     /// Subscribers run synchronously. Each gesture listens only for its
     /// own events, and releasing its subscription removes the monitor.
+    var menuTracking: AnyPublisher<MenuTracking, Never> {
+        switch self {
+        case .application:
+            let center = NotificationCenter.default
+            return Publishers.Merge3(
+                center.publisher(for: NSMenu.didBeginTrackingNotification).map { _ in MenuTracking.begin },
+                center.publisher(for: NSMenu.didEndTrackingNotification).map { _ in MenuTracking.end },
+                deactivations.map { MenuTracking.reset }
+            ).eraseToAnyPublisher()
+        case .events:
+            return Empty().eraseToAnyPublisher()
+        }
+    }
+
+    enum MenuTracking { case begin, end, reset }
+
     var deactivations: AnyPublisher<Void, Never> {
         switch self {
         case .application:

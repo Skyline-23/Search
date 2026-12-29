@@ -564,29 +564,21 @@ enum EdgeAsk {
 /// cue to slide away — with the menu still open, or a Site Information…
 /// card left hanging from a column that had gone.
 @MainActor
-enum OpenMenus {
-    /// Menus tracking now. A submenu begins and ends within its menu's
-    /// tracking, hence a count rather than a flag.
-    private static var open = 0
-    private static var watching = false
+final class OpenMenus {
+    private var observation: AnyCancellable?
+    private var open = 0
+    var isOpen: Bool { open > 0 }
 
-    static var isOpen: Bool { open > 0 }
-
-    /// Hears every menu begin and end, once, the first time a column asks.
-    static func watch() {
-        guard !watching else { return }
-        watching = true
-        let centre = NotificationCenter.default
-        centre.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
-            MainActor.assumeIsolated { open += 1 }
-        }
-        centre.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { _ in
-            MainActor.assumeIsolated { open = max(0, open - 1) }
-        }
-        // A menu is let go as the app goes behind, and one that doesn't say
-        // so would keep the column out for good.
-        centre.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { _ in
-            MainActor.assumeIsolated { open = 0 }
+    /// A submenu begins and ends within its menu's tracking. Clear the
+    /// whole count on deactivation in case a menu misses its end event.
+    init(tracking: AnyPublisher<WindowInput.MenuTracking, Never>?) {
+        observation = tracking?.sink { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .begin: self.open += 1
+            case .end: self.open = max(0, self.open - 1)
+            case .reset: self.open = 0
+            }
         }
     }
 }
@@ -896,7 +888,8 @@ struct Fold: View {
         .onAppear {
             hideLights()
             watch()
-            OpenMenus.watch()
+            // Start listening on the first column, before a menu opens.
+            _ = browser.popovers.menus
         }
         .onDisappear {
             resetPending()
@@ -986,7 +979,7 @@ struct Fold: View {
         if browser.bookmarksOpen { return true }
         if #available(macOS 15.4, *), browser.extensionOwner.menuOpen { return true }
         if browser.popovers.siteCard.isShown(in: browser.window) { return true }
-        return OpenMenus.isOpen
+        return browser.popovers.menus.isOpen
     }
 
     /// Folded, and not taken over by a page filling the screen.

@@ -4,6 +4,7 @@
 @MainActor
 final class WindowPopovers {
     private let input: WindowInput?
+    private(set) lazy var menus = OpenMenus(tracking: input?.menuTracking)
     private(set) lazy var speakers = TabSpeakers()
     private(set) lazy var folderPeek = FolderPeek(input: input)
     private(set) lazy var pinPreview = PinPreview(input: input)
