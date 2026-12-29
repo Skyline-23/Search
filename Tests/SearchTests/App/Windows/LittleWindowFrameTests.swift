@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class LittleWindowFrameTests: XCTestCase {
+final class LittleWindowFrameTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -24,7 +24,7 @@ final class LittleWindowFrameTests: XCTestCase {
     /// Over another app in full screen, and never full screen or in Split
     /// View itself (idea 1557).
     func testOpensOverFullScreenAppsAndStaysOutOfSplitView() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let (little, window) = try preview(for: browser)
         defer { little.close() }
         XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
@@ -74,7 +74,7 @@ final class LittleWindowFrameTests: XCTestCase {
     /// (reported by email: a link from an app in full screen switched
     /// desktops).
     func testMadeActiveItMovesToTheDesktopOnScreenRatherThanSwitching() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let (little, window) = try preview(for: browser)
         defer { little.close() }
         XCTAssertTrue(window.collectionBehavior.contains(.moveToActiveSpace))
@@ -103,7 +103,7 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertNil(LittleWindow.handBack(cameOver: own, own: own, inUse: true, othersShown: false))
 
         // Its button closes it: the app it came over is handed the front.
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let (little, _) = try preview(for: browser)
         little.came(over: 4242)
         little.close()
@@ -112,7 +112,7 @@ final class LittleWindowFrameTests: XCTestCase {
     }
 
     func testClosingAfterTheBrowserWasUsedLeavesSearchInFront() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let (little, _) = try preview(for: browser)
         defer { little.close() }
         let now = ProcessInfo.processInfo.systemUptime
@@ -138,12 +138,12 @@ final class LittleWindowFrameTests: XCTestCase {
         let server = try LocalPageServer(["/": .init(type: "text/html", body: "<title>Link</title>")])
         defer { server.stop() }
         let url = server.url("/")
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        Shared.windows.register(browser)
-        defer { Shared.windows.discard(browser); browser.window = nil }
+        testWindows.register(browser)
+        defer { testWindows.discard(browser); browser.window = nil }
 
         let prefs = browser.prefs
         let saved = (prefs.linksFindTabs, prefs.littleLinks, prefs.asksSpaceForLinks)
@@ -158,13 +158,13 @@ final class LittleWindowFrameTests: XCTestCase {
         defer { little.close() }
 
         prefs.littleLinks = false
-        Links.arrived(url)
+        Links.arrived(url, in: testWindows)
         XCTAssertEqual(browser.activeID, matchingTab.id)
         XCTAssertNotEqual(LittleWindow.fronted, little.tab.id)
 
         browser.select(blank)
         prefs.littleLinks = true
-        Links.arrived(url)
+        Links.arrived(url, in: testWindows)
         XCTAssertEqual(browser.activeID, blank.id)
         XCTAssertEqual(LittleWindow.fronted, little.tab.id)
     }
@@ -186,10 +186,8 @@ final class LittleWindowFrameTests: XCTestCase {
     }
 
     func testPreviewRemembersItsSizeAndPositionAfterClosing() throws {
-        let saved = Store.settings.object(forKey: "little.frame")
-        defer { Store.settings.set(saved, forKey: "little.frame") }
-        Store.settings.removeObject(forKey: "little.frame")
-        let browser = Browser(record: WindowRecord())
+        testWindows.preferences.store.removeObject(forKey: "little.frame")
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let (first, window) = try preview(for: browser)
         let screen = try XCTUnwrap(NSScreen.main).visibleFrame
         let wanted = NSRect(x: screen.minX + 40, y: screen.minY + 50, width: 620, height: 460)
@@ -201,20 +199,35 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertEqual(reopened.frame, wanted)
     }
 
+    func testASecondAppRemembersItsOwnPreviewFrame() throws {
+        let other = isolatedWindows()
+        let screen = try XCTUnwrap(NSScreen.main).visibleFrame
+        let first = NSRect(x: screen.minX + 40, y: screen.minY + 50, width: 620, height: 460)
+        let second = first.offsetBy(dx: 50, dy: 50)
+        for (registry, frame) in [(testWindows, first), (other, second)] {
+            let (little, window) = try preview(for: registry.makeWindow(record: WindowRecord()))
+            window.setFrame(frame, display: false)
+            little.close()
+        }
+        for (registry, frame) in [(testWindows, first), (other, second)] {
+            let (little, reopened) = try preview(for: registry.makeWindow(record: WindowRecord()))
+            defer { little.close() }
+            XCTAssertEqual(reopened.frame, frame)
+        }
+    }
+
     func testPreviewRestoresSavedFrameAndRejectsAnUnavailableScreen() throws {
-        let saved = Store.settings.object(forKey: "little.frame")
-        defer { Store.settings.set(saved, forKey: "little.frame") }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let screen = try XCTUnwrap(NSScreen.main).visibleFrame
         let wanted = NSRect(x: screen.minX + 60, y: screen.minY + 70, width: 650, height: 480)
-        Store.settings.set(NSStringFromRect(wanted), forKey: "little.frame")
+        testWindows.preferences.store.set(NSStringFromRect(wanted), forKey: "little.frame")
         let (first, restored) = try preview(for: browser)
         XCTAssertEqual(restored.frame, wanted)
         first.close()
 
         for frame in [NSRect(x: -30000, y: -30000, width: 650, height: 480),
                       NSRect(x: 60, y: 70, width: 10, height: 10)] {
-            Store.settings.set(NSStringFromRect(frame), forKey: "little.frame")
+            testWindows.preferences.store.set(NSStringFromRect(frame), forKey: "little.frame")
             let (little, window) = try preview(for: browser)
             XCTAssertEqual(window.frame.size, NSSize(width: 900, height: 640))
             XCTAssertTrue(screen.intersects(window.frame))
@@ -250,26 +263,22 @@ final class LittleWindowFrameTests: XCTestCase {
 
     /// A real one, never shown, with no place kept: on the right of a screen.
     func testPreviewWithNoKeptPlaceOpensOnTheRight() throws {
-        let saved = Store.settings.object(forKey: "little.frame")
-        defer { Store.settings.set(saved, forKey: "little.frame") }
-        Store.settings.removeObject(forKey: "little.frame")
-        let (little, window) = try preview(for: Browser(record: WindowRecord()))
+        testWindows.preferences.store.removeObject(forKey: "little.frame")
+        let (little, window) = try preview(for: testWindows.makeWindow(record: WindowRecord()))
         defer { little.close() }
         let screen = try XCTUnwrap(NSScreen.screens.first { $0.visibleFrame.contains(window.frame) })
         XCTAssertGreaterThan(window.frame.midX, screen.visibleFrame.midX)
     }
 
     func testPreviewSavesResizeBeforeItCloses() throws {
-        let saved = Store.settings.object(forKey: "little.frame")
-        defer { Store.settings.set(saved, forKey: "little.frame") }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let (little, window) = try preview(for: browser)
         defer { little.close() }
         let screen = try XCTUnwrap(NSScreen.main).visibleFrame
         let wanted = NSRect(x: screen.minX + 80, y: screen.minY + 90, width: 700, height: 500)
         window.setFrame(wanted, display: false)
         little.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
-        XCTAssertEqual(Store.settings.string(forKey: "little.frame"), NSStringFromRect(wanted))
+        XCTAssertEqual(testWindows.preferences.store.string(forKey: "little.frame"), NSStringFromRect(wanted))
         let (second, reopened) = try preview(for: browser)
         defer { second.close() }
         XCTAssertEqual(reopened.frame, wanted)

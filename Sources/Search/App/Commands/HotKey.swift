@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Carbon.HIToolbox
 
 // One key that reaches Search from whichever app is in front: the one that
@@ -21,8 +22,10 @@ enum HotKey {
     /// What is registered now, to leave it be when asked for it again.
     private static var current: (code: UInt32, modifiers: UInt32)?
 
-    /// Called on the main thread each time the key is pressed.
-    static var pressed: (() -> Void)?
+    /// The Carbon handler is installed once. A listener only lives for
+    /// as long as the launcher that subscribed to it.
+    private static let presses = PassthroughSubject<Void, Never>()
+    static var pressed: AnyPublisher<Void, Never> { presses.eraseToAnyPublisher() }
 
     /// Carbon's modifier flags for a key Settings recorded.
     nonisolated static func modifiers(of combo: KeyCombo) -> UInt32 {
@@ -93,7 +96,7 @@ enum HotKey {
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                            nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             guard status == noErr, id.signature == launcherSignature else { return OSStatus(eventNotHandledErr) }
-            DispatchQueue.main.async { MainActor.assumeIsolated { HotKey.pressed?() } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { HotKey.presses.send(()) } }
             return noErr
         }, 1, &type, nil, &handler)
     }

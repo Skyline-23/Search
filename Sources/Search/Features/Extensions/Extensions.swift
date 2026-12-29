@@ -133,6 +133,7 @@ final class Extensions: NSObject, ObservableObject {
         soon: { work in DispatchQueue.main.async { MainActor.assumeIsolated { work() } } })
     var askedDownloads: [URL: String] = [:]
     var ownDownloads: [String: Set<String>] = [:]
+    private var startWhenShown: AnyCancellable?
     private var startingUp = false
     private var retired = false
     private let websites: WKWebsiteDataStore
@@ -403,7 +404,11 @@ final class Extensions: NSObject, ObservableObject {
         // waited behind it. A launch started hidden has no frame to wait
         // for, and waited a second or so for a window that doesn't show
         // while the page it restored loaded without its extensions (#199).
-        if NSApp.isHidden || Self.separate { begin() } else { Links.onceShown(begin) }
+        if NSApp.isHidden || Self.separate {
+            begin()
+        } else {
+            startWhenShown = Links.onceShown().sink { begin() }
+        }
     }
 
     /// Whether a page loaded now would miss extensions still to load.

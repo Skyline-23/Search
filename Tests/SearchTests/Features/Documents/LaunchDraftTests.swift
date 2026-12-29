@@ -6,7 +6,7 @@ import XCTest
 /// words typed over a private page never come back over a regular one
 /// (#2771).
 @MainActor
-final class LaunchDraftTests: XCTestCase {
+final class LaunchDraftTests: WindowTestCase {
     private var browser: Browser!
     private var floating = false
 
@@ -19,7 +19,7 @@ final class LaunchDraftTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         floating = browser.prefs.floatingNewTab
         browser.prefs.floatingNewTab = true
     }
@@ -32,7 +32,7 @@ final class LaunchDraftTests: XCTestCase {
     }
 
     private func page(_ name: String, shy: Bool = false) -> Tab {
-        let tab = shy ? Tab(shy: true) : Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = shy ? Tab(services: testWindows.pageServices, shy: true) : Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.restore(url: URL(string: "https://example.com/\(name)")!, title: name)
         return tab
     }
@@ -113,7 +113,7 @@ final class LaunchDraftTests: XCTestCase {
     /// picking it (createWebViewWith): the words of a private new tab stay
     /// out of the field there, a site to search in it or not.
     func testARegularTabPutInFrontHasNoneOfThePrivateWords() {
-        let secret = Tab(shy: true), regular = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let secret = Tab(services: testWindows.pageServices, shy: true), regular = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         for site in [nil, SearchSite(name: "Example", host: "example.com", template: "https://example.com/?q=%s")] {
             browser.showRow([secret, regular], active: secret.id)
             browser.siteChip = site
@@ -128,7 +128,7 @@ final class LaunchDraftTests: XCTestCase {
     }
 
     func testARegularTabsWordsAreStillItsDraft() {
-        let one = Tab(configuration: Web.configuration(space: browser.spaceID)), two = page("two"), secret = page("secret", shy: true)
+        let one = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID)), two = page("two"), secret = page("secret", shy: true)
         browser.showRow([one, two, secret], active: one.id)
         browser.typed = "swift actors"
         browser.select(secret)
@@ -136,7 +136,7 @@ final class LaunchDraftTests: XCTestCase {
         browser.select(one)
         XCTAssertEqual(browser.typed, "swift actors")
         // And a private new tab's own words, back in it alone.
-        let blank = Tab(shy: true)
+        let blank = Tab(services: testWindows.pageServices, shy: true)
         browser.showRow([one, blank], active: blank.id)
         browser.typed = "a private matter"
         browser.select(one)
@@ -148,15 +148,15 @@ final class LaunchDraftTests: XCTestCase {
     /// The field over other apps, raised with a private page in front in
     /// Search, then with a regular one.
     func testTheFieldFromAnyAppKeepsNoPrivateWordsForARegularPage() {
-        let prefs = Shared.prefs, launcher = Launcher.shared, front = Shared.windows.focus.browser
+        let prefs = testWindows.preferences, launcher = testWindows.launcher, front = testWindows.focus.browser
         let was = (prefs.launcher, prefs.bench)
         prefs.launcher = true
         // Its panel and key left alone, as the bench has them.
         prefs.bench = true
-        Shared.windows.focus.set(browser)
+        testWindows.focus.set(browser)
         defer {
             launcher.dismiss(keeping: false)
-            Shared.windows.focus.set(front)
+            testWindows.focus.set(front)
             (prefs.launcher, prefs.bench) = was
         }
         let secret = page("secret", shy: true), regular = page("regular")

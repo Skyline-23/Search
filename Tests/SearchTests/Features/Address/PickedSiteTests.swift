@@ -6,7 +6,7 @@ import XCTest
 /// words. The other places that take words, a tab's own editor, Paste and Go
 /// and the launcher, have no site in sight, and searched on it too (#2771).
 @MainActor
-final class PickedSiteTests: XCTestCase {
+final class PickedSiteTests: WindowTestCase {
     private let page = URL(string: "http://127.0.0.1:9/page")!
     private let site = SearchSite(name: "Site", host: "site.example", template: "http://127.0.0.1:9/site?q=%s")
     private var undo: [() -> Void] = []
@@ -31,7 +31,7 @@ final class PickedSiteTests: XCTestCase {
         set(\.customEngine, "http://127.0.0.1:9/main?q=%s")
         set(\.customSuggest, "http://127.0.0.1:9/suggest?q=%s")
         set(\.keywords, [Keyword(keyword: "zq", template: "http://127.0.0.1:9/shortcut?q=%s")])
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         tab = try XCTUnwrap(browser.tabs.first)
@@ -89,7 +89,7 @@ final class PickedSiteTests: XCTestCase {
 
     func testPasteAndGoInASmallWindowPassesOverTheSite() throws {
         keepClipboard()
-        let aside = Search.Tab()
+        let aside = Search.Tab(services: testWindows.pageServices)
         aside.restore(url: page, title: "Aside")
         LittleWindow.show(aside, for: browser, front: false)
         let little = try XCTUnwrap(LittleWindow.holding(aside.id))
@@ -109,12 +109,12 @@ final class PickedSiteTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        let previous = Shared.windows.focus.browser
-        Shared.windows.focus.set(browser)
-        let launcher = Launcher()
+        let previous = testWindows.focus.browser
+        testWindows.focus.set(browser)
+        let launcher = testWindows.launcher
         defer {
             launcher.dismiss(keeping: false)
-            Shared.windows.focus.set(previous)
+            testWindows.focus.set(previous)
             window.close()
         }
         for (words, place) in usual {
@@ -131,9 +131,7 @@ final class PickedSiteTests: XCTestCase {
 
     /// A preference for this test alone.
     private func set<Value>(_ path: ReferenceWritableKeyPath<Preferences, Value>, _ value: Value) {
-        let saved = Shared.prefs[keyPath: path]
-        undo.append { Shared.prefs[keyPath: path] = saved }
-        Shared.prefs[keyPath: path] = value
+        testWindows.preferences[keyPath: path] = value
     }
 
     /// The clipboard is the person's own: all of it comes back, not its text alone.

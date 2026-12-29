@@ -1558,7 +1558,7 @@ struct SettingsPanel: View {
                 Ticks(items: [("Open in another browser", $prefs.offersOtherBrowsers)])
             }
         case "launcher.on": Switch(on: $prefs.launcher)
-        case "launcher.key": LauncherKeyBox(prefs: prefs)
+        case "launcher.key": LauncherKeyBox(prefs: prefs, launcher: browser.windows.launcher)
         case "launcher.little": Switch(on: $prefs.launcherLittle)
         case "launcher.inSearch": Switch(on: $prefs.launcherInSearch)
         case "note.switcher": Always()

@@ -13,7 +13,15 @@ import SwiftUI
 
 @MainActor
 final class LinkChooserPanel: ObservableObject {
-    static let shared = LinkChooserPanel()
+    private weak var windows: Browsers?
+    private let preferences: Preferences
+    fileprivate let directory: ProfileDirectory
+
+    init(windows: Browsers) {
+        self.windows = windows
+        preferences = windows.preferences
+        directory = windows.directory
+    }
 
     /// Every space of every profile, as the Spaces menu lists them.
     @Published private(set) var rows: [LinkChooser.Row] = []
@@ -118,8 +126,8 @@ final class LinkChooserPanel: ObservableObject {
         if batch == nil {
             batch = Batch(pid: current.pid, hidden: Links.cameWhileHidden, forward: Links.broughtForward)
         }
-        let prefs = Shared.prefs
-        let pruned = LinkChooser.pruned(prefs.linkChoices, known: Set(Spaces.known.keys))
+        let prefs = preferences
+        let pruned = LinkChooser.pruned(prefs.linkChoices, known: Set(directory.known.keys))
         if pruned != prefs.linkChoices { prefs.linkChoices = pruned }
         title = LinkChooser.title(sender: current.sender)
         address = Address.pretty(current.url)
@@ -134,14 +142,14 @@ final class LinkChooserPanel: ObservableObject {
     /// The rows, and the mark where this site went last, else on the space
     /// in front.
     private func listSpaces() {
-        rows = Self.allRows
-        marked = LinkChooser.preselected(site: site, rows: rows, memory: Shared.prefs.linkChoices,
-                                         front: Shared.windows.frontBrowser.spaceID)
+        rows = allRows
+        marked = LinkChooser.preselected(site: site, rows: rows, memory: preferences.linkChoices,
+                                         front: windows?.frontBrowser.spaceID ?? Space.firstID)
     }
 
     /// A row for every space of every profile, in the Spaces menu's order.
-    static var allRows: [LinkChooser.Row] {
-        LinkChooser.rows(profiles: Profiles.shared.list.map { ($0.id, $0.name) }, spaces: { Spaces.read(profile: $0) })
+    var allRows: [LinkChooser.Row] {
+        LinkChooser.rows(profiles: directory.profiles.list.map { ($0.id, $0.name) }, spaces: { directory.spaces(of: $0) })
     }
 
     /// The arrows reach every row, those with no number too.
@@ -172,7 +180,7 @@ final class LinkChooserPanel: ObservableObject {
         putAway()
         guard let batch, !batch.opened else { return }
         if handingBack, batch.forward, NSApp.isActive { Self.handBack(to: batch.pid) }
-        if batch.hidden, alone, Shared.windows.keptAway, !NSApp.isHidden { Shared.windows.hideAgain() }
+        if batch.hidden, alone, windows?.keptAway == true, !NSApp.isHidden { windows?.hideAgain() }
     }
 
     /// The app the links came from in front again: while it runs, an app
@@ -190,7 +198,7 @@ final class LinkChooserPanel: ObservableObject {
     /// before the app has finished launching: SwiftUI's window, which comes
     /// then and is put away, would take the keys from it.
     private func present() {
-        guard !Launcher.benchDriven, Links.launched else { return }
+        guard windows?.launcher.benchDriven == false, Links.launched else { return }
         room = LauncherPanel.room
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -252,7 +260,7 @@ final class LinkChooserPanel: ObservableObject {
     /// once it opened: a space that went must not be kept for the site.
     private func open(_ row: LinkChooser.Row) {
         guard let url = link else { return }
-        guard Links.open(url, in: row.space, little: !makesRule && Shared.prefs.littleLinks) else { return lost() }
+        guard let windows, Links.open(url, in: row.space, little: !makesRule && preferences.littleLinks, windows: windows) else { return lost() }
         remember(row.space)
         batch?.opened = true
         next()
@@ -264,9 +272,9 @@ final class LinkChooserPanel: ObservableObject {
     /// Where the site went, for the mark next time; with Always, its rule.
     private func remember(_ space: UUID) {
         guard let site else { return }
-        let prefs = Shared.prefs
+        let prefs = preferences
         prefs.linkChoices = LinkChooser.remembered(prefs.linkChoices, site: site, space: space)
-        if makesRule { Shared.prefs.setSpaceRoute(site, to: space) }
+        if makesRule { preferences.setSpaceRoute(site, to: space) }
     }
 
     /// Never opened somewhere else instead: the panel says the space is
@@ -332,7 +340,7 @@ private struct LinkChooserView: View {
     /// foot of the screen they scroll, with the marked one kept in sight.
     private var spaces: some View {
         let rows = chooser.rows
-        let several = Profiles.shared.several
+        let several = chooser.directory.profiles.several
         return ScrollViewReader { scroller in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

@@ -128,7 +128,7 @@ extension Browser {
         guard chosen != spaceID || tucked else { return false }
         let space = windows.routes.pageLink(url)?.id ?? chosen
         guard let target = windows.window(showing: space) else {
-            if directory.known[space] == nil { LinkChooserPanel.shared.ask(url, sender: nil) }
+            if directory.known[space] == nil { windows.linkChooser.ask(url, sender: nil) }
             return true
         }
         target.open(url, foreground: true)

@@ -52,7 +52,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private var readout: AnyCancellable?
     private var keeping: AnyCancellable?
     /// The list of other spaces under Open in's chevron.
-    let spaces = LittleSpaces()
+    let spaces: LittleSpaces
     /// No smaller than this, by hand or from a kept place.
     private static let smallest = NSSize(width: 420, height: 320)
 
@@ -319,7 +319,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             guard switcher.active, let little = owning(event.window), switcher.home == little.tab.id
             else { return event }
             if event.type == .flagsChanged {
-                if !ShortcutStore.shared.recentHeld(event.modifierFlags) { commit() }
+                if !little.spaces.shortcuts.recentHeld(event.modifierFlags) { commit() }
                 return event
             }
             // As in a browser window (Browser.clickTabSwitcher): ⌃ is held,
@@ -341,7 +341,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         ) { note in
             guard let window = note.object as? NSWindow else { return }
             MainActor.assumeIsolated {
-                if Shared.windows.isBrowserWindow(window) { browserWindowBecameKey() }
+                if open.contains(where: { $0.tab.services.windows?.isBrowserWindow(window) == true }) { browserWindowBecameKey() }
             }
         })
     }
@@ -377,6 +377,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
 
     private init(tab: Tab, browser: Browser, space: UUID?, loaded: UUID, overFullScreen: Bool = false) {
         self.tab = tab
+        spaces = LittleSpaces(windows: browser.windows)
         self.browser = browser
         self.chosenSpace = space
         self.loadedSpace = loaded
@@ -387,7 +388,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.minSize = Self.smallest
         window.collectionBehavior = Self.behavior
-        if let frame = Self.remembered {
+        if let frame = Self.remembered(in: tab.services.settings) {
             window.setFrame(frame, display: false)
         } else if let screen = Self.screen {
             window.setFrame(Self.aside(window.frame.size, in: screen.visibleFrame), display: false)
@@ -464,7 +465,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// on the window behind (#1734).
     private func leaveCaretKey(_ event: NSEvent) -> Bool {
         guard let combo = KeyCombo(event: event), combo.movesCaret,
-              ShortcutStore.shared.customCommand(on: combo) != nil,
+              spaces.shortcuts.customCommand(on: combo) != nil,
               event.window?.firstResponder is NSTextView || tab.typing || tab.built?.inputContext != nil
         else { return false }
         if WindowKeys.deliverCaretKey(event) { return true }
@@ -483,14 +484,14 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     func take(_ event: NSEvent) -> Bool {
         // Handle the toggle before spacesKey dismisses the menu on a modified key.
         let combo = KeyCombo(event: event)
-        if combo == LittleSpaces.shortcut, LittleSpaces.shortcutAvailable,
-           !OpenInPill.choices(home: home).others.isEmpty {
+        if combo == LittleSpaces.shortcut, spaces.shortcutAvailable,
+           !spaces.choices(home: home).others.isEmpty {
             if !event.isARepeat { spaces.toggle() }
             return true
         }
         if spaces.open, spacesKey(event) { return true }
         if let combo {
-            let keys = ShortcutStore.shared
+            let keys = spaces.shortcuts
             if combo == keys.key(for: "tabs.copyAddress") { copy(markdown: false); return true }
             if combo == keys.key(for: "tabs.copyMarkdown") { copy(markdown: true); return true }
             if combo == keys.key(for: "view.reload") { tab.reload(fromOrigin: false); return true }
@@ -529,11 +530,11 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         let key = event.shortcutCharacters
         let switcher = LittleWindow.switcher
         // ⌃Tab, or the key Settings › Shortcuts gave the switcher.
-        if let backwards = ShortcutStore.shared.recentSwitch(event) {
+        if let backwards = spaces.shortcuts.recentSwitch(event) {
             // A Tab held down doesn't race through them.
             guard !event.isARepeat else { return true }
             if !switcher.active {
-                let browser = Shared.windows.front ?? self.browser
+                let browser = tab.services.windows?.front ?? self.browser
                 LittleWindow.planet = browser
                 switcher.partners = browser?.switcherPartners ?? [:]
             }
@@ -545,7 +546,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // other key puts it away. Escape does nothing else: it would close
         // this window too, on the way out of the switcher.
         if switcher.active {
-            if ShortcutStore.shared.recentOnly(flags) {
+            if spaces.shortcuts.recentOnly(flags) {
                 let direction: TabSwitcher.Direction? = switch event.keyCode {
                 case 123: .left
                 case 124: .right
@@ -560,7 +561,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             }
             // ⌃W, ⌃R, ⌃M, ⌃O on the card picked, a moon or a tab, when
             // Settings › Tabs has them on.
-            if Shared.prefs.switcherKeys, let action = TabSwitcher.Action(event), let id = switcher.selectedID {
+            if tab.services.prefs.switcherKeys, let action = TabSwitcher.Action(event), let id = switcher.selectedID {
                 guard !event.isARepeat else { return true }
                 if let little = LittleWindow.holding(id) {
                     little.act(action, in: switcher)
@@ -655,7 +656,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// else puts it away and goes on as it would.
     private func spacesKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        let ids = OpenInPill.choices(home: home).others.map(\.space)
+        let ids = spaces.choices(home: home).others.map(\.space)
         guard flags.isEmpty, !ids.isEmpty else { spaces.close(); return false }
         switch event.keyCode {
         case 53:
@@ -728,7 +729,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
 
     /// The space Open in names: the one chosen for it, or else the one
     /// keep() puts it in, the space on screen in the window in front.
-    var home: UUID? { chosenSpace ?? Shared.windows.frontBrowser.spaceID }
+    var home: UUID? { chosenSpace ?? tab.services.windows?.frontBrowser.spaceID }
 
     /// Open in another space, from the menu beside Open in: into a window
     /// showing that space, reopened there with its sign-ins when they
@@ -736,13 +737,13 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// when the page has form entries that would be lost.
     func keep(in space: UUID) {
         guard space != home else { return keep() }
-        guard Spaces.known[space] != nil else { return }
+        guard tab.services.directory.known[space] != nil else { return }
         let go = { [weak self] in
-            guard let self, !self.kept, let browser = Shared.windows.window(showing: space) else { return }
+            guard let self, !self.kept, let browser = self.tab.services.windows?.window(showing: space) else { return }
             self.keep(into: browser)
         }
-        guard !tab.shy, tab.store !== Spaces.store(for: space) else { return go() }
-        let name = Spaces.known[space]?.name ?? "that Space"
+        guard !tab.shy, tab.store !== tab.services.directory.store(for: space) else { return go() }
+        let name = tab.services.directory.known[space]?.name ?? "that Space"
         keeping = tab.unsaved().sink { unsaved in
             guard unsaved else { return go() }
             Ask.sure("Open in “\(name)”?",
@@ -775,16 +776,16 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// space, not the one on screen, so it keeps those sign-ins. Nil once
     /// that space is gone, and while spaces are off.
     private func destination() -> Browser? {
-        guard let chosenSpace else { return Shared.windows.ensureWindow() }
-        return Shared.windows.window(showing: chosenSpace)
+        guard let chosenSpace else { return tab.services.windows?.ensureWindow() }
+        return tab.services.windows?.window(showing: chosenSpace)
     }
 
     /// Its space gone, the page goes nowhere else: the panel asks again
     /// which space it opens in, and the small window goes. With spaces off
     /// the space is still there, and the small window stays as it is.
     private func askAgain() {
-        guard let chosenSpace, Spaces.known[chosenSpace] == nil, let url = tab.address else { return }
-        LinkChooserPanel.shared.ask(url, sender: nil)
+        guard let chosenSpace, tab.services.directory.known[chosenSpace] == nil, let url = tab.address else { return }
+        tab.services.windows?.linkChooser.ask(url, sender: nil)
         window.close()
     }
 
@@ -801,8 +802,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// The last place used, given back only while a screen still shows most
     /// of it, as the floating video's is: a screen removed since the last
     /// visit must not strand the next link off screen.
-    private static var remembered: NSRect? {
-        guard let text = Store.settings.string(forKey: "little.frame") else { return nil }
+    private static func remembered(in settings: UserDefaults) -> NSRect? {
+        guard let text = settings.string(forKey: "little.frame") else { return nil }
         let frame = NSRectFromString(text)
         guard [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
               frame.width >= smallest.width, frame.height >= smallest.height else { return nil }
@@ -838,7 +839,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// that is not in full screen, covered the menu bar.
     private func rememberFrame() {
         guard !window.styleMask.contains(.fullScreen) else { return }
-        Store.settings.set(NSStringFromRect(window.frame), forKey: "little.frame")
+        tab.services.settings.set(NSStringFromRect(window.frame), forKey: "little.frame")
     }
 
     func windowDidMove(_ notification: Notification) {
@@ -857,7 +858,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         if !cascaded { rememberFrame() }
         // Quitting writes a lifted page back into the row (see
         // Browser.writeSession). Taking it off the list here would forget it.
-        if Shared.windows.quitting { return }
+        if tab.services.windows?.quitting == true { return }
         if LittleWindow.switcher.home == tab.id { LittleWindow.switcher.cancel() }
         tab.leave = nil
         tab.localFeedback = nil
@@ -896,7 +897,7 @@ struct LittleView: View {
     /// The line lies over the page, which runs up under it (LittleGlass),
     /// rather than above it; an extension's popup window (no `keep`) is
     /// the browser's and keeps the line on its ground, above the page.
-    private var underLine: Bool { keep != nil && LittleGlass.on }
+    private var underLine: Bool { keep != nil && LittleGlass.on(tab.services.prefs) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -945,9 +946,9 @@ struct LittleView: View {
                 .background(LittleTitleStrip(spaces: spaces))
                 Group {
                     if let keep, let spaces, keepIn != nil {
-                        OpenInPill(keep: keep, home: home(), spaces: spaces)
+                        OpenInPill(keep: keep, home: home(), spaces: spaces, prefs: tab.services.prefs)
                     } else if let keep {
-                        Pill("Open in Search", glass: LittleGlass.on, action: keep)
+                        Pill("Open in Search", glass: LittleGlass.on(tab.services.prefs), action: keep)
                             .help("Open in Search   ⌘O")
                     } else {
                         Spacer().frame(width: 64)
@@ -985,7 +986,7 @@ struct LittleView: View {
     /// What the tab that opened this one has on screen.
     private var opened: URL? {
         guard let id = tab.opener else { return nil }
-        return Shared.windows.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
+        return tab.services.windows?.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
     }
 }
 
@@ -1016,8 +1017,8 @@ private struct LittleTitleStrip: View {
 /// through too; off, they look as they always did.
 @MainActor
 enum LittleGlass {
-    static var on: Bool {
-        if #available(macOS 26, *) { return Shared.prefs.glass }
+    static func on(_ prefs: Preferences) -> Bool {
+        if #available(macOS 26, *) { return prefs.glass }
         return false
     }
 
@@ -1093,26 +1094,15 @@ struct OpenInPill: View {
     let keep: () -> Void
     let home: UUID?
     @ObservedObject var spaces: LittleSpaces
-    @ObservedObject private var prefs = Shared.prefs
+    @ObservedObject var prefs: Preferences
     @State private var hovering: Part?
 
     private enum Part { case open, more }
-
-    /// What the pill says, and the spaces its menu lists: every space but
-    /// the one it names, each profile's in the Spaces menu's order. No
-    /// menu with one space, or spaces off: Open in Search.
-    @MainActor static func choices(home: UUID?) -> (label: String, others: [LinkChooser.Row]) {
-        let all = Shared.prefs.usesSpaces ? LinkChooserPanel.allRows : []
-        guard all.count > 1 else { return ("Open in Search", []) }
-        let here = all.first { $0.space == home }
-        return ("Open in \(here?.name ?? "Search")", all.filter { $0.space != here?.space })
-    }
-
     static let font = Font.system(size: 11.5)
 
     var body: some View {
         let _ = prefs.usesSpaces
-        let (label, others) = Self.choices(home: home)
+        let (label, others) = spaces.choices(home: home)
         if !others.isEmpty {
             HStack(spacing: 0) {
                 Button {
@@ -1150,7 +1140,7 @@ struct OpenInPill: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering = $0 ? .more : (hovering == .more ? nil : hovering) }
-                .help(LittleSpaces.shortcutAvailable
+                .help(spaces.shortcutAvailable
                       ? "Open in Another Space   \(LittleSpaces.shortcut.display)" : "Open in Another Space")
             }
             .fixedSize()
@@ -1158,7 +1148,7 @@ struct OpenInPill: View {
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: spaces.open)
         } else {
-            Pill("Open in Search", glass: LittleGlass.on, action: keep)
+            Pill("Open in Search", glass: LittleGlass.on(prefs), action: keep)
                 .help("Open in Search   ⌘O")
         }
     }
@@ -1169,9 +1159,29 @@ struct OpenInPill: View {
 /// whose Escape puts it away before it would close the window.
 @MainActor
 final class LittleSpaces: ObservableObject {
+    private weak var windows: Browsers?
+    private let preferences: Preferences
+    fileprivate let shortcuts: ShortcutStore
+
+    init(windows: Browsers) {
+        self.windows = windows
+        preferences = windows.preferences
+        shortcuts = windows.shortcuts
+    }
+
+    /// What the pill says, and the spaces its menu lists: every space but
+    /// the one it names, each profile's in the Spaces menu's order. No
+    /// menu with one space, or spaces off: Open in Search.
+    func choices(home: UUID?) -> (label: String, others: [LinkChooser.Row]) {
+        let all = preferences.usesSpaces ? (windows?.linkChooser.allRows ?? []) : []
+        guard all.count > 1 else { return ("Open in Search", []) }
+        let here = all.first { $0.space == home }
+        return ("Open in \(here?.name ?? "Search")", all.filter { $0.space != here?.space })
+    }
+
     static let shortcut = KeyCombo("o", shift: true)
-    static var shortcutAvailable: Bool {
-        ShortcutStore.shared.customCommand(on: shortcut) == nil
+    var shortcutAvailable: Bool {
+        shortcuts.customCommand(on: Self.shortcut) == nil
     }
 
     @Published var open = false
@@ -1212,7 +1222,7 @@ struct LittleSpacesMenu: View {
     private static let inset: CGFloat = 5
 
     var body: some View {
-        let others = OpenInPill.choices(home: home).others
+        let others = spaces.choices(home: home).others
         if spaces.open, !others.isEmpty {
             let profiles = Set(others.map(\.profile)).count > 1
             let text = min(others.map { LittleSpaces.width(of: $0.name, size: Self.size) }.max() ?? 0, LittleSpaces.longest)

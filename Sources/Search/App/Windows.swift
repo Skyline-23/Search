@@ -354,6 +354,7 @@ final class Browsers {
     private lazy var application = source.makeDependencies()
     var preferences: Preferences { application.preferences }
     var fetches: Fetches { application.tools.fetches }
+    var shortcuts: ShortcutStore { application.tools.shortcuts() }
 
     func dependencies(for record: WindowRecord?) -> WindowDependencies {
         application.window(for: record, in: self)
@@ -373,6 +374,9 @@ final class Browsers {
 
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
     private(set) lazy var commands = WindowCommands(windows: self, input: input)
+    private(set) lazy var launcher = Launcher(windows: self, shortcuts: shortcuts)
+    private(set) lazy var linkChooser = LinkChooserPanel(windows: self)
+    let incomingLinks = IncomingLinks()
     private(set) lazy var tabDrag = TabDrag(input: input)
     let undo = TabUndo()
     let focus = Front()

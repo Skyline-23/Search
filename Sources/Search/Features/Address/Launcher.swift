@@ -45,7 +45,15 @@ struct LauncherKey: Codable, Equatable {
 
 @MainActor
 final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
-    static let shared = Launcher()
+    private weak var registry: Browsers?
+    private let preferences: Preferences
+    fileprivate let shortcuts: ShortcutStore
+
+    init(windows: Browsers, shortcuts: ShortcutStore) {
+        registry = windows
+        preferences = windows.preferences
+        self.shortcuts = shortcuts
+    }
 
     /// On screen — or, on a run the bench drives, up in the model alone.
     @Published private(set) var up = false
@@ -82,16 +90,15 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private var panel: LauncherPanel?
     private var keys: Any?
     private var clicks: Any?
-    private var watching: [NSObjectProtocol] = []
     private var bag = Set<AnyCancellable>()
     private var started = false
 
     /// A test run a script drives: the key is never asked of macOS and the
     /// panel never shown — the bench works the model (Bench.swift, "launcher").
-    static var benchDriven: Bool { Store.testing && Shared.prefs.bench }
+    var benchDriven: Bool { Store.testing && preferences.bench }
 
-    static func owns(_ window: NSWindow?) -> Bool {
-        guard let window, let panel = shared.panel else { return false }
+    private func owns(_ window: NSWindow?) -> Bool {
+        guard let window, let panel else { return false }
         return window === panel
     }
 
@@ -108,8 +115,8 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     /// A browser window on screen, not in the Dock.
-    static var windowShowing: Bool {
-        Shared.windows.all.contains { browser in
+    private var windowShowing: Bool {
+        (registry?.all ?? []).contains { browser in
             guard browser.isOpen, !browser.isPopup, let window = browser.window else { return false }
             return window.isVisible && !window.isMiniaturized
         }
@@ -118,9 +125,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// Whether the key should be Search's now. Up, it stays: pressed again,
     /// it puts the field away.
     var wants: Bool {
-        let prefs = Shared.prefs
-        guard prefs.launcher, prefs.launcherKey != nil, !ShortcutStore.shared.recording else { return false }
-        return up || !Self.standsAside(active: NSApp.isActive, windowShowing: Self.windowShowing,
+        let prefs = preferences
+        guard prefs.launcher, prefs.launcherKey != nil, !shortcuts.recording else { return false }
+        return up || !Self.standsAside(active: NSApp.isActive, windowShowing: windowShowing,
                                        little: prefs.launcherLittle || prefs.launcherInSearch)
     }
 
@@ -129,20 +136,17 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     func start() {
         guard !started else { return }
         started = true
-        HotKey.pressed = { [weak self] in self?.toggle() }
+        HotKey.pressed.sink { [weak self] in self?.toggle() }.store(in: &bag)
         let names: [Notification.Name] = [
             NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
             NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification,
             NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
         ]
-        for name in names {
-            let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                MainActor.assumeIsolated { self?.noticed(note) }
-            }
-            watching.append(observer)
-        }
-        // Published as they are about to change: read once they have.
-        let prefs = Shared.prefs
+        Publishers.MergeMany(names.map { NotificationCenter.default.publisher(for: $0) })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in self?.noticed(note) }
+            .store(in: &bag)
+        let prefs = preferences
         prefs.$launcher.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &bag)
@@ -155,7 +159,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         prefs.$launcherKey.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.check() }
         }.store(in: &bag)
-        ShortcutStore.shared.$recording.dropFirst().sink { [weak self] _ in
+        shortcuts.$recording.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &bag)
         refresh()
@@ -171,12 +175,12 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// The key asked of macOS, or given back, as things are now.
     func refresh() {
-        let prefs = Shared.prefs
+        let prefs = preferences
         if !prefs.launcher || prefs.launcherKey == nil {
             if up { dismiss(keeping: false, away: .elsewhere) }
             refusal = nil
         }
-        guard wants, !Self.benchDriven, let key = prefs.launcherKey else {
+        guard wants, !benchDriven, let key = prefs.launcherKey else {
             HotKey.clear()
             return
         }
@@ -187,8 +191,8 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// straight away if it is another app's — though Settings is in front,
     /// where the key would otherwise wait until Search goes behind.
     private func check() {
-        let prefs = Shared.prefs
-        guard prefs.launcher, let key = prefs.launcherKey, !Self.benchDriven else { return refresh() }
+        let prefs = preferences
+        guard prefs.launcher, let key = prefs.launcherKey, !benchDriven else { return refresh() }
         say(HotKey.set(code: key.code, modifiers: HotKey.modifiers(of: key.combo)), for: key)
         if !wants { HotKey.clear() }
     }
@@ -229,15 +233,15 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func show() {
-        guard Shared.prefs.launcher, !up else { return }
-        target = Shared.windows.front.flatMap { $0.isPopup ? nil : $0 } ?? Shared.windows.primary ?? Shared.windows.scene.browser
+        guard let registry, preferences.launcher, !up else { return }
+        target = registry.front.flatMap { $0.isPopup ? nil : $0 } ?? registry.primary ?? registry.scene.browser
         up = true
         typed = draftIsPrivate && target?.active?.shy != true ? "" : draft
         draft = ""
         guess()
         focusRequest += 1
         watchKeys()
-        guard !Self.benchDriven else { return }
+        guard !benchDriven else { return }
         present()
     }
 
@@ -256,7 +260,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         ending = nil
         picked = nil
         if let before, Self.handsBack(away, previous: before.processIdentifier, own: getpid()) {
-            Self.handBack(to: before)
+            handBack(to: before)
         }
         panel?.orderOut(nil)
         if let clicks { NSEvent.removeMonitor(clicks) }
@@ -275,12 +279,12 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// the app the field was over. That app is asked forward again, handed
     /// the front as macOS 14 wants, and asked once more a moment later if
     /// Search is still the one in front.
-    private static func handBack(to app: NSRunningApplication) {
+    private func handBack(to app: NSRunningApplication) {
         guard !app.isTerminated else { return }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            guard !app.isTerminated, !shared.up,
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard !app.isTerminated, self?.up == false,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
             else { return }
             app.activate()
@@ -315,7 +319,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private func watchKeys() {
         guard keys == nil else { return }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.up, Launcher.owns(event.window) else { return event }
+            guard let self, self.up, self.owns(event.window) else { return event }
             return self.take(event) ? nil : event
         }
     }
@@ -465,7 +469,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// The windows of the profile the field was raised for, the one in
     /// front first.
     private func windows(for target: Browser) -> [Browser] {
-        ([target] + Shared.windows.all.reversed().filter { $0 !== target })
+        ([target] + (registry?.all ?? []).reversed().filter { $0 !== target })
             .filter { $0.isOpen && !$0.isPopup && $0.profileID == target.profileID }
     }
 
@@ -484,11 +488,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// raised over. The same order as Browser.submit.
     func submit(address: URL? = nil) {
         if address == nil { query.resolve() } else { query.cancel() }
-        guard up, let target = target ?? Shared.windows.front else { return }
+        guard up, let registry, let target = target ?? registry.front else { return }
         let chosen = address == nil ? picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil } : nil
 
         if let chosen, let id = chosen.tab,
-           let owner = Shared.windows.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
+           let owner = registry.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
             dismiss(keeping: false, away: .opened)
             go(to: id, in: owner)
             comeForward()
@@ -498,7 +502,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         // A command is only ever on top, and there it is what Return does.
         if address == nil, case .command(let command) = (chosen ?? offers.first)?.kind {
             dismiss(keeping: false, away: .opened)
-            let browser = Shared.windows.ensureWindow()
+            let browser = registry.ensureWindow()
             command.run(on: browser)
             Self.bringUp(browser)
             comeForward()
@@ -522,13 +526,13 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         dismiss(keeping: false, away: .opened)
         // search://settings and the rest: the page's own tab, one of each.
         if let page = InternalPage(url: url) {
-            let browser = Shared.windows.ensureWindow()
+            let browser = registry.ensureWindow()
             browser.show(page)
             Self.bringUp(browser)
-        } else if Shared.prefs.launcherLittle {
+        } else if preferences.launcherLittle {
             // In a small window over the app you're in, as a link from
             // another app can open (Settings › From any app).
-            Links.openLittle(url, for: target)
+            Links.openLittle(url, for: target, in: registry)
             return
         } else if let open = openTab(for: url, in: target) {
             // Already open — typed out, finished by the grey ending, or a row
@@ -536,7 +540,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
             open.tab.goToSection(of: url)
             go(to: open.tab.id, in: open.owner)
         } else {
-            Links.land(url)
+            Links.land(url, in: registry)
         }
         comeForward()
     }
@@ -547,7 +551,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// Return.
     @discardableResult
     func submitToShiftEngine() -> Bool {
-        let prefs = Shared.prefs
+        let prefs = preferences
         guard up, let engine = prefs.shiftEngine else { return false }
         guard let url = Engine.url(for: typed, template: engine.template(custom: prefs.shiftCustom)) else {
             refusals += 1
@@ -559,7 +563,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A tab already open, in its window, on screen.
     private func go(to id: Tab.ID, in owner: Browser) {
-        Shared.windows.bringBack()
+        owner.windows.bringBack()
         owner.bringForward(id)
         Self.bringUp(owner)
     }
@@ -572,7 +576,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// the commands opened in it and left nothing to see.
     static func bringUp(_ browser: Browser) {
         if let window = browser.window, window.isMiniaturized { window.deminiaturize(nil) }
-        Shared.windows.show(browser)
+        browser.windows.show(browser)
     }
 }
 
@@ -848,7 +852,7 @@ private struct LauncherField: NSViewRepresentable {
 /// chosen, with Spotlight's key, ⇧, one click away; ⌫ takes it away.
 struct LauncherKeyBox: View {
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var launcher = Launcher.shared
+    @ObservedObject var launcher: Launcher
 
     @State private var listening = false
     @State private var monitor: Any?
@@ -900,7 +904,7 @@ struct LauncherKeyBox: View {
         note = nil
         // Search's own keys stand aside while one is typed here, and so
         // does the launcher's (see Launcher.wants).
-        ShortcutStore.shared.recording = true
+        launcher.shortcuts.recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             take(event)
             return nil
@@ -935,6 +939,6 @@ struct LauncherKeyBox: View {
         monitor = nil
         listening = false
         note = nil
-        ShortcutStore.shared.recording = false
+        launcher.shortcuts.recording = false
     }
 }

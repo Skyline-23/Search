@@ -7,7 +7,7 @@ import XCTest
 /// they acted on the browser window's tab behind it: ⇧⌘W closed that window
 /// with all its tabs, ⌘P printed its page, ⇧⌘V loaded the clipboard there.
 @MainActor
-final class LittleWindowCommandsTests: XCTestCase {
+final class LittleWindowCommandsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -19,7 +19,7 @@ final class LittleWindowCommandsTests: XCTestCase {
     }
 
     private func little(over browser: Browser, at address: String) throws -> (LittleWindow, Tab) {
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         tab.restore(url: URL(string: address)!, title: "Aside")
         LittleWindow.show(tab, for: browser, front: false)
         return (try XCTUnwrap(LittleWindow.holding(tab.id)), tab)
@@ -46,7 +46,7 @@ final class LittleWindowCommandsTests: XCTestCase {
         for id in LittleWindow.pageCommands {
             XCTAssertTrue(Command.all.contains { $0.id == id }, "\(id) is a command Settings › Shortcuts knows")
         }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let (little, _) = try little(over: browser, at: "https://example.com/aside")
         defer { little.close() }
@@ -64,15 +64,15 @@ final class LittleWindowCommandsTests: XCTestCase {
     }
 
     func testOpenInAnotherSpaceShortcutUsesTheChevronsMenu() throws {
-        let saved = Spaces.read()
-        let wasOn = Shared.prefs.usesSpaces
+        let saved = testWindows.directory.allSpaces()
+        let wasOn = testWindows.preferences.usesSpaces
         defer {
-            Spaces.write(saved)
-            Shared.prefs.usesSpaces = wasOn
+            testWindows.directory.replace(saved)
+            testWindows.preferences.usesSpaces = wasOn
         }
-        Spaces.write(saved + [Space(id: UUID(), name: "Work", colour: 0)])
-        Shared.prefs.usesSpaces = true
-        let browser = Browser(record: WindowRecord())
+        testWindows.directory.replace(saved + [Space(id: UUID(), name: "Work", colour: 0)])
+        testWindows.preferences.usesSpaces = true
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let (little, tab) = try little(over: browser, at: "https://example.com/aside")
         defer { little.close() }
@@ -91,12 +91,12 @@ final class LittleWindowCommandsTests: XCTestCase {
         XCTAssertFalse(little.spaces.open)
         XCTAssertTrue(LittleWindow.holding(tab.id) === little)
 
-        Shared.prefs.usesSpaces = false
+        testWindows.preferences.usesSpaces = false
         XCTAssertFalse(press("O", 31, [.command, .shift], in: little))
         XCTAssertFalse(little.spaces.open)
 
-        Shared.prefs.usesSpaces = true
-        let keys = ShortcutStore.shared
+        testWindows.preferences.usesSpaces = true
+        let keys = testWindows.shortcuts
         keys.assign(KeyCombo("o", shift: true), to: "file.newTab")
         defer { keys.reset("file.newTab") }
         XCTAssertFalse(press("O", 31, [.command, .shift], in: little))
@@ -104,7 +104,7 @@ final class LittleWindowCommandsTests: XCTestCase {
     }
 
     func testCloseWindowClosesTheSmallWindowNotTheBrowsers() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.tabs.first?.restore(url: URL(string: "https://example.com/behind")!, title: "Behind")
         let before = browser.tabs.map(\.id)
@@ -117,7 +117,7 @@ final class LittleWindowCommandsTests: XCTestCase {
     }
 
     func testPrintIsTheSmallWindowsPage() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let (little, tab) = try little(over: browser, at: "https://example.com/printed")
         defer { little.close() }
@@ -128,7 +128,7 @@ final class LittleWindowCommandsTests: XCTestCase {
     }
 
     func testAddThisPageKeepsTheSmallWindowsPageWithoutACard() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let address = URL(string: "https://example.com/kept-from-a-small-window")!
         let (little, tab) = try little(over: browser, at: address.absoluteString)

@@ -77,7 +77,9 @@ extension Browser {
         // only for a swipe to show beside this one, and made here, every tab
         // of every space was made before the window could draw (see
         // preloadSpaces).
-        if prefs.usesSpaces { Links.onceShown { [weak self] in self?.preloadSpaces(gradually: true) } }
+        if prefs.usesSpaces {
+            Links.onceShown().sink { [weak self] in self?.preloadSpaces(gradually: true) }.store(in: &bag)
+        }
     }
 
     private func observeWindow() {

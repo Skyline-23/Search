@@ -8,7 +8,7 @@ import XCTest
 /// on the row does. And Shift-Return in the field over other apps searches
 /// with the engine chosen for it, as in the window's own field.
 @MainActor
-final class FieldFinishTests: XCTestCase {
+final class FieldFinishTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -97,20 +97,20 @@ final class FieldFinishTests: XCTestCase {
         _ = NSApplication.shared
         let activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        let previous = Shared.windows.focus.browser
+        let previous = testWindows.focus.browser
         let prefs = browser.prefs
         let saved = (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop)
-        let launcher = Launcher()
+        let launcher = testWindows.launcher
         browser.history.record(page, title: "Tube Finish")
-        Shared.windows.focus.set(browser)
+        testWindows.focus.set(browser)
         defer {
             launcher.dismiss(keeping: false)
             (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop) = saved
-            Shared.windows.focus.set(previous)
+            testWindows.focus.set(previous)
             browser.history.forget(History.identity(for: page))
             browser.closeAll()
             window.close()

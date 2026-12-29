@@ -1304,13 +1304,13 @@ final class Bench {
                 // A link from another app, the way macOS hands it over, and
                 // "sender" the app's name, as its event says.
                 guard let text = request["url"] as? String, let url = URL(string: text) else { answer(["error": "link needs a url"]); return }
-                Links.arrived(url, sender: request["sender"] as? String)
+                Links.arrived(url, sender: request["sender"] as? String, in: browser.windows)
             case "link-in":
                 // One opened in the space chosen for it, as the chooser opens it.
                 guard let text = request["url"] as? String, let url = URL(string: text),
                       let space = (request["space"] as? String).flatMap(UUID.init(uuidString:))
                 else { answer(["error": "link-in needs a url and a space"]); return }
-                answer(["opened": Links.open(url, in: space, little: request["little"] as? Bool == true)])
+                answer(["opened": Links.open(url, in: space, little: request["little"] as? Bool == true, windows: browser.windows)])
                 return
             case "frame":
                 guard let n, registry.all.indices.contains(n), let f = request["frame"] as? [Double], f.count == 4 else { answer(["error": "frame needs N X Y W H"]); return }
@@ -6537,9 +6537,9 @@ final class Bench {
                 // Each one's space chosen for it, "" for none (see Links.open).
                 "space": LittleWindow.all.map { $0.chosenSpace?.uuidString ?? "" },
                 // What the newest one's Open in says, and the spaces its menu lists.
-                "openIn": LittleWindow.all.last.map { OpenInPill.choices(home: $0.home).label } ?? "",
+                "openIn": LittleWindow.all.last.map { $0.spaces.choices(home: $0.home).label } ?? "",
                 "spacesOut": LittleWindow.all.last?.spaces.open ?? false,
-                "openInOthers": LittleWindow.all.last.map { OpenInPill.choices(home: $0.home).others.map(\.name) } ?? [],
+                "openInOthers": LittleWindow.all.last.map { $0.spaces.choices(home: $0.home).others.map(\.name) } ?? [],
                 "said": LittleWindow.all.last?.said ?? "",
                 "zoom": LittleWindow.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,
                 "failures": LittleWindow.all.map { $0.tab.failure ?? "" },
@@ -6596,7 +6596,7 @@ final class Bench {
             // alone: on a run the bench drives the key is never asked of
             // macOS and the panel never shown. "fire" is the key pressed.
             guard Store.testing else { answer(["error": "launcher only works on a --test run"]); return }
-            let launcher = Launcher.shared
+            let launcher = browser.windows.launcher
             let prefs = Shared.prefs
             switch request["action"] as? String ?? "state" {
             case "on": prefs.launcher = request["on"] as? Bool ?? true
@@ -6640,7 +6640,7 @@ final class Bench {
             // (LinkChooserPanel.swift), in its controller alone: on a test
             // run it is never shown. "shown" is a link waiting there.
             guard Store.testing else { answer(["error": "chooser only works on a --test run"]); return }
-            let chooser = LinkChooserPanel.shared
+            let chooser = browser.windows.linkChooser
             switch request["action"] as? String ?? "look" {
             case "ask":
                 guard let text = request["url"] as? String, let url = URL(string: text) else { answer(["error": "ask needs a url"]); return }
