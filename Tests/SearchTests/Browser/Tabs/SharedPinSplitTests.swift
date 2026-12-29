@@ -36,7 +36,7 @@ final class SharedPinSplitTests: XCTestCase {
             for space in added {
                 browser.parked.removeValue(forKey: space)?.tabs.forEach { $0.close() }
                 registry.pins.forget(space)
-                Spaces.known[space] = nil
+                registry.directory.known[space] = nil
             }
             browser.spaces.removeAll { added.contains($0.id) }
             browser.closeAll()
@@ -611,7 +611,7 @@ final class SharedPinSplitTests: XCTestCase {
     /// its row read into memory, as for a space already gone to.
     private func addSpace(_ name: String, to browser: Browser, loaded: Bool = false) -> Space {
         let space = Space(id: UUID(), name: name, colour: 1, sharesSignIns: true)
-        Spaces.known[space.id] = space
+        registry.directory.known[space.id] = space
         browser.spaces.append(space)
         added.append(space.id)
         if loaded { browser.parked[space.id] = browser.loadRow(space.id) }
