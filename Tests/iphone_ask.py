@@ -46,7 +46,11 @@ OPTIN = f"http://127.0.0.1:{site.server_port}/api/"
 def launch():
     if os.path.exists(sv.SOCK): os.remove(sv.SOCK)
     before = sv.running()
-    subprocess.run(["open", "-n", "-g", "-j", "--env", f"SEARCH_PROBE={sv.W}", "--env", f"SEARCH_OPTIN_URL={OPTIN}", sv.APP])
+    # Recent places occupy the prompt's space by default. The three-day
+    # prompt is for people who kept their previous choice to hide them.
+    arguments = sv.probe_arguments(**{"newtab.recent": False})
+    subprocess.run(["open", "-n", "-g", "-j", "--env", f"SEARCH_PROBE={sv.W}",
+                    "--env", f"SEARCH_OPTIN_URL={OPTIN}", sv.APP] + arguments)
     for _ in range(150):
         if os.path.exists(sv.SOCK): break
         time.sleep(0.1)
@@ -75,13 +79,13 @@ try:
     about = f"{SHOTS or sv.SUPPORT}/about.png"
     t.ok("About window draws (What's New button + iPhone line)", "saved" in sv.cmd({"do": "news", "about": True, "path": about}))
 
-    # The iPhone beta: open on a fresh install, in every place.
+    # With no previous enrollment and room below the address field.
     s = ask("reset")
     blank_tab()
     s = ask()
     t.ok("fresh: offered", s["open"], s)
     t.ok("fresh: Help has Search for iPhone…", "Search for iPhone…" in s["helpMenu"], s["helpMenu"])
-    t.ok("fresh: a blank tab shows the line", s["newTab"], s)
+    t.ok("recent places off: a blank tab shows the line", s["newTab"], s)
     for spot in ["about", "help", "newTab"]:
         ask("picture", spot=spot, path=f"{SHOTS or sv.SUPPORT}/ask-{spot}.png")
     ask("picture", spot="newTab", opened=True, path=f"{SHOTS or sv.SUPPORT}/ask-newTab-open.png")

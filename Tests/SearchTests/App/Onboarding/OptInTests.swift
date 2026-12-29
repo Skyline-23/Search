@@ -109,6 +109,18 @@ final class OptInTests: XCTestCase {
         await fulfillment(of: [appeared], timeout: 3)
     }
 
+    func testTheBetaLineYieldsToRecentPlacesInANewTab() {
+        let browser = libraryWindow()
+        _ = browser.newTab()
+        XCTAssertEqual(browser.active?.isBlank, true)
+        XCTAssertTrue(browser.prefs.recentInNewTab)
+        XCTAssertFalse(IPhoneAsk.newTabShows(in: browser))
+        browser.prefs.recentInNewTab = false
+        XCTAssertTrue(IPhoneAsk.newTabShows(in: browser))
+        browser.prefs.recentInNewTab = true
+        XCTAssertFalse(IPhoneAsk.newTabShows(in: browser))
+    }
+
     func testRemovingOneSignupKeepsTheOtherSitesConnectivity() {
         let a = TestNews(), b = TestNews()
         var left: OptIn.Enrollment? = OptIn.Enrollment(store: store, site: a)
