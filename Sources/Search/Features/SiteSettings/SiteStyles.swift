@@ -34,10 +34,12 @@ final class SiteStyles: ObservableObject {
     /// pages of that site; nil for all of them, when the switch moved.
     let changed = PassthroughSubject<String?, Never>()
 
+    let fonts: SiteFonts
     private let file: URL
     private var saving = false
 
-    init(file: URL) {
+    init(file: URL, fonts: SiteFonts) {
+        self.fonts = fonts
         self.file = file
         load()
     }

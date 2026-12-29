@@ -24,7 +24,7 @@ final class DefaultsOnTests: XCTestCase {
     static let offKeys = ["fold.loadingLine", "search.suggest", "pages.bounce", "passwords.fill.prove", "tabs.lazy", "links.little.tabs", "tabs.closeAfterApp", "float.scrolled", "wheel.smooth"]
 
     private func stylesEnabled(for prefs: Preferences) -> Bool {
-        let styles = SiteStyles(file: TestWorld.home.appendingPathComponent(UUID().uuidString))
+        let styles = SiteStyles(file: TestWorld.home.appendingPathComponent(UUID().uuidString), fonts: SiteFonts(catalog: TestFonts()))
         let subscription = styles.follow(prefs)
         defer { subscription.cancel() }
         return styles.on

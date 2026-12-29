@@ -63,7 +63,8 @@ extension XCTestCase {
             sessions: sessions,
             loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev, packages: packages),
             display: PageDisplay(appearance: Dusk(settings: store, enabled: prefs.$darkensPages.eraseToAnyPublisher()),
-                                 styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
+                                 styles: SiteStyles(file: folder.appendingPathComponent("styles.json"),
+                                                    fonts: SiteFonts(catalog: TestFonts())),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
                                  articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero, power: TestPagePower(),
@@ -146,6 +147,10 @@ final class TestPagePower: PagePower {
 
 struct TestActivity: ActivitySource {
     func start() -> AnyCancellable { AnyCancellable {} }
+}
+
+struct TestFonts: SiteFontCatalog {
+    func faces(_ names: Set<String>) -> [SiteFonts.Face] { [] }
 }
 
 private struct NoTitles: TabTitleModel {

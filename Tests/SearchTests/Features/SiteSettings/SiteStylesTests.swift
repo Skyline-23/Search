@@ -25,7 +25,7 @@ final class SiteStylesTests: WindowTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("styles.json")
 
-        let styles = SiteStyles(file: file)
+        let styles = SiteStyles(file: file, fonts: SiteFonts(catalog: TestFonts()))
         styles.on = true
         let css = "body { background: `pink` !important; }\n/* \"quoted\" ${x} */"
         styles.set(css, on: "example.com")
@@ -34,7 +34,7 @@ final class SiteStylesTests: WindowTestCase {
         XCTAssertEqual(styles.hosts, ["example.com"], "nothing but whitespace is no style")
         styles.writeNow()
 
-        let again = SiteStyles(file: file)
+        let again = SiteStyles(file: file, fonts: SiteFonts(catalog: TestFonts()))
         XCTAssertEqual(again.written(on: "example.com"), css)
         XCTAssertEqual(again.hosts, ["example.com"])
         XCTAssertNil(again.css(on: "example.com"), "off until the setting says so")

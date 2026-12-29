@@ -28,7 +28,7 @@ extension Browser {
             guard let page = tab.built else { continue }
             let css = pageServices.display.styles.css(on: here)
             page.callInSearch(SiteStyles.live, arguments: ["css": css ?? ""])
-            SiteFonts.hand(css, of: here, to: page)
+            pageServices.display.styles.handFonts(for: here, to: page)
         }
     }
 

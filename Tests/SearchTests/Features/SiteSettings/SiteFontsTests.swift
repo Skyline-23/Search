@@ -1,3 +1,5 @@
+import Combine
+import os
 import WebKit
 import XCTest
 @testable import Search
@@ -10,23 +12,36 @@ final class SiteFontsTests: WindowTestCase {
         super.setUp()
     }
 
-    func testTheNamesAStyleGives() {
-        XCTAssertEqual(SiteFonts.named(in: "body { color: red }"), [])
-        let names = SiteFonts.named(in: """
-            /* font-family: Commented */
-            body { font-family: "Berkeley Mono", Söhne, monospace !important }
-            h1 { font: italic 600 14px/1.5 'Departure Mono', serif; color: Nothere }
-            h2 { font: 14px Input } :root { --code-font: "Mono Lisa" }
-            """)
-        for name in ["berkeley mono", "söhne", "monospace", "departure mono", "input", "mono lisa"] {
-            XCTAssertTrue(names.contains(name), "\(name) in \(names)")
+    private final class Catalog: SiteFontCatalog {
+        let requested = OSAllocatedUnfairLock(initialState: [Set<String>]())
+        let mainThread = OSAllocatedUnfairLock(initialState: false)
+        func faces(_ names: Set<String>) -> [SiteFonts.Face] {
+            requested.withLock { $0.append(names) }
+            if Thread.isMainThread { mainThread.withLock { $0 = true } }
+            return []
         }
-        XCTAssertFalse(names.contains("commented"))
-        XCTAssertFalse(names.contains("nothere"))
+    }
+
+    func testConcurrentPagesShareOneOffMainScanOnlyWithinTheirOwner() async {
+        let local = Catalog(), other = Catalog()
+        let fonts = SiteFonts(catalog: local)
+        let css = "p {font-family: Test}"
+        async let first = fonts.loaded(for: css)
+        async let also = fonts.loaded(for: css)
+        _ = await (first, also)
+        XCTAssertEqual(local.requested.withLock { $0 }, [["test"]])
+        XCTAssertFalse(local.mainThread.withLock { $0 })
+        _ = await SiteFonts(catalog: other).loaded(for: css)
+        XCTAssertEqual(other.requested.withLock { $0 }, [["test"]])
+        _ = await fonts.loaded(for: "p {color: red}")
+        XCTAssertEqual(local.requested.withLock { $0.count }, 1)
+        _ = await fonts.loaded(for: "p {font-family: Next}")
+        _ = await fonts.loaded(for: css)
+        XCTAssertEqual(local.requested.withLock { $0 }, [["test"], ["next"], ["test"]])
     }
 
     func testTheSystemsOwnFontsAreLeftToThePage() {
-        XCTAssertEqual(SiteFonts.installed(["georgia", "menlo", "no such family"]).count, 0)
+        XCTAssertEqual(InstalledFonts().faces(["georgia", "menlo", "no such family"]).count, 0)
     }
 
     /// A site that lets no font in at all still wears the one handed over,
@@ -47,14 +62,14 @@ final class SiteFontsTests: WindowTestCase {
         for _ in 0..<200 where await width() == nil { try await Task.sleep(for: .milliseconds(25)) }
         let before = try unwrapped(await width())
         let faces = [(face: SiteFonts.Face(family: "Handed Over", file: file, weight: "400", italic: false), data: data)]
-        await withCheckedContinuation { done in SiteFonts.put(faces, on: "elsewhere.example", in: web) { done.resume() } }
+        _ = await SiteFonts.put(faces, on: "elsewhere.example", in: web).value
         try await Task.sleep(for: .milliseconds(200))
         let elsewhere = await width()
         XCTAssertEqual(elsewhere, before)
         let count = "document.fonts.size"
         let none = try await web.evaluateJavaScript(count) as? Int
         XCTAssertEqual(none, 0, "nor can it see that there was one")
-        await withCheckedContinuation { done in SiteFonts.put(faces, on: server.url("/").host() ?? "", in: web) { done.resume() } }
+        _ = await SiteFonts.put(faces, on: server.url("/").host() ?? "", in: web).value
         for _ in 0..<80 {
             if let now = await width(), now > before * 1.5 {
                 // The page can see it wears a font, never the file's bytes.
