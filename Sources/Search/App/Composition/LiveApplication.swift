@@ -15,13 +15,14 @@ final class LiveApplication: ApplicationSource {
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
     private var updateNotices: AnyCancellable?
+    private lazy var assistance = PageAssistance(settings: settings, folder: folder)
     private var addOns: AnyCancellable?
     private(set) lazy var updater: Updater = {
         let updater = Updater(settings: settings, source: SignedUpdates())
-        addOns = updater.bulletins.sink { bulletin in
+        addOns = updater.bulletins.sink { [weak self] bulletin in
             if let offer = bulletin.engine {
-                AIEngine.shared.offered = offer
-                AIEngine.shared.refreshState()
+                self?.assistance.engine.offered = offer
+                self?.assistance.engine.refreshState()
             }
             DevToolsPackages.shared.offered = bulletin.packages
         }
@@ -106,7 +107,8 @@ final class LiveApplication: ApplicationSource {
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
-            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: fetches, screenshots: screenshots,
+            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: fetches,
+                               assistance: assistance, screenshots: screenshots,
                                shortcuts: shortcuts, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,

@@ -12,6 +12,20 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testAssistantEngineAndModelLocationsBelongToOneApplication() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        let engine = a.assistance.engine
+        XCTAssertTrue(a.assistance.engine === engine)
+        XCTAssertFalse(b.assistance.engine === engine)
+        let fixture = URL(fileURLWithPath: "/dev/null")
+        engine.testEngine = fixture
+        engine.testModels = fixture
+        engine.offered = AIEngine.Offer(version: 42, url: fixture, sha256: "", size: 10)
+        XCTAssertNil(b.assistance.engine.testEngine)
+        XCTAssertNil(b.assistance.engine.testModels)
+        XCTAssertNil(b.assistance.engine.offered)
+    }
+
     func testBookmarksFollowTheFrontWindowInTheirApplication() {
         let first = isolatedWindows(), second = isolatedWindows()
         let one = first.makeWindow(record: WindowRecord())

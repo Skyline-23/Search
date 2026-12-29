@@ -48,7 +48,10 @@ final class Assistant: ObservableObject, Identifiable {
     private var waiting: AIPage.Ask?
     private var task: Task<Void, Never>?
 
-    init(tab: Tab, provider: AIProvider, model: String, summary: Bool) {
+    private let assistance: PageAssistance
+
+    init(assistance: PageAssistance, tab: Tab, provider: AIProvider, model: String, summary: Bool) {
+        self.assistance = assistance
         self.tab = tab.id
         self.provider = provider
         self.model = model
@@ -82,7 +85,7 @@ final class Assistant: ObservableObject, Identifiable {
     }
 
     private func ask(_ ask: AIPage.Ask) {
-        if !provider.isLocal, !Store.settings.bool(forKey: "ai.told.\(provider.rawValue)") {
+        if !provider.isLocal, !assistance.settings.bool(forKey: "ai.told.\(provider.rawValue)") {
             waiting = ask
             notice = AIAssist.notice(for: provider)
             return
@@ -92,7 +95,7 @@ final class Assistant: ObservableObject, Identifiable {
 
     /// The notice read and agreed to: what was asked goes.
     func agree() {
-        Store.settings.set(true, forKey: "ai.told.\(provider.rawValue)")
+        assistance.settings.set(true, forKey: "ai.told.\(provider.rawValue)")
         notice = nil
         if let waiting { send(waiting) }
         waiting = nil
@@ -111,7 +114,7 @@ final class Assistant: ObservableObject, Identifiable {
         // The key, read now and let go with the request.
         let key = provider.isLocal ? nil : AIKeys.key(for: provider)
         let stream = provider == .thisMac
-            ? AIEngine.shared.stream(system: AIPage.system(fence: fence), messages: messages)
+            ? assistance.engine.stream(system: AIPage.system(fence: fence), messages: messages)
             : AIClient.shared.stream(provider, model: model, system: AIPage.system(fence: fence), messages: messages, key: key)
         task = Task { @MainActor [weak self] in
             do {
@@ -203,7 +206,7 @@ extension Browser {
             announce("In a private tab, only an AI on this Mac")
             return
         }
-        if provider == .thisMac, AIEngine.shared.state != .ready {
+        if provider == .thisMac, windows.assistance.engine.state != .ready {
             settingsPage = .ai
             tuning = true
             announce("The model isn't on this Mac yet")
@@ -226,7 +229,7 @@ extension Browser {
         // conversation goes on.
         if !summary, let open = assisting, open.tab == tab.id, open.provider == provider { return }
         assisting?.stop()
-        assisting = Assistant(tab: tab, provider: provider, model: model, summary: summary)
+        assisting = Assistant(assistance: windows.assistance, tab: tab, provider: provider, model: model, summary: summary)
     }
 
     func closeAssistant() {
@@ -412,7 +415,14 @@ struct AISettings: View {
     @State private var hint: String?
     @State private var models: [String] = []
     @State private var looking = false
-    @ObservedObject private var engine = AIEngine.shared
+    @ObservedObject private var engine: AIEngine
+
+    init(browser: Browser, prefs: Preferences, drawn: Bool = false) {
+        self.browser = browser
+        self.prefs = prefs
+        self.drawn = drawn
+        engine = browser.windows.assistance.engine
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

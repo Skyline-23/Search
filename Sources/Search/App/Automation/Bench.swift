@@ -4072,17 +4072,18 @@ final class Bench {
                     answer(["kept": AIKeys.hint(for: .openRouter) ?? "", "waiting": AISignIn.waiting, "tabs": browser.tabs.count])
                 }
             case "engine":
+                let engine = browser.windows.assistance.engine
                 // A test run's engine (engine.sh, signed ad-hoc) and a folder
                 // of models shared between test worlds; then the state.
                 if let path = request["path"] as? String {
-                    AIEngine.shared.stop()
-                    AIEngine.testEngine = URL(fileURLWithPath: path)
+                    engine.stop()
+                    engine.testEngine = URL(fileURLWithPath: path)
                 }
-                if let models = request["models"] as? String { AIEngine.testModels = URL(fileURLWithPath: models, isDirectory: true) }
-                AIEngine.shared.refreshState()
-                let running = AIEngine.shared.running
-                answer(["state": "\(AIEngine.shared.state)", "available": AIEngine.shared.available,
-                        "trusted": AIEngine.testEngine.map { AIEngine.trusted($0) } ?? false,
+                if let models = request["models"] as? String { engine.testModels = URL(fileURLWithPath: models, isDirectory: true) }
+                engine.refreshState()
+                let running = engine.running
+                answer(["state": "\(engine.state)", "available": engine.available,
+                        "trusted": engine.testEngine.map { AIEngine.trusted($0) } ?? false,
                         "pid": Int(running.pid), "ready": running.ready])
             case "use":
                 // The add-on on, answered by this provider (and model).

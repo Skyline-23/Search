@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Foundation
 
@@ -28,16 +29,14 @@ import Foundation
 
 @MainActor
 final class AIEngine: ObservableObject {
-    static let shared = AIEngine()
-
     /// The model: Qwen3 1.7B, as the bake-off chose it (27 Sep 2026).
-    struct Pin {
+    struct Pin: Sendable {
         let name: String
         let url: URL
         let sha256: String
         let size: Int64
     }
-    static let model = Pin(
+    nonisolated static let model = Pin(
         name: "Qwen3 1.7B",
         url: URL(string: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf")!,
         sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
@@ -66,25 +65,25 @@ final class AIEngine: ObservableObject {
 
     // MARK: - where
 
-    private static var folder: URL { Store.folder.appendingPathComponent("AI", isDirectory: true) }
-    private static var models: URL {
+    private let folder: URL
+    private var models: URL {
         if Store.testing, let shared = testModels { return shared }
         return folder.appendingPathComponent("Models", isDirectory: true)
     }
-    private static var modelFile: URL { models.appendingPathComponent("\(model.sha256).gguf") }
-    private static var engines: URL { folder.appendingPathComponent("Engine", isDirectory: true) }
+    private var modelFile: URL { models.appendingPathComponent("\(Self.model.sha256).gguf") }
+    private var engines: URL { folder.appendingPathComponent("Engine", isDirectory: true) }
 
     /// A test run's stand-ins: an engine built by engine.sh (signed ad-hoc)
     /// and a folder of models shared between test worlds (bench ai engine).
-    nonisolated(unsafe) static var testEngine: URL?
-    nonisolated(unsafe) static var testModels: URL?
+    var testEngine: URL?
+    var testModels: URL?
 
     /// The newest engine kept here.
     private var engineFile: URL? {
-        if Store.testing, let test = AIEngine.testEngine { return test }
-        let versions = (try? FileManager.default.contentsOfDirectory(atPath: AIEngine.engines.path)) ?? []
+        if Store.testing, let test = testEngine { return test }
+        let versions = (try? FileManager.default.contentsOfDirectory(atPath: engines.path)) ?? []
         guard let newest = versions.compactMap(Int.init).max() else { return nil }
-        let file = AIEngine.engines.appendingPathComponent("\(newest)/search-ai-engine")
+        let file = engines.appendingPathComponent("\(newest)/search-ai-engine")
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
     private var installedVersion: Int? { engineFile.flatMap { Int($0.deletingLastPathComponent().lastPathComponent) } }
@@ -108,17 +107,18 @@ final class AIEngine: ObservableObject {
 
     /// Worth offering in Settings: supported, and there is something to run.
     var available: Bool {
-        AIEngine.supported && (offered != nil || engineFile != nil || (Store.testing && AIEngine.testEngine != nil))
+        AIEngine.supported && (offered != nil || engineFile != nil || (Store.testing && testEngine != nil))
     }
 
-    private init() {
+    init(folder: URL) {
+        self.folder = folder
         refreshState()
     }
 
     func refreshState() {
         if case .downloading = state { return }
         if state == .preparing { return }
-        let hasModel = FileManager.default.fileExists(atPath: AIEngine.modelFile.path)
+        let hasModel = FileManager.default.fileExists(atPath: modelFile.path)
         state = engineFile != nil && hasModel && !(offered.map { $0.version > (installedVersion ?? 0) } ?? false) ? .ready : .absent
     }
 
@@ -128,7 +128,7 @@ final class AIEngine: ObservableObject {
 
     /// What turning it on downloads, for the button.
     var downloadSize: Int64 {
-        let modelNeeded = FileManager.default.fileExists(atPath: AIEngine.modelFile.path) ? 0 : AIEngine.model.size
+        let modelNeeded = FileManager.default.fileExists(atPath: modelFile.path) ? 0 : AIEngine.model.size
         let engineNeeded = (offered.map { $0.version > (installedVersion ?? 0) } ?? false) ? (offered?.size ?? 0) : 0
         return modelNeeded + engineNeeded
     }
@@ -138,15 +138,20 @@ final class AIEngine: ObservableObject {
         installing = Task { @MainActor in
             defer { installing = nil }
             do {
-                try FileManager.default.createDirectory(at: AIEngine.models, withIntermediateDirectories: true)
-                try FileManager.default.createDirectory(at: AIEngine.engines, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(at: engines, withIntermediateDirectories: true)
                 if let offer = offered, offer.version > (installedVersion ?? 0) {
                     state = .downloading(0)
-                    let file = try await AIDownload.fetch(offer.url, size: offer.size, sha256: offer.sha256) { [weak self] done in
-                        guard let self, case .downloading = self.state else { return }
-                        self.state = .downloading(done * Double(offer.size) / Double(max(1, self.downloadSize)))
+                    let transfer = AIDownload.Watcher(size: offer.size)
+                    let observation = transfer.progress.sink { [weak engine = self] done in
+                        guard let engine, case .downloading = engine.state else { return }
+                        engine.state = .downloading(done * Double(offer.size) / Double(max(1, engine.downloadSize)))
                     }
-                    let place = AIEngine.engines.appendingPathComponent("\(offer.version)", isDirectory: true)
+                    defer { observation.cancel() }
+                    let file = try await AIDownload.fetch(offer.url, sha256: offer.sha256,
+                                                          folder: folder.appendingPathComponent("Downloads", isDirectory: true),
+                                                          watcher: transfer)
+                    let place = engines.appendingPathComponent("\(offer.version)", isDirectory: true)
                     try? FileManager.default.removeItem(at: place)
                     try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
                     let engine = place.appendingPathComponent("search-ai-engine")
@@ -157,21 +162,26 @@ final class AIEngine: ObservableObject {
                         throw AIDownload.Failure("The engine's signature doesn't hold up.")
                     }
                     // Older ones go.
-                    for old in (try? FileManager.default.contentsOfDirectory(atPath: AIEngine.engines.path)) ?? []
+                    for old in (try? FileManager.default.contentsOfDirectory(atPath: engines.path)) ?? []
                     where Int(old).map({ $0 < offer.version }) ?? true {
-                        try? FileManager.default.removeItem(at: AIEngine.engines.appendingPathComponent(old))
+                        try? FileManager.default.removeItem(at: engines.appendingPathComponent(old))
                     }
                 }
-                if !FileManager.default.fileExists(atPath: AIEngine.modelFile.path) {
+                if !FileManager.default.fileExists(atPath: modelFile.path) {
                     let pin = AIEngine.model
                     let start = Double(downloadSize - pin.size) / Double(max(1, downloadSize))
                     state = .downloading(start)
-                    let file = try await AIDownload.fetch(pin.url, size: pin.size, sha256: pin.sha256) { [weak self] done in
-                        guard let self, case .downloading = self.state else { return }
-                        self.state = .downloading(start + done * (1 - start))
+                    let transfer = AIDownload.Watcher(size: pin.size)
+                    let observation = transfer.progress.sink { [weak engine = self] done in
+                        guard let engine, case .downloading = engine.state else { return }
+                        engine.state = .downloading(start + done * (1 - start))
                     }
-                    try FileManager.default.moveItem(at: file, to: AIEngine.modelFile)
-                    var place = AIEngine.modelFile
+                    defer { observation.cancel() }
+                    let file = try await AIDownload.fetch(pin.url, sha256: pin.sha256,
+                                                          folder: folder.appendingPathComponent("Downloads", isDirectory: true),
+                                                          watcher: transfer)
+                    try FileManager.default.moveItem(at: file, to: modelFile)
+                    var place = modelFile
                     var values = URLResourceValues()
                     values.isExcludedFromBackup = true
                     try? place.setResourceValues(values)
@@ -198,9 +208,9 @@ final class AIEngine: ObservableObject {
     func remove() {
         stop()
         installing?.cancel()
-        try? FileManager.default.removeItem(at: AIEngine.folder.appendingPathComponent("Models"))
-        try? FileManager.default.removeItem(at: AIEngine.engines)
-        try? FileManager.default.removeItem(at: AIEngine.folder.appendingPathComponent("Downloads"))
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("Models"))
+        try? FileManager.default.removeItem(at: engines)
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("Downloads"))
         state = .absent
     }
 
@@ -272,7 +282,7 @@ final class AIEngine: ObservableObject {
     private var ready = false
     private var answering: [Int: AsyncThrowingStream<String, Error>.Continuation] = [:]
     private var nextID = 1
-    private var idle: Timer?
+    private var idle: AnyCancellable?
 
     struct Stopped: LocalizedError {
         let why: String
@@ -300,7 +310,7 @@ final class AIEngine: ObservableObject {
     private func launch() async throws {
         if pid == 0 {
             guard let engine = engineFile else { throw Stopped(why: "The engine isn't installed.") }
-            let modelURL = AIEngine.modelFile
+            let modelURL = modelFile
             // Checked off the main thread: the model is a gigabyte.
             let checked: (Bool, Int32?) = await Task.detached(priority: .userInitiated) {
                 (AIEngine.trusted(engine), AIEngine.openModel(modelURL))
@@ -380,7 +390,7 @@ final class AIEngine: ObservableObject {
     }
 
     /// responsibility_spawnattrs_setdisclaim, where the system has it.
-    nonisolated(unsafe) private static let disclaim: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32)? = {
+    nonisolated private static let disclaim: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32)? = {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else { return nil }
         return unsafeBitCast(symbol, to: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32).self)
     }()
@@ -457,7 +467,7 @@ final class AIEngine: ObservableObject {
     }
 
     func stop() {
-        idle?.invalidate()
+        idle?.cancel()
         guard pid != 0 else { return }
         ended("Stopped.")
     }
@@ -499,13 +509,12 @@ final class AIEngine: ObservableObject {
 
     /// Five minutes after the last question, the engine goes.
     private func rest() {
-        idle?.invalidate()
-        idle = Timer.scheduledTimer(withTimeInterval: 300, repeats: false) { _ in
-            MainActor.assumeIsolated {
-                guard AIEngine.shared.answering.isEmpty else { return AIEngine.shared.rest() }
-                AIEngine.shared.stop()
+        idle?.cancel()
+        idle = Timer.publish(every: 300, on: .main, in: .default)
+            .autoconnect().prefix(1).sink { [weak self] _ in
+                guard let self else { return }
+                if self.answering.isEmpty { self.stop() } else { self.rest() }
             }
-        }
     }
 
     /// For the bench: whether the engine is running, and ready.
@@ -521,16 +530,14 @@ enum AIDownload {
         var errorDescription: String? { why }
     }
 
-    @MainActor
-    static func fetch(_ url: URL, size: Int64, sha256: String, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+    static func fetch(_ url: URL, sha256: String, folder: URL, watcher: Watcher) async throws -> URL {
         guard url.scheme?.lowercased() == "https" else { throw Failure("Not a secure address.") }
-        let folder = Store.folder.appendingPathComponent("AI/Downloads", isDirectory: true)
+        let size = watcher.size
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let free = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
            free < size + size / 10 {
             throw Failure("There isn't enough free space on this Mac (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) needed).")
         }
-        let watcher = Watcher(progress: progress, size: size)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
         configuration.timeoutIntervalForResource = 3 * 3600
@@ -565,18 +572,17 @@ enum AIDownload {
     /// Progress, and only secure addresses followed — a model is fetched
     /// through its host's CDN. What arrives is judged by its hash, not by
     /// where it came from; nothing of yours is sent along.
-    private final class Watcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-        let progress: @MainActor (Double) -> Void
+    final class Watcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        @MainActor private let changes = PassthroughSubject<Double, Never>()
+        @MainActor var progress: AnyPublisher<Double, Never> { changes.eraseToAnyPublisher() }
         let size: Int64
-        init(progress: @escaping @MainActor (Double) -> Void, size: Int64) {
-            self.progress = progress
+        init(size: Int64) {
             self.size = size
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
             let done = Double(totalBytesWritten) / Double(max(1, size))
-            let report = progress
-            Task { @MainActor in report(min(1, done)) }
+            Task { @MainActor [weak self] in self?.changes.send(min(1, done)) }
             if totalBytesWritten > size + 1024 { downloadTask.cancel() }
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
