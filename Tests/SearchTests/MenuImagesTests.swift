@@ -46,7 +46,7 @@ final class MenuImagesTests: XCTestCase {
     func testTheBackAndForwardListsShowTheirSites() throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Search/TabBar.swift"), encoding: .utf8)
+            .appendingPathComponent("Sources/Search/Browser/Tabs/TabBar.swift"), encoding: .utf8)
         let rewind = try XCTUnwrap(source.range(of: "enum Rewind"))
         let body = source[rewind.lowerBound...].prefix(2000)
         XCTAssertTrue(body.contains("item.showImageAlways()"))

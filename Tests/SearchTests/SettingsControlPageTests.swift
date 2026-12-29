@@ -15,7 +15,7 @@ final class SettingsControlPageTests: XCTestCase {
 
     func testEveryRowsControlIsInItsPagesFunction() throws {
         let source = try String(contentsOfFile: #filePath.replacingOccurrences(
-            of: "Tests/SearchTests/SettingsControlPageTests.swift", with: "Sources/Search/Settings.swift"), encoding: .utf8)
+            of: "Tests/SearchTests/SettingsControlPageTests.swift", with: "Sources/Search/Features/Settings/Settings.swift"), encoding: .utf8)
         let functions = Self.functions(in: source)
         let route = Self.route(in: source)
         XCTAssertGreaterThan(functions.count, 5, "the page functions were found")

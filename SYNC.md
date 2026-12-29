@@ -265,8 +265,8 @@ their cached parts as the starting point on upgrade.
 ## Where this lives
 
 - iPhone: `Sources/Sync.swift` (engine, shapes, bookmarks, the two lists).
-- Mac: `Sources/Search/ICloudSync.swift` (engine, shapes, merge), and
-  `Sources/Search/SyncDefault.swift` (on for a new install once its welcome
+- Mac: `Sources/Search/Features/Sync/ICloudSync.swift` (engine, shapes, merge), and
+  `Sources/Search/Features/Sync/SyncDefault.swift` (on for a new install once its welcome
   is left, with the switch in sight on the welcome's first page; an install
   from before keeps what it had and is offered it first on the What's New
   card). The same page lives in both repositories.
