@@ -115,6 +115,7 @@ final class Extensions: NSObject, ObservableObject {
     let profile: UUID
     let defaults: UserDefaults
     let recovery = ExtensionWorkerRecovery()
+    let proxyAuth = ExtensionProxyAuth()
     let takenBack = ExtensionTakenBack()
     let watch: ExtensionWatch
     // A group change should only wake workers that can see that group.
@@ -2989,7 +2990,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             return
         }
         if port.applicationIdentifier == ExtensionProxyAuth.name {
-            try ExtensionProxyAuth.connect(port, from: extensionContext, owner: self)
+            try proxyAuth.connect(port, from: extensionContext, owner: self)
             return
         }
         // The port a worker's shim opens only to find what ports share; it

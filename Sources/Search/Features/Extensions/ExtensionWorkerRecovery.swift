@@ -160,7 +160,7 @@ final class ExtensionWorkerRecovery {
         let scope = owner?.scoped(id) ?? id
         owner?.ports.stopWorkerHosts(of: scope)
         owner?.watch.workerGone(of: scope)
-        ExtensionProxyAuth.workerGone(of: scope)
+        owner?.proxyAuth.workerGone(of: scope)
         createdWorker(id, lifetime: background.lifetime)
     }
 

@@ -126,7 +126,7 @@ protocol ProxyController: AnyObject {
 @available(macOS 15.4, *)
 extension Extensions: ProxyController {
     func credentials(for challenge: ProxyChallenge, controller: String) async -> ProxyCredentials? {
-        await ExtensionProxyAuth.ask(challenge, controller: controller, in: self)
+        await proxyAuth.ask(challenge, controller: controller, in: self)
     }
 }
 
