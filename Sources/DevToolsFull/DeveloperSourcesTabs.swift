@@ -184,7 +184,7 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
                 editor
             }
         }
-        .background(DeveloperSourcesKeyAnchor(tabs: tabs))
+        .background(DeveloperSourcesKeyAnchor(tabs: tabs, targets: session.panelKeys.sources))
         .onAppear { tabs.note(session.sourceResource) }
         .onChange(of: session.sourceResource) { _, resource in tabs.note(resource) }
     }
@@ -252,10 +252,8 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
                     ForEach(tabs.tabs) { resource in
                         DeveloperSourceTab(
                             resource: resource, selected: session.sourceResource == resource,
-                            unsaved: tabs.unsaved.contains(resource.url),
-                            select: { tabs.select(resource) }, close: { tabs.close(resource) },
-                            closeOthers: { tabs.closeOthers(resource) }, closeToRight: { tabs.closeToRight(of: resource) },
-                            closeAll: { tabs.closeAll() })
+                            unsaved: tabs.unsaved.contains(resource.url), tabs: tabs,
+                            targets: session.panelKeys.sources)
                             .id(resource.id)
                     }
                 }
@@ -279,11 +277,8 @@ private struct DeveloperSourceTab: View {
     let resource: SourceResource
     let selected: Bool
     let unsaved: Bool
-    let select: () -> Void
-    let close: () -> Void
-    let closeOthers: () -> Void
-    let closeToRight: () -> Void
-    let closeAll: () -> Void
+    let tabs: DeveloperSourceTabs
+    let targets: DeveloperSourceTargets
     @State private var hovering = false
 
     private var title: String {
@@ -306,7 +301,7 @@ private struct DeveloperSourceTab: View {
             Image(systemName: icon).font(.system(size: 10)).foregroundStyle(.secondary)
             Text((unsaved ? "*" : "") + title).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: 180, alignment: .leading)
-            Button(action: close) {
+            Button { tabs.close(resource) } label: {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
                     .frame(width: 14, height: 14).contentShape(Rectangle())
             }
@@ -316,64 +311,68 @@ private struct DeveloperSourceTab: View {
             .accessibilityLabel("Close \(title)")
         }
         .developerTab(selected: selected)
-        .background(DeveloperMiddleClick(action: close))
+        .background(DeveloperMiddleClick(tabs: tabs, resource: resource, targets: targets))
         .contentShape(Rectangle())
-        .onTapGesture(perform: select)
+        .onTapGesture { tabs.select(resource) }
         .onHover { hovering = $0 }
         .help(resource.url)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .contextMenu {
-            Button("Close", action: close)
-            Button("Close others", action: closeOthers)
-            Button("Close tabs to the right", action: closeToRight)
-            Button("Close all", action: closeAll)
+            Button("Close") { tabs.close(resource) }
+            Button("Close others") { tabs.closeOthers(resource) }
+            Button("Close tabs to the right") { tabs.closeToRight(of: resource) }
+            Button("Close all") { tabs.closeAll() }
         }
     }
 }
 
-/// A middle-click on the view it sits behind. SwiftUI has no gesture for
-/// the middle button, so one event monitor checks each such view.
-private struct DeveloperMiddleClick: NSViewRepresentable {
-    let action: () -> Void
+/// Sources participates in the inspection's existing event monitor. It
+/// holds only weak references to currently mounted AppKit targets.
+@MainActor
+final class DeveloperSourceTargets {
+    fileprivate let catchers = NSHashTable<DeveloperMiddleClick.Catcher>.weakObjects()
+    fileprivate weak var anchor: DeveloperSourcesKeyAnchor.Anchor?
 
-    func makeNSView(context: Context) -> Catcher {
-        let view = Catcher()
-        view.action = action
-        return view
+    func take(_ event: NSEvent) -> Bool {
+        if event.type == .keyDown { return anchor?.take(event) ?? false }
+        guard event.type == .otherMouseUp, event.buttonNumber == 2, let window = event.window else { return false }
+        for view in catchers.allObjects where view.window === window && !view.isHiddenOrHasHiddenAncestor {
+            guard view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
+                  let tabs = view.tabs, let resource = view.resource else { continue }
+            tabs.close(resource)
+            return true
+        }
+        return false
+    }
+}
+
+private struct DeveloperMiddleClick: NSViewRepresentable {
+    let tabs: DeveloperSourceTabs
+    let resource: SourceResource
+    let targets: DeveloperSourceTargets
+
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+
+    func updateNSView(_ view: Catcher, context: Context) {
+        if view.targets !== targets {
+            view.targets?.catchers.remove(view)
+            view.targets = targets
+            targets.catchers.add(view)
+        }
+        view.tabs = tabs
+        view.resource = resource
     }
 
-    func updateNSView(_ view: Catcher, context: Context) { view.action = action }
+    static func dismantleNSView(_ view: Catcher, coordinator: ()) {
+        view.targets?.catchers.remove(view)
+    }
 
     final class Catcher: NSView {
-        var action: (() -> Void)?
-        private static var catchers: [Weak] = []
-        private static var monitor: Any?
-
-        struct Weak { weak var view: Catcher? }
-
+        weak var targets: DeveloperSourceTargets?
+        weak var tabs: DeveloperSourceTabs?
+        var resource: SourceResource?
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            Self.catchers.removeAll { $0.view == nil || $0.view === self }
-            guard window != nil else { return }
-            Self.catchers.append(Weak(view: self))
-            guard Self.monitor == nil else { return }
-            Self.monitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseUp) { event in
-                guard event.buttonNumber == 2 else { return event }
-                let hit = MainActor.assumeIsolated { () -> Bool in
-                    for item in Self.catchers {
-                        guard let view = item.view, view.window === event.window, !view.isHiddenOrHasHiddenAncestor,
-                              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { continue }
-                        view.action?()
-                        return true
-                    }
-                    return false
-                }
-                return hit ? nil : event
-            }
-        }
     }
 }
 
@@ -384,35 +383,29 @@ private struct DeveloperMiddleClick: NSViewRepresentable {
 /// the open file's tab, ⌥⌘F and ⇧⌘F open Search, as in Chrome.
 struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
     let tabs: DeveloperSourceTabs
+    let targets: DeveloperSourceTargets
 
-    func makeNSView(context: Context) -> Anchor {
-        let view = Anchor()
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+
+    func updateNSView(_ view: Anchor, context: Context) {
         view.tabs = tabs
-        return view
+        if view.targets?.anchor === view { view.targets?.anchor = nil }
+        view.targets = targets
+        targets.anchor = view
     }
 
-    func updateNSView(_ view: Anchor, context: Context) { view.tabs = tabs }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) {
+        if view.targets?.anchor === view { view.targets?.anchor = nil }
+    }
 
     final class Anchor: NSView {
         weak var tabs: DeveloperSourceTabs?
-        private static var anchors: [Weak] = []
-
-        struct Weak { weak var view: Anchor? }
+        weak var targets: DeveloperSourceTargets?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            Self.anchors.removeAll { $0.view == nil || $0.view === self }
-            if window != nil { Self.anchors.append(Weak(view: self)) }
-        }
-
-        /// The Sources panel's key, wherever the keyboard is in its window
-        /// (but not in the page itself).
-        @MainActor static func take(_ event: NSEvent) -> Bool {
-            guard let window = event.window,
-                  let anchor = anchors.lazy.compactMap(\.view).first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }),
-                  let tabs = anchor.tabs else { return false }
+        func take(_ event: NSEvent) -> Bool {
+            guard let window = event.window, self.window === window, !isHiddenOrHasHiddenAncestor, let tabs else { return false }
             let responder = window.firstResponder as? NSView
             var view = responder
             while let current = view {

@@ -272,7 +272,7 @@ final class DeveloperToolsKeys {
 
     func install(on tools: DeveloperTools) {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak tools] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseUp]) { [weak tools] event in
             guard let tools else { return event }
             return MainActor.assumeIsolated { Self.takeFirst(event, in: tools) } ? nil : event
         }
@@ -294,7 +294,8 @@ final class DeveloperToolsKeys {
             }
             return false
         }
-        if event.type == .keyDown, DeveloperSourceKeys.take(event) { return true }
+        if event.type == .otherMouseUp { return session.panelKeys.sources.take(event) }
+        if event.type == .keyDown, DeveloperSourceKeys.take(event, targets: session.panelKeys.sources) { return true }
         if event.type == .keyDown || event.type == .leftMouseDown, session.panelKeys.elements.take(event) { return true }
         return take(event, in: tools)
     }
@@ -534,6 +535,7 @@ final class DeveloperPanelKeys {
     enum Network { case find, detailsOpen, closeDetails }
     enum Performance { case save, load, find }
     let elements = DeveloperElementsKeys()
+    let sources = DeveloperSourceTargets()
     let network = DeveloperPanelInput<Network>()
     let performance = DeveloperPanelInput<Performance>()
 }

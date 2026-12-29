@@ -2009,7 +2009,7 @@ enum DeveloperSourceKeys {
     /// before the window's shortcuts, which take ⌘F for Find on Page.
     /// Whether the key was the code view's, when the keyboard is in it, its
     /// find bar or its Go to line field.
-    @MainActor static func take(_ event: NSEvent) -> Bool {
+    @MainActor static func take(_ event: NSEvent, targets: DeveloperSourceTargets) -> Bool {
         guard event.type == .keyDown else { return false }
         var view: NSView? = event.window?.firstResponder as? NSView
         while let current = view {
@@ -2017,7 +2017,7 @@ enum DeveloperSourceKeys {
             view = current.superview
         }
         // Elsewhere in the Sources panel: its tab and Search keys.
-        return DeveloperSourcesKeyAnchor.Anchor.take(event)
+        return targets.take(event)
     }
 
     @MainActor static func handle(_ event: NSEvent, in textView: SourceTextView) -> Bool {
