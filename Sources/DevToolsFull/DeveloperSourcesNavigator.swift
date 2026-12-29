@@ -577,7 +577,7 @@ struct DeveloperSourcesNavigator: View {
         .help({ if case let .file(resource) = node.kind { return resource.url } else { return node.name } }())
         .contextMenu {
             if case let .file(resource) = node.kind {
-                Button("Open in new tab") { if let url = URL(string: resource.url) { DevHost.open(url) } }
+                Button("Open in new tab") { if let url = URL(string: resource.url) { session.client?.openURL(url) } }
                 Button("Copy link address") { copy(resource.url) }
                 Button("Copy file name") { copy(SourceTree.fileName(resource.url)) }
                 if resource.type != DeveloperSourceMaps.authoredType, resource.type != DeveloperWorker.scriptType,

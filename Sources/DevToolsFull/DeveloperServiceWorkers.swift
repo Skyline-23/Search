@@ -67,7 +67,7 @@ extension DeveloperServiceWorkers {
         }
     }
 
-    private static func run(_ web: WKWebView, action: Action?, scope: String? = nil, tag: String? = nil) async throws -> [String: Any] {
+    private static func run(_ web: WKWebView, world: WKContentWorld, action: Action?, scope: String? = nil, tag: String? = nil) async throws -> [String: Any] {
         guard let url = web.url, let origin = DeveloperApplication.origin(of: url) else { throw Problem.pageChanged }
         let arguments: [String: Any] = [
             "origin": origin.absoluteString.hasSuffix("/") ? String(origin.absoluteString.dropLast()) : origin.absoluteString,
@@ -75,7 +75,7 @@ extension DeveloperServiceWorkers {
         ]
         let reply: Any?
         do {
-            reply = try await web.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: DevHost.world)
+            reply = try await web.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: world)
         } catch {
             throw Problem.failed(error.localizedDescription)
         }
@@ -85,18 +85,18 @@ extension DeveloperServiceWorkers {
         return result
     }
 
-    static func list(in web: WKWebView) async throws -> Listing {
-        let result = try await run(web, action: nil)
+    static func list(in web: WKWebView, world: WKContentWorld) async throws -> Listing {
+        let result = try await run(web, world: world, action: nil)
         return Listing(registrations: (result["rows"] as? [[String: Any]] ?? []).compactMap(DeveloperWorkerRegistration.init),
                        note: result["note"] as? String)
     }
 
-    static func perform(_ action: Action, scope: String, tag: String? = nil, in web: WKWebView) async throws {
-        _ = try await run(web, action: action, scope: scope, tag: tag)
+    static func perform(_ action: Action, scope: String, tag: String? = nil, in web: WKWebView, world: WKContentWorld) async throws {
+        _ = try await run(web, world: world, action: action, scope: scope, tag: tag)
     }
 
-    static func updateAll(in web: WKWebView) async throws {
-        _ = try await run(web, action: .updateAll)
+    static func updateAll(in web: WKWebView, world: WKContentWorld) async throws {
+        _ = try await run(web, world: world, action: .updateAll)
     }
 
 }
@@ -140,7 +140,7 @@ final class DeveloperServiceWorkerReloads: ObservableObject {
     }
 
     private func loaded() {
-        guard enabled, let web, inspection.session?.web === web else { return }
-        Task { try? await DeveloperServiceWorkers.updateAll(in: web) }
+        guard enabled, let web, let session = inspection.session, session.web === web else { return }
+        Task { try? await DeveloperServiceWorkers.updateAll(in: web, world: session.world) }
     }
 }

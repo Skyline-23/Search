@@ -263,7 +263,7 @@ enum DeveloperApplication {
     private static func cookieSnapshot(_ query: DeveloperApplicationQuery, in session: DeveloperToolsSession,
                                        web: WKWebView, address: URL,
                                        origin: URL) async throws -> DeveloperApplicationSnapshot {
-        let id: String = try await documentID(web, address: address, origin: origin)
+        let id: String = try await documentID(web, world: session.world, address: address, origin: origin)
         // A subframe's origin: the cookies its frame's address is sent.
         let scope: FrameScope? = try await frameScope(query.origin, page: origin, in: session)
         let target: URL = scope?.address ?? address
@@ -294,22 +294,22 @@ enum DeveloperApplication {
             snapshot = DeveloperApplicationSnapshot(columns: ["Name", "Value"], values: [],
                                                     note: "WebKit lists another origin's cookies on macOS 27 and later.")
         } else {
-            let values: [[String]] = (try await script(query, web: web, address: address, origin: origin)).rows
+            let values: [[String]] = (try await script(query, web: web, world: session.world, address: address, origin: origin)).rows
             snapshot = DeveloperApplicationSnapshot(columns: ["Name", "Value"], values: values,
                                                     note: "Showing cookies available to this document.")
         }
-        _ = try await documentID(web, address: address, origin: origin, expected: id)
+        _ = try await documentID(web, world: session.world, address: address, origin: origin, expected: id)
         return snapshot
     }
 
     private static func frameSnapshot(_ query: DeveloperApplicationQuery, in session: DeveloperToolsSession,
                                       web: WKWebView, address: URL,
                                       origin: URL) async throws -> DeveloperApplicationSnapshot {
-        let id: String = try await documentID(web, address: address, origin: origin)
+        let id: String = try await documentID(web, world: session.world, address: address, origin: origin)
         let isolation: [String: Any] = try await evaluate(DeveloperApplicationScript.identity.replacingOccurrences(
             of: "return { documentID };",
             with: "return { documentID, secure: isSecureContext, isolated: !!globalThis.crossOriginIsolated };"),
-            in: web, arguments: arguments(address: address, origin: origin, expected: id))
+            in: web, world: session.world, arguments: arguments(address: address, origin: origin, expected: id))
         let tree = try await session.command("Page.getResourceTree")["frameTree"] as? [String: Any]
         let root: DeveloperFrameNode? = tree.flatMap { DeveloperFrameNode.parse($0, topSecure: isolation["secure"] as? Bool) }
         guard let frame = query.frame, let node = root?.find(frame) else {
@@ -342,7 +342,7 @@ enum DeveloperApplication {
     private static func frameStorageSnapshot(_ query: DeveloperApplicationQuery, scope: FrameScope,
                                              in session: DeveloperToolsSession, web: WKWebView, address: URL,
                                              origin: URL) async throws -> DeveloperApplicationSnapshot {
-        let id: String = try await documentID(web, address: address, origin: origin)
+        let id: String = try await documentID(web, world: session.world, address: address, origin: origin)
         let persistent: Bool = query.section == .local
         let entries = try await domStorageItems(scope.origin, persistent: persistent, in: session)
         let document = Document(session: ObjectIdentifier(session), address: address, origin: origin, id: id,
@@ -362,7 +362,7 @@ enum DeveloperApplication {
                                                     editableValues: edits, items: items)
         snapshot.container = DeveloperApplicationItem(name: query.section.rawValue, document: document,
                                                       kind: .allStorage(persistent: persistent))
-        _ = try await documentID(web, address: address, origin: origin, expected: id)
+        _ = try await documentID(web, world: session.world, address: address, origin: origin, expected: id)
         return snapshot
     }
 
@@ -370,7 +370,7 @@ enum DeveloperApplication {
     private static func scriptSnapshot(_ query: DeveloperApplicationQuery, in session: DeveloperToolsSession,
                                        web: WKWebView, address: URL,
                                        origin: URL) async throws -> DeveloperApplicationSnapshot {
-        let response = try await script(query, web: web, address: address, origin: origin)
+        let response = try await script(query, web: web, world: session.world, address: address, origin: origin)
         let values: [[String]] = response.rows
         var edits: [DeveloperApplicationValue?] = []
         var items: [DeveloperApplicationItem?] = []
@@ -445,10 +445,10 @@ enum DeveloperApplication {
         guard let web = session.web, web.url == address, !web.isLoading,
               let origin = origin(of: address) else { return tree }
         tree.origin = originText(origin)
-        if let reply = try? await script(.init(section: .indexedDB), web: web, address: address, origin: origin) {
+        if let reply = try? await script(.init(section: .indexedDB), web: web, world: session.world, address: address, origin: origin) {
             for name in reply.rows.prefix(30).compactMap(\.first) {
                 var stores: [DeveloperApplicationTree.ObjectStore] = []
-                if let inner = try? await script(.init(section: .indexedDB, database: name), web: web, address: address,
+                if let inner = try? await script(.init(section: .indexedDB, database: name), web: web, world: session.world, address: address,
                                                  origin: origin) {
                     stores = inner.rows.enumerated().compactMap { offset, row in
                         row.first.map { DeveloperApplicationTree.ObjectStore(
@@ -458,7 +458,7 @@ enum DeveloperApplication {
                 tree.databases.append(DeveloperApplicationTree.Database(name: name, stores: stores))
             }
         }
-        if let reply = try? await script(.init(section: .caches), web: web, address: address, origin: origin) {
+        if let reply = try? await script(.init(section: .caches), web: web, world: session.world, address: address, origin: origin) {
             tree.caches = reply.keys.compactMap { $0 as? String }
         }
         if let raw = try? await session.command("Page.getResourceTree")["frameTree"] as? [String: Any] {
@@ -533,7 +533,7 @@ enum DeveloperApplication {
                 guard stored.utf8.count <= storageValueLimit else { throw Issue.valueTooLarge }
                 return stored
             }
-            let result = try await storageValue(key, persistent: persistent, reference: reference, web: web)
+            let result = try await storageValue(key, persistent: persistent, reference: reference, web: web, world: session.world)
             _ = try inspectedWeb(for: reference.document, in: session)
             guard let value = result["value"] as? String else { throw Issue.unavailable }
             return value
@@ -561,7 +561,7 @@ enum DeveloperApplication {
                 guard saved == value else { throw Issue.saveFailed }
                 return
             }
-            let result = try await storageValue(key, persistent: persistent, reference: reference, web: web,
+            let result = try await storageValue(key, persistent: persistent, reference: reference, web: web, world: session.world,
                                                 replacement: value, original: original)
             guard result["saved"] as? Bool == true else { throw Issue.saveFailed }
         case .cookie(let key):
@@ -588,7 +588,7 @@ enum DeveloperApplication {
                 _ = try await domStorage("removeDOMStorageItem", origin: frameOrigin, persistent: persistent,
                                          with: ["key": key], in: session)
             } else {
-                try await write(DeveloperApplicationScript.storageWrite, document, web,
+                try await write(DeveloperApplicationScript.storageWrite, document, web, world: session.world,
                                 storageInput(operation: "remove", persistent: persistent, keys: [key]))
             }
         case .allStorage(let persistent):
@@ -605,7 +605,7 @@ enum DeveloperApplication {
                     }
                 }
             } else {
-                try await write(DeveloperApplicationScript.storageWrite, document, web,
+                try await write(DeveloperApplicationScript.storageWrite, document, web, world: session.world,
                                 storageInput(operation: "clear", persistent: persistent))
             }
         case .cookie(let key):
@@ -614,24 +614,24 @@ enum DeveloperApplication {
             try await requireDocument(document, in: session, web: web)
             await web.configuration.websiteDataStore.httpCookieStore.deleteCookie(cookie)
         case .record(let database, let store, let key):
-            try await write(DeveloperApplicationScript.indexedDBWrite, document, web,
+            try await write(DeveloperApplicationScript.indexedDBWrite, document, web, world: session.world,
                             ["operation": "deleteRecords", "database": database, "store": store, "keys": [key]])
         case .store(let database, let store):
-            try await write(DeveloperApplicationScript.indexedDBWrite, document, web,
+            try await write(DeveloperApplicationScript.indexedDBWrite, document, web, world: session.world,
                             ["operation": "clearStore", "database": database, "store": store, "keys": []])
         case .database(let database):
-            let reply = try await evaluate(DeveloperApplicationScript.indexedDBWrite, in: web, arguments: merged(
+            let reply = try await evaluate(DeveloperApplicationScript.indexedDBWrite, in: web, world: session.world, arguments: merged(
                 document, ["operation": "deleteDatabase", "database": database, "store": NSNull(), "keys": []]))
             if reply["blocked"] as? Bool == true { throw Issue.databaseBlocked }
             guard reply["saved"] as? Bool == true else { throw Issue.saveFailed }
         case .cacheEntry(let cache, let url):
-            try await write(DeveloperApplicationScript.cacheWrite, document, web,
+            try await write(DeveloperApplicationScript.cacheWrite, document, web, world: session.world,
                             ["operation": "deleteEntries", "cache": cache, "keys": [url]])
         case .cache(let cache):
-            try await write(DeveloperApplicationScript.cacheWrite, document, web,
+            try await write(DeveloperApplicationScript.cacheWrite, document, web, world: session.world,
                             ["operation": "deleteCache", "cache": cache, "keys": [cache]])
         case .fileSystemEntry(let path):
-            try await write(DeveloperApplicationScript.fileSystemWrite, document, web, ["path": path])
+            try await write(DeveloperApplicationScript.fileSystemWrite, document, web, world: session.world, ["path": path])
         }
     }
 
@@ -675,7 +675,7 @@ enum DeveloperApplication {
             }
             return
         }
-        try await write(DeveloperApplicationScript.storageWrite, document, web,
+        try await write(DeveloperApplicationScript.storageWrite, document, web, world: session.world,
                         storageInput(operation: "set", persistent: persistent, key: key, value: value,
                                      previousKey: previousKey))
     }
@@ -724,7 +724,7 @@ enum DeveloperApplication {
     static func overview(in session: DeveloperToolsSession, address: URL) async throws -> DeveloperStorageOverview {
         guard let web = session.web, web.url == address, !web.isLoading,
               let origin = origin(of: address) else { throw Issue.pageChanged }
-        let reply = try await script(.init(section: .storage), web: web, address: address, origin: origin)
+        let reply = try await script(.init(section: .storage), web: web, world: session.world, address: address, origin: origin)
         let data = reply.overview ?? [:]
         var cookieCount: Int?
         if #available(macOS 27, *), let scoped = await cookies(for: address, in: web) {
@@ -769,7 +769,7 @@ enum DeveloperApplication {
         var failed = [String]()
         let types = DeveloperSiteData.allCases.filter(kinds.contains).compactMap(\.script)
         if !types.isEmpty {
-            let reply = try await evaluate(DeveloperApplicationScript.clearSite, in: web,
+            let reply = try await evaluate(DeveloperApplicationScript.clearSite, in: web, world: session.world,
                                            arguments: merged(document, ["types": types]))
             failed += reply["failed"] as? [String] ?? []
         }
@@ -789,7 +789,7 @@ enum DeveloperApplication {
         if let previous { return previous.document }
         guard let web = session.web, web.url == address, !web.isLoading,
               let origin = origin(of: address) else { throw Issue.pageChanged }
-        let id = try await documentID(web, address: address, origin: origin)
+        let id = try await documentID(web, world: session.world, address: address, origin: origin)
         var document = Document(session: ObjectIdentifier(session), address: address, origin: origin, id: id)
         if let scope = try await frameScope(requested, page: origin, in: session) {
             document.frameOrigin = scope.origin
@@ -865,9 +865,9 @@ enum DeveloperApplication {
             .merging(input) { _, new in new }
     }
 
-    private static func write(_ source: String, _ document: Document, _ web: WKWebView,
+    private static func write(_ source: String, _ document: Document, _ web: WKWebView, world: WKContentWorld,
                               _ input: [String: Any]) async throws {
-        let reply = try await evaluate(source, in: web, arguments: merged(document, input))
+        let reply = try await evaluate(source, in: web, world: world, arguments: merged(document, input))
         guard reply["saved"] as? Bool == true else { throw Issue.saveFailed }
     }
 
@@ -966,19 +966,19 @@ enum DeveloperApplication {
          "expectedDocument": expected as Any? ?? NSNull()]
     }
 
-    private static func documentID(_ web: WKWebView, address: URL, origin: URL, expected: String? = nil) async throws -> String {
-        let reply = try await evaluate(DeveloperApplicationScript.identity, in: web,
+    private static func documentID(_ web: WKWebView, world: WKContentWorld, address: URL, origin: URL, expected: String? = nil) async throws -> String {
+        let reply = try await evaluate(DeveloperApplicationScript.identity, in: web, world: world,
                                        arguments: arguments(address: address, origin: origin, expected: expected))
         guard let id = reply["documentID"] as? String else { throw Issue.pageChanged }
         return id
     }
 
     private static func requireDocument(_ document: Document, in session: DeveloperToolsSession, web: WKWebView) async throws {
-        _ = try await documentID(web, address: document.address, origin: document.origin, expected: document.id)
+        _ = try await documentID(web, world: session.world, address: document.address, origin: document.origin, expected: document.id)
         _ = try inspectedWeb(for: document, in: session)
     }
 
-    private static func script(_ query: DeveloperApplicationQuery, web: WKWebView,
+    private static func script(_ query: DeveloperApplicationQuery, web: WKWebView, world: WKContentWorld,
                                address: URL, origin: URL) async throws -> ScriptReply {
         var input = arguments(address: address, origin: origin)
         input["section"] = query.section.rawValue
@@ -990,7 +990,7 @@ enum DeveloperApplication {
         input["skip"] = max(0, query.skip)
         input["pageSize"] = DeveloperApplicationQuery.pageSize
         input["maxKey"] = storageKeyLimit
-        let reply = try await evaluate(DeveloperApplicationScript.read, in: web, arguments: input)
+        let reply = try await evaluate(DeveloperApplicationScript.read, in: web, world: world, arguments: input)
         guard let id = reply["documentID"] as? String else { throw Issue.unavailable }
         return ScriptReply(id: id, rows: reply["rows"] as? [[String]] ?? [], keys: reply["keys"] as? [Any] ?? [],
                            note: reply["note"] as? String, hasMore: reply["hasMore"] as? Bool == true,
@@ -1012,7 +1012,7 @@ enum DeveloperApplication {
         let manifest: [String: Any]?
     }
 
-    private static func storageValue(_ key: String, persistent: Bool, reference: DeveloperApplicationValue, web: WKWebView,
+    private static func storageValue(_ key: String, persistent: Bool, reference: DeveloperApplicationValue, web: WKWebView, world: WKContentWorld,
                                      replacement: String? = nil, original: String? = nil) async throws -> [String: Any] {
         let document = reference.document
         var input = arguments(address: document.address, origin: document.origin, expected: document.id)
@@ -1022,14 +1022,14 @@ enum DeveloperApplication {
         input["expectedValue"] = original as Any? ?? NSNull()
         input["maxKey"] = storageKeyLimit
         input["maxValue"] = storageValueLimit
-        return try await evaluate(DeveloperApplicationScript.storageValue, in: web, arguments: input)
+        return try await evaluate(DeveloperApplicationScript.storageValue, in: web, world: world, arguments: input)
     }
 
-    private static func evaluate(_ source: String, in web: WKWebView, arguments: [String: Any]) async throws -> [String: Any] {
+    private static func evaluate(_ source: String, in web: WKWebView, world: WKContentWorld, arguments: [String: Any]) async throws -> [String: Any] {
         try Task.checkCancellation()
         let result: Any?
         do {
-            result = try await web.callAsyncJavaScript(source, arguments: arguments, in: nil, contentWorld: DevHost.world)
+            result = try await web.callAsyncJavaScript(source, arguments: arguments, in: nil, contentWorld: world)
         } catch {
             try Task.checkCancellation()
             throw Issue.unavailable

@@ -591,6 +591,10 @@ final class DeveloperIssuesModel: ObservableObject {
     }
 
     /// The Issues drawer tab, opened.
+    func open(_ link: DeveloperIssueLink) {
+        if let url = URL(string: link.url) { session?.client?.openURL(url) }
+    }
+
     func show() {
         session?.shell.showDrawer(.tool(.issues))
     }

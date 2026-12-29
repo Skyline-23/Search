@@ -210,7 +210,7 @@ struct DeveloperToolsView: View {
             Button("Shortcuts") { shell.settingsSection = .shortcuts; shell.settingsShown = true }
             Menu("Help") {
                 Button("Documentation") {
-                    if let url = URL(string: "https://developer.chrome.com/docs/devtools/") { DevHost.open(url) }
+                    if let url = URL(string: "https://developer.chrome.com/docs/devtools/") { session.client?.openURL(url) }
                 }
             }
         } label: {

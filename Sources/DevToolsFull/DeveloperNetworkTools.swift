@@ -780,7 +780,7 @@ final class DeveloperNetworkTools: ObservableObject {
 
     func openInNewTab(_ request: DeveloperToolsSession.Request) {
         guard let url = URL(string: request.url) else { return }
-        DevHost.open(url)
+        session?.client?.openURL(url)
     }
 
     /// Sends the request again from the page's origin, in its own world,
@@ -794,7 +794,7 @@ final class DeveloperNetworkTools: ObservableObject {
                     try { await fetch(url, options); } catch {}
                     return true;
                     """, arguments: ["url": details.url, "options": options], in: nil,
-                    contentWorld: DevHost.world)
+                    contentWorld: session.world)
             } catch {
                 message = error.localizedDescription
             }

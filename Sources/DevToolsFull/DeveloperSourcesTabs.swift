@@ -211,7 +211,7 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
             .contentShape(Rectangle())
             // A folder dropped here joins the page's workspace, as in Chrome.
             .dropDestination(for: URL.self) { urls, _ in
-                guard !DevHost.isPrivate(session.web),
+                guard !session.isPrivate,
                       let origin = session.address.flatMap({ DeveloperWorkspace.origin(of: $0.absoluteString) }) else {
                     session.message = "Only http and https pages can have a workspace."
                     return false

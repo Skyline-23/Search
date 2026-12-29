@@ -109,7 +109,7 @@ enum DeveloperApplicationMore {
             return result;
             """
         guard let reply = (try? await web.callAsyncJavaScript(source, arguments: ["path": path], in: nil,
-                                                               contentWorld: DevHost.world)) as? [String: Any] else { return context }
+                                                               contentWorld: session.world)) as? [String: Any] else { return context }
         context.owner = reply["owner"] as? String
         context.secure = reply["secure"] as? Bool
         context.crossOriginIsolated = reply["isolated"] as? Bool

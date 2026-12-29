@@ -15,7 +15,7 @@ struct DeveloperPerformanceScript: Equatable {
     /// them, or include a different document's or a private tab's scripts.
     @MainActor
     static func captured(_ session: DeveloperToolsSession, timings: [DeveloperToolsSession.Timing]) async -> [Self] {
-        guard session.timelineIsCurrentDocument, !DevHost.isPrivate(session.web) else { return [] }
+        guard session.timelineIsCurrentDocument, !session.isPrivate else { return [] }
         let requested = Set(DeveloperPerformanceProfile(timings).network.compactMap { request -> String? in
             let mime = request.mimeType?.lowercased() ?? ""
             guard !request.isRedirect, request.resourceType == "Script" || mime.contains("javascript") || mime.contains("ecmascript"),

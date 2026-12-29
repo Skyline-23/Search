@@ -204,7 +204,7 @@ final class DeveloperAreaCapture: NSView {
 
 extension DeveloperToolsSession {
     /// The page's host for a picture's name; none for a private tab's.
-    private var pictureHost: String? { DevHost.isPrivate(web) ? nil : web?.url?.host() }
+    private var pictureHost: String? { isPrivate ? nil : web?.url?.host() }
 
     /// Capture screenshot: what the page shows now, as it is on screen.
     func captureScreenshot() {

@@ -1690,7 +1690,7 @@ enum DeveloperPerformanceFiles {
         let address = session.address?.absoluteString
         let loaded = session.timelineScripts
         let include = NSButton(checkboxWithTitle: "Include script content and source maps", target: nil, action: nil)
-        include.isEnabled = !DevHost.isPrivate(session.web)
+        include.isEnabled = !session.isPrivate
         include.state = include.isEnabled && DevDefaults.store.bool(forKey: includeScriptsKey) ? .on : .off
         let accessory = NSStackView(views: [include])
         accessory.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)

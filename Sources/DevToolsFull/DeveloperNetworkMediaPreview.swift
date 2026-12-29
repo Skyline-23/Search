@@ -188,7 +188,7 @@ struct DeveloperMediaPreview: View {
         .task(id: url + ":\(data?.count ?? -1)") {
             DeveloperResponseMedia.remove(written)
             written = nil
-            if let data, !data.isEmpty, !session.isClosed, !DevHost.isPrivate(session.web) {
+            if let data, !data.isEmpty, !session.isClosed, !session.isPrivate {
                 written = DeveloperResponseMedia.write(data, fileExtension: DeveloperResponseMedia.fileExtension(mimeType: mimeType, url: url))
                 file = written
             } else {

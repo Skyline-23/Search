@@ -1311,7 +1311,7 @@ extension DeveloperToolsSession {
         if let source = ConsoleLinks.source(url) {
             revealConsoleSource(url: source.url, line: source.line)
         } else if let scheme = url.scheme?.lowercased(), scheme != "search-console", scheme != "javascript" {
-            DevHost.open(url)
+            client?.openURL(url)
         }
     }
 

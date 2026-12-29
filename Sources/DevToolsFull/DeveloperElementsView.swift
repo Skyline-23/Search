@@ -947,7 +947,7 @@ struct DeveloperDOMTreeView: View {
     @ViewBuilder
     private func linkItems(_ link: URL) -> some View {
         let address: String = link.absoluteString
-        Button("Open in new tab") { DevHost.open(link) }
+        Button("Open in new tab") { session.client?.openURL(link) }
         Button("Copy link address") { DeveloperToolsSession.copyToPasteboard(address) }
         if session.resources.contains(where: { $0.url == address }) {
             Button("Reveal in Sources panel") { session.revealSource(url: address, line: 1) }

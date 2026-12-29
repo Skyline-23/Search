@@ -274,7 +274,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// Folders are kept by the site they serve: from a private tab's tools
     /// they last only while Search runs, so no site it showed is written.
     private func persist() {
-        if let session = inspection.session, DevHost.isPrivate(session.web) { return }
+        if let session = inspection.session, session.isPrivate { return }
         if let data = try? JSONEncoder().encode(folders) { defaults.set(data, forKey: Self.key) }
     }
 
@@ -362,7 +362,7 @@ final class DeveloperWorkspace: ObservableObject {
               let origin = page.flatMap(Self.origin(of:)) else { return }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
         let offered: AutomaticFolder?
-        if let result = try? await DeveloperResourceRequest.data(for: request, sameOriginRedirects: true),
+        if let result = try? await DeveloperResourceRequest.data(for: request, using: inspection.session?.client, sameOriginRedirects: true),
            let response = result.1 as? HTTPURLResponse, response.statusCode == 200 {
             offered = Self.automaticFolder(from: result.0, origin: origin)
         } else {

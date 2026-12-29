@@ -167,7 +167,7 @@ struct DeveloperServiceWorkersView: View {
     private func load(quietly: Bool = false) async {
         guard let web = session.web else { return }
         do {
-            let fresh = try await DeveloperServiceWorkers.list(in: web)
+            let fresh = try await DeveloperServiceWorkers.list(in: web, world: session.world)
             if fresh.registrations != listing.registrations || fresh.note != listing.note { listing = fresh }
             loaded = true
         } catch {
@@ -183,7 +183,7 @@ struct DeveloperServiceWorkersView: View {
         Task {
             defer { busy = nil; tick += 1 }
             do {
-                try await DeveloperServiceWorkers.perform(action, scope: registration.scope, tag: tag, in: web)
+                try await DeveloperServiceWorkers.perform(action, scope: registration.scope, tag: tag, in: web, world: session.world)
                 switch action {
                 case .sync: message = "Sync “\(tag?.isEmpty == false ? tag! : "test-tag-from-devtools")” registered."
                 case .skipWaiting: message = "The waiting worker activated."

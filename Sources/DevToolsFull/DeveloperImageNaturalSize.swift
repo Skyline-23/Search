@@ -51,10 +51,10 @@ enum DeveloperImageNaturalSize {
 
     /// Probes the suspects in the page and returns the images corrected.
     @MainActor
-    static func correct(_ images: [[String: Any]], ratio: Double, in web: WKWebView) async -> [[String: Any]] {
+    static func correct(_ images: [[String: Any]], ratio: Double, in web: WKWebView, world: WKContentWorld) async -> [[String: Any]] {
         let srcs = suspects(images, ratio: ratio)
         guard !srcs.isEmpty,
-              let found = try? await web.callAsyncJavaScript(script, arguments: ["srcs": srcs], in: nil, contentWorld: DevHost.world)
+              let found = try? await web.callAsyncJavaScript(script, arguments: ["srcs": srcs], in: nil, contentWorld: world)
                 as? [String: Any] else { return images }
         var sizes: [String: (Double, Double)] = [:]
         for (src, value) in found {

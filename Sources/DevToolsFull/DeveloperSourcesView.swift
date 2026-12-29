@@ -1,4 +1,5 @@
 import AppKit
+import SearchPluginAPI
 import SwiftUI
 
 // The Sources panel's code view, as Chrome's: line numbers down the side
@@ -451,6 +452,7 @@ struct DeveloperSourcePane: View {
 
     private var actions: SourceEditorActions {
         let actions = SourceEditorActions()
+        actions.client = session.client
         let session = session
         let document = document
         actions.canSetBreakpoints = canSetBreakpoints
@@ -792,6 +794,7 @@ private struct SourceInfobarStyle: ViewModifier {
 }
 
 final class SourceEditorActions {
+    weak var client: SearchDevToolsHost?
     var canSetBreakpoints = false
     /// The breakpoints marked on a shown line.
     var breakpointsAt: (Int) -> [DeveloperDebugger.Breakpoint] = { _ in [] }
@@ -1729,7 +1732,7 @@ final class SourceTextView: NSTextView {
                 menu.addItem(item("Reveal in sidebar", reveal))
             }
             if let address = URL(string: url), address.scheme?.hasPrefix("http") == true {
-                menu.addItem(item("Open in new tab") { DevHost.open(address) })
+                menu.addItem(item("Open in new tab") { [weak client = actions?.client] in client?.openURL(address) })
             }
             menu.addItem(item("Copy link address") { Self.copyText(url) })
             menu.addItem(item("Copy file name") { Self.copyText(SourceTree.fileName(url)) })

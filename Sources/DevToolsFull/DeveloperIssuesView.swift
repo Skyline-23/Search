@@ -257,7 +257,7 @@ private struct DeveloperIssueRow: View {
                     Text("Learn more").foregroundStyle(.secondary)
                     ForEach(group.code.links, id: \.self) { link in
                         Button {
-                            if let url = URL(string: link.url) { DevHost.open(url) }
+                            model.open(link)
                         } label: {
                             Label(link.title, systemImage: "arrow.up.forward.square")
                                 .foregroundStyle(ConsoleTheme.verbose)

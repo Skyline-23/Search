@@ -166,7 +166,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
 
     init(session: DeveloperToolsSession) {
         self.session = session
-        world = session.client?.isolatedWorld ?? .defaultClient
+        world = session.world
     }
 
     private let world: WKContentWorld
@@ -407,7 +407,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
             if let text = info["pageImages"] as? String, let data = text.data(using: .utf8),
                let images = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
                 let ratio = Double(info["devicePixelRatio"] as? String ?? "") ?? 1
-                let corrected = await DeveloperImageNaturalSize.correct(images, ratio: ratio, in: web)
+                let corrected = await DeveloperImageNaturalSize.correct(images, ratio: ratio, in: web, world: world)
                 if let json = try? JSONSerialization.data(withJSONObject: corrected),
                    let string = String(data: json, encoding: .utf8) { info["pageImages"] = string }
             }

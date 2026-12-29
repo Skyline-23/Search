@@ -46,6 +46,14 @@ final class DeveloperToolsSession: ObservableObject {
     private var disconnectTask: Task<Void, Never>?
     /// Disconnected (or disconnecting): nothing new starts for it.
     private(set) weak var client: SearchDevToolsHost?
+    let world: WKContentWorld
+
+    /// A detached inspection cannot provide permissions to persist data.
+    var isPrivate: Bool {
+        guard let client, let web else { return true }
+        return client.isPrivate(web)
+    }
+
     let models = DeveloperSessionModels()
     let shell: DeveloperToolsShell
     let files: DeveloperSourceFiles
@@ -198,9 +206,10 @@ final class DeveloperToolsSession: ObservableObject {
          files: DeveloperSourceFiles, after closing: Task<Void, Never>?) {
         self.web = web
         self.client = client
+        world = client?.isolatedWorld ?? .defaultClient
         self.shell = shell
         self.files = files
-        consoleStore.keepsHistory = !DevHost.isPrivate(web)
+        consoleStore.keepsHistory = !isPrivate
         debugger.session = self
         pump = Task { [weak self] in
             do {
@@ -311,6 +320,7 @@ final class DeveloperToolsSession: ObservableObject {
         if let disconnectTask { return disconnectTask }
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }
+        consoleStore.keepsHistory = false
         elements.colors.end()
         models.close()
         sourceMaps.stop()  // no map parses for tools that have closed

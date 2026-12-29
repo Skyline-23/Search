@@ -97,23 +97,6 @@ struct CursorGround: NSViewRepresentable {
     }
 }
 
-/// Search, for the parts that only need to reach it (FullPlugin sets it).
-@MainActor
-enum DevHost {
-    static weak var host: SearchDevToolsHost?
-
-    /// An address in a new tab in front, http(s) only.
-    static func open(_ url: URL) { host?.openURL(url) }
-
-    /// The package's own content world: never the page's, never Search's.
-    static var world: WKContentWorld { host?.isolatedWorld ?? .defaultClient }
-
-    static func isPrivate(_ web: WKWebView?) -> Bool {
-        guard let web else { return true }
-        return host?.isPrivate(web) ?? !web.configuration.websiteDataStore.isPersistent
-    }
-}
-
 /// A settings line, as Search's Settings draws one (Plate.swift).
 struct Line<Control: View>: View {
     let title: String

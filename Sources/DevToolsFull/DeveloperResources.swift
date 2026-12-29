@@ -1,4 +1,5 @@
 import Foundation
+import SearchPluginAPI
 
 // Chrome DevTools' Developer resources (More tools › Developer resources):
 // the files DevTools itself loaded for the page rather than the page for
@@ -131,8 +132,8 @@ enum DeveloperResourceRequest {
     static let byteLimit = 64 << 20
 
     @MainActor
-    static func data(for request: URLRequest, sameOriginRedirects: Bool = false) async throws -> (Data, URLResponse) {
-        guard let session = DevHost.host?.ephemeralSession() else { throw URLError(.cancelled) }
+    static func data(for request: URLRequest, using host: SearchDevToolsHost?, sameOriginRedirects: Bool = false) async throws -> (Data, URLResponse) {
+        guard let session = host?.ephemeralSession() else { throw URLError(.cancelled) }
         return try await read(request, from: session, sameOriginRedirects: sameOriginRedirects)
     }
 

@@ -781,7 +781,7 @@ final class DeveloperSourceMaps {
         }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         try Task.checkCancellation()
-        let (data, response) = try await DeveloperResourceRequest.data(for: request)
+        let (data, response) = try await DeveloperResourceRequest.data(for: request, using: session?.client)
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
             throw DeveloperDebugger.DebuggerError("The server answered \(status).")
         }

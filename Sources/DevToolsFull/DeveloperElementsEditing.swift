@@ -684,7 +684,7 @@ extension DeveloperToolsSession {
     /// Capture node screenshot: saved where a save panel says
     /// (DeveloperScreenshots.swift).
     func captureScreenshot(_ id: Int) {
-        let host = DevHost.isPrivate(web) ? nil : address?.host()
+        let host = isPrivate ? nil : address?.host()
         run(inCurrentDocument: true) { session in
             let data = try await session.snapshot(id)
             DeveloperScreenshot.save(data, host: host)
