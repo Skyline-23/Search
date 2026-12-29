@@ -403,7 +403,7 @@ enum AgentRules {
         if !owner.isEmpty, profileID == nil { return nil }
         let spaces = directory.allSpaces().filter { profileID == nil || $0.profileID == profileID }
         if named.isEmpty, let profileID {
-            let home = Spaces.home(of: profileID)
+            let home = directory.profiles.profile(profileID).home
             return spaces.first { $0.id == home } ?? spaces.first
         }
         return spaces.first { $0.id.uuidString == named.uppercased() }
@@ -1122,7 +1122,7 @@ final class AgentControl: ObservableObject {
         // Let in only to a space that is there: one asked for that isn't
         // (or went while you were asked) is answered as Don't Allow is, and
         // a refusal remembers nothing, "Always allow" ticked or not.
-        let allow = allow && Self.reachable(session)
+        let allow = allow && reachable(session)
         session.consent.answer(allow: allow, seesTabs: seesTabs)
         Self.log.notice("\(allow ? "allowed" : "not allowed", privacy: .public)\(allow && seesTabs ? ", with your tabs" : "", privacy: .public)")
         // Remembered only as ticked, and only a program that can be: the
@@ -1187,7 +1187,7 @@ final class AgentControl: ObservableObject {
     /// Don't Allow is, after the question, so names can't be tried.
     private func arrive(_ session: AgentSession) -> Bool {
         guard session.askedFor != nil else { return true }
-        guard let registry, Self.reachable(session), let wanted = session.wanted else { return false }
+        guard let registry, reachable(session), let wanted = session.wanted else { return false }
         let window = Self.window(at: wanted, in: registry)
         if window !== session.browser {
             session.browser = window
@@ -1207,10 +1207,10 @@ final class AgentControl: ObservableObject {
     }
 
     /// No space asked for, or the one asked for still there.
-    private static func reachable(_ session: AgentSession) -> Bool {
+    private func reachable(_ session: AgentSession) -> Bool {
         guard session.askedFor != nil else { return true }
         guard let wanted = session.wanted else { return false }
-        return Spaces.read().contains { $0.id == wanted.id }
+        return registry?.directory.allSpaces().contains { $0.id == wanted.id } == true
     }
 
     /// The window at the space an agent asked for, brought in front: one

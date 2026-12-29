@@ -985,7 +985,7 @@ struct SideBar: View {
                 ForEach([-1, 1], id: \.self) { step in
                     if let page = browser.beyondPage(step) {
                         let slot = step < 0 ? -1 - at : browser.spaces.count - at
-                        preview(page.row, space: page.space.id, pill: before, marks: Profiles.bookmarks(page.profile))
+                        preview(page.row, space: page.space.id, pill: before, marks: browser.directory.libraries.bookmarks(page.profile))
                             .padding(.horizontal, 10)
                             .frame(width: width, alignment: .topLeading)
                             .environment(\.inSpaceMap, true)

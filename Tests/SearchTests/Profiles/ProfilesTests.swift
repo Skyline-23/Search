@@ -42,7 +42,7 @@ final class ProfilesTests: ProfileFileTestCase {
         XCTAssertEqual(testWindows.directory.profile(of: work.id), Profile.personalID)
         // Nothing written about profiles until there is a second one.
         XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file("profiles.json").path))
-        XCTAssertEqual(Profiles.read().map(\.id), [Profile.personalID])
+        XCTAssertEqual(ProfileFiles(folder: Store.folder, backups: nil).readProfiles().map(\.id), [Profile.personalID])
     }
 
     func testTheHomeSpaceCanBeMovedAndTheOrderSurvives() throws {
@@ -78,7 +78,7 @@ final class ProfilesTests: ProfileFileTestCase {
         var expected = before
         expected.swapAt(expected.count - 1, expected.count - 2)
         XCTAssertEqual(testWindows.directory.profiles.list.map(\.id), expected)
-        XCTAssertEqual(Profiles.read().map(\.id), expected)
+        XCTAssertEqual(ProfileFiles(folder: Store.folder, backups: nil).readProfiles().map(\.id), expected)
         let expectedSpaces = expected.flatMap { testWindows.directory.spaces(of: $0).map(\.id) }
         XCTAssertEqual(browser.everySpace.map(\.id), expectedSpaces)
     }

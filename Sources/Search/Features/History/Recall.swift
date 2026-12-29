@@ -179,7 +179,7 @@ struct HistoryPanel: View {
             HistoryPickKeys.ended()
         }
         .onChange(of: browser.recallHunt) { _, _ in refresh() }
-        // Another space may keep a history of its own (Spaces.history).
+        // Another space may keep a history of its own (ProfileDirectory.history).
         .onChange(of: browser.spaceID) { _, _ in
             clearSelection()
             page = nil

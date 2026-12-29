@@ -11,7 +11,8 @@ struct SpaceList: View {
         if browser.spaces.count > 1 {
             VStack(spacing: 0) {
                 ForEach(browser.spaces) { space in
-                    SpaceRow(space: space, index: index(of: space), count: browser.spaces.count,
+                    SpaceRow(space: space, ownsStore: browser.directory.ownsStore(space.id),
+                             index: index(of: space), count: browser.spaces.count,
                              dragging: $dragging) { step in
                         withAnimation(Motion.settle) {
                             browser.moveSpace(space.id, to: index(of: space) + step)
@@ -35,6 +36,7 @@ struct SpaceList: View {
 /// the row.
 private struct SpaceRow: View {
     let space: Space
+    let ownsStore: Bool
     let index: Int
     let count: Int
     @Binding var dragging: UUID?
@@ -53,7 +55,7 @@ private struct SpaceRow: View {
                     Text(space.name)
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.ink)
-                    Text(Spaces.ownsStore(space.id)
+                    Text(ownsStore
                          ? "Signed out, with its own cookies"
                          : "Signed in with your other spaces")
                         .font(.system(size: 11.5))

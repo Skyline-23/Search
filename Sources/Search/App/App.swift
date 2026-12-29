@@ -22,7 +22,7 @@ struct SearchApp: App {
     /// one changes, and show it.
     @ObservedObject private var shortcuts = ShortcutStore.shared
     /// Only for the File menu's Profile list, once there is a second one.
-    @ObservedObject private var profiles = Profiles.shared
+    @ObservedObject private var profiles = Shared.directory.profiles
     /// Only for History's tabs on your other devices (Sync with iCloud).
     @ObservedObject private var icloud = Shared.windows.synchronization.cloud
     /// Only for Help › Search for iPhone…, for now (IPhoneAsk.swift).
@@ -69,7 +69,7 @@ struct SearchApp: App {
         // Settings › General › Start with a fresh window: the files are cut
         // down before any window reads its row from them.
         if Store.settings.bool(forKey: Preferences.freshKey) {
-            Shared.windows.startFresh(spaces: Spaces.read(), settings: Store.settings)
+            Shared.windows.startFresh(spaces: Shared.directory.allSpaces(), settings: Store.settings)
         }
     }
 

@@ -118,64 +118,8 @@ enum Spaces {
         "Studies", "Shopping", "Travel", "Sport", "Nature", "Personal",
     ]
 
-    static func layout() -> SpaceLayout {
-        ProfileFiles.application.layout(moved: Store.settings.bool(forKey: "spaces.orderKept"))
-    }
-
-    static func read() -> [Space] { layout().all }
-
-    static func read(profile: UUID) -> [Space] { layout().spaces(for: profile) }
-
-    @MainActor static func cached(profile: UUID) -> [Space] {
-        Shared.directory.rows.spaces(for: profile)
-    }
-
-    /// A profile made, deleted or given another home can change the
-    /// order without a write to the spaces file.
-    @MainActor static func forgetCached() { Shared.directory.rows.invalidate() }
-
-    /// A profile's home as profiles.json has it: for Personal the first
-    /// space, unless that was deleted (see Browser.deleteSpace).
-    static func home(of profile: UUID, or other: UUID? = nil) -> UUID {
-        Profiles.read().first { $0.id == profile }?.home
-            ?? (profile == Profile.personalID ? Space.firstID : other ?? Space.firstID)
-    }
-
-    static func write(_ spaces: [Space]) {
-        MainActor.assumeIsolated { Shared.directory.replace(spaces) }
-    }
-
-    static func write(_ spaces: [Space], profile: UUID) {
-        MainActor.assumeIsolated { Shared.directory.save(spaces, profile: profile) }
-    }
-
     /// The list of spaces changed, in one window or another.
     static let changed = Notification.Name("SearchSpacesChanged")
-
-    /// Adapters for process-wide callbacks that have no window. The
-    /// directory owns the identity map used by live tabs and sync.
-    @MainActor static var current: UUID {
-        get { Shared.directory.current }
-        set { Shared.directory.current = newValue }
-    }
-
-    @MainActor static var known: [UUID: Space] {
-        get { Shared.directory.known }
-        set { Shared.directory.known = newValue }
-    }
-
-    @MainActor static func profile(of id: UUID) -> UUID { Shared.directory.profile(of: id) }
-    @MainActor static func store(for id: UUID) -> WKWebsiteDataStore { Shared.directory.store(for: id) }
-    @MainActor static func ownsStore(_ id: UUID) -> Bool { Shared.directory.ownsStore(id) }
-    @MainActor static func owner(of store: WKWebsiteDataStore) -> UUID? { Shared.directory.websites.owner(of: store) }
-    @MainActor static func ownStores(of profile: UUID) -> [(id: UUID, store: WKWebsiteDataStore)] {
-        Shared.directory.ownStores(of: profile)
-    }
-    @MainActor static func history(for id: UUID) -> History { Shared.directory.history(for: id) }
-    @MainActor static func histories(of profile: UUID) -> [History] { Shared.directory.histories(of: profile) }
-    @MainActor static var everyStore: [WKWebsiteDataStore] { Shared.directory.websites.all }
-    @MainActor static func stores(of profile: UUID) -> [WKWebsiteDataStore] { Shared.directory.stores(of: profile) }
-    @MainActor static func erase(_ id: UUID) { Shared.directory.eraseSpace(id) }
 
     /// Empty a signed-out space as it rejoins its profile. Keep the store
     /// for a future sign-out since WebKit can still hold this one.

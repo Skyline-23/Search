@@ -105,7 +105,7 @@ final class ProxyTests: XCTestCase {
         XCTAssertTrue(space.proxyConfigurations.isEmpty)
 
         try proxy.save(ProxySettingsValue(mode: .socks5, host: "127.0.0.1", port: "1080"), password: "")
-        // A private tab's store is left out of Spaces.everyStore on purpose,
+        // A private tab's store is left out of WebsiteStores.all on purpose,
         // so it has to be followed here or a private tab would go direct.
         XCTAssertEqual(space.proxyConfigurations.count, 1)
         XCTAssertEqual(shy.proxyConfigurations.count, 1)

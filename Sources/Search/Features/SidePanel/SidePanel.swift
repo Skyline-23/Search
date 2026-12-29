@@ -259,7 +259,7 @@ extension Browser {
 
     /// The store this window's tabs use in `space`: that space's, inside the
     /// window's profile (Spaces.store), or the profile's own for a space it
-    /// doesn't list. Never another profile's, whatever Spaces.current is.
+    /// doesn't list. Never another profile's, whatever the current space is.
     func panelStore(_ space: UUID) -> WKWebsiteDataStore {
         spaces.contains(where: { $0.id == space }) ? directory.store(for: space) : directory.websites.profile(profileID)
     }

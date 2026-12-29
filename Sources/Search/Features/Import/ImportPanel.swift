@@ -30,7 +30,13 @@ struct ImportPanel: View {
     @State private var wantsBookmarks = true
     @State private var wantsHistory = true
     @State private var wantsExtensions = false
-    @ObservedObject private var destinations = Profiles.shared
+    @ObservedObject private var destinations: Profiles
+
+    init(browser: Browser) {
+        self.browser = browser
+        destinations = browser.directory.profiles
+    }
+
     @State private var extensionDestination: UUID?
     /// A browser's open tabs and tab groups (see takeSession).
     /// Off unless asked for.

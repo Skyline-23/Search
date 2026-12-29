@@ -10,7 +10,7 @@ struct PinFiles {
     let readFolders: () -> [UUID: [PinFolder]]
     let writeFolders: ([UUID: [PinFolder]]) -> Void
 
-    static func disk(sessions: any SessionRows) -> Self {
+    static func disk(sessions: any SessionRows, directory: ProfileDirectory) -> Self {
         Self(read: {
             let file = Store.file("pins.json")
             if let data = try? Data(contentsOf: file), let saved = Pins.archive(data) { return saved }
@@ -26,7 +26,7 @@ struct PinFiles {
             }
         }, legacy: {
             var bySpace: [UUID: [PinDef]] = [:]
-            for space in Spaces.read() {
+            for space in directory.allSpaces() {
                 let pins = sessions.read(space.id).tabs.compactMap { entry -> PinDef? in
                     guard let letter = entry.pin else { return nil }
                     return PinDef(id: entry.pinID ?? UUID(), letter: letter, home: entry.home ?? entry.url,

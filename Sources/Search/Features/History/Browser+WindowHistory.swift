@@ -2,7 +2,7 @@ import WebKit
 
 extension Browser {
     /// The space on screen's: its profile's (see Profiles.swift), or its own
-    /// when it is signed out of the others (see Spaces.history).
+    /// when it is signed out of the others (see ProfileDirectory.history).
     var history: History { profileStores.history(spaceID) }
 
     /// Where a tab's visits go: the history of the space whose store it

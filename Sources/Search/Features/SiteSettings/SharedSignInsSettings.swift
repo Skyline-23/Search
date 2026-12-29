@@ -72,7 +72,13 @@ struct SharedSignInsSettings: View {
     private var sharing: SharedSignIns { browser.pageServices.sessions.sharing }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var profiles = Profiles.shared
+    @ObservedObject private var profiles: Profiles
+
+    init(browser: Browser, prefs: Preferences) {
+        self.browser = browser
+        self.prefs = prefs
+        profiles = browser.directory.profiles
+    }
 
     @State private var sites: [SharedSignInsSite] = []
     @State private var reading = false

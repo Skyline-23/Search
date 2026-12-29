@@ -1325,7 +1325,7 @@ final class Bench {
                         "away": registry.isAway(b.window),
                         "space": b.space.name, "tabs": b.tabs.map { $0.address?.absoluteString ?? "" },
                         "ids": b.tabs.map(Bench.short),
-                        "profile": Profiles.shared.profile(b.profileID).name,
+                        "profile": b.directory.profiles.profile(b.profileID).name,
                         "spaces": b.spaces.map(\.name),
                         "stores": b.tabs.map { $0.store.identifier?.uuidString ?? "default" },
                         "pins": b.tabs.filter { $0.pin != nil }.map { $0.pin ?? "" },
@@ -7020,7 +7020,7 @@ final class Bench {
             // The profiles (see Profiles.swift), for a test of what one keeps
             // apart. Test runs only: it makes and deletes profiles and windows.
             guard Store.testing else { answer(["error": "profile only works on a --test run"]); return }
-            let profiles = Profiles.shared
+            let profiles = browser.directory.profiles
             let named = (request["name"] as? String).flatMap { name in profiles.list.first { $0.name == name } }
             switch request["action"] as? String ?? "list" {
             case "new":
@@ -7049,8 +7049,8 @@ final class Bench {
                 answer([
                     "profiles": profiles.list.map { profile -> [String: Any] in
                         ["name": profile.name, "id": profile.id.uuidString, "home": profile.home.uuidString,
-                         "spaces": Spaces.read(profile: profile.id).map(\.name),
-                         "store": Profiles.store(profile.id).identifier?.uuidString ?? "default"]
+                         "spaces": browser.directory.spaces(of: profile.id).map(\.name),
+                         "store": browser.directory.websites.profile(profile.id).identifier?.uuidString ?? "default"]
                     },
                     "window": profiles.profile(browser.profileID).name,
                     "spaces": browser.spaces.map(\.name),
@@ -7165,7 +7165,7 @@ final class Bench {
                 "current": browser.space.name,
                 "fromFolder": browser.spaceFromFolder?.title ?? "",
                 "home": browser.homeSpaceID.uuidString,
-                "spaces": browser.spaces.map { ["name": $0.name, "id": $0.id.uuidString, "downloads": $0.downloads ?? "", "shared": $0.sharesSignIns == true, "own": Spaces.ownsStore($0.id)] },
+                "spaces": browser.spaces.map { ["name": $0.name, "id": $0.id.uuidString, "downloads": $0.downloads ?? "", "shared": $0.sharesSignIns == true, "own": browser.directory.ownsStore($0.id)] },
                 "parked": browser.parked.map { [$0.key.uuidString: $0.value.tabs.count] },
                 // Another profile's space past either end, as a swipe draws
                 // it (PeekBeyond), read again now as a stroke would.
@@ -7475,8 +7475,8 @@ final class Bench {
             case .page(let id, let url, let tab): content = ["kind": "page", "extension": id, "url": url.absoluteString, "tab": tab.map { $0.uuidString } ?? ""]
             case .site(let url, let space): content = ["kind": "site", "url": url.absoluteString, "space": space.uuidString,
                                                        "store": web.map { $0.configuration.websiteDataStore.isPersistent } ?? false,
-                                                       "sameStore": web.map { $0.configuration.websiteDataStore === Spaces.store(for: browser.spaceID) } ?? false,
-                                                       "profileStore": web.map { page in Spaces.stores(of: browser.profileID).contains { $0 === page.configuration.websiteDataStore } } ?? false,
+                                                       "sameStore": web.map { $0.configuration.websiteDataStore === browser.directory.store(for: browser.spaceID) } ?? false,
+                                                       "profileStore": web.map { page in browser.directory.stores(of: browser.profileID).contains { $0 === page.configuration.websiteDataStore } } ?? false,
                                                        "inspectable": web.map { if #available(macOS 13.3, *) { return $0.isInspectable } else { return false } } ?? false,
                                                        "developerExtras": web.flatMap { $0.configuration.preferences.value(forKey: "developerExtrasEnabled") as? Bool } ?? false]
                 .merging(browser.pageServices.panels.siteReport(in: browser)) { a, _ in a }
@@ -8267,7 +8267,7 @@ final class Bench {
                     ?? SafariApps.Found(app: "?", appPath: "", name: "?", folder: folder, id: Crx.unpackedID(for: folder))
                 var destination: UUID?
                 if Store.testing, let name = request["destination"] as? String {
-                    guard let profile = Profiles.shared.list.first(where: { $0.name == name }) else {
+                    guard let profile = browser.directory.profiles.list.first(where: { $0.name == name }) else {
                         answer(["error": "no such profile"]); return
                     }
                     destination = profile.id

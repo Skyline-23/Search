@@ -9003,7 +9003,7 @@ enum ExtensionShims {
         if what["history"] == true || !types.isEmpty { Shared.windows.pageServices.panels.forgetKept() }
         // The window's profile's sites: its spaces' stores, never another
         // profile's (see Profiles.swift).
-        let stores = Spaces.stores(of: browser.profileID)
+        let stores = browser.directory.stores(of: browser.profileID)
         for store in stores where !types.isEmpty {
             if let origins {
                 let records = await store.dataRecords(ofTypes: types)
@@ -9211,7 +9211,7 @@ enum ExtensionAuth {
                 continuation.resume(with: result)
             }
             quiet[key] = flow
-            flow.start(url, space: browser.spaceID, limit: limit)
+            flow.start(url, store: browser.directory.store(for: browser.spaceID), limit: limit)
         }
     }
 
@@ -9239,12 +9239,12 @@ enum ExtensionAuth {
             self.finish = finish
         }
 
-        func start(_ url: URL, space: UUID, limit: TimeInterval) {
+        func start(_ url: URL, store: WKWebsiteDataStore, limit: TimeInterval) {
             let config = WKWebViewConfiguration()
             // The front space's sign-ins, as the tab an interactive flow
             // opens would have; no extension's scripts, and the same user
             // agent as every other view (see Web.userAgentName).
-            config.websiteDataStore = Spaces.store(for: space)
+            config.websiteDataStore = store
             config.processPool = Web.pool
             config.applicationNameForUserAgent = Web.userAgentName
             config.preferences.javaScriptCanOpenWindowsAutomatically = false

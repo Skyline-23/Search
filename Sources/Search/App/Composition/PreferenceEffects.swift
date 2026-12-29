@@ -13,7 +13,7 @@ extension PreferenceEnvironment {
                          permitted: permitted, authorize: authorize, forgetAgents: { AgentAccess.live.trust.forgetAll() },
                          downloads: downloads,
                          darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
-                         multipleProfiles: { Profiles.shared.several },
+                         multipleProfiles: { Shared.directory.profiles.several },
                          entitledToPasskeys: { Preferences.entitledToPasskeys },
                          spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
                          inlinePredictions: { Preferences.macPredicts })
@@ -70,7 +70,7 @@ extension PreferenceEnvironment {
         case .hover(let value): HoveredLink.on = value
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
-        case .followCookies: Spaces.everyStore.forEach(Store.followCookies)
+        case .followCookies: Shared.directory.websites.all.forEach(Store.followCookies)
         case .portal(let value): CaptivePortal.shared.setEnabled(value)
         case .forgetPasswords: Vault.FillProof.forget()
         case .forgetCards: CardProof.forget()

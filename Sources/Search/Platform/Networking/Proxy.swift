@@ -144,7 +144,7 @@ final class BrowserProxy: ObservableObject {
     /// Every store the proxy has been put on, weakly, with the profile it
     /// is in and whether it is a private tab's: a private tab's store is
     /// nobody else's and must not be kept alive past the tab, and a space's
-    /// store is held by Spaces. Spaces.everyStore is not enough on its own,
+    /// store is held by Spaces. WebsiteStores.all is not enough on its own,
     /// since a private tab's is left out of it on purpose.
     private let stores = NSMapTable<WKWebsiteDataStore, Place>.weakToStrongObjects()
     private static let key = "network.proxy"

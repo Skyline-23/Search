@@ -54,7 +54,7 @@ final class Archive: ObservableObject {
     private static var made: [UUID: Archive] = [:]
 
     /// archive.json for Personal, one of its own for each other profile, as
-    /// history is (see Profiles.history).
+    /// history is (see ProfileLibraries.history).
     static func fileName(of profile: UUID) -> String {
         profile == Profile.personalID ? "archive.json" : "archive-\(profile.uuidString).json"
     }

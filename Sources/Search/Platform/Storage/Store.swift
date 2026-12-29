@@ -70,7 +70,7 @@ enum Store {
     @MainActor static var keepsSignIns = false {
         didSet {
             guard keepsSignIns != oldValue else { return }
-            Spaces.everyStore.forEach(followSignIns)
+            Shared.directory.websites.all.forEach(followSignIns)
         }
     }
 
@@ -183,7 +183,7 @@ enum Store {
         cookies.forEach(followCookies)
         // Every store there is, not only those still waiting above: their
         // session cookies from the last run come back before the page loads.
-        Spaces.everyStore.forEach(Shared.sessions.cookies.keep)
+        Shared.directory.websites.all.forEach(Shared.sessions.cookies.keep)
     }
 
     /// Started cold with the first page, WebKit's network process held it

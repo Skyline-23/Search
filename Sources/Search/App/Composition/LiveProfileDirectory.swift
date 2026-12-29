@@ -34,10 +34,6 @@ extension ProfileFiles {
     static var application: Self { Self(folder: Store.folder, backups: ProfileArchives()) }
 }
 
-extension Profiles {
-    nonisolated static func read() -> [Profile] { ProfileFiles.application.readProfiles() }
-}
-
 extension ProfileDirectory {
     static func production() -> ProfileDirectory {
         let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData()),

@@ -254,7 +254,7 @@ struct SettingsPanel: View {
         do {
             let data = try Data(contentsOf: copies[picker.indexOfSelectedItem])
             let backup = try JSONDecoder().decode([Bookmark].self, from: data)
-            let store = Profiles.bookmarks(Profile.personalID)
+            let store = browser.directory.libraries.bookmarks(Profile.personalID)
             let restored = BookmarkSync.join(store.roots, backup)
             let count = Bookmarks.count(restored) - store.count
             store.adopt(restored)
