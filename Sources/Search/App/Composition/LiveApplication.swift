@@ -109,8 +109,8 @@ final class LiveApplication: ApplicationSource {
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
-                                    cache: Store.file("Shield Filters"), downloads: SubscriptionDownloads(sessions: proxy.sessions))
-        let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
+                                    cache: folder.appendingPathComponent("Shield Filters"), downloads: SubscriptionDownloads(sessions: proxy.sessions))
+        let icons = Favicons(folder: folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
             input: PageInput(physical: !Store.testing), processes: processes,
@@ -124,7 +124,7 @@ final class LiveApplication: ApplicationSource {
                 meter: ProcessFootprints()),
             sessions: sessions,
             loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev, packages: packages),
-            display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
+            display: PageDisplay(appearance: dusk, styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: icons, articles: ArticleRenderer(),
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower(),
@@ -191,7 +191,7 @@ final class LiveApplication: ApplicationSource {
             window.announce("“Let coding agents use Search” was turned on outside Settings, and stays off")
         }
         window.welcoming = !prefs.welcomed
-        window.newsShowing = WhatsNew.due(prefs: prefs, welcoming: window.welcoming)
+        window.newsShowing = WhatsNew.due(prefs: prefs, welcoming: window.welcoming, store: prefs.store)
         updateNotices = updater.messages.sink { [weak window] line in window?.announce(line) }
         updater.start()
         // With your other Macs, if that is on (see Sync.swift).

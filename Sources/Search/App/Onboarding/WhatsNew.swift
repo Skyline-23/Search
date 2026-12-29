@@ -584,7 +584,7 @@ enum WhatsNew {
     /// once. No card asks any more (27 Nov 2026).
     static let worthSeenKey = "whatsnew.worth.seen"
 
-    @MainActor static func worthALook(_ prefs: Preferences, _ store: UserDefaults = Store.settings) -> [String] {
+    @MainActor static func worthALook(_ prefs: Preferences, _ store: UserDefaults) -> [String] {
         let seen = Set(store.stringArray(forKey: worthSeenKey) ?? [])
         return toggles
             .filter { $0.lead && !$0.get(prefs) && $0.shown(prefs) }
@@ -593,7 +593,7 @@ enum WhatsNew {
     }
 
     /// Shown once: not offered again, whatever they are left at.
-    static func sawWorth(_ ids: [String], _ store: UserDefaults = Store.settings) {
+    static func sawWorth(_ ids: [String], _ store: UserDefaults) {
         guard !ids.isEmpty else { return }
         let seen = store.stringArray(forKey: worthSeenKey) ?? []
         store.set(seen + ids.filter { !seen.contains($0) }, forKey: worthSeenKey)
@@ -603,12 +603,12 @@ enum WhatsNew {
     /// update: set as the card comes (due), never on a fresh install.
     static let dotKey = "whatsnew.dot"
 
-    static func unopened(_ store: UserDefaults = Store.settings) -> Bool {
+    static func unopened(_ store: UserDefaults) -> Bool {
         guard let latest, let dot = store.string(forKey: dotKey) else { return false }
         return dot == latest.version
     }
 
-    static func opened(_ store: UserDefaults = Store.settings) {
+    static func opened(_ store: UserDefaults) {
         store.removeObject(forKey: dotKey)
     }
 
@@ -631,7 +631,7 @@ enum WhatsNew {
     /// With the note switched off (Settings, or the card's own line) the
     /// version still counts as seen and Settings › What's New still gets its
     /// dot, but nothing is shown.
-    @MainActor static func due(prefs: Preferences, welcoming: Bool, store: UserDefaults = Store.settings,
+    @MainActor static func due(prefs: Preferences, welcoming: Bool, store: UserDefaults,
                                release: Release? = WhatsNew.current, testing: Bool = Store.testing) -> Bool {
         guard let current = release, !testing else { return false }
         if welcoming {

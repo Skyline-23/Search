@@ -160,7 +160,7 @@ enum Web {
     /// Backspace goes back turns it on (idea 1120): WebKit then goes back
     /// only for a ⌫ nothing in the page took — not in a field or editable
     /// text, not one the page stopped — with no ⌘, ⌥ or ⌃ held.
-    static func backspaceStays(_ preferences: WKPreferences, settings: UserDefaults = Store.settings) {
+    static func backspaceStays(_ preferences: WKPreferences, settings: UserDefaults) {
         backspace(preferences, goesBack: settings.bool(forKey: Preferences.backspaceKey))
     }
 

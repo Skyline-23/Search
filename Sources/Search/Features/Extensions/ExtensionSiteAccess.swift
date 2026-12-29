@@ -45,19 +45,19 @@ struct SiteAccess: Equatable {
     /// has none, and reads as every site, as before there was a choice.
     static func key(_ id: String) -> String { "extensions.sites.\(id)" }
 
-    static func of(_ id: String, in defaults: UserDefaults = Store.settings) -> SiteAccess {
+    static func of(_ id: String, in defaults: UserDefaults) -> SiteAccess {
         guard let kept = defaults.dictionary(forKey: key(id)) else { return SiteAccess() }
         let mode = (kept["mode"] as? String).flatMap(Mode.init(rawValue:)) ?? .all
         let hosts = ((kept["hosts"] as? [Any]) ?? []).compactMap { ($0 as? String).flatMap(SiteAccess.host(from:)) }
         return SiteAccess(mode: mode, hosts: SiteAccess.unique(hosts))
     }
 
-    func save(_ id: String, in defaults: UserDefaults = Store.settings) {
+    func save(_ id: String, in defaults: UserDefaults) {
         if self == SiteAccess() { defaults.removeObject(forKey: SiteAccess.key(id)); return }
         defaults.set(["mode": mode.rawValue, "hosts": hosts], forKey: SiteAccess.key(id))
     }
 
-    static func forget(_ id: String, in defaults: UserDefaults = Store.settings) {
+    static func forget(_ id: String, in defaults: UserDefaults) {
         defaults.removeObject(forKey: key(id))
     }
 

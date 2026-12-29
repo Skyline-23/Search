@@ -28,17 +28,17 @@ enum ExtensionOptionalGrants {
         var origins: [String] = []
     }
 
-    static func kept(_ id: String, in defaults: UserDefaults = Store.settings) -> Kept {
+    static func kept(_ id: String, in defaults: UserDefaults) -> Kept {
         let saved = defaults.dictionary(forKey: key(id)) ?? [:]
         return Kept(permissions: saved["permissions"] as? [String] ?? [], origins: saved["origins"] as? [String] ?? [])
     }
 
-    static func save(_ kept: Kept, for id: String, in defaults: UserDefaults = Store.settings) {
+    static func save(_ kept: Kept, for id: String, in defaults: UserDefaults) {
         if kept.permissions.isEmpty, kept.origins.isEmpty { defaults.removeObject(forKey: key(id)); return }
         defaults.set(["permissions": kept.permissions.sorted(), "origins": kept.origins.sorted()], forKey: key(id))
     }
 
-    static func forget(_ id: String, in defaults: UserDefaults = Store.settings) {
+    static func forget(_ id: String, in defaults: UserDefaults) {
         defaults.removeObject(forKey: key(id))
     }
 
@@ -64,7 +64,7 @@ enum ExtensionOptionalGrants {
 
     /// Granted again as the extension loads, after what its manifest asks
     /// for and before `fence`.
-    static func restore(_ context: WKWebExtensionContext, access: SiteAccess, in defaults: UserDefaults = Store.settings) {
+    static func restore(_ context: WKWebExtensionContext, access: SiteAccess, in defaults: UserDefaults) {
         let id = context.uniqueIdentifier
         let found = context.webExtension
         let saved = kept(id, in: defaults)
@@ -91,7 +91,7 @@ enum ExtensionOptionalGrants {
 
     /// "Runs on" narrowed: the sites it was given are struck off, loaded or
     /// not, so going back to All sites doesn't bring an older yes back.
-    static func forgetSites(_ id: String, in defaults: UserDefaults = Store.settings) {
+    static func forgetSites(_ id: String, in defaults: UserDefaults) {
         var saved = kept(id, in: defaults)
         guard !saved.origins.isEmpty else { return }
         saved.origins = []
@@ -123,7 +123,7 @@ enum ExtensionOptionalGrants {
     }
 
     static func changed(_ context: WKWebExtensionContext, permissions: [String], patterns: [WKWebExtension.MatchPattern], granted: Bool,
-                        in defaults: UserDefaults = Store.settings) {
+                        in defaults: UserDefaults) {
         let id = context.uniqueIdentifier
         let found = context.webExtension
         var saved = kept(id, in: defaults)
