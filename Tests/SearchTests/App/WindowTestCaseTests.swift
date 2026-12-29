@@ -5,12 +5,20 @@ import XCTest
 /// execution order exposes a registry escaping its test.
 @MainActor
 final class WindowTestCaseTests: WindowTestCase {
+    private weak var used: Browsers?
+
+    override func tearDown() {
+        XCTAssertTrue(used === testWindows)
+        super.tearDown()
+    }
+
     func testFirstWindowUsesEmptyStores() { exercise("first") }
 
     func testSecondWindowUsesEmptyStores() { exercise("second") }
 
     private func exercise(_ title: String) {
         let windows = testWindows
+        used = windows
         XCTAssertTrue(windows === testWindows)
         XCTAssertTrue(windows.all.isEmpty)
         XCTAssertFalse(windows.preferences.asksBeforeFilling)
@@ -22,5 +30,8 @@ final class WindowTestCaseTests: WindowTestCase {
         first.prefs.asksBeforeFilling = true
         XCTAssertEqual(second.defaults.string(forKey: "test.label"), title)
         XCTAssertTrue(second.prefs.asksBeforeFilling)
+        let reloaded = reloadedPreferences()
+        XCTAssertTrue(reloaded !== first.prefs)
+        XCTAssertTrue(reloaded.asksBeforeFilling)
     }
 }

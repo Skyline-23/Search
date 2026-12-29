@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class KeepAwakeTests: XCTestCase {
+final class KeepAwakeTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -14,7 +14,7 @@ final class KeepAwakeTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.keepsSitesAwake = false
         browser.prefs.awakeSites = []
     }
@@ -30,7 +30,7 @@ final class KeepAwakeTests: XCTestCase {
     private func tab(_ url: String, privateMode: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: privateMode, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: privateMode, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         return tab
     }
@@ -59,12 +59,12 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertFalse(browser.keepsAwake(tab("https://sub.example.com")))
         XCTAssertFalse(browser.keepsAwake(tab("https://example.company")))
         XCTAssertFalse(browser.keepsAwake(tab("file:///example.com")))
-        XCTAssertEqual(Preferences().awakeSites, ["example.com"])
+        XCTAssertEqual(reloadedPreferences().awakeSites, ["example.com"])
         browser.prefs.keepsSitesAwake = false
         XCTAssertFalse(browser.keepsAwake(page))
         XCTAssertEqual(browser.prefs.awakeSites, ["example.com"])
         browser.keepAwake(false, for: page)
-        XCTAssertTrue(Preferences().awakeSites.isEmpty)
+        XCTAssertTrue(reloadedPreferences().awakeSites.isEmpty)
     }
 
     func testPrivateChoicesNeverReadOrWriteNormalChoices() {
@@ -78,7 +78,7 @@ final class KeepAwakeTests: XCTestCase {
         privatePage.setAddressOptimistically(URL(string: "https://other.example")!)
         XCTAssertFalse(browser.keepsAwake(privatePage))
         browser.keepAwake(true, for: privatePage)
-        XCTAssertEqual(Preferences().awakeSites, ["example.com"])
+        XCTAssertEqual(reloadedPreferences().awakeSites, ["example.com"])
         XCTAssertNil(privatePage.built, "Checking an exception must not load a page")
     }
 

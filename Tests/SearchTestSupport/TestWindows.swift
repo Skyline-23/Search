@@ -17,9 +17,9 @@ extension Browsers {
 
 @MainActor
 extension XCTestCase {
-    func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil,
+    func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil, folder: URL? = nil,
                          configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
-        var app = isolatedApplication()
+        var app = isolatedApplication(in: folder)
         configure(&app)
         let registry = Browsers.isolated(records: records, input: input, application: app)
         addTeardownBlock { @MainActor in
@@ -96,18 +96,29 @@ extension XCTestCase {
     }
 }
 
-/// Share services only between windows created by the same test. XCTest
-/// can retain completed cases until the suite finishes, so release the
-/// registry at teardown even when the case instance stays alive.
+/// Share services only between windows created by the same test.
 class WindowTestCase: XCTestCase {
-    @MainActor private var registry: Browsers?
+    private let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private var registry: Browsers?
+
+    // XCTest runs teardown blocks *before* tearDown(). A case closing a
+    // window there still needs its registry, even after its blocks ran.
+    // XCTest can keep the case alive for the rest of the suite.
+    final override func invokeTest() {
+        defer { registry = nil }
+        super.invokeTest()
+    }
 
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()
-        let windows = isolatedWindows()
+        let windows = isolatedWindows(folder: folder)
         registry = windows
-        addTeardownBlock { @MainActor [weak self] in self?.registry = nil }
         return windows
+    }
+
+    /// Simulate a relaunch with a new model reading the same defaults.
+    @MainActor final func reloadedPreferences() -> Preferences {
+        Preferences(store: testWindows.preferences.store, environment: .isolated(in: folder))
     }
 }

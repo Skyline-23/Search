@@ -8,12 +8,12 @@ import XCTest
 /// production watcher, read a system credential or restore a real session.
 @MainActor
 extension XCTestCase {
-    func isolatedApplication() -> AppDependencies {
+    func isolatedApplication(in root: URL? = nil) -> AppDependencies {
         let id = UUID().uuidString
         let domain = "windows-\(id)"
         let store = UserDefaults(suiteName: domain)!
         // A local socket address has room for only 104 bytes.
-        let folder = TestWorld.home.appendingPathComponent(id, isDirectory: true)
+        let folder = root ?? TestWorld.home.appendingPathComponent(id, isDirectory: true)
         let prefs = Preferences(store: store, environment: .isolated(in: folder))
         let connections = TestPageConnections()
         let panels = SidePanelPages()

@@ -7,7 +7,7 @@ import XCTest
 /// to bring the titles back. The switch going off now gives the column back
 /// the layout chosen in Settings, and a layout chosen after ⌘S stays chosen.
 @MainActor
-final class FoldIconsSwitchTests: XCTestCase {
+final class FoldIconsSwitchTests: WindowTestCase {
     private var browser: Browser?
     private var restore: (() -> Void)?
 
@@ -23,7 +23,7 @@ final class FoldIconsSwitchTests: XCTestCase {
     }
 
     private func layout(_ tabs: TabsLayout) -> Preferences {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.tabsLayout, prefs.sideHides, prefs.foldsToIcons, prefs.narrowsToIcons, prefs.iconsTurnedByFold)
         restore = {
             prefs.foldsToIcons = false
@@ -42,7 +42,7 @@ final class FoldIconsSwitchTests: XCTestCase {
 
     private func window() -> Browser {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
         browser.folded = false
         return browser
@@ -92,10 +92,10 @@ final class FoldIconsSwitchTests: XCTestCase {
     }
 
     func testTheTurnIsKeptAcrossALaunch() {
-        let prefs = layout(.left)
+        _ = layout(.left)
         let browser = window()
         browser.toggleFold()
-        let next = Preferences()
+        let next = reloadedPreferences()
         XCTAssertTrue(next.iconsTurnedByFold)
         XCTAssertTrue(next.sideIcons)
     }

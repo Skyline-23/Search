@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class BlockedPopupsTests: XCTestCase {
+final class BlockedPopupsTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -14,7 +14,7 @@ final class BlockedPopupsTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.popupSites = []
     }
 
@@ -27,7 +27,7 @@ final class BlockedPopupsTests: XCTestCase {
     private func tab(_ url: String, privateMode: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: privateMode, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: privateMode, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         return tab
     }
@@ -114,10 +114,10 @@ final class BlockedPopupsTests: XCTestCase {
         XCTAssertEqual(page.blockedPopups.count, 1)
         browser.allowPopups(from: page)
         XCTAssertEqual(browser.prefs.popupSites, ["hark.com"])
-        XCTAssertEqual(Preferences().popupSites, ["hark.com"])
+        XCTAssertEqual(reloadedPreferences().popupSites, ["hark.com"])
         XCTAssertTrue(page.blockedPopups.isEmpty)
         browser.prefs.popupSites.remove("hark.com")
-        XCTAssertTrue(Preferences().popupSites.isEmpty)
+        XCTAssertTrue(reloadedPreferences().popupSites.isEmpty)
     }
 
     func testPrivateTabAllowsOnlyForItselfAndWritesNothing() {
@@ -126,7 +126,7 @@ final class BlockedPopupsTests: XCTestCase {
         browser.allowPopups(from: page)
         XCTAssertEqual(page.popupSites, ["hark.com"])
         XCTAssertTrue(browser.prefs.popupSites.isEmpty)
-        XCTAssertTrue(Preferences().popupSites.isEmpty)
+        XCTAssertTrue(reloadedPreferences().popupSites.isEmpty)
         // But the saved list does apply in a private tab.
         browser.prefs.popupSites = ["example.com"]
         XCTAssertTrue(BlockedPopups.allows(browser.prefs.popupSites.union(tab("https://example.com", privateMode: true).popupSites),

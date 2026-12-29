@@ -8,7 +8,7 @@ import XCTest
 /// answer to. Once that window has closed it may sleep again. In a test world
 /// of its own, nothing shown.
 @MainActor
-final class PopupOpenerSleepTests: XCTestCase {
+final class PopupOpenerSleepTests: WindowTestCase {
     private var browser: Browser!
     /// The other windows' browsers, and the windows themselves: a browser
     /// holds its own weakly.
@@ -23,11 +23,11 @@ final class PopupOpenerSleepTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
     }
 
     override func tearDown() {
-        for window in windows { Shared.windows.closing(window) }
+        for window in windows { testWindows.closing(window) }
         others = []
         windows = []
         browser.parked = [:]
@@ -39,7 +39,7 @@ final class PopupOpenerSleepTests: XCTestCase {
     private func page(from opener: Tab? = nil) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: "https://page.example")!)
         _ = tab.web
         tab.opener = opener?.id
@@ -56,7 +56,7 @@ final class PopupOpenerSleepTests: XCTestCase {
     /// as createWebViewWith makes one, or an ordinary window.
     @discardableResult
     private func window(of tab: Tab, popup: Bool = true) -> Browser {
-        let other = Browser(record: WindowRecord(), websitePopup: popup)
+        let other = testWindows.makeWindow(record: WindowRecord(), websitePopup: popup)
         other.prepare(tab)
         other.showRow([tab], active: tab.id)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
@@ -70,7 +70,7 @@ final class PopupOpenerSleepTests: XCTestCase {
     }
 
     private func close(_ other: Browser) throws {
-        Shared.windows.closing(try XCTUnwrap(other.window))
+        testWindows.closing(try XCTUnwrap(other.window))
         others.removeAll { $0 === other }
     }
 
