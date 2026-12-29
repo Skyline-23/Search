@@ -20,6 +20,36 @@ final class LauncherTests: WindowTestCase {
         Self.keys.forEach { existingTestWindows?.preferences.store.removeObject(forKey: $0) }
     }
 
+    func testShortcutPressesAndRegistrationStayInTheirLauncher() {
+        let one = TestLauncherShortcut(), other = TestLauncherShortcut()
+        let first = isolatedWindows { $0.tools.launcherKey = one }
+        let second = isolatedWindows { $0.tools.launcherKey = other }
+        for app in [first, second] {
+            app.preferences.bench = true
+            app.preferences.launcher = true
+            app.preferences.launcherKey = .suggested
+            app.launcher.start()
+        }
+        defer {
+            first.launcher.dismiss(keeping: false)
+            second.launcher.dismiss(keeping: false)
+        }
+        one.fire()
+        XCTAssertTrue(first.launcher.up)
+        XCTAssertFalse(second.launcher.up)
+        other.fire()
+        one.fire()
+        XCTAssertFalse(first.launcher.up)
+        XCTAssertTrue(second.launcher.up)
+        XCTAssertEqual(one.set(code: 49, modifiers: 0), noErr)
+        XCTAssertTrue(first.launcher.registered)
+        XCTAssertFalse(second.launcher.registered)
+        second.launcher.refresh()
+        XCTAssertTrue(first.launcher.registered)
+        first.launcher.refresh()
+        XCTAssertFalse(first.launcher.registered)
+    }
+
     func testOffUntilAskedForAndNoKeyTaken() {
         let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.launcher)

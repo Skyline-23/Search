@@ -43,6 +43,7 @@ struct WindowTools {
     let assistance: PageAssistance
     let screenshots: Screenshots
     let shortcuts: ShortcutStore
+    var launcherKey: any LauncherShortcut
     var defaults: any DefaultApplications
     var contacts: any ContactOffering
     let news: any OptIn.Site

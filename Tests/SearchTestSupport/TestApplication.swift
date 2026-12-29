@@ -4,6 +4,16 @@ import XCTest
 @testable import Search
 
 @MainActor
+final class TestLauncherShortcut: LauncherShortcut {
+    private let presses = PassthroughSubject<Void, Never>()
+    var pressed: AnyPublisher<Void, Never> { presses.eraseToAnyPublisher() }
+    private(set) var isSet = false
+    func set(code: UInt16, modifiers: UInt32) -> OSStatus { isSet = true; return 0 }
+    func clear() { isSet = false }
+    func fire() { presses.send(()) }
+}
+
+@MainActor
 private final class TestApproval: SwitchApproval {
     private(set) var given = false
     func grant() { given = true }
@@ -86,7 +96,8 @@ extension XCTestCase {
                 fetches: Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
-            shortcuts: shortcuts, defaults: TestDefaultApplications(), contacts: EmptyContacts(), news: TestNews(),
+            shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
+            defaults: TestDefaultApplications(), contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
                                    workspace: NotificationCenter(), preferences: prefs)
         )

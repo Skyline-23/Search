@@ -50,7 +50,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private let preferences: Preferences
     fileprivate let shortcuts: ShortcutStore
 
-    init(windows: Browsers, shortcuts: ShortcutStore) {
+    private let shortcut: any LauncherShortcut
+    var registered: Bool { shortcut.isSet }
+
+    init(windows: Browsers, shortcuts: ShortcutStore, shortcut: any LauncherShortcut) {
+        self.shortcut = shortcut
         registry = windows
         preferences = windows.preferences
         self.shortcuts = shortcuts
@@ -137,7 +141,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     func start() {
         guard !started else { return }
         started = true
-        HotKey.pressed.sink { [weak self] in self?.toggle() }.store(in: &bag)
+        shortcut.pressed.sink { [weak self] in self?.toggle() }.store(in: &bag)
         let names: [Notification.Name] = [
             NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
             NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification,
@@ -182,10 +186,10 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
             refusal = nil
         }
         guard wants, !benchDriven, let key = prefs.launcherKey else {
-            HotKey.clear()
+            shortcut.clear()
             return
         }
-        say(HotKey.set(code: key.code, modifiers: HotKey.modifiers(of: key.combo)), for: key)
+        say(shortcut.set(code: key.code, modifiers: HotKey.modifiers(of: key.combo)), for: key)
     }
 
     /// A key just chosen, asked of macOS at once, so Settings can say
@@ -194,8 +198,8 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private func check() {
         let prefs = preferences
         guard prefs.launcher, let key = prefs.launcherKey, !benchDriven else { return refresh() }
-        say(HotKey.set(code: key.code, modifiers: HotKey.modifiers(of: key.combo)), for: key)
-        if !wants { HotKey.clear() }
+        say(shortcut.set(code: key.code, modifiers: HotKey.modifiers(of: key.combo)), for: key)
+        if !wants { shortcut.clear() }
     }
 
     /// Asked again each time, as one of macOS's keys can be switched on

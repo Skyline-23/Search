@@ -6638,7 +6638,7 @@ final class Bench {
                     "little": prefs.launcherLittle,
                     "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" },
                     "wants": launcher.wants,
-                    "registered": HotKey.isSet,
+                    "registered": launcher.registered,
                     "up": launcher.up,
                     "typed": launcher.typed,
                     "offers": launcher.offers.map { ["url": $0.url.absoluteString, "open": $0.tab != nil, "kind": "\($0.kind)"] },

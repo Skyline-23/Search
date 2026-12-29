@@ -16,16 +16,39 @@ import Carbon.HIToolbox
 private let launcherSignature: OSType = 0x5372_634C
 
 @MainActor
-enum HotKey {
-    private static var registered: EventHotKeyRef?
-    private static var handler: EventHandlerRef?
-    /// What is registered now, to leave it be when asked for it again.
-    private static var current: (code: UInt32, modifiers: UInt32)?
+protocol LauncherShortcut: AnyObject {
+    var pressed: AnyPublisher<Void, Never> { get }
+    var isSet: Bool { get }
+    func set(code: UInt16, modifiers: UInt32) -> OSStatus
+    func clear()
+}
 
-    /// The Carbon handler is installed once. A listener only lives for
-    /// as long as the launcher that subscribed to it.
-    private static let presses = PassthroughSubject<Void, Never>()
-    static var pressed: AnyPublisher<Void, Never> { presses.eraseToAnyPublisher() }
+@MainActor
+final class HotKey: LauncherShortcut {
+    private var registered: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    /// What is registered now, to leave it be when asked for it again.
+    private var current: (code: UInt32, modifiers: UInt32)?
+
+    /// The context outlives any queued Carbon event, even if a fixture
+    /// releases its last owner off the main thread.
+    private final class Events {
+        var active: UInt32?
+        let presses = PassthroughSubject<Void, Never>()
+    }
+    private let events = Events()
+    var pressed: AnyPublisher<Void, Never> { events.presses.eraseToAnyPublisher() }
+
+    deinit {
+        guard let handler else { return }
+        let cleanup = { @MainActor [registered, events] in
+            events.active = nil
+            if let registered { UnregisterEventHotKey(registered) }
+            RemoveEventHandler(handler)
+        }
+        if Thread.isMainThread { MainActor.assumeIsolated { cleanup() } }
+        else { DispatchQueue.main.async { cleanup() } }
+    }
 
     /// Carbon's modifier flags for a key Settings recorded.
     nonisolated static func modifiers(of combo: KeyCombo) -> UInt32 {
@@ -40,27 +63,33 @@ enum HotKey {
     /// The key, in place of any other: noErr, or why macOS wouldn't have
     /// it — another app's already, or one it keeps for itself.
     @discardableResult
-    static func set(code: UInt16, modifiers: UInt32) -> OSStatus {
+    func set(code: UInt16, modifiers: UInt32) -> OSStatus {
         if let current, registered != nil, current.code == UInt32(code), current.modifiers == modifiers { return noErr }
         clear()
-        installHandler()
+        let installed = installHandler()
+        guard installed == noErr else { return installed }
         var key: EventHotKeyRef?
-        let id = EventHotKeyID(signature: launcherSignature, id: 1)
+        // Carbon sends the hot key ID to the application event target.
+        // The four modifiers we register are all in the low 16 bits.
+        let token = (UInt32(code) << 16) | (modifiers & 0xffff)
+        let id = EventHotKeyID(signature: launcherSignature, id: token)
         let status = RegisterEventHotKey(UInt32(code), modifiers, id, GetApplicationEventTarget(), 0, &key)
         guard status == noErr, let key else { return status == noErr ? OSStatus(eventInternalErr) : status }
         registered = key
+        events.active = token
         current = (UInt32(code), modifiers)
         return noErr
     }
 
     /// The key given back to the app in front.
-    static func clear() {
+    func clear() {
         if let registered { UnregisterEventHotKey(registered) }
         registered = nil
+        events.active = nil
         current = nil
     }
 
-    static var isSet: Bool { registered != nil }
+    var isSet: Bool { registered != nil }
 
     /// One of macOS's own keys, switched on in System Settings › Keyboard ›
     /// Keyboard Shortcuts: a screenshot, Mission Control, Spotlight, the
@@ -86,18 +115,27 @@ enum HotKey {
         }
     }
 
-    /// Once, for as long as the app runs: the key's presses come to the
-    /// application's own event target.
-    private static func installHandler() {
-        guard handler == nil else { return }
+    /// Carbon delivers on the application event target. Defer showing
+    /// the launcher until the handler returns and recheck the registration.
+    private func installHandler() -> OSStatus {
+        guard handler == nil else { return noErr }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+        let context = Unmanaged.passUnretained(events).toOpaque()
+        return InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            guard let context else { return OSStatus(eventNotHandledErr) }
+            let events = Unmanaged<Events>.fromOpaque(context).takeUnretainedValue()
             var id = EventHotKeyID()
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                            nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-            guard status == noErr, id.signature == launcherSignature else { return OSStatus(eventNotHandledErr) }
-            DispatchQueue.main.async { MainActor.assumeIsolated { HotKey.presses.send(()) } }
+            let token = id.id
+            guard status == noErr, id.signature == launcherSignature, events.active == token else {
+                return OSStatus(eventNotHandledErr)
+            }
+            DispatchQueue.main.async { [weak events] in
+                guard let events, events.active == token else { return }
+                events.presses.send(())
+            }
             return noErr
-        }, 1, &type, nil, &handler)
+        }, 1, &type, context, &handler)
     }
 }

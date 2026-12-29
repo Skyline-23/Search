@@ -392,7 +392,7 @@ final class Browsers {
 
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
     private(set) lazy var commands = WindowCommands(windows: self, input: input)
-    private(set) lazy var launcher = Launcher(windows: self, shortcuts: shortcuts)
+    private(set) lazy var launcher = Launcher(windows: self, shortcuts: shortcuts, shortcut: application.tools.launcherKey)
     private(set) lazy var linkChooser = LinkChooserPanel(windows: self)
     private(set) lazy var about = AboutWindow(windows: self)
     private(set) lazy var questions = WindowQuestions(windows: self)
