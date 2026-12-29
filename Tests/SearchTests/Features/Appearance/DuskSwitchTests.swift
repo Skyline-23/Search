@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -9,6 +10,29 @@ final class DuskSwitchTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testOnlyExplicitSiteOverridesSurviveRecreatingOneAppearance() {
+        let store = isolatedSettings()
+        let other = isolatedSettings()
+        func appearance(in settings: UserDefaults) -> Dusk {
+            Dusk(settings: settings, enabled: Just(true).eraseToAnyPublisher())
+        }
+
+        let first = appearance(in: store)
+        first.saw("unlisted.example", dark: true)
+        first.choose(false, for: "light.example", native: false)
+        first.choose(true, for: "dark.example", native: true)
+        first.pause(true)
+        let restarted = appearance(in: store)
+        XCTAssertEqual(restarted.sites, ["light.example": false, "dark.example": true])
+        XCTAssertFalse(restarted.paused)
+        XCTAssertTrue(appearance(in: other).sites.isEmpty)
+
+        restarted.choose(true, for: "light.example", native: false)
+        restarted.choose(false, for: "dark.example", native: true)
+        XCTAssertTrue(appearance(in: store).sites.isEmpty)
+        XCTAssertEqual(first.sites.count, 2)
     }
 
     func testShownInLightOnlyWhileOn() throws {
