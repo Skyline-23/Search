@@ -365,7 +365,7 @@ final class Browsers {
         application.window(for: record, in: self)
     }
 
-    private(set) lazy var bookmarkMenu = BookmarkMenu(windows: self)
+    private(set) lazy var bookmarkMenu = BookmarkMenu(windows: self, icons: pageServices.display.icons)
     private(set) lazy var automation = AutomationServices(windows: self, access: application.agentAccess)
     private(set) lazy var pageServices = application.makePages(in: self)
     var directory: ProfileDirectory { application.directory }

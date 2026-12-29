@@ -414,7 +414,7 @@ final class HomeTilesTests: WindowTestCase {
         // Two icons known, as browsing would have left them; the rest letters.
         for (host, colour) in [("mail.example", NSColor.systemBlue), ("github.example", NSColor.black)] {
             let data = icon(colour)
-            await_ { await Favicons.shared.adopt(data, for: host) }
+            await_ { await browser.pageServices.display.icons.adopt(data, for: host) }
         }
         let out = ProcessInfo.processInfo.environment["TILES_SHOTS"].map { URL(fileURLWithPath: $0) }
         for count in [0, 1, 6, 12] {

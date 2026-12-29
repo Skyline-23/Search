@@ -22,12 +22,12 @@ final class BookmarkIconArrivalTests: WindowTestCase {
                                                  bytesPerRow: 0, bitsPerPixel: 0))
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         var told = 0
-        let watch = icons.arrivals.objectWillChange.sink { told += 1 }
+        let watch = icons.objectWillChange.sink { told += 1 }
         defer { watch.cancel() }
-        let before = icons.arrivals.count
+        let before = icons.arrivals
         await icons.adopt(png, for: "bookmark-icon-arrival.example")
         XCTAssertNotNil(icons.cached("bookmark-icon-arrival.example"))
-        XCTAssertEqual(icons.arrivals.count, before + 1, "the arrival is said")
+        XCTAssertEqual(icons.arrivals, before + 1, "the arrival is said")
         XCTAssertEqual(told, 1, "and whatever watches draws again")
     }
 }

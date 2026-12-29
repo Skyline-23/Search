@@ -201,7 +201,7 @@ struct Omnibox: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 if let site = browser.siteChip {
-                    SiteChip(site: site)
+                    SiteChip(site: site, icons: browser.pageServices.display.icons)
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                 }
                 AddressField(browser: browser, tab: tab, size: size)
@@ -263,13 +263,13 @@ struct Omnibox: View {
     private var list: some View {
         VStack(spacing: 0) {
             if let site = browser.siteOffer {
-                SiteOfferRow(site: site)
+                SiteOfferRow(site: site, icons: browser.pageServices.display.icons)
                     .contentShape(Rectangle())
                     .onTapGesture { _ = browser.lockSiteOffer() }
             }
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
                 // Not in ⌘K, where every row but the last is an open tab.
-                Row(offer: offer, picked: browser.picked == index,
+                Row(icons: browser.pageServices.display.icons, offer: offer, picked: browser.picked == index,
                     switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
@@ -295,6 +295,7 @@ struct Omnibox: View {
 
     /// One row of a list of places, here and under the field in the tab.
     struct Row: View {
+        let icons: Favicons?
         let offer: Suggestion
         /// Where the arrow keys have walked to. The pointer gets its own,
         /// quieter mark, and changes nothing but the look of the row.
@@ -316,7 +317,7 @@ struct Omnibox: View {
                         // are both searches sent there, and wear the same mark.
                         // Nothing is fetched for one that isn't known; the
                         // glass is what every search row wears until then.
-                        if let icon = Favicons.shared.cached(for: offer.url) {
+                        if let icon = icons?.cached(for: offer.url) {
                             Mark(icon: icon, letter: "", size: 14)
                         } else {
                             symbol("magnifyingglass")
@@ -337,7 +338,7 @@ struct Omnibox: View {
                         // from what this Mac already keeps, nothing fetched
                         // while typing, and the site's letter until a visit
                         // brings one.
-                        Mark(icon: Favicons.shared.cached(for: offer.url), letter: letter, size: 14)
+                        Mark(icon: icons?.cached(for: offer.url), letter: letter, size: 14)
                     }
                 }
                 .frame(width: 14, height: 14)
@@ -433,13 +434,14 @@ struct Omnibox: View {
 /// A site's icon when this Mac has it, or a glass.
 private struct SiteIcon: View {
     let site: SearchSite
+    let icons: Favicons
     var body: some View {
         let host = site.host.split(separator: "/").first.map(String.init) ?? site.host
         // By where its search goes first, as the rows below it are, so the
         // chip and its rows wear one mark: Wikipedia's icon is kept under
         // en.wikipedia.org, not the wikipedia.org the site is named by.
-        if let icon = Favicons.shared.cached(for: site.url(for: "x"))
-            ?? Favicons.shared.cached(host) ?? Favicons.shared.cached("www." + host) {
+        if let icon = icons.cached(for: site.url(for: "x"))
+            ?? icons.cached(host) ?? icons.cached("www." + host) {
             Image(nsImage: icon)
                 .resizable()
                 .interpolation(.high)
@@ -458,9 +460,10 @@ private struct SiteIcon: View {
 /// before what is typed.
 private struct SiteChip: View {
     let site: SearchSite
+    let icons: Favicons
     var body: some View {
         HStack(spacing: 6) {
-            SiteIcon(site: site)
+            SiteIcon(site: site, icons: icons)
             Text(site.name)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Palette.ink)
@@ -478,10 +481,11 @@ private struct SiteChip: View {
 /// "Search Reddit", first in the list, with the key that takes it.
 private struct SiteOfferRow: View {
     let site: SearchSite
+    let icons: Favicons
     @State private var hovering = false
     var body: some View {
         HStack(spacing: 10) {
-            SiteIcon(site: site)
+            SiteIcon(site: site, icons: icons)
             Text("Search \(site.name)")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.ink)

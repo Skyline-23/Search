@@ -7582,7 +7582,7 @@ enum ExtensionShims {
     static func forgetIcons() { favIcons.removeAll() }
 
     private static func favIconURL(_ tab: Tab) -> String? {
-        guard let icon = tab.icon ?? Favicons.shared.cached(for: tab.address, shy: tab.shy) else { return nil }
+        guard let icon = tab.icon ?? tab.services.display.icons.cached(for: tab.address, shy: tab.shy) else { return nil }
         if let known = favIcons[ObjectIdentifier(icon)] { return known.url }
         guard let url = pngURL(icon, side: 32) else { return nil }
         if favIcons.count > 500 { favIcons.removeAll() }
@@ -7994,7 +7994,7 @@ enum ExtensionShims {
         case "history.deleteAll":
             browser.history.forget()
             // As Clear History does: the pages icons were kept for go too.
-            Favicons.shared.forgetAll()
+            browser.pageServices.display.icons.forgetAll()
             browser.fetches.forgetAddresses(of: browser.profileID)
             return nil
 

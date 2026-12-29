@@ -58,11 +58,11 @@ final class SuggestionRowWordsTests: XCTestCase {
     func testTwoDocsOnOneAddressLookDifferent() throws {
         _ = NSApplication.shared
         let address = "docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit"
-        let first = try picture(Omnibox.Row(offer: offer(address + "?a", "Quarterly plan", .visited), picked: false))
-        let second = try picture(Omnibox.Row(offer: offer(address + "?b", "Reading list", .visited), picked: false))
+        let first = try picture(Omnibox.Row(icons: nil, offer: offer(address + "?a", "Quarterly plan", .visited), picked: false))
+        let second = try picture(Omnibox.Row(icons: nil, offer: offer(address + "?b", "Reading list", .visited), picked: false))
         XCTAssertNotEqual(first, second, "Each row shows its own title")
-        let untitled = try picture(Omnibox.Row(offer: offer(address + "?a", "", .visited), picked: false))
-        let alsoUntitled = try picture(Omnibox.Row(offer: offer(address + "?b", "", .visited), picked: false))
+        let untitled = try picture(Omnibox.Row(icons: nil, offer: offer(address + "?a", "", .visited), picked: false))
+        let alsoUntitled = try picture(Omnibox.Row(icons: nil, offer: offer(address + "?b", "", .visited), picked: false))
         XCTAssertEqual(untitled, alsoUntitled, "Led by the address, the two read alike: the case the title fixes")
     }
 

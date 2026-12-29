@@ -41,7 +41,7 @@ struct ProfileIconNetwork: IconNetworking {
 // arrives, which is a second or so.
 
 @MainActor
-final class Favicons {
+final class Favicons: ObservableObject {
     static let shared = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
                                  network: ProfileIconNetwork())
 
@@ -55,12 +55,7 @@ final class Favicons {
     /// in the column. They read `cached` as they draw, and nothing drew them
     /// again when an icon came, so after Clear History a bookmark's icon
     /// stayed a letter until the pointer went over it.
-    let arrivals = Arrivals()
-
-    final class Arrivals: ObservableObject {
-        @Published private(set) var count = 0
-        func tell() { count &+= 1 }
-    }
+    @Published private(set) var arrivals = 0
 
     /// What a page was last seen wearing: the icon it declared in each look,
     /// by that icon's name on disk (see `ident`), and when. `seen` is 0 for
@@ -467,7 +462,7 @@ final class Favicons {
         if pages[site]?["/"] == nil { pages[site, default: [:]]["/"] = Page(light: ident, seen: 0) }
         save()
         sites.send(site)
-        arrivals.tell()
+        arrivals &+= 1
     }
 
     /// Asks the page which icon it wants to be known by, fetches it, and keeps
@@ -718,7 +713,7 @@ final class Favicons {
             return
         }
         sites.send(site)
-        arrivals.tell()
+        arrivals &+= 1
     }
 
     /// The kinds of picture a site's icon may be. Anything else a site sends

@@ -596,7 +596,7 @@ final class Bench {
             func list() -> [[String: Any]] {
                 marks.tiles.map { ["id": $0.id.uuidString, "name": $0.title, "label": HomeTiles.label($0), "url": $0.url ?? "",
                                    "shown": $0.address.map(TileAddress.shown) ?? "",
-                                   "icon": Favicons.shared.cached(for: $0.address) != nil] }
+                                   "icon": browser.pageServices.display.icons.cached(for: $0.address) != nil] }
             }
             func tile() -> Bookmark? {
                 if let at = request["at"] as? Int, marks.tiles.indices.contains(at) { return marks.tiles[at] }
@@ -3262,7 +3262,7 @@ final class Bench {
                 ["depth": depth, "title": item.title, "folder": item.submenu != nil, "image": item.drawsImage]
             }
             let bar = browser.bookmarks.roots.map { node -> [String: Any] in
-                let size = NSHostingView(rootView: BookmarksBar.Item(node: node, act: {})).fittingSize
+                let size = NSHostingView(rootView: BookmarksBar.Item(icons: browser.pageServices.display.icons, node: node, act: {})).fittingSize
                 return ["label": node.label, "title": node.title, "unnamed": node.unnamed,
                         "width": Double(size.width), "height": Double(size.height)]
             }
@@ -3291,7 +3291,7 @@ final class Bench {
             func rows(_ nodes: [Bookmark], _ depth: Int) -> [[String: Any]] {
                 nodes.flatMap { node -> [[String: Any]] in
                     [["depth": depth, "label": node.label, "folder": node.isFolder,
-                      "icon": !node.isFolder && Favicons.shared.cached(for: node.address) != nil]] + rows(node.children ?? [], depth + 1)
+                      "icon": !node.isFolder && browser.pageServices.display.icons.cached(for: node.address) != nil]] + rows(node.children ?? [], depth + 1)
                 }
             }
             // "path": the button's list drawn there, every folder open, in
@@ -6599,7 +6599,7 @@ final class Bench {
             // macOS and the panel never shown. "fire" is the key pressed.
             guard Store.testing else { answer(["error": "launcher only works on a --test run"]); return }
             let launcher = browser.windows.launcher
-            let prefs = Shared.prefs
+            let prefs = browser.prefs
             switch request["action"] as? String ?? "state" {
             case "on": prefs.launcher = request["on"] as? Bool ?? true
             // ⇧⌘Space, as Settings offers it, or "none".

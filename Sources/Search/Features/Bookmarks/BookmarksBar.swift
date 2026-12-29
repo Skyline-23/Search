@@ -77,7 +77,7 @@ struct BookmarksBar: View {
         Color.clear.overlay(alignment: .leading) {
             HStack(spacing: BookmarksBar.gap) {
                 ForEach(Array(roots.enumerated()), id: \.element.id) { index, node in
-                    Item(node: node, iconsOnly: browser.prefs.bookmarksIconsOnly) {
+                    Item(icons: browser.pageServices.display.icons, node: node, iconsOnly: browser.prefs.bookmarksIconsOnly) {
                         if node.isFolder {
                             browser.windows.bookmarkMenu.popUp(node)
                         } else if let text = node.url, let url = URL(string: text) {
@@ -183,12 +183,11 @@ struct BookmarksBar: View {
     /// square as tall as the others, its address on hover; with icons only
     /// (idea 980) every bookmark is, its name on hover.
     struct Item: View {
+        @ObservedObject var icons: Favicons
         let node: Bookmark
         var iconsOnly = false
         let act: () -> Void
         @State private var hovering = false
-        /// Drawn again when an icon arrives (Favicons.arrivals).
-        @ObservedObject private var arrivals = Favicons.shared.arrivals
 
         /// Its icon alone: renamed to nothing, or every bookmark with icons
         /// only. A folder keeps its name.
@@ -210,7 +209,7 @@ struct BookmarksBar: View {
                         .font(.system(size: 10.5))
                         .foregroundStyle(Palette.muted)
                 } else {
-                    Mark(icon: Favicons.shared.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 13)
+                    Mark(icon: icons.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 13)
                 }
                 if !bare {
                     Text(node.title)
@@ -434,13 +433,13 @@ struct SideBookmarks: View {
                         if tiles, let first = line.nodes.first, !first.isFolder {
                             HStack(spacing: SideBookmarks.gap) {
                                 ForEach(line.nodes) { node in
-                                    Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: false, tile: true)
+                                    Row(icons: browser.pageServices.display.icons, browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: false, tile: true)
                                 }
                             }
                             .padding(.leading, open == nil ? 0 : SideBookmarks.treeGutter)
                         } else {
                             ForEach(line.nodes) { node in
-                                Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: compact,
+                                Row(icons: browser.pageServices.display.icons, browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: compact,
                                     tree: open != nil, isOpen: open?.contains(node.id) == true, named: names)
                             }
                         }
@@ -461,6 +460,7 @@ struct SideBookmarks: View {
     }
 
     private struct Row: View {
+        @ObservedObject var icons: Favicons
         @Environment(\.greys) private var greys
         let browser: Browser
         @ObservedObject var prefs: Preferences
@@ -476,8 +476,6 @@ struct SideBookmarks: View {
         /// Its name beside its mark (the icons opened over the page).
         var named = false
         @State private var hovering = false
-        /// Drawn again when an icon arrives (Favicons.arrivals).
-        @ObservedObject private var arrivals = Favicons.shared.arrivals
 
         private var url: URL? { node.url.flatMap(URL.init(string:)) }
         private var title: String { node.unnamed ? (node.host ?? node.title) : node.title }
@@ -564,7 +562,7 @@ struct SideBookmarks: View {
             } else {
                 // Letters or icons, as the tabs show them; a tile its icon,
                 // as on the bar.
-                Mark(icon: tile || prefs.glyph == .icons ? Favicons.shared.cached(for: node.address) : nil,
+                Mark(icon: tile || prefs.glyph == .icons ? icons.cached(for: node.address) : nil,
                      letter: String((node.host ?? "•").prefix(1)).uppercased(), size: compact ? 16 : 15)
             }
         }

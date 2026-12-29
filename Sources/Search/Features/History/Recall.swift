@@ -90,6 +90,7 @@ struct HistoryPanel: View {
                                     VStack(spacing: 0) {
                                         if !first { Rule() }
                                         Row(
+                                            icons: browser.pageServices.display.icons,
                                             trace: trace,
                                             picked: picked.contains(trace.key),
                                             choosing: !picked.isEmpty,
@@ -358,6 +359,7 @@ struct HistoryPanel: View {
     /// One line. A title, where it came from, and when — the three things you
     /// scan for, in the order you scan them.
     private struct Row: View {
+        let icons: Favicons
         let trace: History.Trace
         let picked: Bool
         /// Something in the list is picked: every row shows its check.
@@ -381,7 +383,7 @@ struct HistoryPanel: View {
                             .font(.system(size: 16, weight: .regular))
                             .foregroundStyle(picked ? Palette.ink : Palette.muted)
                     } else {
-                        Mark(icon: Favicons.shared.cached(for: trace.url),
+                        Mark(icon: icons.cached(for: trace.url),
                              letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
                     }
                 }

@@ -470,7 +470,7 @@ struct HomeTiles: View {
         let lit = hovered == tile.id || focused
         return HStack(spacing: HomeTiles.iconGap) {
             Group {
-                if let icon = Favicons.shared.cached(for: url) {
+                if let icon = browser.pageServices.display.icons.cached(for: url) {
                     Mark(icon: icon, letter: "", size: HomeTiles.iconSize)
                 } else {
                     Text(verbatim: HomeTiles.letter(label))

@@ -676,6 +676,7 @@ struct BookmarkOutline: View {
     private func row(_ line: Shown, arrows: Bool, folders: [(node: Bookmark, depth: Int)]) -> some View {
         let node = line.node, depth = line.depth, parent = line.parent, index = line.index, isOpen = line.isOpen
         return Row(
+            icons: browser?.pageServices.display.icons,
             node: node,
             depth: depth,
             // A folder's arrow has a place in front of every row, so the
@@ -872,6 +873,7 @@ struct BookmarkOutline: View {
     }
 
     private struct Row: View {
+        let icons: Favicons?
         let node: Bookmark
         let depth: Int
         let arrows: Bool
@@ -1012,7 +1014,7 @@ struct BookmarkOutline: View {
                         )
                 } else {
                     if arrows { Spacer().frame(width: 10) }
-                    Mark(icon: Favicons.shared.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 15)
+                    Mark(icon: icons?.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 15)
                 }
                 if editing {
                     // Emptied, the field shows what the lists will read.
@@ -1528,6 +1530,7 @@ struct BookmarksPanel: View {
                     ForEach(Array(hits.enumerated()), id: \.element.node.id) { index, hit in
                         if index > 0 { Rule(inset: 40) }
                         Found(
+                            icons: browser.pageServices.display.icons,
                             node: hit.node,
                             path: hit.path,
                             open: hit.node.url.flatMap(URL.init(string:)).map { url in { browser.pickBookmark(url) } },
@@ -1562,6 +1565,7 @@ struct BookmarksPanel: View {
 
     /// One line of what was found: its title, then where it is.
     private struct Found: View {
+        let icons: Favicons
         let node: Bookmark
         let path: [String]
         /// Nil for a folder, which is shown in the tree instead.
@@ -1576,7 +1580,7 @@ struct BookmarksPanel: View {
                     Mark(icon: nil, letter: "", size: 16)
                         .overlay(Image(systemName: "folder.fill").font(.system(size: 9.5)).foregroundStyle(Palette.muted))
                 } else {
-                    Mark(icon: Favicons.shared.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 16)
+                    Mark(icon: icons.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 16)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(node.label)
@@ -1641,7 +1645,10 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     private weak var browser: Browser?
     private var watch = Set<AnyCancellable>()
 
-    init(windows: Browsers) {
+    private let icons: Favicons
+
+    init(windows: Browsers, icons: Favicons) {
+        self.icons = icons
         self.windows = windows
     }
 
@@ -1792,7 +1799,7 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
                 // whose icon isn't kept yet (brought in, never visited) wears
                 // the bar's letter in its place, rather than nothing and its
                 // title out of line with the others'.
-                if let icon = Favicons.shared.cached(for: node.address) {
+                if let icon = icons.cached(for: node.address) {
                     let small = icon.copy() as? NSImage ?? icon
                     small.size = NSSize(width: 16, height: 16)
                     item.image = small

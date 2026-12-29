@@ -15,18 +15,20 @@ final class BarFolderIconsTests: XCTestCase {
 
     func testAFolderMenuShowsTheBarsIcons() {
         _ = NSApplication.shared
-        let menu = isolatedWindows().bookmarkMenu
+        let windows = isolatedWindows()
+        let menu = windows.bookmarkMenu
+        let icons = windows.pageServices.display.icons
         let host = "bar-folder-1644.example"
         let done = expectation(description: "adopted")
         let data = icon()
-        Task { await Favicons.shared.adopt(data, for: host); done.fulfill() }
+        Task { await icons.adopt(data, for: host); done.fulfill() }
         wait(for: [done], timeout: 5)
 
         let visited = Bookmark(title: "Visited", url: "https://\(host)/", children: nil)
         let never = Bookmark(title: "Never", url: "https://never-1644.example/", children: nil)
         let inner = Bookmark.folder("Inner", [visited])
         let folder = Bookmark.folder("Work", [visited, never, inner])
-        XCTAssertNotNil(Favicons.shared.cached(for: visited.address), "the bar's icon is kept")
+        XCTAssertNotNil(icons.cached(for: visited.address), "the bar's icon is kept")
 
         let walked = menu.walk(folder)
         let items = walked.map(\.item)

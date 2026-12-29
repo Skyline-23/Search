@@ -46,6 +46,7 @@ struct LauncherKey: Codable, Equatable {
 @MainActor
 final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private weak var registry: Browsers?
+    fileprivate var icons: Favicons? { target?.pageServices.display.icons }
     private let preferences: Preferences
     fileprivate let shortcuts: ShortcutStore
 
@@ -684,7 +685,7 @@ private struct LauncherView: View {
     private var list: some View {
         VStack(spacing: 0) {
             ForEach(Array(launcher.offers.enumerated()), id: \.element.id) { index, offer in
-                Omnibox.Row(offer: offer, picked: launcher.picked == index)
+                Omnibox.Row(icons: launcher.icons, offer: offer, picked: launcher.picked == index)
                     .contentShape(Rectangle())
                     .onTapGesture { launcher.take(offer) }
             }

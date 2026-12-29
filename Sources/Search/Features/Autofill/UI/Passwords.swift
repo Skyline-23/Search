@@ -40,6 +40,7 @@ struct PasswordsPanel: View {
                             ForEach(Array(list.sites.enumerated()), id: \.element.host) { index, site in
                                 if index > 0 { Rule() }
                                 Site(
+                                    icons: browser.pageServices.display.icons,
                                     library: browser.signIn.library, host: site.host,
                                     logins: site.logins,
                                     open: open == site.host,
@@ -94,6 +95,7 @@ struct PasswordsPanel: View {
 
     /// A site, and under it its accounts once opened.
     private struct Site: View {
+        let icons: Favicons
         let library: any PasswordLibrary
         let host: String
         let logins: [Kept]
@@ -107,7 +109,7 @@ struct PasswordsPanel: View {
         var body: some View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Mark(icon: Favicons.shared.cached(host), letter: host.first.map { String($0).uppercased() } ?? "•", size: 16)
+                    Mark(icon: icons.cached(host), letter: host.first.map { String($0).uppercased() } ?? "•", size: 16)
                     Text(host)
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.ink)

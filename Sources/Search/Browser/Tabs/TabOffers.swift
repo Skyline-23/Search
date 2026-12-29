@@ -130,7 +130,7 @@ private struct TabOffersList: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(browser.tabOffers.enumerated()), id: \.element.id) { index, offer in
-                Omnibox.Row(offer: offer, picked: browser.tabPicked == index)
+                Omnibox.Row(icons: browser.pageServices.display.icons, offer: offer, picked: browser.tabPicked == index)
                     .contentShape(Rectangle())
                     .onTapGesture { browser.takeTabOffer(offer) }
             }

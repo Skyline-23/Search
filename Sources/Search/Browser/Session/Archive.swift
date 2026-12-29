@@ -216,7 +216,7 @@ struct ArchivePanel: View {
                                 case .tab(let tab, let first, let last):
                                     VStack(spacing: 0) {
                                         if !first { Rule() }
-                                        Row(tab: tab,
+                                        Row(icons: browser.pageServices.display.icons, tab: tab,
                                             go: { browser.reopen(tab) },
                                             remove: { archive.remove(tab.id) })
                                     }
@@ -291,6 +291,7 @@ struct ArchivePanel: View {
 
     /// A title, its site, and when it closed: History's row.
     private struct Row: View {
+        let icons: Favicons
         let tab: Archived
         let go: () -> Void
         let remove: () -> Void
@@ -299,7 +300,7 @@ struct ArchivePanel: View {
 
         var body: some View {
             HStack(spacing: 12) {
-                Mark(icon: Favicons.shared.cached(for: tab.url),
+                Mark(icon: icons.cached(for: tab.url),
                      letter: tab.site.first.map { String($0).uppercased() } ?? "•", size: 16)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tab.label)

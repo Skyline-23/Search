@@ -51,7 +51,7 @@ struct SearchApp: App {
             Button {
                 browser.open(url, foreground: true)
             } label: {
-                MenuLine(title: page.title.isEmpty ? Address.withoutWWW(page.url) : page.title, url: url)
+                MenuLine(title: page.title.isEmpty ? Address.withoutWWW(page.url) : page.title, icon: browser.pageServices.display.icons.cached(for: url))
             }
         }
     }
@@ -583,7 +583,7 @@ struct SearchApp: App {
                             Button {
                                 browser.reopen(ghost)
                             } label: {
-                                MenuLine(title: browser.closedTitle(for: ghost), url: ghost.url)
+                                MenuLine(title: browser.closedTitle(for: ghost), icon: browser.pageServices.display.icons.cached(for: ghost.url))
                             }
                         }
                     }
@@ -710,10 +710,10 @@ private struct QuitAndHelp: Commands {
 /// A page, as a line in a menu: its icon if one is known, and its name.
 private struct MenuLine: View {
     let title: String
-    let url: URL
+    let icon: NSImage?
 
     var body: some View {
-        if let icon = Favicons.shared.cached(for: url) {
+        if let icon {
             Label {
                 Text(title)
             } icon: {
@@ -2229,7 +2229,7 @@ private struct RecentlyVisited: View {
             Button {
                 browser.open(trace.url, foreground: true)
             } label: {
-                MenuLine(title: trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title, url: trace.url)
+                MenuLine(title: trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title, icon: browser.pageServices.display.icons.cached(for: trace.url))
             }
         }
     }
