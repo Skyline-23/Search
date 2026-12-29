@@ -468,8 +468,7 @@ final class AccountListKeysTests: WindowTestCase {
 /// Hears what is sent and answers nothing: enough to see "Open Passwords
 /// App" go, or not.
 private final class OpenRecorder: AppleLink {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     private(set) var opened: [[String: Any]] = []
     func start() throws {}
     func send(_ message: [String: Any]) throws {

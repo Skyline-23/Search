@@ -58,11 +58,21 @@ import Security
 // as that helper before it is run: a file somewhere else claiming the name
 // is never started.
 
+/// A link may answer during send(). Deliver in order, synchronously,
+/// without replaying an earlier connection's message to its successor.
+final class AppleLinkEvents {
+    enum Event { case message([String: Any]), ended }
+    private let stream = PassthroughSubject<Event, Never>()
+
+    var publisher: AnyPublisher<Event, Never> { stream.eraseToAnyPublisher() }
+    func message(_ value: [String: Any]) { stream.send(.message(value)) }
+    func end() { stream.send(.ended) }
+}
+
 /// The two ends of a conversation with the helper: a program run with a
 /// pipe, or (in tests) something that answers as it would.
 protocol AppleLink: AnyObject {
-    var onMessage: (([String: Any]) -> Void)? { get set }
-    var onEnd: (() -> Void)? { get set }
+    var events: AppleLinkEvents { get }
     func start() async throws
     func send(_ message: [String: Any]) throws
     func stop()
@@ -71,8 +81,7 @@ protocol AppleLink: AnyObject {
 /// Apple's helper, run over Chrome's framing (HostPipe).
 @available(macOS 15.4, *)
 final class HelperLink: AppleLink {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     private let pipe: HostPipe
     private var started = Date()
 
@@ -80,10 +89,10 @@ final class HelperLink: AppleLink {
         pipe = HostPipe(program: program, origin: origin)
         pipe.onMessage = { [weak self] message in
             guard let message = message as? [String: Any] else { return }
-            DispatchQueue.main.async { self?.onMessage?(message) }
+            DispatchQueue.main.async { self?.events.message(message) }
         }
         pipe.onExit = { [weak self] in
-            DispatchQueue.main.async { self?.onEnd?() }
+            DispatchQueue.main.async { self?.events.end() }
         }
         pipe.onTerminated = { [weak self] note in
             let lived = Int(Date().timeIntervalSince(self?.started ?? Date()))
@@ -185,6 +194,19 @@ final class ApplePasswords: ObservableObject {
 
     private let makeLink: () throws -> AppleLink
     private var link: AppleLink?
+    private var linkEvents: AnyCancellable?
+
+    private func observe(_ source: AppleLink) {
+        linkEvents = nil
+        link = source
+        linkEvents = source.events.publisher.sink { [weak self, weak source] event in
+            guard let self, let source, self.link === source else { return }
+            switch event {
+            case .message(let message): self.received(message)
+            case .ended: self.ended()
+            }
+        }
+    }
     /// Where a pairing is kept for the next Search, and how to find the
     /// keeper still holding its helper (AppleKeeper.swift). Nil: a pairing
     /// lasts as long as this Search.
@@ -337,9 +359,7 @@ final class ApplePasswords: ObservableObject {
                 guard pairing == dropped else { return false }
                 if link == nil {
                     let link = try makeLink()
-                    link.onMessage = { [weak self] in self?.received($0) }
-                    link.onEnd = { [weak self] in self?.ended() }
-                    self.link = link
+                    observe(link)
                     try await link.start()
                     linkStarted = Date()
                 }
@@ -446,8 +466,8 @@ final class ApplePasswords: ObservableObject {
         }
         if state == .paired { lastEnd = (why, Date()) }
         if let link {
+            linkEvents = nil
             try? link.send(AppleMessages.end())
-            link.onEnd = nil
             link.stop()
         }
         reset()
@@ -581,9 +601,7 @@ final class ApplePasswords: ObservableObject {
             pairings.clear()
             return
         }
-        found.onMessage = { [weak self] in self?.received($0) }
-        found.onEnd = { [weak self] in self?.ended() }
-        link = found
+        observe(found)
         linkStarted = Date()
         heard = true
         client = SRPClient(resuming: saved.tid, base64: saved.base64)
@@ -617,7 +635,7 @@ final class ApplePasswords: ObservableObject {
         Self.log.notice("Search quit: the pairing stays with the keeper, \(self.context, privacy: .public)")
         keepAlive?.cancel()
         keepAlive = nil
-        link.onEnd = nil
+        linkEvents = nil
         link.detach()
         self.link = nil
     }
@@ -826,7 +844,6 @@ final class ApplePasswords: ObservableObject {
         if state == .paired {
             lastEnd = ("Apple's helper ended (its process exited or closed its output); \(context)", Date())
         }
-        link = nil
         reset()
         state = .idle
     }
@@ -839,6 +856,7 @@ final class ApplePasswords: ObservableObject {
         let pending = waiters.values
         waiters = [:]
         pending.forEach { $0.continuation.resume(throwing: ApplePasswordsError.gone) }
+        linkEvents = nil
         link = nil
         client = nil
         numbers = nil

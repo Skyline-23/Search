@@ -8932,8 +8932,7 @@ final class StandInLink: AppleLink {
         return apple
     }
 
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     private(set) var starts = 0
     func start() throws { starts += 1 }
     func send(_ message: [String: Any]) throws {}

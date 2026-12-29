@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Foundation
 import OSLog
@@ -67,6 +68,12 @@ final class AppleKeeper {
             let home = Bundle.main.bundlePath
             let keeper = AppleKeeper(helper: HelperLink(program: program), admits: Signature.isSearch,
                                      installed: { FileManager.default.fileExists(atPath: home) })
+            // Only a real keeper process exits when the helper and its
+            // process group have stopped. A test owns its own lifetime.
+            shutdown = keeper.finished.sink {
+                HostPipe.stopAll(within: HostPipe.killGrace)
+                exit(0)
+            }
             kept = keeper
             hearSignals()
             Task { @MainActor in
@@ -80,6 +87,7 @@ final class AppleKeeper {
         while true { RunLoop.main.run() }
     }
     private static var kept: AppleKeeper?
+    private static var shutdown: AnyCancellable?
 
     /// Asked to end from outside (a logout, or macOS clearing up after
     /// Search): the keeper says so and lets the helper go, rather than going
@@ -103,7 +111,9 @@ final class AppleKeeper {
     private let admits: (Int32) -> Bool
     private let folder: URL
     private let path: URL
-    private let onEnd: () -> Void
+    private let finished = PassthroughSubject<Void, Never>()
+    private var helperEvents: AnyCancellable?
+    private var clientEvents: AnyCancellable?
     private var listener: Int32 = -1
     private var accepting: DispatchSourceRead?
     private var client: KeeperChannel?
@@ -136,15 +146,10 @@ final class AppleKeeper {
     private var secret: SymmetricKey?
     private(set) var ended = false
 
-    /// `onEnd`: by default the keeper exits once the helper and its group
-    /// are gone, killed if still there after the time HostPipe gives them:
-    /// at once for a helper stopped as it starts (idea 781), which the
-    /// Search waiting for the keeper then sees gone at once, as before.
     init(helper: AppleLink, admits: @escaping (Int32) -> Bool, folder: URL = AppleKeeper.folder,
          socket: URL = AppleKeeper.socket, waitsForSearch: TimeInterval = AppleKeeper.waitsForSearch,
          nudgeEvery: TimeInterval = ApplePasswords.keepAliveEvery,
-         installed: @escaping () -> Bool = { true },
-         onEnd: @escaping () -> Void = { HostPipe.stopAll(within: HostPipe.killGrace); exit(0) }) {
+         installed: @escaping () -> Bool = { true }) {
         self.helper = helper
         self.admits = admits
         self.folder = folder
@@ -152,7 +157,6 @@ final class AppleKeeper {
         self.waits = waitsForSearch
         self.nudgeEvery = nudgeEvery
         self.installed = installed
-        self.onEnd = onEnd
     }
 
     func start() async -> Bool {
@@ -162,8 +166,12 @@ final class AppleKeeper {
         }
         listener = fd
         bound = Self.identity(of: path)
-        helper.onMessage = { [weak self] in self?.fromHelper($0) }
-        helper.onEnd = { [weak self] in self?.end("the helper ended") }
+        helperEvents = helper.events.publisher.sink { [weak self] event in
+            switch event {
+            case .message(let message): self?.fromHelper(message)
+            case .ended: self?.end("the helper ended")
+            }
+        }
         do {
             try await helper.start()
         } catch {
@@ -197,16 +205,21 @@ final class AppleKeeper {
         nudging?.cancel()
         nudging = nil
         let channel = KeeperChannel(fd: fd)
-        channel.onMessage = { [weak self] in self?.fromSearch($0) }
-        channel.onEnd = { [weak self, weak channel] in
-            guard let self, let channel, self.client === channel else { return }
-            self.client = nil
-            guard self.keeping else { return self.end("Search went, with nothing to keep") }
-            Self.log.notice("Keeper: Search went, the pairing is kept for the next one")
-            // Kept: no time limit, until the pairing is let go.
-            self.nudgeWhileAway()
-        }
         client = channel
+        clientEvents = channel.events.publisher.sink { [weak self, weak channel] event in
+            guard let self, let channel, self.client === channel else { return }
+            switch event {
+            case .message(let message):
+                self.fromSearch(message)
+            case .ended:
+                self.clientEvents = nil
+                self.client = nil
+                guard self.keeping else { return self.end("Search went, with nothing to keep") }
+                Self.log.notice("Keeper: Search went, the pairing is kept for the next one")
+                // Kept: no time limit, until the pairing is let go.
+                self.nudgeWhileAway()
+            }
+        }
         channel.start()
     }
 
@@ -302,12 +315,13 @@ final class AppleKeeper {
         // Only its own socket: one put there since is another keeper's.
         if listener >= 0, socketIsOurs() { unlink(path.path) }
         listener = -1
+        clientEvents = nil
         client?.close()
         client = nil
-        helper.onEnd = nil
+        helperEvents = nil
         try? helper.send(AppleMessages.end())
         helper.stop()
-        onEnd()
+        finished.send(())
     }
 }
 
@@ -315,14 +329,14 @@ final class AppleKeeper {
 /// Connect, or found still running when Search starts.
 @available(macOS 15.4, *)
 final class KeeperLink: AppleLink {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     /// Which helper the keeper holds, once said hello to.
     private(set) var helperID = ""
     private let path: URL
     private let launch: (() throws -> () -> Bool)?
     private let admits: (Int32) -> Bool
     private var channel: KeeperChannel?
+    private var channelEvents: AnyCancellable?
     private var waiting: [CheckedContinuation<String?, Never>] = []
     /// Sent with hello, fresh each time, and what the keeper proved over it.
     private let nonce = Data(SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) })
@@ -387,23 +401,26 @@ final class KeeperLink: AppleLink {
             throw ApplePasswordsError.notTheHelper
         }
         let channel = KeeperChannel(fd: fd)
-        channel.onMessage = { [weak self] message in
-            guard let self else { return }
-            // The keeper's answer to hello: which helper it holds.
-            if message["keeper"] as? String == "hello" {
-                self.helperID = message["helper"] as? String ?? ""
-                self.proof = (message["proof"] as? String).flatMap { Data(base64Encoded: $0) }
-                MainActor.assumeIsolated { self.said() }
-                return
-            }
-            self.onMessage?(message)
-        }
-        channel.onEnd = { [weak self] in
-            self?.closed = true
-            MainActor.assumeIsolated { self?.said() }
-            self?.onEnd?()
-        }
         self.channel = channel
+        channelEvents = channel.events.publisher.sink { [weak self, weak channel] event in
+            guard let self, let channel, self.channel === channel else { return }
+            switch event {
+            case .message(let message):
+                // The keeper's answer to hello: which helper it holds.
+                if message["keeper"] as? String == "hello" {
+                    self.helperID = message["helper"] as? String ?? ""
+                    self.proof = (message["proof"] as? String).flatMap { Data(base64Encoded: $0) }
+                    MainActor.assumeIsolated { self.said() }
+                    return
+                }
+                self.events.message(message)
+            case .ended:
+                self.channelEvents = nil
+                self.closed = true
+                MainActor.assumeIsolated { self.said() }
+                self.events.end()
+            }
+        }
         channel.start()
         channel.send(["keeper": "hello", "nonce": nonce.base64EncodedString()])
     }
@@ -462,7 +479,7 @@ final class KeeperLink: AppleLink {
     /// on until the pairing is let go.
     func detach() {
         channel?.send(["keeper": "keep"])
-        channel?.onEnd = nil
+        channelEvents = nil
         channel?.close()
         channel = nil
     }
@@ -470,14 +487,14 @@ final class KeeperLink: AppleLink {
     /// This connection closed, nothing said: the keeper goes on, free for
     /// the next Search's connection.
     func close() {
-        channel?.onEnd = nil
+        channelEvents = nil
         channel?.close()
         channel = nil
     }
 
     /// The keeper ends, and the helper with it.
     func stop() {
-        channel?.onEnd = nil
+        channelEvents = nil
         channel?.send(["keeper": "stop"])
         channel?.close()
         channel = nil
@@ -590,8 +607,7 @@ final class KeychainPairings: PairingStore {
 /// the main queue.
 @available(macOS 15.4, *)
 final class KeeperChannel {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     private let fd: Int32
     private var buffer = Data()
     private var reading: DispatchSourceRead?
@@ -627,7 +643,7 @@ final class KeeperChannel {
 
     private func deliver() {
         while let messages = Self.take(&buffer), let first = messages.first {
-            onMessage?(first)
+            events.message(first)
             if closed { return }
         }
         if buffer.count > 4 + HostPipe.frameCap { gone() }
@@ -673,7 +689,7 @@ final class KeeperChannel {
     private func gone() {
         guard !closed else { return }
         close()
-        onEnd?()
+        events.end()
     }
 
     func close() {

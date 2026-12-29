@@ -28,8 +28,7 @@ final class PairingWorkerTests: XCTestCase {
     }
 
     private final class Link: AppleLink {
-        var onMessage: (([String: Any]) -> Void)?
-        var onEnd: (() -> Void)?
+        let events = AppleLinkEvents()
         var started = 0
         var stopped = 0
         var sent = 0
@@ -38,7 +37,7 @@ final class PairingWorkerTests: XCTestCase {
         func send(_ message: [String: Any]) throws {
             switch message["cmd"] as? Int {
             case AppleCommand.hello.rawValue:
-                onMessage?(AppleMessages.hello())
+                events.message(AppleMessages.hello())
             case AppleCommand.handshake.rawValue:
                 sent += 1
                 throw ApplePasswordsError.gone
@@ -64,6 +63,10 @@ final class PairingWorkerTests: XCTestCase {
         XCTAssertEqual(first.sent, 0)
         XCTAssertEqual(first.stopped, 1)
         XCTAssertEqual(next.started, 1)
+        // The old process can still drain a final message and exit
+        // after a new request has claimed the helper slot.
+        first.events.message(["cmd": AppleCommand.reloginNeeded.rawValue])
+        first.events.end()
         XCTAssertEqual(next.stopped, 0)
         XCTAssertEqual(apple.state, .starting)
         await gate.release()

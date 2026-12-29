@@ -58,7 +58,7 @@ final class ApplePasswordsRowTests: XCTestCase {
         XCTAssertEqual(apple.state, .starting)
         XCTAssertTrue(apple.connecting)
         XCTAssertEqual(seen().last, "Connecting…")
-        slow.onEnd?()
+        slow.events.end()
         try? await Task.sleep(nanoseconds: 50_000_000)
         watch.cancel()
         XCTAssertFalse(apple.refused, "a helper that ran a while wasn't stopped by its launch constraint")
@@ -88,17 +88,15 @@ final class ApplePasswordsRowTests: XCTestCase {
 /// A helper macOS stops the instant it starts (a launch constraint): the
 /// first message still goes into the pipe, then its output closes.
 private final class KilledHelper: AppleLink {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
-    func start() throws { DispatchQueue.main.async { self.onEnd?() } }
+    let events = AppleLinkEvents()
+    func start() throws { DispatchQueue.main.async { self.events.end() } }
     func send(_ message: [String: Any]) throws {}
     func stop() {}
 }
 
 /// A helper that runs but never answers.
 private final class SlowHelper: AppleLink {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     func start() throws {}
     func send(_ message: [String: Any]) throws {}
     func stop() {}

@@ -742,7 +742,7 @@ final class ApplePasswordsTests: XCTestCase {
         await apple.connect()
         await apple.enter("246810")
         XCTAssertEqual(apple.state, .paired)
-        fake.onMessage?(["cmd": 10])
+        fake.events.message(["cmd": 10])
         XCTAssertEqual(apple.state, .idle)
 
         let again = FakeHelper(code: "111222")
@@ -750,7 +750,7 @@ final class ApplePasswordsTests: XCTestCase {
         await other.connect()
         await other.enter("111222")
         XCTAssertEqual(other.state, .paired)
-        again.onEnd?()
+        again.events.end()
         XCTAssertEqual(other.state, .idle)
         let after = await other.logins(for: "example.test", tab: UUID())
         XCTAssertEqual(after, [])
@@ -816,7 +816,7 @@ final class ApplePasswordsTests: XCTestCase {
         let fake = FakeHelper(code: "246810")
         var made = 0
         let apple = await paired(fake, keepAliveEvery: 0.02) { made += 1 }
-        fake.onEnd?()
+        fake.events.end()
         XCTAssertEqual(apple.state, .idle)
         let names = await apple.logins(for: "accounts.example.test", tab: UUID())
         XCTAssertEqual(names, [])
@@ -873,7 +873,7 @@ final class ApplePasswordsTests: XCTestCase {
     func testWhyTheLastPairingEndedIsKept() async {
         let fake = FakeHelper(code: "246810")
         let apple = await paired(fake)
-        fake.onEnd?()
+        fake.events.end()
         XCTAssertEqual(apple.state, .idle)
         XCTAssertTrue(apple.lastEnd?.why.hasPrefix("Apple's helper ended") == true, apple.lastEnd?.why ?? "nil")
         XCTAssertTrue(apple.lastEnd?.why.contains("state paired") == true, apple.lastEnd?.why ?? "nil")
@@ -934,15 +934,14 @@ final class ApplePasswordsTests: XCTestCase {
     private final class Keeping {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("k-\(UUID().uuidString.prefix(8))")
         var socket: URL { folder.appendingPathComponent("k.sock") }
-        private(set) var ended = false
-        var keeper: AppleKeeper!
+        var ended: Bool { keeper.ended }
+        let keeper: AppleKeeper
 
         /// `installed`: whether Search is still on the Mac.
         init(_ fake: FakeHelper, waits: TimeInterval = 3600, nudgeEvery: TimeInterval = 3600,
              installed: @escaping () -> Bool = { true }) {
-            keeper = AppleKeeper(helper: fake, admits: { _ in true }, folder: folder, socket: socket,
-                                 waitsForSearch: waits, nudgeEvery: nudgeEvery, installed: installed,
-                                 onEnd: { [weak self] in self?.ended = true })
+            keeper = AppleKeeper(helper: fake, admits: { _ in true }, folder: folder, socket: folder.appendingPathComponent("k.sock"),
+                                 waitsForSearch: waits, nudgeEvery: nudgeEvery, installed: installed)
         }
 
         func link() -> KeeperLink { KeeperLink(socket: socket, admits: { _ in true }, launch: nil) }
@@ -1343,8 +1342,7 @@ final class ApplePasswordsTests: XCTestCase {
         var started: AppleKeeper?
         var asked = 0
         let link = KeeperLink(socket: stale.socket, admits: { _ in asked += 1; return asked > 1 }, launch: {
-            let keeper = AppleKeeper(helper: fresh, admits: { _ in true }, folder: stale.folder, socket: stale.socket,
-                                     onEnd: {})
+            let keeper = AppleKeeper(helper: fresh, admits: { _ in true }, folder: stale.folder, socket: stale.socket)
             started = keeper
             Task { @MainActor in _ = await keeper.start() }
             return { true }
@@ -1817,7 +1815,7 @@ final class ApplePasswordsTests: XCTestCase {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("k-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: folder) }
         let socket = folder.appendingPathComponent("k.sock")
-        let keeper = AppleKeeper(helper: fake, admits: { _ in false }, folder: folder, socket: socket, onEnd: {})
+        let keeper = AppleKeeper(helper: fake, admits: { _ in false }, folder: folder, socket: socket)
         let started = await keeper.start()
         XCTAssertTrue(started)
         let mode = try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int
@@ -2399,8 +2397,7 @@ final class ApplePairingTests: XCTestCase {
 
 /// S = (A·vᵘ)ᵇ.
 private final class FakeHelper: AppleLink {
-    var onMessage: (([String: Any]) -> Void)?
-    var onEnd: (() -> Void)?
+    let events = AppleLinkEvents()
     let code: String
     var sessionVersion = 1
     var lieAboutProof = false
@@ -2450,7 +2447,7 @@ private final class FakeHelper: AppleLink {
     }
 
     private func answer(_ reply: [String: Any]) {
-        DispatchQueue.main.async { self.onMessage?(reply) }
+        DispatchQueue.main.async { self.events.message(reply) }
     }
 
     func send(_ message: [String: Any]) throws {

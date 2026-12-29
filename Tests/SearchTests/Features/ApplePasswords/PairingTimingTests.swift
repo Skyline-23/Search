@@ -11,15 +11,14 @@ final class PairingTimingTests: XCTestCase {
 
     /// Stop at the first outgoing handshake. Do not record its contents.
     private final class Stub: AppleLink {
-        var onMessage: (([String: Any]) -> Void)?
-        var onEnd: (() -> Void)?
+        let events = AppleLinkEvents()
         var sent = 0
         func start() throws {}
         func stop() {}
         func send(_ message: [String: Any]) throws {
             switch message["cmd"] as? Int {
             case AppleCommand.hello.rawValue:
-                onMessage?(AppleMessages.hello())
+                events.message(AppleMessages.hello())
             case AppleCommand.handshake.rawValue:
                 sent += 1
                 throw ApplePasswordsError.gone
