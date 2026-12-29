@@ -7,24 +7,25 @@ extension Browsers {
     /// Giving a window a private pin library must not leave its rows backed
     /// by the process-wide session files. Each call owns both stores.
     static func isolated(records: WindowRecords? = nil, input: WindowInput? = nil,
-                         application: AppDependencies) -> Browsers {
+                         application: AppDependencies, pins: PinLibrary? = nil) -> Browsers {
         var saved = [WindowRecord]()
         var sessions = [UUID: Session.Shape]()
         let journal = records ?? WindowRecords(read: { saved }, write: { value, _ in saved = value })
         let files = SessionRows(readIfPresent: { sessions[$0] }, write: { id, row, _ in sessions[id] = row })
-        return Browsers(pins: .isolated, records: journal, sessions: files, input: input, application: application)
+        return Browsers(pins: pins ?? .isolated, records: journal, sessions: files, input: input, application: application)
     }
 }
 
 @MainActor
 extension XCTestCase {
     func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil, folder: URL? = nil,
-                         profiles: TestProfiles = .memory, configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
+                         profiles: TestProfiles = .memory, pins: PinLibrary? = nil,
+                         configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
         let deletion = TestProfileDeletion()
         if case .files = profiles { deletion.includeBackups = true }
         var app = isolatedApplication(in: folder, deletion: deletion, profiles: profiles)
         configure(&app)
-        let registry = Browsers.isolated(records: records, input: input, application: app)
+        let registry = Browsers.isolated(records: records, input: input, application: app, pins: pins)
         deletion.windows = registry
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
@@ -114,12 +115,13 @@ class WindowTestCase: XCTestCase {
     }
 
     @MainActor var testProfiles: TestProfiles { .memory }
+    @MainActor var testPins: PinLibrary { .isolated }
     @MainActor func configure(_ app: inout AppDependencies) {}
 
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()
-        let windows = isolatedWindows(folder: testFolder, profiles: testProfiles, configure: configure)
+        let windows = isolatedWindows(folder: testFolder, profiles: testProfiles, pins: testPins, configure: configure)
         registry = windows
         return windows
     }

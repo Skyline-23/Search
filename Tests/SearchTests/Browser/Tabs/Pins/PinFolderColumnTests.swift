@@ -8,10 +8,28 @@ import XCTest
 /// screen reading the same lines back. The column is hosted in a window
 /// that is never ordered in, as the bench's `column` draws it.
 @MainActor
-final class PinFolderColumnTests: XCTestCase {
+final class PinFolderColumnTests: WindowTestCase {
+    /// The drag test reads both files after the last asynchronous write.
+    /// Keep these URLs independent even when two tests use the same space ID.
+    private var pinsFile: URL { testFolder.appendingPathComponent("pins.json") }
+    private var foldersFile: URL { testFolder.appendingPathComponent("pin-folders.json") }
+
+    override var testPins: PinLibrary {
+        let pins = pinsFile, folders = foldersFile
+        let files = PinFiles(read: { (try? Data(contentsOf: pins)).flatMap(Pins.archive) },
+                             write: { archive in
+            Disk.write(pins) {
+                Pins.encode(bySpace: archive.bySpace, shared: archive.shared[Profile.personalID] ?? [],
+                            others: archive.shared.filter { $0.key != Profile.personalID })
+            }
+        }, legacy: { [:] }, readFolders: { PinFolders.read(folders) }, writeFolders: { value in
+            Disk.write(folders) { PinFolders.encode(value) }
+        })
+        return PinLibrary(files: files, changes: NotificationCenter())
+    }
+
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
     /// The four tabs makeBrowser made, in order: a session left by the
     /// test before may have brought others back first.
@@ -22,14 +40,6 @@ final class PinFolderColumnTests: XCTestCase {
         super.setUp()
     }
 
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("pin-folders-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
-    }
-
     override func tearDown() async throws {
         // Closed, not only emptied: ordered in far off the screens, a window
         // left open counts as shown, and later tests that check nothing was
@@ -37,14 +47,15 @@ final class PinFolderColumnTests: XCTestCase {
         // WebsitePopupTests) failed on it.
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers {
-            Shared.windows.pins.setFolders(browser.spaceID, [], from: nil)
+            testWindows.pins.setFolders(browser.spaceID, [], from: nil)
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         }
         made.removeAll()
         FolderPeek.hide()
-        restorePreferences?()
+        Disk.drain()
+        try? FileManager.default.removeItem(at: testFolder)
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -66,7 +77,7 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertEqual(described(browser), ["folder 0 Work", "folder 1 Docs", "pin 2 four", "pin 1 two", "pin 0 one", "pin 0 three"])
         XCTAssertEqual(browser.listedPins.map(\.title), ["four", "two", "one", "three"])
         // pins.json has it too, in the same order, each with its folder.
-        let saved = Shared.windows.pins.defs(browser.spaceID).filter { $0.listed == true }
+        let saved = testWindows.pins.defs(browser.spaceID).filter { $0.listed == true }
         XCTAssertEqual(saved.map(\.title), ["four", "two", "one", "three"])
         XCTAssertEqual(saved.map(\.folder), [docs, work, nil, nil])
 
@@ -145,7 +156,7 @@ final class PinFolderColumnTests: XCTestCase {
         let browser = makeBrowser()
         let item = FeedItem(id: UUID(), title: "Post", link: URL(string: "https://example.com/post")!)
         let live = PinFolder(id: UUID(), name: "News", feed: URL(string: "https://example.com/feed"), items: [item])
-        Shared.windows.pins.setFolders(browser.spaceID, [live], from: nil)
+        testWindows.pins.setFolders(browser.spaceID, [live], from: nil)
         browser.setPinFolderColor(live.id, to: 3)
         let pieces = PinFolderBand.pieces(browser.pinRowLines())
         XCTAssertEqual(pieces[live.id]?.last, false)
@@ -298,8 +309,8 @@ final class PinFolderColumnTests: XCTestCase {
 
         // Persist the pin's id, not the tab id of the window where it moved.
         Disk.drain()
-        let saved = try XCTUnwrap(PinFolders.read(Store.file("pin-folders.json"))[browser.spaceID])
-        let defs = try XCTUnwrap(Pins.decode(Data(contentsOf: Store.file("pins.json")))?.bySpace[browser.spaceID])
+        let saved = try XCTUnwrap(PinFolders.read(foldersFile)[browser.spaceID])
+        let defs = try XCTUnwrap(Pins.decode(Data(contentsOf: pinsFile))?.bySpace[browser.spaceID])
         XCTAssertEqual(saved.first { $0.id == work }?.afterPin, try XCTUnwrap(four.pinID))
         XCTAssertEqual(PinTree.ordered(defs, folders: saved).map(\.title), ["one", "four", "three", "two"])
         XCTAssertEqual(defs.map(\.folder), [docs, work, nil, nil], "kept, and synced, folders first on every Mac")
@@ -366,7 +377,7 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertFalse(browser.showsPinFolderRows)
         // Kept for the switch, as tab groups are.
         XCTAssertEqual(two.pinFolder, work)
-        XCTAssertEqual(Shared.windows.pins.defs(browser.spaceID).first { $0.id == two.pinID }?.folder, work)
+        XCTAssertEqual(testWindows.pins.defs(browser.spaceID).first { $0.id == two.pinID }?.folder, work)
     }
 
     /// Peek into folded folders (FolderPeek.swift): off unless turned on;
@@ -374,11 +385,11 @@ final class PinFolderColumnTests: XCTestCase {
     /// click on one opens it with the folder left folded. Times are made up:
     /// no clock decides the order.
     func testAFoldedFoldersPeek() throws {
-        let store = Store.settings
+        let store = testWindows.preferences.store
         let saved = store.object(forKey: "pins.folderPeek")
         defer { if let saved { store.set(saved, forKey: "pins.folderPeek") } else { store.removeObject(forKey: "pins.folderPeek") } }
         store.removeObject(forKey: "pins.folderPeek")
-        XCTAssertFalse(Preferences().pinFolderPeek, "off unless turned on")
+        XCTAssertFalse(reloadedPreferences().pinFolderPeek, "off unless turned on")
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "pins.folderPeek" })
 
         let browser = makeBrowser()
@@ -510,7 +521,7 @@ final class PinFolderColumnTests: XCTestCase {
         let old = #"{"url":"https://three.example/","title":"three","pin":"T","touched":0}"#
         XCTAssertNil(try JSONDecoder().decode(Session.Entry.self, from: Data(old.utf8)).unseen)
 
-        let tab = Search.Tab()
+        let tab = Search.Tab(services: testWindows.pageServices)
         tab.touch(at: Date(timeIntervalSinceReferenceDate: 0), looked: false)
         XCTAssertFalse(tab.looked, "a time kept for a pin never looked at is no look")
         tab.touch(at: Date(timeIntervalSinceReferenceDate: 60))
@@ -543,16 +554,7 @@ final class PinFolderColumnTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
-                        prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek)
-        let kept = (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
-             prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek) = previous
-            (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek) = kept
-        }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
@@ -588,7 +590,7 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertTrue(browser.pinFolders.contains { $0.id == empty })
         XCTAssertEqual(browser.listedPins.map(\.id), [one.id], "Only the pin outside the deleted folder remains")
         XCTAssertFalse(browser.tabs.contains { [two.id, three.id, four.id].contains($0.id) })
-        XCTAssertEqual(Shared.windows.pins.defs(browser.spaceID).map(\.title), ["one"])
+        XCTAssertEqual(testWindows.pins.defs(browser.spaceID).map(\.title), ["one"])
 
         // One ⇧⌘T brings all 3 deleted pins back as tabs.
         browser.reopen()
