@@ -66,7 +66,7 @@ final class HomeGridTests: WindowTestCase {
         XCTAssertFalse(HomeBackground.behind(prefs))
         let shape = RoundedRectangle(cornerRadius: 14)
         prefs.homeTheme = .solid
-        XCTAssertGreaterThan(NSHostingView(rootView: WallBacking(shape: shape).frame(width: 40, height: 20)).fittingSize.width, 0)
+        XCTAssertGreaterThan(NSHostingView(rootView: WallBacking(shape: shape, prefs: prefs).frame(width: 40, height: 20)).fittingSize.width, 0)
     }
 
     func testGridIsDrawnOnABlankTabOnlyWithSites() {

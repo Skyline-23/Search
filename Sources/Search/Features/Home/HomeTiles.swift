@@ -706,7 +706,7 @@ struct HomeTiles: View {
                 .fill(Palette.ground.opacity(0.92))
                 .overlay(Capsule(style: .continuous).strokeBorder(Palette.hairline))
         } else {
-            WallBacking(shape: Capsule(style: .continuous))
+            WallBacking(shape: Capsule(style: .continuous), prefs: prefs)
         }
     }
 

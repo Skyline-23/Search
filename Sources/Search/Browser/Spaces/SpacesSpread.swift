@@ -965,8 +965,8 @@ private struct SpreadPagePanel: View {
             .background(Palette.ground)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
-            .onAppear { OwnPageWheel.began() }
-            .onDisappear { OwnPageWheel.ended() }
+            .onAppear { browser.windows.ownPageWheel.began() }
+            .onDisappear { browser.windows.ownPageWheel.ended() }
     }
 
     @ViewBuilder private var content: some View {

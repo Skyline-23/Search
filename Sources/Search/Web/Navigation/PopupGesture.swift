@@ -258,7 +258,7 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated {
             guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
             if press.kind == "menu", let page = webView as? PageView {
-                page.menuLink = Shared.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
+                page.menuLink = tab.services.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
             }
             tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
                                      mainFrame: message.frameInfo.isMainFrame,

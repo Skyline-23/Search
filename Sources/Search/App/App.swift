@@ -1473,7 +1473,7 @@ struct ContentView: View {
     /// written inline, body is more than the type checker will take.
     private var switcherOverlay: some View {
         TabSwitcherOverlay(
-            switcher: browser.tabSwitcher,
+            switcher: browser.tabSwitcher, prefs: browser.prefs,
             tab: { [browser] id in browser.tabs.first { $0.id == id } ?? LittleWindow.holding(id)?.tab },
             current: browser.activeID,
             glassy: browser.glassy,

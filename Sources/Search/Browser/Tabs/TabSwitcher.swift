@@ -447,7 +447,7 @@ final class TabSwitcher: ObservableObject {
 /// address field: a browser window, or a small window.
 struct TabSwitcherOverlay: View {
     @ObservedObject var switcher: TabSwitcher
-    @ObservedObject private var prefs = Shared.prefs
+    @ObservedObject var prefs: Preferences
     /// A card's tab by its id: one of the row's, or a small window's.
     let tab: (Tab.ID) -> Tab?
     /// The tab on screen, whose picture is always taken fresh.

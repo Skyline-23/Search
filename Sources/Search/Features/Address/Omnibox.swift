@@ -219,7 +219,7 @@ struct Omnibox: View {
                     // an app. Not over a theme (Settings › Themes): the wall
                     // moves the eye already, and the ink's haze lay over a
                     // picture as a white or dark smudge (idea 952).
-                    UnlessThemed(over: over) { Breath() }
+                    UnlessThemed(over: over, prefs: prefs) { Breath() }
 
                     // Settings › Themes › Transparency: never past 70%, so
                     // what is typed on it still reads over any picture.
@@ -513,8 +513,8 @@ private struct SiteOfferRow: View {
 /// on a plain blank tab. A view of its own, so only it watches the settings.
 private struct UnlessThemed<Content: View>: View {
     let over: Bool
+    @ObservedObject var prefs: Preferences
     @ViewBuilder let content: () -> Content
-    @ObservedObject private var prefs = Shared.prefs
 
     var body: some View {
         if over || !themed { content() }
@@ -530,7 +530,7 @@ private struct UnlessThemed<Content: View>: View {
 /// a light picture with the Mac in dark mode (idea 881).
 struct WallBacking<S: InsettableShape>: View {
     let shape: S
-    @ObservedObject private var prefs = Shared.prefs
+    @ObservedObject var prefs: Preferences
 
     var body: some View {
         if HomeBackground.behind(prefs) {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // Search's own pages — Settings, History, Downloads, Bookmarks, Passwords,
@@ -175,8 +176,8 @@ struct InternalPageView: View {
             .simultaneousGesture(TapGesture().onEnded {
                 if browser.activeID != tab.id, browser.split(for: tab) != nil { browser.focusPane(tab) }
             })
-            .onAppear { OwnPageWheel.began() }
-            .onDisappear { OwnPageWheel.ended() }
+            .onAppear { browser.windows.ownPageWheel.began() }
+            .onDisappear { browser.windows.ownPageWheel.ended() }
             .transition(.opacity)
     }
 
@@ -211,31 +212,33 @@ struct InternalPageView: View {
 }
 
 @MainActor
-enum OwnPageWheel {
-    private static var depth = 0
-    private static var monitor: Any?
+final class OwnPageWheel {
+    private weak var windows: Browsers?
+    private var depth = 0
+    private var monitor: AnyCancellable?
 
-    static func began() {
+    init(windows: Browsers) { self.windows = windows }
+
+    func began() {
         depth += 1
         guard depth == 1, monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
-            guard let browser = Shared.windows.all.first(where: { $0.window === event.window }),
+        let token = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak windows] event in
+            guard let window = event.window, let browser = windows?.browser(for: window),
                   browser.handlesOwnPageZoom
             else { return event }
             if event.type == .magnify {
                 browser.zoom(by: 1 + event.magnification)
                 return nil
             }
-            guard let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) else { return event }
+            guard let factor = WheelZoom.factor(event.wheel, on: browser.prefs.wheelZoom) else { return event }
             browser.zoom(by: factor)
             return nil
         }
+        if let token { monitor = AnyCancellable { NSEvent.removeMonitor(token) } }
     }
 
-    static func ended() {
+    func ended() {
         depth = max(0, depth - 1)
-        guard depth == 0, let monitor else { return }
-        NSEvent.removeMonitor(monitor)
-        self.monitor = nil
+        if depth == 0 { monitor = nil }
     }
 }
