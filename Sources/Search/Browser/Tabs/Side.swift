@@ -376,7 +376,7 @@ struct SideBar: View {
     }
 
     var body: some View {
-        let _ = Bench.count("sidebar")
+        let _ = browser.draws.count("sidebar")
         ZStack(alignment: .top) {
             // Not under the card for a new space: it isn't made of views that
             // would take the click first.
@@ -1032,7 +1032,7 @@ struct SideBar: View {
     }
 
     private func mapPage(_ space: UUID, row: Parked, held: SwipeHeld) -> some View {
-        let _ = Bench.count("map")
+        let _ = browser.draws.count("map")
         let here = space == browser.spaceID
         // Only when it isn't scrolled where the map would draw it anyway,
         // as it is once it has come: told every time, its rows in sight were
@@ -2250,7 +2250,7 @@ struct SideBar: View {
         // column around it and every space's page of the map.
         let active = activeRect(plan)
         return ZStack(alignment: .top) {
-            ColumnWindow(plan: plan, space: browser.spaceID, active: active, whole: fits, room: room) { unit in
+            ColumnWindow(draws: browser.draws, plan: plan, space: browser.spaceID, active: active, whole: fits, room: room) { unit in
                 if case .row(let row) = unit.kind {
                     // Placed by Carried, which holds it at the hand.
                     looseRow(row, steps: plan.steps, place: unit.y)
@@ -2327,6 +2327,7 @@ struct SideBar: View {
     /// neighbours already there. The band is kept here, so that the scroll
     /// moving it on draws this again and nothing around it.
     fileprivate struct ColumnWindow<Unit: View>: View {
+        let draws: ViewDraws
         let plan: ColumnPlan
         /// Whose rows these are: a band measured in another space's rows is
         /// none of this one's.
@@ -2388,7 +2389,7 @@ struct SideBar: View {
         }
 
         var body: some View {
-            let _ = Bench.count("window")
+            let _ = draws.count("window")
             let drawn = shown()
             if Store.testing {
                 SideBar.window = ["band": CGFloat(band?.at.lowerBound ?? -1), "shown": CGFloat(drawn.count), "units": CGFloat(plan.units.count),
@@ -3959,7 +3960,7 @@ private struct SideRow: View, Equatable {
 
     /// The row with its title.
     private var line: some View {
-        let _ = Bench.count("row")
+        let _ = browser.draws.count("row")
         return HStack(spacing: isArc ? 10 : 8) {
             let title = HStack(spacing: isArc ? 10 : 8) {
                 if editing {

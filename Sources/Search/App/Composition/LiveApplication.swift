@@ -96,7 +96,8 @@ final class LiveApplication: ApplicationSource {
         let records = DiskWindowRecords(file: folder.appendingPathComponent("windows.json"), writer: writer)
         let performance = PerfLog(enabled: Store.testing && ProcessInfo.processInfo.environment["SEARCH_PERF"] != nil)
         let windows = Browsers(pins: pins, feeds: FeedSession(), records: records, sessions: rows,
-                               performance: performance, input: .application, application: self)
+                               performance: performance, draws: ViewDraws(enabled: Store.testing),
+                               input: .application, application: self)
         registry = windows
         deletion.windows = windows
         return windows

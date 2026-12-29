@@ -53,7 +53,7 @@ extension Browsers {
         let journal = records ?? TestWindowRecords()
         let files = TestSessionRows()
         return Browsers(pins: pins ?? .isolated, feeds: OfflineFeeds(), records: journal, sessions: files,
-                        performance: PerfLog(enabled: false), input: input, application: application)
+                        performance: PerfLog(enabled: false), draws: ViewDraws(enabled: true), input: input, application: application)
     }
 }
 

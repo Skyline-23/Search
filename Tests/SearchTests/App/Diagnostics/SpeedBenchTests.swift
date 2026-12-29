@@ -183,7 +183,7 @@ final class SpeedBenchTests: WindowTestCase {
         let writes = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .sink { _ in written += 1 }
         defer { watch.cancel(); writes.cancel() }
-        Bench.bodies = [:]
+        testWindows.draws.bodies = [:]
         let clock = LoopClock()
         clock.start()
 
@@ -210,7 +210,7 @@ final class SpeedBenchTests: WindowTestCase {
         values["publishedWhileHeld"] = Double(publishedHeld)
         values["writtenWhileHeld"] = Double(writtenHeld)
         values["written"] = Double(written)
-        values["rowsPerStep"] = Double(Bench.bodies["row"] ?? 0) / Double(steps)
+        values["rowsPerStep"] = Double(testWindows.draws.bodies["row"] ?? 0) / Double(steps)
         record("columnEdge", values)
         prefs.sideWidth = Metrics.side
     }
@@ -337,7 +337,7 @@ final class SpeedBenchTests: WindowTestCase {
         var sends = 0
         let watch = browser.objectWillChange.sink { _ in sends += 1 }
         defer { watch.cancel() }
-        Bench.bodies = [:]
+        testWindows.draws.bodies = [:]
         var times: [Double] = []
         for i in 0..<steps {
             let start = CACurrentMediaTime()
@@ -345,7 +345,7 @@ final class SpeedBenchTests: WindowTestCase {
             drain()
             times.append((CACurrentMediaTime() - start) * 1000)
         }
-        let rows = Double(Bench.bodies["row"] ?? 0)
+        let rows = Double(testWindows.draws.bodies["row"] ?? 0)
         return [
             "ms": median(times),
             "totalMs": times.reduce(0, +),

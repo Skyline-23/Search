@@ -90,10 +90,10 @@ final class StripSlotTests: WindowTestCase {
         _ = try strip(of: browser)
         browser.select(browser.tabs[2])
         try await Task.sleep(for: .milliseconds(700))
-        let before = Bench.bodies["stripSlot", default: 0]
+        let before = browser.draws.bodies["stripSlot", default: 0]
         browser.select(browser.tabs[3])
         try await Task.sleep(for: .milliseconds(700))
-        let made = Bench.bodies["stripSlot", default: 0] - before
+        let made = browser.draws.bodies["stripSlot", default: 0] - before
         XCTAssertGreaterThan(made, 0)
         XCTAssertLessThanOrEqual(made, 4, "the tab left and the tab picked, of sixty")
     }

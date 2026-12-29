@@ -101,6 +101,8 @@ final class Browser: NSObject, ObservableObject {
     /// one of them changes.
     let prefs: Preferences
     let windows: Browsers
+    let draws: ViewDraws
+    let barProbe: BookmarkBarProbe?
     let defaults: UserDefaults
     let profileStores: ProfileDependencies
     let pageServices: PageServices
@@ -635,6 +637,8 @@ final class Browser: NSObject, ObservableObject {
         typing = FieldState(worker: dependencies.addressWorker)
         credentials = CredentialSession(settings: dependencies.defaults)
         windows = dependencies.windows
+        draws = dependencies.draws
+        barProbe = draws.enabled ? BookmarkBarProbe() : nil
         defaults = dependencies.defaults
         signIn = dependencies.signIn
         passwordList = PasswordList(library: dependencies.signIn.library)

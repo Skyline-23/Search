@@ -34,6 +34,7 @@ struct AutomationServices {
 @MainActor
 struct WindowDependencies {
     let windows: Browsers
+    let draws: ViewDraws
     let shown: UUID
     let profile: ProfileDependencies
     let preferences: Preferences
@@ -57,7 +58,7 @@ struct WindowDependencies {
 extension AppDependencies {
     func window(for record: WindowRecord?, in windows: Browsers) -> WindowDependencies {
         let shown = record?.space ?? defaults.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID
-        return WindowDependencies(windows: windows, shown: shown, profile: directory.dependencies(for: shown),
+        return WindowDependencies(windows: windows, draws: windows.draws, shown: shown, profile: directory.dependencies(for: shown),
                                   preferences: preferences,
                                   defaults: defaults, curtain: tools.curtain, floater: tools.floater, fetches: tools.fetches,
                                   pages: windows.pageServices, permissions: permissions, tools: tools, popovers: windows.popovers,

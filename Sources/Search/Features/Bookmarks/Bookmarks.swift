@@ -611,6 +611,7 @@ struct BookmarkOutline: View {
         let node = line.node, depth = line.depth, parent = line.parent, index = line.index, isOpen = line.isOpen
         let commands = browser?.bookmarkCommands(for: bookmarks)
         return Row(
+            draws: browser?.draws,
             icons: browser?.pageServices.display.icons,
             node: node,
             depth: depth,
@@ -812,6 +813,7 @@ struct BookmarkOutline: View {
 
     private struct Row: View {
         @Environment(\.searchMotion) private var uiMotion
+        let draws: ViewDraws?
         let icons: Favicons?
         let node: Bookmark
         let depth: Int
@@ -854,7 +856,7 @@ struct BookmarkOutline: View {
         @State private var nameWidth: CGFloat = 0
 
         var body: some View {
-            if Store.testing { Bench.bodies["bookmarkRow", default: 0] += 1 }
+            let _ = draws?.count("bookmarkRow")
             return VStack(alignment: .leading, spacing: 0) {
                 line
                 // The address slides down from under the name: the frame

@@ -59,6 +59,8 @@ final class Bench {
         activity = access.activity
         pageRoom = room
         registry = windows
+        hoverRows = Hovers(enabled: windows.draws.enabled)
+        hoverPills = Hovers(enabled: windows.draws.enabled)
     }
 
     /// The column's edge held at a width by "edgetime", or let go (nil).
@@ -79,10 +81,6 @@ final class Bench {
     private(set) var running = false
     private(set) var token: String?
 
-    /// How many times each view that counts itself was built ("hoversweep").
-    /// Test runs only; anywhere else counting is one check of a constant.
-    private static let counting = Store.testing
-    static var bodies: [String: Int] = [:]
     /// How many covers the last ⌘S laid over what a page had yet to draw
     /// (see Browser.cover).
     var foldCovers = 0
@@ -111,20 +109,6 @@ final class Bench {
                 "editor": box(editor.convert(editor.bounds, to: nil)),
                 "inset": [Double(editor.textContainerInset.width), Double(editor.textContainer?.lineFragmentPadding ?? 0)]]
     }
-    static func count(_ name: String) {
-        if counting { bodies[name, default: 0] += 1 }
-    }
-    /// What each window's bookmarks bar has no room for, as last laid out:
-    /// what its » lists. For "bar".
-    static var barHidden: [ObjectIdentifier: [Bookmark.ID]] = [:]
-    /// Where each on a bar was laid out, from the window's top left.
-    static var barFrames: [Bookmark.ID: CGRect] = [:]
-    static func barLaid(_ id: Bookmark.ID, _ frame: CGRect) {
-        if counting { barFrames[id] = frame }
-    }
-    static func barHides(_ browser: Browser, _ hidden: [Bookmark]) {
-        if counting { barHidden[ObjectIdentifier(browser)] = hidden.map(\.id) }
-    }
     /// Page views the bench keeps hold of after their tab let them go, for
     /// "holdpage" (Tests/closed_process.py).
     private var heldPages: [PageView] = []
@@ -133,13 +117,16 @@ final class Bench {
     /// Route hover to the last visible copy, independent of removal order.
     @MainActor
     final class Hovers {
+        private let enabled: Bool
+        init(enabled: Bool) { self.enabled = enabled }
+
         typealias Signal = PassthroughSubject<Bool, Never>
         private var visible: [Tab.ID: [Signal]] = [:]
 
         subscript(id: Tab.ID) -> Signal? { visible[id]?.last }
 
         func events(for id: Tab.ID) -> AnyPublisher<Bool, Never>? {
-            guard Bench.counting else { return nil }
+            guard enabled else { return nil }
             let signal = Signal()
             visible[id, default: []].append(signal)
             return signal.handleEvents(receiveCancel: { [weak self, weak signal] in
@@ -149,8 +136,8 @@ final class Bench {
         }
     }
 
-    let hoverRows = Hovers()
-    let hoverPills = Hovers()
+    let hoverRows: Hovers
+    let hoverPills: Hovers
 
     /// The key code of a letter on a US keyboard, which is what WebKit reads
     /// alongside the characters; anything else goes as the space bar's.
@@ -321,6 +308,7 @@ final class Bench {
             (request["do"] as? String) == "import-file" ? (request["timeout"] as? Double ?? 120) : 25
         channel.expire(after: patience, with: ["error": "no answer within \(Int(patience)) s"])
         guard let registry else { return answer(["error": "no browser"]) }
+        let draws = registry.draws
         // --window N: the Nth window's browser, oldest first; the first
         // window's otherwise.
         let picked = (request["window"] as? Int).flatMap { n in registry.all.indices.contains(n - 1) ? registry.all[n - 1] : nil }
@@ -555,7 +543,7 @@ final class Bench {
                 told.append(((CFAbsoluteTimeGetCurrent() - start) * 1000).rounded())
             }]
             for tab in browser.tabs { watching.append(tab.objectWillChange.sink { _ in tabsTold += 1 }) }
-            Bench.bodies = [:]
+            draws.bodies = [:]
             var drawn: [String: Int] = [:]
             var woke: CFAbsoluteTime = 0
             // The main thread's own time on a processor in each pass: far
@@ -573,10 +561,10 @@ final class Bench {
                 wokeCPU = 0
                 var pass: [String: Any] = ["at": ((began - start) * 1000).rounded(), "ms": ((now - began) * 10000).rounded() / 10,
                                            "cpu": (cpu * 10).rounded() / 10]
-                for (name, n) in Bench.bodies where n != drawn[name, default: 0] {
+                for (name, n) in draws.bodies where n != drawn[name, default: 0] {
                     pass[name] = n - drawn[name, default: 0]
                 }
-                drawn = Bench.bodies
+                drawn = draws.bodies
                 passes.append(pass)
                 woke = 0
             }
@@ -1941,7 +1929,7 @@ final class Bench {
                 under = id
             }
             let clock = LoopClock()
-            Bench.bodies = [:]
+            draws.bodies = [:]
             clock.start()
             func walk(_ n: Int) {
                 guard n < path.count else {
@@ -1951,7 +1939,7 @@ final class Bench {
                         let crossings = path.count
                         answer([
                             "rows": rows, "crossings": crossings, "tabs": browser.tabs.count,
-                            "bodies": Bench.bodies,
+                            "bodies": draws.bodies,
                             "crossingMs": LoopClock.summary(clock.marked),
                             "otherMs": LoopClock.summary(clock.unmarked),
                         ])
@@ -2007,7 +1995,7 @@ final class Bench {
             let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
                 let now = CFAbsoluteTimeGetCurrent()
                 let start = woke > 0 ? woke : pressed
-                let built = Bench.bodies["row", default: 0]
+                let built = draws.bodies["row", default: 0]
                 passes.append(["at": ((start - pressed) * 1000).rounded(), "ms": ((now - start) * 10000).rounded() / 10,
                                "page": Double(web.frame.width), "rows": built - rows, "folded": browser.folded,
                                "away": browser.foldingAway, "peeking": browser.peeking, "column": columnX(), "buttonOffset": buttonOffset(), "held": browser.fadeHeld,
@@ -2022,7 +2010,7 @@ final class Bench {
                 }
             }
             for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
-            Bench.bodies = [:]
+            draws.bodies = [:]
             self.foldCovers = 0
             // "reduceMotion": the Mac's Reduce Motion as this run should see
             // it (true, false, or null for the Mac's own), kept afterwards.
@@ -2065,7 +2053,7 @@ final class Bench {
             let awake = browser.tabs.filter { $0.built != nil }
             guard awake.count >= 2 else { answer(["error": "selecttime needs two pages built"]); return }
             let picks = min(400, request["picks"] as? Int ?? 20)
-            let before = Bench.bodies["row", default: 0]
+            let before = draws.bodies["row", default: 0]
             var times: [Double] = []
             var models: [Double] = []
             var layouts: [Double] = []
@@ -2091,7 +2079,7 @@ final class Bench {
                     "modelP50": (model[model.count / 2] * 10).rounded() / 10,
                     "laidP50": (laid[laid.count / 2] * 10).rounded() / 10,
                     "drawnP50": ((sorted[sorted.count / 2] - model[model.count / 2] - laid[laid.count / 2]) * 10).rounded() / 10,
-                    "rows": Bench.bodies["row", default: 0] - before])
+                    "rows": draws.bodies["row", default: 0] - before])
 
         case "movetime":
             // A tab moved among the loose rows, over and over, the way a
@@ -2112,7 +2100,7 @@ final class Bench {
             let via = request["via"] as? String
             let count = min(4000, request["moves"] as? Int ?? 20)
             if request.keys.contains("reduceMotion") { browser.prefs.motion.testReduceMotion = request["reduceMotion"] as? Bool }
-            let before = Bench.bodies["row", default: 0]
+            let before = draws.bodies["row", default: 0]
             var times: [Double] = []
             var models: [Double] = []
             for step in 0..<count {
@@ -2140,14 +2128,14 @@ final class Bench {
                     "total": (times.reduce(0, +) * 10).rounded() / 10,
                     "modelP50": (model[model.count / 2] * 10).rounded() / 10,
                     "layoutP50": ((sorted[sorted.count / 2] - model[model.count / 2]) * 10).rounded() / 10,
-                    "rows": Bench.bodies["row", default: 0] - before])
+                    "rows": draws.bodies["row", default: 0] - before])
 
         case "bodies":
-            // How many times each counted body was drawn (Bench.count) since
+            // How many times each counted body was drawn (ViewDraws.count) since
             // the last ask, and cleared. Test runs only.
             guard Store.testing else { answer(["error": "bodies is for test runs"]); return }
-            let counts = Bench.bodies
-            Bench.bodies = [:]
+            let counts = draws.bodies
+            draws.bodies = [:]
             answer(["bodies": counts])
 
         case "perfwatch":
@@ -2158,7 +2146,7 @@ final class Bench {
             guard Store.testing else { answer(["error": "perfwatch is for test runs"]); return }
             let seconds = min(20, request["seconds"] as? Double ?? 3)
             let cpu0 = PerfLog.cpuMs()
-            let samples = Bench.timePasses(for: seconds, from: CFAbsoluteTimeGetCurrent())
+            let samples = Bench.timePasses(draws: draws, for: seconds, from: CFAbsoluteTimeGetCurrent())
             channel.keep(samples.sink { passes in
                 let pages = browser.pageServices.views.allObjects
                 let pids = Set(pages.compactMap { $0.value(forKey: "_webProcessIdentifier") as? Int }.filter { $0 > 0 })
@@ -2189,7 +2177,7 @@ final class Bench {
             let seconds = min(10, request["seconds"] as? Double ?? 0.8)
             let cpu0 = PerfLog.cpuMs()
             let start = CFAbsoluteTimeGetCurrent()
-            let samples = Bench.timePasses(for: seconds, from: start)
+            let samples = Bench.timePasses(draws: draws, for: seconds, from: start)
             var reply: [String: Any] = [:]
             var call = 0.0
             let nested = AutomationReply()
@@ -2303,7 +2291,7 @@ final class Bench {
             let seconds = min(10, request["seconds"] as? Double ?? 0.8)
             let cpu0 = PerfLog.cpuMs()
             let start = CFAbsoluteTimeGetCurrent()
-            let samples = Bench.timePasses(for: seconds, from: start)
+            let samples = Bench.timePasses(draws: draws, for: seconds, from: start)
             browser.select(tab)
             let call = ((CFAbsoluteTimeGetCurrent() - start) * 10000).rounded() / 10
             channel.keep(samples.sink { passes in
@@ -2324,7 +2312,7 @@ final class Bench {
             let index = (request["index"] as? Int ?? 1) - 1
             guard browser.spaces.indices.contains(index) else { answer(["error": "no space \(index + 1)"]); return }
             let pressed = CFAbsoluteTimeGetCurrent()
-            let samples = Bench.timePasses(for: 1.8, from: pressed, watching: browser)
+            let samples = Bench.timePasses(draws: draws, for: 1.8, from: pressed, watching: browser)
             // "glide": slid in as on screen, where a hidden window switches at once.
             browser.windows.swipes.glidesHidden = request["glide"] as? Bool ?? false
             browser.switchSpace(index: index)
@@ -2347,7 +2335,7 @@ final class Bench {
             let every = request["every"] as? Double ?? 1.0 / 60
             let from = browser.spaceID
             let start = CFAbsoluteTimeGetCurrent()
-            let samples = Bench.timePasses(for: Double(steps) * every + 1.5, from: start, watching: browser)
+            let samples = Bench.timePasses(draws: draws, for: Double(steps) * every + 1.5, from: start, watching: browser)
             browser.windows.swipes.start(for: browser)
             browser.windows.swipes.began()
             func step(_ n: Int) {
@@ -2558,7 +2546,7 @@ final class Bench {
             let held = request["held"] as? Bool ?? true
             browser.prefs.sideWidth = CGFloat(from)
             let start = CFAbsoluteTimeGetCurrent()
-            let samples = Bench.timePasses(for: Double(steps) * every + 0.8, from: start, watching: browser)
+            let samples = Bench.timePasses(draws: draws, for: Double(steps) * every + 0.8, from: start, watching: browser)
             // Where the page in front is drawn at each step, and its window's
             // width: the page's ends against the column's edge and the far one.
             var drawn: [[String: Double]] = []
@@ -2598,7 +2586,7 @@ final class Bench {
             let urls = (0..<count).compactMap { URL(string: "https://bookmarksweep.test/\($0)") }
             var made: [Bookmark.ID] = []
             let clock = LoopClock()
-            Bench.bodies = [:]
+            draws.bodies = [:]
             clock.start()
             func edit(_ n: Int) {
                 guard n < urls.count * 2 else {
@@ -2606,7 +2594,7 @@ final class Bench {
                         clock.stop()
                         answer([
                             "edits": urls.count * 2, "tabs": browser.tabs.count,
-                            "bodies": Bench.bodies, "left": browser.bookmarks.count,
+                            "bodies": draws.bodies, "left": browser.bookmarks.count,
                             "editMs": LoopClock.summary(clock.marked),
                             "otherMs": LoopClock.summary(clock.unmarked),
                         ])
@@ -2640,7 +2628,7 @@ final class Bench {
             // bookmarks.
             guard Store.testing else { answer(["error": "keeppage is for test runs"]); return }
             guard let tab = browser.active, let url = tab.address else { answer(["error": "no page on screen"]); return }
-            Bench.bodies = [:]
+            draws.bodies = [:]
             if request["keep"] as? Bool == false {
                 if let kept = browser.bookmarks.bookmark(for: url) { browser.bookmarks.remove(kept.id) }
             } else {
@@ -2651,7 +2639,7 @@ final class Bench {
                 if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
                 answer(["kept": browser.pageKept,
                         "items": menu?.items.prefix(2).map(\.title) ?? [],
-                        "bar": Bench.bodies["bar"] ?? 0])
+                        "bar": draws.bodies["bar"] ?? 0])
             }
 
         case "pointer":
@@ -3135,7 +3123,7 @@ final class Bench {
                 case "open":
                     // How long the list took to be made and laid out, and how
                     // many of its rows were built for it (idea 879).
-                    Bench.bodies["bookmarkRow"] = 0
+                    draws.bodies["bookmarkRow"] = 0
                     let start = CACurrentMediaTime()
                     let held = NSHostingController(rootView: BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks))
                     held.sizingOptions = [.preferredContentSize]
@@ -3144,7 +3132,7 @@ final class Bench {
                     held.view.frame.size = held.preferredContentSize
                     held.view.layoutSubtreeIfNeeded()
                     held.view.displayIfNeeded()
-                    self.dropdownMade = ((CACurrentMediaTime() - start) * 1000, Bench.bodies["bookmarkRow"] ?? 0)
+                    self.dropdownMade = ((CACurrentMediaTime() - start) * 1000, draws.bodies["bookmarkRow"] ?? 0)
                     self.dropdownHeld = held
                 case "close": self.dropdownHeld = nil
                 default:
@@ -3200,7 +3188,7 @@ final class Bench {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 window.contentView?.layoutSubtreeIfNeeded()
-                let hiddenIDs = Bench.barHidden[ObjectIdentifier(browser)] ?? []
+                let hiddenIDs = browser.barProbe?.hidden ?? []
                 let roots = browser.bookmarks.roots
                 let hidden = roots.filter { hiddenIDs.contains($0.id) }
                 let menu = browser.windows.bookmarkMenu.overflow(hidden, title: "More Bookmarks")
@@ -3221,13 +3209,13 @@ final class Bench {
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     let frames = roots.map { node -> [Double] in
-                        let f = Bench.barFrames[node.id] ?? .zero
+                        let f = browser.barProbe?.frames[node.id] ?? .zero
                         return [Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)]
                     }
                     let iconsOnly = browser.prefs.bookmarksIconsOnly
                     var saved = ""
                     if let path = request["path"] as? String, let view = window.contentView {
-                        let laid = roots.compactMap { Bench.barFrames[$0.id] }.filter { $0.height > 0 }
+                        let laid = roots.compactMap { browser.barProbe?.frames[$0.id] }.filter { $0.height > 0 }
                         let top = (laid.map(\.minY).min() ?? 0) - 4
                         let strip = NSRect(x: 0, y: view.isFlipped ? top : view.bounds.height - top - BookmarksBar.height,
                                            width: view.bounds.width, height: BookmarksBar.height)
@@ -8805,19 +8793,19 @@ extension Bench {
     /// the rows built in it ("spacetime", "swipetime"). The passes are
     /// observed immediately and delivered once the caller is ready and
     /// the sampling period is over.
-    @MainActor static func timePasses(for seconds: Double, from start: CFAbsoluteTime,
+    @MainActor static func timePasses(draws: ViewDraws, for seconds: Double, from start: CFAbsoluteTime,
                                       watching browser: Browser? = nil) -> AnyPublisher<[[String: Any]], Never> {
         var passes: [[String: Any]] = []
         var woke: CFAbsoluteTime = 0
         var rows = 0
-        Bench.bodies = [:]
+        draws.bodies = [:]
         let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
             woke = CFAbsoluteTimeGetCurrent()
         }
         let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
             let now = CFAbsoluteTimeGetCurrent()
             let began = woke > 0 ? woke : start
-            let built = Bench.bodies["row", default: 0]
+            let built = draws.bodies["row", default: 0]
             var pass: [String: Any] = ["at": ((began - start) * 1000).rounded(), "ms": ((now - began) * 10000).rounded() / 10,
                                        "rows": built - rows]
             // Where the column's scroll stands as the pass ends: a jump shows.

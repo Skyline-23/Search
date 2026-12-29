@@ -73,7 +73,7 @@ enum PaceFrames {
             // gap is 16.7 ms whatever the app does, and gapMedian says so.
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
-            Bench.bodies = [:]
+            browser.draws.bodies = [:]
             let from = browser.spaceID
             let cpu0 = cpu()
             let started = CACurrentMediaTime()
@@ -95,9 +95,9 @@ enum PaceFrames {
                             "hz": window.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 0,
                             "stepMedianMs": pct(s, 0.5), "stepP95Ms": pct(s, 0.95), "stepMaxMs": pct(s, 1),
                             "busyMs": (passes.reduce(0, +) * 10).rounded() / 10, "longestPass": pct(passes.sorted(), 1),
-                            "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10, "rows": Bench.bodies["row", default: 0],
+                            "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10, "rows": browser.draws.bodies["row", default: 0],
                             "landed": browser.spaceID != from, "tabs": browser.tabs.count,
-                            "offsetFrom": offs.first ?? -1, "hit": hitNames, "bodies": Bench.bodies, "slotMeasured": slotMeasured,
+                            "offsetFrom": offs.first ?? -1, "hit": hitNames, "bodies": browser.draws.bodies, "slotMeasured": slotMeasured,
                             "size": [Double(window.frame.width), Double(window.frame.height)], "offsetTo": offs.last ?? -1])
                 }
             }

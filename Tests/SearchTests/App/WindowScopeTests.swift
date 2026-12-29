@@ -12,6 +12,29 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testDrawCountsFollowTheApplicationAndBookmarkFramesFollowTheWindow() throws {
+        let left = isolatedWindows(), right = isolatedWindows()
+        let first = left.makeWindow(record: WindowRecord())
+        let second = left.makeWindow(record: WindowRecord())
+        let other = right.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); second.closeAll(); other.closeAll() }
+        let leftBar = try XCTUnwrap(first.barProbe)
+        let rightBar = try XCTUnwrap(second.barProbe)
+        let bookmark = UUID()
+        leftBar.frames[bookmark] = .zero
+        XCTAssertNil(rightBar.frames[bookmark])
+        XCTAssertTrue(first.draws === second.draws)
+        XCTAssertFalse(first.draws === other.draws)
+        first.draws.count("one")
+        second.draws.count("two")
+        XCTAssertEqual(left.draws.bodies["one"], 1)
+        XCTAssertEqual(first.draws.bodies["two"], 1)
+        XCTAssertNil(other.draws.bodies["one"])
+        let disabled = ViewDraws(enabled: false)
+        disabled.count("row")
+        XCTAssertTrue(disabled.bodies.isEmpty)
+    }
+
     func testLaunchTimingsAreOptInAndTearDownWithTheirOwner() throws {
         let first = isolatedWindows(), second = isolatedWindows()
         XCTAssertFalse(first.performance === second.performance)
@@ -357,7 +380,7 @@ final class WindowScopeTests: XCTestCase {
         let records = TestWindowRecords()
         let rows = TestSessionRows()
         let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows,
-                               performance: PerfLog(enabled: false), application: app)
+                               performance: PerfLog(enabled: false), draws: ViewDraws(enabled: true), application: app)
         let first = windows.makeWindow(record: WindowRecord())
         windows.register(first)
         let other = windows.makeWindow(record: WindowRecord(space: first.spaceID))
@@ -419,7 +442,7 @@ final class WindowScopeTests: XCTestCase {
         }
         let inputs = isolatedApplication()
         let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows,
-                               performance: PerfLog(enabled: false), application: UnexpectedStart(fallback: inputs))
+                               performance: PerfLog(enabled: false), draws: ViewDraws(enabled: true), application: UnexpectedStart(fallback: inputs))
         XCTAssertTrue(windows.preferences === inputs.preferences)
         XCTAssertTrue(windows.directory === inputs.directory)
         XCTAssertTrue(windows.shortcuts === inputs.tools.shortcuts)

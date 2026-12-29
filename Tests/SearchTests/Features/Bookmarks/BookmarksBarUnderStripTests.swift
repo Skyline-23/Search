@@ -79,11 +79,10 @@ final class BookmarksBarUnderStripTests: WindowTestCase {
              prefs.addressLine, prefs.showsAddress, prefs.compactStrip, prefs.lightsInFullScreen) = saved
             (prefs.addressPlace, prefs.sideHides, prefs.cards, prefs.welcomed) = savedRow
         }
-        for mark in marks { Bench.barFrames[mark.id] = nil }
         try await settle()
         window.contentView?.layoutSubtreeIfNeeded()
         try await settle()
-        let tops = try marks.map { try XCTUnwrap(Bench.barFrames[$0.id], "\($0.title) laid out on the bar").minY }
+        let tops = try marks.map { try XCTUnwrap(browser.barProbe?.frames[$0.id], "\($0.title) laid out on the bar").minY }
         // Where the page starts: its stage's top, from the window's.
         let content = try XCTUnwrap(window.contentView)
         let stage = try XCTUnwrap(Self.stage(in: content), "the page's stage laid out")

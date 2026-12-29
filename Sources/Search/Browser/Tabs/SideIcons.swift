@@ -459,7 +459,7 @@ struct IconTile: View {
     static let crossFrame = CGRect(x: -3, y: -3, width: 13, height: 13)
 
     var body: some View {
-        let _ = Bench.count("row")
+        let _ = browser.draws.count("row")
         ZStack {
             if middleCrossShows {
                 Image(systemName: "xmark")

@@ -65,7 +65,7 @@ struct TabBar: View {
     @State private var holding = 0
 
     var body: some View {
-        let _ = Bench.count("tabbar")
+        let _ = browser.draws.count("tabbar")
         // A GeometryReader is only here to measure the width. Its content is
         // put in a stack of its own and told to fill it: left to itself a
         // reader pins whatever it holds to the top corner, which is the row
@@ -529,7 +529,7 @@ struct TabBar: View {
         let pair = browser.prefs.splitView ? browser.split(for: tab) : nil
         let isPairRepresentative = pair?.left == tab.id
         let room = strip - lights - leading - 12
-        return StripSlot(key: stripKey(tab, pair: pair, index: index, steps: steps, group: group,
+        return StripSlot(draws: browser.draws, key: stripKey(tab, pair: pair, index: index, steps: steps, group: group,
                                        band: band, last: last, each: each, room: room)) {
             rowItem(tab, in: browser.tabs, splits: browser.splits, activeID: browser.activeID,
                     width: each, room: room,
@@ -1129,13 +1129,14 @@ enum Rewind {
 /// A tab's place across the top, made again only when its key changes: with
 /// hundreds of tabs, picking one laid every other one out again.
 private struct StripSlot<Content: View>: View, Equatable {
+    let draws: ViewDraws
     let key: StripKey
     @ViewBuilder let content: () -> Content
 
     static func == (a: StripSlot, b: StripSlot) -> Bool { a.key == b.key }
 
     var body: some View {
-        let _ = Bench.count("stripSlot")
+        let _ = draws.count("stripSlot")
         content()
     }
 }

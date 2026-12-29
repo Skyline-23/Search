@@ -67,11 +67,11 @@ struct BookmarksBar: View {
     }
 
     var body: some View {
-        let _ = Bench.count("bar")
+        let _ = browser.draws.count("bar")
         let roots = bookmarks.roots
         let shown = room > 0 ? BookmarksBar.fit(roots.map { widths[$0.id] ?? 0 }, room: room) : roots.count
         let hidden = Array(roots.dropFirst(shown))
-        let _ = Bench.barHides(browser, hidden)
+        let _ = browser.barProbe?.record(hidden)
         // The row over the bar rather than in it: a row longer than the
         // window leaves the bar as wide as the window, held at its start.
         Color.clear.overlay(alignment: .leading) {
@@ -99,7 +99,7 @@ struct BookmarksBar: View {
                     .contextMenu { BookmarkActions(browser: browser, bookmarks: bookmarks, node: node) }
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
                         widths[node.id] = $0.width
-                        Bench.barLaid(node.id, $0)
+                        browser.barProbe?.frames[node.id] = $0
                     }
                     .opacity(index < shown ? 1 : 0)
                     .allowsHitTesting(index < shown)
@@ -566,4 +566,13 @@ struct SideBookmarks: View {
             }
         }
     }
+}
+
+/// The same bookmark can have different frames and overflow in two windows.
+@MainActor
+final class BookmarkBarProbe {
+    private(set) var hidden: [Bookmark.ID] = []
+    var frames: [Bookmark.ID: CGRect] = [:]
+
+    func record(_ overflow: [Bookmark]) { hidden = overflow.map(\.id) }
 }
