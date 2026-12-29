@@ -43,6 +43,8 @@ final class SignInServicesTests: XCTestCase {
     }
 
     private final class Keys: PasskeyHandling {
+        let permission = PasskeyPermission(source: nil)
+        let activity = PasskeyActivity()
         var offers: [Passkeys.Offered] = []
         var signed: [Data] = []
         var requests = [ObjectIdentifier]()

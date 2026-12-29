@@ -43,51 +43,18 @@ final class Passkeys: NSObject {
     private(set) var offersPasskeys = false
     private var preference: AnyCancellable?
 
-    init(offers: AnyPublisher<Bool, Never>) {
+    let permission: PasskeyPermission
+    private(set) var activity = PasskeyActivity()
+
+    init(offers: AnyPublisher<Bool, Never>, permission: PasskeyPermission) {
+        self.permission = permission
         super.init()
         preference = offers.removeDuplicates().sink { [weak self] in self?.offersPasskeys = $0 }
     }
 
     private static let log = Logger(subsystem: "com.officecommun.search", category: "Passkeys")
 
-    // MARK: - the Mac's permission
-
-    /// Whether this Mac lets Search use its passkeys at all: a question
-    /// macOS puts once to a browser other than Safari, the answer kept in
-    /// System Settings › Privacy & Security.
-    static var access: ASAuthorizationWebBrowserPublicKeyCredentialManager.AuthorizationState {
-        ASAuthorizationWebBrowserPublicKeyCredentialManager().authorizationStateForPlatformCredentials
-    }
-
-    /// A single macOS question shared by Settings and ceremonies. Merely
-    /// showing the suggestions under a field still never asks (see wait).
-    private static var waiting: AnyPublisher<Void, Never>?
-
-    static func ask() -> AnyPublisher<Void, Never> {
-        pendingPermission() ?? Just(()).eraseToAnyPublisher()
-    }
-
-    private static func pendingPermission() -> AnyPublisher<Void, Never>? {
-        guard Preferences.entitledToPasskeys, access == .notDetermined else { return nil }
-        if let waiting { return waiting }
-        let permission = Future<Void, Never> { result in
-            ASAuthorizationWebBrowserPublicKeyCredentialManager().requestAuthorizationForPublicKeyCredentials { _ in
-                DispatchQueue.main.async {
-                    waiting = nil
-                    result(.success(()))
-                }
-            }
-        }.eraseToAnyPublisher()
-        waiting = permission
-        return permission
-    }
-
     // MARK: - a ceremony
-
-    /// How many a page has asked for, and the last as it was checked — for
-    /// the bench.
-    private(set) static var asked = 0
-    private(set) static var last: [String: Any] = [:]
 
     /// The answer can be immediate (including rejection) or come from an
     /// OS sheet much later. A reply belongs to just one WebKit request and
@@ -221,7 +188,7 @@ final class Passkeys: NSObject {
         }
         // Not asked for here: a site loading is no time for macOS's question.
         // Until it has been answered, the field offers none.
-        guard Passkeys.access == .authorized else { return }
+        guard permission.access == .authorized else { return }
         let token = body["token"] as? String
         Task { @MainActor in
             let found = await ASAuthorizationWebBrowserPublicKeyCredentialManager().platformCredentials(forRelyingParty: rp)
@@ -255,8 +222,7 @@ final class Passkeys: NSObject {
         else { return }
         conditional[key] = nil
         Passkeys.changed(web)
-        Passkeys.asked += 1
-        Passkeys.last = ["kind": "get", "rp": waiting.rp, "origin": waiting.origin, "requests": 1, "conditional": true]
+        activity.record(["kind": "get", "rp": waiting.rp, "origin": waiting.origin, "requests": 1, "conditional": true])
         Passkeys.log.notice("picked under the field for \(waiting.rp, privacy: .private)")
         if Store.testing {
             var reply = Passkeys.rehearsal("get", rp: waiting.rp, origin: waiting.origin, challenge: waiting.clientData.challenge)
@@ -275,7 +241,7 @@ final class Passkeys: NSObject {
         // Picked under the field: the passkey may not be the one the site
         // named, so what it kept can be read but nothing is written to it.
         request.largeBlob = Passkeys.largeBlobAssertion(waiting.body["largeBlob"], writing: false)
-        if let question = Passkeys.pendingPermission() {
+        if let question = permission.pending() {
             Task { @MainActor in
                 for await _ in question.values {
                     present([request], token: waiting.token, in: web.window, body: waiting.body, answer: waiting.answer)
@@ -420,9 +386,8 @@ final class Passkeys: NSObject {
             return refuse(answer, "NotSupportedError", "No authenticator here can make that kind of key.")
         }
 
-        Passkeys.asked += 1
-        Passkeys.last = ["kind": kind, "rp": rp, "origin": origin, "requests": requests.count, "keysOnly": keysOnly,
-                         "topOrigin": clientData.topOrigin ?? "", "crossOrigin": clientData.crossOrigin == .crossOrigin]
+        activity.record(["kind": kind, "rp": rp, "origin": origin, "requests": requests.count, "keysOnly": keysOnly,
+                         "topOrigin": clientData.topOrigin ?? "", "crossOrigin": clientData.crossOrigin == .crossOrigin])
         Passkeys.log.notice("\(kind, privacy: .public) for \(rp, privacy: .private) from \(origin, privacy: .private)")
         // A test run never shows the sheet: it would open on the screen of
         // whoever is working beside it. It gets a credential made up on the
@@ -443,7 +408,7 @@ final class Passkeys: NSObject {
 
         let token = body["token"] as? String
         // macOS's question is about the Mac's own passkeys, not a key's.
-        if !keysOnly, let question = Passkeys.pendingPermission() {
+        if !keysOnly, let question = permission.pending() {
             Task { @MainActor in
                 for await _ in question.values {
                     present(requests, token: token, in: caller.window, body: body, answer: answer)

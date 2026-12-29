@@ -43,7 +43,8 @@ struct SettingsPanel: View {
     /// Whether macOS lets Search use its passkeys, kept here so the row that
     /// asks goes away once it has been answered: macOS says nothing when it
     /// changes.
-    @State private var passkeyAccess = Passkeys.access
+    @State private var passkeyAccess: PasskeyAccess
+    @State private var permissionRequest: AnyCancellable?
     /// A site shortcut being written, kept out of Preferences until it's saved.
     @State private var draft: Keyword?
     @State private var page: Page
@@ -75,6 +76,7 @@ struct SettingsPanel: View {
         self.browser = browser
         self.prefs = prefs
         let defaults = browser.windows.defaultApps
+        _passkeyAccess = State(initialValue: browser.signIn.passkeys.permission.access)
         _isDefault = State(initialValue: defaults.handlesWeb)
         _mailDefault = State(initialValue: defaults.handlesMail)
         _mailHandler = State(initialValue: defaults.mailName)
@@ -891,7 +893,7 @@ struct SettingsPanel: View {
         case "passkeys":
             return !prefs.passkeysPossible
                 ? "Needs an Apple entitlement this build doesn't have"
-                : Passkeys.access == .denied
+                : browser.signIn.passkeys.permission.access == .denied
                 ? "macOS was told no: System Settings › Privacy & Security › Passkeys"
                 : item.detail
         case "pins.meetings" where meetingsDenied: return "Calendars access is off in System Settings › Privacy & Security"
@@ -1619,12 +1621,11 @@ struct SettingsPanel: View {
                 SettingRow(icon: "lock.open", title: "Let Search use this Mac's passkeys",
                            detail: "macOS asks once. Until then, sign-in fields offer no passkeys") {
                     Pill("Allow…") {
-                        Task { @MainActor in
-                            for await _ in Passkeys.ask().values {
-                                passkeyAccess = Passkeys.access
-                                if passkeyAccess == .denied {
-                                    browser.announce("macOS was told no: System Settings › Privacy & Security › Passkeys")
-                                }
+                        let permission = browser.signIn.passkeys.permission
+                        permissionRequest = permission.ask().sink {
+                            passkeyAccess = permission.access
+                            if passkeyAccess == .denied {
+                                browser.announce("macOS was told no: System Settings › Privacy & Security › Passkeys")
                             }
                         }
                     }

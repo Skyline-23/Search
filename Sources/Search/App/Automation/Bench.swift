@@ -1763,11 +1763,11 @@ final class Bench {
             out["dialogs"] = Dialogs.askedInTest
             out["asking"] = browser.asking.map { "\($0.host) \($0.wants)" + ($0.once ? " once" : "") + ($0.keeps ? "" : " unkept") } ?? ""
             out["locationAnswered"] = Browser.locationAnswered ?? ""
-            out["passkeyAsks"] = Passkeys.asked
+            out["passkeyAsks"] = browser.signIn.passkeys.activity.asked
             out["handedOff"] = browser.windows.linkProbe.handedOff
             // Email links: compose pages opened, links handed on (Webmail.swift).
             out["mail"] = browser.windows.linkProbe.mail
-            out["passkeyLast"] = Passkeys.last
+            out["passkeyLast"] = browser.signIn.passkeys.activity.last
             answer(out)
 
         case "press":

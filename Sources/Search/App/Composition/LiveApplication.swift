@@ -134,10 +134,11 @@ final class LiveApplication: ApplicationSource {
         let cards = CardKeeper(shelf: Store.testing ? MemoryShelf() : KeychainShelf(),
                                proof: CardProof(owner: owner, locks: locks), settings: settings)
         let passwords = KeychainPasswords(protection: protection)
+        let permission = PasskeyPermission(source: !Store.testing && preferences.passkeysPossible ? MacPasskeyPermission() : nil)
         let signIn = SignInProviders(
             protection: protection, cards: cards, passwords: passwords, library: passwords, importer: PasswordImport(),
             apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings()),
-            passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
+            passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
         return AppDependencies(
             spotify: spotify, updater: updater, preferences: preferences, directory: directory, agentAccess: agentAccess,
