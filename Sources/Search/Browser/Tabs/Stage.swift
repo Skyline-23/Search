@@ -511,13 +511,6 @@ final class StageView: NSView {
         page.alphaValue = 1
     }
 
-    /// The Web Inspector each page off show had docked beside it. WebKit
-    /// docks it once, on show; a page coming back without it was laid out
-    /// short, beside an empty space. Weak both ways: a closed tab's page
-    /// takes its entry with it, and an inspector is kept by WebKit while it
-    /// is open, never by this.
-    private static let docks = NSMapTable<NSView, NSView>.weakToWeakObjects()
-
     /// Round, as the page's card is (see CardEdge): the web view is cut to
     /// the corners by this view's own layer, which a clip of SwiftUI's isn't
     /// always carried down to.
@@ -709,7 +702,7 @@ final class StageView: NSView {
             awayFromHere = nil
         }
         if let leaving = wanted, leaving !== page, let dock = subviews.first(where: Self.isInspector) {
-            Self.docks.setObject(dock, forKey: leaving)
+            (leaving as? PageView)?.inspectorDock = dock
             dock.removeFromSuperview()
         }
         let chosen = page !== wanted
@@ -917,10 +910,10 @@ final class StageView: NSView {
             // Seen — unless it has yet to draw, and would be seen white.
             wanted.alphaValue = (wanted as? PageView)?.unpainted == true ? 0 : 1
             addSubview(wanted)
-            if docked, let dock = Self.docks.object(forKey: wanted) {
+            if docked, let dock = (wanted as? PageView)?.inspectorDock {
                 addSubview(dock, positioned: .below, relativeTo: wanted)
             }
-            Self.docks.removeObject(forKey: wanted)
+            (wanted as? PageView)?.inspectorDock = nil
             // Full size, which WebKit, with its inspector back, cuts down to
             // make room for it again at the stage's size now.
             wanted.frame = bounds

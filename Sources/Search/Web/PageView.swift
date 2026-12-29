@@ -15,6 +15,11 @@ protocol PageSurfaceOwner: AnyObject {
 
 /// A web view that reads the two-finger swipe for itself.
 final class PageView: WKWebView, NSTextContent {
+    /// WebKit keeps its dock alive while the inspector is open, but only
+    /// installs it once. A page switching stages takes its inspector back
+    /// with it (#278), without keeping either the old dock or stage alive.
+    weak var inspectorDock: NSView?
+
     private(set) var pageServices: PageServices
 
     func attach(to services: PageServices) {

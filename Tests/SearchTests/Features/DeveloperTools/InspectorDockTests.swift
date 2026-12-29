@@ -51,6 +51,28 @@ final class InspectorDockTests: XCTestCase {
         return (stage, window)
     }
 
+    func testOnlyTheDepartingPageRemembersItsInspectorWhileWebKitKeepsItOpen() {
+        let (stage, window) = stage()
+        let windows = isolatedWindows()
+        let first = Tab(services: windows.pageServices, bench: true)
+        let second = Tab(services: windows.pageServices, bench: true)
+        defer {
+            first.close()
+            second.close()
+            window.close()
+        }
+        stage.show(first.web)
+        autoreleasepool {
+            let dock = WKInspectorDockStandInView(frame: stage.bounds)
+            stage.addSubview(dock)
+            stage.show(second.web)
+            XCTAssertNil(dock.superview)
+            XCTAssertTrue(first.web.inspectorDock === dock)
+            XCTAssertNil(second.web.inspectorDock)
+        }
+        XCTAssertNil(first.web.inspectorDock)
+    }
+
     func testSideDockedInspectorFillsTheStageHeight() {
         let (stage, window) = stage()
         defer { window.close() }
