@@ -3697,7 +3697,7 @@ private struct PinSquare: View, Equatable {
         // (idea 1328): a press on the speaker mutes and does nothing else —
         // it used to take the page from the pin you were on as well.
         .overlay(alignment: .bottomTrailing) {
-            if CornerSpeaker.shows(for: tab), !lettering, !titled { CornerSpeaker(tab: tab) }
+            if CornerSpeaker.shows(for: tab), !lettering, !titled { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
         .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
@@ -3973,7 +3973,7 @@ private struct SideRow: View, Equatable {
                             // does on a pinned square (CornerSpeaker).
                             .overlay(alignment: .bottomTrailing) {
                                 if interactive, CornerSpeaker.shows(for: tab) {
-                                    CornerSpeaker(tab: tab, size: 11)
+                                    CornerSpeaker(tab: tab, speakers: browser.popovers.speakers, size: 11)
                                 } else if tab.agent || tab.agentWorking {
                                     AgentMark(tab: tab)
                                 }
@@ -4042,7 +4042,7 @@ private struct SideRow: View, Equatable {
             if interactive {
                 title.contentShape(Rectangle())
                     .modifier(TabPress(drag: browser.windows.tabDrag, enabled: !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
-                                       pressing: $pressed, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
+                                       pressing: $pressed, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
                         browser.clearTabSelection()
                         browser.select(tab, taking: true)
                     })
@@ -4146,7 +4146,7 @@ private struct SideRow: View, Equatable {
         .modifier(Shake(travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: rowCorner, style: .continuous))
-        .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
+        .modifier(OneClick(double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
             guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
             if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }

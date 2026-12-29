@@ -511,7 +511,7 @@ struct IconTile: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if speaker && !pilled { CornerSpeaker(tab: tab) }
+            if speaker && !pilled { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
         .background { if !half && !pilled { ground.animation(Motion.quick, value: live) } }
         .overlay {
@@ -628,6 +628,20 @@ struct IconTile: View {
     }
 }
 
+@MainActor
+final class TabSpeakers {
+
+    /// The tabs whose speaker is under the pointer: a left press on one
+    /// leaves its tab's glance up (PinPreview.dismisses) and doesn't count
+    /// as a press on the tab (TabPress, OneClick).
+    var hovered: Set<Tab.ID> = []
+
+    /// Where each speaker was drawn, for the tests' clicks (see Store.testing).
+    /// Kept as the view goes: a tab drawn again in a space's map would clear
+    /// the place the row wrote.
+    var frames: [Tab.ID: CGRect] = [:]
+}
+
 /// The speaker of a tab: small, in its mark's bottom corner, on a disc of
 /// the ground so it reads over any icon. Hovering grows it a little and
 /// brightens the disc and the mark; pressing dips it, so it reads as a button
@@ -635,20 +649,11 @@ struct IconTile: View {
 /// square, a row and an icons-only tile all wear it (idea 1328).
 struct CornerSpeaker: View {
     @ObservedObject var tab: Tab
+    let speakers: TabSpeakers
     /// 13 on a pinned square's 16-point mark; 11 on a row's 15-point one,
     /// where the disc is a corner tag rather than a second mark.
     var size: CGFloat = 13
     @State private var hovering = false
-
-    /// The tabs whose speaker is under the pointer: a left press on one
-    /// leaves its tab's glance up (PinPreview.dismisses) and doesn't count
-    /// as a press on the tab (TabPress, OneClick).
-    @MainActor static var hovered: Set<Tab.ID> = []
-
-    /// Where each speaker was drawn, for the tests' clicks (see Store.testing).
-    /// Kept as the view goes: a tab drawn again in a space's map would clear
-    /// the place the row wrote.
-    @MainActor static var frames: [Tab.ID: CGRect] = [:]
 
     /// Whether a tile or a square of `tab` wears it: its page plays sound,
     /// or was muted, and isn't on its way (the ring has the place then).
@@ -666,13 +671,13 @@ struct CornerSpeaker: View {
         .offset(x: size * 3 / 13, y: size * 3 / 13)
         .onHover { over in
             hovering = over
-            if over { Self.hovered.insert(tab.id) } else { Self.hovered.remove(tab.id) }
+            if over { speakers.hovered.insert(tab.id) } else { speakers.hovered.remove(tab.id) }
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
-            if Store.testing { Self.frames[tab.id] = frame }
+            if Store.testing { speakers.frames[tab.id] = frame }
         }
         .onDisappear {
-            Self.hovered.remove(tab.id)
+            speakers.hovered.remove(tab.id)
         }
     }
 }

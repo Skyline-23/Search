@@ -1365,11 +1365,11 @@ private struct TabPill: View, Equatable {
                   PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }
             browser.clearTabSelection()
             browser.goHome(tab)
-        }, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
+        }, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
-        .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
+        .modifier(OneClick(double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
             guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             // A pinned square is already its page: a click on it does no more.
             guard !(live && pinned) else { return }
@@ -1383,7 +1383,7 @@ private struct TabPill: View, Equatable {
         // the speaker mutes and does nothing else — it used to take the page
         // from the tab you were on as well, as the press heard the square.
         .overlay(alignment: .bottomTrailing) {
-            if pinned, CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
+            if pinned, CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
         .animation(Motion.quick, value: pinned && CornerSpeaker.shows(for: tab))
         .overlay { MiddleClick(act: close) }
@@ -1442,7 +1442,7 @@ private struct TabPill: View, Equatable {
                         .modifier(SleepMoon(visible: tab.showsSleepMoon))
                         .overlay(alignment: .bottomTrailing) {
                             if CornerSpeaker.shows(for: tab) {
-                                CornerSpeaker(tab: tab, size: 11)
+                                CornerSpeaker(tab: tab, speakers: browser.popovers.speakers, size: 11)
                             } else {
                                 AgentMark(tab: tab)
                             }
@@ -1502,7 +1502,7 @@ private struct TabPill: View, Equatable {
                         .modifier(SleepMoon(visible: tab.showsSleepMoon))
                         .overlay(alignment: .bottomTrailing) {
                             if CornerSpeaker.shows(for: tab) {
-                                CornerSpeaker(tab: tab, size: 11)
+                                CornerSpeaker(tab: tab, speakers: browser.popovers.speakers, size: 11)
                             } else {
                                 AgentMark(tab: tab)
                             }

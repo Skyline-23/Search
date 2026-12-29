@@ -20,7 +20,7 @@ final class TabSpeakerClickTests: WindowTestCase {
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
-        CornerSpeaker.hovered = []
+        testWindows.popovers.speakers.hovered = []
         restore?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
@@ -35,7 +35,7 @@ final class TabSpeakerClickTests: WindowTestCase {
                                     width: Metrics.side, height: 240)
         // The window is never on screen: hover it from the outside, as a
         // real pointer would, just before the press.
-        CornerSpeaker.hovered.insert(playing.id)
+        testWindows.popovers.speakers.hovered.insert(playing.id)
 
         try await clickSpeaker(of: playing, in: window)
         XCTAssertTrue(playing.muted, "a click on the speaker mutes the page")
@@ -48,7 +48,7 @@ final class TabSpeakerClickTests: WindowTestCase {
         let (browser, playing, other) = playingPair()
         browser.prefs.tabsLayout = .top
         let window = try await show(TabBar(browser: browser), width: 900, height: browser.prefs.stripHeight)
-        CornerSpeaker.hovered.insert(playing.id)
+        testWindows.popovers.speakers.hovered.insert(playing.id)
 
         try await clickSpeaker(of: playing, in: window)
         XCTAssertTrue(playing.muted, "a click on the speaker mutes the page")
@@ -112,7 +112,7 @@ final class TabSpeakerClickTests: WindowTestCase {
 
     /// The speaker's own middle, drawn where the mark is.
     private func clickSpeaker(of tab: Search.Tab, in window: NSWindow) async throws {
-        let frame = try XCTUnwrap(CornerSpeaker.frames[tab.id], "the speaker was not drawn")
+        let frame = try XCTUnwrap(testWindows.popovers.speakers.frames[tab.id], "the speaker was not drawn")
         try await click(NSPoint(x: frame.midX, y: window.frame.height - frame.midY), in: window)
     }
 

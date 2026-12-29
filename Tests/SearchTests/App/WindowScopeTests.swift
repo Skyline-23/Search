@@ -20,6 +20,10 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertTrue(first.popovers === second.popovers)
         XCTAssertTrue(first.popovers.spaceTip === second.popovers.spaceTip)
         XCTAssertFalse(first.popovers.spaceTip === separate.popovers.spaceTip)
+        let id = UUID()
+        first.popovers.speakers.hovered.insert(id)
+        XCTAssertTrue(second.popovers.speakers.hovered.contains(id))
+        XCTAssertFalse(separate.popovers.speakers.hovered.contains(id))
         weak var pending: SpaceTip?
         do {
             let tip = SpaceTip(input: nil)

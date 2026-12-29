@@ -114,7 +114,7 @@ final class PinSpeakerClickTests: WindowTestCase {
 
     /// The speaker's own middle, drawn where the square is.
     private func clickSpeaker(of tab: Search.Tab, in window: NSWindow) async throws {
-        let frame = try XCTUnwrap(CornerSpeaker.frames[tab.id], "the speaker was not drawn")
+        let frame = try XCTUnwrap(testWindows.popovers.speakers.frames[tab.id], "the speaker was not drawn")
         try await click(NSPoint(x: frame.midX, y: window.frame.height - frame.midY), in: window)
     }
 
