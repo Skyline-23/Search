@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -35,6 +36,21 @@ final class SitePanelFrameRateTests: WindowTestCase {
 
         pages.drop(in: browser)
         XCTAssertFalse(pages.siteViews.contains { $0 === web })
+    }
+
+    func testASubscriptionDoesNotKeepTheSystemPowerMonitorAlive() {
+        weak var released: SystemPagePower?
+        var changes: [Bool] = []
+        var subscriptions = Set<AnyCancellable>()
+        do {
+            let monitor = SystemPagePower()
+            released = monitor
+            monitor.connected.sink { changes.append($0) }.store(in: &subscriptions)
+            monitor.connected.sink { changes.append($0) }.store(in: &subscriptions)
+            XCTAssertEqual(changes.count, 2)
+        }
+        XCTAssertNil(released)
+        subscriptions.removeAll()
     }
 
     func testChangingModesStopsListeningToTheOtherSource() {

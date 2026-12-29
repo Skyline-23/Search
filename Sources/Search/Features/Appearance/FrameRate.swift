@@ -38,12 +38,13 @@ protocol PagePower {
 
 /// IOKit reports power transitions once for the Mac. Only a page owner
 /// currently in On Power mode subscribes to that signal.
-struct SystemPagePower: PagePower {
-    private static let changes = PassthroughSubject<Bool, Never>()
+@MainActor
+final class SystemPagePower: PagePower {
+    private let changes = PassthroughSubject<Bool, Never>()
 
     var connected: AnyPublisher<Bool, Never> {
-        Self.watchPower()
-        return Self.changes.prepend(Self.onPower).eraseToAnyPublisher()
+        watchPower()
+        return changes.prepend(Self.onPower).eraseToAnyPublisher()
     }
 
     /// The Mac is on its adapter, or has no battery to spare: only a laptop
@@ -55,17 +56,24 @@ struct SystemPagePower: PagePower {
         return (source as String) != kIOPSBatteryPowerValue
     }
 
-    /// Told when the adapter is plugged or pulled, from now on. Made once:
-    /// a mode other than "on power" just ignores what it hears.
-    private static var watching = false
+    /// Install one IOKit source on first use. It can outlive a mode
+    /// switch, but never the page owner that requested this monitor.
+    private var watching: AnyCancellable?
 
-    private static func watchPower() {
-        guard !watching,
-              let source = IOPSNotificationCreateRunLoopSource({ _ in
-                  Task { @MainActor in SystemPagePower.changes.send(SystemPagePower.onPower) }
-              }, nil)?.takeRetainedValue()
-        else { return }
-        watching = true
+    private func watchPower() {
+        guard watching == nil else { return }
+        let context = Unmanaged.passUnretained(changes).toOpaque()
+        guard let source = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            // This source is installed exclusively on the main run loop.
+            MainActor.assumeIsolated {
+                let signal = Unmanaged<PassthroughSubject<Bool, Never>>.fromOpaque(context).takeUnretainedValue()
+                signal.send(SystemPagePower.onPower)
+            }
+        }, context)?.takeRetainedValue() else { return }
+        watching = AnyCancellable { [changes] in
+            withExtendedLifetime(changes) { CFRunLoopSourceInvalidate(source) }
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
 }
