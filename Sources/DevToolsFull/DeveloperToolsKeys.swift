@@ -282,7 +282,7 @@ final class DeveloperToolsKeys {
     /// (DeveloperSourceKeys: its ⌘P box, Esc for its find bar), then the
     /// Elements panel's (DeveloperElementsKeys), then DevTools' own.
     static func takeFirst(_ event: NSEvent, in tools: DeveloperTools) -> Bool {
-        guard tools.session?.owns(event.window) == true else { return false }
+        guard let session = tools.session, session.owns(event.window) else { return false }
         // A sheet up (DeveloperSheets) has the keyboard: Esc closes it,
         // unless a shortcut is being recorded, and DevTools' own keys wait.
         if tools.sheets.front != nil {
@@ -295,7 +295,7 @@ final class DeveloperToolsKeys {
             return false
         }
         if event.type == .keyDown, DeveloperSourceKeys.take(event) { return true }
-        if event.type == .keyDown || event.type == .leftMouseDown, DeveloperElementsKeys.take(event) { return true }
+        if event.type == .keyDown || event.type == .leftMouseDown, session.panelKeys.elements.take(event) { return true }
         return take(event, in: tools)
     }
 
@@ -533,6 +533,7 @@ final class DeveloperPanelInput<Command> {
 final class DeveloperPanelKeys {
     enum Network { case find, detailsOpen, closeDetails }
     enum Performance { case save, load, find }
+    let elements = DeveloperElementsKeys()
     let network = DeveloperPanelInput<Network>()
     let performance = DeveloperPanelInput<Performance>()
 }

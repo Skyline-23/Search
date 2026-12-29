@@ -30,7 +30,7 @@ struct DeveloperElementsView: View {
             }
         }
         // Where the panel is, for its ⌘ keys (DeveloperElementsKeys).
-        .background(DeveloperElementsKeyRegion())
+        .background(DeveloperElementsKeyRegion(keys: session.panelKeys.elements))
         .onAppear { session.loadCatalog() }
         // Computed → Styles and back, from links in the other pane.
         .onReceive(session.elements.$requestedSidebar.compactMap { $0 }) { name in
@@ -222,21 +222,21 @@ struct DeveloperDOMTreeView: View {
         }
         .onAppear {
             tree.attach(session)
-            DeveloperElementsKeys.actions = keyActions
+        }
+        .onReceive(session.panelKeys.elements.shortcuts.events) { request in
+            request.handled = handleShortcut(request.command)
         }
         .onDisappear {
-            DeveloperElementsKeys.actions = nil
-            DeveloperElementsKeys.treeFocused = false
+            session.panelKeys.elements.treeFocused = false
         }
         .onChange(of: ObjectIdentifier(session)) { _, _ in
             tree.attach(session)
-            DeveloperElementsKeys.actions = keyActions
         }
         .onChange(of: session.selectedNode) { _, id in
             if id != nil { elements.adoptedSelection = nil }
         }
         .onChange(of: focus) { _, now in
-            DeveloperElementsKeys.treeFocused = now == .tree
+            session.panelKeys.elements.treeFocused = now == .tree
             if now == .editor { switching = false }
         }
     }
@@ -284,29 +284,26 @@ struct DeveloperDOMTreeView: View {
     /// The panel's ⌘ keys (DeveloperElementsKeys): ⌘F and ⌘G anywhere in
     /// the panel, ⌘Z and ⇧⌘Z there unless a field is being typed in, and
     /// the clipboard keys while the tree has the keyboard.
-    private var keyActions: DeveloperElementsKeys.Actions {
-        DeveloperElementsKeys.Actions(
-            find: { openSearch() },
-            findNext: { backwards in
-                guard searching else { return false }
-                step(backwards ? -1 : 1)
-                return true
-            },
-            undo: { session.undo() },
-            redo: { session.redo() },
-            clipboard: { operation in
-                guard editing == nil, let id = session.selectedNode, let node = session.nodes[id],
-                      node.pseudoType == nil, [1, 3, 8].contains(node.type) else { return false }
-                switch operation {
-                case .copy: session.copyNode(id)
-                case .cut: session.cut(id)
-                case .paste:
-                    guard node.type == 1, let clip = elements.clipboard, clip.node != id else { return true }
-                    session.paste(into: id)
-                }
-                return true
+    private func handleShortcut(_ key: DeveloperElementsKeys.Command) -> Bool {
+        switch key {
+        case .find: openSearch()
+        case .next(let backwards):
+            guard searching else { return false }
+            step(backwards ? -1 : 1)
+        case .undo: session.undo()
+        case .redo: session.redo()
+        case .clipboard(let operation):
+            guard editing == nil, let id = session.selectedNode, let node = session.nodes[id],
+                  node.pseudoType == nil, [1, 3, 8].contains(node.type) else { return false }
+            switch operation {
+            case .copy: session.copyNode(id)
+            case .cut: session.cut(id)
+            case .paste:
+                guard node.type == 1, let clip = elements.clipboard, clip.node != id else { return true }
+                session.paste(into: id)
             }
-        )
+        }
+        return true
     }
 
     private var toolbar: some View {
@@ -1238,37 +1235,25 @@ private extension View {
 /// through its matches, and ⌘Z and ⇧⌘Z undo and redo DOM edits, though a
 /// field being typed in keeps them for its text; while the tree has the
 /// keyboard, ⌘C, ⌘X and ⌘V copy, cut and paste the selected node.
-enum DeveloperElementsKeys {
+@MainActor
+final class DeveloperElementsKeys {
     enum Clipboard { case copy, cut, paste }
-
-    struct Actions {
-        var find: () -> Void
-        /// False while there is no search to step through.
-        var findNext: (_ backwards: Bool) -> Bool
-        var undo: () -> Void
-        var redo: () -> Void
-        /// False when there is no node to copy, cut or paste into.
-        var clipboard: (Clipboard) -> Bool
+    enum Command { case find, next(Bool), undo, redo, clipboard(Clipboard) }
+    let shortcuts = DeveloperPanelInput<Command>()
+    var treeFocused = false
+    weak var region: NSView? {
+        didSet { if region !== oldValue { clickedInside = false } }
     }
+    private var clickedInside = false
 
-    /// The tree's, while it is on screen.
-    @MainActor static var actions: Actions?
-    /// Whether the tree itself has the keyboard (its FocusState).
-    @MainActor static var treeFocused = false
-    /// The panel on screen (DeveloperElementsKeyRegion).
-    @MainActor static weak var region: NSView?
-    /// The last click in the panel's window landed in the panel.
-    @MainActor private static var clickedInside = false
-    /// Asked by DevTools' key monitor (DeveloperToolsKeys.takeFirst), after
-    /// the code view's keys and before DevTools' own.
-    @MainActor static func take(_ event: NSEvent) -> Bool {
-        guard let window = event.window, let region = Self.region, region.window === window else { return false }
+    func take(_ event: NSEvent) -> Bool {
+        guard let window = event.window, let region, region.window === window, !region.isHiddenOrHasHiddenAncestor else { return false }
         let frame = region.convert(region.bounds, to: nil)
         if event.type == .leftMouseDown {
             clickedInside = frame.contains(event.locationInWindow)
             return false
         }
-        guard event.type == .keyDown, let actions = Self.actions else { return false }
+        guard event.type == .keyDown else { return false }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard flags == .command || flags == [.command, .shift] else { return false }
         let shifted = flags.contains(.shift)
@@ -1278,17 +1263,15 @@ enum DeveloperElementsKeys {
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch key {
         case "f" where !shifted:
-            actions.find()
-            return true
+            return shortcuts.send(.find)
         case "g":
-            return actions.findNext(shifted)
+            return shortcuts.send(.next(shifted))
         case "z":
             guard !typing else { return false }
-            if shifted { actions.redo() } else { actions.undo() }
-            return true
+            return shortcuts.send(shifted ? .redo : .undo)
         case "c", "x", "v":
             guard !shifted, !typing, treeFocused else { return false }
-            return actions.clipboard(key == "c" ? .copy : key == "x" ? .cut : .paste)
+            return shortcuts.send(.clipboard(key == "c" ? .copy : key == "x" ? .cut : .paste))
         default:
             return false
         }
@@ -1297,7 +1280,7 @@ enum DeveloperElementsKeys {
     /// Whether the keyboard is in the panel: a field or view inside its
     /// frame, or the SwiftUI host the tree's focus lives in while the tree
     /// has it or the panel was the last thing clicked. Never the page.
-    @MainActor private static func inPanel(_ responder: NSResponder?, region: NSView, frame: NSRect) -> Bool {
+    private func inPanel(_ responder: NSResponder?, region: NSView, frame: NSRect) -> Bool {
         var view = responder as? NSView
         // A field's editor stands in for the field.
         if let editor = view as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
@@ -1318,19 +1301,17 @@ enum DeveloperElementsKeys {
 /// Marks where the Elements panel is in its window, for its ⌘ keys; it
 /// takes no clicks.
 struct DeveloperElementsKeyRegion: NSViewRepresentable {
-    func makeNSView(context: Context) -> RegionView { RegionView() }
-    func updateNSView(_ view: RegionView, context: Context) {}
+    let keys: DeveloperElementsKeys
+
+    func makeNSView(context: Context) -> RegionView {
+        let view = RegionView()
+        keys.region = view
+        return view
+    }
+
+    func updateNSView(_ view: RegionView, context: Context) { keys.region = view }
 
     final class RegionView: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window != nil {
-                DeveloperElementsKeys.region = self
-            } else if DeveloperElementsKeys.region === self {
-                DeveloperElementsKeys.region = nil
-            }
-        }
-
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
