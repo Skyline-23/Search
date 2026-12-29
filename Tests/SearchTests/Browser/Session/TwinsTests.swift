@@ -72,8 +72,9 @@ final class TwinsTests: XCTestCase {
         defer { browser.closeAll() }
         let other = UUID(), group = UUID()
         defer { Twins.forget(other) }
-        browser.afterSpaceCreated = { _ in }
+        let original = browser.spaceID
         browser.addSpace(named: "Temporary")
+        browser.switchSpace(to: original)
         guard let space = browser.spaces.last?.id else { return XCTFail("Missing space") }
         let tab = TwinDef(id: a, url: "https://a.example/", title: "A", name: nil, group: group)
         Twins.set(space, [tab], groups: [TabGroup(id: group, name: "Work", collapsed: false)], from: browser)

@@ -96,7 +96,7 @@ final class LaunchDraftTests: XCTestCase {
             browser.showRow([secret], active: secret.id)
             up()
             browser.typed = "a private matter"
-            browser.move(secret, toSpace: other.id, follow: false)
+            browser.move(secret, toSpace: other.id, arrival: .stay)
             XCTAssertEqual(browser.active?.shy, false, key)
             XCTAssertEqual(browser.typed, "", key)
             XCTAssertNil(browser.engineQuestion(for: browser.typed), key)

@@ -232,11 +232,7 @@ struct PinFolderHeading: View {
                 }
                 if browser.spaces.count > 1 { Divider() }
                 Button("New Space…") {
-                    browser.askForSpace { space in
-                        browser.move(pinFolder: folder.id, toSpace: space.id) {
-                            browser.switchSpace(to: space.id)
-                        }
-                    }
+                    browser.askForSpace(.pinFolder(folder.id))
                 }
             }
             .help("Pages moved to a Space with different sign-ins reopen there.")

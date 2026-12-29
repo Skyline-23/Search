@@ -1,9 +1,31 @@
+import Combine
 import SwiftUI
+
+/// The card records identifiers, never a window, a tab or a completion
+/// handler. Replacing or dismissing it cancels its sheet and delayed work.
+@MainActor
+final class SpaceCreation {
+    enum Destination {
+        case show
+        case tab(Tab.ID)
+        case selection([Tab.ID])
+        case pinFolder(UUID)
+        case spread(Tab.ID, source: UUID)
+        case bookmarks(UUID, links: [(title: String, url: URL)])
+    }
+
+    let destination: Destination
+    var display: AnyCancellable?
+
+    init(_ destination: Destination) { self.destination = destination }
+}
 
 /// Temporary views and measurements for a space transition. No publication on
 /// each trackpad event.
 @MainActor
 final class SpaceTransition {
+    var creation: SpaceCreation?
+
     /// The space on its way in while its rows slide into place, before the
     /// column takes it (SpaceSwipe.bring): drawn in the place beside this one.
     var coming: UUID?

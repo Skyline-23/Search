@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import WebKit
 
@@ -955,8 +956,8 @@ extension Browser {
     func addSpace(named name: String, icon: String? = nil, sharesSignIns: Bool = true) {
         // Taken before the card goes: leaving it forgets what was waiting
         // for an ordinary space (Browser.makingSpace).
-        let after = afterSpaceCreated
-        afterSpaceCreated = nil
+        let destination = spaceMotion.creation?.destination ?? .show
+        spaceMotion.creation = nil
         makingSpace = false
         let made = Space(id: UUID(), name: name, colour: 0, icon: icon ?? freeIcon, sharesSignIns: sharesSignIns,
                          profile: profileID == Profile.personalID ? nil : profileID)
@@ -965,10 +966,21 @@ extension Browser {
         // after the home has been moved away from the start.
         spaces.append(made)
         directory.save(spaces, profile: profileID)
-        if let after {
-            after(made)
-        } else {
+        switch destination {
+        case .show:
             switchSpace(to: made.id)
+        case .tab(let id):
+            guard let tab = tabs.first(where: { $0.id == id }) else { return }
+            move(tab, toSpace: made.id, arrival: .show)
+        case .selection(let ids):
+            let selected = Set(ids)
+            move(tabs.filter { selected.contains($0.id) }, toSpace: made.id, show: true)
+        case .pinFolder(let folder):
+            move(pinFolder: folder, toSpace: made.id, show: true)
+        case .spread(let id, let source):
+            moveFromSpread(id, from: source, to: made.id)
+        case .bookmarks(let folder, let links):
+            finishConverting(folder, links: links, into: made)
         }
     }
 
@@ -981,7 +993,9 @@ extension Browser {
     }
 
     /// "New Space…": the card for a new space, in the column or the bar.
-    func askForSpace(then onCreated: ((Space) -> Void)? = nil) {
+    func askForSpace(_ destination: SpaceCreation.Destination = .show) {
+        let request = SpaceCreation(destination)
+        spaceMotion.creation = request
         // With every space side by side the column is under the panels, and
         // the card would come in out of sight: the panels put away first, then
         // the card slid in once the column is back.
@@ -989,13 +1003,18 @@ extension Browser {
             closeSpacesSpread()
             let gone = Motion.reduced ? 0
                 : SpacesSpread.slideTime(spaces.count, going: true) + SpacesSpread.drop * SpacesSpread.goingPace + 0.35
-            DispatchQueue.main.asyncAfter(deadline: .now() + gone) { [weak self] in
-                guard let self, !self.spacesSpread else { return }
-                self.askForSpace(then: onCreated)
-            }
+            request.display = Just(()).delay(for: .seconds(gone), scheduler: DispatchQueue.main)
+                .sink { [weak self, weak request] in
+                    guard let self, let request, self.spaceMotion.creation === request else { return }
+                    guard !self.spacesSpread else { return self.cancelSpaceCreation() }
+                    self.showCreation(request)
+                }
             return
         }
-        afterSpaceCreated = onCreated
+        showCreation(request)
+    }
+
+    private func showCreation(_ request: SpaceCreation) {
         // In place, where the next space would come in, in the column or the
         // bar alike; a question only while the tabs are folded out of sight.
         if !folded || peeking {
@@ -1003,17 +1022,18 @@ extension Browser {
             windows.swipes.start(for: self)
             windows.swipes.slide(self, to: spaces.count, from: here)
         } else {
-            Ask.newSpace(
-                folder: spaceFromFolder?.title,
-                then: { name, shared in self.addSpace(named: name, sharesSignIns: shared) },
-                cancelled: { self.cancelSpaceCreation() }
-            )
+            request.display = Ask.newSpace(folder: spaceFromFolder?.title)
+                .sink { [weak self, weak request] choice in
+                    guard let self, let request, self.spaceMotion.creation === request else { return }
+                    guard let choice else { return self.cancelSpaceCreation() }
+                    self.addSpace(named: choice.name, sharesSignIns: choice.shared)
+                }
         }
     }
 
     func cancelSpaceCreation() {
-        afterSpaceCreated = nil
-        spaceFromFolder = nil
+        spaceMotion.creation = nil
+        if spaceFromFolder != nil { spaceFromFolder = nil }
     }
 
     func renameSpace(_ id: UUID, to name: String) {
@@ -2492,7 +2512,7 @@ enum Ask {
     /// have — for when the column isn't there to hold the card.
     /// `folder`: the bookmarks folder it is made from (SpaceFolders.swift),
     /// its name typed in already and the folder shown under the choices.
-    static func newSpace(folder: String? = nil, then: @escaping (String, Bool) -> Void, cancelled: @escaping () -> Void) {
+    static func newSpace(folder: String?) -> Future<(name: String, shared: Bool)?, Never> {
         let alert = NSAlert()
         alert.messageText = "New Space"
         alert.informativeText = "Its own tabs. Signed in where your other spaces are, unless it starts afresh."
@@ -2521,10 +2541,11 @@ enum Ask {
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        show(alert) { ok in
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard ok, !name.isEmpty else { cancelled(); return }
-            then(name, fresh.state != .on)
+        return Future { answer in
+            show(alert) { ok in
+                let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                answer(.success(ok && !name.isEmpty ? (name, fresh.state != .on) : nil))
+            }
         }
     }
 

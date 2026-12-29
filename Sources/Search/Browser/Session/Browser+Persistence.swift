@@ -83,6 +83,7 @@ extension Browser {
         // Before it stops being one of the windows listing the same tabs.
         handOffLivePages()
         retired = true
+        cancelSpaceCreation()
         stopAwayWatch()
         dozing?.invalidate()
         dozing = nil

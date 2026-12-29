@@ -2400,11 +2400,7 @@ struct TabMenu: View {
                 }
                 if browser.spaces.count > 1 { Divider() }
                 Button("New Space…") {
-                    browser.askForSpace { space in
-                        browser.move(picked, toSpace: space.id) {
-                            browser.switchSpace(to: space.id)
-                        }
-                    }
+                    browser.askForSpace(.selection(picked.map(\.id)))
                 }
             }
             .help("Pages moved to a Space with different sign-ins reopen there.")
@@ -2557,11 +2553,7 @@ struct TabMenu: View {
                 }
                 if browser.spaces.count > 1 { Divider() }
                 Button("New Space…") {
-                    browser.askForSpace { space in
-                        browser.move(tab, toSpace: space.id) {
-                            browser.switchSpace(to: space.id)
-                        }
-                    }
+                    browser.askForSpace(.tab(tab.id))
                 }
             }
             .help("Pages moved to a Space with different sign-ins reopen there.")

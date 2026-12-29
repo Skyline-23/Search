@@ -1,6 +1,12 @@
 import Foundation
 
 extension Browser {
+    enum MoveArrival {
+        case followActive
+        case stay
+        case show
+    }
+
     /// Dragged from one place in the row to another.
     func move(_ tab: Tab, to index: Int) {
         guard tabs.indices.contains(index) else { return }
@@ -14,8 +20,8 @@ extension Browser {
     /// page has unsaved form entries; the new view then opens in that space.
     /// The page in front, moved on its own, takes the window with it so it
     /// stays on screen in its new space; a background tab, or one carried
-    /// between the panels (SpacesSpread.swift, `follow` false), goes quietly.
-    func move(_ tab: Tab, toSpace id: UUID, follow: Bool = true, then: (() -> Void)? = nil) {
+    /// between the panels (SpacesSpread.swift, `.stay`), goes quietly.
+    func move(_ tab: Tab, toSpace id: UUID, arrival: MoveArrival = .followActive, then: (() -> Void)? = nil) {
         guard prefs.usesSpaces, id != spaceID,
               spaces.contains(where: { $0.id == id }),
               tabs.contains(where: { $0.id == tab.id }), !tab.bench,
@@ -26,9 +32,9 @@ extension Browser {
             guard let self, let tab else { return }
             // A page of a split stays behind with its partner, as it always
             // has; one on its own is still the page on screen after the move.
-            let front = follow && self.activeID == tab.id && self.split(for: tab) == nil
+            let front = arrival != .stay && self.activeID == tab.id && self.split(for: tab) == nil
             guard self.finishMove(tab, toSpace: id, front: front) else { return }
-            if front { self.switchSpace(to: id) }
+            if front || arrival == .show { self.switchSpace(to: id) }
             then?()
         }
         guard !tab.shy, tab.store !== directory.store(for: id) else {
@@ -117,7 +123,7 @@ extension Browser {
     /// rows, as Delete Folder leaves them. As Move Group to Space, a space
     /// with other sign-ins asks first only when a page has unsaved form
     /// entries, once for the folder.
-    func move(pinFolder id: UUID, toSpace target: UUID, then: (() -> Void)? = nil) {
+    func move(pinFolder id: UUID, toSpace target: UUID, show: Bool = false) {
         guard prefs.usesSpaces, prefs.showsPinFolders, !privateWindow, target != spaceID,
               let destination = spaces.first(where: { $0.id == target }),
               let folder = pinFolders.first(where: { $0.id == id })
@@ -151,7 +157,7 @@ extension Browser {
             self.writeSession(now: true)
             if let row = self.parked[target] { self.writeSession(now: true, space: target, row: row) }
             self.announce("Moved \(folder.name) to \(destination.name)")
-            then?()
+            if show { self.switchSpace(to: target) }
         }
         let store = directory.store(for: target)
         guard movable.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
@@ -175,7 +181,7 @@ extension Browser {
     /// Move to Space with several tabs picked: each goes as Move to Space
     /// takes one, and a space with other sign-ins asks first only when a
     /// page has unsaved form entries, once for all of them.
-    func move(_ moving: [Tab], toSpace id: UUID, then: (() -> Void)? = nil) {
+    func move(_ moving: [Tab], toSpace id: UUID, show: Bool = false) {
         guard prefs.usesSpaces, id != spaceID,
               let destination = spaces.first(where: { $0.id == id })
         else { return }
@@ -202,7 +208,7 @@ extension Browser {
             self.writeSession(now: true)
             if let row = self.parked[id] { self.writeSession(now: true, space: id, row: row) }
             self.announce("Moved \(going.count) tabs to \(destination.name)")
-            then?()
+            if show { self.switchSpace(to: id) }
         }
         let store = directory.store(for: id)
         guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
@@ -229,12 +235,12 @@ extension Browser {
     /// reopening with the other's sign-ins where they differ, as Move to
     /// Space reopens it, and asking first only when the page has unsaved
     /// form entries. Not a pin: a pin is its space's, in its pins' list.
-    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, follow: Bool = true, then: (() -> Void)? = nil) {
+    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, arrival: MoveArrival = .followActive, then: (() -> Void)? = nil) {
         guard prefs.usesSpaces, !privateWindow, source != target, tab.pin == nil, !tab.everywhere, !tab.bench,
               spaces.contains(where: { $0.id == target }),
               tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
         else { return }
-        if source == spaceID { return move(tab, toSpace: target, follow: follow, then: then) }
+        if source == spaceID { return move(tab, toSpace: target, arrival: arrival, then: then) }
         guard parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true,
               let destination = spaces.first(where: { $0.id == target }) else { return }
         let complete: () -> Void = { [weak self, weak tab] in

@@ -475,10 +475,7 @@ final class Browser: NSObject, ObservableObject {
         // space): the folder it was being made from is forgotten with it, so
         // the next New Space… is an ordinary one (SpaceFolders.swift).
         didSet {
-            if oldValue, !makingSpace, spaceFromFolder != nil {
-                spaceFromFolder = nil
-                afterSpaceCreated = nil
-            }
+            if oldValue, !makingSpace { cancelSpaceCreation() }
         }
     }
     /// Every space's column laid out side by side beside this one
@@ -492,8 +489,6 @@ final class Browser: NSObject, ObservableObject {
     /// pages in a single panel in their place, from the tray's buttons.
     @Published var spreadShows: SpreadPlace = .spaces
     @Published var spreadZoom: CGFloat = 1
-    /// A tab being sent into the Space being made from its context menu.
-    var afterSpaceCreated: ((Space) -> Void)?
     /// The bookmarks folder the space being made comes from, shown at the
     /// foot of the new-space card (see SpaceFolders.swift).
     @Published var spaceFromFolder: Bookmark?

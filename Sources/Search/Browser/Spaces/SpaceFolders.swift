@@ -32,15 +32,16 @@ extension Browser {
                  confirm: "Continue") { [weak self] in
             guard let self else { return }
             self.spaceFromFolder = folder
-            self.askForSpace { [weak self] space in
-                guard let self else { return }
-                self.spaceFromFolder = nil
-                self.pinRows(links, into: space.id)
-                self.bookmarks.remove(folder.id)
-                self.switchSpace(to: space.id)
-                self.pinsChanged(in: space.id)
-            }
+            self.askForSpace(.bookmarks(folder.id, links: links))
         }
+    }
+
+    func finishConverting(_ folder: UUID, links: [(title: String, url: URL)], into space: Space) {
+        spaceFromFolder = nil
+        pinRows(links, into: space.id)
+        bookmarks.remove(folder)
+        switchSpace(to: space.id)
+        pinsChanged(in: space.id)
     }
 
     /// "Convert to Folder…" on a space's menus.

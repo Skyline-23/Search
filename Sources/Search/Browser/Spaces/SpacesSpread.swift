@@ -263,7 +263,7 @@ extension Browser {
         if source != target {
             let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
             guard let tab = row.first(where: { $0.id == id }) else { return }
-            move(tab, from: source, toSpace: target, follow: false) { [weak self] in
+            move(tab, from: source, toSpace: target, arrival: .stay) { [weak self] in
                 self?.groupFromSpread(id, from: target, into: group, in: target, before: member)
             }
             return
@@ -301,7 +301,7 @@ extension Browser {
     func moveFromSpread(_ id: UUID, from source: UUID, to target: UUID) {
         let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
         guard let tab = row.first(where: { $0.id == id }) else { return }
-        move(tab, from: source, toSpace: target, follow: false)
+        move(tab, from: source, toSpace: target, arrival: .stay)
     }
 
     /// A panel's name typed in its place (a double-click on it), kept as
@@ -1483,7 +1483,7 @@ private struct SpreadTabMenu: View {
                 }
                 if browser.spaces.count > 1 { Divider() }
                 Button("New Space…") {
-                    browser.askForSpace { made in browser.moveFromSpread(id, from: here, to: made.id) }
+                    browser.askForSpace(.spread(id, source: here))
                 }
             }
             .help("Pages moved to a Space with different sign-ins reopen there.")
