@@ -4,6 +4,7 @@ import unittest
 from threading import Barrier, Lock
 
 from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, reported_cases, isolated_suites, process_groups
+from compare_swift_runs import compare
 from swift_workers import batches, capacity, execute
 
 
@@ -116,6 +117,32 @@ class SwiftSuitesTests(unittest.TestCase):
         for result in ("passed", "skipped", "failed"):
             output = f"{started}\nTest Case '-[Module.Suite testOne]' {result} (0.3 seconds)."
             self.assertEqual(reported_cases(output), [("Module.Suite/testOne", result)])
+
+    def test_keyboard_focus_is_serial_even_in_an_independent_product(self):
+        names = ["SearchSignInTests.InputTests/testA", "SearchSignInTests.FormFieldCorpusTests/testB"]
+        work = list(batches(Path("."), Path("."), [("SearchSignInTests", names)]))
+        self.assertEqual([(b.cases, b.lane) for b in work], [([names[0]], "independent"), ([names[1]], "ui")])
+
+    def test_report_comparison_requires_matching_inputs_and_real_concurrency(self):
+        def run(start, pid, name, status):
+            return {"start": start, "duration": 2, "pid": pid, "exit": 0, "product": "One",
+                    "lane": "independent", "cases": {name: status}}
+
+        serial = {"inputs": "same", "workers": 1, "app": {"cases": 2},
+                  "runs": [run(0, 1, "A", "passed"), run(2, 2, "B", "skipped")]}
+        parallel = dict(serial, workers=2, runs=[run(0, 1, "A", "passed"), run(1, 2, "B", "skipped")])
+        self.assertEqual(compare(serial, parallel), ({"passed": 1, "skipped": 1}, 2))
+        for broken in (serial, dict(parallel, inputs="other"), dict(parallel, workers=1),
+                       dict(parallel, app={"cases": 3}), dict(parallel, runs=parallel["runs"][:1])):
+            with self.assertRaises(ValueError):
+                compare(serial, broken)
+        for change in ({"exit": 1}, {"pid": 1}, {"lane": "alone"}, {"cases": {"B": "passed"}},
+                       {"cases": {"C": "skipped"}}, {"cases": {"A": "skipped"}}):
+            runs = [parallel["runs"][0], dict(parallel["runs"][1], **change)]
+            with self.assertRaises(ValueError):
+                compare(serial, dict(parallel, runs=runs))
+        with self.assertRaises(ValueError):
+            compare(serial, dict(parallel, runs=[dict(item, lane="ui") for item in parallel["runs"]]))
 
     def test_capacity_reserves_memory_and_respects_a_serial_run(self):
         gib = 1024 ** 3

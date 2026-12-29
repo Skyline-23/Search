@@ -42,9 +42,10 @@ Use `--jobs` to limit Swift compiler jobs and `--workers` to lower the test proc
 
 SearchCore test products and the [audited independent products](swift_workers.py) may overlap. The remaining UI products take turns because they can change focus, the pasteboard or window state. New app suites enter this group by default. Benchmarks, the proxy admission deadline test, download journeys and developer package probes run alone. Each process gets a separate test home.
 
-For a comparison at one revision, run both commands with the same developer packages and build settings. The report records timings and outcomes by identifier. It does not include console output.
+For a comparison at one revision, run both commands with the same developer packages and build settings. Reports include a digest of the app, core, manifests and tests, phase timings, process intervals and per-test outcomes. The comparison checks coverage, duplicate IDs, pass/fail/skip status, actual overlap, the worker limit and exclusive access for UI tests and benchmarks. Console output stays out of the reports.
 
 ```sh
 python3 Tests/run-ci-tests.py --workers 1 --report /tmp/search-serial.json
 python3 Tests/run-ci-tests.py --report /tmp/search-parallel.json
+python3 Tests/compare_swift_runs.py /tmp/search-serial.json /tmp/search-parallel.json
 ```

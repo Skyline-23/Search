@@ -13,6 +13,11 @@ INDEPENDENT = {
     "SearchLibraryTests", "SearchAgentTests", "SearchTransferTests", "SearchSyncTests",
 }
 
+# These suites take key-window or event ownership even though the other
+# suites in their products only need process-local fixtures.
+SHARED_UI = re.compile(r"(?:FormFieldCorpus|HistoryClick|BookmarkExtensionsDoor)Tests/")
+
+
 # Keep measurements clear of competing workloads. The proxy burst deliberately
 # exercises a one-second admission deadline. The download and plug-in processes
 # have their own lifetime and ordering requirements.
@@ -32,11 +37,14 @@ class Batch:
 def batches(folder, directory, groups, core=False):
     for product, cases in groups:
         bundle = directory / (product + ".xctest")
-        ordinary = [case for case in cases if not EXCLUSIVE.search(case)]
+        ordinary = [case for case in cases if not EXCLUSIVE.search(case) and not SHARED_UI.search(case)]
+        shared = [case for case in cases if SHARED_UI.search(case)]
         alone = [case for case in cases if EXCLUSIVE.search(case)]
         if ordinary:
             lane = "independent" if core or product in INDEPENDENT else "ui"
             yield Batch(folder, product, bundle, ordinary, lane)
+        if shared:
+            yield Batch(folder, product, bundle, shared, "ui")
         if alone:
             yield Batch(folder, product, bundle, alone, "alone")
 

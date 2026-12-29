@@ -12,6 +12,7 @@ from threading import Lock
 
 sys.dont_write_bytecode = True
 from swift_suites import CORE, ROOT, TestPlan, changed_files, process_groups, reported_cases
+from compare_swift_runs import inputs
 from swift_workers import batches, execute, worker_limit
 
 
@@ -110,7 +111,7 @@ def main():
     if args.plan:
         return 0
     jobs = ["--jobs", str(args.jobs)] if args.jobs is not None else []
-    report = {}
+    report = {"inputs": inputs()} if args.report else {}
     try:
         work = prepare(ROOT / CORE, selected & plan.pure, plan.pure, jobs, report)
         work += prepare(ROOT, selected - plan.pure, set(plan.targets), jobs, report)
@@ -124,6 +125,8 @@ def main():
     elapsed = time.monotonic() - started
     print(f"Test execution took {elapsed:.2f}s", flush=True)
     if args.report:
+        if report["inputs"] != inputs():
+            parser.error("Inputs changed during the run. Repeat before comparing reports.")
         report.update(workers=limit, elapsed=elapsed, runs=results)
         args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     return int(any(result["exit"] or "failed" in result["cases"].values() for result in results))
