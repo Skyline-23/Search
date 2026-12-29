@@ -14,7 +14,10 @@ final class SettingsControlPageTests: XCTestCase {
     }
 
     func testEveryRowsControlIsInItsPagesFunction() throws {
-        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/Features/Settings/Settings.swift"), encoding: .utf8)
+        let folder = RepositoryFiles.root.appendingPathComponent("Sources/Search/Features/Settings")
+        let source = try ["Settings", "SettingsControls"].map {
+            try String(contentsOf: folder.appendingPathComponent("\($0).swift"), encoding: .utf8)
+        }.joined(separator: "\n")
         let functions = Self.functions(in: source)
         let route = Self.route(in: source)
         XCTAssertGreaterThan(functions.count, 5, "the page functions were found")
@@ -33,9 +36,9 @@ final class SettingsControlPageTests: XCTestCase {
         XCTAssertGreaterThan(checked, 100, "rows with a control were checked")
     }
 
-    /// The case ids in each `private func <name>Control(_ id: String)`.
+    /// The case ids in each `func <name>Control(_ id: String)`.
     private static func functions(in source: String) -> [String: Set<String>] {
-        let start = try! NSRegularExpression(pattern: #"private func (\w+Control)\(_ id: String\)"#)
+        let start = try! NSRegularExpression(pattern: #"func (\w+Control)\(_ id: String\)"#)
         let text = source as NSString
         let starts = start.matches(in: source, range: NSRange(location: 0, length: text.length))
         let caseLine = try! NSRegularExpression(pattern: #"^\s*case ("[\w.]+"(?:,\s*"[\w.]+")*):"#, options: .anchorsMatchLines)
@@ -59,7 +62,7 @@ final class SettingsControlPageTests: XCTestCase {
 
     /// Page to function, from pageControl's `case .tabs: tabsControl(item.id)`.
     private static func route(in source: String) -> [String: String] {
-        guard let from = source.range(of: "private func pageControl(") else { return [:] }
+        guard let from = source.range(of: "func pageControl(") else { return [:] }
         let body = source[from.upperBound...].prefix(1500)
         let line = try! NSRegularExpression(pattern: #"case ((?:\.\w+(?:,\s*)?)+): (\w+Control)\(item\.id\)"#)
         let text = String(body) as NSString

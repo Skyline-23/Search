@@ -707,15 +707,7 @@ struct SettingsPanel: View {
         SettingsIndex.applies(item, prefs) || SettingsIndex.staysDimmed.contains(item.id)
     }
 
-    private func rows(_ items: [SettingsItem], searched: Bool) -> some View {
-        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-            if index > 0 { Rule() }
-            row(item)
-            after(item, searched: searched)
-        }
-    }
-
-    private func row(_ item: SettingsItem) -> some View {
+    func row(_ item: SettingsItem) -> some View {
         let counts = SettingsIndex.applies(item, prefs)
         // The switch that swaps ⌘1–⌘9 and ⌃1–⌃9 names both as they were.
         let relabel: (String) -> String = item.id == "spaces.commandNumbers" ? { $0 } : shortcuts.relabel
@@ -932,22 +924,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func pageControl(_ item: SettingsItem) -> some View {
-        switch item.page {
-        case .general: generalControl(item.id)
-        case .appearance: appearanceControl(item.id)
-        case .themes: ThemesPage(prefs: prefs)
-        case .tabs: tabsControl(item.id)
-        case .browsing: browsingControl(item.id)
-        case .spaces: spacesControl(item.id)
-        case .passwords, .privacy: keptControl(item.id)
-        case .keyboard, .about: otherControl(item.id)
-        default: EmptyView()
-        }
-    }
-
-    @ViewBuilder
-    private func generalControl(_ id: String) -> some View {
+    func generalControl(_ id: String) -> some View {
         switch id {
         case "general.default":
             if isDefault {
@@ -1051,7 +1028,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func appearanceControl(_ id: String) -> some View {
+    func appearanceControl(_ id: String) -> some View {
         switch id {
         case "look":
             Pictures(options: Look.allCases.map { look in
@@ -1208,7 +1185,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func tabsControl(_ id: String) -> some View {
+    func tabsControl(_ id: String) -> some View {
         switch id {
         case "tabs.newPlace":
             Picker("New tab position", selection: $prefs.newTabPlace) {
@@ -1297,7 +1274,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func browsingControl(_ id: String) -> some View {
+    func browsingControl(_ id: String) -> some View {
         switch id {
         case "search.engine":
             Picker("", selection: $prefs.engine) {
@@ -1377,7 +1354,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func spacesControl(_ id: String) -> some View {
+    func spacesControl(_ id: String) -> some View {
         switch id {
         case "arc.setup":
             if likeArc.undoable(prefs) {
@@ -1460,7 +1437,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func keptControl(_ id: String) -> some View {
+    func keptControl(_ id: String) -> some View {
         switch id {
         case "passwords.open": Pill("Open…") { browser.lead(to: InternalPage(.passwords)) }
         case "passwords.save": Switch(on: $prefs.savesPasswords)
@@ -1524,7 +1501,7 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder
-    private func otherControl(_ id: String) -> some View {
+    func otherControl(_ id: String) -> some View {
         switch id {
         case "links.peek":
             Picker("Peek at a link", selection: $prefs.peekChoice) {
@@ -1582,7 +1559,7 @@ struct SettingsPanel: View {
     // under its words, as pictures do, their hairlines still edge to edge.
 
     @ViewBuilder
-    private func after(_ item: SettingsItem, searched: Bool) -> some View {
+    func after(_ item: SettingsItem, searched: Bool) -> some View {
         switch item.id {
         case "search.engine":
             if prefs.engine == .custom {
