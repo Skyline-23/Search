@@ -57,8 +57,8 @@ struct HistoryPanel: View {
     @State private var clearsSpan: History.Span = .all
     /// The date and time Custom… clears from, initially the start of today.
     @State private var customStart = Calendar.current.startOfDay(for: Date())
-    @State private var picked = Set<String>()
-    @State private var pickAnchor: String?
+    @StateObject var picks = HistoryPick()
+    private var picked: Set<String> { picks.selection.keys }
     private var clearing: Bool { browser.recallMode == .clearing }
 
     var body: some View {
@@ -113,7 +113,7 @@ struct HistoryPanel: View {
                                                 refresh()
                                             },
                                             togglePick: { togglePick(trace.key) },
-                                            rememberAnchor: { pickAnchor = trace.key }
+                                            rememberAnchor: { picks.selection.anchor = trace.key }
                                         )
                                     }
                                     // A day's card, drawn a line at a time.
@@ -147,7 +147,7 @@ struct HistoryPanel: View {
                         .foregroundStyle(Palette.muted)
                     Spacer()
                     if picked.count < traces.count {
-                        Pill("Select All") { picked = Set(traces.map(\.key)) }
+                        Pill("Select All") { picks.selection.selectAll(traces.map(\.key)) }
                     }
                     Pill("Remove", tint: .red) { forgetPicked() }
                     Pill("Clear Selection") { clearSelection() }
@@ -202,7 +202,7 @@ struct HistoryPanel: View {
             window: { [weak browser] in browser?.window },
             picked: { !picked.isEmpty },
             searchFocused: { hunting },
-            selectAll: { picked = Set(traces.map(\.key)) },
+            selectAll: { picks.selection.selectAll(traces.map(\.key)) },
             remove: { forgetPicked() },
             cancel: { clearSelection() }
         )
@@ -211,20 +211,12 @@ struct HistoryPanel: View {
     private func togglePick(_ key: String) {
         let order = traces.map(\.key)
         let flags = browser.windows.tabDrag.clicks.flags
-        HistoryPick.checkbox(
-            order: order,
-            key: key,
-            command: flags.contains(.command),
-            shift: flags.contains(.shift),
-            picked: &picked,
-            anchor: &pickAnchor
-        )
+        picks.selection.check(key, in: order, shift: flags.contains(.shift))
     }
 
     private func clearSelection() {
         withAnimation(uiMotion.quick) {
-            picked.removeAll()
-            pickAnchor = nil
+            picks.selection = .init()
         }
     }
 
@@ -329,7 +321,7 @@ struct HistoryPanel: View {
                   history.listVersion == snapshot.version, browser.recallHunt == query else { return }
             page = next
             if !picked.isEmpty {
-                picked.formIntersection(next.traces.map(\.key))
+                picks.selection.keepVisible(next.traces.map(\.key))
             }
         }
     }
