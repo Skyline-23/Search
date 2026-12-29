@@ -1,4 +1,4 @@
-import URLRules
+import AutofillRules
 import WebKit
 
 // What the page says about itself that a browser has to know: where the
@@ -182,21 +182,12 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
 
     /// Whether a frame's origin is the page's own: scheme, host and port,
     /// a port left out standing for the scheme's own.
-    nonisolated static func sameOrigin(_ origin: WKSecurityOrigin, as page: URL?) -> Bool {
+    @MainActor static func sameOrigin(_ origin: WKSecurityOrigin, as page: URL?) -> Bool {
         sameOrigin(scheme: origin.protocol, host: origin.host, port: origin.port, as: page)
     }
 
     nonisolated static func sameOrigin(scheme: String, host: String, port: Int, as page: URL?) -> Bool {
-        guard let page, let pageScheme = page.scheme?.lowercased(), let pageHost = page.host()?.lowercased(),
-              !pageHost.isEmpty
-        else { return false }
-        let scheme = scheme.lowercased()
-        func plain(_ host: String) -> String { host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
-        func usual(_ port: Int?) -> Int {
-            guard let port, port != 0 else { return 0 }
-            return (scheme == "http" && port == 80) || (scheme == "https" && port == 443) ? 0 : port
-        }
-        return scheme == pageScheme && plain(host) == plain(pageHost) && usual(port) == usual(page.port)
+        FramePolicy.sameOrigin(scheme: scheme, host: host, port: port, as: page)
     }
 
     /// Whether a cross-origin child frame is strictly same-site with `page`
@@ -209,34 +200,16 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         host: String,
         as page: URL?,
         ancestors: [String]? = nil,
-        isSuffix: ((String) -> Bool)? = Passkeys.publicSuffix.map { test in { test($0 as CFString) } }
+        isSuffix: ((String) -> Bool)? = PublicSuffix.test
     ) -> Bool {
-        guard let page,
-              page.scheme?.lowercased() == "https",
-              scheme.lowercased() == "https",
-              let pageHost = page.host()?.lowercased(), !pageHost.isEmpty,
-              !host.isEmpty,
-              Registrable.sameSite(host, pageHost, isSuffix: isSuffix)
-        else { return false }
-        if let ancestors {
-            guard !ancestors.isEmpty else { return false }
-            for raw in ancestors {
-                guard let url = URL(string: raw),
-                      url.scheme?.lowercased() == "https",
-                      let ancestorHost = url.host()?.lowercased(), !ancestorHost.isEmpty,
-                      Registrable.sameSite(ancestorHost, pageHost, isSuffix: isSuffix)
-                else { return false }
-            }
-        }
-        return true
+        FramePolicy.sameSiteFrame(scheme: scheme, host: host, as: page, ancestors: ancestors, isSuffix: isSuffix)
     }
 
     /// The host whose accounts a sign-in box is offered: the page's, or a
     /// same-site sign-in frame's own (#2320). Only a frame `sameSiteFrame`
     /// let through counts; a payment frame's host never does.
     nonisolated static func accountsHost(page: String, frame: String?, signInFrame: Bool) -> String {
-        guard signInFrame, let frame = frame?.lowercased(), !frame.isEmpty else { return page }
-        return frame
+        FramePolicy.accountsHost(page: page, frame: frame, signInFrame: signInFrame)
     }
 
     /// Whether sites are offered passkeys here (Settings › Passwords).

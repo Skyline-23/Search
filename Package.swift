@@ -44,7 +44,8 @@ let package = Package(
                 .product(name: "BookmarkFormat", package: "SearchCore"),
                 .product(name: "URLRules", package: "SearchCore"),
                 .product(name: "HistorySearch", package: "SearchCore"),
-                .product(name: "SyncModels", package: "SearchCore")
+                .product(name: "SyncModels", package: "SearchCore"),
+                .product(name: "AutofillRules", package: "SearchCore")
             ],
             path: "Sources/Search",
             // AppKit and WebKit stay here. The Foundation-only rules in
@@ -72,7 +73,8 @@ let package = Package(
                 .product(name: "BookmarkFormat", package: "SearchCore"),
                 .product(name: "URLRules", package: "SearchCore"),
                 .product(name: "HistorySearch", package: "SearchCore"),
-                .product(name: "SyncModels", package: "SearchCore")
+                .product(name: "SyncModels", package: "SearchCore"),
+                .product(name: "AutofillRules", package: "SearchCore")
             ],
             path: "Tests/SearchTests",
             swiftSettings: [.swiftLanguageMode(.v5)]

@@ -8,16 +8,19 @@ let package = Package(
         .library(name: "BookmarkFormat", targets: ["BookmarkFormat"]),
         .library(name: "URLRules", targets: ["URLRules"]),
         .library(name: "HistorySearch", targets: ["HistorySearch"]),
-        .library(name: "SyncModels", targets: ["SyncModels"])
+        .library(name: "SyncModels", targets: ["SyncModels"]),
+        .library(name: "AutofillRules", targets: ["AutofillRules"])
     ],
     targets: [
         .target(name: "BookmarkFormat"),
         .target(name: "URLRules"),
         .target(name: "HistorySearch", dependencies: ["URLRules"]),
         .target(name: "SyncModels"),
+        .target(name: "AutofillRules", dependencies: ["URLRules"]),
         .testTarget(name: "BookmarkFormatTests", dependencies: ["BookmarkFormat"]),
         .testTarget(name: "URLRulesTests", dependencies: ["URLRules"]),
         .testTarget(name: "HistorySearchTests", dependencies: ["HistorySearch"]),
-        .testTarget(name: "SyncModelsTests", dependencies: ["SyncModels"])
+        .testTarget(name: "SyncModelsTests", dependencies: ["SyncModels"]),
+        .testTarget(name: "AutofillRulesTests", dependencies: ["AutofillRules"])
     ]
 )

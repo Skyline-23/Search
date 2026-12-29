@@ -1,4 +1,4 @@
-import URLRules
+import AutofillRules
 import Foundation
 import AppKit
 import Security
@@ -79,7 +79,7 @@ enum Vault {
     /// Whether an account kept for `server` is offered on `host`: the same
     /// host, or with `wide`, another host of the same site.
     static func belongs(_ server: String, to host: String, wide: Bool = true, domain: String? = nil) -> Bool {
-        server == host || (wide && registrable(server) == (domain ?? registrable(host)))
+        AccountPolicy.belongs(server, to: host, wide: wide, domain: domain, registrable: PublicSuffix.domain)
     }
 
     /// The keychain matches a server name exactly, and a sign-in rarely lives
@@ -203,7 +203,7 @@ enum Vault {
     /// in the other spelling was then taken as already kept — never offered
     /// as an update, and the kept spelling filled in again and refused.
     nonisolated static func same(_ one: String, _ other: String) -> Bool {
-        one.unicodeScalars.elementsEqual(other.unicodeScalars)
+        AccountPolicy.same(one, other)
     }
 
     /// What an item's attributes say beyond its name: when it was last used,
@@ -468,20 +468,11 @@ enum Vault {
     /// example.com for www.example.com and accounts.example.com; bbc.co.uk
     /// stays bbc.co.uk.
     static func registrable(_ host: String) -> String {
-        Registrable.domain(of: host, isSuffix: Passkeys.publicSuffix.map { test in { test($0 as CFString) } })
+        PublicSuffix.domain(host)
     }
 
     static func host(of text: String) -> String {
-        var value = text.trimmingCharacters(in: .whitespaces)
-        if !value.contains("://") { value = "https://" + value }
-        // A website's, and nothing else: an Android app's login in an export
-        // (android://…@com.vendor.app/) names a package, which can read as a
-        // domain somebody else owns — com.vendor.app, .shopping… — and would
-        // be offered to them.
-        guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              let host = url.host()?.lowercased()
-        else { return "" }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        AccountPolicy.host(of: text)
     }
 
     // MARK: - taking in an export

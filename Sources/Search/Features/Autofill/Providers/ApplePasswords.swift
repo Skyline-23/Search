@@ -1,3 +1,4 @@
+import AutofillRules
 import AppKit
 import Combine
 import CryptoKit
@@ -949,40 +950,22 @@ final class ApplePasswords: ObservableObject {
     /// Whether a page may be offered Apple Passwords at all: an ordinary
     /// tab, an https page, a host to ask about.
     nonisolated static func offers(on url: URL?, privateTab: Bool) -> String? {
-        guard !privateTab, let url, url.scheme?.lowercased() == "https",
-              let host = url.host()?.lowercased(), !host.isEmpty
-        else { return nil }
-        return host
+        AccountPolicy.offers(on: url, privateTab: privateTab)
     }
 
     /// A suggestion can span related sites. A replacement must identify
     /// just one account on the exact submitting origin, even after a recheck.
     nonisolated static func updateAccounts(_ names: [AppleLogin], origin: String) -> [String] {
-        let counts = Dictionary(grouping: names, by: \.user)
-        return names.compactMap { account in
-            guard !account.user.isEmpty, counts[account.user]?.count == 1,
-                  matchesOrigin(account, origin: origin) else { return nil }
-            return account.user
-        }
+        AccountPolicy.updateAccounts(names, origin: origin)
     }
 
     nonisolated static func canUpdate(_ names: [AppleLogin], user: String, origin: String) -> Bool {
-        updateAccounts(names, origin: origin).contains { $0.utf8.elementsEqual(user.utf8) }
-    }
-
-    nonisolated private static func matchesOrigin(_ account: AppleLogin, origin: String) -> Bool {
-        account.sites.contains { site in
-            let address = site.contains("://") ? site : "https://" + site
-            return saveOrigin(for: URL(string: address)) == origin
-        }
+        AccountPolicy.canUpdate(names, user: user, origin: origin)
     }
 
     /// Keep only the submitting page's origin, including a non-default port.
     nonisolated static func saveOrigin(for url: URL?) -> String? {
-        guard let url, offers(on: url, privateTab: false) != nil,
-              url.port.map({ (1...65535).contains($0) }) ?? true
-        else { return nil }
-        return Tab.origin(of: url)
+        AccountPolicy.saveOrigin(for: url)
     }
 
     /// Only accounts kept for this site, as Search's own are matched: the
@@ -990,12 +973,8 @@ final class ApplePasswords: ObservableObject {
     /// wider ties (a company's several domains); those are not offered.
     /// `wide` false: the host alone, for a box that only might be a sign-in's.
     nonisolated static func belongs(_ sites: [String], to host: String, wide: Bool = true,
-                                    registrable: (String) -> String = Vault.registrable) -> Bool {
-        let domain = registrable(bare(host))
-        return sites.contains { site in
-            let site = bare(Vault.host(of: site).isEmpty ? site : Vault.host(of: site))
-            return site == bare(host) || (wide && registrable(site) == domain)
-        }
+                                    registrable: (String) -> String = PublicSuffix.domain) -> Bool {
+        AccountPolicy.belongs(sites, to: host, wide: wide, registrable: registrable)
     }
 
     /// Whether a verification code kept for `domain` goes to a page on
@@ -1007,23 +986,16 @@ final class ApplePasswords: ObservableObject {
     /// Never above a public suffix, nor for an address; without the suffix
     /// list, the host alone.
     nonisolated static func codeBelongs(_ domain: String, to host: String, wide: Bool = true,
-                                        isSuffix: ((String) -> Bool)? = Passkeys.publicSuffix.map { test in { test($0 as CFString) } })
+                                        isSuffix: ((String) -> Bool)? = PublicSuffix.test)
         -> Bool {
-        let site = bare(Vault.host(of: domain).isEmpty ? domain : Vault.host(of: domain))
-        let page = bare(host)
-        if !site.isEmpty, site == page { return true }
-        let address = page.contains(":") || page.allSatisfy { $0.isNumber || $0 == "." }
-        guard wide, !address, site.contains("."), page.hasSuffix("." + site), let isSuffix else { return false }
-        return !isSuffix(site)
+        AccountPolicy.codeBelongs(domain, to: host, wide: wide, isSuffix: isSuffix)
     }
 
     /// The accounts kept for the host itself first, then the site's others
     /// (admin.example.com's own before admin-qa's).
     nonisolated static func exactFirst(_ logins: [AppleLogin], to host: String, wide: Bool = true,
-                                       registrable: (String) -> String = Vault.registrable) -> [AppleLogin] {
-        let site = logins.filter { belongs($0.sites, to: host, wide: wide, registrable: registrable) }
-        let own = site.filter { belongs($0.sites, to: host, wide: false, registrable: registrable) }
-        return own + site.filter { !own.contains($0) }
+                                       registrable: (String) -> String = PublicSuffix.domain) -> [AppleLogin] {
+        AccountPolicy.exactFirst(logins, to: host, wide: wide, registrable: registrable)
     }
 
     /// The rows the list under the box gets from the helper's answer: the
@@ -1031,7 +1003,7 @@ final class ApplePasswords: ObservableObject {
     /// already has. Every one of them, however many: the list scrolls
     /// (#1215), and a cap left the sixth account out of reach (#1525).
     nonisolated static func offered(_ logins: [AppleLogin], to host: String, wide: Bool = true, besides mine: [Kept],
-                                    registrable: (String) -> String = Vault.registrable) -> [AppleLogin] {
+                                    registrable: (String) -> String = PublicSuffix.domain) -> [AppleLogin] {
         exactFirst(logins, to: host, wide: wide, registrable: registrable)
             .filter { theirs in !mine.contains { $0.user.caseInsensitiveCompare(theirs.user) == .orderedSame } }
     }
@@ -1043,11 +1015,6 @@ final class ApplePasswords: ObservableObject {
         guard !found.isEmpty, offered == 0 else { return }
         let bare = found.filter { $0.sites.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty } }.count
         log.notice("Login names: the helper gave \(found.count, privacy: .public), none offered (\(bare, privacy: .public) with no site, wide \(wide, privacy: .public))")
-    }
-
-    nonisolated private static func bare(_ host: String) -> String {
-        let host = host.lowercased()
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 }
 

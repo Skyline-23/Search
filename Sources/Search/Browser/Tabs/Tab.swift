@@ -1,3 +1,4 @@
+import URLRules
 import Combine
 import ImageIO
 import SwiftUI
@@ -2751,12 +2752,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A page's origin as the page itself gives it (location.origin):
     /// scheme and host, and the port only when it isn't the scheme's own.
     nonisolated static func origin(of url: URL?) -> String? {
-        guard let url, let scheme = url.scheme?.lowercased(), let host = url.host(percentEncoded: true)?.lowercased(),
-              !host.isEmpty
-        else { return nil }
-        let bracketed = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
-        let port = url.port.flatMap { (scheme == "https" && $0 == 443) || (scheme == "http" && $0 == 80) ? nil : $0 }
-        return "\(scheme)://\(bracketed)" + (port.map { ":\($0)" } ?? "")
+        WebOrigin.origin(of: url)
     }
 
     func picked(_ veil: Veil) {

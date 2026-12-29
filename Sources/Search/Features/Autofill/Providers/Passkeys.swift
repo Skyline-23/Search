@@ -1,3 +1,4 @@
+import AutofillRules
 import URLRules
 import AuthenticationServices
 import CryptoKit
@@ -307,7 +308,7 @@ final class Passkeys: NSObject {
         // said the browser needed updating (#679).
         let page = caller.page
         let pageHost = page?.host()?.lowercased()
-        let suffix = Passkeys.publicSuffix.map { test in { (name: String) in test(name as CFString) } }
+        let suffix = PublicSuffix.test
         let sameSite = pageHost.map { Registrable.sameSite($0, host, isSuffix: suffix) } ?? false
         guard caller.mainFrame || delegated || (sameSite && page?.scheme?.lowercased() == scheme) else {
             // Signing in, though, the page may hand over to a frame of
@@ -765,20 +766,13 @@ final class Passkeys: NSObject {
     /// still a site of its own: never another site, never an address, and
     /// never a suffix anyone can register under — com, co.uk, github.io.
     static func fits(_ rp: String, _ host: String) -> Bool {
-        if rp == host { return true }
-        let address = host.contains(":") || host.allSatisfy { $0.isNumber || $0 == "." }
-        guard !address, host.hasSuffix("." + rp), rp.contains("."), let suffix = publicSuffix else { return false }
-        return !suffix(rp as CFString)
+        FramePolicy.fits(rp, host, isSuffix: PublicSuffix.test)
     }
 
     /// Whether an origin is the page's own: the same scheme, host and port,
     /// a port left out being the scheme's own (an origin's 0, a URL's nil).
     nonisolated static func isPage(scheme: String, host: String, port: Int, of page: URL?) -> Bool {
-        guard let page, let pageScheme = page.scheme?.lowercased(), let pageHost = page.host()?.lowercased() else { return false }
-        let bare = { (name: String) in name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
-        let standard = pageScheme == "https" ? 443 : pageScheme == "http" ? 80 : 0
-        return pageScheme == scheme.lowercased() && bare(pageHost) == bare(host)
-            && (page.port ?? standard) == (port == 0 ? standard : port)
+        FramePolicy.isPage(scheme: scheme, host: host, port: port, of: page)
     }
 
     /// The address of the page a view shows, once it is that page's: a
@@ -790,15 +784,6 @@ final class Passkeys: NSObject {
         if let tab = PopupGestureRelay.tab(for: web) { return tab.committed }
         return web.url
     }
-
-    /// WebKit's own test for a public suffix, from the list macOS keeps.
-    /// Private to CFNetwork: without it, a page's own host is the only
-    /// relying party it gets.
-    nonisolated static let publicSuffix: (@convention(c) (CFString) -> Bool)? = {
-        guard let symbol = dlsym(dlopen("/System/Library/Frameworks/CFNetwork.framework/CFNetwork", RTLD_NOW), "_CFHostIsDomainTopLevel")
-        else { return nil }
-        return unsafeBitCast(symbol, to: (@convention(c) (CFString) -> Bool).self)
-    }()
 
     // MARK: - bytes
 
