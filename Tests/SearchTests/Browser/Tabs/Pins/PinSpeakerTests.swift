@@ -156,16 +156,6 @@ final class PinSpeakerTests: XCTestCase {
     }
 
     private func differs(_ a: Picture, _ b: Picture) -> Int {
-        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return Int.max }
-        var count = 0
-        for y in 0..<a.rep.pixelsHigh {
-            for x in 0..<a.rep.pixelsWide {
-                guard let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                      let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
-                    + abs(p.blueComponent - q.blueComponent) > 0.06 { count += 1 }
-            }
-        }
-        return count
+        SnapshotDifference.count(a.rep, b.rep)
     }
 }

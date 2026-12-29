@@ -279,19 +279,6 @@ final class UpdateNoticeTests: XCTestCase {
     /// Pixels that differ between two pictures, within rows (points from the
     /// top) when given.
     private func differs(_ a: Picture, _ b: Picture, rows: Range<Int>? = nil, columns: Range<Int>? = nil) -> Int {
-        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return Int.max }
-        let scale = Int(a.rep.pixelsWide) / max(1, Int(a.rep.size.width))
-        let ys = rows.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsHigh, $0.upperBound * scale) } ?? 0..<a.rep.pixelsHigh
-        let xs = columns.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsWide, $0.upperBound * scale) } ?? 0..<a.rep.pixelsWide
-        var count = 0
-        for y in stride(from: ys.lowerBound, to: ys.upperBound, by: 1) {
-            for x in xs {
-                guard let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                      let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
-                    + abs(p.blueComponent - q.blueComponent) > 0.06 { count += 1 }
-            }
-        }
-        return count
+        SnapshotDifference.count(a.rep, b.rep, rows: rows, columns: columns)
     }
 }
