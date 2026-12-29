@@ -7,8 +7,8 @@ import XCTest
 /// are and the browsers trade them (Browsers.rehost). Nothing reaches the
 /// screen: the windows are tucked ones, never ordered in.
 @MainActor
-final class OneWindowRehostTests: XCTestCase {
-    private lazy var registry = isolatedWindows()
+final class OneWindowRehostTests: WindowTestCase {
+    private var registry: Browsers { testWindows }
 
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
@@ -30,30 +30,19 @@ final class OneWindowRehostTests: XCTestCase {
         next.window.flatMap(registry.slot(of:))?.endMove()
     }
 
-    /// Well past the turn a move that went on would have taken: for one
-    /// ended early, which leaves no window to watch.
-    private func pastTheMove() {
-        let done = expectation(description: "past the move's turn")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
-
-    /// Read on the same turn as the move, before anything behind it runs.
+    /// Sample inside the queued event, before waiting for the caller to
+    /// resume. A nested XCTest wait here used to hold up the main queue
+    /// whose next turn it was supposed to observe.
     private var nextTurn: Publishers.ReceiveOn<Just<Void>, DispatchQueue> {
         Just(()).receive(on: DispatchQueue.main)
     }
 
-    private func sample<P: Publisher>(_ result: P) -> P.Output? where P.Failure == Never {
-        let done = expectation(description: "one turn")
-        var value: P.Output?
-        let receipt = result.sink { value = $0; done.fulfill() }
-        defer { receipt.cancel() }
-        wait(for: [done], timeout: 2)
-        return value
+    private func sample<P: Publisher>(_ result: P) async -> P.Output? where P.Failure == Never {
+        for await value in result.eraseToAnyPublisher().values { return value }
+        XCTFail("The queued window event finished without a snapshot")
+        return nil
     }
 
-    /// Counts the times a view it is put in comes into a window or leaves
-    /// one, as a hosting view's onAppear and onDisappear do.
     private final class Moves: NSView {
         var count = 0
         override func viewDidMoveToWindow() {
@@ -78,7 +67,7 @@ final class OneWindowRehostTests: XCTestCase {
     /// is hidden in the same turn: the next frame shows b alone, as the
     /// swap out of full screen does. a's web views stay in it, so the other
     /// window takes a's view on the next turn.
-    func testRehostHidesTheLeavingViewAndMovesItNextTurn() throws {
+    func testRehostHidesTheLeavingViewAndMovesItNextTurn() async throws {
         let (a, b) = tuckedPair(in: registry)
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
         let va = try XCTUnwrap(registry.slot(of: wa)?.shown.first), vb = try XCTUnwrap(registry.slot(of: wb)?.shown.first)
@@ -89,7 +78,7 @@ final class OneWindowRehostTests: XCTestCase {
         XCTAssertTrue(va.isHidden, "a's hidden in the same turn")
         XCTAssertFalse(vb.isHidden)
         XCTAssertEqual(drawn(wb), [], "nothing of a's in the other window yet")
-        let after = sample(nextTurn.map { [self] in (views(wa), views(wb), va.isHidden) })
+        let after = await sample(nextTurn.map { [self] in (views(wa), views(wb), va.isHidden) })
         XCTAssertEqual(after?.0, [ObjectIdentifier(vb)], "only b's on screen")
         XCTAssertEqual(after?.1, [ObjectIdentifier(va)], "a's own view, not a new one, after one turn")
         XCTAssertEqual(after?.2, false, "shown again where it went")
@@ -99,7 +88,7 @@ final class OneWindowRehostTests: XCTestCase {
     /// moves on the next turn: taken out and put back, its view appeared
     /// there again, taking the keyboard and its key monitor back in a
     /// window that is no longer its browser's.
-    func testTheLeavingViewStaysPutUntilItsMove() throws {
+    func testTheLeavingViewStaysPutUntilItsMove() async throws {
         let (a, b) = tuckedPair(in: registry)
         let wa = try XCTUnwrap(a.window)
         let va = try XCTUnwrap(registry.slot(of: wa)?.shown.first)
@@ -109,13 +98,14 @@ final class OneWindowRehostTests: XCTestCase {
         registry.rehost(b, over: a)
         XCTAssertEqual(moves.count, 0, "a's view never left the window on screen")
         XCTAssertTrue(va.superview === registry.slot(of: wa))
-        XCTAssertEqual(sample(nextTurn.map { moves.count }), 2, "out of the window on screen and into the other, once")
+        let count = await sample(nextTurn.map { moves.count })
+        XCTAssertEqual(count, 2, "out of the window on screen and into the other, once")
     }
 
     /// Rows on their way in (SpaceSwipe.ready): the move waits for them to
     /// stand still rather than taking the main thread a turn later, which
     /// stalled their glide at its start; ended by their landing.
-    func testTheMoveWaitsForTheRowsComingIn() throws {
+    func testTheMoveWaitsForTheRowsComingIn() async throws {
         let (a, b) = tuckedPair(in: registry)
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
         let va = try XCTUnwrap(registry.slot(of: wa)?.shown.first)
@@ -123,7 +113,8 @@ final class OneWindowRehostTests: XCTestCase {
         defer { b.spaceSwipe = 0 }
         registry.rehost(b, over: a)
         XCTAssertFalse(va.isHidden, "a's over b's until b's first frame is drawn")
-        XCTAssertEqual(sample(nextTurn.map { [self] in views(wb) }), [], "not moved a turn later while the rows come")
+        let behind = await sample(nextTurn.map { [self] in views(wb) })
+        XCTAssertEqual(behind, [], "not moved a turn later while the rows come")
         registry.slot(of: wa)?.revealComing()
         XCTAssertTrue(va.isHidden, "hidden as the rows set off")
         registry.slot(of: wa)?.endMove()
@@ -181,7 +172,7 @@ final class OneWindowRehostTests: XCTestCase {
     /// Switched back before the move's turn: the first move ends at once,
     /// the second waits its turn, and each browser ends in its own window
     /// with its own view, none made again and none left hidden.
-    func testRehostBackBeforeTheMove() throws {
+    func testRehostBackBeforeTheMove() async throws {
         let (a, b) = tuckedPair(in: registry)
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
         let va = try XCTUnwrap(registry.slot(of: wa)?.shown.first), vb = try XCTUnwrap(registry.slot(of: wb)?.shown.first)
@@ -193,7 +184,7 @@ final class OneWindowRehostTests: XCTestCase {
         XCTAssertFalse(va.isHidden, "a's shown again as it came back")
         XCTAssertTrue(vb.isHidden)
         XCTAssertEqual(drawn(wb), [])
-        afterTheMove(in: wa, registry: registry)
+        await afterTheMove(in: wa, registry: registry)
         XCTAssertEqual(views(wa), before.0, "no view made again")
         XCTAssertEqual(views(wb), before.1)
         XCTAssertFalse(va.isHidden || vb.isHidden, "none left hidden")
@@ -201,7 +192,7 @@ final class OneWindowRehostTests: XCTestCase {
 
     /// The one leaving closed before its move (a deleted profile's): the
     /// move ends at once and puts nothing of it in the window it was given.
-    func testRehostThenDiscardBeforeTheMove() throws {
+    func testRehostThenDiscardBeforeTheMove() async throws {
         let (a, b) = tuckedPair(in: registry)
         let wb = try XCTUnwrap(b.window)
         let wa = try XCTUnwrap(a.window)
@@ -211,7 +202,8 @@ final class OneWindowRehostTests: XCTestCase {
         XCTAssertEqual(drawn(wa), [b], "the move ended at once")
         XCTAssertFalse(va.isHidden, "never left hidden, even going nowhere")
         XCTAssertEqual(drawn(wb), [])
-        pastTheMove()
+        // Allow the cancelled move to run if it is still scheduled.
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(drawn(wb), [])
     }
 
@@ -302,33 +294,5 @@ final class OneWindowRehostTests: XCTestCase {
         XCTAssertTrue(view.superview === behind)
         front.endMove()
         XCTAssertTrue(view.superview === behind)
-    }
-}
-
-extension XCTestCase {
-    /// Two tucked browsers: `open` makes their windows without showing them.
-    /// Closed once the test is over as a deleted profile's are, after any
-    /// teardown block added later.
-    @MainActor func tuckedPair(in windows: Browsers) -> (Browser, Browser) {
-        let a = windows.makeWindow(record: WindowRecord()), b = windows.makeWindow(record: WindowRecord())
-        a.tucked = true; b.tucked = true
-        windows.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
-        windows.open(b, frame: NSRect(x: 50, y: 50, width: 700, height: 500))
-        addTeardownBlock {
-            for browser in [a, b] where windows.all.contains(where: { $0 === browser }) { windows.discard(browser) }
-        }
-        return (a, b)
-    }
-
-    /// Past the leaving view's move (Browsers.rehost): the window on screen
-    /// down to one view again.
-    @MainActor func afterTheMove(in window: NSWindow, registry windows: Browsers) {
-        let done = expectation(description: "the move over")
-        func check() {
-            if (windows.slot(of: window)?.shown.count ?? 0) <= 1 { return done.fulfill() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { check() }
-        }
-        check()
-        wait(for: [done], timeout: 2)
     }
 }

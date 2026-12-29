@@ -25,7 +25,7 @@ final class OneWindowFitTests: WindowTestCase {
     /// a merged window in full screen.
     private func inFullScreen() throws -> (Browser, Browser, NSWindow) {
         let (a, b) = merged()
-        let full = OneWindowFullScreenTests.Stand(true, full: true)
+        let full = TestFullScreenWindow(true, full: true)
         full.contentView = testWindows.host(for: a)
         let own = try XCTUnwrap(a.window)
         a.window = full
@@ -80,7 +80,7 @@ final class OneWindowFitTests: WindowTestCase {
     /// The coming profile is laid out for full screen before it comes: in
     /// the same turn as the trade, before any dress in its new window, and
     /// the one leaving keeps its full-screen layout in the tucked window.
-    func testTheComingBrowserIsLaidOutForFullScreen() throws {
+    func testTheComingBrowserIsLaidOutForFullScreen() async throws {
         let (a, b, full) = try inFullScreen()
         XCTAssertFalse(b.fullScreen)
         XCTAssertNotNil(testWindows.slot(of: full)?.shown.first)
@@ -89,7 +89,7 @@ final class OneWindowFitTests: WindowTestCase {
         XCTAssertNotNil(testWindows.slot(of: full)?.shown.first { $0.browser === b })
         XCTAssertTrue(b.fullScreen, "full-screen layout as it is laid out")
         XCTAssertTrue(a.fullScreen)
-        afterTheMove(in: full, registry: testWindows)
+        await afterTheMove(in: full, registry: testWindows)
         XCTAssertTrue(a.fullScreen, "kept in the tucked window, for the way back")
         XCTAssertTrue(b.fullScreen)
     }

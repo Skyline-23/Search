@@ -32,7 +32,7 @@ final class ColumnCarryTests: XCTestCase {
     /// A browser shown in a slot of a window in full screen, or not.
     private func shown(full: Bool = true, in other: Browsers? = nil) -> (Browser, WindowSlot) {
         let browser = (other ?? registry).makeWindow(record: WindowRecord())
-        let window = OneWindowFullScreenTests.Stand(false, full: full)
+        let window = TestFullScreenWindow(false, full: full)
         let slot = WindowSlot(browser)
         window.contentView = slot
         slot.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
