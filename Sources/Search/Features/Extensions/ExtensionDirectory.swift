@@ -38,6 +38,22 @@ final class ExtensionDirectory: ExtensionCommandSource {
     // Search also runs on macOS 14. The controller class is only available
     // from 15.4, so keep the availability boundary in this one directory.
     private var owners: [UUID: NSObject] = [:]
+    private var surface: NSObject?
+
+    /// A single presented popover follows the front profile in this
+    /// application. Hover checks must not load a controller or a page.
+    var popupIsUp: Bool {
+        if #available(macOS 15.4, *) { return (surface as? ExtensionPopup)?.isUp == true }
+        return false
+    }
+
+    @available(macOS 15.4, *)
+    var popup: ExtensionPopup {
+        if let surface = surface as? ExtensionPopup { return surface }
+        let surface = ExtensionPopup(settings: storage.preferences(for: Profile.personalID))
+        self.surface = surface
+        return surface
+    }
 
     init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage) {
         self.windows = windows
@@ -52,7 +68,7 @@ final class ExtensionDirectory: ExtensionCommandSource {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
         let owner = Extensions(profile: id, windows: windows, profiles: profiles,
-                               storage: storage, separate: separate, watch: watch)
+                               storage: storage, separate: separate, watch: watch, popup: popup)
         owners[id] = owner
         return owner
     }

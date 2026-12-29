@@ -134,7 +134,7 @@ enum ExtensionFetch {
     /// private tab's store: panelStore never returns one.
     static func store(for context: WKWebExtensionContext, popup: Bool = false) -> WKWebsiteDataStore? {
         guard let owner = Extensions.owner(of: context) else { return nil }
-        if popup, ExtensionPopup.shared.owner === owner, let browser = ExtensionPopup.shared.browser(for: context.uniqueIdentifier) {
+        if popup, owner.popupSurface.owner === owner, let browser = owner.popupSurface.browser(for: context.uniqueIdentifier) {
             return browser.panelStore(browser.spaceID)
         }
         let showing = owner.browsers.filter { browser in

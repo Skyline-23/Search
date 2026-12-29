@@ -1129,7 +1129,7 @@ struct Fold: View {
             // An extension's popup hangs from its button in the column: the
             // column stays out while it is up, or the popup is left hanging
             // from nothing (see ExtensionPopup).
-            let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
+            let popup = browser.pageServices.extensions.popupIsUp
             // The edge held: the column stays out for the whole drag. Measured
             // against the width saved before it, or the strip's, the pointer
             // counted as off the column halfway and it slid away (#1462).
@@ -1203,7 +1203,7 @@ struct Fold: View {
         let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
         // Not from the corner where full screen brings the window's buttons.
         let corner = window.styleMask.contains(.fullScreen) && size.height - point.y < Fold.fullScreenCorner
-        let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
+        let popup = browser.pageServices.extensions.popupIsUp
         let open = Fold.iconsOpen(opened: prefs.iconsOpened, over: inWindow && !corner && (front || top == window.windowNumber),
                                   distance: distance, width: prefs.columnWidth, pressed: NSEvent.pressedMouseButtons,
                                   holding: onOwnPanel || popup || holding || pointer.edgeHeld

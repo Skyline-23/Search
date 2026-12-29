@@ -8369,8 +8369,8 @@ final class Bench {
             }
         case "ext-shot":
             // A picture of the extension's popup, while it is open.
-            guard let id = request["id"] as? String, ExtensionPopup.shared.extensionID == id,
-                  let web = ExtensionPopup.shared.view, let path = request["path"] as? String
+            guard let id = request["id"] as? String, browser.pageServices.extensions.popup.extensionID == id,
+                  let web = browser.pageServices.extensions.popup.view, let path = request["path"] as? String
             else { answer(["error": "no popup open for that extension"]); return }
             shoot(web, to: URL(fileURLWithPath: path), width: nil, channel)
         case "ext-menu":
@@ -8395,8 +8395,8 @@ final class Bench {
             answer(["removed": true])
         case "ext-popup":
             // JavaScript in the extension's popup, while it is open.
-            guard let id = request["id"] as? String, ExtensionPopup.shared.extensionID == id,
-                  let web = ExtensionPopup.shared.view
+            guard let id = request["id"] as? String, browser.pageServices.extensions.popup.extensionID == id,
+                  let web = browser.pageServices.extensions.popup.view
             else { answer(["error": "no popup open for that extension"]); return }
             web.evaluateJavaScript(request["js"] as? String ?? "document.title") { value, error in
                 MainActor.assumeIsolated {
@@ -8404,9 +8404,9 @@ final class Bench {
                     // Whether the popover is up, and where its window stands
                     // beside the browser's, from their bottom-left corners.
                     let frame = { (w: NSWindow?) in w.map { [Int($0.frame.minX), Int($0.frame.minY), Int($0.frame.width), Int($0.frame.height)] } ?? [] }
-                    answer(["value": Bench.plain(value), "up": ExtensionPopup.shared.isUp,
+                    answer(["value": Bench.plain(value), "up": browser.pageServices.extensions.popup.isUp,
                             "visible": web.window?.isVisible ?? false, "frame": frame(web.window), "browser": frame(browser.window),
-                            "placement": ExtensionPopup.shared.placement, "popover": ExtensionPopup.shared.drawn])
+                            "placement": browser.pageServices.extensions.popup.placement, "popover": browser.pageServices.extensions.popup.drawn])
                 }
             }
         case "ext-page":

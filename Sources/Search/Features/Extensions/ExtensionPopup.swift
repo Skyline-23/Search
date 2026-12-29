@@ -18,7 +18,12 @@ import WebKit
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopoverDelegate {
-    static let shared = ExtensionPopup()
+    private let settings: UserDefaults
+
+    init(settings: UserDefaults) {
+        self.settings = settings
+        super.init()
+    }
 
     private var popover: NSPopover?
     private var web: WKWebView?
@@ -107,7 +112,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         web.alphaValue = 0
         web.load(URLRequest(url: url))
 
-        let stage = NSView(frame: NSRect(origin: .zero, size: ExtensionPopup.lastSize[context.uniqueIdentifier] ?? NSSize(width: 360, height: 240)))
+        let stage = NSView(frame: NSRect(origin: .zero, size: lastSize[context.uniqueIdentifier] ?? NSSize(width: 360, height: 240)))
         stage.addSubview(web)
         let host = NSViewController()
         host.view = stage
@@ -188,14 +193,14 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
 
     /// Each extension's popup size, so the next opening starts there, after
     /// a relaunch too.
-    static var lastSize: [String: NSSize] {
+    var lastSize: [String: NSSize] {
         get {
-            let kept = Store.settings.dictionary(forKey: "extensionPopupSizes") as? [String: [Double]] ?? [:]
+            let kept = settings.dictionary(forKey: "extensionPopupSizes") as? [String: [Double]] ?? [:]
             // A strip kept by an earlier version is not one to start from.
-            return kept.compactMapValues { $0.count == 2 ? bounded(NSSize(width: $0[0], height: $0[1])) : nil }.filter { !isEmpty($0.value) }
+            return kept.compactMapValues { $0.count == 2 ? Self.bounded(NSSize(width: $0[0], height: $0[1])) : nil }.filter { !Self.isEmpty($0.value) }
         }
         set {
-            Store.settings.set(newValue.mapValues { [Double($0.width), Double($0.height)] }, forKey: "extensionPopupSizes")
+            settings.set(newValue.mapValues { [Double($0.width), Double($0.height)] }, forKey: "extensionPopupSizes")
         }
     }
     private var shown = false
@@ -217,7 +222,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     static func isEmpty(_ size: NSSize) -> Bool { size.width < 50 || size.height <= 25 }
 
     /// Forgotten with its extension.
-    static func forget(_ id: String) { lastSize[id] = nil }
+    func forget(_ id: String) { lastSize[id] = nil }
 
     /// The popover's size and whether the page is in view, for the bench.
     var drawn: [String: Any] {
@@ -461,7 +466,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
             if shown { web?.frame = NSRect(origin: .zero, size: size) }
         }
         // An empty page's size is never one to start from.
-        if let id = extensionID, ExtensionPopup.lastSize[id] != size, !ExtensionPopup.isEmpty(size) { ExtensionPopup.lastSize[id] = size }
+        if let id = extensionID, lastSize[id] != size, !ExtensionPopup.isEmpty(size) { lastSize[id] = size }
         reveal()
     }
 
@@ -571,6 +576,10 @@ final class PopupPage: NSObject, WKWebExtensionTab {
     func url(for context: WKWebExtensionContext) -> URL? { web?.url }
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool { !(web?.isLoading ?? false) }
     func isSelected(for context: WKWebExtensionContext) -> Bool { false }
-    func close(for context: WKWebExtensionContext) async throws { ExtensionPopup.shared.close() }
+    func close(for context: WKWebExtensionContext) async throws {
+        guard let owner = Extensions.owner(of: context), let web,
+              owner.popupSurface.webView(for: context.uniqueIdentifier, owner: owner) === web else { return }
+        owner.popupSurface.close()
+    }
 }
 

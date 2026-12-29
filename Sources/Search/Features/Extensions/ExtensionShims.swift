@@ -7745,7 +7745,7 @@ enum ExtensionShims {
                touched.window != nil || Store.testing {
                 candidates.append(touched)
             }
-            if let popup = ExtensionPopup.shared.webView(for: id, owner: owner),
+            if let popup = owner.popupSurface.webView(for: id, owner: owner),
                !candidates.contains(where: { $0 === popup }) {
                 candidates.append(popup)
             }
@@ -8209,7 +8209,7 @@ enum ExtensionShims {
                 let script = manifest["service_worker"] as? String ?? manifest["page"] as? String
                 add("BACKGROUND", script.map { context.baseURL.appendingPathComponent($0) })
             }
-            if ExtensionPopup.shared.owner === owner, ExtensionPopup.shared.extensionID == id { add("POPUP", ExtensionPopup.shared.view?.url) }
+            if owner.popupSurface.owner === owner, owner.popupSurface.extensionID == id { add("POPUP", owner.popupSurface.view?.url) }
             // Its panel, in each window that has it up. Not bound to one tab
             // in what is said here (-1), which Chrome's panel opened for the
             // whole window says too.
@@ -8349,7 +8349,7 @@ enum ExtensionShims {
         // MARK: its own pages, for clients.matchAll() (see the shim)
         case "clients.pages":
             var pages: [[String: Any]] = []
-            if ExtensionPopup.shared.owner === owner, let popup = ExtensionPopup.shared.client(of: id) { pages.append(popup) }
+            if owner.popupSurface.owner === owner, let popup = owner.popupSurface.client(of: id) { pages.append(popup) }
             for tab in browser.tabs where owner.seen(tab, for: context) {
                 guard let web = tab.built, let url = web.url, Browser.extensionHost(of: url) == id else { continue }
                 let shown = tab.id == browser.activeID && web.window?.occlusionState.contains(.visible) == true

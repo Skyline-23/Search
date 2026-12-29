@@ -91,6 +91,7 @@ final class Extensions: NSObject, ObservableObject {
     private weak var registry: Browsers?
     private let profiles: ProfileDirectory
     private let storage: any ExtensionStorage
+    let popupSurface: ExtensionPopup
     private let separateProfiles: Bool
     private let root: URL
 
@@ -276,7 +277,8 @@ final class Extensions: NSObject, ObservableObject {
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
     init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
-         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch) {
+         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup) {
+        popupSurface = popup
         self.watch = watch
         _ = Self.registerScheme
         self.profile = profile
@@ -1046,7 +1048,7 @@ final class Extensions: NSObject, ObservableObject {
         // Its side panel, and what it said about it.
         registry?.pageServices.panels.forget(id, in: browsers)
         let scope = scoped(id)
-        if ExtensionPopup.shared.owner === self, ExtensionPopup.shared.extensionID == id { ExtensionPopup.shared.close() }
+        if popupSurface.owner === self, popupSurface.extensionID == id { popupSurface.close() }
         ownDownloads[id] = nil
         askedDownloads = askedDownloads.filter { $0.value != id }
         ExtensionShims.panelPath[scope] = nil
@@ -1352,7 +1354,7 @@ final class Extensions: NSObject, ObservableObject {
         case .waiting, .stopped:
             return false
         }
-        let popup = ExtensionPopup.shared.owner === self && ExtensionPopup.shared.extensionID == id ? ExtensionPopup.shared.view?.url : nil
+        let popup = popupSurface.owner === self && popupSurface.extensionID == id ? popupSurface.view?.url : nil
         // chrome.storage.session lives for the browser's session, and Chrome
         // never empties it when it restarts a worker. WebKit empties it with
         // the unload below, so a restart Search made itself signed Dashlane
@@ -1403,7 +1405,7 @@ final class Extensions: NSObject, ObservableObject {
             if let popup {
                 Task { [weak self] in
                     guard let self, self.contexts[id] === context, context.isLoaded else { return }
-                    ExtensionPopup.shared.show(popup, for: context, from: self.anchor(for: id))
+                    self.popupSurface.show(popup, for: context, from: self.anchor(for: id))
                 }
             }
         } catch {
@@ -1718,7 +1720,7 @@ final class Extensions: NSObject, ObservableObject {
         clickGrants[id] = nil
         defaults.removeObject(forKey: "extensions.kept.\(id)")
         BrowserProxy.forgetDeclined(id, in: defaults)
-        ExtensionPopup.forget(id)
+        popupSurface.forget(id)
         if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
@@ -2638,7 +2640,7 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     func press(_ id: String, in targetBrowser: Browser? = nil) {
-        guard let context = contexts[id], !ExtensionPopup.shared.closes(id) else { return }
+        guard let context = contexts[id], !popupSurface.closes(id) else { return }
         clicked[scoped(id)] = Date()
         pressed[scoped(id)] = Date()
         let activeBrowser = targetBrowser ?? browser
@@ -2657,7 +2659,7 @@ final class Extensions: NSObject, ObservableObject {
         // a popup of its own first, and closing that one in favour of
         // Search's lost the new popup's first messages to its worker.
         if context.action(for: tab)?.presentsPopup == true, let url = popupURL(for: context, in: activeBrowser) {
-            ExtensionPopup.shared.show(url, for: context, from: anchor(for: id, in: activeBrowser), in: activeBrowser)
+            popupSurface.show(url, for: context, from: anchor(for: id, in: activeBrowser), in: activeBrowser)
             return
         }
         context.performAction(for: tab)
@@ -2701,7 +2703,7 @@ final class Extensions: NSObject, ObservableObject {
     func openPopup(for context: WKWebExtensionContext) -> Bool {
         let target = browser
         guard let url = popupURL(for: context, in: target) else { return false }
-        ExtensionPopup.shared.show(url, for: context, from: anchor(for: context.uniqueIdentifier, in: target), in: target)
+        popupSurface.show(url, for: context, from: anchor(for: context.uniqueIdentifier, in: target), in: target)
         return true
     }
 
@@ -2928,7 +2930,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         let url = action.popupWebView?.url ?? popupURL(for: context, in: target)
         action.closePopup()
         guard let url else { return }
-        ExtensionPopup.shared.show(url, for: context, from: anchor(for: context.uniqueIdentifier, in: target), in: target)
+        popupSurface.show(url, for: context, from: anchor(for: context.uniqueIdentifier, in: target), in: target)
     }
 
     // WebKit supplies this before loading each new background view, including

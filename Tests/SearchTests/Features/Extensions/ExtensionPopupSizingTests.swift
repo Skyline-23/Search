@@ -13,9 +13,9 @@ final class ExtensionPopupSizingTests: WindowTestCase {
 
     func testKeptSizesAreBoundedAndForgottenOnUninstall() {
         let key = "extensionPopupSizes"
-        let before = Store.settings.object(forKey: key)
-        defer { Store.settings.set(before, forKey: key) }
-        Store.settings.set([
+        let store = testWindows.preferences.store
+        let popup = testExtensions.popupSurface
+        store.set([
             "zero": [0.0, 0.0],
             "negative": [-5.0, -5.0],
             "huge": [1e6, 1e6],
@@ -25,7 +25,7 @@ final class ExtensionPopupSizingTests: WindowTestCase {
             "strip": [25.0, 600.0],
             "line": [360.0, 25.0],
         ], forKey: key)
-        let kept = ExtensionPopup.lastSize
+        let kept = popup.lastSize
         XCTAssertNil(kept["zero"], "an empty page's size is not one to start from")
         XCTAssertNil(kept["negative"])
         XCTAssertNil(kept["strip"], "nor is the strip an earlier version kept")
@@ -37,10 +37,27 @@ final class ExtensionPopupSizingTests: WindowTestCase {
         XCTAssertNil(ExtensionPopup.bounded(NSSize(width: 300, height: CGFloat.infinity)))
 
         testExtensions.remove("valid")
-        XCTAssertNil(ExtensionPopup.lastSize["valid"], "uninstalling forgets the popup's size")
-        let stored = Store.settings.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        XCTAssertNil(popup.lastSize["valid"], "uninstalling forgets the popup's size")
+        let stored = store.dictionary(forKey: key) as? [String: [Double]] ?? [:]
         XCTAssertNil(stored["valid"])
         XCTAssertEqual(stored["huge"], [800, 600])
+    }
+
+    func testOnlySiblingProfilesShareOnePopoverInThisApplication() {
+        let first = testWindows
+        let second = isolatedWindows()
+        let owner = testExtensions
+        let work = first.directory.profiles.add(named: "Work")
+        let sibling = first.pageServices.extensions.owner(for: work.id)
+        let outside = second.pageServices.extensions.popup
+        XCTAssertTrue(owner.popupSurface === sibling.popupSurface)
+        XCTAssertFalse(owner.popupSurface === outside)
+        owner.popupSurface.lastSize["example"] = NSSize(width: 360, height: 440)
+        outside.lastSize["example"] = NSSize(width: 500, height: 300)
+        XCTAssertEqual(sibling.popupSurface.lastSize["example"], NSSize(width: 360, height: 440))
+        owner.remove("example")
+        XCTAssertNil(sibling.popupSurface.lastSize["example"])
+        XCTAssertEqual(outside.lastSize["example"], NSSize(width: 500, height: 300))
     }
 
     func testScrollbarDoesNotBecomeThePopupsExplicitWidth() async throws {
