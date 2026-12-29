@@ -1087,7 +1087,10 @@ final class PageFind {
                 const box = doc.createElement("div"), mirror = doc.createElement("div");
                 const value = match.value;
                 const text = doc.createTextNode(value);
-                mirror.style.cssText = "all:initial;display:block;position:absolute;box-sizing:border-box;color:transparent;pointer-events:none";
+                // WebKit skips custom highlights on unselectable text.
+                // Let it paint the mirror only. Its closed host still blocks
+                // selection, pointer input and accessibility exposure.
+                mirror.style.cssText = "all:initial;display:block;position:absolute;box-sizing:border-box;color:transparent;pointer-events:none;user-select:text;-webkit-user-select:text";
                 mirror.append(text);
                 box.append(mirror);
                 root.append(box);

@@ -511,7 +511,8 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                 fixture.id = 'field-paint';
                 fixture.innerHTML = `<p>paintword</p>
                     <input id="paint-input" value="paintword gap paintword">
-                    <textarea id="paint-area">paintword gap paintword</textarea>`;
+                    <textarea id="paint-area">paintword gap paintword</textarea>
+                    <input id="paint-secret" type="password" value="paintword password-sentinel">`;
                 document.body.prepend(fixture);
                 for (const field of fixture.querySelectorAll('input, textarea')) {
                     field.style.cssText = 'display:block;box-sizing:border-box;width:340px;height:40px;margin:8px;font:16px/20px monospace;padding:4px;border:2px solid #777';
@@ -539,7 +540,28 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                       "Painting keeps the input's original glyph positions")
             }
             let selectedText = try await pageSelectionText()
-            check(selectedText == textBefore, "Page selection does not copy mirrored field values")
+            check(textBefore?.contains("paintword") == true && selectedText == textBefore,
+                  "Select All still contains the paragraph and no mirrored field values")
+            let shielded = try await evaluate("""
+                (() => {
+                    const host = document.querySelector('search-find-fields');
+                    if (!host || host.shadowRoot || host.getAttribute('aria-hidden') !== 'true') return false;
+                    const style = getComputedStyle(host);
+                    if (style.webkitUserSelect !== 'none' || style.pointerEvents !== 'none') return false;
+                    const selection = window.getSelection();
+                    const saved = Array.from({length: selection.rangeCount}, (_, i) => selection.getRangeAt(i).cloneRange());
+                    try {
+                        selection.selectAllChildren(document.documentElement);
+                        const text = selection.toString();
+                        return text.includes('paintword') && !text.includes('paintword gap') &&
+                               !text.includes('password-sentinel') && !host.textContent;
+                    } finally {
+                        selection.removeAllRanges();
+                        for (const range of saved) selection.addRange(range);
+                    }
+                })()
+                """) as? Bool
+            check(shielded == true, "The page cannot select field copies even when selecting the entire root")
             let hit = try await evaluate("""
                 (() => { const field = document.querySelector('#paint-input');
                 const r = field.getBoundingClientRect();
