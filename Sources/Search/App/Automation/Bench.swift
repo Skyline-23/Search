@@ -48,6 +48,7 @@ final class Bench {
     private var listener: Int32 = -1
     private var accepting: DispatchSourceRead?
     private var clients: [Int32: Client] = [:]
+    private var pictures: [UUID: AnyCancellable] = [:]
 
     /// Where the socket is. Beside the session file, so a test run's bench is
     /// as separate from the real one as everything else it keeps.
@@ -251,6 +252,7 @@ final class Bench {
         unlink(Bench.socket.path)
         clients.values.forEach { $0.drop() }
         clients = [:]
+        pictures.removeAll()
         running = false
         Bench.unwatchScreens()
         // The tabs a script left open go with it.
@@ -8748,10 +8750,13 @@ final class Bench {
     }
 
     private func shoot(_ web: WKWebView, to file: URL, width: Double?, _ answer: @escaping ([String: Any]) -> Void) {
-        PageHands.snapshot(web, width: width) { result in
-            switch result {
-            case .failure(let error): answer(["error": error.localizedDescription])
-            case .success(let rep):
+        let id = UUID()
+        pictures[id] = PageHands.snapshot(web, width: width)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] completion in
+                self?.pictures[id] = nil
+                if case .failure(let error) = completion { answer(["error": error.localizedDescription]) }
+            } receiveValue: { rep in
                 guard let png = rep.representation(using: .png, properties: [:]) else {
                     answer(["error": "no picture"])
                     return
@@ -8763,7 +8768,6 @@ final class Bench {
                     answer(["error": error.localizedDescription])
                 }
             }
-        }
     }
 
     // MARK: - page-side helpers

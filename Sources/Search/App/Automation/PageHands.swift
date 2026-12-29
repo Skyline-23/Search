@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 // What the bench (Bench.swift) and coding agents (AgentControl.swift) share
@@ -625,17 +626,19 @@ enum PageHands {
     }
 
     /// A picture of the page as it is laid out.
-    static func snapshot(_ web: WKWebView, width: Double?, _ done: @escaping (Result<NSBitmapImageRep, Error>) -> Void) {
-        let shot = WKSnapshotConfiguration()
-        shot.afterScreenUpdates = true
-        if let width { shot.snapshotWidth = NSNumber(value: width) }
-        web.takeSnapshot(with: shot) { image, error in
-            MainActor.assumeIsolated {
-                guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else {
-                    done(.failure(error ?? NSError(domain: "Search", code: 1, userInfo: [NSLocalizedDescriptionKey: "no picture"])))
-                    return
+    static func snapshot(_ web: WKWebView, width: Double?) -> Future<NSBitmapImageRep, Error> {
+        Future { done in
+            let shot = WKSnapshotConfiguration()
+            shot.afterScreenUpdates = true
+            if let width { shot.snapshotWidth = NSNumber(value: width) }
+            web.takeSnapshot(with: shot) { image, error in
+                MainActor.assumeIsolated {
+                    guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else {
+                        done(.failure(error ?? NSError(domain: "Search", code: 1, userInfo: [NSLocalizedDescriptionKey: "no picture"])))
+                        return
+                    }
+                    done(.success(rep))
                 }
-                done(.success(rep))
             }
         }
     }
