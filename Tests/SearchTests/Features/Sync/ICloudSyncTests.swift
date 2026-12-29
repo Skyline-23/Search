@@ -2359,6 +2359,84 @@ final class ICloudSyncTests: XCTestCase {
         return [Bookmark.folder("Zen", kids), Bookmark.site("Office Commun", URL(string: "https://officecommun.com/")!)]
     }
 
+    /// Hold a real computed result until a deterministic MainActor change.
+    private actor SuspendedBookmarks: BookmarkPreparing {
+        private var held: CheckedContinuation<Void, Never>?
+        private var ready: CheckedContinuation<Void, Never>?
+
+        func prepare(_ input: BookmarkPublication) async -> [Data] {
+            let result = input.parts()
+            await withCheckedContinuation { continuation in
+                held = continuation
+                ready?.resume()
+                ready = nil
+            }
+            return result
+        }
+
+        func waitForInput() async {
+            if held == nil { await withCheckedContinuation { ready = $0 } }
+        }
+
+        func release() {
+            held?.resume()
+            held = nil
+        }
+    }
+
+    func testScheduledPublicationMatchesImmediatePublication() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let sync = await joined(mac, engine)
+        defer { sync.turnOff() }
+        mac.marks = bigImport(6000)
+        let task = try XCTUnwrap(sync.requestPublication())
+        await task.value
+        let records = BookmarkSync.parts(sync.ledger.values)
+        XCTAssertGreaterThan(records.count, 1)
+        XCTAssertEqual(try BookmarkSync.read(records), mac.marks)
+        engine.saved.removeAll()
+        sync.publish()
+        XCTAssertEqual(BookmarkSync.parts(sync.ledger.values), records)
+        XCTAssertFalse(engine.saved.contains { BookmarkFormat.bookmarksPart($0) != nil })
+        mac.marks = []
+        await sync.requestPublication()?.value
+        XCTAssertEqual(try BookmarkSync.read(sync.ledger.values), [])
+        XCTAssertTrue(engine.deleted.contains("bookmarks.2"))
+    }
+
+    func testDelayedPublicationCannotOverwriteEditsOrCrossAccounts() async throws {
+        for change in ["edit", "off", "account", "publish"] {
+            let mac = FakeMac(), engine = FakeEngine(), gate = SuspendedBookmarks()
+            let sync = ICloudSync(local: mac, defaults: defaults, file: nil, available: true,
+                                  bookmarkWorker: gate) { owner, _ in
+                engine.sync = owner
+                return engine
+            }
+            sync.turnOn()
+            await sync.join()
+            defer { sync.turnOff() }
+            mac.marks = [.folder("Old", [])]
+            let pending = try XCTUnwrap(sync.requestPublication())
+            await gate.waitForInput()
+            switch change {
+            case "edit": mac.marks = [.folder("Changed", [])]
+            case "off": sync.turnOff()
+            case "account": sync.accountChanged(.signedOut)
+            default:
+                mac.marks = [.folder("New", [])]
+                sync.publish()
+            }
+            let expected = BookmarkSync.parts(sync.ledger.values)
+            let saved = engine.saved
+            let deleted = engine.deleted
+            await gate.release()
+            await pending.value
+            XCTAssertEqual(BookmarkSync.parts(sync.ledger.values), expected, change)
+            XCTAssertEqual(engine.saved, saved, change)
+            XCTAssertEqual(engine.deleted, deleted, change)
+        }
+    }
+
     func testABigImportIsPastOneRecordAndSplitsIntoPartsThatEachFit() throws {
         let tree = bigImport(6000)
         let whole = try XCTUnwrap(ICloudMerge.outgoing(tree, over: nil, shape: .bookmarks))

@@ -252,11 +252,11 @@ enum ThisMac {
 // MARK: - the rules, worked out
 
 enum ICloudMerge {
-    static let encoder: JSONEncoder = {
+    private static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return encoder
-    }()
+    }
 
     static func encode<T: Encodable>(_ value: T) -> Data? { try? encoder.encode(value) }
 
@@ -735,6 +735,8 @@ final class ICloudSync: ObservableObject {
     private var bag: Set<AnyCancellable> = []
     private var timer: Timer?
     private var pending: DispatchWorkItem?
+    private let bookmarkWorker: any BookmarkPreparing
+    private var publication: Task<Void, Never>?
     private var joining = false
     private var ticks = 0
     /// The next try after iCloud couldn't be reached, and how many came
@@ -748,7 +750,9 @@ final class ICloudSync: ObservableObject {
 
     init(local: ICloudLocal, defaults: UserDefaults, file: URL?, available: Bool,
          mac: String? = ThisMac.fingerprint,
+         bookmarkWorker: any BookmarkPreparing = BookmarkWorker(),
          makeEngine: @escaping (ICloudSync, Data?) -> ICloudEngine) {
+        self.bookmarkWorker = bookmarkWorker
         self.local = local
         self.defaults = defaults
         self.file = file
@@ -927,7 +931,7 @@ final class ICloudSync: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.ticks += 1
-                if self.ticks % 10 == 0 { self.refresh() } else { self.publish() }
+                if self.ticks % 10 == 0 { self.refresh() } else { self.requestPublication() }
             }
         }
         timer?.tolerance = 5 // Lets macOS batch this wakeup with others.
@@ -941,7 +945,7 @@ final class ICloudSync: ObservableObject {
                 sync.noted(now)
                 guard now == .signedIn else { return }
                 sync.refresh()
-                sync.publish()
+                sync.requestPublication()
             } else {
                 await sync.join()
             }
@@ -949,6 +953,7 @@ final class ICloudSync: ObservableObject {
     }
 
     private func stop() {
+        cancelPublication()
         bag.removeAll()
         timer?.invalidate()
         timer = nil
@@ -1027,7 +1032,7 @@ final class ICloudSync: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 self?.pending = nil
-                self?.publish()
+                self?.requestPublication()
             }
         }
         pending = work
@@ -1149,8 +1154,45 @@ final class ICloudSync: ObservableObject {
 
     // MARK: what changes here
 
-    /// Everything this Mac has, offered: only what differs goes up.
+    private func cancelPublication() {
+        publication?.cancel()
+        publication = nil
+    }
+
+    private func bookmarkInput() -> BookmarkPublication {
+        BookmarkPublication(roots: local.bookmarks(), records: BookmarkSync.parts(ledger.values))
+    }
+
+    /// Timer and change notifications can give the main actor back while
+    /// preparing bookmarks. A newer request, a new account or a changed
+    /// local or remote tree invalidates the result before any ledger write.
+    @discardableResult
+    func requestPublication() -> Task<Void, Never>? {
+        cancelPublication()
+        guard let engine, ledger.joined else { return nil }
+        let input = bookmarkInput()
+        let task = Task { [weak self, bookmarkWorker] in
+            let parts = await bookmarkWorker.prepare(input)
+            guard !Task.isCancelled, let self, self.engine === engine, self.ledger.joined else { return }
+            self.publication = nil
+            guard input == self.bookmarkInput() else {
+                self.schedule()
+                return
+            }
+            self.publish(prepared: parts)
+        }
+        publication = task
+        return task
+    }
+
+    /// Joining and reconciling a fetch must finish the offer in the same
+    /// actor turn as the merge. Both paths use the same preparation rules.
     func publish() {
+        cancelPublication()
+        publish(prepared: nil)
+    }
+
+    private func publish(prepared: [Data]?) {
         guard engine != nil, ledger.joined else { return }
         catchUp()
         settleHome()
@@ -1185,7 +1227,7 @@ final class ICloudSync: ObservableObject {
             if !folders.isEmpty || ledger.values[key] != nil { put(key, folders.map(ICloudMerge.forCloud), .folders) }
             put("pins." + space.id.uuidString, local.pins(space.id), .pins)
         }
-        let dropped = offerBookmarks(local.bookmarks(), now: now, into: &due)
+        let dropped = offerBookmarks(prepared ?? bookmarkInput().parts(), now: now, into: &due)
         put("settings", local.settings(), .settings)
         if !dropped.isEmpty {
             engine?.delete(dropped)
@@ -1214,20 +1256,13 @@ final class ICloudSync: ObservableObject {
     /// the budget (BookmarkFormat.splitBookmarks). Nothing goes when the list
     /// is what the parts already say, however they were cut by the device
     /// that wrote them. Returns the parts that are no more.
-    private func offerBookmarks(_ roots: [Bookmark], now: Date, into due: inout [String]) -> [String] {
-        guard bookmarkProblem == nil else { return [] }
+    private func offerBookmarks(_ parts: [Data], now: Date, into due: inout [String]) -> [String] {
+        guard bookmarkProblem == nil, !parts.isEmpty else { return [] }
         let kept = BookmarkFormat.bookmarksParts(in: ledger.values)
         // Always after the version it is written over: a device whose clock
         // runs ahead would otherwise take ours for the older one and send
         // its own again, without what was just added here.
         let now = max(now, (kept.compactMap { ledger.at[$0.key] }.max() ?? .distantPast).addingTimeInterval(0.001))
-        let last = BookmarkFormat.joinBookmarks(kept.map(\.data))
-        // Parts with a gap between them are cut again, or no device would
-        // ever read them as whole.
-        guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks),
-              whole != last.flatMap(ICloudMerge.canonical) || !BookmarkSync.whole(ledger.values),
-              !BookmarkSync.says(ledger.values, roots) else { return [] }
-        let parts = BookmarkFormat.splitBookmarks(whole)
         for (n, data) in parts.enumerated() {
             let key = BookmarkFormat.bookmarksKey(n + 1)
             if ledger.offer(key, data, now: now) { due.append(key) }
@@ -1327,7 +1362,8 @@ final class ICloudSync: ObservableObject {
             for change in changes { ledger.at[change.key] = change.data == nil ? nil : change.at }
             var due: [String] = []
             let after = max(localDate, changes.map(\.at).max() ?? .distantPast).addingTimeInterval(0.001)
-            let gone = offerBookmarks(roots, now: max(Date(), after), into: &due)
+            let gone = offerBookmarks(BookmarkPublication(roots: roots, records: state.agreed).parts(),
+                                      now: max(Date(), after), into: &due)
             if !gone.isEmpty { engine?.delete(gone) }
             if !due.isEmpty { queue(due) }
         } catch { bookmarkFailure(error) }
@@ -1650,6 +1686,7 @@ final class ICloudSync: ObservableObject {
 
     /// Signed in, out, or as someone else.
     func accountChanged(_ now: Account) {
+        cancelPublication()
         switch now {
         case .signedIn:
             noted(now)

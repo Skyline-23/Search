@@ -18,7 +18,7 @@ struct BookmarkSync: Codable, Equatable {
     /// taken as deleted.
     var half: Bool?
 
-    @MainActor static func parts(_ values: [String: Data]) -> [String: Data] {
+    static func parts(_ values: [String: Data]) -> [String: Data] {
         values.filter { BookmarkFormat.bookmarksPart($0.key) != nil }
     }
 
@@ -33,7 +33,7 @@ struct BookmarkSync: Codable, Equatable {
     /// Whether the parts already say `roots`, whatever is in two of them for
     /// a moment: taking the second one out before the device that moved it
     /// has sent its other part could leave it in neither.
-    @MainActor static func says(_ values: [String: Data], _ roots: [Bookmark]) -> Bool {
+    static func says(_ values: [String: Data], _ roots: [Bookmark]) -> Bool {
         guard parts(values).count > 1, whole(values), let tree = try? read(values) else { return false }
         func once(_ nodes: [Bookmark]) -> [Bookmark] { merge(base: [], local: [], remote: nodes, preferLocal: false) }
         return once(tree) == once(roots)
@@ -43,7 +43,7 @@ struct BookmarkSync: Codable, Equatable {
 
     /// The parts as one tree. A part missing between two is read past
     /// (`whole` says so); only JSON that isn't bookmarks throws.
-    @MainActor static func read(_ values: [String: Data]) throws -> [Bookmark] {
+    static func read(_ values: [String: Data]) throws -> [Bookmark] {
         let parts = BookmarkFormat.bookmarksParts(in: values)
         if parts.isEmpty { return [] }
         guard let data = BookmarkFormat.joinBookmarks(parts.map(\.data)) else { throw Failure.incomplete }
@@ -51,7 +51,7 @@ struct BookmarkSync: Codable, Equatable {
     }
 
     /// Whether the parts follow each other from the first, none missing.
-    @MainActor static func whole(_ values: [String: Data]) -> Bool {
+    static func whole(_ values: [String: Data]) -> Bool {
         BookmarkFormat.bookmarksParts(in: values).enumerated().allSatisfy { BookmarkFormat.bookmarksPart($0.element.key) == $0.offset + 1 }
     }
 
