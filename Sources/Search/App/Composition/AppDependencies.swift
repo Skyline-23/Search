@@ -19,7 +19,6 @@ struct LiveApplication: ApplicationSource {
 struct AppDependencies: ApplicationSource {
     func makeDependencies() -> AppDependencies { self }
 
-
     var preferences: Preferences
     var defaults: UserDefaults { preferences.store }
     let curtain: Curtain
@@ -35,7 +34,6 @@ struct AppDependencies: ApplicationSource {
     var makeAddressWorker: () -> any AddressSearching
     var makePageFind: () -> any PageFinding
     var directory: ProfileDirectory
-    var profile: (ProfileDirectory, UUID) -> ProfileDependencies
     let otherDevices: (String) -> [Suggestion]
     var launch: FirstWindow
 
@@ -56,7 +54,7 @@ struct AppDependencies: ApplicationSource {
         historyImport: HistoryImport(worker: HistoryMergeWorker()),
         imports: FileImports(), exports: FileExports(),
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
-        directory: Shared.directory, profile: { $0.dependencies(for: $1) },
+        directory: Shared.directory,
         otherDevices: { ICloudSync.shared.offers(for: $0) },
         launch: FirstWindow.production()
     )

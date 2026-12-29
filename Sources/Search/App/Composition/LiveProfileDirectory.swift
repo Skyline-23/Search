@@ -45,12 +45,7 @@ extension ProfileDirectory {
     }
 
     func dependencies(for space: UUID) -> ProfileDependencies {
-        let id = profile(of: space)
-        return ProfileDependencies(
-            id: id, profiles: profiles, bookmarks: libraries.bookmarks(id),
-            spaces: { self.spaces(of: id) }, mainHistory: { [libraries] in libraries.history(.profile(id)) },
-            histories: { self.histories(of: id) }, history: history(for:), owner: websites.owner(of:)
-        )
+        ProfileDependencies(id: profile(of: space), directory: self)
     }
 }
 

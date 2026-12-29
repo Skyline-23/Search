@@ -64,17 +64,16 @@ final class WindowDependenciesTests: XCTestCase {
     }
 
     func testHistoryFollowsChangesOfStoreOwnershipIncludingNoOwner() {
-        let profile = Profile.personalID
-        let home = History(file: "di-\(UUID()).json")
-        let isolated = History(file: "di-\(UUID()).json")
-        let store = WKWebsiteDataStore.nonPersistent()
-        var owner: UUID? = UUID()
-        let stores = ProfileDependencies(id: profile, profiles: .shared, bookmarks: Profiles.bookmarks(profile),
-                                         spaces: { [] }, mainHistory: { home }, histories: { [home, isolated] },
-                                         history: { _ in isolated },
-                                         owner: { _ in owner })
+        let local = Space(id: UUID(), name: "Local", colour: 2, sharesSignIns: false)
+        let fixture = ProfileFixture([.first(), local])
+        let directory = fixture.make()
+        let stores = directory.dependencies(for: Space.firstID)
+        let home = stores.mainHistory()
+        let isolated = stores.history(local.id)
+        let store = directory.store(for: local.id)
+        XCTAssertFalse(home === isolated)
         XCTAssertTrue(stores.history(of: store) === isolated)
-        owner = nil
+        directory.eraseSpace(local.id)
         XCTAssertTrue(stores.history(of: store) === home)
     }
 }

@@ -3,6 +3,56 @@ import WebKit
 import XCTest
 @testable import Search
 
+/// Use real WebKit identities without opening the user's persistent stores.
+@MainActor
+final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
+    let prefix = UUID().uuidString
+    let personal = WKWebsiteDataStore.nonPersistent()
+    var settings = Store.settings
+    var saved: [Space]
+    var profiles: [Profile] = [.personal]
+    var erased = [UUID]()
+    var wiped = [UUID]()
+    var removed = [String]()
+    var announcements = [[Space]]()
+    var acceptsSave = true
+
+    init(_ spaces: [Space]) { saved = spaces }
+
+    func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
+    func attach(_ store: WKWebsiteDataStore, profile: UUID) {}
+    func isPersonal(_ id: UUID) -> Bool { false }
+    func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
+    func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
+    func openHistory(_ file: String) -> History { History(file: prefix + file, read: { _ in nil }) }
+    func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, settings: settings, changes: NotificationCenter()) }
+    func remove(_ file: String) { removed.append(file) }
+
+    private var receipt: AnyCancellable?
+    var reads = 0
+    func loadProfiles() -> [Profile] { profiles }
+    func saveProfiles(_ profiles: [Profile]) { self.profiles = profiles }
+    func loadLayout() -> SpaceLayout {
+        reads += 1
+        return SpaceLayout(saved: saved, profiles: profiles, moved: true)
+    }
+
+    func saveSpaces(_ spaces: [Space]) -> Bool {
+        guard acceptsSave else { return false }
+        saved = spaces
+        return true
+    }
+
+    func remove(_ id: UUID) { XCTFail("Unexpected profile removal") }
+
+    func make() -> ProfileDirectory {
+        let directory = ProfileDirectory(websites: WebsiteStores(data: self), libraries: ProfileLibraries(files: self),
+                                         storage: self, deletion: self)
+        receipt = directory.changes.sink { [weak self] in self?.announcements.append($0) }
+        return directory
+    }
+}
+
 @MainActor
 final class ProfileDirectoryTests: XCTestCase {
     override class func setUp() {
@@ -10,57 +60,40 @@ final class ProfileDirectoryTests: XCTestCase {
         super.setUp()
     }
 
-    /// Use real WebKit identities without opening the user's persistent stores.
-    @MainActor
-    private final class Fixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
-        let prefix = UUID().uuidString
-        let personal = WKWebsiteDataStore.nonPersistent()
-        var saved: [Space]
-        var profiles: [Profile] = [.personal]
-        var erased = [UUID]()
-        var wiped = [UUID]()
-        var removed = [String]()
-        var announcements = [[Space]]()
-        var acceptsSave = true
-
-        init(_ spaces: [Space]) { saved = spaces }
-
-        func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
-        func attach(_ store: WKWebsiteDataStore, profile: UUID) {}
-        func isPersonal(_ id: UUID) -> Bool { false }
-        func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
-        func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
-        func openHistory(_ file: String) -> History { History(file: prefix + file, read: { _ in nil }) }
-        func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, changes: NotificationCenter()) }
-        func remove(_ file: String) { removed.append(file) }
-
-        private var receipt: AnyCancellable?
-        var reads = 0
-        func loadProfiles() -> [Profile] { profiles }
-        func saveProfiles(_ profiles: [Profile]) { self.profiles = profiles }
-        func loadLayout() -> SpaceLayout {
-            reads += 1
-            return SpaceLayout(saved: saved, profiles: profiles, moved: true)
+    func testWindowsShareOneReadAcrossProfilesButRestoreSeesFreshData() {
+        let id = UUID()
+        var second = Space(id: UUID(), name: "Home", colour: 3, profile: id)
+        let fixture = ProfileFixture([.first(), second])
+        let directory = fixture.make()
+        let home = directory.dependencies(for: Space.firstID)
+        let work = directory.dependencies(for: second.id)
+        XCTAssertEqual(home.spaces(), [.first()])
+        XCTAssertEqual(work.spaces(), [second])
+        XCTAssertEqual(fixture.reads, 1)
+        second.name = "Updated"
+        var seen = 0
+        let receipt = directory.changes.sink { _ in
+            for _ in 0..<12 {
+                XCTAssertEqual(home.spaces(), [.first()])
+                XCTAssertEqual(work.spaces(), [second])
+            }
+            seen += 1
         }
-
-        func saveSpaces(_ spaces: [Space]) -> Bool {
-            guard acceptsSave else { return false }
-            saved = spaces
-            return true
-        }
-
-        func remove(_ id: UUID) { XCTFail("Unexpected profile removal") }
-
-        func make() -> ProfileDirectory {
-            let directory = ProfileDirectory(websites: WebsiteStores(data: self), libraries: ProfileLibraries(files: self),
-                                             storage: self, deletion: self)
-            receipt = directory.changes.sink { [weak self] in self?.announcements.append($0) }
-            return directory
-        }
+        defer { receipt.cancel() }
+        directory.replace([.first(), second])
+        XCTAssertEqual(seen, 1)
+        XCTAssertEqual(fixture.reads, 2)
+        fixture.saved = [.first()]
+        XCTAssertEqual(work.spaces(), [second])
+        XCTAssertTrue(directory.spaces(of: id).isEmpty)
+        XCTAssertEqual(fixture.reads, 3)
+        directory.profiles.rename(Profile.personalID, to: "Home")
+        XCTAssertTrue(work.spaces().isEmpty)
+        XCTAssertEqual(fixture.reads, 4)
     }
 
     func testAddingAHomePublishesOnlyInTheOwningApplication() {
-        let left = Fixture([.first()]), right = Fixture([.first()])
+        let left = ProfileFixture([.first()]), right = ProfileFixture([.first()])
         let directory = left.make(), other = right.make()
         let profile = directory.profiles.add(named: "Work")
         XCTAssertEqual(left.profiles.last, profile)
@@ -77,7 +110,7 @@ final class ProfileDirectoryTests: XCTestCase {
         var space = Space(id: UUID(), name: "Local", colour: 1, sharesSignIns: false, profile: profile)
         let sibling = Space(id: UUID(), name: "Work", colour: 2, sharesSignIns: true, profile: profile)
         let other = Space(id: UUID(), name: "Other", colour: 3, sharesSignIns: false)
-        let fixture = Fixture([.first(), space, sibling, other])
+        let fixture = ProfileFixture([.first(), space, sibling, other])
         let directory = fixture.make()
         let window = directory.dependencies(for: sibling.id)
         let shared = directory.store(for: sibling.id)
@@ -117,12 +150,12 @@ final class ProfileDirectoryTests: XCTestCase {
     func testEqualIdentifiersInTwoApplicationsRemainIndependent() {
         let profile = UUID()
         let space = Space(id: UUID(), name: "Work", colour: 1, sharesSignIns: true, profile: profile)
-        let a = Fixture([.first(), space]), b = Fixture([.first(), space])
+        let a = ProfileFixture([.first(), space]), b = ProfileFixture([.first(), space])
         let one = a.make(), two = b.make()
         let first = isolatedWindows { $0.directory = one }
         let second = isolatedWindows { $0.directory = two }
-        let left = first.application.profile(first.application.directory, space.id)
-        let right = second.application.profile(second.application.directory, space.id)
+        let left = first.application.window(for: WindowRecord(space: space.id), in: first).profile
+        let right = second.application.window(for: WindowRecord(space: space.id), in: second).profile
         let history = left.mainHistory(), other = right.mainHistory()
         let store = two.store(for: space.id)
         XCTAssertFalse(one.store(for: space.id) === store)
@@ -142,7 +175,7 @@ final class ProfileDirectoryTests: XCTestCase {
 
     func testRejectedChangeLeavesBothLookupsAndRowCacheAlone() {
         let space = Space(id: UUID(), name: "Work", colour: 2, sharesSignIns: false)
-        let fixture = Fixture([.first(), space])
+        let fixture = ProfileFixture([.first(), space])
         let directory = fixture.make()
         let id = Profile.personalID
         XCTAssertTrue(directory.ownsStore(space.id))
@@ -161,7 +194,7 @@ final class ProfileDirectoryTests: XCTestCase {
     }
 
     func testPersonalAndUnopenedOwnersHaveDifferentDeletionRules() {
-        let fixture = Fixture([.first()])
+        let fixture = ProfileFixture([.first()])
         let directory = fixture.make()
         let history = directory.history(for: Space.firstID)
         let bookmarks = directory.libraries.bookmarks(Profile.personalID)
@@ -185,7 +218,7 @@ final class ProfileDirectoryTests: XCTestCase {
         let id = UUID()
         let home = Space(id: UUID(), name: "Original", colour: 3, profile: id)
         let own = Space(id: UUID(), name: "Separate", colour: 4, sharesSignIns: false, profile: id)
-        let fixture = Fixture([.first(), home, own])
+        let fixture = ProfileFixture([.first(), home, own])
         fixture.profiles.append(Profile(id: id, name: "Work", home: home.id))
         let directory = fixture.make()
         XCTAssertFalse(directory.ownsStore(home.id))
@@ -204,7 +237,7 @@ final class ProfileDirectoryTests: XCTestCase {
         let home = Space(id: UUID(), name: "Home", colour: 1, sharesSignIns: true, profile: id)
         let own = Space(id: UUID(), name: "Local", colour: 2, sharesSignIns: false, profile: id)
         let sibling = Space(id: UUID(), name: "Other", colour: 3, sharesSignIns: true, profile: other)
-        let fixture = Fixture([.first(), home, own, sibling])
+        let fixture = ProfileFixture([.first(), home, own, sibling])
         let directory = fixture.make()
         let windows = isolatedWindows {
             $0.directory = directory

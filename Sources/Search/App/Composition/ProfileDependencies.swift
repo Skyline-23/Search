@@ -6,15 +6,26 @@ import WebKit
 @MainActor
 struct ProfileDependencies {
     let id: UUID
-    let profiles: Profiles
+    let directory: ProfileDirectory
     let bookmarks: Bookmarks
-    let spaces: () -> [Space]
-    let mainHistory: () -> History
-    let histories: () -> [History]
-    let history: (UUID) -> History
-    let owner: (WKWebsiteDataStore) -> UUID?
+
+    init(id: UUID, directory: ProfileDirectory) {
+        self.id = id
+        self.directory = directory
+        bookmarks = directory.libraries.bookmarks(id)
+    }
+
+    var profiles: Profiles { directory.profiles }
+
+    /// A write invalidates one layout shared by all observing windows.
+    /// Restore and sync use fresh reads on the directory itself.
+    func spaces() -> [Space] { directory.rows.spaces(for: id) }
+    func mainHistory() -> History { directory.libraries.history(.profile(id)) }
+    func histories() -> [History] { directory.histories(of: id) }
+    func history(_ space: UUID) -> History { directory.history(for: space) }
 
     func history(of store: WKWebsiteDataStore) -> History {
-        owner(store).map(history) ?? mainHistory()
+        guard let space = directory.websites.owner(of: store) else { return mainHistory() }
+        return history(space)
     }
 }

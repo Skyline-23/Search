@@ -43,13 +43,11 @@ extension XCTestCase {
     func libraryWindow() -> Browser {
         _ = NSApplication.shared
         let windows = isolatedWindows { app in
-            let history = History(file: "history-\(UUID()).json", read: { _ in nil })
-            let list = Bookmarks(file: "bookmarks-\(UUID()).json", settings: app.defaults, changes: NotificationCenter())
-            app.profile = { _, _ in
-                ProfileDependencies(id: Profile.personalID, profiles: .shared, bookmarks: list,
-                                    spaces: { [] }, mainHistory: { history }, histories: { [history] },
-                                    history: { _ in history }, owner: { _ in nil })
-            }
+            let fixture = ProfileFixture([.first()])
+            fixture.settings = app.defaults
+            app.directory = fixture.make()
+            let history = app.directory.history(for: Space.firstID)
+            let list = app.directory.libraries.bookmarks(Profile.personalID)
             addTeardownBlock { @MainActor in
                 list.retire()
                 history.retire()
