@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 import XCTest
@@ -48,8 +49,12 @@ final class SwipeVerticalScrollTests: XCTestCase {
         let page = makePage()
         var pulls: [Pull?] = []
         var left = false
-        page.onPull = { pulls.append($0) }
-        page.leave = { left = true }
+        page.canLeave = true
+        let observation = page.events.sink {
+            if case .pull(let value) = $0 { pulls.append(value) }
+            if case .leave = $0 { left = true }
+        }
+        defer { observation.cancel() }
 
         // Start slightly sideways (9 pt > 6 pt, 9 > 2 * 1.3), then scroll vertically
         // with natural slight rightward drift that would otherwise pass 70 pt.
@@ -70,8 +75,12 @@ final class SwipeVerticalScrollTests: XCTestCase {
         let page = makePage()
         var pulls: [Pull?] = []
         var left = false
-        page.onPull = { pulls.append($0) }
-        page.leave = { left = true }
+        page.canLeave = true
+        let observation = page.events.sink {
+            if case .pull(let value) = $0 { pulls.append(value) }
+            if case .leave = $0 { left = true }
+        }
+        defer { observation.cancel() }
 
         // Trackpad delivers an initial vertical delta on .began before a slight
         // sideways wobble on .changed; total Y outweighs X so it stays vertical.
@@ -91,8 +100,11 @@ final class SwipeVerticalScrollTests: XCTestCase {
     func testPlainAndTiltedSidewaysSwipesStillArm() throws {
         let page = makePage()
         var lastPull: Pull?
-        page.onPull = { lastPull = $0 }
-        page.leave = {}
+        page.canLeave = true
+        let observation = page.events.sink {
+            if case .pull(let value) = $0 { lastPull = value }
+        }
+        defer { observation.cancel() }
 
         // Plain sideways swipe.
         page.scrollWheel(with: try wheel(phase: 1))
@@ -119,8 +131,11 @@ final class SwipeVerticalScrollTests: XCTestCase {
     func testTakenReplyDuringVerticalScrollDoesNotBlockNextSidewaysSwipe() throws {
         let page = makePage()
         var lastPull: Pull?
-        page.onPull = { lastPull = $0 }
-        page.leave = {}
+        page.canLeave = true
+        let observation = page.events.sink {
+            if case .pull(let value) = $0 { lastPull = value }
+        }
+        defer { observation.cancel() }
 
         // Scroll vertically (axis == .down), receive a diagonal "taken" reply.
         page.scrollWheel(with: try wheel(phase: 1))

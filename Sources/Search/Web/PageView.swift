@@ -1,5 +1,17 @@
+import Combine
 import SwiftUI
 import WebKit
+
+/// AppKit builds a menu synchronously. Only these queries need an
+/// immediate answer. Actions and changes of state travel the other way.
+@MainActor
+protocol PageSurfaceOwner: AnyObject {
+    var pageIsTranslated: Bool { get }
+    var pageIsBookmarked: Bool { get }
+    var pageSearchName: String? { get }
+    var pageGroundTitle: String? { get }
+    func pagePictureItems(for url: URL) -> [NSMenuItem]
+}
 
 /// A web view that reads the two-finger swipe for itself.
 final class PageView: WKWebView, NSTextContent {
@@ -131,8 +143,6 @@ final class PageView: WKWebView, NSTextContent {
     /// (or entering it), so StageView keeps the view in its window unseen.
     var inPictureInPicture = false
 
-    var onMenuClosed: (() -> Void)?
-
     /// Two fingers spread on a peek open it as a tab, as zooming into it
     /// would make it bigger: the panel grows a little with the fingers, the
     /// trackpad taps once when letting go would open it, and lighter when
@@ -182,7 +192,7 @@ final class PageView: WKWebView, NSTextContent {
 
     override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
         super.didCloseMenu(menu, with: event)
-        onMenuClosed?()
+        emit(.menuClosed)
     }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
@@ -192,59 +202,32 @@ final class PageView: WKWebView, NSTextContent {
 
     var menuState = PageMenuState()
 
-    /// Whether the page is translated, and Translate Page / Show Original.
-    var translating: (() -> Bool)?
-    var onTranslate: (() -> Void)?
-    var searchName: (() -> String?)?
-    var onSearch: ((String) -> Void)?
-    /// Go to a selected address: the selection the page told of as the
-    /// right-click came (SelectionRelay), and when.
-    var onGoTo: ((URL) -> Void)?
-    /// Bookmark This Page, or Edit Bookmark… once it is kept: with
-    /// Settings › Bookmarks from the right-click menu on.
-    var bookmarked: (() -> Bool)?
-    var onBookmark: (() -> Void)?
-    /// Disable or Enable Picture in Picture on This Site (Browser.groundTitle).
-    var groundTitle: (() -> String?)?
-    var onGround: (() -> Void)?
+    weak var surfaceOwner: (any PageSurfaceOwner)?
     /// The link under this right-click only, told by PopupGestureRelay.
     var menuLink: (url: URL, at: Date)?
 
-    /// The picture menu's items for a picture (Browser.pictureItems).
-    var pictureItems: ((URL) -> [NSMenuItem])?
-    /// Copy Image (true) or Download Image (false), this app's own.
-    var onImage: ((URL, Bool) -> Void)?
+    /// Back at the first page can leave a small window or a link's tab.
+    /// Only the swipe can do this. Its disc can be drawn back before
+    /// letting go, while a stray mouse button press can't be taken back.
+    var canLeave = false
 
-    /// Told where a sideways swipe has got to, and nil when there is none.
-    var onPull: ((Pull?) -> Void)?
-    /// ⌘ held during a sideways swipe: opens the previous/next (or picked)
-    /// history URL in a new tab instead of navigating this page (#1924).
-    var onOpenStep: ((URL, Bool) -> Void)?
-    /// What a swipe back means with nothing to go back to, where it means
-    /// anything: a small window's first page was, a step back, no window at
-    /// all (see Little.swift). Nil everywhere else, where back there does
-    /// nothing. Only the swipe: it shows the disc and can be drawn back
-    /// before letting go, and a mouse's back button can't, so a stray press
-    /// would lose the page with no way to reopen it.
-    var leave: (() -> Void)?
-    /// Told the moment the page is reached for — a click, a scroll — so the
-    /// picture of a tab waking up never stands between you and the page.
-    var onTouch: (() -> Void)?
-    /// Zooms its tab's page by a factor: ⌘ and a mouse wheel's notch, with
-    /// Settings asking (WheelZoom).
-    var onWheelZoom: ((CGFloat) -> Void)?
-    /// Called after the stage has had a turn to size a newly attached view.
-    var onAttached: (() -> Void)?
-    /// The page's first frame is on screen (see showFirstFrame).
-    var onFirstFrame: (() -> Void)?
-    /// Told when the keys come to this page, however they got here — a
-    /// click, or Tab walked past the other page's last field. With two
-    /// pages up it makes this one the focused page (Browser.prepare), which
-    /// is safe only because a page can't ask for the keys itself: Search
-    /// doesn't implement WebKit's focus request, so element.focus() and
-    /// window.focus() never make this view first responder. If that is ever
-    /// added, it must not do so for the page that isn't focused.
-    var onKeys: (() -> Void)?
+    /// One stream per live view. Nothing is replayed into a replacement
+    /// after a tab sleeps, and an idle tab has no page subscription.
+    enum Event {
+        case pull(Pull?), leave, touch, wheelZoom(CGFloat)
+        case attached, firstFrame, menuClosed
+        case translate, bookmark, ground, search(String), goTo(URL)
+        case image(URL, copy: Bool), openStep(URL, foreground: Bool)
+        /// With split pages this identifies the focused one. Search does
+        /// not honour a page's own request for the keys. If that changes,
+        /// a background page must still never be able to take this focus.
+        case keys
+    }
+
+    private let notices = PassthroughSubject<Event, Never>()
+    var events: AnyPublisher<Event, Never> { notices.eraseToAnyPublisher() }
+
+    func emit(_ event: Event) { notices.send(event) }
 
     override func becomeFirstResponder() -> Bool {
         // WebKit asks for the keys itself as a page it loads arrives
@@ -256,7 +239,7 @@ final class PageView: WKWebView, NSTextContent {
         // back, where they were; a click on the page still takes them.
         if !Self.clicked, let browser, browser.fieldShowing, let window, AddressField.keepsKeys(for: browser, in: window) { return false }
         let took = super.becomeFirstResponder()
-        if took { onKeys?() }
+        if took { emit(.keys) }
         return took
     }
 
@@ -313,7 +296,7 @@ final class PageView: WKWebView, NSTextContent {
             if let browser, browser.peekInFront { browser.dismissPeek() }
             return
         }
-        onTouch?()
+        emit(.touch)
         super.mouseDown(with: event)
     }
 
@@ -480,38 +463,14 @@ final class PageView: WKWebView, NSTextContent {
             pageServices.turns.shown(self)
             DNSRetry.shown(self)
         }
-        guard window != nil, onWindow != nil || onAttached != nil else { return }
+        guard window != nil, surfaceOwner != nil else { return }
         // Not in this very step: the stage puts the view in its window and
         // only then gives it its size, and a page asked to load before that
         // starts out laid out at no size.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.window != nil else { return }
-            self.arrived()
-            self.onAttached?()
+            self.emit(.attached)
         }
-    }
-
-    /// What is to be done once the view is in a window, and which wait that
-    /// is: a timer left over from an earlier wait is no bound for this one.
-    private var onWindow: (() -> Void)?
-    private var waits: UInt64 = 0
-
-    /// `then`, once this view is in a window, or after `limit` seconds with
-    /// none — a view nobody is going to show still has to load.
-    func whenInWindow(within limit: TimeInterval, _ then: @escaping () -> Void) {
-        waits &+= 1
-        let wait = waits
-        onWindow = then
-        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
-            guard let self, self.waits == wait else { return }
-            self.arrived()
-        }
-    }
-
-    private func arrived() {
-        guard let then = onWindow else { return }
-        onWindow = nil
-        then()
     }
 
     func gateTrackingAreas() {
@@ -692,7 +651,7 @@ final class PageView: WKWebView, NSTextContent {
         afterNextPresentation { [weak self] in
             guard let self else { return }
             self.firstFrame = .shown
-            self.onFirstFrame?()
+            self.emit(.firstFrame)
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Motion.seconds(PageView.fadeIn)
                 self.animator().alphaValue = 1
@@ -784,7 +743,7 @@ final class PageView: WKWebView, NSTextContent {
     private var canStopForBack: Bool {
         pendingPage != nil && isLoading && backForwardList.currentItem != nil
     }
-    private var canSwipeBack: Bool { canGoBack || leave != nil || canStopForBack }
+    private var canSwipeBack: Bool { canGoBack || canLeave || canStopForBack }
 
     private var pulls = 0
     /// Armed and held there: in a moment the disc becomes the list of pages
@@ -859,9 +818,9 @@ final class PageView: WKWebView, NSTextContent {
 
     override func scrollWheel(with event: NSEvent) {
         stopSmartZoom()
-        onTouch?()
-        if let zoom = onWheelZoom, let factor = WheelZoom.factor(event.wheel, on: pageServices.prefs.wheelZoom) {
-            zoom(factor)
+        emit(.touch)
+        if surfaceOwner != nil, let factor = WheelZoom.factor(event.wheel, on: pageServices.prefs.wheelZoom) {
+            emit(.wheelZoom(factor))
             return
         }
         if WheelGlide.on, stops == nil {
@@ -934,7 +893,7 @@ final class PageView: WKWebView, NSTextContent {
             pulls += 1
             if going {
                 going = false
-                onPull?(nil)
+                emit(.pull(nil))
             }
             if event.phase == .began, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
                 track(event)
@@ -1058,12 +1017,12 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// Back from the first page, where that means leaving.
-    private var leaves: Bool { back && !canGoBack && leave != nil && !canStopForBack }
+    private var leaves: Bool { back && !canGoBack && canLeave && !canStopForBack }
 
     /// Not from inside the event: leaving closes the window this view is in,
     /// and the page with it.
     private func leaveSoon() {
-        DispatchQueue.main.async { [weak self] in self?.leave?() }
+        DispatchQueue.main.async { [weak self] in self?.emit(.leave) }
     }
 
     /// Only the distance in the direction it set off in. Past the origin the
@@ -1243,7 +1202,7 @@ final class PageView: WKWebView, NSTextContent {
     @discardableResult
     func commitSwipeInNewTab(back overrideBack: Bool? = nil, modifiers: NSEvent.ModifierFlags) -> Bool {
         guard modifiers.contains(.command), let url = swipeTargetURL(back: overrideBack) else { return false }
-        onOpenStep?(url, modifiers.contains(.shift))
+        emit(.openStep(url, foreground: modifiers.contains(.shift)))
         return true
     }
 
@@ -1383,7 +1342,7 @@ final class PageView: WKWebView, NSTextContent {
             items = []
         }
         showing = pull != nil
-        onPull?(pull)
+        emit(.pull(pull))
     }
 
 }

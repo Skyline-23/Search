@@ -595,9 +595,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     /// What going back from the first page does, for a tab where it does
-    /// anything (see PageView.leave).
-    var leave: (() -> Void)? {
-        didSet { built?.leave = leave }
+    /// anything (see PageView.canLeave).
+    private(set) lazy var firstPageBack = PassthroughSubject<Void, Never>()
+    var leave: AnyCancellable? {
+        didSet { built?.canLeave = leave != nil }
     }
 
     /// What a site opens at until you zoom it yourself: Settings › General ›
@@ -635,7 +636,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var onZoom: ((Tab, CGFloat) -> Void)?
     /// The resolved address under the pointer, or nil when it leaves a link.
     var onLink: ((Tab, String?) -> Void)?
-    /// The page took the keys (see PageView.onKeys).
+    /// The page took the keys (see PageView.Event.keys).
     var onKeys: ((Tab) -> Void)?
 
     /// True while something on the page is making noise, so the row can say
@@ -1386,28 +1387,50 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
     }
 
-    private func observeFirstFrame(of web: PageView) {
-        web.onFirstFrame = { [weak self, weak web] in
-            // A presentation requested before sleep can finish after a new
-            // view has taken over this same tab. Leave its cover alone.
+    private var pageEvents: AnyCancellable?
+
+    private func observePage(_ web: PageView) {
+        web.surfaceOwner = self
+        web.canLeave = leave != nil
+        pageEvents = web.events.sink { [weak self, weak web] event in
+            // A presentation requested before sleep may arrive after a new
+            // page has taken over the tab. Leave its cover alone.
             guard let self, let web, self.built === web else { return }
-            if !self.painted { self.painted = true }
-            self.takeColor()
-            // A tab waking from sleep: this view is the page coming back.
-            // WebKit puts a page back where it was scrolled to as it first
-            // lays it out, which is ahead of this, so nothing moves under the
-            // picture of the old page once it goes. It goes when the page has
-            // faded in under it, not as that starts: both would be part
-            // see-through, and the window's ground would show between them.
-            // The half second after the commit (see Browser.didCommit) is
-            // for a page that never says.
-            self.uncover(after: Motion.seconds(PageView.fadeIn))
+            self.receive(event, from: web)
         }
         web.holdForFirstFrame()
         // SwiftUI can ask for a view during layout. Publishing the initial
         // false again would invalidate the very update creating the view.
         let ready = !web.unpainted
         if painted != ready { painted = ready }
+    }
+
+    private func receive(_ event: PageView.Event, from web: PageView) {
+        switch event {
+        case .firstFrame:
+            if !painted { painted = true }
+            takeColor()
+            // WebKit restores the scroll position before this frame. Let
+            // the page fade in under the old picture, so the window ground
+            // never shows through both. See Browser.didCommit for fallback.
+            uncover(after: Motion.seconds(PageView.fadeIn))
+        case .attached:
+            arrive(in: web)
+            refreshPageColor()
+        case .touch: uncover()
+        case .pull(let value): pull = value
+        case .wheelZoom(let factor): magnify(by: factor)
+        case .keys: onKeys?(self)
+        case .menuClosed: popupGesture.menuClosed()
+        case .leave: if leave != nil { firstPageBack.send(()) }
+        case .bookmark: onBookmark?(self)
+        case .ground: onGround?(self)
+        case .translate: toggleTranslation()
+        case .image(let url, let copy): onImageItem?(self, url, copy)
+        case .search(let words): onSearch?(self, words)
+        case .goTo(let url): onGoTo?(self, url)
+        case .openStep(let url, let foreground): onOpenHistory?(self, url, foreground)
+        }
     }
 
     private func build() -> PageView {
@@ -1436,41 +1459,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // PageView, and it moves nothing but a disc.
         web.allowsBackForwardNavigationGestures = false
         Swipe.calm(web)
-        web.onPull = { [weak self] pull in self?.pull = pull }
-        web.leave = leave
-        web.onTouch = { [weak self] in self?.uncover() }
-        web.onWheelZoom = { [weak self] factor in self?.magnify(by: factor) }
-        web.onMenuClosed = { [weak self] in self?.popupGesture.menuClosed() }
-        web.onKeys = { [weak self] in if let self { self.onKeys?(self) } }
-        web.searchName = { [weak self] in self?.searchName?() }
-        web.bookmarked = { [weak self] in self.flatMap { $0.isKept?($0) } ?? false }
-        web.onBookmark = { [weak self] in if let self { self.onBookmark?(self) } }
-        web.groundTitle = { [weak self] in self.flatMap { $0.groundTitle?($0) } }
-        web.onGround = { [weak self] in if let self { self.onGround?(self) } }
-        web.translating = { [weak self] in self.map { $0.translator != nil && $0.translation?.failed != true } ?? false }
-        web.onTranslate = { [weak self] in self?.toggleTranslation() }
-        web.onImage = { [weak self] url, copy in
-            guard let self else { return }
-            self.onImageItem?(self, url, copy)
-        }
-        web.pictureItems = { [weak self] url in
-            guard let self else { return [] }
-            return self.onPictureItems?(self, url) ?? []
-        }
-        web.onSearch = { [weak self] text in
-            guard let self else { return }
-            self.onSearch?(self, text)
-        }
-        web.onGoTo = { [weak self] url in
-            guard let self else { return }
-            self.onGoTo?(self, url)
-        }
-        web.onOpenStep = { [weak self] url, foreground in
-            guard let self else { return }
-            self.onOpenHistory?(self, url, foreground)
-        }
-        web.onAttached = { [weak self] in self?.refreshPageColor() }
-        observeFirstFrame(of: web)
+        observePage(web)
         // Pages follow the appearance of the window they are drawn in, and the
         // window follows Settings › Appearance — so a site that honours
         // prefers-color-scheme goes dark with the frame, and not otherwise.
@@ -2423,7 +2412,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         return true
     }
 
-    private var loadGeneration: UInt64 = 0
+    private var loadGeneration: UInt64 = 0 {
+        didSet {
+            stageDeadline = nil
+            awaitingStage = nil
+            restoreCheck = nil
+        }
+    }
+    private var awaitingStage: ScheduledNavigation?
+    private var stageDeadline: AnyCancellable?
+    private var restoreCheck: AnyCancellable?
 
     /// `web.load`, checked a moment later rather than trusted outright: a
     /// load handed to WebKit right after a process just died, or as the
@@ -2439,7 +2437,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             // Not before Shield's list is ready, at launch (see Shield.whenReady).
             tab.services.web.shield.whenReady { [weak tab] in
                 guard let view else { return }
-                tab?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
+                tab?.continueLoadAndVerify(url, state: state, view: view, token: token)
             }
         }
         // Waking, its sign-ins first: session cookies lost with a network
@@ -2456,7 +2454,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
     }
 
-    private func continueLoadAndVerify(_ url: URL, state: Any?, view: PageView, token: UInt64, waited: Bool) {
+    private func continueLoadAndVerify(_ url: URL, state: Any?, view: PageView, token: UInt64) {
         guard loadGeneration == token, built === view else { return }
         // Wait for the stage to take the view back before loading into it. A
         // page loaded while its view is off any window boots as a hidden tab,
@@ -2469,20 +2467,25 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // second, so a wake with no stage waiting for it still loads rather
         // than hanging on one that will never come.
         //
-        // The view says when it has a window (see PageView.whenInWindow)
+        // The view says when it has a window (see PageView.viewDidMoveToWindow)
         // rather than being asked every 20 ms: asked, a tab woken by ⌘1–⌘9
         // started loading up to a timer's tick after the stage was ready for
         // it, and a tick that a busy main thread put off made it later.
-        if view.window == nil, !waited {
-            view.whenInWindow(within: 1) { [weak self, weak view] in
-                guard let self, let view else { return }
-                self.continueLoadAndVerify(url, state: state, view: view, token: token, waited: true)
+        let request = ScheduledNavigation(tab: self, generation: token, action: .restore(url, state))
+        if view.window != nil { return view.inTurn(request) }
+        awaitingStage = request
+        stageDeadline = Just(()).delay(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak view] in
+                guard let self, let view, self.loadGeneration == token else { return }
+                self.arrive(in: view)
             }
-            return
-        }
-        // Out of sight, in its turn (LoadTurns): the check after it too,
-        // timed from when it was asked for.
-        view.inTurn(ScheduledNavigation(tab: self, generation: token, action: .restore(url, state)))
+    }
+
+    private func arrive(in view: PageView) {
+        guard let request = awaitingStage, built === view else { return }
+        awaitingStage = nil
+        stageDeadline = nil
+        view.inTurn(request)
     }
 
     /// An unstarted page carries only data and a weak reference to the
@@ -2524,25 +2527,27 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         } else {
             view.open(url)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak view] in
-            // A page that has said why it isn't there (recoverFromCrash gave
-            // up, or it never arrived) isn't asked for again behind that.
-            guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil else { return }
-            guard self.built?.url?.absoluteString != "about:blank" else {
-                view.open(url)
-                return
-            }
-            view.evaluateJavaScript("document.readyState") { [weak self, weak view] _, error in
-                MainActor.assumeIsolated {
-                    guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil,
-                          let error = error as NSError? else { return }
-                    guard error.domain == WKErrorDomain,
-                          error.code == WKError.webContentProcessTerminated.rawValue
-                    else { return }
+        guard loadGeneration == token, built === view else { return }
+        restoreCheck = Just(()).delay(for: .milliseconds(1500), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak view] in
+                // A page that has said why it isn't there (recoverFromCrash gave
+                // up, or it never arrived) isn't asked for again behind that.
+                guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil else { return }
+                guard self.built?.url?.absoluteString != "about:blank" else {
                     view.open(url)
+                    return
+                }
+                view.evaluateJavaScript("document.readyState") { [weak self, weak view] _, error in
+                    MainActor.assumeIsolated {
+                        guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil,
+                              let error = error as NSError? else { return }
+                        guard error.domain == WKErrorDomain,
+                              error.code == WKError.webContentProcessTerminated.rawValue
+                        else { return }
+                        view.open(url)
+                    }
                 }
             }
-        }
     }
 
     /// Coming back to a tab. A page whose process was taken away out of sight
@@ -3136,7 +3141,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         DevToolsPackages.unload(web)
         (delegate as? Browser)?.cancelDisplay(for: web)
-        web.onFirstFrame = nil
+        pageEvents = nil
+        web.surfaceOwner = nil
+        web.canLeave = false
         built = nil
         if painted { painted = false }
         // A process too busy to hear the view go would outlive it (#1264).
@@ -3159,24 +3166,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             controller.add(services.web.drafts, contentWorld: Web.world, name: PageDrafts.name)
             controller.addUserScript(Armed.script(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
         }
-        web.onMenuClosed = nil
-        web.onPull = nil
-        web.leave = nil
-        web.onTouch = nil
-        web.onWheelZoom = nil
-        web.onKeys = nil
-        web.searchName = nil
-        web.bookmarked = nil
-        web.onBookmark = nil
-        web.groundTitle = nil
-        web.onGround = nil
-        web.translating = nil
-        web.onTranslate = nil
-        web.onImage = nil
-        web.pictureItems = nil
-        web.onSearch = nil
-        web.onGoTo = nil
-        web.onOpenStep = nil
         web.stopLoading()
         // Every handler below is an empty closure rather than nil: some WebKit
         // builds (seen on macOS 14 and 15) call the handler without checking it,
@@ -3214,5 +3203,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (#1863: ⌘W over tabs still loading). Closed here, the page stops
         // drawing first, and the view goes later with nothing left to draw.
         if closing { Web.close(web) } else { Web.close(web, ifHeldFor: Web.heldGrace) }
+    }
+}
+
+extension Tab: PageSurfaceOwner {
+    var pageIsTranslated: Bool { translator != nil && translation?.failed != true }
+    var pageIsBookmarked: Bool { isKept?(self) ?? false }
+    var pageSearchName: String? { searchName?() }
+    var pageGroundTitle: String? { groundTitle?(self) }
+
+    func pagePictureItems(for url: URL) -> [NSMenuItem] {
+        onPictureItems?(self, url) ?? []
     }
 }

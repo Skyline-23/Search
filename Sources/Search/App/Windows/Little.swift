@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // A small window for a link from another app, and for a tab you already
@@ -405,8 +406,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
                 )
             })
         // Back from the page it opened on is back to before it opened: a
-        // swipe closes it (see PageView.leave).
-        tab.leave = { [weak self] in self?.close() }
+        // swipe closes it (see PageView.canLeave).
+        tab.leave = tab.firstPageBack.sink { [weak self] in self?.close() }
         // A zoom said at this window's foot, not the browser's behind it,
         // where Browser.prepare pointed it; kept, the tab is prepared again
         // and says it there.

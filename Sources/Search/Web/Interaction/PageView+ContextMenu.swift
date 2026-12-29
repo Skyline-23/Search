@@ -51,7 +51,7 @@ extension PageView {
         if let kept = menuState.picture, Date().timeIntervalSince(kept.at) < PictureMenu.fresh {
             menuState.picture = nil
             let replaced = PictureMenu.shape(menu, picture: kept.url, keep: kept.keep, items: { [weak self] in
-                self?.pictureItems?($0) ?? []
+                self?.surfaceOwner?.pagePictureItems(for: $0) ?? []
             }, retarget: { [weak self] item in
                 guard let self else { return }
                 item.target = self
@@ -149,11 +149,11 @@ extension PageView {
         // if that is there. Not over a link or a picture, whose menus are
         // theirs; a private page can be bookmarked from the Bookmarks menu
         // too, so it is here as well.
-        if pageServices.prefs.bookmarksFromMenu, onBookmark != nil,
+        if pageServices.prefs.bookmarksFromMenu, surfaceOwner != nil,
            let reload = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierReload" }) {
             var at = reload + 1
             if at < menu.items.count, menu.items[at].identifier?.rawValue == "SearchCopyCleanLink" { at += 1 }
-            let item = NSMenuItem(title: bookmarked?() == true ? "Edit Bookmark\u{2026}" : "Bookmark This Page",
+            let item = NSMenuItem(title: surfaceOwner?.pageIsBookmarked == true ? "Edit Bookmark\u{2026}" : "Bookmark This Page",
                                   action: #selector(bookmarkPage(_:)), keyEquivalent: "")
             item.identifier = NSUserInterfaceItemIdentifier("SearchBookmarkPage")
             item.target = self
@@ -162,7 +162,7 @@ extension PageView {
         // Disable Picture in Picture on This Site (Grounded): on the page
         // itself, under the items above, or last on a video, whose menu has
         // no Reload. Not over a link or a picture, whose menus are theirs.
-        if let title = groundTitle?() {
+        if let title = surfaceOwner?.pageGroundTitle {
             let names = menu.items.map { $0.identifier?.rawValue ?? "" }
             let item = NSMenuItem(title: title, action: #selector(groundSite(_:)), keyEquivalent: "")
             item.identifier = NSUserInterfaceItemIdentifier("SearchGroundSite")
@@ -180,7 +180,7 @@ extension PageView {
         // after Copy Link on a link (#2532), when
         // the words selected where the right-click was are an address, or
         // have one in them. Told by the page just before this menu.
-        if pageServices.prefs.goToSelection, onGoTo != nil,
+        if pageServices.prefs.goToSelection, surfaceOwner != nil,
            let kept = menuState.selected, Date().timeIntervalSince(kept.at) < SelectedAddress.fresh,
            let target = SelectedAddress.url(in: kept.text),
            let at = SelectedAddress.place(in: menu.items.map { $0.identifier?.rawValue ?? "" }) {
@@ -209,7 +209,7 @@ extension PageView {
             menu.addItem(item)
         }
         if let item = menu.items.first(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierSearchWeb" }),
-           let name = searchName?() {
+           let name = surfaceOwner?.pageSearchName {
             menuState.webSearch = (item.target, item.action)
             menuState.selection = nil
             evaluateJavaScript(PageView.selected, in: nil, in: .defaultClient) { [weak self] result in
@@ -232,14 +232,14 @@ extension PageView {
     /// Translate Page to <your language>, or Show Original once it is:
     /// nothing while the switch is off.
     func translateItem() -> NSMenuItem? {
-        guard PageTranslator.enabled, let on = translating?() else { return nil }
+        guard PageTranslator.enabled, let on = surfaceOwner?.pageIsTranslated else { return nil }
         let language = PageTranslator.name(PageTranslator.code(PageTranslator.preferredTarget))
         let item = NSMenuItem(title: on ? "Show Original" : "Translate Page to \(language)", action: #selector(translatePage(_:)), keyEquivalent: "")
         item.target = self
         return item
     }
 
-    @objc private func translatePage(_ item: NSMenuItem) { onTranslate?() }
+    @objc private func translatePage(_ item: NSMenuItem) { emit(.translate) }
 
     /// The item the bench's linkmenu will choose in the next menu.
     static var picking: String?
@@ -247,10 +247,10 @@ extension PageView {
     static var lastMenu: [String] = []
     func keepSelection(_ text: String) { menuState.selected = (text, Date()) }
     @objc private func goToSelection(_ item: NSMenuItem) {
-        if let url = item.representedObject as? URL { onGoTo?(url) }
+        if let url = item.representedObject as? URL { emit(.goTo(url)) }
     }
-    @objc private func bookmarkPage(_ item: NSMenuItem) { onBookmark?() }
-    @objc private func groundSite(_ item: NSMenuItem) { onGround?() }
+    @objc private func bookmarkPage(_ item: NSMenuItem) { emit(.bookmark) }
+    @objc private func groundSite(_ item: NSMenuItem) { emit(.ground) }
 
     /// The words selected where the right-click was, read when the menu
     /// opens. The selection of a text field is its own, not the page's, so a
@@ -315,11 +315,11 @@ extension PageView {
     }
 
     @objc private func copyImage(_ item: NSMenuItem) {
-        if let url = item.representedObject as? URL { onImage?(url, true) }
+        if let url = item.representedObject as? URL { emit(.image(url, copy: true)) }
     }
 
     @objc private func downloadImage(_ item: NSMenuItem) {
-        if let url = item.representedObject as? URL { onImage?(url, false) }
+        if let url = item.representedObject as? URL { emit(.image(url, copy: false)) }
     }
 
     @objc private func openLinkBeside(_ item: NSMenuItem) {
@@ -353,6 +353,6 @@ extension PageView {
             return
         }
         let words = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !words.isEmpty { onSearch?(words) }
+        if !words.isEmpty { emit(.search(words)) }
     }
 }

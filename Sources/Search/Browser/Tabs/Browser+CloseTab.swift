@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 
 extension Browser {
@@ -166,7 +167,7 @@ extension Browser {
     /// page opened (a target="_blank" link, window.open), back from the page
     /// it opened on is back to before it existed, so a swipe there closes it
     /// and lands on the tab viewed before, as a small window's swipe closes
-    /// the window (see PageView.leave). Not on a pin, a sized pop-up, a
+    /// the window (see PageView.canLeave). Not on a pin, a sized pop-up, a
     /// coding agent's tab, or a page in another kind of window, whose own
     /// leave, if any, is set by that window. Set each time the tab is
     /// prepared, so a tab moved to another window closes in that one.
@@ -178,7 +179,7 @@ extension Browser {
             tab.leave = nil
             return
         }
-        tab.leave = { [weak self, weak tab] in
+        tab.leave = tab.firstPageBack.sink { [weak self, weak tab] in
             guard let self, let tab, tab.pin == nil, tabs.contains(where: { $0 === tab }) else { return }
             close(tab, goingBack: true)
         }

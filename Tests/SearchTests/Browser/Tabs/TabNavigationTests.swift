@@ -159,7 +159,10 @@ final class TabNavigationTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(500))
             let start = try await page.evaluateJavaScript("visualViewport.pageLeft") as? Double
             var showedBack = false
-            page.onPull = { if $0 != nil { showedBack = true } }
+            let observation = page.events.sink {
+                if case .pull(.some) = $0 { showedBack = true }
+            }
+            defer { observation.cancel() }
 
             // A wheel answer delayed past the 180 ms fallback used to show
             // the disc even though the final check correctly refused Back.

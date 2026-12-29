@@ -22,7 +22,7 @@ final class FirstFrameTests: XCTestCase {
         XCTAssertEqual(tab.painted, !view.unpainted)
         if view.unpainted {
             XCTAssertTrue(reports.isEmpty)
-            view.onFirstFrame?()
+            view.emit(.firstFrame)
         }
         XCTAssertTrue(tab.painted)
         XCTAssertEqual(reports, [true])
@@ -33,7 +33,7 @@ final class FirstFrameTests: XCTestCase {
         defer { tab.close() }
         tab.restore(url: try XCTUnwrap(URL(string: "https://frame.example.test/")), title: "Frame")
         let old = tab.web
-        let late = try XCTUnwrap(old.onFirstFrame)
+        XCTAssertTrue(old.surfaceOwner === tab)
         tab.sleep(picture: nil)
         XCTAssertNil(tab.built)
         let replacement = tab.web
@@ -41,11 +41,12 @@ final class FirstFrameTests: XCTestCase {
         var reports: [Bool] = []
         let watch = tab.$painted.dropFirst().sink { reports.append($0) }
         defer { watch.cancel() }
-        late()
+        XCTAssertNil(old.surfaceOwner)
+        old.emit(.firstFrame)
         XCTAssertTrue(reports.isEmpty)
         XCTAssertEqual(tab.painted, !replacement.unpainted)
         if replacement.unpainted {
-            replacement.onFirstFrame?()
+            replacement.emit(.firstFrame)
             XCTAssertEqual(reports, [true])
         }
         XCTAssertTrue(tab.painted)

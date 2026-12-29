@@ -87,7 +87,7 @@ final class SwipeBackClosesTests: XCTestCase {
         browser.select(a)
         browser.select(link)
         browser.prepare(link)
-        link.leave?()
+        link.firstPageBack.send(())
         XCTAssertFalse(browser.tabs.contains { $0 === link })
         XCTAssertEqual(browser.activeID, a.id)
     }
