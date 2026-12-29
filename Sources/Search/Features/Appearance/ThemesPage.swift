@@ -257,19 +257,10 @@ struct ThemesPage: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 8) {
                 Pill("Choose Image…") {
-                    // Cancelled, or not copied: what was there stays.
-                    guard let kept = prefs.homeImages.choose() else { return }
-                    let old = prefs.homeThemeImage
-                    prefs.homeThemeImage = kept
-                    if old != kept { prefs.homeImages.forget(old) }
-                    prefs.homeTheme = .custom
+                    Task { await prefs.chooseHomeImage() }
                 }
                 if prefs.homeThemeImage != nil {
-                    Pill("Remove") {
-                        prefs.homeImages.forget(prefs.homeThemeImage)
-                        prefs.homeThemeImage = nil
-                        if prefs.homeTheme == .custom { prefs.homeTheme = .off }
-                    }
+                    Pill("Remove") { prefs.removeHomeImage() }
                 }
                 Text("A copy is kept inside Search.")
                     .font(.system(size: 11)).foregroundStyle(Palette.muted)

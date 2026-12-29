@@ -232,45 +232,64 @@ struct Seeded: RandomNumberGenerator {
 @MainActor
 final class HomeImages {
     private let folder: URL
+    private var selection: UUID?
 
     init(folder: URL) {
         self.folder = folder
     }
 
-    /// Copies a picture into the theme folder and returns where it went.
-    /// Nil when it can't be copied; the caller then keeps what it had.
-    func keep(_ source: URL) -> String? {
-        let files = FileManager.default
-        // The kept copy chosen again: removing the old one would delete it.
-        if source.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) { return source.path }
-        do {
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let target = folder.appendingPathComponent("home." + (source.pathExtension.isEmpty ? "img" : source.pathExtension))
-            // One picture at a time: the old one goes, so none pile up.
-            for old in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where old.lastPathComponent.hasPrefix("home.") { try? files.removeItem(at: old) }
-            try files.copyItem(at: source, to: target)
-            return target.path
-        } catch {
-            return nil
-        }
+    /// A path prefix could also refer to a sibling configuration. Only
+    /// manage copies made directly in this application's theme directory.
+    private func owns(_ file: URL) -> Bool {
+        let url = file.standardizedFileURL
+        return url.lastPathComponent.hasPrefix("home.")
+            && url.deletingLastPathComponent().path == folder.standardizedFileURL.path
+            && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
-    /// Drops the kept copy, if any.
+    /// Stage a distinct file so a failed or superseded copy leaves the
+    /// current preference and its image intact, even for the same format.
+    func keep(_ source: URL) async -> String? {
+        let ticket = UUID()
+        selection = ticket
+        if owns(source) { return source.path }
+        let suffix = source.pathExtension.isEmpty ? "img" : source.pathExtension
+        let target = folder.appendingPathComponent("home." + ticket.uuidString + "." + suffix)
+        let copied = await Task.detached(priority: .userInitiated) { [folder] in
+            let files = FileManager.default
+            do {
+                let file = source.resolvingSymlinksInPath()
+                guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return false }
+                try files.createDirectory(at: folder, withIntermediateDirectories: true)
+                try files.copyItem(at: file, to: target)
+                return true
+            } catch {
+                return false
+            }
+        }.value
+        guard copied else { return nil }
+        guard selection == ticket, !Task.isCancelled else {
+            try? FileManager.default.removeItem(at: target)
+            return nil
+        }
+        return target.path
+    }
+
     func forget(_ path: String?) {
-        guard let path, path.hasPrefix(folder.path) else { return }
+        selection = nil
+        picture = nil
+        guard let path, owns(URL(fileURLWithPath: path)) else { return }
         try? FileManager.default.removeItem(atPath: path)
     }
 
-    /// Asks for a picture; nil when cancelled or not copied.
-    func choose() -> String? {
+    func choose() async -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.prompt = "Choose"
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        return keep(url)
+        return await keep(url)
     }
 
     /// Whether the chosen picture can be read; a missing one is Off. Kept
@@ -287,7 +306,6 @@ final class HomeImages {
         picture = (key, image)
         return image
     }
-
 
     private struct Key: Hashable {
         let theme: HomeTheme, tuning: HomeTuning, width: Int, height: Int
@@ -463,6 +481,22 @@ struct HomeBackground: View {
         if t.intensity < 0.999 {
             context.fill(Path(whole), with: .color(ground.opacity(1 - max(0, t.intensity))))
         }
+    }
+}
+
+extension Preferences {
+    func chooseHomeImage() async {
+        guard let kept = await homeImages.choose() else { return }
+        let old = homeThemeImage
+        homeThemeImage = kept
+        if old != kept { homeImages.forget(old) }
+        homeTheme = .custom
+    }
+
+    func removeHomeImage() {
+        homeImages.forget(homeThemeImage)
+        homeThemeImage = nil
+        if homeTheme == .custom { homeTheme = .off }
     }
 }
 

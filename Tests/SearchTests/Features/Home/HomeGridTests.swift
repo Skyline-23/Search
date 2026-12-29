@@ -26,6 +26,37 @@ final class HomeGridTests: WindowTestCase {
         XCTAssertFalse(first === second)
     }
 
+    func testFailedThemeCopyAndASecondConfigurationCannotRemoveTheCurrentImage() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let themes = HomeImages(folder: root.appendingPathComponent("Theme", isDirectory: true))
+        let other = HomeImages(folder: root.appendingPathComponent("Theme-2", isDirectory: true))
+        let original = root.appendingPathComponent("image.png")
+        let bytes = Data("test image".utf8)
+        try bytes.write(to: original)
+        let first = await themes.keep(original)
+        let second = await other.keep(original)
+        let a = try XCTUnwrap(first)
+        let b = try XCTUnwrap(second)
+        XCTAssertNotEqual(a, b)
+        let failed = await themes.keep(root.appendingPathComponent("missing.png"))
+        XCTAssertNil(failed)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: a)), bytes)
+        themes.forget(b)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: b)), bytes)
+        let unrelated = URL(fileURLWithPath: a).deletingLastPathComponent().appendingPathComponent("home.archive")
+        try files.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        themes.forget(unrelated.path)
+        XCTAssertTrue(files.fileExists(atPath: unrelated.path))
+        let keptAgain = await themes.keep(URL(fileURLWithPath: a))
+        XCTAssertEqual(keptAgain, a)
+        themes.forget(a)
+        XCTAssertFalse(files.fileExists(atPath: a))
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+    }
+
     func testHomeStopsAfterEnoughAcceptedSites() {
         let list = isolatedLibrary().bookmarks("home-grid-limit.json")
         defer { list.retire() }
