@@ -39,9 +39,9 @@ struct DeveloperResponseSourceView: View {
                 document: document,
                 markers: [:],
                 editable: false,
-                actions: currentActions,
-                moved: { position = $0; document.caret = $0.offset }
+                actions: currentActions
             )
+            .onReceive(document.positions) { position = $0 }
             .accessibilityIdentifier("developer-network-response-source")
             Rectangle().fill(DeveloperToolsStyle.rule.opacity(0.55)).frame(height: 1)
             footer

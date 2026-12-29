@@ -81,7 +81,7 @@ struct DeveloperQuickSourceView: View {
            let document = session.models.quickSource.document(
                for: resource, text: overrides.activeContent(for: resource.url) ?? session.source) {
             SourceCodeView(document: document, markers: [:], editable: false, actions: actions(document),
-                           reveal: reveal(document), moved: { document.caret = $0.offset })
+                           reveal: reveal(document))
                 .id(ObjectIdentifier(document))
         } else {
             Text(session.sourceResource == nil

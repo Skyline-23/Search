@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SearchPluginAPI
 import SwiftUI
 
@@ -55,8 +56,13 @@ final class SourceDocument: ObservableObject {
     @Published private(set) var formatting = false
     @Published private(set) var minified = false
     @Published var offerDismissed: Bool
-    /// The caret, as the view last reported it.
-    var caret = 0
+    /// AppKit reports the initial selection while SwiftUI is still creating
+    /// the text view. Keep the current caret synchronously for restoration,
+    /// but deliver UI changes after the representable finishes its update.
+    fileprivate let selection = CurrentValueSubject<SourceTextView.Position, Never>(.init())
+    fileprivate let reveals = PassthroughSubject<Int, Never>()
+    let positions: AnyPublisher<SourceTextView.Position, Never>
+    var caret: Int { selection.value.offset }
     /// How far down the view was scrolled, kept while another tab is in
     /// front so coming back finds the same place, as in Chrome.
     var scrollY: CGFloat = 0
@@ -68,6 +74,7 @@ final class SourceDocument: ObservableObject {
     private static var dismissedURLs = Set<String>()
 
     init(text: String, url: String, type: String) {
+        positions = selection.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher()
         self.url = url
         original = text
         language = SourceLanguage.detect(url: url, type: type, text: text)
@@ -609,10 +616,10 @@ struct DeveloperSourcePane: View {
                 execution: execution,
                 coverage: coverageLines,
                 profile: profileLines,
-                inlineValues: inlineAnnotations?.key == key ? inlineAnnotations?.lines ?? [:] : [:],
-                moved:{ position = $0; document.caret = $0.offset },
-                revealed: { serial in DispatchQueue.main.async { session.revealedSource(serial) } }
+                inlineValues: inlineAnnotations?.key == key ? inlineAnnotations?.lines ?? [:] : [:]
             )
+            .onReceive(document.positions) { position = $0 }
+            .onReceive(document.reveals) { session.revealedSource($0) }
             Divider()
             statusBar
         }
@@ -868,8 +875,6 @@ struct SourceCodeView: NSViewRepresentable {
     /// Line-level profile milliseconds by 1-based line.
     var profile: [Int: Double] = [:]
     var inlineValues: [Int: String] = [:]
-    var moved: (SourceTextView.Position) -> Void
-    var revealed: (Int) -> Void = { _ in }
 
     struct Reveal: Equatable {
         let line: Int
@@ -887,10 +892,15 @@ struct SourceCodeView: NSViewRepresentable {
         update(container)
     }
 
+    static func dismantleNSView(_ container: SourceContainerView, coordinator: ()) {
+        container.textView.document = nil
+        container.textView.actions = nil
+    }
+
     private func update(_ container: SourceContainerView) {
         let textView = container.textView
         textView.actions = actions
-        textView.onMove = moved
+        textView.document = document
         textView.canSetBreakpoints = actions.canSetBreakpoints
         textView.language = document.language
         textView.foldingEnabled = folding
@@ -899,7 +909,6 @@ struct SourceCodeView: NSViewRepresentable {
         textView.allowsUndo = editable
         let display = document.display
         let kept = self.document
-        container.onScroll = { kept.scrollY = $0 }
         if textView.displayID != display.id {
             // A new view for a document shown before: back to its caret and scroll.
             let restoring = textView.displayID == -1 && (kept.caret > 0 || kept.scrollY > 0 || kept.editedText != nil)
@@ -912,7 +921,10 @@ struct SourceCodeView: NSViewRepresentable {
                               caret: restoring ? kept.caret : display.caret)
             }
             if restoring {
-                DispatchQueue.main.async { container.restoreScroll(y) }
+                DispatchQueue.main.async { [weak container, weak kept] in
+                    guard let kept, container?.textView.document === kept else { return }
+                    container?.restoreScroll(y)
+                }
             }
         }
         if let tokens = document.tokens, tokens.id == display.id, textView.tokensID != tokens.id {
@@ -936,11 +948,11 @@ struct SourceCodeView: NSViewRepresentable {
         }
         if let reveal, textView.displayID == display.id, container.revealed != reveal.serial {
             container.revealed = reveal.serial
-            let done = revealed
             // After layout, so the line can be centred.
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak textView, weak kept] in
+                guard let kept, let textView, textView.document === kept else { return }
                 textView.go(toLine: reveal.line, column: reveal.column ?? 1, flash: true)
-                done(reveal.serial)
+                kept.reveals.send(reveal.serial)
             }
         }
     }
@@ -997,9 +1009,6 @@ final class SourceContainerView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Reports how far down the code is scrolled, for the document to keep.
-    var onScroll: ((CGFloat) -> Void)?
-
     func restoreScroll(_ y: CGFloat) {
         guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
         let height = scrollView.contentView.bounds.height
@@ -1015,7 +1024,7 @@ final class SourceContainerView: NSView {
     }
 
     @objc private func scrolled() {
-        if window != nil { onScroll?(scrollView.contentView.bounds.origin.y) }
+        if window != nil { textView.document?.scrollY = scrollView.contentView.bounds.origin.y }
         textView.paintVisible()
         if textView.hoverPopover != nil { textView.closeHover() }
     }
@@ -1107,7 +1116,7 @@ final class SourceTextView: NSTextView {
     var canSetBreakpoints = false
     var actions: SourceEditorActions?
     var language = SourceLanguage.plain
-    var onMove: ((Position) -> Void)?
+    weak var document: SourceDocument?
     var askQuickOpen: ((String) -> Void)?
     weak var gutter: SourceGutterView?
 
@@ -1578,7 +1587,7 @@ final class SourceTextView: NSTextView {
         let index = lineIndex(of: range.location)
         let lines = range.length == 0 ? 0 : lineIndex(of: max(range.location, NSMaxRange(range) - 1)) - index + 1
         let position = Position(line: index + 1, column: range.location - lineStarts[index] + 1, selected: range.length, selectedLines: lines, offset: range.location)
-        onMove?(position)
+        document?.selection.send(position)
     }
 
     /// A whole source line (1-based), wrapped pieces included.
