@@ -12,7 +12,7 @@ enum Shared {
         return Browsers(pins: pins, records: .disk, sessions: sessions, input: .application, application: LiveApplication())
     }()
     static let directory = ProfileDirectory.production()
-    static let prefs = Preferences()
+    static let prefs = Preferences(store: Store.settings, environment: .live)
     // Preferences installs cookie policies during its own initialization.
     // This path must be usable before that model has finished loading.
     static let sessions = WebsiteSessions(settings: Store.settings, directory: directory, folder: Store.folder,

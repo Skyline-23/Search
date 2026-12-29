@@ -1,12 +1,6 @@
 import AppKit
 import Combine
 
-extension Preferences {
-    convenience init() {
-        self.init(store: Store.settings, environment: .live)
-    }
-}
-
 /// Connect the settings model to the effects owned by the running app.
 /// Resolve services only when a setting uses them. The first window may
 /// still be starting and reading its preferences here.
