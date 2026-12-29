@@ -74,7 +74,7 @@ final class DeveloperToolsSession: ObservableObject {
     let debugger: DeveloperDebugger
     let elementSettings: DeveloperElementsSettings
     /// Elements-panel state beyond the tree: hidden nodes, layout badges, fonts.
-    let elements = DeveloperElementsState()
+    let elements: DeveloperElementsState
 
     @Published private(set) var panel: DeveloperPanel = .elements
     let extensionPanels = DeveloperExtensionPanelState()
@@ -205,7 +205,7 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     init(web: WKWebView, client: SearchDevToolsHost?, defaults: UserDefaults,
-         shell: DeveloperToolsShell, files: DeveloperSourceFiles,
+         shell: DeveloperToolsShell, files: DeveloperSourceFiles, properties: DeveloperCSSCatalog,
          console: DeveloperConsoleStore, after closing: Task<Void, Never>?) {
         self.web = web
         self.client = client
@@ -214,6 +214,7 @@ final class DeveloperToolsSession: ObservableObject {
         self.files = files
         self.defaults = defaults
         consoleStore = console
+        elements = DeveloperElementsState(properties: properties)
         debugger = DeveloperDebugger(defaults: defaults, mapQueue: files.mapQueue)
         elementSettings = DeveloperElementsSettings(defaults: defaults)
         debugger.session = self

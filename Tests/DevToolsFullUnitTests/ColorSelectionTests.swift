@@ -6,8 +6,8 @@ import XCTest
 final class ColorSelectionTests: XCTestCase {
     @MainActor
     func testChangingDeclarationsStopsOnlyThePreviousEditInThisSession() async {
-        let left = DeveloperElementsState()
-        let right = DeveloperElementsState()
+        let left = DeveloperElementsState(properties: .init())
+        let right = DeveloperElementsState(properties: .init())
         var closed: [String] = []
         var receipts = Set<AnyCancellable>()
         func observe(_ source: AnyPublisher<NSColor, Never>, _ label: String) -> XCTestExpectation {

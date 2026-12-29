@@ -1,6 +1,13 @@
 import AppKit
 import Combine
 
+/// Supported CSS properties come from WebKit and can serve another panel in this host.
+@MainActor
+final class DeveloperCSSCatalog {
+    fileprivate var values: [String: [String]] = [:]
+    fileprivate var names: [String] = []
+}
+
 /// What the Elements panel keeps beside the DOM tree for one session.
 @MainActor
 final class DeveloperElementsState: ObservableObject {
@@ -207,10 +214,15 @@ final class DeveloperElementsState: ObservableObject {
         }
     }
     /// Supported CSS properties and their keyword values, for autocomplete.
-    @Published private(set) var catalog: [String: [String]] = DeveloperElementsState.sharedCatalog
-    private(set) var propertyNames: [String] = DeveloperElementsState.sharedNames
-    private static var sharedCatalog: [String: [String]] = [:]
-    private static var sharedNames: [String] = []
+    private let properties: DeveloperCSSCatalog
+    @Published private(set) var catalog: [String: [String]]
+    private(set) var propertyNames: [String]
+
+    init(properties: DeveloperCSSCatalog) {
+        self.properties = properties
+        catalog = properties.values
+        propertyNames = properties.names
+    }
 
     struct LayoutContainer: Identifiable, Equatable {
         let id: Int
@@ -260,13 +272,13 @@ final class DeveloperElementsState: ObservableObject {
             map[name] = item["values"] as? [String] ?? []
         }
         guard !map.isEmpty else { return }
-        Self.sharedCatalog = map
-        Self.sharedNames = map.keys.sorted { a, b in
+        properties.values = map
+        properties.names = map.keys.sorted { a, b in
             // Unprefixed names first, as DevTools suggests them.
             let ap = a.hasPrefix("-"), bp = b.hasPrefix("-")
             return ap == bp ? a < b : !ap
         }
-        propertyNames = Self.sharedNames
+        propertyNames = properties.names
         catalog = map
     }
 
