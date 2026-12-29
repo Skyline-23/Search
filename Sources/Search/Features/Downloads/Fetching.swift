@@ -411,7 +411,14 @@ final class FetchGauge: ObservableObject {
 final class Fetches: ObservableObject {
     let lists: DownloadDirectory
 
-    init(lists: DownloadDirectory) { self.lists = lists }
+    let picker: any DownloadPicking
+    /// Other WebKit refusals can arrive while the first panel is modal.
+    var waitingAfterRefusal: [(Browser, FetchEntry)]?
+
+    init(lists: DownloadDirectory, picker: any DownloadPicking) {
+        self.lists = lists
+        self.picker = picker
+    }
 
     @Published private(set) var entries: [FetchEntry] = [] {
         didSet { relist() }

@@ -42,8 +42,6 @@ final class PageMadeDownloadTests: StoredPageTestCase {
         for entry in browser.fetches.entries { browser.cancelDownload(entry) }
         browser.close(tab)
         browser.loot.forgetAll()
-        Browser.picksForTest = nil
-        Browser.checksFolderForTest = nil
         server.stop()
         window.contentView = nil
         window.close()
@@ -70,27 +68,27 @@ final class PageMadeDownloadTests: StoredPageTestCase {
     func testAFolderThatRefusesThePagesFileAsksWhereAndKeepsTheFile() async throws {
         // The check before the download passes, as under macOS's Files and
         // Folders; the write is what is refused.
-        Browser.checksFolderForTest = { _ in true }
+        let picker = try XCTUnwrap(browser.fetches.picker as? TestDownloadPicker)
+        picker.writable = true
         try refuse(true)
-        var asked = 0
         let picked = root.appendingPathComponent("picked")
-        Browser.picksForTest = { asked += 1; return picked.appendingPathComponent($0) }
+        picker.answer = .folder(picked)
         try await save("statement.txt")
         try await wait { self.browser.loot.kept.count == 1 || self.browser.fetches.entries.contains { $0.state == .failed } }
-        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(picker.requests.count, 1)
         XCTAssertEqual(try names("picked"), ["statement.txt"])
         XCTAssertEqual(browser.prefs.downloads.standardizedFileURL.path, picked.standardizedFileURL.path)
         XCTAssertEqual(leftBehind(), [])
     }
 
     func testTheQuestionCancelledFailsTheDownloadAndLeavesNothing() async throws {
-        Browser.checksFolderForTest = { _ in true }
+        let picker = try XCTUnwrap(browser.fetches.picker as? TestDownloadPicker)
+        picker.writable = true
         try refuse(true)
-        var asked = 0
-        Browser.picksForTest = { _ in asked += 1; return nil }
+        picker.answer = .cancel
         try await save("statement.txt")
         try await wait { self.browser.fetches.entries.contains { $0.state == .failed } }
-        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(picker.requests.count, 1)
         XCTAssertEqual(browser.announcement, "Download failed")
         XCTAssertTrue(browser.loot.kept.isEmpty)
         XCTAssertTrue(browser.transfers.active.isEmpty)

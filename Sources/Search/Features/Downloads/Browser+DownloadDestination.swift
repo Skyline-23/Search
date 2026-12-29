@@ -17,29 +17,9 @@ extension Browser {
         return file
     }
 
-    /// Tests stand in for macOS's Files and Folders privacy, under which
-    /// Search's own check passes while WebKit's write fails (idea 1324), and
-    /// for the save panel's answer: no panel comes up in a test.
-    static var checksFolderForTest: ((URL) -> Bool)?
-    /// Downloads refused while the question after a refusal is up.
-    private static var waitingAfterRefusal: [(Browser, FetchEntry)]?
-    static var picksForTest: ((String) -> URL?)?
-    /// Running under XCTest: a modal save panel there would block the whole
-    /// run (and could come up on someone's screen), so with no pick set the
-    /// question counts as cancelled. Never true in the app.
-    private static let underTests = NSClassFromString("XCTestCase") != nil
-
     /// Recovery from a write refusal always starts at the configured folder.
     func askWhere(_ name: String, in folder: URL? = nil) -> URL? {
-        let name = Browser.fileName(name)
-        if let pick = Browser.picksForTest { return pick(name) }
-        if Browser.underTests { return nil }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        panel.directoryURL = folder ?? downloadsFolder
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let file = panel.url else { return nil }
-        return Browser.clearing(file)
+        fetches.picker.pick(Browser.fileName(name), in: folder ?? downloadsFolder)
     }
 
     /// A file picked in the save panel over one already there: the panel
@@ -161,7 +141,7 @@ extension Browser {
     func moveAfterRefusal(_ entry: FetchEntry) {
         guard entry.state == .failed, let refused = entry.destination?.deletingLastPathComponent() else { return }
         let target: URL
-        if downloadsFolder.standardizedFileURL != refused.standardizedFileURL, Browser.canWrite(in: downloadsFolder) {
+        if downloadsFolder.standardizedFileURL != refused.standardizedFileURL, fetches.picker.canWrite(in: downloadsFolder) {
             // Not a name another download is about to write: refused together,
             // they all come here at once, before any file is made.
             let taken = Set(fetches.entries.compactMap { $0 === entry ? nil : $0.destination?.standardizedFileURL.path })
@@ -179,14 +159,14 @@ extension Browser {
         } else {
             // One question at a time: those that fail while it is up wait
             // for its answer, and follow the folder picked.
-            if Browser.waitingAfterRefusal != nil {
-                Browser.waitingAfterRefusal?.append((self, entry))
+            if fetches.waitingAfterRefusal != nil {
+                fetches.waitingAfterRefusal?.append((self, entry))
                 return
             }
-            Browser.waitingAfterRefusal = []
+            fetches.waitingAfterRefusal = []
             let picked = askWhere(entry.retryName)
-            let waiting = Browser.waitingAfterRefusal ?? []
-            Browser.waitingAfterRefusal = nil
+            let waiting = fetches.waitingAfterRefusal ?? []
+            fetches.waitingAfterRefusal = nil
             guard let picked else {
                 announce("Download failed")
                 return

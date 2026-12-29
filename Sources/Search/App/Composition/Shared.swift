@@ -21,5 +21,5 @@ enum Shared {
     }()
     static let curtain = Curtain()
     static let floater = Float()
-    static let fetches = Fetches(lists: DownloadDirectory(folder: Store.folder))
+    static let fetches = Fetches(lists: DownloadDirectory(folder: Store.folder), picker: DownloadPicker())
 }

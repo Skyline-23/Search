@@ -18,27 +18,46 @@ final class DownloadDirectoryTests: XCTestCase {
 
     func testRetainedDownloadListCannotRecreateADeletedProfilesFile() throws {
         let id = UUID()
-        let file = Store.file("downloads-\(id.uuidString).json")
-        guard Store.testing, file.path.hasPrefix(TestWorld.home.path + "/") else { return XCTFail("Test world required") }
-        let active = Shared.fetches.lists.list(for: id)
+        let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("downloads-\(id.uuidString).json")
+        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker())
+        let active = fetches.lists.list(for: id)
         let item = Keep(name: "local.zip", from: "example.test", path: "/fixture/local.zip",
                         date: Date(), address: "https://example.test/local.zip")
         active.add(item)
         Disk.drain()
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
-        Shared.fetches.retire(profile: id)
+        fetches.retire(profile: id)
         Disk.drain()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         active.add(item)
         Disk.drain()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertFalse(active.persists)
-        XCTAssertTrue(Shared.fetches.lists.list(for: Profile.personalID).persists)
+        XCTAssertTrue(fetches.lists.list(for: Profile.personalID).persists)
+    }
+
+    func testASecondRegistryDoesNotInheritAPanelOrItsAnswer() throws {
+        let first = isolatedWindows(), second = isolatedWindows()
+        let a = try XCTUnwrap(first.fetches.picker as? TestDownloadPicker)
+        let b = try XCTUnwrap(second.fetches.picker as? TestDownloadPicker)
+        a.answer = .folder(TestWorld.home)
+        let whileOpen = a.presented.sink { name in
+            XCTAssertNil(b.pick(name, in: TestWorld.home))
+        }
+        defer { whileOpen.cancel() }
+        XCTAssertEqual(a.pick("a.pdf", in: TestWorld.home), TestWorld.home.appendingPathComponent("a.pdf"))
+        XCTAssertEqual(a.requests, ["a.pdf"])
+        XCTAssertEqual(b.requests, ["a.pdf"])
+        XCTAssertNil(b.pick("b.pdf", in: TestWorld.home))
+        XCTAssertEqual(a.requests, ["a.pdf"])
     }
 
     func testTwoRegistriesDoNotRetireEachOthersListsOrRetainLateArrivals() {
-        let one = Fetches(lists: .transient())
-        let two = Fetches(lists: .transient())
+        let one = Fetches(lists: .transient(), picker: TestDownloadPicker())
+        let two = Fetches(lists: .transient(), picker: TestDownloadPicker())
         let id = UUID()
         let first = one.lists.list(for: id)
         let second = two.lists.list(for: id)

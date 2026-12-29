@@ -47,7 +47,7 @@ extension XCTestCase {
         )
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
-            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder)),
+            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
             shortcuts: shortcuts, contacts: { EmptyContacts() }
         )
         return AppDependencies(
@@ -144,4 +144,35 @@ struct EmptyPasswords: PasswordAccess, PasswordLibrary {
 private struct NoProcessSamples: PageMeasuring {
     func footprints(_ ids: Set<pid_t>) async -> [pid_t: UInt64] { [:] }
     func waitForExit(_ id: pid_t) async {}
+}
+
+/// A panel that never opens a real window. Each fixture records only
+/// its own prompts, including reentrant requests while a panel is up.
+@MainActor
+final class TestDownloadPicker: DownloadPicking {
+    enum Answer {
+        case cancel
+        case folder(URL)
+        case delayed(URL, TimeInterval)
+    }
+
+    var answer: Answer = .cancel
+    var writable: Bool?
+    private(set) var requests: [String] = []
+    let presented = PassthroughSubject<String, Never>()
+
+    func canWrite(in folder: URL) -> Bool { writable ?? Browser.canWrite(in: folder) }
+
+    func pick(_ name: String, in folder: URL) -> URL? {
+        requests.append(name)
+        presented.send(name)
+        switch answer {
+        case .cancel: return nil
+        case .folder(let target): return target.appendingPathComponent(name)
+        case let .delayed(file, wait):
+            // Simulate a user still in the save panel while the test server hangs up.
+            Thread.sleep(forTimeInterval: wait)
+            return file
+        }
+    }
 }

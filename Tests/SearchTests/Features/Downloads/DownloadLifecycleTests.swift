@@ -63,10 +63,6 @@ final class DownloadLifecycleTests: StoredPageTestCase {
             browser.loot.forgetAll()
             browser.history.forget()
         }
-        // Only now, with every download stopped, do the stand-ins for the
-        // save panel go: one still running could otherwise ask for real.
-        Browser.picksForTest = nil
-        Browser.checksFolderForTest = nil
         fixture?.stop()
         try? nothingShown()
         window?.orderOut(nil)
@@ -196,12 +192,9 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         let picked = refused.appendingPathComponent("picked", isDirectory: true)
         try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: refused.path)
-        Browser.checksFolderForTest = { _ in true }
-        var asked = 0
-        Browser.picksForTest = { name in asked += 1; return picked.appendingPathComponent(name) }
-        // The stand-ins are cleared in tearDown, after its downloads are
-        // cancelled: cleared here, a download still running when a wait
-        // timed out would reach the real save panel.
+        let picker = try XCTUnwrap(browser.fetches.picker as? TestDownloadPicker)
+        picker.writable = true
+        picker.answer = .folder(picked)
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: refused.path)
         }
@@ -210,13 +203,13 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         let entry = try await startDownload("/range.bin", in: tab)
         let alongside = try await startDownload("/range.bin", in: tab)
         try await waitUntil { browser.loot.kept.filter { $0.path.hasPrefix(picked.path) }.count == 2 }
-        XCTAssertEqual(asked, 1, "two refused at once: one question")
+        XCTAssertEqual(picker.requests.count, 1, "two refused at once: one question")
         XCTAssertEqual(browser.prefs.downloads.standardizedFileURL, picked.standardizedFileURL)
         XCTAssertFalse(browser.fetches.entries.contains { $0.id == entry.id || $0.id == alongside.id })
 
         let next = try await startDownload("/range.bin", in: tab)
         try await waitUntil { browser.loot.kept.count == 3 }
-        XCTAssertEqual(asked, 1, "the folder picked is kept: not asked again")
+        XCTAssertEqual(picker.requests.count, 1, "the folder picked is kept: not asked again")
         XCTAssertFalse(browser.fetches.entries.contains { $0.id == next.id })
         XCTAssertTrue(browser.loot.kept.allSatisfy { $0.path.hasPrefix(picked.path) })
     }
@@ -227,10 +220,8 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         browser.prefs.asksWhereToSave = true
         defer { browser.prefs.asksWhereToSave = false }
         let picked = downloadFolder.appendingPathComponent("picked.bin")
-        Browser.picksForTest = { _ in
-            Thread.sleep(forTimeInterval: 2.5)
-            return picked
-        }
+        let picker = try XCTUnwrap(browser.fetches.picker as? TestDownloadPicker)
+        picker.answer = .delayed(picked, 2.5)
         let tab = try await openFixturePage()
         _ = try await startDownload("/impatient.bin", in: tab)
         try await waitUntil { self.browser.loot.kept.contains { $0.path == picked.path } }
