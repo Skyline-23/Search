@@ -426,7 +426,7 @@ struct IconTile: View {
     /// This tile, for the bench's list of them (IconTiles).
     @State private var me = UUID()
 
-    private var tip: String { IconTiles.tip(tab, address: AtRest.said(tab.restAddress, always: true)) }
+    private var tip: String { IconTiles.tip(tab, address: tab.addressLabel(always: true)) }
     private var speaker: Bool { CornerSpeaker.shows(for: tab) }
     /// In the opened pill, while that look is asked for: off, the tile
     /// keeps its own ground and corner controls.

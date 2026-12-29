@@ -215,7 +215,7 @@ final class PullRequestStatusTests: WindowTestCase {
     }
 
     func testVisibleAddressMemoryAndSidebarCrossKeepTheirRoom() throws {
-        let rest = try XCTUnwrap(AtRest.of(URL(string: base)))
+        let rest = try XCTUnwrap(AtRest.Labels().of(URL(string: base)))
         func badge(_ width: CGFloat, address: Bool = false, memory: String? = nil, clearance: CGFloat = 0) throws -> Bool {
             let line = TitleAtRest(label: "A much longer underlying pull request title", rest: address ? rest : nil,
                                    shown: address, hovering: !address, size: 13, colour: .black, roomy: true,

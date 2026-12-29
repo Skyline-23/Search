@@ -40,47 +40,44 @@ struct AtRest: Equatable {
         kind == .notSecure || ((kind == .secure) && (lead + name).split(separator: ".").contains { $0.hasPrefix("xn--") })
     }
 
-    /// What the tab you're on says at rest: everything with the setting on,
-    /// only a warning with it off.
-    static func said(_ url: URL?, always: Bool) -> AtRest? {
-        guard let rest = of(url), always || rest.warns else { return nil }
-        // An extension's page standing in for the new tab is a new tab: its
-        // title says so, where "Extension page" didn't (#1214).
-        if rest.kind == .other, let url, MainActor.assumeIsolated({ isNewTabPage(url) }) { return nil }
-        return rest
-    }
-
-    @MainActor private static func isNewTabPage(_ url: URL) -> Bool {
-        guard #available(macOS 15.4, *), let page = Extensions.front.newTabPage else { return false }
-        return url.scheme == page.scheme && url.host() == page.host() && url.path == page.path
-    }
-
     /// All of it as one line, as read aloud and as the bench reports it.
     var text: String {
         (kind == .notSecure ? "Not secure — " : "") + lead + name + tail
     }
 
-    /// The page on screen (`Tab.pageAddress`), at rest. Nil for a tab with
-    /// nowhere to say: a new tab, about:blank.
-    static func of(_ url: URL?) -> AtRest? {
-        guard let url else { return nil }
-        let key = url.absoluteString as NSString
-        if let kept = cache.object(forKey: key) { return kept.value }
-        let made = make(url)
-        cache.setObject(Box(made), forKey: key)
-        return made
-    }
+    final class Labels {
+        /// What the tab you're on says at rest: everything with the setting on,
+        /// only a warning with it off. The title stands in for an extension's
+        /// new tab (#1214). Only that tab's profile can answer which page it is.
+        func said(_ url: URL?, always: Bool, newTab: @autoclosure () -> URL? = nil) -> AtRest? {
+            guard let rest = of(url), always || rest.warns else { return nil }
+            if rest.kind == .other, let url, let page = newTab(),
+               url.scheme == page.scheme, url.host() == page.host(), url.path == page.path { return nil }
+            return rest
+        }
 
-    private final class Box {
-        let value: AtRest?
-        init(_ value: AtRest?) { self.value = value }
+        /// The page on screen (`Tab.pageAddress`), at rest. Nil for a tab with
+        /// nowhere to say: a new tab, about:blank.
+        func of(_ url: URL?) -> AtRest? {
+            guard let url else { return nil }
+            let key = url.absoluteString as NSString
+            if let kept = cache.object(forKey: key) { return kept.value }
+            let made = make(url)
+            cache.setObject(Box(made), forKey: key)
+            return made
+        }
+
+        private final class Box {
+            let value: AtRest?
+            init(_ value: AtRest?) { self.value = value }
+        }
+        /// Worked out once per address: a row asks on every update it gets.
+        private let cache: NSCache<NSString, Box> = {
+            let cache = NSCache<NSString, Box>()
+            cache.countLimit = 256
+            return cache
+        }()
     }
-    /// Worked out once per address: a row asks on every update it gets.
-    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
-        let cache = NSCache<NSString, Box>()
-        cache.countLimit = 256
-        return cache
-    }()
 
     static func make(_ url: URL, isSuffix: ((String) -> Bool)? = AtRest.systemSuffix) -> AtRest? {
         let scheme = url.scheme?.lowercased() ?? ""
@@ -296,5 +293,17 @@ enum Punycode {
             n += 1
         }
         return String(output)
+    }
+}
+
+@MainActor
+extension Tab {
+    func addressLabel(always: Bool) -> AtRest? {
+        services.labels.said(restAddress, always: always, newTab: newTabOverride)
+    }
+
+    private var newTabOverride: URL? {
+        guard #available(macOS 15.4, *) else { return nil }
+        return extensionOwner.newTabPage
     }
 }

@@ -47,6 +47,7 @@ final class PageServices {
     let midi: WebMIDI
     var settings: UserDefaults { prefs.store }
     let display: PageDisplay
+    let labels = AtRest.Labels()
     let titles: TidyTitles
     let sessions: WebsiteSessions
     let learnedSites: LearnedSites

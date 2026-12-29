@@ -5,6 +5,18 @@ import XCTest
 /// The address at rest on the tab you're on (AtRest.swift): the site it
 /// names, and how a look-alike name is shown.
 final class AtRestTests: XCTestCase {
+    private let labels = AtRest.Labels()
+
+    func testACachedAddressOnlyYieldsToItsOwnNewTabOverride() throws {
+        let page = try XCTUnwrap(URL(string: "chrome-extension://first/new.html#section"))
+        let override = try XCTUnwrap(URL(string: "chrome-extension://first/new.html"))
+        let other = try XCTUnwrap(URL(string: "chrome-extension://second/new.html"))
+        XCTAssertNil(labels.said(page, always: true, newTab: override))
+        XCTAssertEqual(labels.said(page, always: true, newTab: other)?.kind, .other)
+        XCTAssertNotNil(labels.said(page, always: true))
+        XCTAssertNil(labels.said(page, always: true, newTab: override))
+    }
+
     private func rest(_ address: String) -> AtRest? {
         AtRest.make(URL(string: address)!)
     }
@@ -70,7 +82,7 @@ final class AtRestTests: XCTestCase {
 
     func testNotWebsites() throws {
         XCTAssertNil(rest("about:blank"))
-        XCTAssertNil(AtRest.of(nil))
+        XCTAssertNil(labels.of(nil))
         XCTAssertEqual(rest("data:text/html,hi")?.text, "Not a website")
         XCTAssertEqual(rest("data:text/html,hi")?.kind, .other)
         XCTAssertEqual(rest("webkit-extension://abc/popup.html")?.text, "Extension page")
@@ -147,8 +159,8 @@ final class AtRestTests: XCTestCase {
 
     func testCachedAndSameAsMade() throws {
         let url = URL(string: "https://docs.github.com/en")!
-        XCTAssertEqual(AtRest.of(url), AtRest.make(url))
-        XCTAssertEqual(AtRest.of(url), AtRest.of(url))
+        XCTAssertEqual(labels.of(url), AtRest.make(url))
+        XCTAssertEqual(labels.of(url), labels.of(url))
     }
 
     /// Drice's middle ground: with the setting off, only a warning is said.
@@ -159,9 +171,9 @@ final class AtRestTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(rest("https://github.com/")).warns)
         XCTAssertFalse(try XCTUnwrap(rest("http://localhost:3000/")).warns, "this Mac")
         XCTAssertFalse(try XCTUnwrap(rest("https://xn--wgv71a119e.jp/")).warns, "日本語.jp is safe to show as itself")
-        XCTAssertNil(AtRest.said(URL(string: "https://github.com/"), always: false))
-        XCTAssertNotNil(AtRest.said(URL(string: "https://github.com/"), always: true))
-        XCTAssertNotNil(AtRest.said(URL(string: "http://example.com/"), always: false))
-        XCTAssertNil(AtRest.said(URL(string: "about:blank"), always: true))
+        XCTAssertNil(labels.said(URL(string: "https://github.com/"), always: false))
+        XCTAssertNotNil(labels.said(URL(string: "https://github.com/"), always: true))
+        XCTAssertNotNil(labels.said(URL(string: "http://example.com/"), always: false))
+        XCTAssertNil(labels.said(URL(string: "about:blank"), always: true))
     }
 }
