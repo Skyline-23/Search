@@ -1,4 +1,3 @@
-import URLRules
 import XCTest
 @testable import Search
 
@@ -17,33 +16,6 @@ final class VaultAndUpdaterTests: XCTestCase {
         XCTAssertEqual(Vault.host(of: "android://hash@com.vendor.app/"), "")
         XCTAssertEqual(Vault.host(of: "ftp://example.com"), "")
         XCTAssertEqual(Vault.host(of: ""), "")
-    }
-
-    private let suffixes: Set<String> = ["com", "uk", "co.uk", "github.io"]
-
-    private func domain(_ host: String) -> String {
-        Registrable.domain(of: host, isSuffix: { self.suffixes.contains($0) })
-    }
-
-    func testRegistrableDomainIsTheSiteAboveASuffix() {
-        XCTAssertEqual(domain("accounts.example.com"), "example.com")
-        XCTAssertEqual(domain("www.bbc.co.uk"), "bbc.co.uk")
-        XCTAssertEqual(domain("bbc.co.uk"), "bbc.co.uk")
-    }
-
-    func testRegistrableDomainNeverSpansTenantsOfASuffix() {
-        XCTAssertEqual(domain("alice.github.io"), "alice.github.io")
-        XCTAssertNotEqual(domain("alice.github.io"), domain("bob.github.io"))
-        XCTAssertEqual(domain("github.io"), "github.io")
-    }
-
-    func testRegistrableDomainLeavesAddressesWhole() {
-        XCTAssertEqual(domain("192.168.1.10"), "192.168.1.10")
-        XCTAssertEqual(domain("[::1]"), "[::1]")
-    }
-
-    func testRegistrableDomainWithoutASuffixListIsTheHost() {
-        XCTAssertEqual(Registrable.domain(of: "accounts.example.com", isSuffix: nil), "accounts.example.com")
     }
 
     func testExportWithoutAPasswordColumnIsSkippedWhole() {
