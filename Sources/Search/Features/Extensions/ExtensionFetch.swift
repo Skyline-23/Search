@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -51,13 +52,10 @@ enum ExtensionFetch {
         if trace.count > 200 { trace.removeFirst(trace.count - 200) }
     }
 
-    private static var open: [ObjectIdentifier: Exchange] = [:]
-
-    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext) {
+    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext,
+                        connections: ExtensionConnections) {
         let exchange = Exchange(port: port, context: context)
-        let key = ObjectIdentifier(exchange)
-        open[key] = exchange
-        exchange.onEnd = { open[key] = nil }
+        connections.keep(exchange, until: exchange.closed)
     }
 
     /// The extension's own grant for this address, as Chrome's same-site
@@ -752,7 +750,7 @@ enum ExtensionFetch {
         private var redirected = false
         private var stopped = false
         private var ended = false
-        var onEnd: (() -> Void)?
+        let closed = PassthroughSubject<Void, Never>()
 
         init(port: WKWebExtension.MessagePort, context: WKWebExtensionContext) {
             self.port = port
@@ -1015,7 +1013,7 @@ enum ExtensionFetch {
             session?.invalidateAndCancel()
             session = nil
             if tellingPort, !port.isDisconnected { port.disconnect() }
-            onEnd?()
+            closed.send()
         }
     }
 }

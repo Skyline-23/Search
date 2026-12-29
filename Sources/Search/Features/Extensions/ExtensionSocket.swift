@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -44,13 +45,10 @@ enum ExtensionSocket {
     }
 
     /// Held from the port's opening until either end lets go.
-    private static var open: [ObjectIdentifier: Connection] = [:]
-
-    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, profile: UUID, proxy: BrowserProxy) {
+    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, profile: UUID, proxy: BrowserProxy,
+                        connections: ExtensionConnections) {
         let connection = Connection(port: port, origin: "\(Extensions.scheme)://\(extensionID)", profile: profile, proxy: proxy)
-        let key = ObjectIdentifier(connection)
-        open[key] = connection
-        connection.onEnd = { open[key] = nil }
+        connections.keep(connection, until: connection.closed)
     }
 
     @MainActor
@@ -59,7 +57,7 @@ enum ExtensionSocket {
         private let origin: String
         private var task: URLSessionWebSocketTask?
         private var ended = false
-        var onEnd: (() -> Void)?
+        let closed = PassthroughSubject<Void, Never>()
 
         private let profile: UUID
         private let proxy: BrowserProxy
@@ -160,7 +158,7 @@ enum ExtensionSocket {
             ended = true
             task?.cancel(with: .goingAway, reason: nil)
             if tellingPort, !port.isDisconnected { port.disconnect() }
-            onEnd?()
+            closed.send()
         }
 
         nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol chosen: String?) {
