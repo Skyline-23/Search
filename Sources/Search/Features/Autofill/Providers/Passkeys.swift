@@ -1,3 +1,4 @@
+import Combine
 import AutofillRules
 import URLRules
 import AuthenticationServices
@@ -50,32 +51,28 @@ final class Passkeys: NSObject {
         ASAuthorizationWebBrowserPublicKeyCredentialManager().authorizationStateForPlatformCredentials
     }
 
-    /// Everyone waiting on that question while it is on screen.
-    private static var waiting: [() -> Void]?
+    /// A single macOS question shared by Settings and ceremonies. Merely
+    /// showing the suggestions under a field still never asks (see wait).
+    private static var waiting: AnyPublisher<Void, Never>?
 
-    /// Asked before the first ceremony, where it makes sense — a site has
-    /// just asked for a passkey — and then never again.
-    private static func ensure(_ then: @escaping () -> Void) {
-        guard Preferences.entitledToPasskeys, access == .notDetermined else { return then() }
-        if waiting != nil {
-            waiting?.append(then)
-            return
-        }
-        waiting = [then]
-        ASAuthorizationWebBrowserPublicKeyCredentialManager().requestAuthorizationForPublicKeyCredentials { _ in
-            DispatchQueue.main.async {
-                let everyone = waiting ?? []
-                waiting = nil
-                everyone.forEach { $0() }
-            }
-        }
+    static func ask() -> AnyPublisher<Void, Never> {
+        pendingPermission() ?? Just(()).eraseToAnyPublisher()
     }
 
-    /// The same question, put from Settings › Passwords › Passkeys. The
-    /// field never puts it (see wait), so without this a Mac that has never
-    /// been asked offers no passkeys under any field until some site's own
-    /// passkey button happens to be pressed.
-    static func ask(_ then: @escaping () -> Void) { ensure(then) }
+    private static func pendingPermission() -> AnyPublisher<Void, Never>? {
+        guard Preferences.entitledToPasskeys, access == .notDetermined else { return nil }
+        if let waiting { return waiting }
+        let permission = Future<Void, Never> { result in
+            ASAuthorizationWebBrowserPublicKeyCredentialManager().requestAuthorizationForPublicKeyCredentials { _ in
+                DispatchQueue.main.async {
+                    waiting = nil
+                    result(.success(()))
+                }
+            }
+        }.eraseToAnyPublisher()
+        waiting = permission
+        return permission
+    }
 
     // MARK: - a ceremony
 
@@ -84,13 +81,29 @@ final class Passkeys: NSObject {
     private(set) static var asked = 0
     private(set) static var last: [String: Any] = [:]
 
+    /// The answer can be immediate (including rejection) or come from an
+    /// OS sheet much later. A reply belongs to just one WebKit request and
+    /// is never replayed into another document.
+    @MainActor
+    final class Reply {
+        private let outcome = CurrentValueSubject<[String: Any]?, Never>(nil)
+
+        var result: AnyPublisher<[String: Any], Never> {
+            outcome.compactMap { $0 }.first().eraseToAnyPublisher()
+        }
+
+        func resolve(_ value: [String: Any]) {
+            if outcome.value == nil { outcome.send(value) }
+        }
+    }
+
     /// The one on screen, and whom to answer when it ends. A new request
     /// ends the one before, as a page asking twice gets in any browser.
     private var controller: ASAuthorizationController?
     /// The page's one-time key for this request's PRF results (see prfReply).
     private var prfKey: P256.KeyAgreement.PublicKey?
     private var token: String?
-    private var answer: (([String: Any]) -> Void)?
+    private var answer: Reply?
     private weak var anchor: NSWindow?
     /// Called off by its page before it could start.
     private var withdrawn: String?
@@ -115,7 +128,7 @@ final class Passkeys: NSObject {
         guard let token else { return }
         if let (key, waiting) = conditional.first(where: { $0.value.token == token }) {
             conditional[key] = nil
-            waiting.answer(Passkeys.failure("AbortError", "The operation was aborted."))
+            waiting.answer.resolve(Passkeys.failure("AbortError", "The operation was aborted."))
             Passkeys.changed(waiting.web)
             return
         }
@@ -143,7 +156,7 @@ final class Passkeys: NSObject {
         let origin: String
         let clientData: ASPublicKeyCredentialClientData
         let body: [String: Any]
-        let answer: ([String: Any]) -> Void
+        let answer: Reply
         weak var web: WKWebView?
         var offered: [Offered] = []
     }
@@ -171,10 +184,10 @@ final class Passkeys: NSObject {
     /// it. The answer asks the page to keep waiting, which a page that is
     /// gone never hears.
     func forget(_ web: WKWebView) {
-        conditional[ObjectIdentifier(web)].map { $0.answer(Passkeys.failure("Wait", "")) }
+        conditional[ObjectIdentifier(web)].map { $0.answer.resolve(Passkeys.failure("Wait", "")) }
         conditional[ObjectIdentifier(web)] = nil
         for (key, waiting) in conditional where waiting.web == nil {
-            waiting.answer(Passkeys.failure("Wait", ""))
+            waiting.answer.resolve(Passkeys.failure("Wait", ""))
             conditional[key] = nil
         }
     }
@@ -186,10 +199,10 @@ final class Passkeys: NSObject {
     }
 
     private func wait(_ body: [String: Any], rp: String, origin: String, clientData: ASPublicKeyCredentialClientData,
-                      in web: WKWebView, answer: @escaping ([String: Any]) -> Void) {
+                      in web: WKWebView, answer: Reply) {
         let key = ObjectIdentifier(web)
         // Asked again: the one before is over, as in any browser.
-        conditional[key].map { $0.answer(Passkeys.failure("NotAllowedError", "A newer request took its place.")) }
+        conditional[key].map { $0.answer.resolve(Passkeys.failure("NotAllowedError", "A newer request took its place.")) }
         conditional[key] = Waiting(token: body["token"] as? String, rp: rp, origin: origin, clientData: clientData,
                                    body: body, answer: answer, web: web)
         let allowed = Set(Passkeys.descriptors(body["allowCredentials"]).map(\.id))
@@ -244,7 +257,7 @@ final class Passkeys: NSObject {
                                                  second: nil, for: Passkeys.pageKey(waiting.body))
             }
             reply["largeBlob"] = Passkeys.rehearsalLargeBlob(waiting.body, kind: "get")
-            return waiting.answer(reply)
+            return waiting.answer.resolve(reply)
         }
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: waiting.rp)
             .createCredentialAssertionRequest(clientData: waiting.clientData)
@@ -254,18 +267,27 @@ final class Passkeys: NSObject {
         // Picked under the field: the passkey may not be the one the site
         // named, so what it kept can be read but nothing is written to it.
         request.largeBlob = Passkeys.largeBlobAssertion(waiting.body["largeBlob"], writing: false)
-        Passkeys.ensure { [weak self] in
-            guard let self else { return }
-            self.begin([request], token: waiting.token, in: web.window, answer: waiting.answer)
-            self.prfKey = Passkeys.pageKey(waiting.body)
+        if let question = Passkeys.pendingPermission() {
+            Task { @MainActor in
+                for await _ in question.values {
+                    present([request], token: waiting.token, in: web.window, body: waiting.body, answer: waiting.answer)
+                }
+            }
+        } else {
+            present([request], token: waiting.token, in: web.window, body: waiting.body, answer: waiting.answer)
         }
+    }
+
+    func perform(_ body: [String: Any], from caller: Caller) -> AnyPublisher<[String: Any], Never> {
+        let reply = Reply()
+        check(body, from: caller, delegated: false, answer: reply)
+        return reply.result
     }
 
     /// `delegated`: a frame from another site the page let ask for a
     /// passkey with its iframe's allow="publickey-credentials-get", as the
     /// standard has it, checked by the page's own frame (see delegates).
-    func perform(_ body: [String: Any], from caller: Caller, delegated: Bool = false,
-                 answer: @escaping ([String: Any]) -> Void) {
+    private func check(_ body: [String: Any], from caller: Caller, delegated: Bool, answer: Reply) {
         // Switched off in Settings: what reaches here came through an
         // extension's page script, which the patch runs ahead of whatever the
         // setting — the site hears no, as it would from a browser without them.
@@ -277,7 +299,7 @@ final class Passkeys: NSObject {
         let keysOnly = !FormRelay.passkeysOffered
         if keysOnly {
             // One from under the field is never refused: it waits.
-            if kind == "get", body["conditional"] as? Bool == true { return answer(Passkeys.failure("Wait", "")) }
+            if kind == "get", body["conditional"] as? Bool == true { return answer.resolve(Passkeys.failure("Wait", "")) }
             guard Passkeys.securityKeysPossible, Passkeys.forSecurityKey(body) else {
                 return refuse(answer, "NotAllowedError", "The operation either timed out or was not allowed.")
             }
@@ -293,7 +315,7 @@ final class Passkeys: NSObject {
         // request waits, offered nothing, as does any with no view to hang on.
         let underField = kind == "get" && body["conditional"] as? Bool == true
         if underField, !caller.mainFrame || caller.web == nil {
-            return answer(Passkeys.failure("Wait", ""))
+            return answer.resolve(Passkeys.failure("Wait", ""))
         }
         // The page in front of you only: a tab behind, a window behind, or
         // Search itself behind doesn't get to bring up the Mac's sheet over
@@ -322,12 +344,11 @@ final class Passkeys: NSObject {
                 return refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
             }
             let frameOrigin = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)" + (caller.origin.port == 0 ? "" : ":\(caller.origin.port)")
-            Passkeys.delegates(in: web, from: frame, origin: frameOrigin, page: page) { [weak self] allowed in
-                guard let self else { return }
-                guard allowed else {
-                    return self.refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
+            Task { @MainActor in
+                guard await Passkeys.delegates(in: web, from: frame, origin: frameOrigin, page: page) else {
+                    return refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
                 }
-                self.perform(body, from: caller, delegated: true, answer: answer)
+                check(body, from: caller, delegated: true, answer: answer)
             }
             return
         }
@@ -365,7 +386,7 @@ final class Passkeys: NSObject {
         // A request of the page's own, with a sheet: the one waiting under
         // the field is over, as in any browser.
         if let web = caller.web, caller.mainFrame, let waiting = conditional.removeValue(forKey: ObjectIdentifier(web)) {
-            waiting.answer(Passkeys.failure("NotAllowedError", "A newer request took its place."))
+            waiting.answer.resolve(Passkeys.failure("NotAllowedError", "A newer request took its place."))
             Passkeys.changed(web)
         }
 
@@ -409,21 +430,30 @@ final class Passkeys: NSObject {
                                                  second: nil, for: Passkeys.pageKey(body))
             }
             if !keysOnly { reply["largeBlob"] = Passkeys.rehearsalLargeBlob(body, kind: kind) }
-            return answer(reply)
+            return answer.resolve(reply)
         }
 
         let token = body["token"] as? String
-        let start = { [weak self] in
-            guard let self else { return }
-            if let token, token == self.withdrawn {
-                self.withdrawn = nil
-                return answer(Passkeys.failure("AbortError", "The operation was aborted."))
-            }
-            self.begin(requests, token: token, in: caller.window, answer: answer)
-            self.prfKey = Passkeys.pageKey(body)
-        }
         // macOS's question is about the Mac's own passkeys, not a key's.
-        if keysOnly { start() } else { Passkeys.ensure(start) }
+        if !keysOnly, let question = Passkeys.pendingPermission() {
+            Task { @MainActor in
+                for await _ in question.values {
+                    present(requests, token: token, in: caller.window, body: body, answer: answer)
+                }
+            }
+        } else {
+            present(requests, token: token, in: caller.window, body: body, answer: answer)
+        }
+    }
+
+    private func present(_ requests: [ASAuthorizationRequest], token: String?, in window: NSWindow?,
+                         body: [String: Any], answer: Reply) {
+        if let token, token == withdrawn {
+            withdrawn = nil
+            return answer.resolve(Passkeys.failure("AbortError", "The operation was aborted."))
+        }
+        begin(requests, token: token, in: window, answer: answer)
+        prfKey = Passkeys.pageKey(body)
     }
 
     /// With passkeys off, whether a security key can still be asked for: in
@@ -454,12 +484,12 @@ final class Passkeys: NSObject {
         }
     }
 
-    private func begin(_ requests: [ASAuthorizationRequest], token: String?, in window: NSWindow?, answer: @escaping ([String: Any]) -> Void) {
+    private func begin(_ requests: [ASAuthorizationRequest], token: String?, in window: NSWindow?, answer: Reply) {
         if let running = controller {
             let previous = self.answer
             clear()
             running.cancel()
-            previous?(Passkeys.failure("NotAllowedError", "A newer request took its place."))
+            previous?.resolve(Passkeys.failure("NotAllowedError", "A newer request took its place."))
         }
         let controller = ASAuthorizationController(authorizationRequests: requests)
         controller.delegate = self
@@ -635,7 +665,7 @@ final class Passkeys: NSObject {
     private func finish(_ value: [String: Any]) {
         let answer = self.answer
         clear()
-        answer?(value)
+        answer?.resolve(value)
     }
 
     private func clear() {
@@ -654,22 +684,14 @@ final class Passkeys: NSObject {
     /// beside an allowed frame of the same site without the attribute, or
     /// one that went on to another site since (its src no longer its
     /// origin), as in Chrome.
-    static func delegates(in web: WKWebView, from frame: WKFrameInfo, origin: String, page: URL?,
-                          _ done: @escaping @MainActor (Bool) -> Void) {
-        web.callAsyncJavaScript(frameIndexScript, arguments: [:], in: frame, in: Web.world) { [weak web] result in
-            MainActor.assumeIsolated {
-                guard let web, Passkeys.committed(web) == page, case .success(let value) = result,
-                      let index = (value as? NSNumber)?.intValue, index >= 0
-                else { return done(false) }
-                web.callAsyncJavaScript(delegationScript, arguments: ["origin": origin, "index": index], in: nil, in: Web.world) { [weak web] result in
-                    MainActor.assumeIsolated {
-                        // Still the same page: one gone on meanwhile answers nothing.
-                        guard let web, Passkeys.committed(web) == page, case .success(let value) = result else { return done(false) }
-                        done(value as? Bool == true)
-                    }
-                }
-            }
-        }
+    static func delegates(in web: WKWebView, from frame: WKFrameInfo, origin: String, page: URL?) async -> Bool {
+        guard committed(web) == page,
+              let value = try? await web.callAsyncJavaScript(frameIndexScript, arguments: [:], in: frame, contentWorld: Web.world),
+              committed(web) == page, let index = (value as? NSNumber)?.intValue, index >= 0 else { return false }
+        let allowed = try? await web.callAsyncJavaScript(delegationScript, arguments: ["origin": origin, "index": index],
+                                                       in: nil, contentWorld: Web.world)
+        // Still the same page: one gone on meanwhile answers nothing.
+        return committed(web) == page && (allowed as? Bool == true)
     }
 
     /// In the frame that asked: its place among the page's own frames, or
@@ -705,9 +727,9 @@ final class Passkeys: NSObject {
         });
         """
 
-    private func refuse(_ answer: ([String: Any]) -> Void, _ name: String, _ message: String) {
+    private func refuse(_ answer: Reply, _ name: String, _ message: String) {
         Passkeys.log.notice("refused: \(message, privacy: .public)")
-        answer(Passkeys.failure(name, message))
+        answer.resolve(Passkeys.failure(name, message))
     }
 
     private static func failure(_ name: String, _ message: String) -> [String: Any] {
@@ -1036,18 +1058,15 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     // The script handler belongs to the tab. Bind it again when a tab
     // changes windows. Production windows share the same coordinator, so
     // dragging a tab between them leaves a pending request intact.
-    @MainActor private var bound: (any PasskeyHandling)?
-    private let standalone: @MainActor () -> any PasskeyHandling
+    @MainActor private var coordinator: any PasskeyHandling
 
-    init(standalone: @escaping @MainActor () -> any PasskeyHandling) {
-        self.standalone = standalone
+    @MainActor init(_ coordinator: any PasskeyHandling) {
+        self.coordinator = coordinator
     }
-
-    @MainActor private var coordinator: any PasskeyHandling { bound ?? standalone() }
 
     @MainActor func bind(_ next: any PasskeyHandling, page: WKWebView?) {
         if let page, coordinator !== next { coordinator.forget(page) }
-        bound = next
+        coordinator = next
     }
 
     @MainActor func forget(_ web: WKWebView) {
@@ -1058,27 +1077,27 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     static let asked = "search-passkeys-ask"
     static let answered = "search-passkeys-answer"
 
+    @MainActor
     func userContentController(
-        _ controller: WKUserContentController,
-        didReceive message: WKScriptMessage,
-        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
-    ) {
-        MainActor.assumeIsolated {
-            guard let body = message.body as? [String: Any] else { return replyHandler(nil, "Not a request") }
-            if body["kind"] as? String == "cancel" {
-                coordinator.cancel(token: body["token"] as? String)
-                return replyHandler(true, nil)
-            }
-            let caller = Passkeys.Caller(
-                origin: message.frameInfo.securityOrigin,
-                mainFrame: message.frameInfo.isMainFrame,
-                page: Passkeys.committed(message.webView),
-                window: message.webView?.window,
-                web: message.webView,
-                frame: message.frameInfo
-            )
-            coordinator.perform(body, from: caller, delegated: false) { replyHandler($0, nil) }
+        _ controller: WKUserContentController, didReceive message: WKScriptMessage
+    ) async -> (Any?, String?) {
+        guard let body = message.body as? [String: Any] else { return (nil, "Not a request") }
+        if body["kind"] as? String == "cancel" {
+            coordinator.cancel(token: body["token"] as? String)
+            return (true, nil)
         }
+        let caller = Passkeys.Caller(
+            origin: message.frameInfo.securityOrigin,
+            mainFrame: message.frameInfo.isMainFrame,
+            page: Passkeys.committed(message.webView),
+            window: message.webView?.window,
+            web: message.webView,
+            frame: message.frameInfo
+        )
+        for await value in coordinator.perform(body, from: caller).values {
+            return (value, nil)
+        }
+        return (nil, "Request cancelled")
     }
 
     /// In the page, before anything of the site's runs: navigator.credentials

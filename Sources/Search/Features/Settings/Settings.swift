@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Everything there is to set. Sections down the left, under a field that
@@ -1620,10 +1621,12 @@ struct SettingsPanel: View {
                 SettingRow(icon: "lock.open", title: "Let Search use this Mac's passkeys",
                            detail: "macOS asks once. Until then, sign-in fields offer no passkeys") {
                     Pill("Allow…") {
-                        Passkeys.ask {
-                            passkeyAccess = Passkeys.access
-                            if passkeyAccess == .denied {
-                                browser.announce("macOS was told no: System Settings › Privacy & Security › Passkeys")
+                        Task { @MainActor in
+                            for await _ in Passkeys.ask().values {
+                                passkeyAccess = Passkeys.access
+                                if passkeyAccess == .denied {
+                                    browser.announce("macOS was told no: System Settings › Privacy & Security › Passkeys")
+                                }
                             }
                         }
                     }

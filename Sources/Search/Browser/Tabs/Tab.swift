@@ -815,7 +815,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var translateLanguages: Set<String> = []
     var translateOnWake: (url: URL, to: String)?
     private let translateRelay = TranslateRelay()
-    private let passkeyRelay = PasskeyRelay(standalone: { AppDependencies.pagePasskeys })
+    private lazy var passkeyRelay = PasskeyRelay(services.web.passkeys)
     private let hovered = HoveredLink()
     private let ears = AudioWatch()
     /// Its hidden page's timers kept at full pace while it plays (fullPace).

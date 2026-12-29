@@ -6,6 +6,7 @@ import WebKit
 struct WebServices {
     let shield: Shield
     var signIns: any PageSignIns
+    var passkeys: any PasskeyHandling
     let portal: CaptivePortal
     var icons: Favicons
     let appearance: Dusk

@@ -65,11 +65,9 @@ final class SignInServicesTests: XCTestCase {
         var cancelled = [String]()
         var forgotten = [ObjectIdentifier]()
 
-        func perform(_ body: [String: Any], from caller: Passkeys.Caller, delegated: Bool,
-                     answer: @escaping ([String: Any]) -> Void) {
-            XCTAssertFalse(delegated)
+        func perform(_ body: [String: Any], from caller: Passkeys.Caller) -> AnyPublisher<[String: Any], Never> {
             if let web = caller.web { requests.append(ObjectIdentifier(web)) }
-            answer(["handled": true])
+            return Just(["handled": true]).eraseToAnyPublisher()
         }
 
         func cancel(token: String?) { if let token { cancelled.append(token) } }
@@ -195,6 +193,21 @@ final class SignInServicesTests: XCTestCase {
         XCTAssertEqual(keys.signed, [id])
         XCTAssertNil(accounts.answer)
         XCTAssertTrue(accounts.reads.isEmpty)
+    }
+
+    func testPasskeyRepliesBelongToOneRequestAndResolveOnlyOnce() {
+        let before = Passkeys.Reply()
+        let after = Passkeys.Reply()
+        var replies = [String]()
+        before.resolve(["id": "immediate"])
+        let a = before.result.sink { replies.append($0["id"] as? String ?? "") }
+        let b = after.result.sink { replies.append($0["id"] as? String ?? "") }
+        defer { a.cancel(); b.cancel() }
+        XCTAssertEqual(replies, ["immediate"])
+        before.resolve(["id": "repeated"])
+        after.resolve(["id": "asynchronous"])
+        after.resolve(["id": "repeated"])
+        XCTAssertEqual(replies, ["immediate", "asynchronous"])
     }
 
     func testPageRequestsCancellationAndTeardownUseTheWindowCoordinator() async throws {

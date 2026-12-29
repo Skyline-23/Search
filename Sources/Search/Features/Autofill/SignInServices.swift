@@ -24,8 +24,7 @@ protocol PasswordAccess {
 
 @MainActor
 protocol PasskeyHandling: AnyObject {
-    func perform(_ body: [String: Any], from caller: Passkeys.Caller, delegated: Bool,
-                 answer: @escaping ([String: Any]) -> Void)
+    func perform(_ body: [String: Any], from caller: Passkeys.Caller) -> AnyPublisher<[String: Any], Never>
     func cancel(token: String?)
     func forget(_ web: WKWebView)
     func offered(in web: WKWebView?) -> [Passkeys.Offered]
