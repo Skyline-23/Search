@@ -9,7 +9,7 @@ import XCTest
 /// reloaded as before, in its own process (#2419: YouTube stuck until
 /// Search was quit, reloading did nothing).
 @MainActor
-final class HungPageReloadTests: XCTestCase {
+final class HungPageReloadTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -68,7 +68,7 @@ final class HungPageReloadTests: XCTestCase {
     }
 
     private func withPage(_ body: (Tab) async throws -> Void) async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let owner = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300),
                              styleMask: [.borderless], backing: .buffered, defer: false)
         owner.isReleasedWhenClosed = false

@@ -5,7 +5,7 @@ import XCTest
 
 /// Always allow a site to open an app (#909, idea 567; AppSites.swift).
 @MainActor
-final class AppSitesTests: XCTestCase {
+final class AppSitesTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -15,7 +15,7 @@ final class AppSitesTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.appSites = [:]
     }
 
@@ -28,7 +28,7 @@ final class AppSitesTests: XCTestCase {
     private func tab(_ url: String, privateMode: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: privateMode, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: privateMode, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         return tab
     }
@@ -70,12 +70,12 @@ final class AppSitesTests: XCTestCase {
         let page = tab("https://us02web.zoom.us/j/123")
         browser.allowApp("us.zoom.xos", site: "zoom.us", in: page, shy: false)
         XCTAssertEqual(browser.prefs.appSites, ["zoom.us": ["us.zoom.xos"]])
-        XCTAssertEqual(Preferences().appSites, ["zoom.us": ["us.zoom.xos"]])
+        XCTAssertEqual(reloadedPreferences().appSites, ["zoom.us": ["us.zoom.xos"]])
         XCTAssertTrue(page.appSites.isEmpty)
         XCTAssertTrue(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: page))
         XCTAssertTrue(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: nil))
         browser.prefs.appSites = AppSites.removing("us.zoom.xos", for: "zoom.us", from: browser.prefs.appSites)
-        XCTAssertTrue(Preferences().appSites.isEmpty)
+        XCTAssertTrue(reloadedPreferences().appSites.isEmpty)
         XCTAssertFalse(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: page))
     }
 
@@ -84,7 +84,7 @@ final class AppSitesTests: XCTestCase {
         browser.allowApp("us.zoom.xos", site: "zoom.us", in: page, shy: true)
         XCTAssertEqual(page.appSites, ["zoom.us": ["us.zoom.xos"]])
         XCTAssertTrue(browser.prefs.appSites.isEmpty)
-        XCTAssertTrue(Preferences().appSites.isEmpty)
+        XCTAssertTrue(reloadedPreferences().appSites.isEmpty)
         XCTAssertTrue(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: page))
         // Another tab, private or not, is still asked.
         XCTAssertFalse(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: tab("https://zoom.us/j/1", privateMode: true)))
@@ -95,9 +95,9 @@ final class AppSitesTests: XCTestCase {
     }
 
     func testAStoredListThatIsNotAListReadsAsEmpty() {
-        Store.settings.set("zoom.us", forKey: "privacy.appSites")
-        XCTAssertTrue(Preferences().appSites.isEmpty)
-        Store.settings.removeObject(forKey: "privacy.appSites")
+        testWindows.preferences.store.set("zoom.us", forKey: "privacy.appSites")
+        XCTAssertTrue(reloadedPreferences().appSites.isEmpty)
+        testWindows.preferences.store.removeObject(forKey: "privacy.appSites")
     }
 
     // Review of #2113: who the allowance is kept for, and who can use it.
@@ -124,6 +124,6 @@ final class AppSitesTests: XCTestCase {
     func testAPrivatePageWithNoTabKeepsNothing() {
         browser.allowApp("us.zoom.xos", site: "zoom.us", in: nil, shy: true)
         XCTAssertTrue(browser.prefs.appSites.isEmpty)
-        XCTAssertTrue(Preferences().appSites.isEmpty)
+        XCTAssertTrue(reloadedPreferences().appSites.isEmpty)
     }
 }

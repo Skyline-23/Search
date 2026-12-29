@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PopupGestureRelayTests: XCTestCase {
+final class PopupGestureRelayTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class PopupGestureRelayTests: XCTestCase {
     func testRelayLooksUpTheMessageViewInsteadOfTheLastBuiltTab() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let url = try XCTUnwrap(URL(string: "about:blank"))
         let first = browser.benchOpen(url)
         let second = browser.benchOpen(url)
@@ -32,7 +32,7 @@ final class PopupGestureRelayTests: XCTestCase {
     func testPeekAndLittleWindowKeepTheirOwnPopupPermission() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let url = try XCTUnwrap(URL(string: "about:blank"))
         let source = browser.benchOpen(url)
         browser.peek(url, from: source)
@@ -50,7 +50,7 @@ final class PopupGestureRelayTests: XCTestCase {
     func testClosingSharedExtensionViewPreservesPopupRelayAndScript() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         _ = Extensions.shared
         let saved = Extensions.pages
         let controller = WKUserContentController()
@@ -60,7 +60,7 @@ final class PopupGestureRelayTests: XCTestCase {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             config.userContentController = controller
-            let tab = Tab(bench: true, configuration: config)
+            let tab = Tab(services: testWindows.pageServices, bench: true, configuration: config)
             browser.prepare(tab)
             browser.insert(tab, at: browser.tabs.count)
             _ = tab.web

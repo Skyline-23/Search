@@ -4,7 +4,7 @@ import XCTest
 
 /// Fonts installed by hand, in a site style (SiteFonts.swift).
 @MainActor
-final class SiteFontsTests: XCTestCase {
+final class SiteFontsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -39,7 +39,7 @@ final class SiteFontsTests: XCTestCase {
             <p><span style="font: 40px 'Handed Over', Helvetica">iiiiiiiiii</span></p>
             """)])
         defer { server.stop() }
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 400), configuration: Web.configuration(shy: true))
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 400), configuration: testWindows.pageServices.configuration(shy: true))
         web.load(URLRequest(url: server.url("/")))
         func width() async -> Double? {
             try? await web.evaluateJavaScript("document.querySelector('span')?.getBoundingClientRect().width") as? Double

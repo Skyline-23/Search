@@ -2,7 +2,7 @@ import XCTest
 import WebKit
 @testable import Search
 
-@MainActor final class WebMIDIInputTests: XCTestCase {
+@MainActor final class WebMIDIInputTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -10,7 +10,7 @@ import WebKit
 
     private func page(shy: Bool = false) async throws -> (Tab, WKWebView) {
         _ = NSApplication.shared
-        let tab = Tab(shy: shy, bench: true)
+        let tab = Tab(services: testWindows.pageServices, shy: shy, bench: true)
         let web = tab.web
         web.loadHTMLString("""
         <html><body>
@@ -33,11 +33,11 @@ import WebKit
 
     /// Off by default: pages see no Web MIDI at all, not even its constructors.
     func testOffByDefault() async throws {
-        let saved = Store.settings.object(forKey: WebMIDI.key)
-        defer { Store.settings.set(saved, forKey: WebMIDI.key); Shared.prefs.webMIDI = Store.settings.bool(forKey: WebMIDI.key) }
-        Store.settings.removeObject(forKey: WebMIDI.key)
-        XCTAssertFalse(Preferences().webMIDI)
-        Shared.prefs.webMIDI = false
+        let saved = testWindows.preferences.store.object(forKey: WebMIDI.key)
+        defer { testWindows.preferences.store.set(saved, forKey: WebMIDI.key); testWindows.preferences.webMIDI = testWindows.preferences.store.bool(forKey: WebMIDI.key) }
+        testWindows.preferences.store.removeObject(forKey: WebMIDI.key)
+        XCTAssertFalse(reloadedPreferences().webMIDI)
+        testWindows.preferences.webMIDI = false
         let (_, web) = try await page()
         let state = try await exposed(web)
         XCTAssertEqual(state, ["undefined", "undefined", "undefined", "undefined"])
@@ -45,9 +45,9 @@ import WebKit
 
     /// Never in a private tab, even with the setting on.
     func testNeverInPrivateTabs() async throws {
-        let old = Shared.prefs.webMIDI
-        defer { Shared.prefs.webMIDI = old }
-        Shared.prefs.webMIDI = true
+        let old = testWindows.preferences.webMIDI
+        defer { testWindows.preferences.webMIDI = old }
+        testWindows.preferences.webMIDI = true
         XCTAssertFalse(WebMIDI.offered(shy: true))
         let (_, web) = try await page(shy: true)
         let state = try await exposed(web)
@@ -57,9 +57,9 @@ import WebKit
     /// On: the page has it, the handler stays out of its world, and asking
     /// without a click or key press is refused before any sheet.
     func testOnNeedsAGesture() async throws {
-        let old = Shared.prefs.webMIDI
-        defer { Shared.prefs.webMIDI = old }
-        Shared.prefs.webMIDI = true
+        let old = testWindows.preferences.webMIDI
+        defer { testWindows.preferences.webMIDI = old }
+        testWindows.preferences.webMIDI = true
         let (_, web) = try await page()
         let state = try await exposed(web)
         XCTAssertEqual(state, ["function", "function", "function", "undefined"])

@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PullRequestStatusTests: XCTestCase {
+final class PullRequestStatusTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -65,15 +65,15 @@ final class PullRequestStatusTests: XCTestCase {
     }
 
     func testInPageNavigationAndSwitchInvalidatePendingReads() async throws {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = prefs.showsPullRequestStatus
-        let stored = Store.settings.object(forKey: "tabs.pullRequestStatus")
+        let stored = testWindows.preferences.store.object(forKey: "tabs.pullRequestStatus")
         prefs.showsPullRequestStatus = false
         defer {
             prefs.showsPullRequestStatus = saved
-            Store.settings.set(stored, forKey: "tabs.pullRequestStatus")
+            testWindows.preferences.store.set(stored, forKey: "tabs.pullRequestStatus")
         }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = try XCTUnwrap(browser.active)
         let web = tab.web
@@ -149,7 +149,7 @@ final class PullRequestStatusTests: XCTestCase {
     /// can show a badge at rest, but not beside its number *and* its cross.
     /// The pane width doesn't change when those controls appear.
     func testSplitNumberAndHoverCrossTakePrecedenceOverBadge() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsPullRequestStatus, prefs.showsAddress)
         let splitSettings = (prefs.splitView, prefs.splitsOnDrop, prefs.splitsSideBySide)

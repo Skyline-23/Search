@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class ScrollRelayTests: XCTestCase {
+final class ScrollRelayTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,16 +13,16 @@ final class ScrollRelayTests: XCTestCase {
     func testReadingSettingControlsAnAlreadyLoadedPage() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = prefs.showsReading
-        let stored = Store.settings.object(forKey: "tabs.reading")
-        let browser = Browser(record: WindowRecord())
-        let tab = Tab(bench: true)
+        let stored = testWindows.preferences.store.object(forKey: "tabs.reading")
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let tab = Tab(services: testWindows.pageServices, bench: true)
         browser.prepare(tab)
         defer {
             tab.close()
             prefs.showsReading = saved
-            Store.settings.set(stored, forKey: "tabs.reading")
+            testWindows.preferences.store.set(stored, forKey: "tabs.reading")
         }
 
         prefs.showsReading = false

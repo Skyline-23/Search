@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class WebFontPreferencesTests: XCTestCase {
+final class WebFontPreferencesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class WebFontPreferencesTests: XCTestCase {
         let setter = NSSelectorFromString("_setShouldAllowUserInstalledFonts:")
         let getter = NSSelectorFromString("_shouldAllowUserInstalledFonts")
         for shy in [false, true] {
-            let preferences = Web.configuration(shy: shy).preferences
+            let preferences = testWindows.pageServices.configuration(shy: shy).preferences
             guard preferences.responds(to: setter), preferences.responds(to: getter) else {
                 throw XCTSkip("This WebKit does not expose the user-installed font preference")
             }
