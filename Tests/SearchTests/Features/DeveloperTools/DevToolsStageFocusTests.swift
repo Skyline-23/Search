@@ -28,7 +28,7 @@ final class DevToolsStageFocusTests: XCTestCase {
         DevToolsPackages.shared.standIn = plugin
         defer { DevToolsPackages.shared.standIn = nil }
 
-        let browser = Browser(record: WindowRecord())
+        let browser = isolatedWindows().makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }
