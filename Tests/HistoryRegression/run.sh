@@ -17,8 +17,8 @@ swiftc \
   -I "$test_root" "$test_root/URLRules.o" "$test_root/HistorySearch.o" \
   -parse-as-library \
   -swift-version 5 \
-  "$repo_root/Sources/Search/Address.swift" \
-  "$repo_root/Sources/Search/InternationalDomain.swift" \
+  "$repo_root/Sources/Search/Features/Address/Address.swift" \
+  "$repo_root/Sources/Search/Features/Address/InternationalDomain.swift" \
   "$repo_root/Sources/Search/Features/History/History.swift" \
   "$repo_root/Tests/HistoryRegression/Stubs.swift" \
   "$repo_root/Tests/HistoryRegression/main.swift" \

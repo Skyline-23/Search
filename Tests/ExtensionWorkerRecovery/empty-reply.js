@@ -6,10 +6,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const source = fs.readFileSync(process.argv[2] || path.join(__dirname, '../../Sources/Search/ExtensionShims.swift'), 'utf8');
+const source = fs.readFileSync(process.argv[2] || path.join(__dirname, '../../Sources/Search/Features/Extensions/ExtensionShims.swift'), 'utf8');
 const block = (text, name) => text.split('static let ' + name + ' = #"""\n')[1].split('\n    """#')[0];
 // The shim as Swift writes it: its interpolations filled in.
-const devtools = fs.readFileSync(path.join(__dirname, '../../Sources/Search/ExtensionDevtools.swift'), 'utf8');
+const devtools = fs.readFileSync(path.join(__dirname, '../../Sources/Search/Features/Extensions/ExtensionDevtools.swift'), 'utf8');
 const script = block(source, 'script')
   .replaceAll('\\#(storageGuard)', block(source, 'storageGuard'))
   .replaceAll('\\#(ExtensionDevtools.shim)', block(devtools, 'shim'))

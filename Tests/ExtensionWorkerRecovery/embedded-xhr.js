@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../../Sources/Search/ExtensionShims.swift'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../../Sources/Search/Features/Extensions/ExtensionShims.swift'), 'utf8');
 const start = '        if (embedded && typeof root.XMLHttpRequest === "function") {';
 const end = '      // The same loss meets a worker';
 const block = source.slice(source.indexOf(start), source.indexOf(end)).trimEnd();

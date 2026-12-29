@@ -8,7 +8,7 @@ licenses. Each package carries this file in its bundle
 
 ## Search: GitHub pull request icons
 
-The four 16-unit SVGs in `Sources/Search/Octicons.swift` are unmodified
+The four 16-unit SVGs in `Sources/Search/Features/Icons/Octicons.swift` are unmodified
 [Primer Octicons](https://github.com/primer/octicons/tree/3373ca66d742139a82ba6cac8e25bde287b79c15/icons)
 by GitHub, Inc., under the MIT license:
 

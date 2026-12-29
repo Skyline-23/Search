@@ -41,7 +41,7 @@ BOX = "(function(){var b=document.querySelector('video').getBoundingClientRect()
 
 
 def script(file, name):
-    source = (Path(__file__).resolve().parent.parent / "Sources/Search" / file).read_text()
+    source = (Path(__file__).resolve().parent.parent / "Sources/Search/Features/Media" / file).read_text()
     start = source.index(f'static let {name} = """') + len(f'static let {name} = """')
     return source[start:source.index('"""', start)].strip()
 

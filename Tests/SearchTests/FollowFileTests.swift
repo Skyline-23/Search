@@ -15,7 +15,7 @@ final class FollowFileTests: XCTestCase {
     /// The list agreed on #736. A setting added here is a choice to read
     /// for the reviewer, so the test names every one.
     func testOnlyTheLookAndLayoutAreReadAgain() throws {
-        let file = RepositoryFiles.root.appendingPathComponent("Sources/Search/Prefs.swift")
+        let file = RepositoryFiles.root.appendingPathComponent("Sources/Search/Features/Settings/Prefs.swift")
         let source = try String(contentsOf: file, encoding: .utf8)
         let start = try XCTUnwrap(source.range(of: "func reread()"))
         let end = try XCTUnwrap(source.range(of: "func take<", range: start.upperBound..<source.endIndex))
