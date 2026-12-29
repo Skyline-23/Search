@@ -6,8 +6,9 @@ import XCTest
 extension Browser {
     convenience init(record: WindowRecord?, signIn: SignInServices) {
         var app = AppDependencies.live
+        app.launch = .init { _ in }
         app.signIn = { signIn }
-        self.init(record: record, dependencies: app.window(for: record, in: Browsers(pins: .isolated) { app }))
+        self.init(record: record, dependencies: app.window(for: record, in: Browsers.isolated { app }))
     }
 
     convenience init(testAppleLink link: AppleLink) {

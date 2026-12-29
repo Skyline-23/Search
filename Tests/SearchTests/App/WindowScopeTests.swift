@@ -21,7 +21,7 @@ final class WindowScopeTests: XCTestCase {
         configuration.preferences = Preferences(store: store, environment: .isolated)
         configuration.signIn = { signIn }
         configuration.launch = .init { _ in starts += 1 }
-        let windows = Browsers(pins: .isolated) { configuration }
+        let windows = Browsers.isolated { configuration }
         let parent = windows.makeWindow(record: WindowRecord())
         let popup = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), websitePopup: true)
         let other = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), privateWindow: true)
@@ -47,8 +47,8 @@ final class WindowScopeTests: XCTestCase {
     func testTwoRegistriesDoNotShareTheFrontWindowOrTheListOfOwners() {
         var configuration = AppDependencies.live
         configuration.launch = .init { _ in }
-        let one = Browsers(pins: .isolated) { configuration }
-        let two = Browsers(pins: .isolated) { configuration }
+        let one = Browsers.isolated { configuration }
+        let two = Browsers.isolated { configuration }
         let first = one.makeWindow(record: WindowRecord(), websitePopup: true)
         let second = two.makeWindow(record: WindowRecord(), websitePopup: true)
         one.register(first)
@@ -76,7 +76,7 @@ final class WindowScopeTests: XCTestCase {
         }, write: { _, _ in })
         var configuration = AppDependencies.live
         configuration.launch = .init { _ in }
-        let windows = Browsers(pins: .isolated, records: journal) { configuration }
+        let windows = Browsers.isolated(records: journal) { configuration }
         let first = windows.makeWindow(record: nil)
         defer { first.closeAll() }
         XCTAssertTrue(first.folded)
@@ -86,6 +86,25 @@ final class WindowScopeTests: XCTestCase {
         defer { another.closeAll() }
         XCTAssertFalse(another.pinless)
         XCTAssertEqual(reads, 1)
+    }
+
+    func testAnInjectedWindowCannotRestoreAnotherRegistrysTabs() throws {
+        var app = AppDependencies.live
+        app.launch = .init { _ in }
+        let left = Browsers.isolated { app }
+        let right = Browsers.isolated { app }
+        let one = left.makeWindow(record: WindowRecord())
+        defer { one.closeAll() }
+        let site = try XCTUnwrap(URL(string: "https://first.example/"))
+        one.newTab().restore(url: site, title: "First")
+        one.writeSession(now: true)
+        XCTAssertEqual(left.sessions.read(one.spaceID).tabs.map(\.url), [site.absoluteString])
+
+        let two = right.makeWindow(record: WindowRecord(space: one.spaceID))
+        defer { two.closeAll() }
+        XCTAssertFalse(two.canBookmarkAllTabs)
+        XCTAssertTrue(right.sessions.read(one.spaceID).tabs.isEmpty)
+        XCTAssertEqual(left.sessions.read(one.spaceID).tabs.map(\.url), [site.absoluteString])
     }
 
     func testClosingTheFileOwnerHandsItsFilesToTheSurvivingWindow() throws {

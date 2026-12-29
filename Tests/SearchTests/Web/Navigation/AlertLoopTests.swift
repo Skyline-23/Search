@@ -39,7 +39,7 @@ final class AlertLoopTests: XCTestCase {
                 """),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = isolatedWindows().makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let before = Dialogs.askedInTest.count
         let tab = browser.open(server.url("/"), foreground: true)

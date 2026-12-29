@@ -315,11 +315,11 @@ final class Browsers {
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 
-    init(pins: PinLibrary, records: WindowRecords? = nil, sessions: SessionRows = .disk,
+    init(pins: PinLibrary, records: WindowRecords, sessions: SessionRows,
          input: WindowInput? = nil, application: @escaping @MainActor () -> AppDependencies) {
         self.input = input
         self.pins = pins
-        self.records = records ?? .disk
+        self.records = records
         self.sessions = sessions
         build = application
     }

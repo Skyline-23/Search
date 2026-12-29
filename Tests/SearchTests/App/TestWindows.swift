@@ -2,6 +2,19 @@ import AppKit
 import XCTest
 @testable import Search
 
+extension Browsers {
+    /// Giving a window a private pin library must not leave its rows backed
+    /// by the process-wide session files. Each call owns both stores.
+    static func isolated(records: WindowRecords? = nil, input: WindowInput? = nil,
+                         application: @escaping @MainActor () -> AppDependencies) -> Browsers {
+        var saved = [WindowRecord]()
+        var sessions = [UUID: Session.Shape]()
+        let journal = records ?? WindowRecords(read: { saved }, write: { value, _ in saved = value })
+        let files = SessionRows(readIfPresent: { sessions[$0] }, write: { id, row, _ in sessions[id] = row })
+        return Browsers(pins: .isolated, records: journal, sessions: files, input: input, application: application)
+    }
+}
+
 @MainActor
 extension XCTestCase {
     /// A drawing or gesture test has real windows and controls. Only the
@@ -16,11 +29,7 @@ extension XCTestCase {
         app.imports = FileImports()
         app.importRecords = ImportRecords(store: store)
         configure(&app)
-        var records = [WindowRecord]()
-        var sessions = [UUID: Session.Shape]()
-        let journal = WindowRecords(read: { records }, write: { value, _ in records = value })
-        let files = SessionRows(readIfPresent: { sessions[$0] }, write: { id, row, _ in sessions[id] = row })
-        let registry = Browsers(pins: .isolated, records: journal, sessions: files) { app }
+        let registry = Browsers.isolated { app }
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
             for browser in registry.all.reversed() { registry.discard(browser) }
