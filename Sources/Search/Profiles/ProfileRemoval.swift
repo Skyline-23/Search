@@ -1,22 +1,21 @@
 import Foundation
 
+@MainActor
+protocol ProfileCleanup {
+    func discardPanels()
+    func eraseSpace(_ id: UUID)
+    func eraseBackups(_ spaces: [UUID])
+    func eraseExtensions(_ profile: UUID)
+    func forgetSignIns(_ profile: UUID)
+    func eraseClosedTabs(_ profile: UUID)
+}
+
 /// Close pages before taking their storage away. Keep the catalogue entry
 /// available during teardown so callbacks can still identify the profile.
 @MainActor
-struct ProfileRemoval {
+struct ProfileRemoval: ProfileDeleting {
     let windows: Browsers
-    let cleanup: Cleanup
-
-    /// Adapters for the remaining file and platform services.
-    @MainActor
-    struct Cleanup {
-        let discardPanels: () -> Void
-        let eraseSpace: (UUID) -> Void
-        let eraseBackups: ([UUID]) -> Void
-        let eraseExtensions: (UUID) -> Void
-        let forgetSignIns: (UUID) -> Void
-        let eraseClosedTabs: (UUID) -> Void
-    }
+    let cleanup: any ProfileCleanup
 
     func remove(_ id: UUID) {
         guard id != Profile.personalID else { return }

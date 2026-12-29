@@ -16,25 +16,29 @@ extension Profiles {
 @MainActor
 struct AppProfileDeletion: ProfileDeleting {
     func remove(_ id: UUID) {
-        ProfileRemoval(windows: Shared.windows, cleanup: .production).remove(id)
+        ProfileRemoval(windows: Shared.windows, cleanup: LiveProfileCleanup()).remove(id)
     }
 }
 
-extension ProfileRemoval.Cleanup {
-    static let production = Self(
-        discardPanels: { SidePanelPages.shared.forgetKept() },
-        eraseSpace: { id in
-            Session.erase(space: id, .forGood)
-            Twins.forget(id)
-        },
-        eraseBackups: { Backups.forget(spaces: $0) },
-        eraseExtensions: { id in
-            if #available(macOS 15.4, *) { Extensions.forgetProfile(id) }
-        },
-        forgetSignIns: { SharedSignIns.forget(profile: $0) },
-        eraseClosedTabs: { id in
-            Archive.forget(profile: id)
-            ClosedWindows.forget(profileID: id)
-        }
-    )
+@MainActor
+private struct LiveProfileCleanup: ProfileCleanup {
+    func discardPanels() { SidePanelPages.shared.forgetKept() }
+
+    func eraseSpace(_ id: UUID) {
+        Session.erase(space: id, .forGood)
+        Twins.forget(id)
+    }
+
+    func eraseBackups(_ spaces: [UUID]) { Backups.forget(spaces: spaces) }
+
+    func eraseExtensions(_ profile: UUID) {
+        if #available(macOS 15.4, *) { Extensions.forgetProfile(profile) }
+    }
+
+    func forgetSignIns(_ profile: UUID) { SharedSignIns.forget(profile: profile) }
+
+    func eraseClosedTabs(_ profile: UUID) {
+        Archive.forget(profile: profile)
+        ClosedWindows.forget(profileID: profile)
+    }
 }

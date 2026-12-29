@@ -232,6 +232,31 @@ final class ProfileDirectoryTests: XCTestCase {
         XCTAssertFalse(directory.store(for: own.id) === directory.websites.profile(id))
     }
 
+    @MainActor
+    private final class Cleanup: ProfileCleanup {
+        let fixture: ProfileFixture
+        var steps = [String]()
+        var erased = [UUID]()
+        var savedAtRemoval = [[Space]]()
+        var backups = [UUID]()
+        var profiles = [UUID]()
+
+        init(_ fixture: ProfileFixture) { self.fixture = fixture }
+
+        func discardPanels() { steps.append("panels") }
+
+        func eraseSpace(_ id: UUID) {
+            savedAtRemoval.append(fixture.saved)
+            erased.append(id)
+            steps.append("space")
+        }
+
+        func eraseBackups(_ spaces: [UUID]) { backups = spaces; steps.append("backups") }
+        func eraseExtensions(_ profile: UUID) { profiles.append(profile); steps.append("extensions") }
+        func forgetSignIns(_ profile: UUID) { profiles.append(profile); steps.append("sign-ins") }
+        func eraseClosedTabs(_ profile: UUID) { profiles.append(profile); steps.append("closed tabs") }
+    }
+
     func testRemovalRevokesOnlyTheRequestedOwnersInOneApplication() {
         let id = UUID(), other = UUID()
         let home = Space(id: UUID(), name: "Home", colour: 1, sharesSignIns: true, profile: id)
@@ -252,25 +277,16 @@ final class ProfileDirectoryTests: XCTestCase {
         let preferences = windows.application.defaults
         let key = "space.current.\(id.uuidString)"
         preferences.set(home.id.uuidString, forKey: key)
-        var steps = [String]()
-        let removal = ProfileRemoval(windows: windows, cleanup: .init(
-            discardPanels: { steps.append("panels") },
-            eraseSpace: { space in
-                XCTAssertEqual(fixture.saved, [.first(), sibling])
-                steps.append(space == home.id ? "home" : "local")
-            },
-            eraseBackups: { ids in
-                XCTAssertEqual(ids, [home.id, own.id])
-                steps.append("backups")
-            },
-            eraseExtensions: { XCTAssertEqual($0, id); steps.append("extensions") },
-            forgetSignIns: { XCTAssertEqual($0, id); steps.append("sign-ins") },
-            eraseClosedTabs: { XCTAssertEqual($0, id); steps.append("closed tabs") }
-        ))
+        let cleanup = Cleanup(fixture)
+        let removal = ProfileRemoval(windows: windows, cleanup: cleanup)
         removal.remove(Profile.personalID)
-        XCTAssertTrue(steps.isEmpty)
+        XCTAssertTrue(cleanup.steps.isEmpty)
         removal.remove(id)
-        XCTAssertEqual(steps, ["panels", "home", "local", "backups", "extensions", "sign-ins", "closed tabs"])
+        XCTAssertEqual(cleanup.steps, ["panels", "space", "space", "backups", "extensions", "sign-ins", "closed tabs"])
+        XCTAssertEqual(cleanup.erased, [home.id, own.id])
+        XCTAssertEqual(cleanup.savedAtRemoval, [[.first(), sibling], [.first(), sibling]])
+        XCTAssertEqual(cleanup.backups, [home.id, own.id])
+        XCTAssertEqual(cleanup.profiles, [id, id, id])
         XCTAssertEqual(fixture.erased, [own.id, id])
         XCTAssertTrue(local.retired && common.retired)
         XCTAssertFalse(personal.retired || siblingHistory.retired)
