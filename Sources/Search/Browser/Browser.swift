@@ -8,7 +8,7 @@ final class Browser: NSObject, ObservableObject {
     /// Where the run of tabs across the top is in the window, from its top
     /// left corner, and whether it holds more than it shows: a mouse's
     /// wheel over it turns it sideways then (WheelSteps.sideways, idea 1702).
-    var topRun: (frame: CGRect, overflowing: Bool) = (.zero, false)
+    var topRun = TabStripGeometry()
     /// With groups on, every change to the row ends with it put back in the
     /// order it is shown in (see arrangeGroupedTabs): a tab made by a link,
     /// Peek, the little window or Move to Space lands wherever its own code

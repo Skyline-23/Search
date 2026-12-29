@@ -1751,7 +1751,8 @@ final class Bench {
             out["siteCardFrames"] = SiteCardPanel.geometry(browser)
             // The row across the top: its tabs as laid out, the run shown
             // (narrower only when it scrolls), and whether it scrolls.
-            out["topRun"] = ["tabs": Double(TabBar.laidOut), "run": Double(TabBar.runShown), "scrolls": TabBar.scrolls]
+            out["topRun"] = ["tabs": Double(browser.topRun.contentWidth), "run": Double(browser.topRun.frame.width),
+                             "scrolls": browser.topRun.overflowing]
             out["tabEditing"] = browser.editingTab.map { String($0.uuidString.prefix(8)).lowercased() } ?? ""
             out["tabRenaming"] = browser.renamingTab
             // Each tab's own name, if it has been given one (Rename).
@@ -6276,8 +6277,9 @@ final class Bench {
             // each tab of the run was laid out, [minX, maxX] ("items").
             guard let path = request["path"] as? String else { answer(["error": "strip needs a path"]); return }
             let width = request["width"] as? Double ?? 1100
+            let drawing = TabStripDrawing()
             let host = NSHostingView(rootView: TabBar(browser: browser).frame(width: width, height: browser.prefs.stripHeight).background(Palette.ground)
-                .environment(\.recordsBands, true))
+                .environment(\.stripDrawing, drawing))
             host.frame = NSRect(x: 0, y: 0, width: width, height: Double(browser.prefs.stripHeight))
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             switch request["appearance"] as? String {
@@ -6285,16 +6287,14 @@ final class Bench {
             case "light": window.appearance = NSAppearance(named: .aqua)
             default: window.appearance = NSApp.effectiveAppearance
             }
-            TabBar.drawnBands = [:]
-            TabBar.drawnTitles = [:]
-            TabBar.drawnItems = [:]
             window.contentView = host
             host.layoutSubtreeIfNeeded()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            channel.keep(Just(()).delay(for: .milliseconds(300), scheduler: DispatchQueue.main).sink {
+                defer { window.contentView = nil }
                 guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { answer(["error": "nothing drawn"]); return }
                 host.cacheDisplay(in: host.bounds, to: picture)
                 var bands: [String: [[String: Any]]] = [:]
-                for (piece, drawn) in TabBar.drawnBands.sorted(by: { $0.value.band.minX < $1.value.band.minX }) {
+                for (piece, drawn) in drawing.bands.sorted(by: { $0.value.band.minX < $1.value.band.minX }) {
                     let id = String(drawn.group.uuidString.prefix(8)).lowercased()
                     let name = piece == drawn.group ? "heading" : String(piece.uuidString.prefix(8)).lowercased()
                     bands[id, default: []].append(["piece": name,
@@ -6302,25 +6302,21 @@ final class Bench {
                                                    "band": [Double(drawn.band.minX), Double(drawn.band.maxX)],
                                                    "height": Double(drawn.band.height)])
                 }
-                TabBar.drawnBands = [:]
-                let titles: [[String: Any]] = TabBar.drawnTitles.sorted { $0.key < $1.key }.map { key, drawn in
+                let titles: [[String: Any]] = drawing.titles.sorted { $0.key < $1.key }.map { key, drawn in
                     let parts = key.split(separator: "/")
                     return ["tab": String(parts[0]), "line": String(parts.last ?? ""), "text": drawn.text,
                             "width": Double(drawn.width), "shown": drawn.shown,
                             "visible": Self.cut(drawn.text, to: drawn.width, size: drawn.size,
                                                 medium: drawn.medium, middle: drawn.middle)]
                 }
-                TabBar.drawnTitles = [:]
-                let items = Dictionary(TabBar.drawnItems.map { id, rect in
+                let items = Dictionary(drawing.items.map { id, rect in
                     (String(id.uuidString.prefix(8)).lowercased(), [Double(rect.minX), Double(rect.maxX)])
                 }, uniquingKeysWith: { first, _ in first })
-                TabBar.drawnItems = [:]
                 do {
                     try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
                     answer(["saved": path, "bands": bands, "titles": titles, "items": items])
                 } catch { answer(["error": error.localizedDescription]) }
-                window.contentView = nil
-            }
+            })
 
         case "pdf":
             // The page on screen as File › Export as PDF… makes it, without

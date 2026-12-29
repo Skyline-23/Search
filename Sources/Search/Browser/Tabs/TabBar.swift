@@ -6,6 +6,7 @@ import TabPolicy
 /// slides from the tab you left to the tab you picked rather than blinking out
 /// of one and into the other.
 struct TabBar: View {
+    @Environment(\.stripDrawing) private var drawing
     private var uiMotion: Motion { browser.prefs.motion }
     /// The room kept at the start for the window's buttons: none to speak of
     /// in full screen, where macOS takes them away (idea 184), unless Search
@@ -212,7 +213,7 @@ struct TabBar: View {
                                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { laid in
                                         let missed = max(0, (laid - row.measured).rounded(.up))
                                         if missed != unaccounted { unaccounted = missed }
-                                        TabBar.laidOut = laid
+                                        if drawing == nil { browser.topRun.contentWidth = laid }
                                     }
                                     .environment(\.rowCarrying, carrying)
                                     .onPreferenceChange(GroupDropFrames.self) { groupFrames = $0 }
@@ -224,7 +225,6 @@ struct TabBar: View {
                                 // would show over the lights and the doors.
                                 .scrollClipDisabled(carrying && !row.overflowing)
                                 .frame(width: row.run)
-                                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { TabBar.runShown = $0 }
                                 // Only as tall as the tabs: a scroll view is
                                 // AppKit's, over the strip that moves the
                                 // window, and as tall as the bar it took every
@@ -239,10 +239,15 @@ struct TabBar: View {
                                     reveal(reader, in: geo.size.width)
                                 }
                                 .onChange(of: row.overflowing) { _, _ in reveal(reader, in: geo.size.width) }
-                                .onChange(of: row.overflowing, initial: true) { _, now in TabBar.scrolls = now }
-                                .onChange(of: row.overflowing, initial: true) { _, now in browser.topRun.overflowing = now }
-                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.topRun.frame = $0 }
-                                .onDisappear { browser.topRun = (.zero, false) }
+                                .onChange(of: row.overflowing, initial: true) { _, now in
+                                    if drawing == nil { browser.topRun.overflowing = now }
+                                }
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                    if drawing == nil { browser.topRun.frame = frame }
+                                }
+                                .onDisappear {
+                                    if drawing == nil { browser.topRun = TabStripGeometry() }
+                                }
                                 // Another space's run comes in on its tab,
                                 // not gliding there from where the last was.
                                 .onChange(of: browser.activeID) { _, _ in
@@ -688,29 +693,6 @@ struct TabBar: View {
         return Measures(items: items, measured: measured, each: each, room: room, content: measured + unaccounted)
     }
 
-    /// The run's tabs as last laid out, and the run they are shown in, for
-    /// the bench.
-    static var laidOut: CGFloat = 0
-    /// Each group band piece of a row drawn for the bench (GroupBand).
-    static var drawnBands: [UUID: GroupBand.Drawn] = [:]
-    /// Where each tab of a row drawn for the bench was laid out (RecordsItem).
-    static var drawnItems: [UUID: CGRect] = [:]
-    /// Each title of a row drawn for the bench (RecordsTitle), by its tab's
-    /// id and which line: "title" or "rest", the address said at rest.
-    static var drawnTitles: [String: DrawnTitle] = [:]
-    struct DrawnTitle {
-        var text: String
-        var size: CGFloat
-        var medium = false
-        /// Cut in the middle, as a site's name is, rather than at the end.
-        var middle = false
-        /// Not faded out under the other line.
-        var shown = true
-        var width: CGFloat = 0
-    }
-    static var runShown: CGFloat = 0
-    static var scrolls = false
-
     /// The line stands between the pins and the tabs that come and go, and
     /// only with something on both sides of it: at either end of the run it
     /// would be a line around nothing. A group heading counts as something,
@@ -756,15 +738,15 @@ struct TabBar: View {
 }
 
 /// On a row drawn off screen for the bench, where a tab of the run was laid
-/// out (TabBar.drawnItems); nothing on the window's own row.
+/// out (records.items); nothing on the window's own row.
 private struct RecordsItem: ViewModifier {
-    @Environment(\.recordsBands) private var records
+    @Environment(\.stripDrawing) private var records
     let id: UUID
 
     func body(content: Content) -> some View {
-        if records {
+        if let records {
             content.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
-                TabBar.drawnItems[id] = rect
+                records.items[id] = rect
             }
         } else {
             content

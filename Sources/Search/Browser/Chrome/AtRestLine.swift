@@ -136,20 +136,20 @@ struct TitleAtRest: View {
     }
 }
 
-/// On a row drawn off screen for the bench (Environment.recordsBands), a
-/// title says what it holds and how wide it was laid out (TabBar.drawnTitles),
+/// On a row drawn off screen for the bench (Environment.stripDrawing), a
+/// title says what it holds and how wide it was laid out (records.titles),
 /// so a probe can tell what is left of it once cut. Nothing anywhere else.
 struct RecordsTitle: ViewModifier {
-    @Environment(\.recordsBands) private var records
+    @Environment(\.stripDrawing) private var records
     let key: String?
-    let title: TabBar.DrawnTitle
+    let title: TabStripDrawing.DrawnTitle
 
     func body(content: Content) -> some View {
-        if records, let key {
+        if let records, let key {
             content.onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                 var drawn = title
                 drawn.width = width
-                TabBar.drawnTitles[key] = drawn
+                records.titles[key] = drawn
             }
         } else {
             content

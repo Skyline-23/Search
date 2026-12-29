@@ -326,7 +326,7 @@ struct GroupHeadingShared: ViewModifier {
 struct GroupBand: View {
     @Environment(\.greys) private var greys
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.recordsBands) private var records
+    @Environment(\.stripDrawing) private var records
     let group: TabGroup
     /// The heading or tab it is drawn behind, for the bench.
     let piece: UUID
@@ -351,17 +351,17 @@ struct GroupBand: View {
                                            bottomTrailingRadius: last ? Self.radius : 0,
                                            topTrailingRadius: last ? Self.radius : 0,
                                            style: .continuous)
-        if records {
+        if let records {
             shape.fill(fill)
                 .frame(height: Self.height)
                 // Inside the padding the piece itself, reaching over the
                 // gap; outside it, what it is drawn behind.
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
-                    TabBar.drawnBands[piece, default: .init(group: group.id)].band = rect
+                    records.bands[piece, default: .init(group: group.id)].band = rect
                 }
                 .padding(.trailing, last ? 0 : -Metrics.tabGap)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("strip")) }) { rect in
-                    TabBar.drawnBands[piece, default: .init(group: group.id)].item = rect
+                    records.bands[piece, default: .init(group: group.id)].item = rect
                 }
                 .allowsHitTesting(false)
         } else {
@@ -399,18 +399,5 @@ struct GroupBand: View {
         var group: UUID
         var item: CGRect = .zero
         var band: CGRect = .zero
-    }
-}
-
-/// Set on a row drawn off screen for the bench: its band pieces say where
-/// they were drawn (TabBar.drawnBands). Never on the window's own row.
-private struct RecordsBandsKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    var recordsBands: Bool {
-        get { self[RecordsBandsKey.self] }
-        set { self[RecordsBandsKey.self] = newValue }
     }
 }

@@ -326,6 +326,30 @@ final class TabGroupDragOutTests: XCTestCase {
         XCTAssertEqual(browser.tabs.last?.id, t[0].id, "after the last tab in no group")
     }
 
+    func testASecondWindowAndAnOffscreenDrawingLeaveTheFirstWheelTargetAlone() async throws {
+        let first = makeBrowser()
+        _ = try makeTopRow(first)
+        try await settle()
+        let original = first.topRun
+        XCTAssertGreaterThan(original.frame.width, 0)
+        XCTAssertGreaterThan(original.contentWidth, 0)
+
+        let second = makeBrowser()
+        _ = try makeTopRow(second, width: 550)
+        let drawing = TabStripDrawing()
+        let offscreen = try makeTopRow(first, width: 760, drawing: drawing)
+        try await settle()
+        XCTAssertGreaterThan(second.topRun.frame.width, 0)
+        XCTAssertLessThan(second.topRun.frame.width, original.frame.width)
+        XCTAssertEqual(Set(drawing.items.keys), Set(first.tabs.map(\.id)))
+        XCTAssertEqual(first.topRun.frame, original.frame)
+        XCTAssertEqual(first.topRun.contentWidth, original.contentWidth)
+        XCTAssertEqual(first.topRun.overflowing, original.overflowing)
+        offscreen.contentView = nil
+        try await settle()
+        XCTAssertEqual(first.topRun.frame, original.frame)
+    }
+
     // MARK: - helpers
 
     private func makeBrowser() -> Browser {
@@ -358,12 +382,12 @@ final class TabGroupDragOutTests: XCTestCase {
         return window
     }
 
-    private func makeTopRow(_ browser: Browser) throws -> NSWindow {
+    private func makeTopRow(_ browser: Browser, width: CGFloat = 1100, drawing: TabStripDrawing? = nil) throws -> NSWindow {
         browser.prefs.sidebar = false
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: browser.prefs.stripHeight),
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: browser.prefs.stripHeight),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: TabBar(browser: browser).environment(\.recordsBands, true))
+        window.contentView = NSHostingView(rootView: TabBar(browser: browser).environment(\.stripDrawing, drawing))
         window.orderFrontRegardless()
         windows.append(window)
         return window
