@@ -49,11 +49,13 @@ struct Keep: Codable, Identifiable, Equatable {
 final class Loot: ObservableObject {
     @Published private(set) var kept: [Keep] = []
     private let file: URL
+    private let writer: FileWriter
     /// Written to disk: not the list of a profile deleted this run, which a
     /// download of its still finishing would otherwise bring back.
     private(set) var persists: Bool
 
-    init(file: URL, persists: Bool = true) {
+    init(file: URL, writer: FileWriter, persists: Bool = true) {
+        self.writer = writer
         self.file = file
         self.persists = persists
         if persists { load() }
@@ -119,6 +121,6 @@ final class Loot: ObservableObject {
         guard persists else { return }
         let snapshot = kept
         // One after another, the newest last (see Disk).
-        Disk.write(file) { try? JSONEncoder().encode(snapshot) }
+        writer.writeJSON(snapshot, to: file)
     }
 }

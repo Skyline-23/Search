@@ -6,6 +6,7 @@ import Foundation
 @MainActor
 final class DownloadDirectory {
     private let folder: URL
+    private let writer: FileWriter
     private var active = [UUID: Loot]()
     private var deleted = [UUID: LateArrival]()
 
@@ -13,7 +14,10 @@ final class DownloadDirectory {
         weak var list: Loot?
     }
 
-    init(folder: URL) { self.folder = folder }
+    init(folder: URL, writer: FileWriter) {
+        self.folder = folder
+        self.writer = writer
+    }
 
     private func file(_ id: UUID) -> URL {
         folder.appendingPathComponent(id == Profile.personalID ? "downloads.json" : "downloads-\(id.uuidString).json")
@@ -25,11 +29,11 @@ final class DownloadDirectory {
         if let list = active[id] { return list }
         if let late = deleted[id] {
             if let list = late.list { return list }
-            let list = Loot(file: file(id), persists: false)
+            let list = Loot(file: file(id), writer: writer, persists: false)
             late.list = list
             return list
         }
-        let list = Loot(file: file(id))
+        let list = Loot(file: file(id), writer: writer)
         active[id] = list
         return list
     }
@@ -38,7 +42,7 @@ final class DownloadDirectory {
         guard id != Profile.personalID, deleted[id] == nil else { return }
         deleted[id] = LateArrival()
         active.removeValue(forKey: id)?.retire()
-        Disk.remove(file(id))
+        writer.remove(file(id))
     }
 }
 

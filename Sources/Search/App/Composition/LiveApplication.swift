@@ -93,7 +93,7 @@ final class LiveApplication: ApplicationSource {
             windows?.front?.announce("macOS isn't sharing your location with Search")
         }
         let processes = PageProcesses(location: location, hosts: NativeHosts())
-        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: DownloadPicker(),
+        let fetches = Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: DownloadPicker(),
                               processes: processes, network: network)
         let screenshots = Screenshots(settings: settings)
         captured = screenshots.added.sink { [weak windows, lists = fetches.lists] capture in

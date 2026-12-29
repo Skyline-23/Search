@@ -509,7 +509,7 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         XCTAssertNil(browser.loot.kept.first?.address)
 
         // Gone from the file too, or the next launch would offer it again.
-        Disk.drain()
+        testWindows.journals.writer.drain()
         let written = try JSONDecoder().decode([Keep].self, from: Data(contentsOf: testFolder.appendingPathComponent("downloads.json")))
         XCTAssertEqual(written.count, 1)
         XCTAssertNil(written.first?.address)

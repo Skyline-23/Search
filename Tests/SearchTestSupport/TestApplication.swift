@@ -71,7 +71,7 @@ extension XCTestCase {
         let cards = CardKeeper(shelf: MemoryShelf(), proof: CardProof(owner: owner, locks: locks), settings: store)
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
-            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: processes),
+            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
             shortcuts: shortcuts, defaults: TestDefaultApplications(), contacts: EmptyContacts(), news: TestNews(),

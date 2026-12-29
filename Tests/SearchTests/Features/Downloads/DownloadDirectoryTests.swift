@@ -5,7 +5,7 @@ import XCTest
 extension DownloadDirectory {
     static func transient() -> DownloadDirectory {
         let base = TestWorld.home.appendingPathComponent(UUID().uuidString)
-        return DownloadDirectory(folder: base)
+        return DownloadDirectory(folder: base, writer: FileWriter(backups: nil))
     }
 }
 
@@ -22,18 +22,19 @@ final class DownloadDirectoryTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("downloads-\(id.uuidString).json")
-        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: .isolated())
+        let writer = FileWriter(backups: nil)
+        let fetches = Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: TestDownloadPicker(), processes: .isolated())
         let active = fetches.lists.list(for: id)
         let item = Keep(name: "local.zip", from: "example.test", path: "/fixture/local.zip",
                         date: Date(), address: "https://example.test/local.zip")
         active.add(item)
-        Disk.drain()
+        writer.drain()
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         fetches.retire(profile: id)
-        Disk.drain()
+        writer.drain()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         active.add(item)
-        Disk.drain()
+        writer.drain()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertFalse(active.persists)
         XCTAssertTrue(fetches.lists.list(for: Profile.personalID).persists)
