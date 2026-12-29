@@ -1,4 +1,16 @@
+import Combine
 import SwiftUI
+
+@MainActor
+protocol SwitcherPictures {
+    func image(of tab: Tab) -> AnyPublisher<NSImage?, Never>
+}
+
+private struct CardPictures: SwitcherPictures {
+    func image(of tab: Tab) -> AnyPublisher<NSImage?, Never> {
+        tab.preview(width: 180).eraseToAnyPublisher()
+    }
+}
 
 /// ⌃Tab: the tabs of the space on screen as pictures, the one you are on
 /// first and then the ones you last left, latest first: the planet. The
@@ -121,13 +133,22 @@ final class TabSwitcher: ObservableObject {
     /// or the moons first when the gesture started on one.
     private var ring: [Tab.ID] { moonsLead ? moons + candidates : candidates + moons }
 
-    private let picture: @MainActor (Tab, @escaping (NSImage?) -> Void) -> Void
+    private let pictures: any SwitcherPictures
 
-    init(picture: @escaping @MainActor (Tab, @escaping (NSImage?) -> Void) -> Void = { $0.preview(width: 180, $1) }) {
-        self.picture = picture
+    convenience init() {
+        self.init(pictures: CardPictures())
     }
 
-    private var previewRequests: [Tab.ID: UUID] = [:]
+    init(pictures: any SwitcherPictures) {
+        self.pictures = pictures
+    }
+
+    /// Install before subscribing. A sleeping page with no picture can
+    /// answer immediately and start the next request during subscription.
+    private final class Request {
+        var reading: AnyCancellable?
+    }
+    private var previewRequests: [Tab.ID: Request] = [:]
     /// A pending picture must not keep a closed tab and its web view alive.
     private struct Waiting {
         weak var tab: Tab?
@@ -183,15 +204,10 @@ final class TabSwitcher: ObservableObject {
             guard let tab = leftBehind.removeValue(forKey: id)?.tab, tab.isWeb else { continue }
             let ticket = UUID()
             capturing = ticket
-            let advance = { [weak self] in
-                guard let self, capturing == ticket else { return }
-                capturing = nil
-                pictureNext()
-            }
-            requestPreview(of: tab, gesture: nil, done: advance)
+            requestPreview(of: tab, gesture: nil, ticket: ticket)
             // A background page can stop answering. Give the next one a
             // turn anyway. A late reply may fill its card but cannot advance twice.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { advance() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.advance(ticket) }
             return
         }
     }
@@ -417,20 +433,27 @@ final class TabSwitcher: ObservableObject {
         }
     }
 
-    private func requestPreview(of tab: Tab, gesture: UUID?, done: @escaping () -> Void = {}) {
-        guard let address = tab.address else { return done() }
+    private func advance(_ ticket: UUID?) {
+        guard let ticket, capturing == ticket else { return }
+        capturing = nil
+        pictureNext()
+    }
+
+    private func requestPreview(of tab: Tab, gesture: UUID?, ticket: UUID? = nil) {
+        guard let address = tab.address else { return advance(ticket) }
         let id = tab.id
-        let request = UUID()
+        let request = Request()
         previewRequests[id] = request
-        picture(tab) { [weak self, weak tab] image in
-            defer { done() }
-            guard let self, self.previewRequests[id] == request else { return }
-            self.previewRequests[id] = nil
-            guard let tab, let image, tab.address == address,
-                  gesture == nil || (self.generation == gesture && self.visible)
-            else { return }
-            self.cachePreview(image, for: id, address: address)
-        }
+        request.reading = pictures.image(of: tab).first().replaceEmpty(with: nil)
+            .sink { [weak self, weak request, weak tab] image in
+                defer { self?.advance(ticket) }
+                guard let self, let request, previewRequests[id] === request else { return }
+                previewRequests[id] = nil
+                guard let tab, let image, tab.address == address,
+                      gesture == nil || (generation == gesture && visible)
+                else { return }
+                cachePreview(image, for: id, address: address)
+            }
     }
 
     private func show() {

@@ -3705,7 +3705,7 @@ private struct PinSquare: View, Equatable {
         .onHover { on in
             hovering = on
             // A glance at its page, when it is asked for (PinPreview.swift).
-            if !inMap { PinPreview.hover(on, tab: tab, in: browser) }
+            if !inMap { browser.popovers.pinPreview.hover(on, tab: tab, in: browser) }
         }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: { browser.close(tab) }) }
         // Another space's page draws its squares too: only this space's say
@@ -4185,7 +4185,7 @@ private struct SideRow: View, Equatable {
 
     private func hover(_ over: Bool) {
         hovering = over
-        if interactive, !editing, tab.pin != nil || prefs.tabPreviews { PinPreview.hover(over, tab: tab, in: browser) }
+        if interactive, !editing, tab.pin != nil || prefs.tabPreviews { browser.popovers.pinPreview.hover(over, tab: tab, in: browser) }
     }
 
     @ViewBuilder

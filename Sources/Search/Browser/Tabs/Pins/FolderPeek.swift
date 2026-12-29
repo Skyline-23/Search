@@ -188,7 +188,7 @@ enum FolderPeek {
 
     /// The list away, one waiting for another heading left to come.
     private static func putAway() {
-        if let panel { PinPreview.hide(ifIn: panel) }
+        if let panel { browser?.popovers.pinPreview.hide(ifIn: panel) }
         watching?.cancel()
         watching = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
@@ -290,7 +290,7 @@ private struct FolderPeekRow: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Palette.hover : .clear))
         .contentShape(Rectangle())
         .background(FolderPeek.Holder(spot: spot))
-        .onHover { hovering = $0; PinPreview.hover($0, tab: tab, in: browser, anchor: spot.view) }
+        .onHover { hovering = $0; browser.popovers.pinPreview.hover($0, tab: tab, in: browser, anchor: spot.view) }
         .onTapGesture { FolderPeek.open(tab, in: browser) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.label)

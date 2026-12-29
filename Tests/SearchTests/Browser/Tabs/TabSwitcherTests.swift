@@ -1,9 +1,27 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
 @MainActor
 final class TabSwitcherTests: WindowTestCase {
+    private final class Pictures: SwitcherPictures {
+        var requests: [Tab.ID] = []
+        var replies: [PassthroughSubject<NSImage?, Never>] = []
+        var second: XCTestExpectation?
+        var cancelled: [Tab.ID] = []
+
+        func image(of tab: Tab) -> AnyPublisher<NSImage?, Never> {
+            let reply = PassthroughSubject<NSImage?, Never>()
+            requests.append(tab.id)
+            replies.append(reply)
+            if requests.count == 2 { second?.fulfill() }
+            return reply.handleEvents(receiveCancel: { [weak self, id = tab.id] in
+                self?.cancelled.append(id)
+            }).eraseToAnyPublisher()
+        }
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -83,71 +101,60 @@ final class TabSwitcherTests: WindowTestCase {
     func testForgettingAPageDropsQueuedAndLatePictures() throws {
         let tabs = try pages(3)
         defer { tabs.forEach { $0.close() } }
-        var requests: [Tab.ID] = []
-        var finish: ((NSImage?) -> Void)?
-        let switcher = TabSwitcher { tab, done in
-            requests.append(tab.id)
-            finish = done
-        }
+        let pictures = Pictures()
+        let switcher = TabSwitcher(pictures: pictures)
         defer { switcher.reset() }
         let row = tabs.map(\.id)
         for tab in tabs.prefix(2) { switcher.left(tab, alive: Set(row), current: row.last) }
         switcher.step(row: row, current: row[2], backwards: false)
-        XCTAssertEqual(requests, [row[1]])
+        XCTAssertEqual(pictures.requests, [row[1]])
         switcher.forget(row[0])
         switcher.forget(row[1])
-        finish?(NSImage(size: NSSize(width: 8, height: 8)))
-        XCTAssertEqual(requests, [row[1]])
+        XCTAssertEqual(pictures.cancelled, [row[1]])
+        pictures.replies.last?.send(NSImage(size: NSSize(width: 8, height: 8)))
+        XCTAssertEqual(pictures.requests, [row[1]])
         XCTAssertNil(switcher.preview(for: row[1], address: tabs[1].address))
     }
 
     func testBurstOnlyPicturesTheLastTenOneAtATime() throws {
         let tabs = try pages(14)
         let row = tabs.map(\.id)
-        var requests: [Tab.ID] = []
-        var completions: [(NSImage?) -> Void] = []
-        let switcher = TabSwitcher { tab, done in
-            requests.append(tab.id)
-            completions.append(done)
-        }
+        let pictures = Pictures()
+        let switcher = TabSwitcher(pictures: pictures)
         for tab in tabs.dropLast() { switcher.left(tab, alive: Set(row), current: row.last) }
-        XCTAssertTrue(requests.isEmpty)
+        XCTAssertTrue(pictures.requests.isEmpty)
         // Opening the switcher brings the pending picture forward.
         switcher.step(row: row, current: tabs[13].id, backwards: false)
         for id in row.dropLast().reversed().prefix(10) {
-            XCTAssertEqual(requests.last, id)
-            XCTAssertEqual(completions.count, 1)
-            let finish = try XCTUnwrap(completions.popLast())
-            finish(nil)
+            XCTAssertEqual(pictures.requests.last, id)
+            XCTAssertEqual(pictures.replies.count, 1)
+            let finish = try XCTUnwrap(pictures.replies.popLast())
+            finish.send(nil)
         }
-        XCTAssertEqual(requests.count, 10)
-        XCTAssertTrue(completions.isEmpty)
+        XCTAssertEqual(pictures.requests.count, 10)
+        XCTAssertTrue(pictures.replies.isEmpty)
         switcher.reset()
     }
 
     func testReturningAndResettingDropOldPictures() throws {
         let tabs = try pages(3)
         let row = tabs.map(\.id)
-        var requests: [Tab.ID] = []
-        var finish: ((NSImage?) -> Void)?
-        let switcher = TabSwitcher { tab, done in
-            requests.append(tab.id)
-            finish = done
-        }
+        let pictures = Pictures()
+        let switcher = TabSwitcher(pictures: pictures)
         switcher.left(tabs[0], alive: Set(row), current: row[1])
         switcher.left(tabs[1], alive: Set(row), current: row[0])
         switcher.step(row: row, current: row[0], backwards: false)
-        XCTAssertEqual(requests, [row[1]])
-        finish?(nil)
-        XCTAssertEqual(requests, [row[1]])
+        XCTAssertEqual(pictures.requests, [row[1]])
+        pictures.replies.last?.send(nil)
+        XCTAssertEqual(pictures.requests, [row[1]])
         switcher.cancel()
 
         switcher.left(tabs[0], alive: Set(row), current: row[1])
         switcher.left(tabs[1], alive: Set(row), current: row[2])
         switcher.step(row: row, current: row[2], backwards: false)
         switcher.reset()
-        finish?(NSImage(size: NSSize(width: 1, height: 1)))
-        XCTAssertEqual(requests, [row[1], row[1]])
+        pictures.replies.last?.send(NSImage(size: NSSize(width: 1, height: 1)))
+        XCTAssertEqual(pictures.requests, [row[1], row[1]])
         XCTAssertNil(switcher.preview(for: tabs[1]))
     }
 
@@ -155,20 +162,18 @@ final class TabSwitcherTests: WindowTestCase {
         let tabs = try pages(4)
         let row = tabs.map(\.id)
         let second = expectation(description: "next page gets its turn")
-        var completions: [(NSImage?) -> Void] = []
-        let switcher = TabSwitcher { _, done in
-            completions.append(done)
-            if completions.count == 2 { second.fulfill() }
-        }
+        let pictures = Pictures()
+        pictures.second = second
+        let switcher = TabSwitcher(pictures: pictures)
         defer { switcher.reset() }
         for tab in tabs.dropLast() { switcher.left(tab, alive: Set(row), current: row.last) }
         switcher.step(row: row, current: row[3], backwards: false)
         await fulfillment(of: [second], timeout: 2)
-        guard completions.count == 2 else { return XCTFail("Expected two pending pictures") }
-        completions[0](nil)
-        XCTAssertEqual(completions.count, 2)
-        completions[1](nil)
-        XCTAssertEqual(completions.count, 3)
+        guard pictures.replies.count == 2 else { return XCTFail("Expected two pending pictures") }
+        pictures.replies[0].send(nil)
+        XCTAssertEqual(pictures.replies.count, 2)
+        pictures.replies[1].send(nil)
+        XCTAssertEqual(pictures.replies.count, 3)
     }
 
     func testWaitingForAPictureDoesNotKeepAClosedTabAlive() throws {

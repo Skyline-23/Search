@@ -539,7 +539,7 @@ struct IconTile: View {
         .onHover { over in
             hovering = over
             // A glance at its page, as a row in the column has (PinPreview.swift).
-            if interactive, glances { PinPreview.hover(over, tab: tab, in: browser) }
+            if interactive, glances { browser.popovers.pinPreview.hover(over, tab: tab, in: browser) }
         }
         .task(id: closable && !middle && (hovering || overCross)) {
             guard closable && !middle && (hovering || overCross) else { dwelled = false; return }

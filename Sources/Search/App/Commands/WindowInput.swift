@@ -19,6 +19,16 @@ enum WindowInput {
 
     /// Subscribers run synchronously. Each gesture listens only for its
     /// own events, and releasing its subscription removes the monitor.
+    var deactivations: AnyPublisher<Void, Never> {
+        switch self {
+        case .application:
+            return NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+                .map { _ in () }.eraseToAnyPublisher()
+        case .events:
+            return Empty().eraseToAnyPublisher()
+        }
+    }
+
     func publisher(matching mask: NSEvent.EventTypeMask) -> AnyPublisher<Event, Never> {
         switch self {
         case .application:

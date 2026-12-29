@@ -950,17 +950,17 @@ final class Bench {
             // and the pin's sleep after. Test runs only.
             guard Store.testing else { answer(["error": "pinpreview only works on a --test run"]); return }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            if request["hover"] as? Bool == true { PinPreview.hover(true, tab: tab, in: browser) }
+            if request["hover"] as? Bool == true { browser.popovers.pinPreview.hover(true, tab: tab, in: browser) }
             var out: [String: Any] = ["refusal": PinPreview.refusal(tab, in: browser) ?? "", "unread": PinPreview.glance(tab) ?? "",
                                       "title": tab.title, "asleep": tab.asleep, "built": tab.built != nil,
-                                      "shown": PinPreview.isShown, "on": browser.prefs.pinPreviews, "last": PinPreview.last]
+                                      "shown": browser.popovers.pinPreview.isShown, "on": browser.prefs.pinPreviews, "last": browser.popovers.pinPreview.last]
             guard request["picture"] as? Bool == true else { answer(out); return }
-            tab.preview(width: PinPreviewCard.width) { image in
+            channel.keep(tab.preview(width: PinPreviewCard.width).sink { image in
                 out["picture"] = image.map { NSStringFromSize($0.size) } ?? ""
                 out["asleepAfter"] = tab.asleep
                 out["builtAfter"] = tab.built != nil
                 answer(out)
-            }
+            })
 
         case "kept":
             // A sleeping tab's picture, as kept for its waking, written to a
