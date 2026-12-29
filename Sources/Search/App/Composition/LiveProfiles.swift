@@ -3,26 +3,21 @@ import WebKit
 extension Profiles {
     static var shared: Profiles { Shared.directory.profiles }
 
-    /// Resolve the window registry only when closing a profile. Merely
-    /// reading the catalogue cannot start the first browser or its services.
-    static func production(in directory: ProfileDirectory, windows: @escaping () -> Browsers) -> Profiles {
-        Profiles(initial: read(), persist: { [weak directory] list in
-            directory?.rows.invalidate()
-            persist(list)
-        }, insertHome: { [weak directory] home in
-            guard let directory else { return }
-            directory.replace(directory.allSpaces() + [home])
-        }, erase: { id in
-            ProfileRemoval(windows: windows(), cleanup: .production).remove(id)
-        })
-    }
-
     // Process entry points used by app commands, sync and WebKit.
     // Windows and tabs receive their directory when they are made.
     static func store(_ id: UUID) -> WKWebsiteDataStore { Shared.directory.websites.profile(id) }
     static func profile(of store: WKWebsiteDataStore) -> UUID? { Shared.directory.profile(of: store) }
     static func history(_ id: UUID) -> History { Shared.directory.libraries.history(.profile(id)) }
     static func bookmarks(_ id: UUID) -> Bookmarks { Shared.directory.libraries.bookmarks(id) }
+}
+
+/// Resolve windows only when closing a profile. Reading the catalogue at
+/// launch must not create a window, load its history or start its services.
+@MainActor
+struct AppProfileDeletion: ProfileDeleting {
+    func remove(_ id: UUID) {
+        ProfileRemoval(windows: Shared.windows, cleanup: .production).remove(id)
+    }
 }
 
 extension ProfileRemoval.Cleanup {

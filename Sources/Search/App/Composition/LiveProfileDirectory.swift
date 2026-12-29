@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 @MainActor
@@ -23,14 +24,24 @@ private struct DiskLibraries: LibraryFiles {
     func remove(_ file: String) { Disk.remove(Store.file(file)) }
 }
 
+@MainActor
+private struct DiskProfiles: ProfileStorage, SpaceStorage {
+    func loadProfiles() -> [Profile] { Profiles.read() }
+    func saveProfiles(_ profiles: [Profile]) { Profiles.persist(profiles) }
+    func loadLayout() -> SpaceLayout { Spaces.layout() }
+    func saveSpaces(_ spaces: [Space]) -> Bool { Spaces.persist(spaces) }
+}
+
 extension ProfileDirectory {
-    static func production(windows: @escaping () -> Browsers) -> ProfileDirectory {
-        let websites = WebsiteStores(data: WebKitData())
-        let libraries = ProfileLibraries(files: DiskLibraries())
-        return ProfileDirectory(websites: websites, libraries: libraries,
-                                profiles: { .production(in: $0, windows: windows) },
-                                load: Spaces.layout, persist: Spaces.persist,
-                                announce: { NotificationCenter.default.post(name: Spaces.changed, object: $0) })
+    static func production() -> ProfileDirectory {
+        let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData()),
+                                         libraries: ProfileLibraries(files: DiskLibraries()),
+                                         storage: DiskProfiles(), deletion: AppProfileDeletion())
+        // Only the running application's sync adapters use process notifications.
+        directory.changeForwarding = directory.changes.sink { spaces in
+            NotificationCenter.default.post(name: Spaces.changed, object: spaces)
+        }
+        return directory
     }
 
     func dependencies(for space: UUID) -> ProfileDependencies {

@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// The mutable map of spaces belongs to one app. WebKit and history
@@ -8,42 +9,52 @@ final class ProfileDirectory {
     let websites: WebsiteStores
     let libraries: ProfileLibraries
     let rows: SpaceRows
-    private let catalog: (ProfileDirectory) -> Profiles
-    private let load: () -> SpaceLayout
-    private let persist: ([Space]) -> Bool
-    private let announce: ([Space]) -> Void
+    private let storage: any ProfileStorage & SpaceStorage
+    private let deletion: any ProfileDeleting
+    private let updates = PassthroughSubject<[Space], Never>()
+    private var catalogue: AnyCancellable?
+    var changeForwarding: AnyCancellable?
 
+    var changes: AnyPublisher<[Space], Never> { updates.eraseToAnyPublisher() }
     var current = Space.firstID
-    private(set) lazy var profiles = catalog(self)
-    lazy var known = index(load().all)
+    private(set) lazy var profiles = makeProfiles()
+    lazy var known = index(rows.all)
 
-    init(websites: WebsiteStores, libraries: ProfileLibraries, profiles: @escaping (ProfileDirectory) -> Profiles,
-         load: @escaping () -> SpaceLayout, persist: @escaping ([Space]) -> Bool,
-         announce: @escaping ([Space]) -> Void) {
+    init(websites: WebsiteStores, libraries: ProfileLibraries, storage: any ProfileStorage & SpaceStorage,
+         deletion: any ProfileDeleting) {
         self.websites = websites
         self.libraries = libraries
-        self.catalog = profiles
-        self.load = load
-        self.persist = persist
-        self.announce = announce
-        rows = SpaceRows(load: load)
+        self.storage = storage
+        self.deletion = deletion
+        rows = SpaceRows(storage: storage)
+    }
+
+    private func makeProfiles() -> Profiles {
+        let profiles = Profiles(storage: storage, deletion: deletion)
+        catalogue = profiles.changes.sink { [weak self] edit in
+            guard let self else { return }
+            rows.invalidate()
+            // Add the home only after the profile file has been written.
+            if case .added(let home) = edit { replace(allSpaces() + [home]) }
+        }
+        return profiles
     }
 
     private func index(_ spaces: [Space]) -> [UUID: Space] {
         Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    func allSpaces() -> [Space] { load().all }
+    func allSpaces() -> [Space] { storage.loadLayout().all }
 
-    func spaces(of profile: UUID) -> [Space] { load().spaces(for: profile) }
+    func spaces(of profile: UUID) -> [Space] { storage.loadLayout().spaces(for: profile) }
 
     /// Restore, import and synchronization have a full list. A window
     /// editing its own profile must preserve all sibling profiles.
     func replace(_ spaces: [Space]) {
-        guard persist(spaces) else { return }
+        guard storage.saveSpaces(spaces) else { return }
         known = index(spaces)
         rows.invalidate()
-        announce(spaces)
+        updates.send(spaces)
     }
 
     func save(_ spaces: [Space], profile: UUID) {
@@ -52,7 +63,7 @@ final class ProfileDirectory {
             space.profile = profile == Profile.personalID ? nil : profile
             return space
         }
-        replace(load().all.filter { $0.profileID != profile } + mine)
+        replace(storage.loadLayout().all.filter { $0.profileID != profile } + mine)
     }
 
     func profile(of space: UUID) -> UUID { known[space]?.profileID ?? Profile.personalID }
@@ -114,7 +125,7 @@ final class ProfileDirectory {
     func seedHistories(settings: UserDefaults) {
         guard !settings.bool(forKey: "history.spacesSeeded") else { return }
         settings.set(true, forKey: "history.spacesSeeded")
-        for space in load().all where ownsStore(space.id) {
+        for space in storage.loadLayout().all where ownsStore(space.id) {
             history(for: space.id).takeAll(from: libraries.history(.profile(space.profileID)))
         }
     }

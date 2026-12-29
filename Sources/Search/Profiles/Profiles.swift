@@ -1,6 +1,19 @@
 import Combine
 import Foundation
 
+@MainActor
+protocol ProfileStorage {
+    func loadProfiles() -> [Profile]
+    func saveProfiles(_ profiles: [Profile])
+}
+
+/// Deletion must finish while the profile still exists, even if no window
+/// is subscribed to the catalogue.
+@MainActor
+protocol ProfileDeleting {
+    func remove(_ id: UUID)
+}
+
 /// The ordered catalogue observed by this application. Changes to a
 /// profile have no knowledge of files, menus, or window lifetimes.
 @MainActor
@@ -9,16 +22,25 @@ final class Profiles: ObservableObject {
     /// unless moved (see move). The order is profiles.json's own.
     @Published private(set) var list: [Profile]
 
-    private let persist: ([Profile]) -> Void
-    private let insertHome: (Space) -> Void
-    private let erase: (UUID) -> Void
+    enum Edit {
+        case saved
+        case added(Space)
+    }
 
-    init(initial: [Profile], persist: @escaping ([Profile]) -> Void,
-         insertHome: @escaping (Space) -> Void, erase: @escaping (UUID) -> Void) {
-        list = initial
-        self.persist = persist
-        self.insertHome = insertHome
-        self.erase = erase
+    private let storage: any ProfileStorage
+    private let deletion: any ProfileDeleting
+    private let edits = PassthroughSubject<Edit, Never>()
+    var changes: AnyPublisher<Edit, Never> { edits.eraseToAnyPublisher() }
+
+    init(storage: any ProfileStorage, deletion: any ProfileDeleting) {
+        self.storage = storage
+        self.deletion = deletion
+        list = storage.loadProfiles()
+    }
+
+    private func save(_ edit: Edit = .saved) {
+        storage.saveProfiles(list)
+        edits.send(edit)
     }
 
     /// More than one: only then does anything about profiles show.
@@ -39,8 +61,7 @@ final class Profiles: ObservableObject {
         space.sharesSignIns = true
         let made = Profile(id: id, name: name, home: space.id)
         list.append(made)
-        persist(list)
-        insertHome(space)
+        save(.added(space))
         return made
     }
 
@@ -48,14 +69,14 @@ final class Profiles: ObservableObject {
     func setDownloads(_ id: UUID, to folder: URL?) {
         guard id != Profile.personalID, let at = list.firstIndex(where: { $0.id == id }) else { return }
         list[at].downloads = folder?.path
-        persist(list)
+        save()
     }
 
     func rename(_ id: UUID, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let at = list.firstIndex(where: { $0.id == id }) else { return }
         list[at].name = name
-        persist(list)
+        save()
     }
 
     /// One place to the left (-1) or right (1), with its spaces: the order
@@ -63,14 +84,14 @@ final class Profiles: ObservableObject {
     func move(_ id: UUID, by step: Int) {
         guard let at = list.firstIndex(where: { $0.id == id }), list.indices.contains(at + step) else { return }
         list.swapAt(at, at + step)
-        persist(list)
+        save()
     }
 
     /// Its home deleted: the space that takes its place.
     func rehome(_ id: UUID, to space: UUID) {
         guard let at = list.firstIndex(where: { $0.id == id }), list[at].home != space else { return }
         list[at].home = space
-        persist(list)
+        save()
     }
 
     /// A profile and all it holds, gone: its windows close, its spaces go
@@ -78,8 +99,8 @@ final class Profiles: ObservableObject {
     /// history and bookmarks are erased from this Mac. Personal stays.
     func delete(_ id: UUID) {
         guard id != Profile.personalID, list.contains(where: { $0.id == id }) else { return }
-        erase(id)
+        deletion.remove(id)
         list.removeAll { $0.id == id }
-        persist(list)
+        save()
     }
 }

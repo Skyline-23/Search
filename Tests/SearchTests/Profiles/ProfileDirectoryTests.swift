@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -11,7 +12,7 @@ final class ProfileDirectoryTests: XCTestCase {
 
     /// Use real WebKit identities without opening the user's persistent stores.
     @MainActor
-    private final class Fixture: WebsiteDataAccess, LibraryFiles {
+    private final class Fixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
         let prefix = UUID().uuidString
         let personal = WKWebsiteDataStore.nonPersistent()
         var saved: [Space]
@@ -33,22 +34,42 @@ final class ProfileDirectoryTests: XCTestCase {
         func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, changes: NotificationCenter()) }
         func remove(_ file: String) { removed.append(file) }
 
-        func make() -> ProfileDirectory {
-            let websites = WebsiteStores(data: self)
-            let libraries = ProfileLibraries(files: self)
-            return ProfileDirectory(
-                websites: websites, libraries: libraries, profiles: { _ in
-                    Profiles(initial: self.profiles, persist: { self.profiles = $0 }, insertHome: { _ in }, erase: { _ in })
-                },
-                load: { SpaceLayout(saved: self.saved, profiles: self.profiles, moved: true) },
-                persist: { spaces in
-                    guard self.acceptsSave else { return false }
-                    self.saved = spaces
-                    return true
-                },
-                announce: { self.announcements.append($0) }
-            )
+        private var receipt: AnyCancellable?
+        var reads = 0
+        func loadProfiles() -> [Profile] { profiles }
+        func saveProfiles(_ profiles: [Profile]) { self.profiles = profiles }
+        func loadLayout() -> SpaceLayout {
+            reads += 1
+            return SpaceLayout(saved: saved, profiles: profiles, moved: true)
         }
+
+        func saveSpaces(_ spaces: [Space]) -> Bool {
+            guard acceptsSave else { return false }
+            saved = spaces
+            return true
+        }
+
+        func remove(_ id: UUID) { XCTFail("Unexpected profile removal") }
+
+        func make() -> ProfileDirectory {
+            let directory = ProfileDirectory(websites: WebsiteStores(data: self), libraries: ProfileLibraries(files: self),
+                                             storage: self, deletion: self)
+            receipt = directory.changes.sink { [weak self] in self?.announcements.append($0) }
+            return directory
+        }
+    }
+
+    func testAddingAHomePublishesOnlyInTheOwningApplication() {
+        let left = Fixture([.first()]), right = Fixture([.first()])
+        let directory = left.make(), other = right.make()
+        let profile = directory.profiles.add(named: "Work")
+        XCTAssertEqual(left.profiles.last, profile)
+        XCTAssertEqual(left.announcements.count, 1)
+        XCTAssertEqual(left.announcements.first?.last?.id, profile.home)
+        XCTAssertEqual(directory.profile(of: profile.home), profile.id)
+        XCTAssertTrue(right.announcements.isEmpty)
+        XCTAssertEqual(other.profiles.list, [.personal])
+        XCTAssertNil(other.known[profile.home])
     }
 
     func testSharingChangesNeverRetireTheProfileOrASibling() {

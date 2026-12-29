@@ -135,9 +135,9 @@ extension Browser {
 
         // The spaces are every window's: one renamed, added or taken away in
         // another window is so here too.
-        NotificationCenter.default.publisher(for: Spaces.changed)
-            .sink { [weak self] note in
-                guard let self, let all = note.object as? [Space] else { return }
+        directory.changes
+            .sink { [weak self] all in
+                guard let self else { return }
                 if websitePopup {
                     if !all.contains(where: { $0.id == self.spaceID }) { window?.close() }
                     return

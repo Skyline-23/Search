@@ -61,21 +61,26 @@ final class SpaceLayoutTests: XCTestCase {
     func testEachProfileSharesOneReadAndInvalidationReloadsTheNextSnapshot() {
         let other = UUID()
         let second = Space(id: UUID(), name: "Work", colour: 1, profile: other)
-        var saved = [Space.first(), second]
-        var count = 0
-        let row = SpaceRows {
-            count += 1
-            return SpaceLayout(saved: saved, profiles: [.personal], moved: false)
+        final class Source: SpaceReading {
+            var saved = [Space]()
+            var count = 0
+            func loadLayout() -> SpaceLayout {
+                count += 1
+                return SpaceLayout(saved: saved, profiles: [.personal], moved: false)
+            }
         }
+        let source = Source()
+        source.saved = [.first(), second]
+        let row = SpaceRows(storage: source)
         XCTAssertEqual(row.spaces(for: other), [second])
         XCTAssertEqual(row.spaces(for: Profile.personalID), [.first()])
         XCTAssertEqual(row.spaces(for: UUID()), [])
-        XCTAssertEqual(count, 1)
-        saved = [.first()]
+        XCTAssertEqual(source.count, 1)
+        source.saved = [.first()]
         XCTAssertNil(row.fresh()[other])
         XCTAssertEqual(row.spaces(for: other), [second])
         row.invalidate()
         XCTAssertEqual(row.spaces(for: other), [])
-        XCTAssertEqual(count, 3)
+        XCTAssertEqual(source.count, 3)
     }
 }

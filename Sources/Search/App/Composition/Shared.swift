@@ -10,7 +10,7 @@ enum Shared {
         pins: PinLibrary(files: .disk(sessions: .disk), changes: .default),
         records: .disk, sessions: .disk, input: .application, application: LiveApplication()
     )
-    static let directory = ProfileDirectory.production(windows: { Shared.windows })
+    static let directory = ProfileDirectory.production()
     static let prefs = Preferences()
     static let curtain = Curtain()
     static let floater = Float()

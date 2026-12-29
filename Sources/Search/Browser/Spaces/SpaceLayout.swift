@@ -65,18 +65,28 @@ struct SpaceLayout {
     }
 }
 
+@MainActor
+protocol SpaceReading {
+    func loadLayout() -> SpaceLayout
+}
+
+@MainActor
+protocol SpaceStorage: SpaceReading {
+    func saveSpaces(_ spaces: [Space]) -> Bool
+}
+
 /// Shared by windows of one application. Only the row is cached. Sync and
 /// explicit reads still ask the source for the latest files.
 @MainActor
 final class SpaceRows {
-    private let load: () -> SpaceLayout
+    private let storage: any SpaceReading
     private var cached: (all: [Space], rows: [UUID: [Space]])?
 
-    init(load: @escaping () -> SpaceLayout) { self.load = load }
+    init(storage: any SpaceReading) { self.storage = storage }
 
     private func read() -> (all: [Space], rows: [UUID: [Space]]) {
         if let cached { return cached }
-        let layout = load()
+        let layout = storage.loadLayout()
         let value = (all: layout.all, rows: layout.rows())
         cached = value
         return value
@@ -86,7 +96,7 @@ final class SpaceRows {
 
     func spaces(for profile: UUID) -> [Space] { read().rows[profile] ?? [] }
 
-    func fresh() -> [UUID: [Space]] { load().rows() }
+    func fresh() -> [UUID: [Space]] { storage.loadLayout().rows() }
 
     func invalidate() { cached = nil }
 }
