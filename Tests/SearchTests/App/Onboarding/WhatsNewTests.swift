@@ -85,26 +85,27 @@ final class WhatsNewTests: XCTestCase {
         }
     }
 
-    /// The email form is in the card at once, behind no link: the block the
-    /// card draws is the one with the form, and offered whenever no email
-    /// has been given (the source file holds it; a picture shows it).
+    /// Inspect the actual mounted control before any interaction.
     func testCardShowsTheEmailForm() throws {
         _ = NSApplication.shared
-        let host = NSHostingView(rootView: WhatsNewCard(release: WhatsNew.releases[0], close: {}, settings: {}, optInForced: true))
+        let host = NSHostingView(rootView: WhatsNewCard(
+            release: WhatsNew.releases[0], close: {}, settings: {}, optInForced: true,
+            prefs: isolatedPreferences(), reach: OptIn.Reach(monitor: nil)
+        ))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        func texts(_ view: NSView) -> [String] {
-            var out: [String] = []
-            if let label = view.accessibilityLabel() { out.append(label) }
-            for sub in view.subviews { out += texts(sub) }
-            return out
+        func inputs(_ view: NSView) -> [NSTextField] {
+            if view.isHidden { return [] }
+            if let input = view as? NSTextField, input.isEditable { return [input] }
+            return view.subviews.flatMap(inputs)
         }
-        // Tall enough for the title, two lines and the whole email block.
         XCTAssertGreaterThan(host.fittingSize.height, 330)
         XCTAssertEqual(host.fittingSize.width, 420, accuracy: 1)
-        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/App/Onboarding/WhatsNew.swift"), encoding: .utf8)
-        XCTAssertTrue(source.contains("OptInBlock(source: .whatsNew"))
-        XCTAssertFalse(source.contains("Join\") { joining"), "no link in front of the form")
+        let fields = inputs(host)
+        XCTAssertEqual(fields.count, 1)
+        let email = try XCTUnwrap(fields.first)
+        XCTAssertTrue(email.isEnabled)
+        XCTAssertFalse(email.bounds.isEmpty)
     }
 
     /// The note after an update can be switched off, on the card or in

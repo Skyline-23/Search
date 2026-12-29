@@ -1426,7 +1426,7 @@ struct ContentView: View {
                 }, open: { url in
                     browser.newsShowing = false
                     _ = browser.open(url, foreground: true)
-                })
+                }, prefs: browser.prefs, reach: .shared)
             } close: { browser.newsShowing = false }
         }
         // Help › Search for iPhone… (see IPhoneAsk.swift).

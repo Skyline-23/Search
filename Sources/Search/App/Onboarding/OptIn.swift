@@ -202,17 +202,21 @@ enum OptIn {
     /// Whether the Mac has a way out. The card leaves the field off while it
     /// hasn't, so a press can't fail for a reason the card doesn't show.
     @MainActor final class Reach: ObservableObject {
-        static let shared = Reach()
+        static let shared = Reach(monitor: NWPathMonitor())
         @Published private(set) var online = true
-        private let monitor = NWPathMonitor()
+        private let monitor: NWPathMonitor?
 
-        private init() {
+        init(monitor: NWPathMonitor?) {
+            self.monitor = monitor
+            guard let monitor else { return }
             monitor.pathUpdateHandler = { [weak self] path in
                 let online = path.status == .satisfied
                 DispatchQueue.main.async { if self?.online != online { self?.online = online } }
             }
             monitor.start(queue: .global(qos: .utility))
         }
+
+        deinit { monitor?.cancel() }
     }
 }
 
@@ -432,6 +436,7 @@ struct OptInFinePrint: View {
 
 /// The block pinned at the foot of the What's New card.
 struct OptInBlock: View {
+    let store: UserDefaults
     let source: OptIn.Source
     var open: (URL) -> Void
     var start: OptInForm.Phase = .idle
@@ -448,7 +453,7 @@ struct OptInBlock: View {
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            OptInForm(source: source, start: start, email: startEmail)
+            OptInForm(source: source, store: store, start: start, email: startEmail)
             OptInFinePrint(open: open)
         }
         .padding(14)

@@ -1501,7 +1501,7 @@ struct WhatsNewCard: View {
     var optInEmail = ""
     var optInForced: Bool? = nil
     /// Where "Don't show this after updates" is kept.
-    @ObservedObject var prefs: Preferences = Shared.prefs
+    @ObservedObject var prefs: Preferences
 
     /// The words on the card, short on purpose (WhatsNewTests holds them).
     static let title = "Search is up to date"
@@ -1512,10 +1512,10 @@ struct WhatsNewCard: View {
     /// on one card only (OptIn.cardOffers), and kept after an email is
     /// given, for its thanks.
     @State private var offering: Bool?
-    @ObservedObject private var reach = OptIn.Reach.shared
+    @ObservedObject var reach: OptIn.Reach
 
     /// Left off while the Mac is offline, where a press could only fail.
-    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers()) && (optInForced != nil || reach.online) }
+    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers(prefs.store)) && (optInForced != nil || reach.online) }
 
     var body: some View {
         Plate(Self.title, width: 420, close: close) {
@@ -1529,7 +1529,7 @@ struct WhatsNewCard: View {
                     }
                 }
                 if showsOptIn {
-                    OptInBlock(source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
+                    OptInBlock(store: prefs.store, source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
                 }
             }
         } foot: {
@@ -1563,9 +1563,9 @@ struct WhatsNewCard: View {
         }
         .onExitCommand(perform: close)
         .onAppear {
-            if offering == nil { offering = OptIn.cardOffers() }
+            if offering == nil { offering = OptIn.cardOffers(prefs.store) }
             // Seen once is enough: the next version's card leaves it out.
-            if optInForced == nil, showsOptIn { OptIn.markShown() }
+            if optInForced == nil, showsOptIn { OptIn.markShown(prefs.store) }
         }
     }
 }
