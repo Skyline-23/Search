@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import XCTest
 @testable import Search
@@ -52,17 +53,24 @@ final class TabIconsTests: XCTestCase {
         browser.insert(other, at: browser.tabs.count)
         browser.parked[UUID()] = Parked(tabs: [alias, port, live], active: nil)
         let elsewhere = isolatedWindows()
-        elsewhere.refreshIcons(for: site)
+        let own = PassthroughSubject<String, Never>()
+        let sibling = PassthroughSubject<String, Never>()
+        windows.observeIconSites(own.eraseToAnyPublisher())
+        elsewhere.observeIconSites(sibling.eraseToAnyPublisher())
+        sibling.send(site)
         XCTAssertTrue(base.icon === old && alias.icon === old)
-        windows.refreshIcons(for: site.uppercased())
+        own.send(site.uppercased())
         XCTAssertNil(base.icon)
         XCTAssertNil(alias.icon)
         XCTAssertTrue(live.icon === badge)
         XCTAssertTrue(other.icon === old && port.icon === old)
         base.icon = old
-        windows.refreshIcons(for: "www." + site)
+        own.send("www." + site)
         XCTAssertNil(base.icon)
-        windows.refreshIcons(for: site + ":1443")
+        windows.observeIconSites(sibling.eraseToAnyPublisher())
+        own.send(site + ":1443")
+        XCTAssertTrue(port.icon === old)
+        sibling.send(site + ":1443")
         XCTAssertNil(port.icon)
         XCTAssertTrue([base, alias, port, live, other].allSatisfy { $0.built == nil })
     }

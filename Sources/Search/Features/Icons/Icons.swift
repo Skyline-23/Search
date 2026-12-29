@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import ImageIO
 import SwiftUI
@@ -15,9 +16,10 @@ import WebKit
 final class Favicons {
     static let shared = Favicons()
 
-    /// Called with a site whenever one of its pages gets an icon, so every
-    /// tab on that site can put on the one that is now its own.
-    var arrived: ((String) -> Void)?
+    /// Tab icons update synchronously. Site changes have multiple
+    /// observers without giving one application another's delivery hook.
+    private let sites = PassthroughSubject<String, Never>()
+    var changedSites: AnyPublisher<String, Never> { sites.eraseToAnyPublisher() }
 
     /// Said each time a site's icon arrives, for what draws icons straight
     /// from the cache rather than from a tab: the bookmarks, on the bar and
@@ -427,7 +429,7 @@ final class Favicons {
         keep(image, for: ident)
         if pages[site]?["/"] == nil { pages[site, default: [:]]["/"] = Page(light: ident, seen: 0) }
         save()
-        arrived?(site)
+        sites.send(site)
         arrivals.tell()
     }
 
@@ -667,7 +669,7 @@ final class Favicons {
             if live.icon !== image { live.icon = image }
             return
         }
-        arrived?(site)
+        sites.send(site)
         arrivals.tell()
     }
 

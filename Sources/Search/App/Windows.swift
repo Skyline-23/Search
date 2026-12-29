@@ -310,6 +310,12 @@ final class Browsers {
     private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
     var directory: ProfileDirectory { application.directory }
     private let input: WindowInput?
+    private var iconSites: AnyCancellable?
+
+    func observeIconSites(_ sites: AnyPublisher<String, Never>) {
+        iconSites = sites.sink { [weak self] site in self?.refreshIcons(for: site) }
+    }
+
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
     private(set) lazy var commands = WindowCommands(windows: self, input: input)
     private(set) lazy var tabDrag = TabDrag(input: input)

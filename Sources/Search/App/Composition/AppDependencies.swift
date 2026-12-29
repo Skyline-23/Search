@@ -115,7 +115,7 @@ struct AppDependencies {
         // An icon that arrives is looked for again by every tab showing
         // that site, in every window, not only the one that asked for it:
         // each puts on its own page's, or its nearest neighbour's.
-        window.webServices.icons.arrived = { [weak windows = window.windows] in windows?.refreshIcons(for: $0) }
+        window.windows.observeIconSites(window.webServices.icons.changedSites)
         // What a deleted space left behind, if WebKit wouldn't let it go then.
         Spaces.sweep()
     }

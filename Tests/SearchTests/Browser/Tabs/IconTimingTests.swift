@@ -1,8 +1,9 @@
+import Combine
 import AppKit
 import XCTest
 @testable import Search
 
-/// Measure the production icon delivery callback, with restored pages still asleep.
+/// Measure the production icon delivery subscription, with restored pages still asleep.
 @MainActor
 final class IconTimingTests: XCTestCase {
     override class func setUp() {
@@ -19,7 +20,10 @@ final class IconTimingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         Shared.windows.register(browser)
         defer { Shared.windows.discard(browser) }
-        let callback = try XCTUnwrap(Favicons.shared.arrived)
+        let sites = PassthroughSubject<String, Never>()
+        let windows = browser.windows
+        windows.observeIconSites(sites.eraseToAnyPublisher())
+        defer { windows.observeIconSites(browser.webServices.icons.changedSites) }
         let row = count / 2 + 6
         let hosts = (0..<domains).map { "s\($0).example.test:8080" }
         func load(_ tab: Tab, at i: Int) throws {
@@ -39,7 +43,7 @@ final class IconTimingTests: XCTestCase {
         for iteration in 0..<12 {
             let cpu = clock()
             let start = DispatchTime.now().uptimeNanoseconds
-            for site in notices { callback(site) }
+            for site in notices { sites.send(site) }
             let end = DispatchTime.now().uptimeNanoseconds
             let used = clock() - cpu
             samples.append(Sample(count: count, domains: domains, notifications: notices.count,
