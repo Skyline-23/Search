@@ -31,10 +31,11 @@ final class DeveloperQuickSource {
 
 struct DeveloperQuickSourceView: View {
     @ObservedObject var session: DeveloperToolsSession
-    @ObservedObject private var overrides = DeveloperLocalOverrides.shared
+    @ObservedObject private var overrides: DeveloperLocalOverrides
 
     init(session: DeveloperToolsSession) {
         self.session = session
+        overrides = session.files.overrides
     }
 
     var body: some View {
@@ -122,7 +123,7 @@ struct DeveloperQuickSourceView: View {
             }
             return QuickOpenFile(id: "r:" + resource.id, name: name, detail: detail)
         }
-        files += DeveloperSnippets.shared.snippets.map { QuickOpenFile(id: "s:" + $0.name, name: $0.name, detail: "Snippets") }
+        files += session.files.snippets.snippets.map { QuickOpenFile(id: "s:" + $0.name, name: $0.name, detail: "Snippets") }
         return files
     }
 
@@ -130,7 +131,7 @@ struct DeveloperQuickSourceView: View {
     /// stays where it is behind the panel shown.
     private func open(_ id: String, line: Int?, column: Int?) {
         let url: String
-        if id.hasPrefix("s:"), let snippet = DeveloperSnippets.shared.snippet(named: String(id.dropFirst(2))) {
+        if id.hasPrefix("s:"), let snippet = session.files.snippets.snippet(named: String(id.dropFirst(2))) {
             session.openSnippet(snippet.name, text: snippet.text)
             url = "snippet:///" + snippet.name
         } else if let resource = openable.first(where: { "r:" + $0.id == id }) {

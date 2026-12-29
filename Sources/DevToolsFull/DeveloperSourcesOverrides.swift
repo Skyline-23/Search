@@ -15,7 +15,6 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class DeveloperLocalOverrides: ObservableObject {
-    static let shared = DeveloperLocalOverrides()
 
     /// A file in the overrides folder.
     struct File: Identifiable, Equatable {
@@ -64,7 +63,7 @@ final class DeveloperLocalOverrides: ObservableObject {
         let headerCount: Int
     }
 
-    init(defaults: UserDefaults = DevDefaults.store) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
         folder = defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
@@ -511,7 +510,7 @@ final class DeveloperLocalOverrides: ObservableObject {
 /// in it, each with a checkbox.
 struct DeveloperOverridesNavigator: View {
     @ObservedObject var session: DeveloperToolsSession
-    @ObservedObject private var overrides = DeveloperLocalOverrides.shared
+    @ObservedObject var overrides: DeveloperLocalOverrides
     let filter: String
 
     var body: some View {

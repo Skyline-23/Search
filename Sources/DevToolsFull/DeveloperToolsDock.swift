@@ -132,7 +132,14 @@ enum DeveloperDockPosition: String, CaseIterable, Identifiable {
 /// The one inspection session, on one tab at a time, as the package's
 /// dock shows it (FullPlugin.dockView).
 @MainActor
+final class DeveloperInspection {
+    weak var session: DeveloperToolsSession?
+}
+
+@MainActor
 final class DeveloperTools: ObservableObject {
+    let inspection = DeveloperInspection()
+    lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
     static let shared = DeveloperTools(defaults: DevDefaults.store)
     let defaults: UserDefaults
     lazy var shell = DeveloperToolsShell(defaults: defaults)
@@ -147,7 +154,9 @@ final class DeveloperTools: ObservableObject {
     }
 
     private static let dockKey = "developerTools.dock"
-    @Published private(set) var session: DeveloperToolsSession?
+    @Published private(set) var session: DeveloperToolsSession? {
+        didSet { inspection.session = session }
+    }
     @Published var dockPosition: DeveloperDockPosition {
         didSet {
             defaults.set(dockPosition.rawValue, forKey: Self.dockKey)
@@ -172,7 +181,7 @@ final class DeveloperTools: ObservableObject {
     func open(web: WKWebView, panel: DeveloperPanel, point: NSPoint? = nil) -> DeveloperToolsSession {
         if session?.web !== web || session?.connectionFailed == true {
             close()
-            let opened = DeveloperToolsSession(web: web, shell: shell, after: closing)
+            let opened = DeveloperToolsSession(web: web, shell: shell, files: files, after: closing)
             session = opened
             DeveloperToolsKeys.install()
             if let host = FullPlugin.current?.host {

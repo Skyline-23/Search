@@ -269,13 +269,12 @@ final class DeveloperSnippets: ObservableObject {
         var id: String { name }
     }
 
-    static let shared = DeveloperSnippets()
     private static let key = "DeveloperToolsSnippets"
     private let defaults: UserDefaults
 
     @Published private(set) var snippets: [Snippet]
 
-    init(defaults: UserDefaults = DevDefaults.store) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
         snippets = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([Snippet].self, from: $0) } ?? []
     }
@@ -353,8 +352,8 @@ struct DeveloperSourcesNavigator: View {
     static let revealRequest = Notification.Name("DeveloperSourcesNavigatorRevealRequest")
 
     @ObservedObject var session: DeveloperToolsSession
-    @ObservedObject private var snippets = DeveloperSnippets.shared
-    @ObservedObject private var workspace = DeveloperWorkspace.shared
+    @ObservedObject var snippets: DeveloperSnippets
+    @ObservedObject var workspace: DeveloperWorkspace
     let filter: String
     @State private var tab = SourcesNavigatorTab.page
     @AppStorage(DeveloperSourcesPreferences.autoRevealKey, store: DevDefaults.store) private var autoReveal = true
@@ -374,8 +373,8 @@ struct DeveloperSourcesNavigator: View {
             case .page: page
             case .contentScripts: contentScripts
             case .snippets: snippetList
-            case .workspace: DeveloperWorkspaceNavigator(session: session, filter: filter)
-            case .overrides: DeveloperOverridesNavigator(session: session, filter: filter)
+            case .workspace: DeveloperWorkspaceNavigator(session: session, workspace: workspace, filter: filter)
+            case .overrides: DeveloperOverridesNavigator(session: session, overrides: session.files.overrides, filter: filter)
             }
         }
         // Settings › Preferences › Sources › Automatically reveal files in sidebar.
@@ -585,7 +584,7 @@ struct DeveloperSourcesNavigator: View {
                    DeveloperLocalOverrides.relativePath(for: resource.url) != nil {
                     Divider()
                     Button("Override content") {
-                        DeveloperLocalOverrides.shared.overrideContent(of: resource, session: session)
+                        session.files.overrides.overrideContent(of: resource, session: session)
                     }
                 }
                 if resource.type == "Script" || resource.type == "ContentScript" || resource.type == DeveloperWorker.scriptType

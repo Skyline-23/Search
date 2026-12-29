@@ -315,7 +315,8 @@ private struct DeveloperNetworkPanel: View {
                     grid(rows, timing: timing, origin: origin, width: listWidth, namesOnly: true)
                         .frame(width: listWidth)
                     listDivider(listWidth, total: space.size.width)
-                    DeveloperRequestDetailsView(session: session, request: request, tab: $options.detailTab) {
+                    DeveloperRequestDetailsView(session: session, request: request, tab: $options.detailTab,
+                                                localOverrides: session.files.overrides) {
                         options.selection = nil
                     }
                     .id(request.id)

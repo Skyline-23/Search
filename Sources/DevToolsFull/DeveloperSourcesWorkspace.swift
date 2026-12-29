@@ -15,7 +15,6 @@ import SwiftUI
 
 @MainActor
 final class DeveloperWorkspace: ObservableObject {
-    static let shared = DeveloperWorkspace()
 
     /// A folder mapped to one origin (scheme, host and port).
     struct Folder: Codable, Identifiable, Equatable {
@@ -63,7 +62,10 @@ final class DeveloperWorkspace: ObservableObject {
     /// Files read from disk, by path.
     private var texts: [String: String] = [:]
 
-    init(defaults: UserDefaults = DevDefaults.store) {
+    private let inspection: DeveloperInspection
+
+    init(defaults: UserDefaults, inspection: DeveloperInspection) {
+        self.inspection = inspection
         self.defaults = defaults
         folders = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([Folder].self, from: $0) } ?? []
         excluded = defaults.dictionary(forKey: Self.excludedKey) as? [String: [String]] ?? [:]
@@ -272,7 +274,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// Folders are kept by the site they serve: from a private tab's tools
     /// they last only while Search runs, so no site it showed is written.
     private func persist() {
-        guard !DevHost.isPrivate(DeveloperTools.shared.session?.web) || DeveloperTools.shared.session == nil else { return }
+        if let session = inspection.session, DevHost.isPrivate(session.web) { return }
         if let data = try? JSONEncoder().encode(folders) { defaults.set(data, forKey: Self.key) }
     }
 
@@ -587,7 +589,7 @@ final class DeveloperWorkspace: ObservableObject {
 /// page's files each one serves.
 struct DeveloperWorkspaceNavigator: View {
     @ObservedObject var session: DeveloperToolsSession
-    @ObservedObject private var workspace = DeveloperWorkspace.shared
+    @ObservedObject var workspace: DeveloperWorkspace
     let filter: String
     /// The open folders of each workspace folder, by its id.
     @State private var expanded: [String: Set<String>] = [:]

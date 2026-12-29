@@ -573,7 +573,8 @@ struct DeveloperToolsView: View {
 
     private var sourceList: some View {
         // Page, Content scripts and Snippets, as Chrome's navigator: DeveloperSourcesNavigator.swift.
-        DeveloperSourcesNavigator(session: session, filter: filter)
+        DeveloperSourcesNavigator(session: session, snippets: session.files.snippets,
+                                      workspace: session.files.workspace, filter: filter)
     }
 
     private var sourceEditor: some View {

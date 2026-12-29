@@ -90,7 +90,7 @@ enum DeveloperCommandMenu {
         case .commands:
             rows = DeveloperCommandMenuMode.filter(commands(in: context), query) { $0.title }
         case .snippets:
-            let snippets = DeveloperSnippets.shared.snippets.map { snippet in
+            let snippets = context.session.files.snippets.snippets.map { snippet in
                 DeveloperCommandItem(title: snippet.name, category: "Snippet") { run(snippet: snippet.text, in: context) }
             }
             rows = snippets.isEmpty
@@ -128,7 +128,7 @@ enum DeveloperCommandMenu {
                 session.openSource(resource)
             }
         }
-        rows += DeveloperSnippets.shared.snippets.map { snippet in
+        rows += context.session.files.snippets.snippets.map { snippet in
             DeveloperCommandItem(title: snippet.name, detail: "Snippets") {
                 session.select(.sources)
                 session.openSnippet(snippet.name, text: snippet.text)
@@ -218,7 +218,7 @@ enum DeveloperCommandMenu {
             session.togglePicker()
         })
         rows.append(.init(title: "Create new snippet", category: "Sources") {
-            let snippet = DeveloperSnippets.shared.create()
+            let snippet = context.session.files.snippets.create()
             session.select(.sources)
             session.openSnippet(snippet.name, text: snippet.text)
         })

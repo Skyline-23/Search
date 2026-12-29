@@ -331,6 +331,9 @@ struct DeveloperSourcePane: View {
 
     init(session: DeveloperToolsSession, document: SourceDocument) {
         self.session = session
+        workspace = session.files.workspace
+        snippets = session.files.snippets
+        overrides = session.files.overrides
         debugger = session.debugger
         coverage = session.coverage
         self.document = document
@@ -402,11 +405,11 @@ struct DeveloperSourcePane: View {
     /// A file from a source map (DeveloperSourceMaps), not one the page loaded.
     private var isAuthored: Bool { session.sourceResource?.type == DeveloperSourceMaps.authoredType }
     private var isSnippet: Bool { session.sourceResource?.type == "Snippet" }
-    @ObservedObject private var overrides = DeveloperLocalOverrides.shared
-    @ObservedObject private var snippets = DeveloperSnippets.shared
+    @ObservedObject private var overrides: DeveloperLocalOverrides
+    @ObservedObject private var snippets: DeveloperSnippets
     /// Served from the Local Overrides folder: editable, saved with ⌘S.
     private var overridden: Bool { !isSnippet && overrides.isOverridden(document.url) }
-    @ObservedObject private var workspace = DeveloperWorkspace.shared
+    @ObservedObject private var workspace: DeveloperWorkspace
     /// Mapped to a file in a workspace folder: editable, saved to it with ⌘S.
     private var mapped: Bool {
         !isSnippet && !overridden && session.sourceResource?.type != "ContentScript"
@@ -421,14 +424,14 @@ struct DeveloperSourcePane: View {
             QuickOpenFile(id: "r:" + resource.id, name: SourceTree.fileName(resource.url),
                           detail: resource.url.hasPrefix("http") ? String(resource.url.prefix(while: { $0 != "?" }).dropLast(SourceTree.fileName(resource.url).count).replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")) : resource.url)
         }
-        files += DeveloperSnippets.shared.snippets.map { QuickOpenFile(id: "s:" + $0.name, name: $0.name, detail: "Snippets") }
+        files += snippets.snippets.map { QuickOpenFile(id: "s:" + $0.name, name: $0.name, detail: "Snippets") }
         return files
     }
 
     /// Opens a ⌘P choice; `app.js:120:5` opens it at that line and column.
     private func openQuickFile(_ id: String, line: Int?, column: Int?) {
         let url: String
-        if id.hasPrefix("s:"), let snippet = DeveloperSnippets.shared.snippet(named: String(id.dropFirst(2))) {
+        if id.hasPrefix("s:"), let snippet = snippets.snippet(named: String(id.dropFirst(2))) {
             session.openSnippet(snippet.name, text: snippet.text)
             url = "snippet:///" + snippet.name
         } else if let resource = (session.resources + session.contentScripts + session.sourceMaps.authoredResources)
@@ -575,7 +578,7 @@ struct DeveloperSourcePane: View {
         if isSnippet {
             let name = snippetName
             actions.run = { runSnippet($0) }
-            actions.edited = { DeveloperSnippets.shared.update(name, text: $0) }
+            actions.edited = { snippets.update(name, text: $0) }
         }
         return actions
     }
@@ -718,7 +721,7 @@ struct DeveloperSourcePane: View {
             if isSnippet {
                 // Chrome's snippet editor runs from its status bar too.
                 Button {
-                    runSnippet(DeveloperSnippets.shared.snippet(named: snippetName)?.text ?? "")
+                    runSnippet(snippets.snippet(named: snippetName)?.text ?? "")
                 } label: {
                     Label("Run", systemImage: "play.fill").labelStyle(.iconOnly)
                         .foregroundStyle(DeveloperToolsStyle.tint)

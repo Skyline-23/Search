@@ -216,6 +216,8 @@ struct DeveloperRequestDetailsView: View {
     @ObservedObject var session: DeveloperToolsSession
     let request: DeveloperToolsSession.Request
     @Binding var tab: DeveloperRequestTab
+    /// Header overrides, for "Override headers" and the purple headers.
+    @ObservedObject var localOverrides: DeveloperLocalOverrides
     let close: () -> Void
 
     @State private var details: DeveloperRequestDetails?
@@ -226,8 +228,6 @@ struct DeveloperRequestDetailsView: View {
     /// Chrome's "Raw" checkbox per header section, "view source" per
     /// payload section, and "view URL-encoded" (as `<section>#encoded`).
     @State private var raw: Set<String> = []
-    /// Header overrides, for "Override headers" and the purple headers.
-    @ObservedObject private var localOverrides = DeveloperLocalOverrides.shared
 
     var body: some View {
         let tabs = DeveloperRequestTab.available(for: request, details: details)

@@ -486,8 +486,6 @@ enum DeveloperSourceMapURL {
 /// map would stall for its whole parse, and one map at a time, so a page's
 /// twenty large maps aren't twenty parses in memory at once.
 actor DeveloperSourceMapQueue {
-    static let shared = DeveloperSourceMapQueue()
-
     func run<T: Sendable>(_ work: @Sendable () throws -> T) rethrows -> T { try work() }
 }
 
@@ -560,7 +558,10 @@ final class DeveloperSourceMaps {
     /// Every load made, for the Developer resources drawer tool.
     let resourceLog = DeveloperResourceLog()
 
-    init(session: DeveloperToolsSession) {
+    private let queue: DeveloperSourceMapQueue
+
+    init(session: DeveloperToolsSession, queue: DeveloperSourceMapQueue) {
+        self.queue = queue
         self.session = session
     }
 
@@ -694,7 +695,7 @@ final class DeveloperSourceMaps {
                 guard let self, self.generation == generation,
                       let text = reply?["scriptSource"] as? String else { return }
                 // The script is as large as the map it carries, so it's read off the main thread.
-                guard let reference = await DeveloperSourceMapQueue.shared.run({
+                guard let reference = await self.queue.run({
                           Task.isCancelled ? nil : DeveloperSourceMapURL.comment(in: String(text.suffix(64 << 20)))
                       }), self.generation == generation else { return }
                 self.load(url: script.url, reference: reference, css: false,
@@ -727,7 +728,7 @@ final class DeveloperSourceMaps {
                     guard self.generation == generation else { return }
                 }
                 // Decoded and parsed off the main thread, one map at a time.
-                let decoded = await DeveloperSourceMapQueue.shared.run { [fetched, mapURL] () -> (String, Result<DeveloperSourceMap, Error>)? in
+                let decoded = await self.queue.run { [fetched, mapURL] () -> (String, Result<DeveloperSourceMap, Error>)? in
                     // A page that navigated cancelled this read: its map isn't wanted.
                     guard !Task.isCancelled, let text = fetched ?? DeveloperSourceMapURL.decodeData(reference),
                           !Task.isCancelled else { return nil }

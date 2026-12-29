@@ -32,7 +32,7 @@ extension DeveloperHeaderOverridesEditor {
             guard let session else { return }
             let details = await session.requestDetails(request.id)
             let response = (details?.responseHeaders ?? []).map { DeveloperHeaderOverrides.Header(name: $0.name, value: $0.value) }
-            DeveloperLocalOverrides.shared.overrideHeaders(url: details?.url ?? request.url, response: response, session: session)
+            session.files.overrides.overrideHeaders(url: details?.url ?? request.url, response: response, session: session)
         }
     }
 
@@ -50,7 +50,7 @@ extension DeveloperHeaderOverridesEditor {
                 return
             }
             let url = details.url.isEmpty ? request.url : details.url
-            let overrides = DeveloperLocalOverrides.shared
+            let overrides = session.files.overrides
             let reveal = { [weak session] in
                 guard let session, overrides.isOverridden(url) else { return }
                 if session.resources.contains(where: { $0.url == url }) { session.revealSource(url: url, line: 1) }

@@ -41,7 +41,7 @@ final class DeveloperSourceTabs: ObservableObject {
         guard let session, session.sourceResource != resource else { return }
         if resource.type == "Snippet" {
             let name = String(resource.url.dropFirst("snippet:///".count))
-            guard let snippet = DeveloperSnippets.shared.snippet(named: name) else { close(resource); return }
+            guard let snippet = session.files.snippets.snippet(named: name) else { close(resource); return }
             session.openSnippet(snippet.name, text: snippet.text)
             return
         }
@@ -127,8 +127,9 @@ final class DeveloperSourceTabs: ObservableObject {
     /// ⌥⌘S, Chrome's Save all: every Local Overrides or workspace file
     /// edited and not saved yet.
     func saveAll() {
-        let overrides = DeveloperLocalOverrides.shared
-        let workspace = DeveloperWorkspace.shared
+        guard let files = session?.files else { return }
+        let overrides = files.overrides
+        let workspace = files.workspace
         let page = session?.address?.absoluteString
         for url in unsaved.sorted() {
             guard let document = documents[url] else { continue }
@@ -156,13 +157,15 @@ final class DeveloperSourceTabs: ObservableObject {
 struct DeveloperSourceEditor<Placeholder: View>: View {
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject private var tabs: DeveloperSourceTabs
-    @ObservedObject private var overrides = DeveloperLocalOverrides.shared
-    @ObservedObject private var workspace = DeveloperWorkspace.shared
+    @ObservedObject private var overrides: DeveloperLocalOverrides
+    @ObservedObject private var workspace: DeveloperWorkspace
     private let placeholder: (String) -> Placeholder
 
     init(session: DeveloperToolsSession, @ViewBuilder placeholder: @escaping (String) -> Placeholder) {
         self.session = session
         tabs = session.sourceTabs
+        overrides = session.files.overrides
+        workspace = session.files.workspace
         self.placeholder = placeholder
     }
 

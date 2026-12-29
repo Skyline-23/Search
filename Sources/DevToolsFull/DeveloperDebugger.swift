@@ -148,7 +148,7 @@ final class DeveloperDebugger: ObservableObject {
             // DOM breakpoints belong to nodes of the old document.
             domBreakpoints.removeAll()
             // The workspace's saved scripts run in the new one.
-            DeveloperWorkspace.shared.pageNavigated()
+            session?.files.workspace.pageNavigated()
             forgetScripts()
         default:
             break
@@ -170,7 +170,7 @@ final class DeveloperDebugger: ObservableObject {
         applyIgnoreList()
         refreshWatches()
         // Local Overrides answer the page's loads while DevTools is open.
-        if let session { DeveloperLocalOverrides.shared.attach(session) }
+        if let session { session.files.overrides.attach(session) }
     }
 
     private func paused(_ params: [String: Any], targetID: String?) {

@@ -259,7 +259,7 @@ struct DeveloperSettingsView: View {
         case .preferences:
             DeveloperPreferencesSettings(session: session, store: session.consoleStore, debugger: session.debugger,
                                          tools: tools, shell: shell)
-        case .workspace: DeveloperWorkspaceSettings(session: session)
+        case .workspace: DeveloperWorkspaceSettings(session: session, workspace: session.files.workspace)
         case .throttling: DeveloperThrottlingSettings(tools: session.networkTools)
         case .ignoreList: DeveloperIgnoreListSettings(debugger: session.debugger)
         case .shortcuts: DeveloperShortcutsSettings()
@@ -557,7 +557,7 @@ struct DeveloperSettingsDropdown<Value: Hashable>: View {
 /// the files and folders left out of them.
 private struct DeveloperWorkspaceSettings: View {
     @ObservedObject var session: DeveloperToolsSession
-    @ObservedObject private var workspace = DeveloperWorkspace.shared
+    @ObservedObject var workspace: DeveloperWorkspace
     @State private var pattern = ""
     @AppStorage(DeveloperWorkspace.automaticFoldersKey, store: DevDefaults.store) private var automaticFolders = true
 

@@ -46,6 +46,7 @@ final class DeveloperToolsSession: ObservableObject {
     /// Disconnected (or disconnecting): nothing new starts for it.
     let models = DeveloperSessionModels()
     let shell: DeveloperToolsShell
+    let files: DeveloperSourceFiles
     var isClosed: Bool { disconnectTask != nil }
     private(set) var domRevision = 0
     private(set) var domTargetID: String?
@@ -57,7 +58,7 @@ final class DeveloperToolsSession: ObservableObject {
     private(set) lazy var coverage = DeveloperCoverage(session: self)
     private(set) lazy var memory = DeveloperMemory(session: self)
     /// The source maps of the page's scripts and stylesheets.
-    private(set) lazy var sourceMaps = DeveloperSourceMaps(session: self)
+    private(set) lazy var sourceMaps = DeveloperSourceMaps(session: self, queue: files.mapQueue)
     /// The Sources panel's debugger sidebar: scopes, watches, breakpoints.
     let debugger = DeveloperDebugger()
     /// Elements-panel state beyond the tree: hidden nodes, layout badges, fonts.
@@ -181,9 +182,10 @@ final class DeveloperToolsSession: ObservableObject {
     var address: URL? { web?.url }
     var nativeInspectorVisible: Bool { inspector?.visible ?? false }
 
-    init(web: WKWebView, shell: DeveloperToolsShell, after closing: Task<Void, Never>?) {
+    init(web: WKWebView, shell: DeveloperToolsShell, files: DeveloperSourceFiles, after closing: Task<Void, Never>?) {
         self.web = web
         self.shell = shell
+        self.files = files
         consoleStore.keepsHistory = !DevHost.isPrivate(web)
         debugger.session = self
         pump = Task { [weak self] in
@@ -421,7 +423,7 @@ final class DeveloperToolsSession: ObservableObject {
                     ])
                     refresh()
                     // The fresh frontend has none of the Local Overrides (content or headers).
-                    DeveloperLocalOverrides.shared.attach(self)
+                    files.overrides.attach(self)
                     return
                 }
             }

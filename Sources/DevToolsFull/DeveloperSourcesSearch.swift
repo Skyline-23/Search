@@ -220,7 +220,7 @@ final class DeveloperSourcesSearchModel: ObservableObject {
         if resource.type == DeveloperSourceMaps.authoredType {
             // The map's sourcesContent, else the file read from its address.
             text = await session.sourceMaps.searchableContent(of: resource.url)
-        } else if let saved = DeveloperLocalOverrides.shared.activeContent(for: resource.url) {
+        } else if let saved = session.files.overrides.activeContent(for: resource.url) {
             text = saved
         } else if resource.type == "ContentScript" {
             text = (try? await session.command("Debugger.getScriptSource", ["scriptId": resource.frame]))?["scriptSource"] as? String

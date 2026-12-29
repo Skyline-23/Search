@@ -375,8 +375,8 @@ final class DeveloperNetworkTools: ObservableObject {
             extra.throttled = row["throttled"] as? Double ?? extra.throttled
             extra.overridden = extra.overridden || row["overridden"] as? Bool == true
             if extra.source == "inspector-override", !extra.contentFileOverridden,
-               let url = session?.requests.last(where: { $0.id == id })?.url {
-                extra.contentFileOverridden = DeveloperLocalOverrides.shared.isOverridden(url)
+               let session, let url = session.requests.last(where: { $0.id == id })?.url {
+                extra.contentFileOverridden = session.files.overrides.isOverridden(url)
             }
             extra.frames = row["frames"] as? Int ?? extra.frames
             if let timing = row["timing"] as? [String: Double] { extra.timing = timing }
