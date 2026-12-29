@@ -47,8 +47,8 @@ extension XCTestCase {
 
     func appleWindow(link: AppleLink) -> Browser {
         let windows = isolatedWindows { app in
-            let apple = ApplePasswords(makeLink: { link })
-            app.signIn.apple = { apple }
+            let apple = ApplePasswords(makeLink: { link }, prefs: app.preferences, entitled: false)
+            app.signIn.apple = .shared(apple)
         }
         return windows.makeWindow(record: WindowRecord())
     }

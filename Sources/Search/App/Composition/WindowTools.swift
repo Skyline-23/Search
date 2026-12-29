@@ -4,7 +4,11 @@ protocol ContactOffering {
     func offers(for kind: String) -> [MeCard.Offer]
 }
 
-extension MeCard: ContactOffering {}
+/// Only a field requesting contact details should open the system address book.
+struct SystemContacts: ContactOffering {
+    func reload() async -> Bool { await MeCard.shared.reload() }
+    func offers(for kind: String) -> [MeCard.Offer] { MeCard.shared.offers(for: kind) }
+}
 
 /// Resolve Contacts only when requested. Opening an empty
 /// window does not need a connection to the address book.
@@ -14,5 +18,5 @@ struct WindowTools {
     let floater: Float
     var fetches: Fetches
     let shortcuts: ShortcutStore
-    let contacts: () -> any ContactOffering
+    let contacts: any ContactOffering
 }

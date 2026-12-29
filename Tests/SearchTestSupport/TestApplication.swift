@@ -49,14 +49,14 @@ extension XCTestCase {
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
-            shortcuts: shortcuts, contacts: { EmptyContacts() }
+            shortcuts: shortcuts, contacts: EmptyContacts()
         )
         return AppDependencies(
             preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
             pages: pages,
             signIn: SignInProviders(passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
-                                    apple: { apple }, passkeys: TestPasskeys()),
+                                    apple: .shared(apple), passkeys: TestPasskeys()),
             permissions: WebPermissions(choices: CaptureChoices(settings: store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),

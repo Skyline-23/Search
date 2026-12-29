@@ -33,7 +33,7 @@ struct LiveApplication: ApplicationSource {
         )
         let signIn = SignInProviders(
             passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),
-            apple: { Store.testing ? StandInLink.connection() : .shared }, passkeys: Passkeys.shared
+            apple: Store.testing ? .scripted : .shared(.shared), passkeys: Passkeys.shared
         )
         return AppDependencies(
             preferences: preferences, directory: Shared.directory, agentAccess: .live,
@@ -42,7 +42,7 @@ struct LiveApplication: ApplicationSource {
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: .shared, notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-                               shortcuts: .shared, contacts: { MeCard.shared }),
+                               shortcuts: .shared, contacts: SystemContacts()),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
             search: ApplicationSearch(),
             launch: FirstWindow.production()

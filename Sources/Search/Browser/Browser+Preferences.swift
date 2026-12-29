@@ -162,11 +162,11 @@ extension Browser {
                     tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
                     tab.built?.evaluateInSearch(FormRelay.contacts(on || prefs.fillsCards))
                 }
-                if on { Task { [contacts = windowTools.contacts] in await contacts().reload() } }
+                if on { Task { [contacts = windowTools.contacts] in await contacts.reload() } }
             }
             .store(in: &bag)
         // Your card read ahead, so the first box you click has it.
-        if prefs.fillsContacts { Task { [contacts = windowTools.contacts] in await contacts().reload() } }
+        if prefs.fillsContacts { Task { [contacts = windowTools.contacts] in await contacts.reload() } }
         // Cards and addresses saved in Search: every tab's next page, and
         // the flags of the pages up now (a page loaded before it was on
         // finds card boxes once reloaded).
