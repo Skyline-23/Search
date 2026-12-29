@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import WebKit
+import Combine
 
 /// ⌘S pressed over and over in a window that is drawn but never seen, and
 /// each slide timed frame by frame (Bench "foldframes", idea 847).
@@ -19,7 +20,6 @@ import WebKit
 /// filters, rounded clips) and those laid out beyond the window.
 @MainActor
 enum FoldFrames {
-    /// The window's frame before it was staged, kept for nothing but a check.
     /// The column already reports its actual row viewport for dragging.
     /// A tab's middle-click view exists only for some layouts (e.g. pins)
     /// and walking the whole view tree per frame perturbs the measurement.
@@ -27,43 +27,39 @@ enum FoldFrames {
         browser.spaceMotion.columnRows.map { Double($0.minX) }
     }
 
-    private static var staged: NSWindow?
-
-    static func run(_ browser: Browser, _ request: [String: Any], _ answer: @escaping ([String: Any]) -> Void) {
-        guard NSApp.isHidden else { answer(["error": "foldframes needs a probe started hidden"]); return }
-        guard let window = browser.window else { answer(["error": "no window"]); return }
-        // "census": the window's layers and pages as they are now, nothing pressed.
-        if request["census"] as? Bool == true { answer(census(window)); return }
+    static func measure(_ browser: Browser, _ request: [String: Any]) async throws -> [String: Any] {
+        guard NSApp.isHidden else { return ["error": "foldframes needs a probe started hidden"] }
+        guard let window = browser.window else { return ["error": "no window"] }
+        if request["census"] as? Bool == true { return census(window) }
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return ["error": "no screen"] }
         let times = min(40, max(1, request["times"] as? Int ?? 10))
         let span = request["span"] as? Double ?? 0.6
         let rest = request["rest"] as? Double ?? 0.35
+        guard span >= 0, rest >= 0 else { return ["error": "invalid span or rest"] }
         if let slides = request["slides"] as? Bool { browser.prefs.slidesColumn = slides }
-        guard stage(window) else { answer(["error": "the window would have shown"]); return }
+        guard stage(window) else { return ["error": "the window would have shown"] }
         // Half a second for WebKit and the column to draw where they now are.
-        later(0.5) {
-            var presses: [[String: Any]] = []
-            @MainActor func press(_ n: Int) {
-                guard n < times else {
-                    answer(["presses": presses, "slides": browser.prefs.slidesColumn,
-                            "hz": window.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 0,
-                            "frame": [Int(window.frame.minX), Int(window.frame.minY), Int(window.frame.width), Int(window.frame.height)],
-                            "atRest": census(window)])
-                    return
-                }
-                once(browser, window, span: span, track: request["track"] as? Bool == true) { found in
-                    presses.append(found)
-                    later(rest) { press(n + 1) }
-                }
-            }
-            press(0)
+        try await Task.sleep(for: .seconds(0.5))
+        var presses: [[String: Any]] = []
+        for _ in 0..<times {
+            let sample = try await once(browser, window, screen: screen, span: span,
+                                        track: request["track"] as? Bool == true)
+            presses.append(sample)
+            try await Task.sleep(for: .seconds(rest))
         }
+        return ["presses": presses, "slides": browser.prefs.slidesColumn,
+                "systemRadius": WindowCorners.system, "cards": browser.prefs.cards, "glass": browser.prefs.glass,
+                "hz": window.screen?.maximumFramesPerSecond ?? screen.maximumFramesPerSecond,
+                "frame": [Int(window.frame.minX), Int(window.frame.minY), Int(window.frame.width), Int(window.frame.height)],
+                "atRest": census(window)]
     }
 
     /// The window far off every screen, ordered in although the app is
     /// hidden, its pages drawing as if seen.
     static func stage(_ window: NSWindow) -> Bool {
-        guard staged !== window else { return true }
+        guard Store.testing, NSApp.isHidden else { return false }
         func shows() -> Bool { NSScreen.screens.contains { $0.frame.intersects(window.frame) } }
+        if isStaged(window), !shows() { return true }
         let far = NSRect(x: -20000, y: -22000, width: window.frame.width, height: window.frame.height)
         // Clear until it is known to be far off: ordering a titled window in
         // can pull it back onto a screen.
@@ -76,10 +72,10 @@ enum FoldFrames {
         guard !shows() else {
             window.orderOut(nil)
             window.canHide = true
+            objc_setAssociatedObject(window, &mark, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             return false
         }
         window.alphaValue = 1
-        staged = window
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         func pages(_ view: NSView) -> [WKWebView] { ((view as? WKWebView).map { [$0] } ?? []) + view.subviews.flatMap(pages) }
@@ -92,34 +88,26 @@ enum FoldFrames {
     /// AppKit keeps a titled window's title bar on some screen as it is
     /// ordered in or moved: for the staged window alone, it is left where
     /// it is put.
-    private static var loose: NSWindow?
+    /// The runtime uses the address alone. A boolean on the window dies
+    /// with it. A boolean on its class prevents wrapping the method twice.
+    private static var mark: UInt8 = 0
+
+    private static func isStaged(_ window: NSWindow) -> Bool {
+        objc_getAssociatedObject(window, &mark) != nil
+    }
+
     private static func unconstrain(_ window: NSWindow) {
-        loose = window
+        objc_setAssociatedObject(window, &mark, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         let pick = #selector(NSWindow.constrainFrameRect(_:to:))
         guard let cls = object_getClass(window), let method = class_getInstanceMethod(cls, pick) else { return }
+        guard objc_getAssociatedObject(cls, &mark) == nil else { return }
+        objc_setAssociatedObject(cls, &mark, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         typealias Constrain = @convention(c) (NSWindow, Selector, NSRect, NSScreen?) -> NSRect
         let original = unsafeBitCast(method_getImplementation(method), to: Constrain.self)
         let block: @convention(block) (NSWindow, NSRect, NSScreen?) -> NSRect = { this, rect, screen in
-            this === loose ? rect : original(this, pick, rect, screen)
+            isStaged(this) ? rect : original(this, pick, rect, screen)
         }
         class_replaceMethod(cls, pick, imp_implementationWithBlock(block), method_getTypeEncoding(method))
-    }
-
-    private final class Ticker: NSObject {
-        var ticks: [(at: CFTimeInterval, column: Double)] = []
-        var column: () -> Double = { .nan }
-        var look: () -> Void = {}
-        /// With "track": where things stood at each frame (see `geometry`).
-        var track: (() -> [String: Any])?
-        var tracked: [[String: Any]] = []
-        var started: CFTimeInterval = 0
-        @objc func tick(_ link: CADisplayLink) {
-            ticks.append((link.timestamp, column())); look()
-            if var at = track?() {
-                at["t"] = ((link.timestamp - started) * 10000).rounded() / 10
-                tracked.append(at)
-            }
-        }
     }
 
     /// Each layer's model state, frame to frame: what the window server is
@@ -162,88 +150,79 @@ enum FoldFrames {
     }
 
     /// One ⌘S, timed for `span` seconds.
-    private static func once(_ browser: Browser, _ window: NSWindow, span: Double, track: Bool = false,
-                             _ done: @escaping @MainActor ([String: Any]) -> Void) {
-        guard let root = window.contentView?.superview else { done([:]); return }
-        let ticker = Ticker()
-        ticker.column = { columnX(browser) ?? .nan }
+    private static func once(_ browser: Browser, _ window: NSWindow, screen: NSScreen, span: Double,
+                             track: Bool) async throws -> [String: Any] {
+        guard let root = window.contentView?.superview else { return [:] }
         let layers = Layers()
         var pageWidths: [Int] = []
-        if let top = root.layer {
-            ticker.look = {
+        var timeline: [(at: CFTimeInterval, column: Double)] = []
+        var tracked: [[String: Any]] = []
+        var start: CFTimeInterval?
+        let sampling = DisplaySampling()
+        let frames = sampling.timestamps.sink { time in
+            timeline.append((time, columnX(browser) ?? .nan))
+            if let top = root.layer {
                 layers.look(top)
                 if let w = browser.active?.built.map({ Int($0.frame.width) }), pageWidths.last != w { pageWidths.append(w) }
             }
-        }
-        var passes: [Double] = []
-        var woke: CFAbsoluteTime = 0
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
-            woke = CFAbsoluteTimeGetCurrent()
-        }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-            guard woke > 0 else { return }
-            passes.append((CFAbsoluteTimeGetCurrent() - woke) * 1000)
-            woke = 0
-        }
-        let observers = [wake, sleep].compactMap { $0 }
-        for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
-        let link = (NSScreen.main ?? NSScreen.screens[0]).displayLink(target: ticker, selector: #selector(Ticker.tick(_:)))
-        // Asked for the full pace, as the app asks for its own animations: a
-        // 60 Hz Air gives 60, a ProMotion 120 where it can, an external
-        // monitor what it runs at. What it gives is then the pace to keep.
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link.add(to: .main, forMode: .common)
-        var middle: [String: Any] = [:]
-        // A quarter of a second at rest first: the frame the display keeps
-        // when nothing of the app moves. On a ProMotion at 120 it is 8.3 ms;
-        // in low power, or on an Air, 16.7 — whatever it gives is the pace
-        // the turn has to keep.
-        later(0.25) {
-            let restTicks = ticker.ticks
-            let before = browser.folded
-            let started = CACurrentMediaTime()
-            ticker.started = started
-            if track { ticker.track = { geometry(browser, window) } }
-            let cpu0 = cpu()
-            browser.toggleFold()
-            later(0.1) { middle = census(window) }
-            later(span) {
-                link.invalidate()
-                let cpu1 = cpu()
-                for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-                let ticks = ticker.ticks.filter { $0.at >= started - 0.001 }
-                // The frames the column moved on, and the time between them.
-                // Not its last point: kept to whole pixels (PixelOffset), the
-                // spring's tail moves a half point every few frames, which is
-                // the column at rest, not a stall.
-                var moves: [CFTimeInterval] = []
-                let rest = ticks.last?.column ?? .nan
-                for (a, b) in zip(ticks, ticks.dropFirst()) where !a.column.isNaN && !b.column.isNaN && abs(b.column - a.column) > 0.01
-                    && !(abs(a.column - rest) <= 1) {
-                    moves.append(b.at)
-                }
-                let gaps = zip(moves, moves.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
-                let tickGaps = zip(ticks, ticks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
-                let restGaps = zip(restTicks, restTicks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
-                func pct(_ xs: [Double], _ p: Double) -> Double {
-                    xs.isEmpty ? 0 : (xs[min(xs.count - 1, Int(Double(xs.count - 1) * p + 0.5))] * 10).rounded() / 10
-                }
-                let frameMs = pct(restGaps, 0.5)
-                let first = moves.first.map { (($0 - started) * 1000).rounded() } ?? -1
-                let last = moves.last.map { (($0 - started) * 1000).rounded() } ?? -1
-                done(["folded": browser.folded, "was": before,
-                      "frameMs": frameMs,
-                      "ticks": ticks.count, "tickWorst": pct(tickGaps, 1), "tickP95": pct(tickGaps, 0.95),
-                      "moved": moves.count, "firstMs": first, "lastMs": last,
-                      "worst": pct(gaps, 1), "p95": pct(gaps, 0.95), "median": pct(gaps, 0.5),
-                      "passes": passes.count, "busyMs": (passes.reduce(0, +) * 10).rounded() / 10,
-                      "longestPass": ((passes.max() ?? 0) * 10).rounded() / 10,
-                      "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10,
-                      "layersMoved": layers.moved, "layersMovedMax": layers.maxMoved, "redrawn": layers.redrawn, "addedLayers": layers.added,
-                      "redrawers": layers.redrawers, "pageWidths": pageWidths,
-                      "middle": middle, "track": ticker.tracked])
+            if track, let start {
+                var at = geometry(browser, window)
+                at["t"] = ((time - start) * 10000).rounded() / 10
+                tracked.append(at)
             }
         }
+        let observation = sampling.start(on: screen, minimum: 60)
+        defer {
+            frames.cancel()
+            observation.cancel()
+        }
+        // A quarter second at rest gives the display's actual pace.
+        try await Task.sleep(for: .seconds(0.25), tolerance: .zero)
+        let restTicks = timeline
+        let before = browser.folded
+        let started = CACurrentMediaTime()
+        start = started
+        let cpu0 = cpu()
+        browser.toggleFold()
+        var middle: [String: Any] = [:]
+        let inspect = Just(()).delay(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .sink { middle = census(window) }
+        defer { inspect.cancel() }
+        try await Task.sleep(for: .seconds(span), tolerance: .zero)
+        observation.cancel()
+        let cpu1 = cpu()
+        let passes = sampling.passes
+        let ticks = timeline.filter { $0.at >= started - 0.001 }
+        // The frames the column moved on, and the time between them.
+        // Not its last point: kept to whole pixels (PixelOffset), the
+        // spring's tail moves a half point every few frames, which is
+        // the column at rest, not a stall.
+        var moves: [CFTimeInterval] = []
+        let rest = ticks.last?.column ?? .nan
+        for (a, b) in zip(ticks, ticks.dropFirst()) where !a.column.isNaN && !b.column.isNaN && abs(b.column - a.column) > 0.01
+            && !(abs(a.column - rest) <= 1) {
+            moves.append(b.at)
+        }
+        let gaps = zip(moves, moves.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
+        let tickGaps = zip(ticks, ticks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
+        let restGaps = zip(restTicks, restTicks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
+        func pct(_ xs: [Double], _ p: Double) -> Double {
+            xs.isEmpty ? 0 : (xs[min(xs.count - 1, Int(Double(xs.count - 1) * p + 0.5))] * 10).rounded() / 10
+        }
+        let frameMs = pct(restGaps, 0.5)
+        let first = moves.first.map { (($0 - started) * 1000).rounded() } ?? -1
+        let last = moves.last.map { (($0 - started) * 1000).rounded() } ?? -1
+        return ["folded": browser.folded, "was": before,
+              "frameMs": frameMs,
+              "ticks": ticks.count, "tickWorst": pct(tickGaps, 1), "tickP95": pct(tickGaps, 0.95),
+              "moved": moves.count, "firstMs": first, "lastMs": last,
+              "worst": pct(gaps, 1), "p95": pct(gaps, 0.95), "median": pct(gaps, 0.5),
+              "passes": passes.count, "busyMs": (passes.reduce(0, +) * 10).rounded() / 10,
+              "longestPass": ((passes.max() ?? 0) * 10).rounded() / 10,
+              "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10,
+              "layersMoved": layers.moved, "layersMovedMax": layers.maxMoved, "redrawn": layers.redrawn, "addedLayers": layers.added,
+              "redrawers": layers.redrawers, "pageWidths": pageWidths,
+              "middle": middle, "track": tracked]
     }
 
     /// Where the page's card, the column and the window's buttons stand at
@@ -283,10 +262,6 @@ enum FoldFrames {
             out["lightsHidden"] = bar.isHidden
         }
         return out
-    }
-
-    private static func later(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { work() } }
     }
 
     /// This process's CPU time so far, in seconds.

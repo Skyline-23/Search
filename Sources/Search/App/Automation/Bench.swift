@@ -1962,7 +1962,11 @@ final class Bench {
 
         case "foldframes":
             guard Store.testing else { answer(["error": "foldframes is for test runs"]); return }
-            FoldFrames.run(browser, request, answer)
+            let measurement = Task {
+                do { channel.send(try await FoldFrames.measure(browser, request)) }
+                catch { channel.send(["error": error.localizedDescription]) }
+            }
+            channel.keep(AnyCancellable { measurement.cancel() })
 
         case "scrollframes":
             // A page flung up and down, frame by frame, in the staged window

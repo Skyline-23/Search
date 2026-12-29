@@ -18,7 +18,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
-import subprocess
 
 sv.use("fold-card")
 # A page of one colour, unlike any ground of the column's, served here.
@@ -36,8 +35,7 @@ RED = f"http://127.0.0.1:{red.server_port}/red"
 t = sv.T()
 
 try:
-    sv.setup(sidebar=True)
-    subprocess.run(["defaults", "write", sv.SUITE, "layout.cards", "-bool", "true"])
+    sv.setup(sidebar=True, **{"layout.cards": True, "window.glass": False})
     os.makedirs(sv.SUPPORT, exist_ok=True)
     json.dump({"tabs": [{"url": f"{sv.BASE}/tall", "title": "tall"}, {"url": f"{sv.BASE}/a", "title": "a"}], "active": 0},
               open(f"{sv.SUPPORT}/session.json", "w"))
@@ -47,6 +45,11 @@ try:
     sv.cmd({"do": "foldframes", "times": 2})  # staged, warmed up
     a = sv.cmd({"do": "foldframes", "times": 2, "track": True, "span": 0.6, "rest": 0.8})
     t.ok("staged off every screen", a["frame"][0] <= -10000, a["frame"])
+    t.ok("the plain card check uses cards with glass off", a["cards"] and not a["glass"])
+    # #2214. The card sits eight points inside the system window.
+    # Use the historical ten-point fallback only on a Mac with no reading.
+    gap = 8
+    radius = max(0, a["systemRadius"] - gap) if a["systemRadius"] > 0 else 10
     for p in a["presses"]:
         name = "away" if not p["was"] else "back"
         tr = [f for f in p["track"] if "card" in f]
@@ -63,7 +66,7 @@ try:
              folded["card"] == [0, 0, W, H] and folded["radius"] == 0, folded)
         out = tr[0] if name == "away" else tr[-1]
         t.ok(f"{name}: out, the card has its gap and corners",
-             W - out["card"][0] - out["card"][2] == 8 and out["radius"] == 10, out)
+             W - out["card"][0] - out["card"][2] == gap and abs(out["radius"] - radius) < 0.01, out)
     # The column out over the folded page is a floating card: its corners
     # round, the page showing in them, not the column's own ground (its
     # square background covered the rounded one). Light and dark, and
@@ -112,15 +115,14 @@ try:
 
     run_corners(False)
     sv.quit()
-    sv.setup(sidebar=True)
-    for k in ("layout.cards", "window.glass"):
-        subprocess.run(["defaults", "write", sv.SUITE, k, "-bool", "true"])
+    sv.setup(sidebar=True, **{"layout.cards": True, "window.glass": True})
     os.makedirs(sv.SUPPORT, exist_ok=True)
     json.dump({"tabs": [{"url": RED, "title": "red"}], "active": 0}, open(f"{sv.SUPPORT}/session.json", "w"))
     sv.launch()
     sv.cmd({"do": "resize", "width": 1200, "height": 760, "steps": 1})
     time.sleep(2)
-    sv.cmd({"do": "foldframes", "times": 2})
+    glass = sv.cmd({"do": "foldframes", "times": 2})
+    t.ok("the glass check uses cards with glass on", glass["cards"] and glass["glass"])
     run_corners(True)
 finally:
     t.done(); sv.finish()
