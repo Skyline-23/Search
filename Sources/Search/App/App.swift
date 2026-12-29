@@ -691,7 +691,9 @@ private struct QuitAndHelp: Commands {
         }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Search") {
-                if Links.shouldQuit() { NSApp.terminate(nil) }
+                if browser.windows.quitConfirmation.shouldQuit(activeDownloads: browser.fetches.activeCount) {
+                    NSApp.terminate(nil)
+                }
             }
             .keyboardShortcut("q", modifiers: .command)
         }

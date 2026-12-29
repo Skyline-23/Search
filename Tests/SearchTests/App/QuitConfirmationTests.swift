@@ -4,7 +4,8 @@ import XCTest
 
 @MainActor
 final class QuitConfirmationTests: XCTestCase {
-    private var previous: Any?
+    private lazy var store = isolatedSettings()
+    private lazy var prompt = QuitConfirmation(settings: store)
 
     override class func setUp() {
         TestWorld.enter()
@@ -13,23 +14,18 @@ final class QuitConfirmationTests: XCTestCase {
 
     override func setUp() async throws {
         _ = NSApplication.shared
-        previous = Store.settings.object(forKey: Preferences.confirmQuitKey)
-        Store.settings.set(true, forKey: Preferences.confirmQuitKey)
-    }
-
-    override func tearDown() async throws {
-        Store.settings.set(previous, forKey: Preferences.confirmQuitKey)
+        store.set(true, forKey: Preferences.confirmQuitKey)
     }
 
     func testOffByDefaultAndPreferencePersists() {
-        Store.settings.removeObject(forKey: Preferences.confirmQuitKey)
-        let prefs = Preferences()
+        store.removeObject(forKey: Preferences.confirmQuitKey)
+        let prefs = isolatedPreferences(store: store)
         XCTAssertFalse(prefs.confirmsQuit)
-        XCTAssertTrue(Links.shouldQuit())
+        XCTAssertTrue(prompt.shouldQuit(activeDownloads: 0))
         prefs.confirmsQuit = true
-        XCTAssertTrue(Preferences().confirmsQuit)
+        XCTAssertTrue(isolatedPreferences(store: store).confirmsQuit)
         prefs.confirmsQuit = false
-        XCTAssertTrue(Links.shouldQuit())
+        XCTAssertTrue(prompt.shouldQuit(activeDownloads: 0))
         XCTAssertNil(NSApp.modalWindow)
     }
 
@@ -59,7 +55,9 @@ final class QuitConfirmationTests: XCTestCase {
     func testRepeatedQuitDoesNotOpenAnotherQuestion() {
         XCTAssertFalse(answer("Cancel") {
             let window = NSApp.modalWindow
-            XCTAssertFalse(Links.shouldQuit())
+            XCTAssertFalse(self.prompt.shouldQuit(activeDownloads: 0))
+            let other = QuitConfirmation(settings: self.isolatedSettings())
+            XCTAssertTrue(other.shouldQuit(activeDownloads: 0), "an unrelated app is free to quit")
             XCTAssertTrue(NSApp.modalWindow === window)
         })
     }
@@ -81,8 +79,8 @@ final class QuitConfirmationTests: XCTestCase {
     }
 
     func testAsksWhileDownloadsAreRunningEvenWhenConfirmQuitIsOff() {
-        Store.settings.set(false, forKey: Preferences.confirmQuitKey)
-        XCTAssertTrue(Links.shouldQuit(activeDownloads: 0))
+        store.set(false, forKey: Preferences.confirmQuitKey)
+        XCTAssertTrue(prompt.shouldQuit(activeDownloads: 0))
 
         var singleText = ""
         XCTAssertFalse(answer("Cancel", activeDownloads: 1) {
@@ -99,7 +97,7 @@ final class QuitConfirmationTests: XCTestCase {
     }
 
     func testActiveDownloadMessageWinsWhenConfirmQuitIsAlsoOn() {
-        Store.settings.set(true, forKey: Preferences.confirmQuitKey)
+        store.set(true, forKey: Preferences.confirmQuitKey)
         var text = ""
         XCTAssertFalse(answer("Cancel", activeDownloads: 2) {
             text = self.labels(NSApp.modalWindow?.contentView).joined(separator: "\n")
@@ -125,7 +123,7 @@ final class QuitConfirmationTests: XCTestCase {
                 XCTFail("No \(title) button")
             }
         }
-        let result = Links.shouldQuit(activeDownloads: activeDownloads)
+        let result = prompt.shouldQuit(activeDownloads: activeDownloads)
         answered = true
         XCTAssertTrue(fallback.isValid, "The native action must dismiss the confirmation")
         fallback.invalidate()
