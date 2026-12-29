@@ -45,7 +45,7 @@ extension Browser {
         // The tab you're on clicked while its video is full screen in a
         // Space of its own: all this window has of it is WebKit's
         // placeholder, so the video comes front (FullScreenReturn.swift).
-        if card == nil, FullScreenReturn.front(tab) { return }
+        if card == nil, windows.fullScreenReturn.front(tab) { return }
         // A click, with the address already in sight in its bar: the tab
         // keeps its name (Settings › Tabs › Clicking the tab you're on keeps
         // its name). Site Information… and ⌘L still open it.

@@ -189,7 +189,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // Live folders fetched, and kept fresh (LiveFolders.swift).
             Shared.windows.liveFolders.start()
             // Back to a page's full screen after ⌘Tab (FullScreenReturn.swift).
-            FullScreenReturn.start()
+            Shared.windows.fullScreenReturn.start()
             // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).
             Shared.windows.screenshots.follow(Shared.windows.preferences.$screenshotsInDownloads.eraseToAnyPublisher())
             // The pairing with Apple Passwords the last Search kept, picked

@@ -391,6 +391,7 @@ final class Browsers {
     private(set) lazy var tabDrag = TabDrag(input: input)
     let undo = TabUndo()
     let focus = Front()
+    private(set) lazy var fullScreenReturn = FullScreenReturn(windows: self)
     private(set) lazy var scene = SceneSlot(windows: self)
 
     init(pins: PinLibrary, records: WindowRecords, sessions: any SessionRows,

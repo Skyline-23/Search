@@ -26,6 +26,21 @@ final class FullScreenReturnTests: WindowTestCase {
         return made
     }
 
+    func testWatchingActivationsDoesNotKeepAnotherApplicationAlive() {
+        let center = NotificationCenter()
+        let other = isolatedWindows()
+        XCTAssertFalse(testWindows.fullScreenReturn === other.fullScreenReturn)
+        weak var released: FullScreenReturn?
+        do {
+            let watching = FullScreenReturn(windows: other)
+            watching.start(center: center, workspace: center)
+            watching.start(center: center, workspace: center)
+            released = watching
+            center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        }
+        XCTAssertNil(released)
+    }
+
     func testBackToTheFullScreenWindowNotThePlaceholder() {
         _ = NSApplication.shared
         let browserWindow = window(), fullScreen = window()
@@ -62,13 +77,13 @@ final class FullScreenReturnTests: WindowTestCase {
         _ = NSApplication.shared
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
-        XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(window()))
-        if let own = browser.window { XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(own)) }
+        XCTAssertFalse(testWindows.fullScreenReturn.holdsFullScreenPage(window()))
+        if let own = browser.window { XCTAssertFalse(testWindows.fullScreenReturn.holdsFullScreenPage(own)) }
         // Noted as the app is left, a window that holds no full-screen page
         // is not remembered: coming back changes nothing (and a test run
         // never fronts a window at all).
-        FullScreenReturn.leaving(key: window())
-        FullScreenReturn.back()
+        testWindows.fullScreenReturn.leaving(key: window())
+        testWindows.fullScreenReturn.back()
     }
 
     /// The tab on show chosen again in its window (idea 1046): its row or pin
@@ -80,7 +95,7 @@ final class FullScreenReturnTests: WindowTestCase {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         guard let tab = browser.active else { return XCTFail("no tab") }
-        XCTAssertFalse(FullScreenReturn.front(tab))
+        XCTAssertFalse(testWindows.fullScreenReturn.front(tab))
         browser.select(index: 0)
         XCTAssertEqual(browser.activeID, tab.id)
         // As chosen from the browser's window, key: the video's window.

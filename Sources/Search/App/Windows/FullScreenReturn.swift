@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 // Back to a page's full screen. A video, or a page that asked for full
@@ -31,47 +32,43 @@ import WebKit
 // whose window is meant to be used beside the video. The whole-window mode
 // also skips the return. Otherwise, at most once in `gap`.
 @MainActor
-enum FullScreenReturn {
+final class FullScreenReturn {
+    private weak var windows: Browsers?
+
+    init(windows: Browsers) { self.windows = windows }
+
     /// WebKit's full-screen window, key as the app was left.
-    private static weak var left: NSWindow?
-    private static var watches: [NSObjectProtocol] = []
+    private weak var left: NSWindow?
+    private var watches = Set<AnyCancellable>()
     /// When a full-screen window was last brought back on a landing.
-    private static var lastBounce: TimeInterval = -.infinity
+    private var lastBounce: TimeInterval = -.infinity
     /// The least time between two landings that bring the video back.
     static let gap: TimeInterval = 0.3
 
-    static func start() {
+    func start(center: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         guard watches.isEmpty else { return }
-        let center = NotificationCenter.default
-        watches = [
-            // Before the key window resigns, which it does as the app goes.
-            center.addObserver(forName: NSApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { leaving(key: NSApp.keyWindow) }
-            },
-            // A turn later: AppKit hands out the key window as it activates.
-            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { back() } }
-            },
-            // A browser's window made key: by a click, or by a swipe, Mission
-            // Control, ⌘`, the Window menu, the Dock. The click is read now,
-            // while it is the event in hand; the rest a turn later, once
-            // AppKit and WebKit have settled.
-            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
-                MainActor.assumeIsolated {
-                    guard let window = note.object as? NSWindow, Shared.windows.browser(for: window) != nil else { return }
-                    let clicked = mouseDown(in: window)
-                    DispatchQueue.main.async { MainActor.assumeIsolated { landed(on: window, clicked: clicked) } }
-                }
-            },
-            // The Space of a browser's window that is already key come into view.
-            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated {
-                    guard NSApp.isActive, let window = NSApp.keyWindow, Shared.windows.browser(for: window) != nil else { return }
-                    let clicked = mouseDown(in: window)
-                    DispatchQueue.main.async { MainActor.assumeIsolated { landed(on: window, clicked: clicked) } }
-                }
-            },
-        ]
+        // Before the key window resigns, which it does as the app goes.
+        center.publisher(for: NSApplication.willResignActiveNotification)
+            .sink { [weak self] _ in self?.leaving(key: NSApp.keyWindow) }
+            .store(in: &watches)
+        // A turn later: AppKit hands out the key window as it activates.
+        center.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.back() }
+            .store(in: &watches)
+
+        // Read the click while it is the event in hand, then let AppKit
+        // and WebKit settle for a turn before checking where we landed.
+        let key = center.publisher(for: NSWindow.didBecomeKeyNotification)
+            .compactMap { $0.object as? NSWindow }
+        let space = workspace.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .compactMap { _ in NSApp.isActive ? NSApp.keyWindow : nil }
+        key.merge(with: space)
+            .filter { [weak self] window in self?.windows?.browser(for: window) != nil }
+            .map { ($0, Self.mouseDown(in: $0)) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] window, clicked in self?.landed(on: window, clicked: clicked) }
+            .store(in: &watches)
     }
 
     /// Whether the event in hand is a mouse-down in `window`, just now: a
@@ -86,12 +83,12 @@ enum FullScreenReturn {
     /// Landed on `window`, a browser's window now key: if the tab in front of
     /// it has its page in WebKit's full-screen window, that window key and
     /// front again (`landing`). Never in a test run.
-    static func landed(on window: NSWindow, clicked: Bool) {
-        guard !Store.testing, let browser = Shared.windows.browser(for: window),
+    func landed(on window: NSWindow, clicked: Bool) {
+        guard !Store.testing, let browser = windows?.browser(for: window),
               NSApp.keyWindow === window, let tab = browser.active
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard let full = landing(front: tab.built?.window, key: window, clicked: clicked,
+        guard let full = Self.landing(front: tab.built?.window, key: window, clicked: clicked,
                                  keepsWindow: browser.prefs.keepsWindow,
                                  fullScreenInWindow: browser.prefs.fullScreenInWindow && InWindowFullScreen.available,
                                  sinceLast: now - lastBounce, fills: holdsFullScreenPage)
@@ -115,16 +112,16 @@ enum FullScreenReturn {
     }
 
     /// The app being left with `key` the key window.
-    static func leaving(key: NSWindow?) {
+    func leaving(key: NSWindow?) {
         left = key.flatMap { holdsFullScreenPage($0) ? $0 : nil }
     }
 
     /// The app back: the full-screen window it was left from, key and front
     /// again. Never in a test run, whose windows stay off every screen.
-    static func back() {
+    func back() {
         defer { left = nil }
         guard !Store.testing,
-              let window = returning(left: left, key: NSApp.keyWindow,
+              let window = Self.returning(left: left, key: NSApp.keyWindow,
                                      clicked: NSEvent.pressedMouseButtons != 0,
                                      fills: holdsFullScreenPage)
         else { return }
@@ -140,8 +137,8 @@ enum FullScreenReturn {
     /// the click is spent; false, with nothing done, for any other page, or
     /// pressed in the full-screen window itself. A test run never fronts.
     @discardableResult
-    static func front(_ tab: Tab) -> Bool {
-        guard let window = returning(left: tab.built?.window, key: NSApp.keyWindow,
+    func front(_ tab: Tab) -> Bool {
+        guard let window = Self.returning(left: tab.built?.window, key: NSApp.keyWindow,
                                      clicked: false, fills: holdsFullScreenPage)
         else { return false }
         if !Store.testing { window.makeKeyAndOrderFront(nil) }
@@ -160,12 +157,12 @@ enum FullScreenReturn {
 
     /// Whether `window` is WebKit's full-screen window for a tab's page: the
     /// page is in it, not in its browser's window, and full screen.
-    static func holdsFullScreenPage(_ window: NSWindow) -> Bool {
-        Shared.windows.all.contains { browser in
+    func holdsFullScreenPage(_ window: NSWindow) -> Bool {
+        windows?.all.contains { browser in
             window !== browser.window && browser.tabs.contains { tab in
                 guard let page = tab.built else { return false }
                 return page.window === window && page.fullscreenState == .inFullscreen
             }
-        }
+        } ?? false
     }
 }

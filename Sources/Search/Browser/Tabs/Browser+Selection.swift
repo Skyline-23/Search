@@ -215,7 +215,7 @@ extension Browser {
         }
         // The number of the tab you're on, its video full screen elsewhere:
         // the video front, as a click on its row (FullScreenReturn.swift).
-        if tab.id == activeID, FullScreenReturn.front(tab) { return }
+        if tab.id == activeID, windows.fullScreenReturn.front(tab) { return }
         select(tab, unfoldGroup: false, taking: true)
     }
 
