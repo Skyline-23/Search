@@ -426,7 +426,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// `load` now, or in its turn while the page is out of sight (LoadTurns).
-    func inTurn(_ load: @escaping LoadTurns.Load) { pageServices.turns.start(self, load) }
+    func inTurn(_ load: any PageLoad) { pageServices.turns.start(self, load) }
 
     /// WebKit draws the page in a view of its own, sized with this one, and
     /// AppKit rounds a view it sizes to the screen's pixels as it is seen at

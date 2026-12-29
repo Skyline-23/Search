@@ -1,5 +1,14 @@
+import Combine
 import AppKit
 import WebKit
+
+/// A request can become obsolete while it waits. Only the queue supplies
+/// the page, so a pending request need not keep a closed view alive.
+@MainActor
+protocol PageLoad {
+    @discardableResult
+    func begin(in view: PageView) -> Bool
+}
 
 // Pages out of sight load a few at a time.
 //
@@ -32,21 +41,16 @@ final class LoadTurns {
         return set > 0 ? set : min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
     }
 
-    /// A load: true when it asked for a page, false when it found it was
-    /// no longer wanted (another load came after it, its view went).
-    typealias Load = () -> Bool
-
     private final class Turn {
         weak var view: PageView?
-        var watch: NSKeyValueObservation?
         var started = false
-        var ends: [DispatchWorkItem] = []
+        var observers = Set<AnyCancellable>()
         init(_ view: PageView) { self.view = view }
     }
 
     private struct Waiting {
         weak var view: PageView?
-        let load: Load
+        let load: any PageLoad
     }
 
     private var turns: [ObjectIdentifier: Turn] = [:]
@@ -69,11 +73,11 @@ final class LoadTurns {
     /// `load` for `view`: now, if the view is in sight or a turn is free;
     /// otherwise once one is. A load asked for again replaces the one
     /// waiting.
-    func start(_ view: PageView, _ load: @escaping Load) {
+    func start(_ view: PageView, _ load: any PageLoad) {
         waiting.removeAll { $0.view == nil || $0.view === view }
         finish(ObjectIdentifier(view), next: false)
         if Self.inSight(view) {
-            _ = load()
+            load.begin(in: view)
         } else if turns.count < at {
             run(view, load)
         } else {
@@ -88,7 +92,7 @@ final class LoadTurns {
         finish(ObjectIdentifier(view))
         guard let index = waiting.firstIndex(where: { $0.view === view }) else { return }
         let load = waiting.remove(at: index).load
-        _ = load()
+        load.begin(in: view)
     }
 
     /// A page that leaves this application must not start an old queued load.
@@ -97,36 +101,36 @@ final class LoadTurns {
         finish(ObjectIdentifier(view))
     }
 
-    private func run(_ view: PageView, _ load: Load) {
+    private func run(_ view: PageView, _ load: any PageLoad) {
         let id = ObjectIdentifier(view)
         let turn = Turn(view)
         turns[id] = turn
-        let key = ObjectIdentifier(turn)
-        turn.watch = view.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
-            MainActor.assumeIsolated {
-                guard let self, let turn = self.turns[id], ObjectIdentifier(turn) == key else { return }
-                if view.isLoading { turn.started = true } else if turn.started { self.finish(id) }
+        view.publisher(for: \.isLoading, options: [.new])
+            .sink { [weak self, weak turn] loading in
+                guard let self, let turn, turns[id] === turn else { return }
+                if loading { turn.started = true } else if turn.started { finish(id) }
             }
-        }
-        for (after, unless) in [(2.0, true), (20.0, false)] {
-            let end = DispatchWorkItem { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, let turn = self.turns[id], ObjectIdentifier(turn) == key, !(unless && turn.started) else { return }
-                    self.finish(id)
+            .store(in: &turn.observers)
+        // The short limit covers requests that never start. Once the
+        // page starts, only the hard limit can give its slot back early.
+        for (after, onlyIfIdle) in [(2, true), (20, false)] {
+            Just(()).delay(for: .seconds(after), scheduler: DispatchQueue.main)
+                .sink { [weak self, weak turn] in
+                    guard let self, let turn, turns[id] === turn, !(onlyIfIdle && turn.started) else { return }
+                    finish(id)
                 }
-            }
-            turn.ends.append(end)
-            DispatchQueue.main.asyncAfter(deadline: .now() + after, execute: end)
+                .store(in: &turn.observers)
         }
-        // Asked again while still loading, it may never stop loading in
-        // between to say it started.
-        if !load() { finish(id) } else if view.isLoading { turn.started = true }
+        let began = load.begin(in: view)
+        // Opening a page can synchronously replace the request. A stale
+        // return must not release the slot belonging to the replacement.
+        guard turns[id] === turn else { return }
+        if !began { finish(id) } else if view.isLoading { turn.started = true }
     }
 
     private func finish(_ id: ObjectIdentifier, next more: Bool = true) {
         guard let turn = turns.removeValue(forKey: id) else { return }
-        turn.watch?.invalidate()
-        turn.ends.forEach { $0.cancel() }
+        turn.observers.removeAll()
         if more { next() }
     }
 
@@ -142,7 +146,7 @@ final class LoadTurns {
             let first = waiting.removeFirst()
             guard let view = first.view else { continue }
             if Self.inSight(view) {
-                _ = first.load()
+                first.load.begin(in: view)
             } else {
                 run(view, first.load)
             }

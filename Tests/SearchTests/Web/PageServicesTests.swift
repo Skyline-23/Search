@@ -58,6 +58,40 @@ final class PageServicesTests: XCTestCase {
         XCTAssertEqual(a.defaults.double(forKey: "zoom.site.example"), 1.25)
     }
 
+    @MainActor
+    private final class Log {
+        var started = [String]()
+    }
+
+    private struct Request: PageLoad {
+        let log: Log
+        let name: String
+        var starts = true
+        var replacement: String?
+
+        func begin(in view: PageView) -> Bool {
+            log.started.append(name)
+            if let replacement { view.inTurn(Request(log: log, name: replacement)) }
+            return starts
+        }
+    }
+
+    func testAReplacedRequestCannotReleaseItsSuccessorsTurn() {
+        let services = isolatedWindows().pageServices
+        services.settings.set(1, forKey: "load.turns")
+        let a = Tab(services: services, shy: true)
+        let b = Tab(services: services, shy: true)
+        defer { b.close() }
+        let log = Log()
+        a.web.inTurn(Request(log: log, name: "old", starts: false, replacement: "new"))
+        b.web.inTurn(Request(log: log, name: "waiting"))
+        XCTAssertEqual(log.started, ["old", "new"])
+        XCTAssertEqual(services.turns.loadingCount, 1)
+        XCTAssertEqual(services.turns.waitingCount, 1)
+        a.close()
+        XCTAssertEqual(log.started, ["old", "new", "waiting"])
+    }
+
     func testClosingTheLoadingTabHandsItsTurnBackWithoutTheTimeout() {
         let left = isolatedWindows().pageServices
         let right = isolatedWindows().pageServices
@@ -67,18 +101,18 @@ final class PageServicesTests: XCTestCase {
         let c = Tab(services: right, shy: true)
         let d = Tab(services: left, shy: true)
         defer { b.close(); c.close() }
-        var called: [String] = []
-        a.web.inTurn { called.append("A"); return true }
-        b.web.inTurn { called.append("replaced"); return true }
-        d.web.inTurn { called.append("cancelled"); return true }
-        b.web.inTurn { called.append("B"); return true }
-        c.web.inTurn { called.append("C"); return true }
-        XCTAssertEqual(called, ["A", "C"])
+        let log = Log()
+        a.web.inTurn(Request(log: log, name: "A"))
+        b.web.inTurn(Request(log: log, name: "replaced"))
+        d.web.inTurn(Request(log: log, name: "cancelled"))
+        b.web.inTurn(Request(log: log, name: "B"))
+        c.web.inTurn(Request(log: log, name: "C"))
+        XCTAssertEqual(log.started, ["A", "C"])
         XCTAssertEqual(left.turns.waitingCount, 2)
         d.close()
         XCTAssertEqual(left.turns.waitingCount, 1)
         a.close()
-        XCTAssertEqual(called, ["A", "C", "B"])
+        XCTAssertEqual(log.started, ["A", "C", "B"])
         XCTAssertEqual(left.turns.loadingCount, 1)
         XCTAssertEqual(right.turns.loadingCount, 1)
         XCTAssertEqual(left.turns.waitingCount, 0)
@@ -89,14 +123,14 @@ final class PageServicesTests: XCTestCase {
         services.settings.set(1, forKey: "load.turns")
         let tabs = (0..<5).map { _ in Tab(services: services, shy: true) }
         defer { for tab in tabs { tab.close() } }
-        var order = [Int]()
+        let log = Log()
         for (n, tab) in tabs.enumerated() {
-            tab.web.inTurn { order.append(n); return n == 0 || n == 4 }
+            tab.web.inTurn(Request(log: log, name: String(n), starts: n == 0 || n == 4))
         }
         services.turns.shown(tabs[3].web)
-        XCTAssertEqual(order, [0, 3])
+        XCTAssertEqual(log.started, ["0", "3"])
         services.turns.shown(tabs[0].web)
-        XCTAssertEqual(order, [0, 3, 1, 2, 4])
+        XCTAssertEqual(log.started, ["0", "3", "1", "2", "4"])
         XCTAssertEqual(services.turns.loadingCount, 1)
         XCTAssertEqual(services.turns.waitingCount, 0)
     }

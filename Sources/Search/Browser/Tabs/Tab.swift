@@ -2099,13 +2099,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 guard let tab, tab.loadGeneration == token else { return }
                 // Out of sight, in its turn (LoadTurns).
                 let view = tab.web
-                view.inTurn { [weak tab, weak view] in
-                    guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
-                    view.open(url)
-                    // Back, from a page that came out of one of Search's own, goes there.
-                    tab.steps()
-                    return true
-                }
+                view.inTurn(ScheduledNavigation(tab: tab, generation: token, action: .open(url, recordSteps: true)))
             }
             SharedSignIns.beforeLoad(in: tab.store) { ready() }
             tab.services.web.shield.whenReady { ready() }
@@ -2488,37 +2482,66 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         // Out of sight, in its turn (LoadTurns): the check after it too,
         // timed from when it was asked for.
-        view.inTurn { [weak self, weak view] in
-            guard let self, let view, self.loadGeneration == token, self.built === view else { return false }
-            // A tab that slept has its own history to go back to — the page, its
-            // back list and its scroll position, in one. Anything else starts
-            // from the address. A file does too: its history comes back without
-            // the folder it may read, and showed nothing.
-            if let state, !url.isFileURL {
-                view.interactionState = state
-            } else {
+        view.inTurn(ScheduledNavigation(tab: self, generation: token, action: .restore(url, state)))
+    }
+
+    /// An unstarted page carries only data and a weak reference to the
+    /// tab. All four entry points use the same generation and owner check.
+    private struct ScheduledNavigation: PageLoad {
+        enum Action {
+            case open(URL, recordSteps: Bool)
+            case restore(URL, Any?)
+            case reload(fromOrigin: Bool)
+        }
+
+        weak var tab: Tab?
+        let generation: UInt64
+        let action: Action
+
+        func begin(in view: PageView) -> Bool {
+            guard let tab, tab.loadGeneration == generation, tab.built === view else { return false }
+            switch action {
+            case .open(let url, let recordSteps):
                 view.open(url)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak view] in
-                // A page that has said why it isn't there (recoverFromCrash gave
-                // up, or it never arrived) isn't asked for again behind that.
-                guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil else { return }
-                guard self.built?.url?.absoluteString != "about:blank" else {
-                    view.open(url)
-                    return
-                }
-                view.evaluateJavaScript("document.readyState") { [weak self, weak view] _, error in
-                    MainActor.assumeIsolated {
-                        guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil,
-                              let error = error as NSError? else { return }
-                        guard error.domain == WKErrorDomain,
-                              error.code == WKError.webContentProcessTerminated.rawValue
-                        else { return }
-                        view.open(url)
-                    }
-                }
+                // Back from a page that came out of one of Search's own goes there.
+                if recordSteps { tab.steps() }
+            case .restore(let url, let state):
+                tab.restorePage(url, state: state, in: view, token: generation)
+            case .reload(let fromOrigin):
+                if fromOrigin { view.reloadFromOrigin() } else { view.reload() }
             }
             return true
+        }
+    }
+
+    private func restorePage(_ url: URL, state: Any?, in view: PageView, token: UInt64) {
+        // A tab that slept has its own history to go back to — the page, its
+        // back list and its scroll position, in one. Anything else starts
+        // from the address. A file does too: its history comes back without
+        // the folder it may read, and showed nothing.
+        if let state, !url.isFileURL {
+            view.interactionState = state
+        } else {
+            view.open(url)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak view] in
+            // A page that has said why it isn't there (recoverFromCrash gave
+            // up, or it never arrived) isn't asked for again behind that.
+            guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil else { return }
+            guard self.built?.url?.absoluteString != "about:blank" else {
+                view.open(url)
+                return
+            }
+            view.evaluateJavaScript("document.readyState") { [weak self, weak view] _, error in
+                MainActor.assumeIsolated {
+                    guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil,
+                          let error = error as NSError? else { return }
+                    guard error.domain == WKErrorDomain,
+                          error.code == WKError.webContentProcessTerminated.rawValue
+                    else { return }
+                    view.open(url)
+                }
+            }
         }
     }
 
@@ -2541,11 +2564,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if hollow, let address {
             loadGeneration &+= 1
             let token = loadGeneration, view = web
-            view.inTurn { [weak self, weak view] in
-                guard let self, let view, self.loadGeneration == token, self.built === view else { return false }
-                view.open(address)
-                return true
-            }
+            view.inTurn(ScheduledNavigation(tab: self, generation: token, action: .open(address, recordSteps: false)))
             return
         }
         guard let built else { return }
@@ -2700,17 +2719,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Out of sight, in its turn (LoadTurns).
         loadGeneration &+= 1
         let token = loadGeneration, view = web, again = address.flatMap { hollow || $0.isFileURL ? $0 : nil }
-        view.inTurn { [weak self, weak view] in
-            guard let self, let view, self.loadGeneration == token, self.built === view else { return false }
-            if let again {
-                view.open(again)
-            } else if fromOrigin {
-                view.reloadFromOrigin()
-            } else {
-                view.reload()
-            }
-            return true
-        }
+        let action = again.map { ScheduledNavigation.Action.open($0, recordSteps: false) } ?? .reload(fromOrigin: fromOrigin)
+        view.inTurn(ScheduledNavigation(tab: self, generation: token, action: action))
     }
     var siteDataReloadAddress: URL? {
         guard page == nil, pending == nil, built != nil, let shown = restAddress,
