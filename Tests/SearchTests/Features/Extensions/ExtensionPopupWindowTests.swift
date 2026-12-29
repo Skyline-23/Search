@@ -7,7 +7,7 @@ import XCTest
 /// model only: no window is ever made here.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionPopupWindowTests: XCTestCase {
+final class ExtensionPopupWindowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -24,25 +24,25 @@ final class ExtensionPopupWindowTests: XCTestCase {
     }
 
     func testPopupsAreNeverWrittenDown() {
-        let first = Browser(record: WindowRecord())
-        let second = Browser(record: WindowRecord())
-        let popup = Browser(record: WindowRecord())
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let second = testWindows.makeWindow(record: WindowRecord())
+        let popup = testWindows.makeWindow(record: WindowRecord())
         popup.extensionPopup = "some-extension"
         registerForTest(first)
         registerForTest(popup)
         registerForTest(second)
-        XCTAssertTrue(Shared.windows.saved.contains { $0 === first })
-        XCTAssertTrue(Shared.windows.saved.contains { $0 === second })
-        XCTAssertFalse(Shared.windows.saved.contains { $0 === popup })
+        XCTAssertTrue(testWindows.saved.contains { $0 === first })
+        XCTAssertTrue(testWindows.saved.contains { $0 === second })
+        XCTAssertFalse(testWindows.saved.contains { $0 === popup })
     }
 
     func testExtensionsSeeAPopupAsOne() async throws {
-        let popup = Browser(record: WindowRecord())
+        let popup = testWindows.makeWindow(record: WindowRecord())
         popup.extensionPopup = "some-extension"
-        let plain = Browser(record: WindowRecord())
+        let plain = testWindows.makeWindow(record: WindowRecord())
         let context = WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: Self.extensionFolder()))
-        XCTAssertEqual(ExtensionWindow(owner: Extensions.shared, browser: popup).windowType(for: context), .popup)
-        XCTAssertEqual(ExtensionWindow(owner: Extensions.shared, browser: plain).windowType(for: context), .normal)
+        XCTAssertEqual(ExtensionWindow(owner: testExtensions, browser: popup).windowType(for: context), .popup)
+        XCTAssertEqual(ExtensionWindow(owner: testExtensions, browser: plain).windowType(for: context), .normal)
     }
 
     func testAPopupWithASizeButNoPlaceIsCentred() throws {

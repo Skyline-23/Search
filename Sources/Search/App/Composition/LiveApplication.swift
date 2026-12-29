@@ -12,6 +12,7 @@ struct LiveApplication: ApplicationSource {
         let preferences = Shared.prefs
         let pages = PageDependencies(
             connections: LivePageConnections(),
+            extensionStorage: InstalledExtensions(settings: preferences.store),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
@@ -53,7 +54,7 @@ struct LiveApplication: ApplicationSource {
         window.pageServices.loading.shield.compile()
         window.webPermissions.portal.setEnabled(prefs.detectsCaptivePortals)
         CustomFilters.shared.start()
-        if #available(macOS 15.4, *) { Extensions.of(window.profileID).start(for: window) }
+        if #available(macOS 15.4, *) { window.extensionOwner.start(for: window) }
         if prefs.bench {
             window.automation.bench.start(for: window)
         } else if prefs.benchRefused {

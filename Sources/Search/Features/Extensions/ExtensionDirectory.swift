@@ -1,0 +1,94 @@
+import WebKit
+
+/// Persistence and process integrations used by a profile's extensions.
+/// A temporary application supplies its own defaults, file roots and
+/// nonpersistent controllers. It does not start updates or install proxies.
+@MainActor
+protocol ExtensionStorage: AnyObject {
+    var startsAutomatically: Bool { get }
+    func directory(for profile: UUID) -> URL
+    func preferences(for profile: UUID) -> UserDefaults
+    @available(macOS 15.4, *)
+    func configuration(for profile: UUID) -> WKWebExtensionController.Configuration
+    @available(macOS 15.4, *)
+    func changed(_ owner: Extensions)
+    @available(macOS 15.4, *)
+    func erase(_ profile: UUID, controller: WKWebExtensionController?)
+}
+
+/// Page configurations cannot change controllers after construction.
+/// Read the sharing policy once, even if the switch changes before the
+/// next window opens. Profiles that share Personal never retire its owner.
+@MainActor
+final class ExtensionDirectory {
+    private weak var windows: Browsers?
+    private let profiles: ProfileDirectory
+    private let storage: any ExtensionStorage
+    let separate: Bool
+
+    // Search also runs on macOS 14. The controller class is only available
+    // from 15.4, so keep the availability boundary in this one directory.
+    private var owners: [UUID: NSObject] = [:]
+
+    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage, separate: Bool) {
+        self.windows = windows
+        self.profiles = profiles
+        self.storage = storage
+        self.separate = separate
+    }
+
+    @available(macOS 15.4, *)
+    func owner(for profile: UUID) -> Extensions {
+        let id = separate ? profile : Profile.personalID
+        if let owner = owners[id] as? Extensions { return owner }
+        let owner = Extensions(profile: id, windows: windows, profiles: profiles, storage: storage, separate: separate)
+        owners[id] = owner
+        return owner
+    }
+
+    /// The import sheet can outlive its selected profile. A missing
+    /// destination must never redirect an installation to Personal.
+    @available(macOS 15.4, *)
+    func importTarget(_ choice: UUID?, from current: UUID) -> Extensions? {
+        guard separate else { return owner(for: Profile.personalID) }
+        let id = choice ?? current
+        guard profiles.profiles.list.contains(where: { $0.id == id }) else { return nil }
+        return owner(for: id)
+    }
+
+    @available(macOS 15.4, *)
+    func attach(_ config: WKWebViewConfiguration, profile: UUID, shy: Bool) {
+        guard storage.startsAutomatically else { return }
+        let owner = owner(for: profile)
+        if !shy || owner.contexts.values.contains(where: \.hasAccessToPrivateData) { owner.attach(config) }
+    }
+
+    /// The configuration for an extension's page, or nil for anything else.
+    func configuration(for url: URL, profileID: UUID) -> WKWebViewConfiguration? {
+        guard #available(macOS 15.4, *) else { return nil }
+        let url = Extensions.current(url)
+        guard url.scheme == Extensions.scheme else { return nil }
+        guard let context = owner(for: profileID).controller.extensionContext(for: url),
+              let configuration = context.webViewConfiguration else { return nil }
+        ExtensionSandbox.attach(configuration, for: context)
+        return configuration
+    }
+
+    @available(macOS 15.4, *)
+    func ownsPages(_ scripts: WKUserContentController) -> Bool {
+        owners.values.contains { ($0 as? Extensions)?.pageScripts === scripts }
+    }
+
+    @available(macOS 15.4, *)
+    func forget(_ profile: UUID) {
+        guard profile != Profile.personalID else { return }
+        let owner = owners.removeValue(forKey: profile) as? Extensions
+        owner?.retire()
+        storage.erase(profile, controller: owner?.controller)
+    }
+}
+
+extension Browser {
+    @available(macOS 15.4, *)
+    var extensionOwner: Extensions { pageServices.extensions.owner(for: profileID) }
+}

@@ -168,20 +168,20 @@ extension Browser {
     /// The page's "Add to Search" was pressed: the extension this tab is showing.
     func addFromStore(_ tab: Tab) {
         guard #available(macOS 15.4, *), let url = tab.address, let id = Crx.storeID(of: url) else { return }
-        Extensions.of(profileID).install(from: id)
+        extensionOwner.install(from: id)
     }
 
     /// Tells a store page what is installed and what is on its way, so its
     /// button can say "Added to Search" or "Adding…".
     func tellStore(_ tab: Tab) {
         guard #available(macOS 15.4, *), let url = tab.address, StoreOffer.isStorePage(url) else { return }
-        tab.tellStore(installed: Extensions.of(profileID).installed.map(\.id), busy: Extensions.of(profileID).busy.sorted())
+        tab.tellStore(installed: extensionOwner.installed.map(\.id), busy: extensionOwner.busy.sorted())
     }
 
     /// And tells every store page again whenever either changes.
     func followStore() {
         guard #available(macOS 15.4, *) else { return }
-        let extensions = Extensions.of(profileID)
+        let extensions = extensionOwner
         storeWatch = extensions.$installed.map { _ in () }
             .merge(with: extensions.$busy.map { _ in () })
             .receive(on: DispatchQueue.main)

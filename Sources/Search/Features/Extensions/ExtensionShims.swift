@@ -7615,7 +7615,7 @@ enum ExtensionShims {
         owner.defaults.removeObject(forKey: clipboardReadKey(id))
         let scope = owner.scoped(id)
         clipboardReadRefused.remove(scope)
-        Extensions.touchedView[scope] = nil
+        owner.touchedView[scope] = nil
     }
 
     /// True only when the user approved `clipboardRead` — at install time
@@ -7737,10 +7737,10 @@ enum ExtensionShims {
             }
         }
 
-        let extWhen = [Extensions.touched[scope], Extensions.clicked[scope]].compactMap { $0 }.max()
+        let extWhen = [owner.touched[scope], owner.clicked[scope]].compactMap { $0 }.max()
         if let extWhen, now.timeIntervalSince(extWhen) < clipboardGestureWindow {
             var candidates: [WKWebView] = []
-            if let touched = Extensions.touchedView[scope]?.view,
+            if let touched = owner.touchedView[scope]?.view,
                ExtensionOffscreen.reasons(of: touched) == nil,
                touched.window != nil || Store.testing {
                 candidates.append(touched)
@@ -7751,11 +7751,11 @@ enum ExtensionShims {
             }
             for web in candidates {
                 if await claim(web, token, false) {
-                    let latest = [Extensions.touched[scope], Extensions.clicked[scope]].compactMap { $0 }.max()
+                    let latest = [owner.touched[scope], owner.clicked[scope]].compactMap { $0 }.max()
                     guard latest == extWhen else { return nil }
-                    Extensions.touched[scope] = nil
-                    Extensions.clicked[scope] = nil
-                    Extensions.touchedView[scope] = nil
+                    owner.touched[scope] = nil
+                    owner.clicked[scope] = nil
+                    owner.touchedView[scope] = nil
                     return .touchedExtensionPage
                 }
             }
@@ -8031,7 +8031,7 @@ enum ExtensionShims {
                 }
                 // Only when you have just done something in it, as Chrome
                 // asks: never on its own, from its worker.
-                guard Extensions.justUsed(scope) else {
+                guard owner.justUsed(scope) else {
                     throw Unsupported(what: "downloads.open() may only be called in response to a user gesture.")
                 }
                 guard owner.ownDownloads[id]?.contains(keep.path) == true else {
@@ -8383,7 +8383,7 @@ enum ExtensionShims {
         // again. Nil while you have just used the extension, whose click
         // may mean to run a file once more, and once it is unloaded.
         case "scripting.repeat":
-            let used = [Extensions.clicked[scope], Extensions.pressed[scope], Extensions.touched[scope]].compactMap { $0 }.max()
+            let used = [owner.clicked[scope], owner.pressed[scope], owner.touched[scope]].compactMap { $0 }.max()
             guard owner.contexts[id] === context, context.isLoaded, used.map({ Date().timeIntervalSince($0) >= 10 }) ?? true,
                   let loaded = owner.loadedAt[id] else { return nil }
             return String(loaded.timeIntervalSinceReferenceDate)
@@ -8465,7 +8465,7 @@ enum ExtensionShims {
                 // WebKit's mark for an all-sites request it put off is kept
                 // with no date: taken as pending only within 10 s of a real
                 // click or key, in a page or in the extension's own.
-                let when = [owner.pageTouched, Extensions.clicked[scope], Extensions.touched[scope]].compactMap { $0 }.max()
+                let when = [owner.pageTouched, owner.clicked[scope], owner.touched[scope]].compactMap { $0 }.max()
                 guard context.hasRequestedOptionalAccessToAllHosts, let when, Date().timeIntervalSince(when) <= 10 else {
                     context.hasRequestedOptionalAccessToAllHosts = false
                     throw Unsupported(what: "No pending request for all websites.")
@@ -8473,12 +8473,12 @@ enum ExtensionShims {
                 context.hasRequestedOptionalAccessToAllHosts = false
                 owner.pageTouched = nil
             } else {
-                let when = [Extensions.clicked[scope], Extensions.touched[scope]].compactMap { $0 }.max()
+                let when = [owner.clicked[scope], owner.touched[scope]].compactMap { $0 }.max()
                 guard let when, Date().timeIntervalSince(when) < 10 else {
                     throw Unsupported(what: "Invalid call to permissions.request(). Must be called during a user gesture.")
                 }
-                Extensions.clicked[scope] = nil
-                Extensions.touched[scope] = nil
+                owner.clicked[scope] = nil
+                owner.touched[scope] = nil
                 context.hasRequestedOptionalAccessToAllHosts = false
             }
             let found = context.webExtension
@@ -9139,7 +9139,7 @@ enum ExtensionAuth {
     }
 
     private static func scope(_ id: String, in browser: Browser) -> String {
-        if #available(macOS 15.4, *) { return Extensions.of(browser.profileID).scoped(id) }
+        if #available(macOS 15.4, *) { return browser.extensionOwner.scoped(id) }
         return id
     }
 
@@ -9471,7 +9471,7 @@ enum ExtensionAuth {
         guard mainFrame, url.scheme?.lowercased() == "https", let host = url.host()?.lowercased(),
               host.hasSuffix(".chromiumapp.org") else { return false }
         let id = String(host.dropLast(".chromiumapp.org".count))
-        guard #available(macOS 15.4, *), let context = Extensions.of(browser.profileID).contexts[id],
+        guard #available(macOS 15.4, *), let context = browser.extensionOwner.contexts[id],
               ExtensionShims.allowed(id, context: context).contains("identity"),
               let tab = browser.tab(for: webView)
         else { return false }

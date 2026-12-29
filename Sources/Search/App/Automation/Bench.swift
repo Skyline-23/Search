@@ -7451,7 +7451,7 @@ final class Bench {
             // Rename, as the tab's right-click menu and Tabs › Rename Tab begin it.
             if request["renametab"] as? Bool == true, let tab = browser.active { browser.beginTabRename(tab) }
             if request["finishedit"] as? Bool == true { browser.finishTabEdit() }
-            if #available(macOS 15.4, *), let on = request["extensions"] as? Bool { Extensions.shared.menuOpen = on }
+            if #available(macOS 15.4, *), let on = request["extensions"] as? Bool { browser.extensionOwner.menuOpen = on }
             // Settings › Privacy › Clear › Cache, answered once every store
             // of the profile has let go of it.
             if request["clearcache"] as? Bool == true {
@@ -7521,9 +7521,9 @@ final class Bench {
                 answer(["shown": browser.sidePanelShown])
             case "touch":
                 // A real click in the panel's page, as the event watcher
-                // records one (Extensions.touched). Test runs only.
+                // records one (browser.extensionOwner.touched). Test runs only.
                 guard Store.testing else { answer(["error": "sidepanel touch only works on a --test run"]); return }
-                if #available(macOS 15.4, *), case .page(let id, _, _) = browser.sidePanel { Extensions.touched[Extensions.of(browser.profileID).scoped(id)] = Date() }
+                if #available(macOS 15.4, *), case .page(let id, _, _) = browser.sidePanel { browser.extensionOwner.touched[browser.extensionOwner.scoped(id)] = Date() }
                 answer(state)
             case "keep", "remove":
                 // View › Side Panel's Keep This Page in Side Panel, or Remove
@@ -8210,7 +8210,7 @@ final class Bench {
     @available(macOS 15.4, *)
     private func extensionCommand(_ verb: String, _ request: [String: Any], browser: Browser, _ channel: AutomationReply) {
         let answer = channel.send
-        let extensions = Extensions.of(browser.profileID)
+        let extensions = browser.extensionOwner
         let skip = Store.testing && (request["yes"] as? Bool ?? false)
         switch verb {
         case "extensions":
@@ -8273,7 +8273,7 @@ final class Bench {
                     }
                     destination = profile.id
                 }
-                guard let target = Extensions.importTarget(destination, from: browser.profileID) else {
+                guard let target = browser.pageServices.extensions.importTarget(destination, from: browser.profileID) else {
                     answer(["error": "no such profile"]); return
                 }
                 SafariApps.add(item, to: target, confirm: !skip)
@@ -8376,7 +8376,7 @@ final class Bench {
             shoot(web, to: URL(fileURLWithPath: path), width: nil, channel)
         case "ext-menu":
             // The list behind the puzzle button, as a picture.
-            guard let path = request["path"] as? String, let data = extensionMenuPicture()?.representation(using: .png, properties: [:]) else {
+            guard let path = request["path"] as? String, let data = extensionMenuPicture(for: browser.extensionOwner)?.representation(using: .png, properties: [:]) else {
                 answer(["error": "ext-menu needs a path"])
                 return
             }

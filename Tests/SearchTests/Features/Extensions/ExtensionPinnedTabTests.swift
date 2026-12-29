@@ -9,7 +9,7 @@ import XCTest
 /// top of the row, read back pinned to extensions, never a saved pin.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionPinnedTabTests: XCTestCase {
+final class ExtensionPinnedTabTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -27,7 +27,7 @@ final class ExtensionPinnedTabTests: XCTestCase {
         _ = NSApplication.shared
         let (folder, context) = try await context()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         let prefs = browser.prefs
         let groups = prefs.usesTabGroups
@@ -45,7 +45,7 @@ final class ExtensionPinnedTabTests: XCTestCase {
         browser.pin(yours)
         let coupert = browser.tabs[3]
         coupert.restore(url: URL(string: "https://www.coupert.com/api/v2/out/1462")!, title: "Coupert")
-        let adapter = Extensions.shared.adapter(for: coupert)
+        let adapter = testExtensions.adapter(for: coupert)
         XCTAssertFalse(adapter.isPinned(for: context))
 
         try await adapter.setPinned(true, for: context)
@@ -54,7 +54,7 @@ final class ExtensionPinnedTabTests: XCTestCase {
         XCTAssertTrue(adapter.isPinned(for: context), "pinned to the extension that asked")
         XCTAssertEqual(browser.pinnedCount, 1)
         XCTAssertEqual(browser.tabs.firstIndex { $0 === coupert }, 1, "at the top of the row, under your pins")
-        let saved = Shared.windows.pins.defs(browser.spaceID) + Shared.windows.pins.shared(browser.profileID)
+        let saved = testWindows.pins.defs(browser.spaceID) + testWindows.pins.shared(browser.profileID)
         XCTAssertFalse(saved.contains { $0.home.contains("coupert") }, "never in pins.json: \(saved.map(\.home))")
         XCTAssertTrue(saved.contains { $0.home.contains("example.com/1") }, "yours still is")
 

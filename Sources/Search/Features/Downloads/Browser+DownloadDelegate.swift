@@ -178,7 +178,7 @@ extension Browser: WKDownloadDelegate {
     private func forgetAsked(_ download: WKDownload) {
         guard let asked = download.originalRequest?.url else { return }
         transfers.names[asked] = nil
-        if #available(macOS 15.4, *) { Extensions.of(profileID).askedDownloads[asked] = nil }
+        if #available(macOS 15.4, *) { extensionOwner.askedDownloads[asked] = nil }
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -209,8 +209,8 @@ extension Browser: WKDownloadDelegate {
             return
         }
         if #available(macOS 15.4, *), let asked = source,
-           let id = Extensions.of(profileID).askedDownloads.removeValue(forKey: asked) {
-            Extensions.of(profileID).ownDownloads[id, default: []].insert(file.path)
+           let id = extensionOwner.askedDownloads.removeValue(forKey: asked) {
+            extensionOwner.ownDownloads[id, default: []].insert(file.path)
         }
         saved(file, from: source, keepsAddress: entry?.addressForgotten != true)
     }

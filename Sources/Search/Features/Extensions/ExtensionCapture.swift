@@ -77,8 +77,8 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         guard let owner = Extensions.owner(of: context) else { return false }
         let id = context.uniqueIdentifier
         let scope = owner.scoped(id)
-        let pressed = Extensions.pressed[scope].map { Date().timeIntervalSince($0) < 60 } ?? false
-        if ExtensionCapture.allowed(id, in: owner), pressed || Extensions.justUsed(scope) { return true }
+        let pressed = owner.pressed[scope].map { Date().timeIntervalSince($0) < 60 } ?? false
+        if ExtensionCapture.allowed(id, in: owner), pressed || owner.justUsed(scope) { return true }
         // Refused once, not asked again until Search starts afresh: an
         // extension can't wear you down with the question.
         guard !refused.contains(scope) else { return false }

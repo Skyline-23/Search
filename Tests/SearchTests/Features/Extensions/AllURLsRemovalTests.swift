@@ -8,7 +8,7 @@ import XCTest
 /// "permissions.removeWebsites" for that (#675).
 @available(macOS 15.4, *)
 @MainActor
-final class AllURLsRemovalTests: XCTestCase {
+final class AllURLsRemovalTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -39,11 +39,11 @@ final class AllURLsRemovalTests: XCTestCase {
         XCTAssertTrue(context.grantedPermissionMatchPatterns.keys.contains { ["<all_urls>", "*://*/*"].contains($0.string) })
 
         // The shim answers only with a browser window to answer for.
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         defer { browser.closeAll() }
         let reply = try await ExtensionShims.answer(["api": "permissions.removeWebsites", "args": []],
-                                                    from: context, owner: Extensions.shared) as? [String: Any]
+                                                    from: context, owner: testExtensions) as? [String: Any]
         XCTAssertEqual(reply?["value"] as? Bool, true, "\(String(describing: reply))")
         // fence() runs again after any grant: it must not bring it back.
         Extensions.fence(context)

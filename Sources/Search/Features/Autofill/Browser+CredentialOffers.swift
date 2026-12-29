@@ -187,7 +187,7 @@ extension Browser {
 
     func passwordOffersEnabled(on host: String) -> Bool {
         guard prefs.savesPasswords, !signIn.library.isNever(host) else { return false }
-        if #available(macOS 15.4, *), Extensions.of(profileID).passwordSavingTakenBy != nil { return false }
+        if #available(macOS 15.4, *), extensionOwner.passwordSavingTakenBy != nil { return false }
         return true
     }
 

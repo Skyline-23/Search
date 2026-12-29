@@ -32,12 +32,12 @@ enum Stuck {
     /// Threads macOS lets a process have for queued work (kern.wq_max_threads).
     static let mostThreads = 512
 
-    static func watch(_ web: WKWebView) {
+    static func watch(_ web: PageView) {
         // An extension's page runs in that extension's own process, with
         // its background page, popup and offscreen documents, none of which
         // are in Web.pages: busy there is the extension at work, not a
         // page left behind.
-        if #available(macOS 15.4, *), Extensions.ownsPages(web.configuration.userContentController) { return }
+        if #available(macOS 15.4, *), web.pageServices.extensions.ownsPages(web.configuration.userContentController) { return }
         guard let pid = WebProcess.id(of: web), let born = started(pid), let start = cpu(pid) else { return }
         weak let gone = web
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {

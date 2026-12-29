@@ -86,7 +86,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let owner = made?.webExtensionController?.delegate as? Extensions { return owner }
         let id = (delegate as? Browser)?.profileID ?? services.directory.profile(of: store)
             ?? store.identifier.map(services.directory.profile(of:)) ?? Profile.personalID
-        return Extensions.of(id)
+        return services.extensions.owner(for: id)
     }
     @available(macOS 15.4, *)
     var carriesExtensions: Bool { configuration.webExtensionController != nil }
@@ -118,7 +118,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private var pageDelegate: NSObject?
 
     private func uiDelegate(_ delegate: (WKNavigationDelegate & WKUIDelegate)?) -> WKUIDelegate? {
-        guard #available(macOS 15.4, *), let config = made, MainActor.assumeIsolated({ Extensions.ownsPages(config.userContentController) }) else { return delegate }
+        guard #available(macOS 15.4, *), let config = made, MainActor.assumeIsolated({ services.extensions.ownsPages(config.userContentController) }) else { return delegate }
         let made = pageDelegate as? ExtensionPageDelegate ?? ExtensionPageDelegate()
         made.next = delegate
         pageDelegate = made
@@ -2503,7 +2503,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// The opposite case, an extension's configuration on a tab that goes to
     /// sleep at a website, is handled in Browser.close.
     private func useExtensionConfiguration(for url: URL) {
-        if built == nil, #available(macOS 15.4, *), let extensionConfiguration = Browser.extensionConfiguration(for: url, profileID: extensionOwner.profile) {
+        if built == nil, #available(macOS 15.4, *), let extensionConfiguration = services.extensions.configuration(for: url, profileID: extensionOwner.profile) {
             configuration = extensionConfiguration
         }
     }
@@ -3055,7 +3055,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.draftFrames.removeAll()
         // Other extension tabs still use this controller. Their existing
         // listeners need the relay, and their next documents need its script.
-        if #available(macOS 15.4, *), Extensions.ownsPages(controller) {
+        if #available(macOS 15.4, *), services.extensions.ownsPages(controller) {
             PopupGestureRelay.install(on: controller)
             controller.addUserScript(PopupGestureRelay.userScript)
             controller.add(services.handlers.drafts, contentWorld: Web.world, name: PageDrafts.name)

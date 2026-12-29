@@ -11,6 +11,7 @@ struct PageHandlers {
 @MainActor
 struct PageDependencies {
     let connections: any PageConnections
+    let extensionStorage: any ExtensionStorage
     var memory: PageMemoryInput
     var loading: PageLoading
     var display: PageDisplay
@@ -32,6 +33,7 @@ final class PageServices {
     let titles: TidyTitles
     let loading: PageLoading
     let connections: any PageConnections
+    let extensions: ExtensionDirectory
     let passkeys: any PasskeyHandling
     let panels: SidePanelPages
     let capture: WebCaptureEvents
@@ -60,6 +62,8 @@ final class PageServices {
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         loading = inputs.loading
         connections = inputs.connections
+        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage,
+                                        separate: prefs.profileExtensions)
         panels = inputs.panels
         capture = inputs.capture
         translation = inputs.translation

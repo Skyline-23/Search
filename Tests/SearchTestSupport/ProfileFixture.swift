@@ -149,7 +149,9 @@ final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
     func eraseBackups(_ spaces: [UUID]) {
         if includeBackups { Backups.forget(spaces: spaces) }
     }
-    func eraseExtensions(_ profile: UUID) {}
+    func eraseExtensions(_ profile: UUID) {
+        if #available(macOS 15.4, *) { windows?.pageServices.extensions.forget(profile) }
+    }
     func forgetSignIns(_ profile: UUID) {}
     func eraseClosedTabs(_ profile: UUID) {}
 }

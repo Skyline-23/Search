@@ -38,7 +38,7 @@ extension Browser {
         if privateWindow, Browser.extensionHost(of: url) != nil {
             return windows.regularWindow(profile: profileID, foreground: foreground).open(url, foreground: foreground, atEnd: atEnd)
         }
-        let page = Browser.extensionConfiguration(for: url, profileID: profileID)
+        let page = pageServices.extensions.configuration(for: url, profileID: profileID)
         // A new tab is in this window's space, with its sign-ins — not the
         // space of whichever window is in front, when this one is behind it.
         let tab = if let source, source.shy, page == nil {
@@ -96,7 +96,7 @@ extension Browser {
     /// an extension sending a website's tab to one of its own pages.
     func replace(_ tab: Tab, going url: URL) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        let page = Browser.extensionConfiguration(for: url, profileID: profileID)
+        let page = pageServices.extensions.configuration(for: url, profileID: profileID)
         // A private window holds no extension's page: it opens in the
         // profile's regular window instead, and the private tab stays as it
         // is, on its page, in its own store.
@@ -161,17 +161,6 @@ extension Browser {
         return url.scheme == Extensions.scheme ? url.host : nil
     }
 
-    /// The configuration for an extension's page, or nil for anything else.
-    static func extensionConfiguration(for url: URL, profileID: UUID) -> WKWebViewConfiguration? {
-        guard #available(macOS 15.4, *) else { return nil }
-        let url = Extensions.current(url)
-        guard url.scheme == Extensions.scheme else { return nil }
-        guard let context = Extensions.of(profileID).controller.extensionContext(for: url),
-              let configuration = context.webViewConfiguration else { return nil }
-        ExtensionSandbox.attach(configuration, for: context)
-        return configuration
-    }
-
     /// A page for the bench: at the end of the row, behind whatever you are
     /// looking at, and marked as not yours. `shy`: a private one, for a test run.
     /// `agent`: a coding agent's (AgentControl), marked as such.
@@ -184,7 +173,7 @@ extension Browser {
         // Tab, it would be the space last in front's, and the bench opens
         // into a window without bringing it forward (another profile's).
         let tab = Tab(services: pageServices, shy: shy, bench: true,
-                      configuration: shy ? pageServices.configuration(shy: true, space: spaceID) : Browser.extensionConfiguration(for: url, profileID: profileID) ?? pageServices.configuration(space: spaceID))
+                      configuration: shy ? pageServices.configuration(shy: true, space: spaceID) : pageServices.extensions.configuration(for: url, profileID: profileID) ?? pageServices.configuration(space: spaceID))
         tab.agent = agent
         prepare(tab)
         tabs.append(tab)

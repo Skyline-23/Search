@@ -99,7 +99,7 @@ final class BookmarkExtensionsDoorTests: WindowTestCase {
     @available(macOS 15.4, *)
     func testExtensionsOpenManagerClosesMenuAndOpensExtensionsSettings() {
         let browser = makeBrowser()
-        let extensions = Extensions.shared
+        let extensions = testExtensions
         let key = Extensions.menuKey(browser)
 
         // Start on a different Settings section to confirm it switches to Extensions.

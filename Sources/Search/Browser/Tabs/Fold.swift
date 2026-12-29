@@ -964,7 +964,7 @@ struct Fold: View {
     /// pointer goes, on the way to a menu beside it included (#88).
     private var holding: Bool {
         if browser.bookmarksOpen { return true }
-        if #available(macOS 15.4, *), Extensions.of(browser.profileID).menuOpen { return true }
+        if #available(macOS 15.4, *), browser.extensionOwner.menuOpen { return true }
         if SiteCardPanel.isShown(in: browser.window) { return true }
         return OpenMenus.isOpen
     }

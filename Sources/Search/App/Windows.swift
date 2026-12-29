@@ -421,7 +421,7 @@ final class Browsers {
         all.append(browser)
         if focus.browser == nil { focus.set(browser) }
         // Start each controller once, then attach subsequent windows to it.
-        if #available(macOS 15.4, *) { Extensions.of(browser.profileID).start(for: browser) }
+        if #available(macOS 15.4, *) { browser.extensionOwner.start(for: browser) }
     }
 
     func browser(for window: NSWindow?) -> Browser? {
@@ -462,7 +462,7 @@ final class Browsers {
         // A private window's space is only its profile's home: new pages
         // stay in the space of the regular window you were in.
         if !browser.privateWindow { directory.current = browser.spaceID }
-        if #available(macOS 15.4, *) { Extensions.of(browser.profileID).focused(browser) }
+        if #available(macOS 15.4, *) { browser.extensionOwner.focused(browser) }
     }
 
     // MARK: - opening
@@ -1097,7 +1097,7 @@ final class Browsers {
             LittleWindow.rehome(from: browser, to: heir)
             heir.writeSession(now: true)
         }
-        if #available(macOS 15.4, *) { Extensions.of(browser.profileID).detach(browser) }
+        if #available(macOS 15.4, *) { browser.extensionOwner.detach(browser) }
         browser.closeAll()
         commands.forget(browser)
         frames[ObjectIdentifier(browser)] = nil

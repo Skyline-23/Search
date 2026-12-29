@@ -356,7 +356,7 @@ extension Browser {
     private func sidePanelReturns(to tab: Tab) {
         guard #available(macOS 15.4, *), sidePanel == nil,
               case .page(let id, let url, _)? = pageServices.panels.bound(to: tab.id, in: self),
-              let context = Extensions.of(profileID).contexts[id]
+              let context = extensionOwner.contexts[id]
         else { return }
         showSidePanel(context, url: url, for: tab.id)
     }
@@ -371,7 +371,7 @@ extension Browser {
     var sidePanelHeld: Bool {
         guard case .page(let id, _, _) = sidePanel, panelPanes().contains(where: { $0.shy })
         else { return false }
-        guard #available(macOS 15.4, *), let context = Extensions.of(profileID).contexts[id] else { return true }
+        guard #available(macOS 15.4, *), let context = extensionOwner.contexts[id] else { return true }
         return Browser.holdsPanel(shy: true, letIn: context.hasAccessToPrivateData)
     }
 
@@ -1055,7 +1055,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
         // element.click() counts as a link too). A page setting `location`
         // over and over by itself would otherwise fill the window with tabs.
         guard #available(macOS 15.4, *), [.linkActivated, .formSubmitted].contains(navigationAction.navigationType),
-              let browser, let touch = base.host.flatMap({ Extensions.touched[Extensions.of(browser.profileID).scoped($0)] }),
+              let browser, let touch = base.host.flatMap({ browser.extensionOwner.touched[browser.extensionOwner.scoped($0)] }),
               Date().timeIntervalSince(touch) < 1, touch != usedTouch
         else { return }
         usedTouch = touch
@@ -1130,7 +1130,7 @@ struct SidePanelView: View {
         case .page(let id, _, _):
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    if #available(macOS 15.4, *), let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
+                    if #available(macOS 15.4, *), let icon = browser.extensionOwner.contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
                         Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                     }
                     Text(Browser.extensionName(id))
@@ -1411,7 +1411,7 @@ struct SidePanelToolbar: View {
         switch browser.sidePanel {
         case .page(let id, _, _):
             HStack(spacing: 6) {
-                if #available(macOS 15.4, *), let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
+                if #available(macOS 15.4, *), let icon = browser.extensionOwner.contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
                     Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                 }
                 Text(Browser.extensionName(id))

@@ -9,7 +9,7 @@ import XCTest
 /// its own, made gigabytes. Fewer patterns, never more sites.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionSitePatternsTests: XCTestCase {
+final class ExtensionSitePatternsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -281,10 +281,10 @@ final class ExtensionSitePatternsTests: XCTestCase {
         ]
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         let ext = try await WKWebExtension(resourceBaseURL: folder)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         defer { browser.closeAll() }
-        let owner = Extensions.shared
+        let owner = testExtensions
         let was = owner.answerForTests
         owner.answerForTests = false
         defer { owner.answerForTests = was }
@@ -295,8 +295,8 @@ final class ExtensionSitePatternsTests: XCTestCase {
             for grant in grants { context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: grant)) }
             for deny in denied { context.setPermissionStatus(.deniedExplicitly, for: try WKWebExtension.MatchPattern(string: deny)) }
             let reached = context.hasAccess(to: URL(string: origin.replacingOccurrences(of: "*", with: "x"))!)
-            Extensions.clicked[context.uniqueIdentifier] = Date()
-            defer { Extensions.clicked[context.uniqueIdentifier] = nil }
+            testExtensions.clicked[context.uniqueIdentifier] = Date()
+            defer { testExtensions.clicked[context.uniqueIdentifier] = nil }
             let before = owner.asked.count
             let reply = try await ExtensionShims.answer(["api": "permissions.afterClick", "args": [[String](), [origin]]],
                                                         from: context, owner: owner) as? [String: Any]

@@ -65,7 +65,7 @@ extension Browser {
     func followPeek() {
         guard let top = peekTab else { return }
         let inFront = peekInFront
-        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
         for page in peekBelow + [top] {
             let shown = inFront && page === top
             if let web = page.built {
@@ -210,7 +210,7 @@ extension Browser {
         }
         // Not in the row, so extensions are told of it here (see openedAside),
         // once it is up: in front, it is its window's tab in front to them.
-        if #available(macOS 15.4, *) { Extensions.of(profileID).openedAside(page) }
+        if #available(macOS 15.4, *) { extensionOwner.openedAside(page) }
         // The page under it stops playing, and this one takes over: the
         // window's tab in front for extensions, media and questions.
         followPeek()
@@ -254,7 +254,7 @@ extension Browser {
             peekTab = nil
             peekFrom = nil
         }
-        if notify, #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        if notify, #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
     }
 
     /// A tab come back in front with a peek stack waiting on it: the stack
@@ -331,7 +331,7 @@ extension Browser {
             left.remove(at: at)
             if left.isEmpty { parkedPeeks.removeValue(forKey: id) } else { parkedPeeks[id] = left }
             closePeekPage(page)
-            if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+            if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
             settlePeekMission()
             return
         }
@@ -347,7 +347,7 @@ extension Browser {
         } else if let at = peekBelow.firstIndex(where: { $0 === page }) {
             withAnimation(Motion.quick) { peekBelow.remove(at: at) }
             closePeekPage(page)
-            if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+            if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
             settlePeekMission()
         } else {
             removeParkedPeekPage(page)
@@ -395,7 +395,7 @@ extension Browser {
             peekFrom = nil
         }
         for page in pages { closePeekPage(page) }
-        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
         settlePeekMission()
         followFind()
     }
@@ -417,7 +417,7 @@ extension Browser {
             }
         }
         closePeekPage(page)
-        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
         // The page coming forward plays again, and its questions are asked.
         followPeek()
         settlePeekMission()
@@ -456,7 +456,7 @@ extension Browser {
             handed.append((page, handOverQuestions(for: page.id)))
         }
         if wasInFront {
-            if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+            if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
         }
         settlePeekMission()
         return handed
@@ -475,7 +475,7 @@ extension Browser {
         peekBelow = pages.dropLast().map(\.page)
         peekTab = pages.last?.page
         peekFrom = tab.id
-        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
         followPeek()
     }
 
@@ -518,7 +518,7 @@ extension Browser {
             peekFill = false
             if peekTab == nil { peekFrom = nil }
         }
-        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
         insert(page, at: place)
         if beside, prefs.splitView, let from, canJoin(page, beside: from) {
             pair(page, with: from, onLeft: false)

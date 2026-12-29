@@ -32,7 +32,7 @@ extension Browser {
             newTab()
             return
         }
-        if #available(macOS 15.4, *), Extensions.of(profileID).newTabPage != nil || (!tab.shy && Extensions.of(profileID).newTabUnaskedAsker != nil) {
+        if #available(macOS 15.4, *), extensionOwner.newTabPage != nil || (!tab.shy && extensionOwner.newTabUnaskedAsker != nil) {
             newTab()
             return
         }

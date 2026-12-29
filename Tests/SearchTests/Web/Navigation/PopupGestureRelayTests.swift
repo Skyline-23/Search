@@ -51,11 +51,7 @@ final class PopupGestureRelayTests: WindowTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = testWindows.makeWindow(record: WindowRecord())
-        _ = Extensions.shared
-        let saved = Extensions.pages
-        let controller = WKUserContentController()
-        Extensions.pages = controller
-        defer { Extensions.pages = saved }
+        let controller = try XCTUnwrap(browser.extensionOwner.pageScripts)
         func makeTab() -> Tab {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()

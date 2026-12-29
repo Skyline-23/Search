@@ -32,7 +32,7 @@ private struct LiveProfileCleanup: ProfileCleanup {
     func eraseBackups(_ spaces: [UUID]) { Backups.forget(spaces: spaces) }
 
     func eraseExtensions(_ profile: UUID) {
-        if #available(macOS 15.4, *) { Extensions.forgetProfile(profile) }
+        if #available(macOS 15.4, *) { Shared.windows.pageServices.extensions.forget(profile) }
     }
 
     func forgetSignIns(_ profile: UUID) { SharedSignIns.forget(profile: profile) }

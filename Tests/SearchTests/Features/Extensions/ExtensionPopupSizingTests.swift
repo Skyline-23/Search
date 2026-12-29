@@ -5,7 +5,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionPopupSizingTests: XCTestCase {
+final class ExtensionPopupSizingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -36,7 +36,7 @@ final class ExtensionPopupSizingTests: XCTestCase {
         XCTAssertEqual(kept["valid"], NSSize(width: 360, height: 480))
         XCTAssertNil(ExtensionPopup.bounded(NSSize(width: 300, height: CGFloat.infinity)))
 
-        Extensions.shared.remove("valid")
+        testExtensions.remove("valid")
         XCTAssertNil(ExtensionPopup.lastSize["valid"], "uninstalling forgets the popup's size")
         let stored = Store.settings.dictionary(forKey: key) as? [String: [Double]] ?? [:]
         XCTAssertNil(stored["valid"])

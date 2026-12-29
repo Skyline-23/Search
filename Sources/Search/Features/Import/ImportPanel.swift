@@ -425,7 +425,7 @@ struct ImportPanel: View {
                 }
             }
             if #available(macOS 15.4, *), let preview, !preview.extensions.isEmpty,
-               Extensions.separate || !extensions.isEmpty {
+               browser.pageServices.extensions.separate || !extensions.isEmpty {
                 Rule()
                 Line("Extensions", extensions.isEmpty
                      ? "No new extensions for this profile."
@@ -433,7 +433,8 @@ struct ImportPanel: View {
                     Switch(on: $wantsExtensions)
                 }
                 if wantsExtensions {
-                    ExtensionImportProfile(profiles: destinations, current: browser.profileID, choice: $extensionDestination)
+                    ExtensionImportProfile(profiles: destinations, separate: browser.pageServices.extensions.separate,
+                                           current: browser.profileID, choice: $extensionDestination)
                         .disabled(bringing)
                 }
             }
@@ -498,7 +499,7 @@ struct ImportPanel: View {
     /// The store extensions it has that aren't here already.
     private func fresh(_ source: ImportSource) -> [String] {
         guard #available(macOS 15.4, *), let preview = previews[key(source, profile(of: source))] else { return [] }
-        guard let target = Extensions.importTarget(extensionDestination, from: browser.profileID) else { return [] }
+        guard let target = browser.pageServices.extensions.importTarget(extensionDestination, from: browser.profileID) else { return [] }
         let have = Set(target.installed.map(\.id))
         return preview.extensions.filter { !have.contains($0) }
     }
@@ -607,7 +608,7 @@ struct ImportPanel: View {
         }
         // Capture the destination once, before the first permission sheet.
         if #available(macOS 15.4, *), !extensions.isEmpty,
-           let target = Extensions.importTarget(extensionDestination, from: browser.profileID) {
+           let target = browser.pageServices.extensions.importTarget(extensionDestination, from: browser.profileID) {
             Task { for id in extensions { await target.install(id: id) } }
             said[3] = Said(ok: true, text: extensions.count == 1 ? "1 extension to confirm" : "\(extensions.count) extensions to confirm")
         }

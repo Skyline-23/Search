@@ -9,7 +9,7 @@ import XCTest
 /// spaces. The row makes room for it, and Settings offers it only where it
 /// applies.
 @MainActor
-final class ExtensionsAtTopTests: XCTestCase {
+final class ExtensionsAtTopTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,17 +21,17 @@ final class ExtensionsAtTopTests: XCTestCase {
     private var saved: [(String, Any?)] = []
 
     override func setUp() async throws {
-        saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        saved = keys.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
     }
 
     override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
+        for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) }
     }
 
     /// A column with titles and the address in it, the puzzle and all three
     /// helm doors shown, the option on.
     private func laidOut(on: Bool = true) -> Preferences {
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         prefs.sidebar = true
         prefs.sideIcons = false
         prefs.narrowsToIcons = false
@@ -49,8 +49,8 @@ final class ExtensionsAtTopTests: XCTestCase {
     }
 
     func testOffByDefault() {
-        Store.settings.removeObject(forKey: "extensions.atTop")
-        let fresh = Preferences()
+        testWindows.preferences.store.removeObject(forKey: "extensions.atTop")
+        let fresh = reloadedPreferences()
         XCTAssertFalse(fresh.extensionsAtTop, "a fresh key reads false")
         XCTAssertFalse(fresh.extensionsAtTopShown)
         let prefs = laidOut(on: false)
@@ -61,9 +61,9 @@ final class ExtensionsAtTopTests: XCTestCase {
 
     func testChoiceIsKeptUnderItsKey() {
         let prefs = laidOut()
-        XCTAssertEqual(Store.settings.object(forKey: "extensions.atTop") as? Bool, true)
+        XCTAssertEqual(testWindows.preferences.store.object(forKey: "extensions.atTop") as? Bool, true)
         prefs.extensionsAtTop = false
-        XCTAssertEqual(Store.settings.object(forKey: "extensions.atTop") as? Bool, false)
+        XCTAssertEqual(testWindows.preferences.store.object(forKey: "extensions.atTop") as? Bool, false)
     }
 
     /// Each way the option cannot apply, with a name for the failure message.
@@ -175,7 +175,7 @@ final class ExtensionsAtTopTests: XCTestCase {
     func testOneMenuAnchor() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let extensions = Extensions.shared
+        let extensions = testExtensions
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("at-top-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: source) }
@@ -188,7 +188,7 @@ final class ExtensionsAtTopTests: XCTestCase {
         while !extensions.installed.contains(where: { $0.id == id }), Date() < end { try await Task.sleep(for: .milliseconds(50)) }
         guard extensions.installed.contains(where: { $0.id == id }) else { throw XCTSkip("the extension did not install in the test bench") }
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
         let prefs = browser.prefs
         let before = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.doorsUp, prefs.hidesExtensionsDoor,

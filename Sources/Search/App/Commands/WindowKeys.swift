@@ -679,7 +679,7 @@ struct WindowKeys {
         // those an extension doesn't get (see ShortcutStore.adopt).
         if #available(macOS 15.4, *), !flags.intersection([.command, .option, .control]).isEmpty,
            KeyCombo(event: event).map({ !browser.windowTools.shortcuts.keepsFromExtensions($0) }) ?? true,
-           Extensions.front.take(event) {
+           browser.extensionOwner.take(event) {
             return true
         }
 

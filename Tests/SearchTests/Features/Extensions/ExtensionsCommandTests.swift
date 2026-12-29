@@ -9,7 +9,7 @@ import XCTest
 /// column folded away.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionsCommandTests: XCTestCase {
+final class ExtensionsCommandTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,7 +17,7 @@ final class ExtensionsCommandTests: XCTestCase {
 
     func testDismissingAHiddenOrStaleCopyDoesNotInvalidateTheWindow() {
         _ = NSApplication.shared
-        let extensions = Extensions.of(Profile.personalID)
+        let extensions = testExtensions
         let saved = extensions.menuOwner
         defer { extensions.menuOwner = saved }
         let owner = ObjectIdentifier(self)
@@ -38,7 +38,7 @@ final class ExtensionsCommandTests: XCTestCase {
 
     func testOpensAndClosesTheListInEveryLayout() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let layout = (prefs.sidebar, prefs.sidePosition, prefs.sideIcons, prefs.hidesExtensionsDoor)
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("ext-command-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
@@ -46,8 +46,8 @@ final class ExtensionsCommandTests: XCTestCase {
             .write(to: source.appendingPathComponent("manifest.json"))
         let id = Crx.unpackedID(for: URL(fileURLWithPath: Crx.realPath(of: source), isDirectory: true))
 
-        let browser = Browser(record: WindowRecord())
-        let extensions = Extensions.of(browser.profileID)
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let extensions = browser.extensionOwner
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

@@ -16,7 +16,7 @@ extension Browser {
         // An extension's new tab page, if one asked and you said yes. One
         // added since that also asks is still asked, over the page it would
         // take the place of: which one has new tabs stays yours to say.
-        if #available(macOS 15.4, *), let page = Extensions.of(profileID).newTabPage {
+        if #available(macOS 15.4, *), let page = extensionOwner.newTabPage {
             let tab = open(page, foreground: true)
             summoning = false
             // The keys go to the address field, empty, over the extension's
@@ -30,7 +30,7 @@ extension Browser {
                 editing = false
             }
             rememberSession()
-            Extensions.of(profileID).offerNewTabPage(into: tab)
+            extensionOwner.offerNewTabPage(into: tab)
             return tab
         }
         // Reuse an empty tab at the chosen position: repeated ⌘T must not
@@ -57,7 +57,7 @@ extension Browser {
             rememberSession()
             // Asked here too: the blank a window opens with is the one the
             // first ⌘T after adding an extension lands on.
-            if #available(macOS 15.4, *) { Extensions.of(profileID).offerNewTabPage(into: blank) }
+            if #available(macOS 15.4, *) { extensionOwner.offerNewTabPage(into: blank) }
             return blank
         }
         keepDraft()
@@ -71,7 +71,7 @@ extension Browser {
         editing = false
         focusRequest += 1
         rememberSession()
-        if #available(macOS 15.4, *) { Extensions.of(profileID).offerNewTabPage(into: tab) }
+        if #available(macOS 15.4, *) { extensionOwner.offerNewTabPage(into: tab) }
         return tab
     }
 
@@ -126,11 +126,11 @@ extension Browser {
     /// says whether the field should come up over it: true unless that
     /// extension's page focused a box of its own last time.
     private func coverExtensionNewTab(_ tab: Tab) -> Bool {
-        guard #available(macOS 15.4, *), let id = Extensions.of(profileID).newTabPageID else {
+        guard #available(macOS 15.4, *), let id = extensionOwner.newTabPageID else {
             ownBoxWatch = nil
             return true
         }
-        let trusted = Extensions.of(profileID).defaults.bool(forKey: Browser.ownBoxKey(id))
+        let trusted = extensionOwner.defaults.bool(forKey: Browser.ownBoxKey(id))
         ownBoxWatch = OwnBoxWatch(tab: tab.id, extensionID: id, trusted: trusted)
         return !trusted
     }
@@ -156,7 +156,7 @@ extension Browser {
                 else { return }
                 if value as? Bool == true {
                     self.ownBoxWatch = nil
-                    Extensions.of(self.profileID).defaults.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
+                    self.extensionOwner.defaults.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
                     if !watch.trusted { self.editing = false }
                 } else if tries > 1 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak tab] in
@@ -168,7 +168,7 @@ extension Browser {
                     guard watch.trusted else { return }
                     // Kept down for a box the page no longer focuses: the
                     // field comes up after all, and next time from the start.
-                    Extensions.of(self.profileID).defaults.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
+                    self.extensionOwner.defaults.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
                     self.typed = ""
                     self.editing = true
                     self.focusRequest += 1
@@ -207,7 +207,7 @@ extension Browser {
         if allowFloating, let here = active, !here.shy, prefs.floatingNewTab, !here.isBlank, !peekInFront {
             var extensionPage = false
             if #available(macOS 15.4, *) {
-                extensionPage = Extensions.of(profileID).newTabPage != nil || Extensions.of(profileID).newTabUnaskedAsker != nil
+                extensionPage = extensionOwner.newTabPage != nil || extensionOwner.newTabUnaskedAsker != nil
             }
             if !extensionPage {
                 // Never private: a private tab is in no group.
@@ -220,7 +220,7 @@ extension Browser {
         }
         tabGroups[index].collapsed = false
         let tab: Tab
-        if #available(macOS 15.4, *), let page = Extensions.of(profileID).newTabPage {
+        if #available(macOS 15.4, *), let page = extensionOwner.newTabPage {
             tab = open(page, foreground: true)
             tab.groupID = id
             let row = tabs.filter { $0.id != tab.id }
@@ -243,7 +243,7 @@ extension Browser {
         typed = ""
         focusRequest += 1
         writeSession(now: true)
-        if #available(macOS 15.4, *) { Extensions.of(profileID).offerNewTabPage(into: tab) }
+        if #available(macOS 15.4, *) { extensionOwner.offerNewTabPage(into: tab) }
     }
 
     /// Just after a group's last tab in `row`, a pair's later page included.
@@ -259,7 +259,7 @@ extension Browser {
         guard !privateWindow else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let url = Browser.page(url)
-        let page = Tab(services: pageServices, configuration: Browser.extensionConfiguration(for: url, profileID: profileID) ?? pageServices.configuration(space: spaceID))
+        let page = Tab(services: pageServices, configuration: pageServices.extensions.configuration(for: url, profileID: profileID) ?? pageServices.configuration(space: spaceID))
         prepare(page)
         page.groupID = tab.groupID
         replaceSplitMember(tab.id, with: page.id)

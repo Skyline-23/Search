@@ -5,7 +5,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionUpdateTests: XCTestCase {
+final class ExtensionUpdateTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class ExtensionUpdateTests: XCTestCase {
 
     func testUpdatePermissionDefersWithoutWindowAndReturnCancelsRetry() async throws {
         _ = NSApplication.shared
-        let extensions = Extensions.shared
+        let extensions = testExtensions
         XCTAssertNil(extensions.answerForTests)
         XCTAssertFalse(NSApp.windows.contains { $0.isVisible && $0.canBecomeMain })
         let deferred = await extensions.ask(install: "Synthetic update", wants: ["Read history"], icon: nil, updating: true)
@@ -45,35 +45,35 @@ final class ExtensionUpdateTests: XCTestCase {
 
     func testRecentStartupStillSchedulesLaterChecks() throws {
         _ = NSApplication.shared
-        let extensions = Extensions.shared
+        let extensions = testExtensions
         XCTAssertTrue(extensions.installed.isEmpty, "This test must never update real extensions")
         guard extensions.installed.isEmpty else { return }
         let key = Extensions.checkedKey
-        let kept = [key, Extensions.retryKey, Extensions.failuresKey].map { ($0, Store.settings.object(forKey: $0)) }
+        let kept = [key, Extensions.retryKey, Extensions.failuresKey].map { ($0, testWindows.preferences.store.object(forKey: $0)) }
         defer {
             for (name, value) in kept {
-                if let value { Store.settings.set(value, forKey: name) } else { Store.settings.removeObject(forKey: name) }
+                if let value { testWindows.preferences.store.set(value, forKey: name) } else { testWindows.preferences.store.removeObject(forKey: name) }
             }
         }
-        Store.settings.removeObject(forKey: Extensions.retryKey)
-        Store.settings.removeObject(forKey: Extensions.failuresKey)
+        testWindows.preferences.store.removeObject(forKey: Extensions.retryKey)
+        testWindows.preferences.store.removeObject(forKey: Extensions.failuresKey)
         let recent = Date()
-        Store.settings.set(recent, forKey: key)
+        testWindows.preferences.store.set(recent, forKey: key)
         extensions.checkForUpdates()
         let timer = try XCTUnwrap(extensions.updateClock)
         XCTAssertTrue(timer.isValid)
         XCTAssertEqual(timer.timeInterval, 3600)
-        XCTAssertEqual(Store.settings.object(forKey: key) as? Date, recent)
+        XCTAssertEqual(testWindows.preferences.store.object(forKey: key) as? Date, recent)
         extensions.checkForUpdates()
         XCTAssertTrue(extensions.updateClock === timer)
 
         // Fire the real timer after a simulated day asleep, without waiting a day.
-        Store.settings.set(Date().addingTimeInterval(-86400), forKey: key)
+        testWindows.preferences.store.set(Date().addingTimeInterval(-86400), forKey: key)
         timer.fire()
-        let checked = try XCTUnwrap(Store.settings.object(forKey: key) as? Date)
+        let checked = try XCTUnwrap(testWindows.preferences.store.object(forKey: key) as? Date)
         XCTAssertLessThan(abs(checked.timeIntervalSinceNow), 2)
         timer.fire()
-        XCTAssertEqual(Store.settings.object(forKey: key) as? Date, checked)
+        XCTAssertEqual(testWindows.preferences.store.object(forKey: key) as? Date, checked)
         XCTAssertTrue(timer.isValid)
     }
 
@@ -100,7 +100,7 @@ final class ExtensionUpdateTests: XCTestCase {
 
     func testPendingUpdateIsNotStartedTwiceAndFailureAllowsRetry() async {
         _ = NSApplication.shared
-        let extensions = Extensions.shared
+        let extensions = testExtensions
         let item = Installed(id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", name: "Synthetic update",
                              version: "1", enabled: false, fromStore: true, permissions: [])
         let started = expectation(description: "First update requested")

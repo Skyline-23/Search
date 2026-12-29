@@ -725,7 +725,7 @@ extension Browser {
         func usesExpectedStore(_ tab: Tab) -> Bool {
             if tab.store === profileStore { return true }
             guard let url = tab.pending ?? tab.pageAddress,
-                  let configuration = Browser.extensionConfiguration(for: url, profileID: profileID) else { return false }
+                  let configuration = pageServices.extensions.configuration(for: url, profileID: profileID) else { return false }
             return configuration.websiteDataStore === tab.store
         }
         return usesExpectedStore(source) && usesExpectedStore(destination)

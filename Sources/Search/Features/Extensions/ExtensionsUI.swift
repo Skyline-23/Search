@@ -8,7 +8,8 @@ struct ExtensionsPage: View {
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            Installer(browser: browser, extensions: Extensions.of(browser.profileID))
+            Installer(browser: browser, extensions: browser.extensionOwner,
+                      profiles: browser.pageServices.directory.profiles, prefs: browser.prefs)
         } else {
             Card {
                 Line("Chrome extensions", "Need macOS 15.4 or later — the version whose WebKit can run them.") { EmptyView() }
@@ -21,8 +22,8 @@ struct ExtensionsPage: View {
         @ObservedObject var browser: Browser
         @ObservedObject var extensions: Extensions
         @State private var link = ""
-        @ObservedObject private var profiles = Profiles.shared
-        @ObservedObject private var prefs = Shared.prefs
+        @ObservedObject var profiles: Profiles
+        @ObservedObject var prefs: Preferences
 
         var body: some View {
             VStack(alignment: .leading, spacing: 18) {
@@ -75,7 +76,8 @@ struct ExtensionsPage: View {
                 }
 
                 if extensions.profile != Profile.personalID {
-                    FromPersonal(personal: .shared, extensions: extensions,
+                    FromPersonal(personal: browser.pageServices.extensions.owner(for: Profile.personalID),
+                                 extensions: extensions,
                                  name: profiles.profile(Profile.personalID).name)
                 }
 
@@ -111,18 +113,18 @@ struct ExtensionsPage: View {
                     }
                 }
 
-                FromSafariApps(extensions: extensions, profiles: profiles)
+                FromSafariApps(extensions: extensions, profiles: profiles, directory: browser.pageServices.extensions)
             }
         }
 
         private var scope: String {
             let personal = profiles.profile(Profile.personalID).name
-            if prefs.profileExtensions != Extensions.separate {
+            if prefs.profileExtensions != browser.pageServices.extensions.separate {
                 return prefs.profileExtensions
                     ? "Restart Search to separate extensions. Existing ones stay in \(personal). Add extensions in each other profile."
                     : "Restart Search to share \(personal)’s extensions again. Each profile keeps its own data."
             }
-            return Extensions.separate
+            return browser.pageServices.extensions.separate
                 ? "Changes here apply only to \(profiles.profile(browser.profileID).name). Extensions may still use accounts from other apps on your Mac."
                 : "All profiles use the same extensions and their data. Changing this takes effect after restarting Search."
         }
@@ -141,6 +143,7 @@ struct ExtensionsPage: View {
     private struct FromSafariApps: View {
         @ObservedObject var extensions: Extensions
         @ObservedObject var profiles: Profiles
+        let directory: ExtensionDirectory
         @State private var destination: UUID?
         @State private var on = SafariApps.on
         @State private var found: [SafariApps.Found] = []
@@ -156,8 +159,9 @@ struct ExtensionsPage: View {
                             Rule()
                             Nothing("No Safari extensions in your apps.")
                         } else {
-                            ExtensionImportProfile(profiles: profiles, current: extensions.profile, choice: $destination)
-                            if let target = Extensions.importTarget(destination, from: extensions.profile) {
+                            ExtensionImportProfile(profiles: profiles, separate: directory.separate,
+                                                   current: extensions.profile, choice: $destination)
+                            if let target = directory.importTarget(destination, from: extensions.profile) {
                                 SafariChoices(extensions: target, found: found)
                             }
                         }
@@ -527,7 +531,7 @@ struct StoreOffer: View {
 
     var body: some View {
         if #available(macOS 15.4, *), let tab = browser.active {
-            Watch(tab: tab, extensions: Extensions.of(browser.profileID))
+            Watch(tab: tab, extensions: browser.extensionOwner)
         }
     }
 
@@ -585,10 +589,11 @@ struct StoreOffer: View {
 /// the way back from one that did. With nothing offered there is nothing to
 /// pick, so the line isn't there at all, and neither is its hairline.
 struct HomePageLine: View {
+    let directory: ExtensionDirectory
     let profile: UUID
     var body: some View {
         if #available(macOS 15.4, *) {
-            Chooser(extensions: Extensions.of(profile))
+            Chooser(extensions: directory.owner(for: profile))
         }
     }
 
@@ -633,12 +638,13 @@ struct HomePageLine: View {
 @available(macOS 15.4, *)
 struct ExtensionImportProfile: View {
     @ObservedObject var profiles: Profiles
+    let separate: Bool
     let current: UUID
     @Binding var choice: UUID?
 
     var body: some View {
         let missing = !profiles.list.contains { $0.id == (choice ?? current) }
-        if Extensions.separate && (profiles.several || missing) {
+        if separate && (profiles.several || missing) {
             Rule()
             Line("Add extensions to", "Only extensions go to the selected Search profile.") {
                 Picker("Search profile", selection: Binding(

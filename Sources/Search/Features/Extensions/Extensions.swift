@@ -88,27 +88,16 @@ enum InstalledList {
 @available(macOS 15.4, *)
 @MainActor
 final class Extensions: NSObject, ObservableObject {
-    // Bound once: a running web view can't change its extension controller.
-    static let separate = Store.settings.bool(forKey: "profiles.extensions")
-    private static var owners: [UUID: Extensions] = [:]
-    static var shared: Extensions { of(Profile.personalID) }
-    static var front: Extensions { of(Shared.windows.front?.profileID ?? Profile.personalID) }
+    private weak var registry: Browsers?
+    private let profiles: ProfileDirectory
+    private let storage: any ExtensionStorage
+    private let separateProfiles: Bool
+    private let root: URL
 
-    static func of(_ profile: UUID) -> Extensions {
-        let id = separate ? profile : Profile.personalID
-        if let owner = owners[id] { return owner }
-        let owner = Extensions(profile: id)
-        owners[id] = owner
-        return owner
-    }
-
-    /// A choice belongs to this import only. A deleted destination must
-    /// never silently install into Personal or the front window.
-    static func importTarget(_ choice: UUID?, from current: UUID) -> Extensions? {
-        guard separate else { return shared }
-        let id = choice ?? current
-        guard Profiles.shared.list.contains(where: { $0.id == id }) else { return nil }
-        return of(id)
+    // Process entry points for menu items with no originating window.
+    static var front: Extensions {
+        let windows = Shared.windows
+        return windows.pageServices.extensions.owner(for: windows.front?.profileID ?? Profile.personalID)
     }
 
     static func owner(of context: WKWebExtensionContext) -> Extensions? {
@@ -138,7 +127,8 @@ final class Extensions: NSObject, ObservableObject {
     private var retired = false
     private let websites: WKWebsiteDataStore
     var browsers: [Browser] {
-        Self.separate ? Shared.windows.all.filter { $0.profileID == profile } : Shared.windows.all
+        let all = registry?.all ?? []
+        return separateProfiles ? all.filter { $0.profileID == profile } : all
     }
 
     func scoped(_ id: String) -> String {
@@ -183,7 +173,7 @@ final class Extensions: NSObject, ObservableObject {
     /// The browser to act in when an extension opens something or is told
     /// something: the window in front's (see Windows.swift).
     var browser: Browser? {
-        if let front = Shared.windows.front, !Self.separate || front.profileID == profile { return front }
+        if let front = registry?.front, !separateProfiles || front.profileID == profile { return front }
         return browsers.first(where: \.regularWindow) ?? browsers.first
     }
     private var adapters: [Tab.ID: ExtensionTab] = [:]
@@ -229,7 +219,6 @@ final class Extensions: NSObject, ObservableObject {
         return anchors.values.contains { $0[id]?.view === view }
     }
 
-    static var folder: URL { Store.folder.appendingPathComponent("Extensions", isDirectory: true) }
 
     /// An extension's pages are served from chrome-extension://<id>/, the
     /// address they have in Chrome — Search uses the same ids. Servers allow
@@ -245,48 +234,25 @@ final class Extensions: NSObject, ObservableObject {
         parts.scheme = scheme
         return parts.url ?? url
     }
-    private static func root(_ profile: UUID) -> URL {
-        profile == Profile.personalID ? folder : Store.folder
-            .appendingPathComponent("ProfileExtensions", isDirectory: true)
-            .appendingPathComponent(profile.uuidString, isDirectory: true)
-    }
 
-    private static func suite(_ profile: UUID) -> String {
-        "com.officecommun.search.extensions." + (Store.world ?? "main") + "." + profile.uuidString
-    }
-
-    private var list: URL { Self.root(profile).appendingPathComponent("installed.json") }
-    static func folder(for id: String) -> URL { folder.appendingPathComponent(id, isDirectory: true) }
-    func package(_ id: String) -> URL { Self.root(profile).appendingPathComponent(id, isDirectory: true) }
+    private var list: URL { root.appendingPathComponent("installed.json") }
+    func package(_ id: String) -> URL { root.appendingPathComponent(id, isDirectory: true) }
     private func stagingFolder(for id: String) -> URL {
-        Self.root(profile).appendingPathComponent(".staging-\(id)-\(UUID().uuidString)", isDirectory: true)
+        root.appendingPathComponent(".staging-\(id)-\(UUID().uuidString)", isDirectory: true)
     }
 
-    static func forgetProfile(_ profile: UUID) {
-        guard profile != Profile.personalID else { return }
-        let existing = owners.removeValue(forKey: profile)
-        BrowserProxy.shared.forget(profile: profile)
-        guard existing != nil || FileManager.default.fileExists(atPath: root(profile).path) else { return }
-        if let owner = existing {
-            owner.retired = true
-            owner.updateClock?.invalidate()
-            owner.updateRound?.cancel()
-            for id in Array(owner.contexts.keys) { owner.unload(id) }
-            owner.takenBack.drop()
-            for watchers in owner.grantWatchers.values {
-                watchers.forEach { NotificationCenter.default.removeObserver($0) }
-            }
+    func retire() {
+        guard !retired else { return }
+        retired = true
+        updateClock?.invalidate()
+        updateRound?.cancel()
+        startWhenShown = nil
+        for id in Array(contexts.keys) { unload(id) }
+        takenBack.drop()
+        for watchers in grantWatchers.values {
+            watchers.forEach { NotificationCenter.default.removeObserver($0) }
         }
-        UserDefaults.standard.removePersistentDomain(forName: suite(profile))
-        try? FileManager.default.removeItem(at: root(profile))
-        // The profile's website store is erased by Profiles.delete. WebKit
-        // keeps extension local storage in a separate, identified store.
-        Task {
-            let controller = existing?.controller ?? WKWebExtensionController(configuration: .init(identifier: profile))
-            let types = WKWebExtensionController.allExtensionDataTypes
-            let records = await controller.dataRecords(ofTypes: types)
-            if !records.isEmpty { await controller.removeData(ofTypes: types, from: records) }
-        }
+        grantWatchers.removeAll()
     }
 
     /// One loaded from a folder is copied in links and all, and both WebKit,
@@ -314,19 +280,17 @@ final class Extensions: NSObject, ObservableObject {
 
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
-    private init(profile: UUID) {
+    init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory, storage: any ExtensionStorage, separate: Bool) {
         _ = Self.registerScheme
         self.profile = profile
-        let personal = profile == Profile.personalID
-        guard let settings = personal ? Store.settings : UserDefaults(suiteName: Self.suite(profile)) else {
-            preconditionFailure("Could not open the profile's extension settings")
-        }
-        defaults = settings
-        websites = Profiles.store(profile)
-        let configuration: WKWebExtensionController.Configuration
-        if !personal { configuration = .init(identifier: profile) }
-        else if Store.testing && !Store.ownContainer { configuration = .init(identifier: Store.probeStore(2)) }
-        else { configuration = .default() }
+        registry = windows
+        self.profiles = profiles
+        self.storage = storage
+        separateProfiles = separate
+        root = storage.directory(for: profile)
+        defaults = storage.preferences(for: profile)
+        websites = profiles.websites.profile(profile)
+        let configuration = storage.configuration(for: profile)
         configuration.defaultWebsiteDataStore = websites
         let views = configuration.webViewConfiguration ?? WKWebViewConfiguration()
         // Its own configuration starts with WebKit's default store; an
@@ -352,10 +316,9 @@ final class Extensions: NSObject, ObservableObject {
         // which knows which page is asking (see ExtensionCapture).
         views.userContentController.addScriptMessageHandler(ExtensionCapture.shared, contentWorld: .page, name: ExtensionCapture.channel)
         pageScripts = views.userContentController
-        if personal { Extensions.pages = views.userContentController }
         recovery.attach(views.userContentController)
         ExtensionCapture.mockDevices(views.preferences)
-        Web.backspaceStays(views.preferences)
+        Web.backspaceStays(views.preferences, settings: registry?.preferences.store ?? defaults)
         configuration.webViewConfiguration = views
         controller = WKWebExtensionController(configuration: configuration)
         controllerMade = Date()
@@ -365,7 +328,7 @@ final class Extensions: NSObject, ObservableObject {
         installed = read.items
         listWritable = read.writable
         // An extension that held the proxy at quit holds it again, as in Chrome.
-        BrowserProxy.shared.extensionsChanged(self)
+        storage.changed(self)
     }
 
     /// False when installed.json was there but didn't read and couldn't be
@@ -377,6 +340,7 @@ final class Extensions: NSObject, ObservableObject {
     func start(for browser: Browser) {
         attach(browser)
         guard !startingUp, !started, !retired else { return }
+        guard storage.startsAutomatically else { markStarted(); return }
         startingUp = true
         let begin: @MainActor () -> Void = { [weak self] in
             Task { @MainActor [weak self] in
@@ -404,7 +368,7 @@ final class Extensions: NSObject, ObservableObject {
         // waited behind it. A launch started hidden has no frame to wait
         // for, and waited a second or so for a window that doesn't show
         // while the page it restored loaded without its extensions (#199).
-        if NSApp.isHidden || Self.separate {
+        if NSApp.isHidden || separateProfiles {
             begin()
         } else {
             startWhenShown = Links.onceShown().sink { begin() }
@@ -679,7 +643,7 @@ final class Extensions: NSObject, ObservableObject {
     /// A window's browser, told to WebKit and followed: its row and its
     /// tab in front.
     func attach(_ browser: Browser) {
-        guard !Self.separate || browser.profileID == profile else { return }
+        guard !separateProfiles || browser.profileID == profile else { return }
         let key = ObjectIdentifier(browser)
         guard following[key] == nil else { return }
         controller.didOpenWindow(window(of: browser))
@@ -995,7 +959,7 @@ final class Extensions: NSObject, ObservableObject {
             contexts[item.id] = context
             openAside(in: context)
             // Keys you gave its commands in Settings › Shortcuts (#189).
-            ShortcutStore.shared.adopt(context, id: item.id)
+            registry?.shortcuts.adopt(context, id: item.id)
             actionsChanged += 1
             loaded.send(())
             return true
@@ -1079,13 +1043,13 @@ final class Extensions: NSObject, ObservableObject {
             cleanup?(nil)
             if !port.isDisconnected { port.disconnect() }
         }
-        Shared.windows.closePopups(of: id, in: browsers)
+        registry?.closePopups(of: id, in: browsers)
         // What it kept going outside WebKit goes with it: its offscreen
         // page, and a Mac kept awake on its behalf.
         ExtensionOffscreen.close(for: scoped(id))
         ExtensionCapture.shared.purge(scoped(id))
         // Its side panel, and what it said about it.
-        Shared.windows.pageServices.panels.forget(id, in: browsers)
+        registry?.pageServices.panels.forget(id, in: browsers)
         let scope = scoped(id)
         if ExtensionPopup.shared.owner === self, ExtensionPopup.shared.extensionID == id { ExtensionPopup.shared.close() }
         ownDownloads[id] = nil
@@ -1201,7 +1165,7 @@ final class Extensions: NSObject, ObservableObject {
         Task {
             defer { try? FileManager.default.removeItem(at: staged) }
             do {
-                try FileManager.default.createDirectory(at: Self.root(profile), withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                 // The folder itself, wherever a link to it leads.
                 try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                 try Extensions.unlinkOutside(staged)
@@ -1427,7 +1391,7 @@ final class Extensions: NSObject, ObservableObject {
             }
             openAside(in: context)
             watch(context)
-            ShortcutStore.shared.adopt(context, id: id)
+            registry?.shortcuts.adopt(context, id: id)
             actionsChanged += 1
             // Whether the fresh start took: a worker that still won't start
             // asks for the next turn. Asked again once it has had time to
@@ -1720,9 +1684,9 @@ final class Extensions: NSObject, ObservableObject {
         save()
         // A destination picked in another profile need not have opened yet.
         // Its first window will load the saved copy, including its worker.
-        if Self.separate && !startingUp && !started {
+        if separateProfiles && !startingUp && !started {
             installing.insert(id)
-            Shared.windows.front?.announce("\(name) was added to \(Profiles.shared.profile(profile).name)")
+            registry?.front?.announce("\(name) was added to \(profiles.profiles.profile(profile).name)")
             return
         }
         // Loaded in WebKit's first five seconds, a new extension would be
@@ -1763,7 +1727,7 @@ final class Extensions: NSObject, ObservableObject {
         if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
-        BrowserProxy.shared.extensionsChanged(self)
+        storage.changed(self)
         try? FileManager.default.removeItem(at: package(id))
         var left = defaults.stringArray(forKey: Extensions.forgettingKey) ?? []
         if !left.contains(id) { left.append(id) }
@@ -1924,7 +1888,7 @@ final class Extensions: NSObject, ObservableObject {
             ExtensionCapture.forget(id, in: self)
             ExtensionShims.forgetClipboard(id, in: self)
         }
-        BrowserProxy.shared.extensionsChanged(self)
+        storage.changed(self)
     }
 
     func openOptions(_ id: String) {
@@ -2328,12 +2292,12 @@ final class Extensions: NSObject, ObservableObject {
     func setPrivate(_ id: String, _ on: Bool) {
         guard let context = contexts[id] else { return }
         defaults.set(on, forKey: "extensions.private.\(id)")
-        BrowserProxy.shared.extensionsChanged(self)
+        storage.changed(self)
         let allowed = mayGoPrivate(context)
         guard context.hasAccessToPrivateData != allowed else { return }
         // Let in, WebKit fills the private pages already open from the same
         // list as a new page (see ExtensionTakenBack).
-        let open = allowed && takenBack.keeps ? Web.pages.allObjects.map(\.configuration)
+        let open = allowed && takenBack.keeps ? (registry?.pageServices.views.allObjects ?? []).map(\.configuration)
             .filter { !$0.websiteDataStore.isPersistent && $0.webExtensionController === controller }
             .map { ($0.userContentController, HeldScripts($0.userContentController)) } : []
         context.hasAccessToPrivateData = allowed
@@ -2369,10 +2333,10 @@ final class Extensions: NSObject, ObservableObject {
     /// Read once for each loaded package: it was read off the disk and parsed
     /// for every message and port to an app. A package loaded again (an
     /// update, a reload) is a new WKWebExtension, and is read again.
-    static func asksForNative(_ context: WKWebExtensionContext) -> Bool {
+    func asksForNative(_ context: WKWebExtensionContext) -> Bool {
         let package = context.webExtension
         if let known = nativeAsked[context.uniqueIdentifier], known.package === package { return known.asks }
-        let folder = (owner(of: context) ?? shared).package(context.uniqueIdentifier)
+        let folder = self.package(context.uniqueIdentifier)
         let added = Set((try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".search-added")))) as? [String] ?? [])
         let required = context.webExtension.requestedPermissions.contains(.nativeMessaging) && !added.contains("nativeMessaging")
         // An optional one is read from the manifest, not from WebKit's
@@ -2393,7 +2357,7 @@ final class Extensions: NSObject, ObservableObject {
         let asks: Bool
         init(package: WKWebExtension, asks: Bool) { self.package = package; self.asks = asks }
     }
-    private static var nativeAsked: [String: NativeAsked] = [:]
+    private var nativeAsked: [String: NativeAsked] = [:]
 
     /// Whether this address is a page of an extension other than the one
     /// asking — which it never gets to see into.
@@ -2453,7 +2417,7 @@ final class Extensions: NSObject, ObservableObject {
 
     func ask(install name: String, wants: [String], icon: NSImage?, updating: Bool = false, fromApp: String? = nil,
              twin: Installed? = nil) async -> Bool {
-        let destination = Self.separate ? "“\(Profiles.shared.profile(profile).name)”" : "Search"
+        let destination = separateProfiles ? "“\(profiles.profiles.profile(profile).name)”" : "Search"
         return await ask(
             "Add “\(name)” to \(destination)?",
             detail: (fromApp.map { "From the Safari extension in “\($0)”.\n\n" } ?? "")
@@ -2622,11 +2586,11 @@ final class Extensions: NSObject, ObservableObject {
     /// menu: a permissions.request made from that click is one you asked
     /// for, even once WebKit no longer sees the click (see
     /// ExtensionShims, "permissions.afterClick").
-    static var clicked: [String: Date] = [:]
+    var clicked: [String: Date] = [:]
     /// The same, kept: permissions.request uses up `clicked`, and a
     /// recording started from the button counts it for a minute (see
     /// ExtensionCapture).
-    static var pressed: [String: Date] = [:]
+    var pressed: [String: Date] = [:]
 
     /// A weakly held web view so closed tabs or popups are freed.
     struct WeakWebView { weak var view: WKWebView? }
@@ -2634,9 +2598,9 @@ final class Extensions: NSObject, ObservableObject {
     /// When you last clicked or typed in one of each extension's own pages —
     /// its popup, or a page of its in a tab. Real events only: a page's
     /// script can dispatch one, but it never reaches here.
-    static var touched: [String: Date] = [:]
+    var touched: [String: Date] = [:]
     /// Which of the extension's own visible views got that click or key.
-    static var touchedView: [String: WeakWebView] = [:]
+    var touchedView: [String: WeakWebView] = [:]
     /// When you last clicked or typed in any web page: an extension frame
     /// embedded in a website has no page of the extension's own to touch
     /// (see ExtensionShims, "permissions.confirmAllHosts" and clipboard).
@@ -2646,11 +2610,7 @@ final class Extensions: NSObject, ObservableObject {
     weak var pageTouchedView: WKWebView?
     /// What every extension page's view shares, by which a tab knows it
     /// shows one (see ExtensionPageDelegate).
-    static weak var pages: WKUserContentController?
-    private weak var pageScripts: WKUserContentController?
-    static func ownsPages(_ scripts: WKUserContentController) -> Bool {
-        scripts === pages || owners.values.contains { $0.pageScripts === scripts }
-    }
+    private(set) weak var pageScripts: WKUserContentController?
 
     private static var touching: Any?
 
@@ -2664,8 +2624,8 @@ final class Extensions: NSObject, ObservableObject {
             guard let web = view as? WKWebView, let owner = Extensions.owner(of: web) else { return event }
             if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
                 let scope = owner.scoped(id)
-                Extensions.touched[scope] = Date()
-                Extensions.touchedView[scope] = WeakWebView(view: web)
+                owner.touched[scope] = Date()
+                owner.touchedView[scope] = WeakWebView(view: web)
             } else {
                 owner.pageTouched = Date()
                 owner.pageTouchedView = web
@@ -2677,15 +2637,15 @@ final class Extensions: NSObject, ObservableObject {
     /// You just did something in this extension — its button, its menu
     /// line, a click or a key in one of its pages — as Chrome's "user
     /// gesture" means: within the last few seconds.
-    static func justUsed(_ id: String) -> Bool {
+    func justUsed(_ id: String) -> Bool {
         let latest = [clicked[id], touched[id]].compactMap { $0 }.max()
         return latest.map { Date().timeIntervalSince($0) < 5 } ?? false
     }
 
     func press(_ id: String, in targetBrowser: Browser? = nil) {
         guard let context = contexts[id], !ExtensionPopup.shared.closes(id) else { return }
-        Extensions.clicked[scoped(id)] = Date()
-        Extensions.pressed[scoped(id)] = Date()
+        clicked[scoped(id)] = Date()
+        pressed[scoped(id)] = Date()
         let activeBrowser = targetBrowser ?? browser
         let tab = activeBrowser.flatMap { activeAdapter(of: $0, for: context) }
         // "Runs on" a click: this tab's site, before the extension hears of it.
@@ -2864,11 +2824,11 @@ extension Extensions: WKWebExtensionControllerDelegate {
         // In the moved tab's space, so its profile's sign-ins come with it.
         // With no window to take it from: the first space, as before; with
         // separate extensions, this profile's home, never another profile's.
-        let fallback: UUID? = Self.separate
-            ? { let home = Spaces.home(of: profile); return Spaces.profile(of: home) == profile ? home : nil }()
+        let fallback: UUID? = separateProfiles
+            ? (profiles.profiles.list.first { $0.id == profile }?.home).flatMap { profiles.profile(of: $0) == profile ? $0 : nil }
             : Space.firstID
         guard let space = moving.first?.from.spaceID ?? browser?.spaceID ?? fallback else { return nil }
-        let windows = browser?.windows ?? Shared.windows
+        guard let windows = browser?.windows ?? registry else { return nil }
         let fresh = windows.makeWindow(record: WindowRecord(space: space))
         // A popup, as a password manager's vault or a sign-in opens: a small
         // window of the page, not another browser window.
@@ -2994,7 +2954,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         // WebKit's nativeMessaging is granted to every extension, for the
         // line to Search above; an app on this Mac only to one whose
         // manifest asks for it, as in Chrome.
-        guard Extensions.asksForNative(extensionContext) else {
+        guard asksForNative(extensionContext) else {
             throw ExtensionNative.Refused(why: "Access to native messaging requires the nativeMessaging permission.")
         }
         do {
@@ -3034,7 +2994,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         // The port a worker's shim opens only to find what ports share; it
         // lets go at once.
         if port.applicationIdentifier == ExtensionShims.application { return }
-        guard Extensions.asksForNative(extensionContext) else {
+        guard asksForNative(extensionContext) else {
             throw ExtensionNative.Refused(why: "Access to native messaging requires the nativeMessaging permission.")
         }
         // The worker running as the port arrives, held while the port is open.
@@ -3284,7 +3244,7 @@ struct ExtensionSlot: View {
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            ExtensionButtons(browser: browser, extensions: Extensions.of(browser.profileID), edge: edge, room: room, puzzle: puzzle, live: live,
+            ExtensionButtons(browser: browser, extensions: browser.extensionOwner, edge: edge, room: room, puzzle: puzzle, live: live,
                              vertical: vertical, rows: rows)
         }
     }
@@ -3314,7 +3274,7 @@ struct ExtensionsAtAddress: View {
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            Placed(browser: browser, extensions: Extensions.of(browser.profileID), width: width, beside: beside, shown: shown)
+            Placed(browser: browser, extensions: browser.extensionOwner, width: width, beside: beside, shown: shown)
         }
     }
 
@@ -3401,7 +3361,7 @@ extension Browser {
     /// extension, or no button to hang from, Settings › Extensions instead.
     func toggleExtensionsMenu() {
         guard #available(macOS 15.4, *), !isPopup, !frontFillsHere else { return }
-        let extensions = Extensions.of(profileID)
+        let extensions = extensionOwner
         guard !extensions.installed.isEmpty else { return extensions.openManager(in: self) }
         let key = Extensions.menuKey(self)
         if extensions.menuOwner == key {
@@ -3534,7 +3494,7 @@ private struct ExtensionButtons: View {
         func makeNSView(context: Context) -> NSView {
             let view = NSView()
             if let target = browser ?? Extensions.front.browser {
-                Extensions.of(target.profileID).registerAnchor(view, for: id, in: target)
+                target.extensionOwner.registerAnchor(view, for: id, in: target)
             }
             return view
         }
@@ -3643,8 +3603,8 @@ private struct ExtensionActions: View {
 /// open in a browser that isn't in front.
 @available(macOS 15.4, *)
 @MainActor
-func extensionMenuPicture() -> NSBitmapImageRep? {
-    let host = NSHostingView(rootView: ExtensionMenu(extensions: .shared))
+func extensionMenuPicture(for owner: Extensions) -> NSBitmapImageRep? {
+    let host = NSHostingView(rootView: ExtensionMenu(extensions: owner))
     host.frame = NSRect(origin: .zero, size: host.fittingSize)
     let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.appearance = NSApp.effectiveAppearance

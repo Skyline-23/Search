@@ -5,7 +5,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionSiteGrantTests: XCTestCase {
+final class ExtensionSiteGrantTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -51,29 +51,29 @@ final class ExtensionSiteGrantTests: XCTestCase {
         }
         let named = try WKWebExtension.MatchPattern(string: "https://news.example.com/*")
         XCTAssertTrue(compact.hasAccess(to: URL(string: "https://news.example.com/article")!))
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         defer { browser.closeAll() }
-        Extensions.clicked[compact.uniqueIdentifier] = Date()
+        testExtensions.clicked[compact.uniqueIdentifier] = Date()
         let reply = try await ExtensionShims.answer([
             "api": "permissions.afterClick", "args": [[], [named.string]],
-        ], from: compact, owner: Extensions.shared) as? [String: Any]
+        ], from: compact, owner: testExtensions) as? [String: Any]
         XCTAssertEqual(reply?["value"] as? Bool, true, "an existing wildcard grant must not ask again: \(String(describing: reply))")
         XCTAssertEqual(compact.grantedPermissionMatchPatterns.count, 3)
-        Extensions.clicked[compact.uniqueIdentifier] = Date()
+        testExtensions.clicked[compact.uniqueIdentifier] = Date()
         let refused = try await ExtensionShims.answer([
             "api": "permissions.afterClick", "args": [[], ["https://unrelated.invalid/*"]],
-        ], from: compact, owner: Extensions.shared) as? [String: Any]
+        ], from: compact, owner: testExtensions) as? [String: Any]
         XCTAssertNotNil(refused?["error"])
         XCTAssertFalse(compact.hasAccess(to: URL(string: "https://unrelated.invalid/")!))
         compact.setPermissionStatus(.deniedExplicitly, for: try WKWebExtension.MatchPattern(string: "https://*.news.example.com/*"))
-        let previousAnswer = Extensions.shared.answerForTests
-        Extensions.shared.answerForTests = false
-        defer { Extensions.shared.answerForTests = previousAnswer }
-        Extensions.clicked[compact.uniqueIdentifier] = Date()
+        let previousAnswer = testExtensions.answerForTests
+        testExtensions.answerForTests = false
+        defer { testExtensions.answerForTests = previousAnswer }
+        testExtensions.clicked[compact.uniqueIdentifier] = Date()
         let denied = try await ExtensionShims.answer([
             "api": "permissions.afterClick", "args": [[], [named.string]],
-        ], from: compact, owner: Extensions.shared) as? [String: Any]
+        ], from: compact, owner: testExtensions) as? [String: Any]
         XCTAssertEqual(denied?["value"] as? Bool, false, "a denied subdomain must not inherit approval")
         XCTAssertFalse(compact.hasAccess(to: URL(string: "https://news.example.com/article")!))
     }
@@ -82,18 +82,18 @@ final class ExtensionSiteGrantTests: XCTestCase {
         let (folder, ext) = try await fixture(["http://*/*", "https://*/*"], optional: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let context = WKWebExtensionContext(for: ext)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         defer { browser.closeAll() }
-        let previousAnswer = Extensions.shared.answerForTests
-        Extensions.shared.answerForTests = true
-        defer { Extensions.shared.answerForTests = previousAnswer }
+        let previousAnswer = testExtensions.answerForTests
+        testExtensions.answerForTests = true
+        defer { testExtensions.answerForTests = previousAnswer }
         let origins = ["http://example.com/*", "http://*.example.com/*",
                        "https://example.com/*", "https://*.example.com/*"]
-        Extensions.clicked[context.uniqueIdentifier] = Date()
+        testExtensions.clicked[context.uniqueIdentifier] = Date()
         let reply = try await ExtensionShims.answer([
             "api": "permissions.afterClick", "args": [[], origins],
-        ], from: context, owner: Extensions.shared) as? [String: Any]
+        ], from: context, owner: testExtensions) as? [String: Any]
         XCTAssertEqual(reply?["value"] as? Bool, true, String(describing: reply))
         for text in ["http://example.com/", "https://sub.example.com/"] {
             XCTAssertTrue(context.hasAccess(to: try XCTUnwrap(URL(string: text))), text)
@@ -106,30 +106,30 @@ final class ExtensionSiteGrantTests: XCTestCase {
         let (folder, ext) = try await fixture(["https://*.example.com/*"], optional: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let context = WKWebExtensionContext(for: ext)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         defer { browser.closeAll() }
-        let previousAnswer = Extensions.shared.answerForTests
-        Extensions.shared.answerForTests = true
-        defer { Extensions.shared.answerForTests = previousAnswer }
+        let previousAnswer = testExtensions.answerForTests
+        testExtensions.answerForTests = true
+        defer { testExtensions.answerForTests = previousAnswer }
         for origin in ["http://example.com/*", "https://unrelated.invalid/*", "https://*/*"] {
-            Extensions.clicked[context.uniqueIdentifier] = Date()
+            testExtensions.clicked[context.uniqueIdentifier] = Date()
             let reply = try await ExtensionShims.answer([
                 "api": "permissions.afterClick", "args": [[], [origin]],
-            ], from: context, owner: Extensions.shared) as? [String: Any]
+            ], from: context, owner: testExtensions) as? [String: Any]
             XCTAssertNotNil(reply?["error"], origin)
         }
         let origins = ["https://news.example.com/*"]
-        Extensions.clicked[context.uniqueIdentifier] = nil
+        testExtensions.clicked[context.uniqueIdentifier] = nil
         let withoutClick = try await ExtensionShims.answer([
             "api": "permissions.afterClick", "args": [[], origins],
-        ], from: context, owner: Extensions.shared) as? [String: Any]
+        ], from: context, owner: testExtensions) as? [String: Any]
         XCTAssertNotNil(withoutClick?["error"])
-        Extensions.shared.answerForTests = false
-        Extensions.clicked[context.uniqueIdentifier] = Date()
+        testExtensions.answerForTests = false
+        testExtensions.clicked[context.uniqueIdentifier] = Date()
         let denied = try await ExtensionShims.answer([
             "api": "permissions.afterClick", "args": [[], origins],
-        ], from: context, owner: Extensions.shared) as? [String: Any]
+        ], from: context, owner: testExtensions) as? [String: Any]
         XCTAssertEqual(denied?["value"] as? Bool, false, String(describing: denied))
         XCTAssertTrue(context.grantedPermissionMatchPatterns.isEmpty)
     }
@@ -139,10 +139,10 @@ final class ExtensionSiteGrantTests: XCTestCase {
         let (folder, ext) = try await fixture([pattern], optional: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let context = WKWebExtensionContext(for: ext)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         defer { browser.closeAll() }
-        let owner = Extensions.shared
+        let owner = testExtensions
         let previousAnswer = owner.answerForTests
         defer { owner.answerForTests = previousAnswer }
         func confirm() async throws -> [String: Any]? {
@@ -151,26 +151,26 @@ final class ExtensionSiteGrantTests: XCTestCase {
             ], from: context, owner: owner) as? [String: Any]
         }
 
-        let previousTouch = Extensions.shared.pageTouched
-        defer { Extensions.shared.pageTouched = previousTouch }
-        Extensions.shared.pageTouched = Date()
+        let previousTouch = testExtensions.pageTouched
+        defer { testExtensions.pageTouched = previousTouch }
+        testExtensions.pageTouched = Date()
         let unexpected = try await confirm()
         XCTAssertNotNil(unexpected?["error"])
         // A mark left from longer ago than a click's 10 s is no request.
         context.hasRequestedOptionalAccessToAllHosts = true
-        Extensions.shared.pageTouched = Date(timeIntervalSinceNow: -11)
+        testExtensions.pageTouched = Date(timeIntervalSinceNow: -11)
         let stale = try await confirm()
         XCTAssertNotNil(stale?["error"])
         XCTAssertFalse(context.hasRequestedOptionalAccessToAllHosts, "a stale mark is cleared")
         context.hasRequestedOptionalAccessToAllHosts = true
-        Extensions.shared.pageTouched = Date()
+        testExtensions.pageTouched = Date()
         owner.answerForTests = false
         let declined = try await confirm()
         XCTAssertEqual(declined?["value"] as? Bool, false)
         XCTAssertFalse(context.hasAccessToAllHosts)
 
         context.hasRequestedOptionalAccessToAllHosts = true
-        Extensions.shared.pageTouched = Date()
+        testExtensions.pageTouched = Date()
         owner.answerForTests = true
         let approved = try await confirm()
         XCTAssertEqual(approved?["value"] as? Bool, true)

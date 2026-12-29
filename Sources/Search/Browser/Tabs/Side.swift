@@ -3157,7 +3157,7 @@ private struct SideFoot: View {
     /// The puzzle, drawn only with an extension installed (ExtensionButtons).
     private var puzzleDrawn: Bool {
         guard prefs.footPuzzle else { return false }
-        if #available(macOS 15.4, *) { return !Extensions.of(browser.profileID).installed.isEmpty }
+        if #available(macOS 15.4, *) { return !browser.extensionOwner.installed.isEmpty }
         return false
     }
 

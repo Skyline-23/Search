@@ -38,11 +38,11 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
     /// (macOS 27.2).
     static func attach(_ configuration: WKWebViewConfiguration, for context: WKWebExtensionContext) {
         let manifest = context.webExtension.manifest
-        guard let pages = sandboxPages(manifest), !pages.isEmpty,
+        guard let owner = Extensions.owner(of: context), let pages = sandboxPages(manifest), !pages.isEmpty,
               configuration.urlSchemeHandler(forURLScheme: scheme) == nil
         else { return }
         let id = context.uniqueIdentifier
-        configuration.setURLSchemeHandler(ExtensionSandbox(id: id, folder: (Extensions.owner(of: context) ?? Extensions.shared).package(id), pages: pages), forURLScheme: scheme)
+        configuration.setURLSchemeHandler(ExtensionSandbox(id: id, folder: owner.package(id), pages: pages), forURLScheme: scheme)
         // WebKit's Manifest V3 mode (2) strips 'unsafe-eval' from script-src
         // in every document of the view, the sandbox page's own policy
         // included (Zotero's asks for it); its Manifest V2 mode (1) keeps it.

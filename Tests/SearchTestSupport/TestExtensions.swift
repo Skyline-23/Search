@@ -1,0 +1,55 @@
+import WebKit
+@testable import Search
+
+/// Each application owns its extension controllers, including Personal.
+/// No installed scripts, startup workers, proxy or automatic updates.
+@MainActor
+final class TestExtensions: ExtensionStorage {
+    let startsAutomatically = false
+    private let folder: URL
+    private let settings: UserDefaults
+    private var domains = [UUID: String]()
+
+    init(folder: URL, settings: UserDefaults) {
+        self.folder = folder
+        self.settings = settings
+    }
+
+    func directory(for profile: UUID) -> URL {
+        folder.appendingPathComponent("Extensions", isDirectory: true)
+            .appendingPathComponent(profile.uuidString, isDirectory: true)
+    }
+
+    func preferences(for profile: UUID) -> UserDefaults {
+        if profile == Profile.personalID { return settings }
+        let domain = domains[profile] ?? "extensions-" + UUID().uuidString
+        domains[profile] = domain
+        return UserDefaults(suiteName: domain)!
+    }
+
+    @available(macOS 15.4, *)
+    func configuration(for profile: UUID) -> WKWebExtensionController.Configuration { .nonPersistent() }
+
+    @available(macOS 15.4, *)
+    func changed(_ owner: Extensions) {}
+
+    @available(macOS 15.4, *)
+    func erase(_ profile: UUID, controller: WKWebExtensionController?) {
+        if let domain = domains.removeValue(forKey: profile) {
+            settings.removePersistentDomain(forName: domain)
+        }
+        try? FileManager.default.removeItem(at: directory(for: profile))
+    }
+
+    func clear() {
+        for domain in domains.values { settings.removePersistentDomain(forName: domain) }
+        domains.removeAll()
+    }
+}
+
+extension WindowTestCase {
+    @available(macOS 15.4, *)
+    @MainActor var testExtensions: Extensions {
+        testWindows.pageServices.extensions.owner(for: Profile.personalID)
+    }
+}

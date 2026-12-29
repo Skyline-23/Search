@@ -34,7 +34,7 @@ extension PageServices {
                 ?? store.flatMap(directory.profile(of:))
                 ?? store?.identifier.map(directory.profile(of:))
                 ?? directory.profile(of: directory.current)
-            connections.extensions(config, profile: id, shy: shy)
+            extensions.attach(config, profile: id, shy: shy)
         }
         // Left alone, WKWebView says only "AppleWebKit … (KHTML, like Gecko)" —
         // no browser, no version. Google reads that as something it doesn't

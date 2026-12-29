@@ -9,7 +9,7 @@ import XCTest
 /// Vimium's HUD frame (#2311). Never touches the Mac's general pasteboard.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionClipboardTests: XCTestCase {
+final class ExtensionClipboardTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -286,7 +286,7 @@ final class ExtensionClipboardTests: XCTestCase {
         defer { board.releaseGlobally() }
         board.clearContents()
         board.setString("before", forType: .string)
-        let owner = Extensions.shared
+        let owner = testExtensions
         let id = "test-html-\(UUID().uuidString)"
         let html = "<x-paper-html data-v=\"1\"><p>é</p><!-- kept --></x-paper-html>"
         let saved = (owner.pageTouched, owner.pageTouchedView)
@@ -369,7 +369,7 @@ final class ExtensionClipboardTests: XCTestCase {
         board.clearContents()
         board.setString("user-copied-with-cmd-c", forType: .string)
 
-        let owner = Extensions.shared
+        let owner = testExtensions
         let id = "test-vimium-write-\(UUID().uuidString)"
         let tabA = WKWebView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         let tabB = WKWebView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
@@ -456,7 +456,7 @@ final class ExtensionClipboardTests: XCTestCase {
         board.clearContents()
         board.setString("https://pasted.example", forType: .string)
 
-        let owner = Extensions.shared
+        let owner = testExtensions
         let id = "test-vimium-read-\(UUID().uuidString)"
         let tabA = WKWebView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
         let savedTouch = owner.pageTouched

@@ -18,17 +18,20 @@ extension XCTestCase {
         let directory = profiles.make(settings: store, deletion: deletion)
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
+        let extensions = TestExtensions(folder: folder, settings: store)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications()
         let dev = DevMode(store: store)
         let media = MediaKeysKeeper(watching: false)
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
         addTeardownBlock { @MainActor in
+            extensions.clear()
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
         }
         let pages = PageDependencies(
             connections: connections,
+            extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: { dev }),
             display: PageDisplay(appearance: Dusk(settings: store),
@@ -69,7 +72,6 @@ final class TestPageConnections: NSObject, PageConnections, WKURLSchemeHandler {
     private(set) var attached = Set<ObjectIdentifier>()
     func proxy(_ store: WKWebsiteDataStore, profile: UUID) { proxies[ObjectIdentifier(store)] = profile }
     func notifications(_ store: WKWebsiteDataStore) { attached.insert(ObjectIdentifier(store)) }
-    func extensions(_ config: WKWebViewConfiguration, profile: UUID, shy: Bool) {}
     var servers: any WKURLSchemeHandler { self }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {

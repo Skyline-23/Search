@@ -336,7 +336,7 @@ final class BrowserProxy: ObservableObject {
     /// Whose extensions a profile's pages follow: its own when profiles
     /// keep their own, Personal's otherwise.
     static func owner(of profile: UUID) -> UUID {
-        if #available(macOS 15.4, *), Extensions.separate { return profile }
+        if #available(macOS 15.4, *), Shared.windows.pageServices.extensions.separate { return profile }
         return Profile.personalID
     }
     private let ownerOf: (UUID) -> UUID

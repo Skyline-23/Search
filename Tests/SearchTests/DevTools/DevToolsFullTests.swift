@@ -296,17 +296,17 @@ final class DevToolsFullTests: XCTestCase {
         let previous = packages.primaryID
         packages.primaryID = "full"
         defer { packages.primaryID = previous }
-        Shared.windows.register(browser)
+        browser.windows.register(browser)
         defer {
             tab = nil
-            Shared.windows.discard(browser)
+            browser.windows.discard(browser)
         }
 
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("DevtoolsFixture", isDirectory: true)
         let source = scratch.appendingPathComponent("extension", isDirectory: true)
         try FileManager.default.copyItem(at: fixture, to: source)
-        let extensions = Extensions.shared
+        let extensions = browser.extensionOwner
         let id = Crx.unpackedID(for: URL(fileURLWithPath: Crx.realPath(of: source), isDirectory: true))
         extensions.installFolder(at: source, confirm: false)
         defer { extensions.remove(id) }

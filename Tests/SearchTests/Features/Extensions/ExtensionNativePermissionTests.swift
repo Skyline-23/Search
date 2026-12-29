@@ -10,7 +10,7 @@ import XCTest
 /// the manifest says who asked for it.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionNativePermissionTests: XCTestCase {
+final class ExtensionNativePermissionTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class ExtensionNativePermissionTests: XCTestCase {
     /// from the package that leaves.
     private func installed(permissions: [String], optional: [String]) async throws -> (String, URL, WKWebExtensionContext) {
         let id = "probe-\(UUID().uuidString)"
-        let folder = Extensions.folder(for: id)
+        let folder = testExtensions.package(id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var manifest: [String: Any] = [
             "manifest_version": 3, "name": "Native probe", "version": "1",
@@ -54,7 +54,7 @@ final class ExtensionNativePermissionTests: XCTestCase {
         let (_, folder, context) = try await installed(permissions: ["storage"], optional: ["nativeMessaging"])
         defer { forget(folder) }
 
-        XCTAssertTrue(Extensions.asksForNative(context))
+        XCTAssertTrue(testExtensions.asksForNative(context))
     }
 
     /// Why it was refused: prepare puts nativeMessaging into permissions for
@@ -80,7 +80,7 @@ final class ExtensionNativePermissionTests: XCTestCase {
         let (_, folder, context) = try await installed(permissions: ["nativeMessaging"], optional: [])
         defer { forget(folder) }
 
-        XCTAssertTrue(Extensions.asksForNative(context))
+        XCTAssertTrue(testExtensions.asksForNative(context))
     }
 
     /// One that never asked stays shut out, whatever Search wrote into its
@@ -90,6 +90,6 @@ final class ExtensionNativePermissionTests: XCTestCase {
         defer { forget(folder) }
 
         XCTAssertTrue(context.webExtension.requestedPermissions.contains(.nativeMessaging))
-        XCTAssertFalse(Extensions.asksForNative(context))
+        XCTAssertFalse(testExtensions.asksForNative(context))
     }
 }

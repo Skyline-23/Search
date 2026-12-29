@@ -6,7 +6,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionLoadRaceTests: XCTestCase {
+final class ExtensionLoadRaceTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -28,7 +28,7 @@ final class ExtensionLoadRaceTests: XCTestCase {
 
     func testSwitchedOffWhileLoadingStaysOffAndOnlyNewestLoadLands() async throws {
         _ = NSApplication.shared
-        let extensions = Extensions.shared
+        let extensions = testExtensions
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("load-race-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: source) }
