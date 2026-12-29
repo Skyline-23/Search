@@ -46,8 +46,10 @@ final class Shield: ObservableObject {
     private var customLists: [WKContentRuleList] = []
     private var responses = FilterResponses()
     private let responding = NSHashTable<WKWebView>.weakObjects()
-    private var preparing = false
+    private var preparation: Task<Void, Never>?
     private var restoringCustomFilters = false
+
+    deinit { preparation?.cancel() }
 
     // The list is prepared in the background at launch, and a page that
     // starts loading before it is ready makes its first requests without
@@ -63,7 +65,7 @@ final class Shield: ObservableObject {
     /// A single deadline measured from the first waiting page. Closing
     /// that page neither restarts the clock nor holds other pages up.
     var readyForLoad: AnyPublisher<Void, Never> {
-        guard !settled, enabled, preparing || restoringCustomFilters else { return LoadGate.ready }
+        guard !settled, enabled, preparation != nil || restoringCustomFilters else { return LoadGate.ready }
         if let launchGate { return launchGate.signal }
         let gate = LoadGate()
         launchGate = gate
@@ -79,7 +81,7 @@ final class Shield: ObservableObject {
     }
 
     private func releaseIfReady() {
-        if !preparing && !restoringCustomFilters { release() }
+        if preparation == nil && !restoringCustomFilters { release() }
     }
 
     private func release() {
@@ -208,61 +210,57 @@ final class Shield: ObservableObject {
     }
 
     func compile() {
-        guard list == nil, !preparing else { return }
-        trouble = nil
-        guard let data = try? sites.rules.encoded(),
-              let json = String(data: data, encoding: .utf8)
-        else {
-            trouble = "Couldn't build the block list"
-            return
-        }
-
+        guard list == nil, preparation == nil else { return }
         guard let store else {
             trouble = "WebKit has nowhere to compile it"
             return
         }
-        // Dictionary order isn't stable between launches; the sorted JSON is
-        // both the rules WebKit sees and the identity of their compiled form.
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        let identifier = "office-shield-" + hash
-        preparing = true
-        store.lookUpContentRuleList(forIdentifier: identifier) { [weak self] found, _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if let found {
-                    self.ready(found, store: store, identifier: identifier)
-                } else {
-                    store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { [weak self] compiled, error in
-                        MainActor.assumeIsolated {
-                            guard let self else { return }
-                            guard let compiled else {
-                                self.preparing = false
-                                self.trouble = error?.localizedDescription ?? "Compiling the block list failed"
-                                self.releaseIfReady()
-                                return
-                            }
-                            self.ready(compiled, store: store, identifier: identifier)
-                        }
-                    }
+        trouble = nil
+        // Start concurrently with the rest of launch. No browser or WebKit
+        // object enters the worker. The task below closes the navigation
+        // gate synchronously, before compile() returns.
+        let worker = Task.detached(priority: .userInitiated) { [rules = sites.rules] in
+            PreparedRules(rules)
+        }
+        preparation = Task { [weak self] in
+            let source = await worker.value
+            guard !Task.isCancelled else { return }
+            guard let source else {
+                self?.failed("Couldn't build the block list")
+                return
+            }
+            do {
+                guard let compiled = try await source.lookupOrCompile(in: store) else {
+                    self?.failed("Compiling the block list failed")
+                    return
                 }
+                guard !Task.isCancelled else { return }
+                self?.ready(compiled)
+                // Other consumers of WebKit's store include extensions
+                // and custom lists. Reclaim only older built-in lists.
+                for old in await store.availableIdentifiers() ?? []
+                    where old != source.identifier && !old.hasPrefix(CustomFilters.identifierPrefix)
+                        && (old == "office-shield" || old.hasPrefix("office-shield-")) {
+                    try? await store.removeContentRuleList(forIdentifier: old)
+                }
+            } catch {
+                self?.failed(error.localizedDescription)
             }
         }
     }
 
-    private func ready(_ compiled: WKContentRuleList, store: WKContentRuleListStore, identifier: String) {
-        preparing = false
+    private func failed(_ message: String) {
+        preparation = nil
+        trouble = message
+        releaseIfReady()
+    }
+
+    private func ready(_ compiled: WKContentRuleList) {
+        preparation = nil
         list = compiled
         // Tabs that opened while this was still preparing get it now.
         apply()
         releaseIfReady()
-        // Leave other users of WebKit's store alone, including extensions.
-        store.getAvailableContentRuleListIdentifiers { identifiers in
-            for old in identifiers ?? [] where old != identifier
-                && !old.hasPrefix(CustomFilters.identifierPrefix)
-                && (old == "office-shield" || old.hasPrefix("office-shield-")) {
-                store.removeContentRuleList(forIdentifier: old) { _ in }
-            }
-        }
     }
 
     /// The site a page's controller is tuned for, and whether the blocker
@@ -286,5 +284,24 @@ final class Shield: ObservableObject {
             guard let page = pages.object(forKey: controller) else { continue }
             set(controller, page: page, on: enabled && !isPaused(on: page.host))
         }
+    }
+}
+
+/// Only the encoded source and identity cross back to WebKit. The temporary
+/// dictionaries, sorting and hash calculation stay off the main actor.
+private struct PreparedRules: Sendable {
+    let json: String
+    let identifier: String
+
+    init?(_ rules: BuiltInRules) {
+        guard let data = try? rules.encoded() else { return nil }
+        json = String(decoding: data, as: UTF8.self)
+        identifier = "office-shield-" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    @MainActor
+    func lookupOrCompile(in store: WKContentRuleListStore) async throws -> WKContentRuleList? {
+        if let found = try? await store.contentRuleList(forIdentifier: identifier) { return found }
+        return try await store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json)
     }
 }

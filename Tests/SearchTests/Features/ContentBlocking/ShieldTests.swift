@@ -1,3 +1,4 @@
+import Combine
 import ContentRules
 import WebKit
 import XCTest
@@ -31,6 +32,45 @@ final class ShieldTests: XCTestCase {
         let second = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: two).first)
         XCTAssertFalse(first.source.contains(YouTubeAds.askParams))
         XCTAssertTrue(second.source.contains(YouTubeAds.askParams))
+    }
+
+    func testFirstNavigationWaitsForBothListsAndOnlyItsOwnApplication() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rules-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
+        let shield = Shield(store: store, settings: isolatedSettings())
+        let other = Shield(store: nil, settings: isolatedSettings())
+        var opened = 0
+        var otherOpened = false
+        shield.compile()
+        shield.compile()
+        let gate = shield.readyForLoad.sink { opened += 1 }
+        let immediate = other.readyForLoad.sink { otherOpened = true }
+        defer { gate.cancel(); immediate.cancel() }
+        XCTAssertTrue(otherOpened)
+        XCTAssertEqual(opened, 0)
+        shield.setRestoringCustomFilters(true)
+        try await waitForList(shield)
+        // A slow WebKit compile may already have reached the launch limit.
+        shield.setRestoringCustomFilters(false)
+        XCTAssertEqual(opened, 1)
+        shield.compile()
+        XCTAssertEqual(opened, 1)
+    }
+
+    func testClosingAnApplicationBeforeCompilationDoesNotRetainIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rules-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
+        weak var released: Shield?
+        do {
+            let shield = Shield(store: store, settings: isolatedSettings())
+            released = shield
+            shield.compile()
+        }
+        XCTAssertNil(released)
     }
 
     func testRepeatedLaunchesCanUseTheSameStore() async throws {
