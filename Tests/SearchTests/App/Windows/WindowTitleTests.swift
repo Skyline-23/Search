@@ -30,6 +30,23 @@ final class WindowTitleTests: WindowTestCase {
         XCTAssertEqual(window.title, "Example Domain")
     }
 
+    func testABackgroundTitleCannotReplaceAPrivateTitleAfterASwitch() async throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let services = testWindows.pageServices
+        let background = Search.Tab(services: services)
+        let current = Search.Tab(services: services, shy: true)
+        background.restore(url: try XCTUnwrap(URL(string: "https://example.invalid")), title: "Previous tab")
+        WindowTitle.soon(background, in: window)
+        WindowTitle.set(current, in: window)
+        XCTAssertEqual(window.title, "Private Tab")
+        try await Task.sleep(for: .seconds(WindowTitle.settle + 0.1))
+        XCTAssertEqual(background.title, "Previous tab")
+        XCTAssertEqual(window.title, "Private Tab")
+    }
+
     func testWindowIsNamedForItsPage() {
         XCTAssertEqual(WindowTitle.name(page: "Example Domain", private: false), "Example Domain")
         XCTAssertEqual(WindowTitle.name(page: "  Example Domain \n", private: false), "Example Domain")

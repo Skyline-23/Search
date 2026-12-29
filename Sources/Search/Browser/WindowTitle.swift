@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // The window's name: never drawn, since the title bar is hidden, but read by
@@ -41,32 +42,47 @@ struct WindowTitle: View {
         WindowTitle.soon(tab, in: window)
     }
 
+    @MainActor
     private final class Waiting {
         weak var tab: Tab?
-        weak var window: NSWindow?
-        init(_ tab: Tab, _ window: NSWindow) { self.tab = tab; self.window = window }
+        var update: AnyCancellable?
+
+        static var key: UnsafeMutableRawPointer {
+            Unmanaged.passUnretained(Waiting.self as AnyObject).toOpaque()
+        }
     }
-    @MainActor private static var waiting: [ObjectIdentifier: Waiting] = [:]
+
     /// Long enough for a page's title to go and come back, short enough
     /// that the Window menu never shows the page before.
     static let settle: TimeInterval = 0.25
 
     @MainActor static func soon(_ tab: Tab, in window: NSWindow) {
-        let key = ObjectIdentifier(window)
-        let first = waiting[key] == nil
-        waiting[key] = Waiting(tab, window)
-        guard first else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
-            MainActor.assumeIsolated {
-                guard let last = waiting.removeValue(forKey: key), let tab = last.tab, let window = last.window else { return }
-                set(tab, in: window)
-            }
+        // Settle from the first change in a burst. Only its target changes.
+        if let pending = objc_getAssociatedObject(window, Waiting.key) as? Waiting {
+            pending.tab = tab
+            return
         }
+        let pending = Waiting()
+        pending.tab = tab
+        objc_setAssociatedObject(window, Waiting.key, pending, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        pending.update = Just(()).delay(for: .seconds(settle), scheduler: DispatchQueue.main)
+            .sink { [weak window, weak pending] in
+                guard let window, let pending else { return }
+                if let tab = pending.tab { set(tab, in: window) }
+                else { cancel(in: window) }
+            }
+    }
+
+    private static func cancel(in window: NSWindow) {
+        objc_setAssociatedObject(window, Waiting.key, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     /// Names the window for the tab in front. Also called as the window is
     /// first set (WindowSetup), so its name doesn't wait for the next change.
     static func set(_ tab: Tab, in window: NSWindow) {
+        // Even a matching title means the tab may have changed. An
+        // old name must never replace the private title in the Dock.
+        cancel(in: window)
         let title = name(page: tab.name ?? tab.title, private: tab.shy)
         guard window.title != title else { return }
         window.title = title
@@ -75,6 +91,8 @@ struct WindowTitle: View {
         // up out of line on each tab switch. Looked at now, and once more
         // after the layout that follows, and put back only if they moved.
         Lights.refreshIfMoved(window)
-        DispatchQueue.main.async { Lights.refreshIfMoved(window) }
+        DispatchQueue.main.async { [weak window] in
+            if let window { Lights.refreshIfMoved(window) }
+        }
     }
 }
