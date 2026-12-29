@@ -3858,6 +3858,7 @@ private struct SideRow: View, Equatable {
             && a.grouped == b.grouped && a.compact == b.compact && a.titled == b.titled
     }
 
+    @State private var benchHover: AnyCancellable?
     @State private var hovering = false
     @State private var selectedOnPress = false
     @State private var shake: CGFloat = 0
@@ -4154,13 +4155,10 @@ private struct SideRow: View, Equatable {
         // A pinned row's glance, as a square's (PinPreview.swift, #1834), and
         // any row's with Preview every tab on hover on (#2057).
         .modifier(SiteCardPanel.Square(id: tab.id, on: tab.pin != nil || (hovering && prefs.tabPreviews), row: true))
-        .onAppear { Bench.rowAppeared(tab.id, hover: hover) }
-        .onDisappear { Bench.rowDisappeared(tab.id) }
+        .onAppear { watchHover() }
+        .onDisappear { benchHover = nil }
         // Another space's tab come into this row (Browser.rowKey).
-        .onChange(of: tab.id) { was, now in
-            Bench.rowDisappeared(was)
-            Bench.rowAppeared(now, hover: hover)
-        }
+        .onChange(of: tab.id) { watchHover() }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
         .overlay {
             if tab.pin == nil && prefs.dropsOntoTabs { MergeHint(browser: browser, merge: browser.windows.tabDrag.merge, tab: tab) }
@@ -4174,6 +4172,11 @@ private struct SideRow: View, Equatable {
             withAnimation(.easeOut(duration: 0.5)) { shake = 1 }
         }
         .transition(.scale(scale: 0.94, anchor: .leading).combined(with: .opacity))
+    }
+
+    private func watchHover() {
+        guard let events = browser.automation.bench.hoverRows.events(for: tab.id) else { return }
+        benchHover = events.sink(receiveValue: hover)
     }
 
     private func hover(_ over: Bool) {

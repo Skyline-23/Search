@@ -74,8 +74,8 @@ final class TabBarCrossTests: XCTestCase {
         // Another tab, the pointer on it, then picked: as a click picks it.
         let picked = browser.tabs[5]
         XCTAssertNotEqual(browser.activeID, picked.id)
-        let hover = try XCTUnwrap(Bench.hoverPills[picked.id], "the tab can be hovered from here")
-        hover(true)
+        let hover = try XCTUnwrap(browser.automation.bench.hoverPills[picked.id], "the tab can be hovered from here")
+        hover.send(true)
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertNil(cross(of: picked.id, in: window), "another tab has no cross")
         browser.select(picked)
@@ -84,7 +84,7 @@ final class TabBarCrossTests: XCTestCase {
         XCTAssertFalse(early.armed, "picked under the pointer: no cross yet for the second click to land on")
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertTrue(try XCTUnwrap(cross(of: picked.id, in: window)).armed, "the pointer stayed: the cross")
-        Bench.hoverPills[picked.id]?(false)
+        browser.automation.bench.hoverPills[picked.id]?.send(false)
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertFalse(try XCTUnwrap(cross(of: picked.id, in: window)).armed, "the pointer gone: no cross")
     }

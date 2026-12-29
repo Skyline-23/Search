@@ -63,12 +63,12 @@ final class IconColumnTests: XCTestCase {
         try await settle()
         let tab = browser.tabs[1]
         let before = try XCTUnwrap(IconTiles.frames[tab.id])
-        XCTAssertNotNil(Bench.hoverRows[tab.id], "the tile can be hovered from here")
-        Bench.hoverRows[tab.id]?(true)
+        XCTAssertNotNil(browser.automation.bench.hoverRows[tab.id], "the tile can be hovered from here")
+        browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await settle()
         XCTAssertEqual(IconTiles.frames[tab.id], before, "the tile stays the tile under the pointer")
         XCTAssertEqual(browser.prefs.columnWidth, Metrics.iconColumn, "the column doesn't widen")
-        Bench.hoverRows[tab.id]?(false)
+        browser.automation.bench.hoverRows[tab.id]?.send(false)
     }
 
     func testATileCarriedUpTheColumnMovesItsTab() async throws {
@@ -121,7 +121,7 @@ final class IconColumnTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         let frame = try XCTUnwrap(IconTiles.frames[tab.id])
-        Bench.hoverRows[tab.id]?(true)
+        browser.automation.bench.hoverRows[tab.id]?.send(true)
         // At once, the corner is still the tile's: nothing closes.
         try await Task.sleep(for: .milliseconds(100))
         try await click(corner(frame), in: window)
@@ -139,8 +139,8 @@ final class IconColumnTests: XCTestCase {
         XCTAssertTrue(browser.typed.contains("example.com/"), browser.typed)
         browser.edit()
         // The cross, in its corner, closes.
-        Bench.hoverRows[tab.id]?(false)
-        Bench.hoverRows[tab.id]?(true)
+        browser.automation.bench.hoverRows[tab.id]?.send(false)
+        browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await Task.sleep(for: .milliseconds(700))
         try await click(corner(frame), in: window)
         XCTAssertFalse(browser.tabs.contains { $0.id == tab.id })
@@ -156,7 +156,7 @@ final class IconColumnTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         let frame = try XCTUnwrap(IconTiles.frames[tab.id])
-        Bench.hoverRows[tab.id]?(true)
+        browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await Task.sleep(for: .milliseconds(800))
         try await click(corner(frame), in: window)
         XCTAssertEqual(browser.activeID, tab.id)
@@ -188,7 +188,7 @@ final class IconColumnTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         let frame = try XCTUnwrap(IconTiles.frames[behind.id])
-        Bench.hoverRows[behind.id]?(true)
+        browser.automation.bench.hoverRows[behind.id]?.send(true)
         try await Task.sleep(for: .milliseconds(800))
         try await click(corner(frame), in: window)
         XCTAssertFalse(browser.tabs.contains { $0.id == behind.id }, "its cross closes it")
@@ -199,7 +199,7 @@ final class IconColumnTests: XCTestCase {
         // Another tile behind, at once: its corner is still the tile's.
         let other = try XCTUnwrap(browser.tabs.first { $0.id != front.id })
         let otherFrame = try XCTUnwrap(IconTiles.frames[other.id])
-        Bench.hoverRows[other.id]?(true)
+        browser.automation.bench.hoverRows[other.id]?.send(true)
         try await Task.sleep(for: .milliseconds(100))
         try await click(corner(otherFrame), in: window)
         XCTAssertEqual(browser.activeID, other.id, "before the dwell, a click picks it")
@@ -222,23 +222,23 @@ final class IconColumnTests: XCTestCase {
         let frame = try XCTUnwrap(IconTiles.frames[tab.id])
         // A background tile's middle picks it, and never closes it.
         let other = browser.tabs[0]
-        Bench.hoverRows[other.id]?(true)
+        browser.automation.bench.hoverRows[other.id]?.send(true)
         try await click(try XCTUnwrap(IconTiles.frames[other.id]), in: window)
         XCTAssertEqual(browser.activeID, other.id)
         XCTAssertEqual(browser.tabs.count, 3, "the selecting click must not also close the tab")
         if browser.editing { browser.edit() }
-        Bench.hoverRows[other.id]?(false)
+        browser.automation.bench.hoverRows[other.id]?.send(false)
         browser.select(tab)
         try await settle()
         // The corner is the tile's again: nothing closes there.
-        Bench.hoverRows[tab.id]?(true)
+        browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await Task.sleep(for: .milliseconds(700))
         try await click(corner(frame), in: window)
         XCTAssertTrue(browser.tabs.contains { $0.id == tab.id }, "no corner cross")
         if browser.editing { browser.edit() }
         // The middle closes at once, with no dwell, and no field opens.
-        Bench.hoverRows[tab.id]?(false)
-        Bench.hoverRows[tab.id]?(true)
+        browser.automation.bench.hoverRows[tab.id]?.send(false)
+        browser.automation.bench.hoverRows[tab.id]?.send(true)
         try await settle()
         try await click(frame, in: window)
         XCTAssertFalse(browser.tabs.contains { $0.id == tab.id })
@@ -254,7 +254,7 @@ final class IconColumnTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         browser.focusPane(right)
-        Bench.hoverRows[right.id]?(true)
+        browser.automation.bench.hoverRows[right.id]?.send(true)
         try await Task.sleep(for: .milliseconds(800))
         try await click(corner(try XCTUnwrap(IconTiles.frames[right.id])), in: window)
         XCTAssertEqual(browser.tabs.count, 2)

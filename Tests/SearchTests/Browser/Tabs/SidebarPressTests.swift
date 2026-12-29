@@ -365,16 +365,16 @@ final class SidebarPressTests: XCTestCase {
             guard let spot = SiteCardPanel.pin(for: id, in: window) else { return nil }
             return spot.convert(spot.bounds, to: nil)
         }
-        let enterFirst = try XCTUnwrap(Bench.hoverRows[first])
-        let enterSecond = try XCTUnwrap(Bench.hoverRows[second])
+        let enterFirst = try XCTUnwrap(browser.automation.bench.hoverRows[first])
+        let enterSecond = try XCTUnwrap(browser.automation.bench.hoverRows[second])
         XCTAssertNil(anchor(first))
-        enterFirst(true)
+        enterFirst.send(true)
         try await settle()
         XCTAssertTrue(try XCTUnwrap(anchor(first)).contains(rowPoint(0, in: window)))
         XCTAssertNil(anchor(second))
 
-        enterFirst(false)
-        enterSecond(true)
+        enterFirst.send(false)
+        enterSecond.send(true)
         try await settle()
         XCTAssertNil(anchor(first))
         XCTAssertTrue(try XCTUnwrap(anchor(second)).contains(rowPoint(1, in: window)))
@@ -384,7 +384,7 @@ final class SidebarPressTests: XCTestCase {
         prefs.tabPreviews = true
         try await settle()
         XCTAssertNotNil(anchor(second))
-        enterSecond(false)
+        enterSecond.send(false)
         try await settle()
         XCTAssertNil(anchor(second))
     }

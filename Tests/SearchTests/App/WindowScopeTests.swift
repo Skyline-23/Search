@@ -12,6 +12,25 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testReplacingARowKeepsTheNewestLiveHoverSubscription() throws {
+        let first = isolatedWindows().automation.bench
+        let second = isolatedWindows().automation.bench
+        let id = UUID()
+        let old = try XCTUnwrap(first.hoverRows.events(for: id))
+        let new = try XCTUnwrap(first.hoverRows.events(for: id))
+        var events = [String]()
+        let oldRow = old.sink { _ in events.append("old") }
+        let newRow = new.sink { _ in events.append("new") }
+        XCTAssertNil(second.hoverRows[id])
+        XCTAssertNil(first.hoverPills[id])
+        first.hoverRows[id]?.send(true)
+        newRow.cancel()
+        first.hoverRows[id]?.send(false)
+        XCTAssertEqual(events, ["new", "old"])
+        oldRow.cancel()
+        XCTAssertNil(first.hoverRows[id])
+    }
+
     func testAgentListenerAndTrustArePrivateToTheApplication() throws {
         let first = isolatedWindows(), second = isolatedWindows()
         let a = first.automation.agents, b = second.automation.agents

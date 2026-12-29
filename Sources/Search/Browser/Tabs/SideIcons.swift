@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // The column as icons only (idea 413, Settings › Appearance › Tabs, Icons
@@ -414,6 +415,7 @@ struct IconTile: View {
     /// corner cross or speaker of its own.
     var inPill = false
 
+    @State private var benchHover: AnyCancellable?
     @State private var hovering = false
     /// Over the cross itself, which reaches past the tile's corner.
     @State private var overCross = false
@@ -546,12 +548,14 @@ struct IconTile: View {
         }
         .onAppear {
             guard interactive else { return }
-            Bench.rowAppeared(tab.id, hover: { hovering = $0 })
+            if let events = browser.automation.bench.hoverRows.events(for: tab.id) {
+                benchHover = events.sink { hovering = $0 }
+            }
             IconTiles.appeared(tab.id, tile: me)
         }
         .onDisappear {
             guard interactive else { return }
-            Bench.rowDisappeared(tab.id)
+            benchHover = nil
             IconTiles.gone(tab.id, tile: me)
         }
         // Another space's tab come into this tile (Browser.rowKey): the
@@ -559,9 +563,10 @@ struct IconTile: View {
         .onChange(of: tab.id) { was, now in
             guard interactive else { return }
             let frame = IconTiles.frame(of: me)
-            Bench.rowDisappeared(was)
             IconTiles.gone(was, tile: me)
-            Bench.rowAppeared(now, hover: { hovering = $0 })
+            if let events = browser.automation.bench.hoverRows.events(for: now) {
+                benchHover = events.sink { hovering = $0 }
+            }
             IconTiles.appeared(now, tile: me)
             if let frame { IconTiles.seen(now, tile: me, frame: frame, tip: tip) }
         }

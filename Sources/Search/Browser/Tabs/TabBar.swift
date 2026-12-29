@@ -1217,6 +1217,7 @@ private struct TabPill: View, Equatable {
             && a.lettering == b.lettering && a.selected == b.selected && a.refusals == b.refusals
     }
 
+    @State private var benchHover: AnyCancellable?
     @State private var hovering = false
     /// The pointer has stayed on the tab you're on long enough for a
     /// narrow one's cross (IconTile.crossDwell).
@@ -1393,8 +1394,12 @@ private struct TabPill: View, Equatable {
             try? await Task.sleep(for: IconTile.crossDwell)
             if !Task.isCancelled { dwelled = true }
         }
-        .onAppear { Bench.pillAppeared(tab.id) { hovering = $0 } }
-        .onDisappear { Bench.pillDisappeared(tab.id) }
+        .onAppear {
+            if let events = browser.automation.bench.hoverPills.events(for: tab.id) {
+                benchHover = events.sink { hovering = $0 }
+            }
+        }
+        .onDisappear { benchHover = nil }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
         .help(pinned || compact ? compactTip : "")
         // A pinned or compact pill has no title to give the line to, so

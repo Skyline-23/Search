@@ -102,36 +102,32 @@ final class Bench {
     static func barHides(_ browser: Browser, _ hidden: [Bookmark]) {
         if counting { barHidden[ObjectIdentifier(browser)] = hidden.map(\.id) }
     }
-    /// Each row in the column's own answer to the pointer coming and going,
-    /// the very one its onHover gives (SideRow), for "hoversweep". Counted,
-    /// since a row built anew can appear before the one it replaces has
-    /// gone: the last to appear answers, until the last one goes.
-    static var hoverRows: [Tab.ID: (Bool) -> Void] = [:]
     /// Page views the bench keeps hold of after their tab let them go, for
     /// "holdpage" (Tests/closed_process.py).
     static var heldPages: [PageView] = []
-    private static var hoverRowsShown: [Tab.ID: Int] = [:]
-    static func rowAppeared(_ id: Tab.ID, hover: @escaping (Bool) -> Void) {
-        guard counting else { return }
-        hoverRows[id] = hover
-        hoverRowsShown[id, default: 0] += 1
+
+    /// A replacement row can appear before the old one disappears (#694).
+    /// Route hover to the last visible copy, independent of removal order.
+    @MainActor
+    final class Hovers {
+        typealias Signal = PassthroughSubject<Bool, Never>
+        private var visible: [Tab.ID: [Signal]] = [:]
+
+        subscript(id: Tab.ID) -> Signal? { visible[id]?.last }
+
+        func events(for id: Tab.ID) -> AnyPublisher<Bool, Never>? {
+            guard Bench.counting else { return nil }
+            let signal = Signal()
+            visible[id, default: []].append(signal)
+            return signal.handleEvents(receiveCancel: { [weak self, weak signal] in
+                self?.visible[id]?.removeAll { $0 === signal }
+                if self?.visible[id]?.isEmpty == true { self?.visible[id] = nil }
+            }).eraseToAnyPublisher()
+        }
     }
-    /// Each tab across the top's own answer to the pointer, as `hoverRows`
-    /// is the column's (TabBarCrossTests). Test runs only.
-    static var hoverPills: [Tab.ID: (Bool) -> Void] = [:]
-    static func pillAppeared(_ id: Tab.ID, hover: @escaping (Bool) -> Void) {
-        guard counting else { return }
-        hoverPills[id] = hover
-    }
-    static func pillDisappeared(_ id: Tab.ID) {
-        guard counting else { return }
-        hoverPills[id] = nil
-    }
-    static func rowDisappeared(_ id: Tab.ID) {
-        guard counting else { return }
-        hoverRowsShown[id, default: 1] -= 1
-        if hoverRowsShown[id] == 0 { hoverRows[id] = nil; hoverRowsShown[id] = nil }
-    }
+
+    let hoverRows = Hovers()
+    let hoverPills = Hovers()
 
     /// The key code of a letter on a US keyboard, which is what WebKit reads
     /// alongside the characters; anything else goes as the space bar's.
@@ -1910,15 +1906,15 @@ final class Bench {
             let prefs = browser.prefs
             // The rows on screen, top to bottom.
             let fit = Int((Double(window.frame.height) - Double(Metrics.strip) - 60) / (Double(prefs.sideRow) + 2))
-            let order = browser.displayedTabs.map(\.id).filter { Bench.hoverRows[$0] != nil }
+            let order = browser.displayedTabs.map(\.id).filter { self.hoverRows[$0] != nil }
             let rows = max(1, min(request["rows"] as? Int ?? fit, fit, order.count))
             let interval = request["interval"] as? Double ?? 1.0 / 60
             let ids = Array(order.prefix(rows))
             let path = ids + ids.reversed().dropFirst()
             var under: Tab.ID?
             func send(_ id: Tab.ID?) {
-                if let under, under != id { Bench.hoverRows[under]?(false) }
-                if let id, id != under { Bench.hoverRows[id]?(true) }
+                if let under, under != id { self.hoverRows[under]?.send(false) }
+                if let id, id != under { self.hoverRows[id]?.send(true) }
                 under = id
             }
             let clock = LoopClock()
