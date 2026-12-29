@@ -306,10 +306,12 @@ private struct SiteLabel {
 /// in a tab, and a drawing redrawn sixty times a second, or a forever
 /// animation, costs the Mac for as long as it shows.
 private struct TroubleArt: View {
+    private static let orbit = SquircleOrbit()
+
     var body: some View {
         ZStack {
             Canvas { context, size in
-                let orbit = SquircleOrbit.shared
+                let orbit = Self.orbit
                 let canvas = artContext(context, size)
                 // Each arc is 10 whole dash periods ([4, 10]) long, so its
                 // dashes are never cut short.
@@ -371,7 +373,7 @@ private struct SquircleOrbit {
     let step: CGFloat
     let perimeter: CGFloat
 
-    static let shared: SquircleOrbit = {
+    init() {
         let centre = CGPoint(x: 160, y: 124)
         let half: CGFloat = 116
         let exponent: CGFloat = 2 / 5
@@ -402,8 +404,10 @@ private struct SquircleOrbit {
             let f = (distance - lengths[sample]) / (lengths[sample + 1] - lengths[sample])
             points.append(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f))
         }
-        return SquircleOrbit(points: points, step: step, perimeter: perimeter)
-    }()
+        self.points = points
+        self.step = step
+        self.perimeter = perimeter
+    }
 
     /// The point `distance` along the squircle, wrapping round.
     func point(at distance: CGFloat) -> CGPoint {
