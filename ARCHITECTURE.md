@@ -24,9 +24,24 @@ The same separation helps diagnose slow work. A test can feed the same bookmark 
 
 [The first pilot at 55546947](https://github.com/Skyline-23/Search/tree/55546947) covered sign-in providers, History presentation and scheduled bookmark publication. The [subsequent changes](https://github.com/Skyline-23/Search/compare/55546947...feat/2917-search-architecture) extend that approach to profiles, tabs and WebKit navigation. For example, the requesting window owns autofill authorization, and a queued navigation owns its loading turn. Unloaded tabs share window observation.
 
+### Window ownership and responsiveness
+
+[Agent controls](https://github.com/Skyline-23/Search/commit/243ec53b) now use the window registry that started the listener. That keeps the agent name, consent prompt and Stop button tied to the same set of windows, even when another window becomes active.
+
+Two changes address different reasons the main thread might stall. [Certificate discovery](https://github.com/Skyline-23/Search/commit/17f9a912) runs keychain enumeration and chain building on a serial executor, then rechecks the tab and document before delivering a result. [Automation replies](https://github.com/Skyline-23/Search/commit/dee717cd) use bounded writes and resume when the client can read more. A slow reader can therefore wait without a retry loop on the main queue.
+
+| Swift source under `Sources/Search` | [d12e4f63](https://github.com/Skyline-23/Search/commit/d12e4f63) | [8209120c](https://github.com/Skyline-23/Search/commit/8209120c) |
+| --- | ---: | ---: |
+| Lines referencing `Shared.windows` | 180 | 124 |
+| Files containing those lines | 44 | 42 |
+| Lines referencing any `Shared` member, including `windows` | 274 | 218 |
+| Lines declaring `static let shared` or `static var shared` | 56 | 52 |
+
+These counts exclude lines starting with `//` after indentation. They show where to review dependencies. A single line can hide several accesses, and the counts say nothing about elapsed time or frame delivery.
+
 ### Remaining work
 
-- **Dependency ownership.** At [b00e8e92](https://github.com/Skyline-23/Search/commit/b00e8e92), 44 app source files still referenced `Shared.windows` directly. Review each caller, pass the relevant window or service into features, and document any remaining app-wide access at startup. Tests should be able to supply isolated windows.
+- **Dependency ownership.** Review each caller, pass the relevant window or service into features, and document any remaining app-wide access at startup. Tests should be able to supply isolated windows.
 - **Main actor.** Check the remaining work in browser actions and callbacks. Keep WebKit and UI changes on the main actor. Profile expensive computation and verify that late worker results cannot update a different tab or profile.
 - **Validation.** Run the full app and package suites, report failures and skips, then compare Release builds at 118 and 418 tabs. Record main-loop stalls and memory alongside operation duration, including the scroll and space-switch cases that regressed in the pilot.
 
