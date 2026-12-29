@@ -674,7 +674,7 @@ final class SyncTests: XCTestCase {
     // MARK: - settings
 
     func testSettingsGoAndComeBack() {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         let was = prefs.look
         defer { prefs.look = was }
         prefs.look = .dark
@@ -694,19 +694,19 @@ final class SyncTests: XCTestCase {
     /// Macs agreed — it may be another Mac's choice — and once chosen here,
     /// its own value goes.
     func testAChangedDefaultNeverOverwritesWhatWasAgreed() {
-        let store = Store.settings
-        let kept = store.object(forKey: "glyph")
-        defer { if let kept { store.set(kept, forKey: "glyph") } else { store.removeObject(forKey: "glyph") } }
-        store.removeObject(forKey: "glyph")
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        let store = prefs.store
         XCTAssertEqual(prefs.glyph, .icons)
         XCTAssertNil(store.object(forKey: "glyph"), "a default is never written")
+        let untouched = isolatedPreferences()
         XCTAssertEqual(SyncSettings.items(prefs)["set:glyph"], "\"icons\"", "nothing agreed: the default goes")
         XCTAssertEqual(SyncSettings.items(prefs, agreed: ["set:glyph": "\"letters\""])["set:glyph"], "\"letters\"")
         // The pass applies what was agreed: chosen elsewhere, it is taken here.
         SyncSettings.apply(["set:glyph": "\"letters\""], to: prefs)
         XCTAssertEqual(prefs.glyph, .letters)
         prefs.glyph = .icons
+        XCTAssertEqual(SyncSettings.items(untouched, agreed: ["set:glyph": "\"letters\""])["set:glyph"], "\"letters\"",
+                       "the other store must still defer to the agreed choice")
         XCTAssertEqual(SyncSettings.items(prefs, agreed: ["set:glyph": "\"letters\""])["set:glyph"], "\"icons\"",
                        "chosen here, this Mac's own value goes")
     }

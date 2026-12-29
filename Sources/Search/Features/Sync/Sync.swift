@@ -122,12 +122,11 @@ enum SyncSettings {
     /// setting reads as what the Macs last agreed (`agreed`), and is taken.
     static let defaultChanged: Set<String> = ["glyph"]
 
-    @MainActor static func items(_ prefs: Preferences, agreed: [String: String] = [:],
-                                 store: UserDefaults = Store.settings) -> [String: String] {
+    @MainActor static func items(_ prefs: Preferences, agreed: [String: String] = [:]) -> [String: String] {
         var out: [String: String] = [:]
         for setting in all {
             let key = "set:" + setting.key
-            if defaultChanged.contains(setting.key), store.object(forKey: setting.key) == nil, let held = agreed[key] {
+            if defaultChanged.contains(setting.key), prefs.store.object(forKey: setting.key) == nil, let held = agreed[key] {
                 out[key] = held
             } else {
                 out[key] = setting.read(prefs)
