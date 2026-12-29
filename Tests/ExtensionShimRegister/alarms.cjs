@@ -5,9 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const source = fs.readFileSync(path.join(__dirname, '../../Sources/Search/Features/Extensions/ExtensionShims.swift'), 'utf8');
-const script = source.split('nonisolated static let script = #"""\n')[1].split('\n    """#')[0]
-  .replace(/\\#\([A-Za-z.]+\)/g, '');
+const script = require('../ExtensionWorkerRecovery/shim-source.cjs')();
 const harness = fs.readFileSync(path.join(__dirname, '../ExtensionWorkerRecovery/shim-harness.js'), 'utf8');
 const fixture = vm.runInNewContext(harness + '\nrecoveryFixture', { console });
 const state = fixture(false);

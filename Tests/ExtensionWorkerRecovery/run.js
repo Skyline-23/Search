@@ -2,8 +2,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const source = process.argv[2] ? fs.readFileSync(process.argv[2], 'utf8') : fs.readFileSync(path.join(__dirname, '../../Sources/Search/Features/Extensions/ExtensionShims.swift'), 'utf8');
-const script = source.split('nonisolated static let script = #"""\n')[1].split('\n    """#')[0];
+const script = require('./shim-source.cjs')(process.argv[2]);
 // A content script carries only the shim's part up to its early return
 // (ExtensionShims.contentShim); the content-script cases run that part, as
 // installed.
@@ -69,7 +68,15 @@ async function test(name, run) { await run(); console.log('PASS ' + name); passe
       assert.equal(state.timers.length, timers, 'port messages add no probing timer');
       second.disconnect(); second.disconnect();
       assert.equal(secondCount, 0, 'caller disconnect is silent');
-      assert.equal(second.disconnects, 1);
+      // A WebKit disconnect would close other pages sharing its port
+      // number. A keyed goodbye must only release this subscription.
+      const native = state.nativePorts[1];
+      const key = native.connectName.split('\u2060search-port:')[1];
+      assert.ok(key);
+      assert.equal(native.disconnects, 0);
+      const sent = native.posts.map(m => m.__searchPort ? m.message : m);
+      assert.equal(sent.filter(m => m.__searchKey === key && m.__searchBye).length, 1);
+      assert.equal(state.cancellations, 1);
       state.runtime.lastError = { message: 'native failure' };
       first.nativeDisconnect.fire(first);
       delete state.runtime.lastError;
@@ -93,8 +100,16 @@ async function test(name, run) { await run(); console.log('PASS ' + name); passe
       fresh.postMessage({ question: 'fresh' });
       let response;
       fresh.onMessage.addListener(message => { response = message; });
-      fresh.onMessage.fire({ answer: 'fresh answer' });
-      // Numbering wrapper on the own-page port still delivers plain replies.
+      const native = state.nativePorts[1];
+      const key = native.connectName.split('\u2060search-port:')[1];
+      const reply = { __searchKey: key, message: { answer: 'fresh answer' } };
+      // The extension page numbers its keyed messages. A plain one from
+      // a crossed content-script port must not be delivered to that page.
+      native.onMessage.fire(reply);
+      if (!content) {
+        assert.equal(response, undefined);
+        native.onMessage.fire({ __searchPort: ['worker', 1], message: reply });
+      }
       assert.equal(response.answer, 'fresh answer');
       state.subscriptions[1].resolve(2);
       await drain();
