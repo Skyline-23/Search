@@ -38,23 +38,29 @@ import WebKit
 
 @available(macOS 15.4, *)
 @MainActor
-enum ExtensionFetch {
+final class ExtensionFetch {
     static let name = ExtensionShims.application + ".fetch"
     static let key = "extensions.credentialedFetch"
-    static var on: Bool { Store.settings.object(forKey: key) as? Bool ?? true }
+    private let settings: UserDefaults
+
+    init(settings: UserDefaults) { self.settings = settings }
+
+    var on: Bool { settings.object(forKey: Self.key) as? Bool ?? true }
 
     /// Test runs only: what went through here, for Tests/panel_lax.py —
     /// addresses, statuses and cookie names, never a value.
-    static var trace: [[String: Any]] = []
-    static func note(_ entry: [String: Any]) {
+    private(set) var trace: [[String: Any]] = []
+    func clearTrace() { trace.removeAll() }
+
+    func note(_ entry: [String: Any]) {
         guard Store.testing else { return }
         trace.append(entry)
         if trace.count > 200 { trace.removeFirst(trace.count - 200) }
     }
 
-    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext,
-                        connections: ExtensionConnections) {
-        let exchange = Exchange(port: port, context: context)
+    func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext,
+                 connections: ExtensionConnections) {
+        let exchange = Exchange(port: port, context: context, fetch: self)
         connections.keep(exchange, until: exchange.closed)
     }
 
@@ -296,10 +302,10 @@ enum ExtensionFetch {
 
     /// What a response from a granted address sets, into the store; each
     /// cookie, and each removal, only as `accepts` allows.
-    static func keep(_ response: HTTPURLResponse, in store: WKWebsiteDataStore, for context: WKWebExtensionContext?) async {
-        guard let url = response.url, let context, granted(url, to: context),
+    func keep(_ response: HTTPURLResponse, in store: WKWebsiteDataStore, for context: WKWebExtensionContext?) async {
+        guard let url = response.url, let context, Self.granted(url, to: context),
               let header = response.value(forHTTPHeaderField: "Set-Cookie") else { return }
-        let sets = setCookies(header, for: url)
+        let sets = Self.setCookies(header, for: url)
         guard !sets.isEmpty else { return }
         let jar = store.httpCookieStore
         let all = await jar.allCookies()
@@ -307,8 +313,8 @@ enum ExtensionFetch {
         let now = Date()
         for set in sets {
             let cookie = set.cookie
-            let named = all.filter { $0.name == cookie.name && !partitioned($0) }
-            guard accepts(set, from: url, stored: named, isSuffix: isSuffix) else {
+            let named = all.filter { $0.name == cookie.name && !Self.partitioned($0) }
+            guard Self.accepts(set, from: url, stored: named, isSuffix: isSuffix) else {
                 note(["refused": cookie.name, "from": url.host ?? ""])
                 continue
             }
@@ -752,7 +758,10 @@ enum ExtensionFetch {
         private var ended = false
         let closed = PassthroughSubject<Void, Never>()
 
-        init(port: WKWebExtension.MessagePort, context: WKWebExtensionContext) {
+        private let fetch: ExtensionFetch
+
+        init(port: WKWebExtension.MessagePort, context: WKWebExtensionContext, fetch: ExtensionFetch) {
+            self.fetch = fetch
             self.port = port
             self.context = context
             self.origin = "\(Extensions.scheme)://\(context.uniqueIdentifier)"
@@ -783,12 +792,12 @@ enum ExtensionFetch {
             xhr = message["xhr"] as? Bool == true
             let method = message["method"] as? String ?? "GET"
             guard allowed(method: method) else { return fail() }
-            guard ExtensionFetch.on, let context,
+            guard fetch.on, let context,
                    let address = message["url"] as? String, let url = URL(string: address),
                    permits(url, in: context),
                   ["follow", "manual", "error"].contains(mode)
             else {
-                ExtensionFetch.note(["pass": message["url"] as? String ?? "", "extension": context?.uniqueIdentifier ?? ""])
+                self.fetch.note(["pass": message["url"] as? String ?? "", "extension": context?.uniqueIdentifier ?? ""])
                 return pass()
             }
             // An app on this Mac is reached without a store: a worker's fetch
@@ -799,7 +808,7 @@ enum ExtensionFetch {
             // Never pick a store for it or use the worker's loopback exception.
             let store = xhr ? nil : ExtensionFetch.store(for: context, popup: popup)
             guard xhr || store != nil || ExtensionFetch.loopback(url) else {
-                ExtensionFetch.note(["pass": address, "extension": context.uniqueIdentifier])
+                self.fetch.note(["pass": address, "extension": context.uniqueIdentifier])
                 return pass()
             }
             self.store = message["credentials"] as? String == "omit" ? nil : store
@@ -863,14 +872,14 @@ enum ExtensionFetch {
                 ExtensionFetch.headerChanges(rules, url: url, method: method, deadline: deadline)
             } ?? nil
             guard let changes else {
-                ExtensionFetch.note(["ruleHeadersTimedOut": url.absoluteString])
+                self.fetch.note(["ruleHeadersTimedOut": url.absoluteString])
                 if let context {
                     Extensions.owner(of: context)?.noteError("declarativeNetRequest: header rules took too long to match \(url.host ?? "") and weren't applied", for: context.uniqueIdentifier)
                 }
                 return
             }
             ExtensionFetch.apply(changes, to: &request)
-            if !changes.isEmpty { ExtensionFetch.note(["ruleHeaders": changes.map { "\($0.operation) \($0.name)" }, "for": url.absoluteString]) }
+            if !changes.isEmpty { self.fetch.note(["ruleHeaders": changes.map { "\($0.operation) \($0.name)" }, "for": url.absoluteString]) }
         }
 
         /// The request as it goes out, said to the shim that asked: Chrome
@@ -897,7 +906,7 @@ enum ExtensionFetch {
             guard let url = request.url, let context, let store, ExtensionFetch.granted(url, to: context) else { return }
             let cookies = await ExtensionFetch.cookies(for: url, in: store)
             for (k, v) in HTTPCookie.requestHeaderFields(with: cookies) { request.setValue(v, forHTTPHeaderField: k) }
-            ExtensionFetch.note(["native": url.absoluteString, "method": request.httpMethod ?? "GET", "origin": origin,
+            self.fetch.note(["native": url.absoluteString, "method": request.httpMethod ?? "GET", "origin": origin,
                                  "extension": context.uniqueIdentifier, "cookies": cookies.map(\.name).sorted(),
                                  "store": Extensions.owner(of: context)?.browsers.contains { $0.panelStore($0.spaceID) === store } == true ? "space" : "other",
                                  "popup": popup])
@@ -907,7 +916,7 @@ enum ExtensionFetch {
                                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             nonisolated(unsafe) let handler = completionHandler
             Task { @MainActor in
-                if let store = self.store { await ExtensionFetch.keep(response, in: store, for: self.context) }
+                if let store = self.store { await self.fetch.keep(response, in: store, for: self.context) }
                 // "manual" and "error" stop here: the redirect itself is the
                 // answer (an opaque one, as Chrome gives), or a failure.
                 guard self.mode == "follow" else {
@@ -924,7 +933,7 @@ enum ExtensionFetch {
                 // anything else fails the fetch, nothing of it read.
                 guard let next = request.url, let context = self.context, self.permits(next, in: context),
                       !self.xhr || ExtensionFetch.allowsEmbeddedXHR(next, from: response.url) else {
-                    ExtensionFetch.note(["redirectRefused": request.url?.absoluteString ?? ""])
+                    self.fetch.note(["redirectRefused": request.url?.absoluteString ?? ""])
                     self.stopped = true
                     self.fail()
                     return handler(nil)
@@ -965,8 +974,8 @@ enum ExtensionFetch {
             Task { @MainActor in
                 guard !self.stopped else { return handler(.cancel) }
                 guard let http = response as? HTTPURLResponse else { self.fail(); return handler(.cancel) }
-                if let store = self.store { await ExtensionFetch.keep(http, in: store, for: self.context) }
-                ExtensionFetch.note(["answered": http.url?.absoluteString ?? "", "status": http.statusCode])
+                if let store = self.store { await self.fetch.keep(http, in: store, for: self.context) }
+                self.fetch.note(["answered": http.url?.absoluteString ?? "", "status": http.statusCode])
                 var headers: [[String]] = []
                 for (k, v) in http.allHeaderFields {
                     guard let k = k as? String, let v = v as? String else { continue }

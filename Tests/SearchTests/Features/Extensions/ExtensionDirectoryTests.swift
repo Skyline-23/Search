@@ -63,6 +63,15 @@ final class ExtensionDirectoryTests: WindowTestCase {
         let a = first.extensionOwner
         let b = second.extensionOwner
         XCTAssertEqual(a.profile, b.profile)
+        XCTAssertFalse(a.fetch === b.fetch)
+        a.defaults.set(false, forKey: ExtensionFetch.key)
+        XCTAssertFalse(a.fetch.on)
+        XCTAssertTrue(b.fetch.on)
+        a.fetch.note(["extension": "example"])
+        XCTAssertTrue(b.fetch.trace.isEmpty)
+        XCTAssertEqual(a.fetch.trace.count, 1)
+        a.fetch.clearTrace()
+        XCTAssertTrue(a.fetch.trace.isEmpty)
         XCTAssertTrue(a.browser === first)
         XCTAssertTrue(b.browser === second)
         XCTAssertFalse(a.controller === b.controller)

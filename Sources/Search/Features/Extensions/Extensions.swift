@@ -96,6 +96,7 @@ final class Extensions: NSObject, ObservableObject {
     func announceProxy(_ message: String) { (browser ?? registry?.front)?.announce(message) }
     let popupSurface: ExtensionPopup
     let ports: ExtensionNative
+    let fetch: ExtensionFetch
     private let separateProfiles: Bool
     private let root: URL
 
@@ -297,11 +298,12 @@ final class Extensions: NSObject, ObservableObject {
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
     init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
-         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative,
+         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative, fetch: ExtensionFetch,
          processes: PageProcesses, capture: ExtensionCapture) {
         self.capture = capture
         self.processes = processes
         self.ports = ports
+        self.fetch = fetch
         popupSurface = popup
         self.watch = watch
         _ = Self.registerScheme
@@ -2978,7 +2980,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         ports.add(port)
         nativePorts[id] = ports
         if port.applicationIdentifier == ExtensionFetch.name {
-            ExtensionFetch.connect(port, from: extensionContext, connections: connections)
+            fetch.connect(port, from: extensionContext, connections: connections)
             return
         }
         if port.applicationIdentifier == ExtensionSocket.name {

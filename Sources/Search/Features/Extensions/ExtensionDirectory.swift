@@ -55,7 +55,9 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     @MainActor private final class Surfaces: NSObject {
         let popup: ExtensionPopup
         let ports = ExtensionNative()
+        let fetch: ExtensionFetch
         init(settings: UserDefaults) {
+            fetch = ExtensionFetch(settings: settings)
             popup = ExtensionPopup(settings: settings)
         }
     }
@@ -97,7 +99,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
         let owner = Extensions(profile: id, windows: windows, profiles: profiles,
-                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports,
+                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports, fetch: surfaces.fetch,
                                processes: processes, capture: capture)
         owners[id] = owner
         return owner

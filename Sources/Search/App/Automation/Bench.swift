@@ -8262,8 +8262,8 @@ final class Bench {
             // Test runs only: what went through ExtensionFetch — addresses,
             // statuses, cookie names, never a value.
             guard Store.testing else { answer(["error": "ext-fetches only works on a --test run"]); return }
-            answer(["trace": ExtensionFetch.trace, "on": ExtensionFetch.on])
-            if request["clear"] as? Bool == true { ExtensionFetch.trace.removeAll() }
+            answer(["trace": extensions.fetch.trace, "on": extensions.fetch.on])
+            if request["clear"] as? Bool == true { extensions.fetch.clearTrace() }
         case "ext-safari":
             // Settings › Extensions › From Safari apps: what it would list.
             // In a test run, "in" names other folders to look through.
