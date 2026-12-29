@@ -14,6 +14,9 @@ final class FieldState: ObservableObject {
     @Published var pickedByTyping = false
     @Published var siteOffer: SearchSite?
 
+    /// A field may be replaced while its old view is still fading out.
+    /// Keep the editor identity with the window whose input it controls.
+    weak var shown: AddressField.Field?
     let worker: any AddressSearching
     let query = AddressQuery()
     let tabQuery = AddressQuery()

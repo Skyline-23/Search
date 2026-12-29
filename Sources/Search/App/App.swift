@@ -1374,7 +1374,7 @@ struct ContentView: View {
             ActiveWindowWidth(windowRoom: windowRoom) { width in
                 let scale = Omnibox.themedTuning(browser.prefs, high: false)?.fieldSize.scale ?? 1
                 let inset = windowFieldInset(for: width, scale: scale)
-                BlankField(browser: browser, tab: tab, preview: preview)
+                BlankField(browser: browser, tab: tab, preview: preview, host: .window)
                     .padding(.leading, sideOnRight ? 0 : inset)
                     .padding(.trailing, sideOnRight ? inset : 0)
             }

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AppKit
 
@@ -639,20 +640,7 @@ struct AddressField: NSViewRepresentable {
         self.size = size
     }
 
-    /// A field standing on a page's pane is not the one on show while a peek
-    /// covers it: the window's field is (see Browser.fieldOverPeek). The
-    /// pane's may still be made in the update that moves the field, so it is
-    /// kept from taking the keys by where it stands, not by when it was made.
-    private var takesKeys: Bool { !(tab != nil && browser.fieldOverPeek) }
-
     func makeCoordinator() -> Coordinator { Coordinator(browser: browser) }
-
-    /// The field each window made last: the one on show. SwiftUI can make a
-    /// new one while the one before is still fading out, in the window and
-    /// still told of every request for the keys (from the second ⌘T on a
-    /// page, since #718). That one answered after the new one, took the keys
-    /// back, and left the window with them: nothing had them.
-    private static let shown = NSMapTable<Browser, Field>.weakToWeakObjects()
 
     /// Whether a field for `tab` is the one on show now, made last: not if it
     /// stands on a page no longer in front while the field on show still
@@ -661,22 +649,17 @@ struct AddressField: NSViewRepresentable {
     /// in the moment before its pane goes (#2150, #2149). That one was put on
     /// show, the window's was refused the keys, and nothing had them.
     @MainActor static func putsOnShow(_ tab: Tab.ID?, for browser: Browser) -> Bool {
-        tab == nil || tab == browser.activeID || shown.object(forKey: browser)?.wanted?() != true
+        tab == nil || tab == browser.activeID || browser.typing.shown?.wantsKeys != true
     }
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        if takesKeys, Self.putsOnShow(tab, for: browser) { Self.shown.setObject(field, forKey: browser) }
-        field.delegate = context.coordinator
-        field.wanted = { [weak coordinator = context.coordinator, weak field] in
-            guard let coordinator, let field else { return false }
-            return coordinator.wantsKeys(field)
-        }
-        field.isNewTabField = { [weak coordinator = context.coordinator] in
-            guard let browser = coordinator?.browser, browser.fieldShowing, !browser.editingInline else { return false }
-            return browser.fieldMode == .blank || browser.fieldMode == .newTab
-        }
-        field.canPasteAndGo = { [weak field] in field?.wanted?() == true }
+        let coordinator = context.coordinator
+        field.delegate = coordinator
+        coordinator.tab = tab
+        coordinator.host = context.environment.blankHost
+        if coordinator.takesKeys, Self.putsOnShow(tab, for: browser) { typing.shown = field }
+        field.canPasteAndGo = { [weak field] in field?.wantsKeys == true }
         field.pasteAndGo = { [weak coordinator = context.coordinator] url in
             coordinator?.browser.submit(address: url)
         }
@@ -749,10 +732,9 @@ struct AddressField: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.browser = browser
         coordinator.tab = tab
-        if takesKeys,
-           Self.shown.object(forKey: browser)?.wanted?() != true,
-           tab == nil || tab == browser.activeID {
-            Self.shown.setObject(field, forKey: browser)
+        coordinator.host = context.environment.blankHost
+        if coordinator.takesKeys, typing.shown?.wantsKeys != true, tab == nil || tab == browser.activeID {
+            typing.shown = field
         }
 
         // Only when something other than typing changed it — ⌘L arriving with
@@ -780,7 +762,7 @@ struct AddressField: NSViewRepresentable {
             DispatchQueue.main.async { coordinator.showPlaceholder(in: field) }
         }
 
-        if coordinator.answered != browser.focusRequest {
+        if coordinator.answered != browser.focusRequest, coordinator.takesKeys, typing.shown === field {
             coordinator.answered = browser.focusRequest
             DispatchQueue.main.async { coordinator.focus(field) }
         }
@@ -794,7 +776,7 @@ struct AddressField: NSViewRepresentable {
     @MainActor static func keepsKeys(for browser: Browser, in pageWindow: NSWindow) -> Bool {
         // Only the page beside the field: one gone to WebKit's own full
         // screen window takes the keys there.
-        guard browser.fieldShowing, let field = shown.object(forKey: browser), let window = field.window, window === pageWindow,
+        guard browser.fieldShowing, let field = browser.typing.shown, let window = field.window, window === pageWindow,
               let leftAt = field.leftAt, field.currentEditor() == nil else { return false }
         DispatchQueue.main.async { [weak field] in
             guard let field, browser.fieldShowing, field.window === window, field.currentEditor() == nil else { return }
@@ -818,8 +800,12 @@ struct AddressField: NSViewRepresentable {
     /// again, so ⌘T left a field with no caret and typing that went nowhere
     /// until it was clicked. Now the request waits for the window.
     final class Field: WebsiteAddressField {
-        var arrived: (() -> Void)?
-        var isNewTabField: (() -> Bool)?
+        fileprivate let mounted = PassthroughSubject<Void, Never>()
+        private var isNewTabField: Bool {
+            guard let browser = (delegate as? Coordinator)?.browser, browser.fieldShowing,
+                  !browser.editingInline else { return false }
+            return browser.fieldMode == .blank || browser.fieldMode == .newTab
+        }
         private var cursorExitArea: NSTrackingArea?
         /// Where the caret was as the field last let go of the keys.
         var leftAt: NSRange?
@@ -827,7 +813,7 @@ struct AddressField: NSViewRepresentable {
         private var leftLook: [NSAttributedString.Key: Any]?
         /// Whether this is still the field that should have the keys: the
         /// one on show, over the page in front. Set by its coordinator.
-        var wanted: (() -> Bool)?
+        var wantsKeys: Bool { (delegate as? Coordinator)?.wantsKeys(self) == true }
         /// The field is being moved, in its own window, with the keys.
         private var movingWithKeys = false
         /// Editing ended without a deliberate move by the user (no click,
@@ -850,7 +836,7 @@ struct AddressField: NSViewRepresentable {
             super.mouseExited(with: event)
             // The page's cursor ground already surrounds the field, so
             // leaving the text editor need not enter another cursor rect.
-            guard isNewTabField?() == true, NSCursor.current == .iBeam,
+            guard isNewTabField, NSCursor.current == .iBeam,
                   !bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
             NSCursor.arrow.set()
         }
@@ -900,7 +886,7 @@ struct AddressField: NSViewRepresentable {
             let unasked = lostWithoutAsking
             lostWithoutAsking = false
             guard let window, currentEditor() == nil, !isHiddenOrHasHiddenAncestor,
-                  let leftAt, wanted?() == true else { return }
+                  let leftAt, wantsKeys else { return }
             let responder = window.firstResponder
             let stolenUnasked = unasked
                 && responder !== self
@@ -926,9 +912,7 @@ struct AddressField: NSViewRepresentable {
                 movingWithKeys = false
                 takeKeysBack()
             }
-            guard window != nil, let arrived else { return }
-            self.arrived = nil
-            arrived()
+            if window != nil { mounted.send() }
         }
     }
 
@@ -952,14 +936,21 @@ struct AddressField: NSViewRepresentable {
             self.browser = browser
         }
 
-        /// See AddressField.takesKeys.
-        @MainActor private var takesKeys: Bool { !(tab != nil && browser.fieldOverPeek) }
+        var host: BlankField.Host?
+        private var arrival: AnyCancellable?
+
+        /// A pane under a peek and the previous host of a blank tab may
+        /// both still receive SwiftUI updates while the new field appears.
+        @MainActor var takesKeys: Bool {
+            guard !(tab != nil && browser.fieldOverPeek) else { return false }
+            return host?.owns(tab, in: browser) ?? true
+        }
 
         /// Whether `field` should have the keys: the one on show, over the
         /// page in front, with no tab being renamed.
         @MainActor func wantsKeys(_ field: Field) -> Bool {
             takesKeys && (tab == nil || tab == browser.activeID) && browser.fieldShowing && browser.editingTab == nil
-                && !browser.finding && AddressField.shown.object(forKey: browser) === field
+                && !browser.finding && browser.typing.shown === field
         }
 
         /// The keys to the field, now if it is in a window, or the moment it is.
@@ -970,17 +961,15 @@ struct AddressField: NSViewRepresentable {
             // and were left to the window, which beeps at every key.
             guard takesKeys, tab == nil || tab == browser.activeID else { return }
             // One on its way out has no keys to take.
-            guard AddressField.shown.object(forKey: browser) === field else { return }
+            guard browser.typing.shown === field else { return }
             guard let window = field.window else {
-                field.arrived = { [weak self, weak field] in
-                    DispatchQueue.main.async {
-                        guard let self, let field, self.browser.fieldShowing else { return }
-                        self.focus(field)
-                    }
+                arrival = field.mounted.first().receive(on: DispatchQueue.main).sink { [weak self, weak field] in
+                    guard let self, let field, self.browser.fieldShowing else { return }
+                    self.focus(field)
                 }
                 return
             }
-            field.arrived = nil
+            arrival = nil
             window.makeFirstResponder(field)
             guard let editor = field.currentEditor() as? NSTextView else { return }
             defer { browser.fieldFocused(in: window) }

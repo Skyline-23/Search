@@ -193,7 +193,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         XCTAssertNotEqual(left, browser.activeID, "the page left is not the tab in front")
         let (window, field, otherView) = try await hostField(for: browser)
         defer { window.close() }
-        XCTAssertTrue(field.wanted?() == true)
+        XCTAssertTrue(field.wantsKeys)
 
         // The pane of the page just left, made after the window's field and
         // gone before it has a window.
@@ -201,8 +201,8 @@ final class NewTabFieldFocusTests: XCTestCase {
         pane.frame = NSRect(x: 0, y: 0, width: 320, height: 80)
         pane.layoutSubtreeIfNeeded()
         let stale = try XCTUnwrap(findField(in: pane), "expected the left page's AddressField.Field")
-        XCTAssertFalse(stale.wanted?() == true, "a field over a page no longer in front never wants the keys")
-        XCTAssertTrue(field.wanted?() == true, "the new tab's field stays the one on show")
+        XCTAssertFalse(stale.wantsKeys, "a field over a page no longer in front never wants the keys")
+        XCTAssertTrue(field.wantsKeys, "the new tab's field stays the one on show")
 
         // Away and asked for again, as ⌘T's request reaches it.
         XCTAssertTrue(window.makeFirstResponder(otherView))
@@ -210,6 +210,26 @@ final class NewTabFieldFocusTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(80))
         XCTAssertNotNil(field.currentEditor(), "the new tab's field takes the keys")
         withExtendedLifetime(pane) {}
+    }
+
+    func testChangingTheHostOfTheSameBlankTabRetiresOnlyTheOldField() throws {
+        let browser = makePlainNewTabBrowser()
+        let id = try XCTUnwrap(browser.activeID)
+        browser.prefs.splitView = true
+        let pane = AddressField.Coordinator(browser: browser)
+        let window = AddressField.Coordinator(browser: browser)
+        pane.tab = id
+        window.tab = id
+        pane.host = .pane
+        window.host = .window
+        for centered in [true, false, true] {
+            browser.prefs.fieldOnWindow = centered
+            XCTAssertEqual(pane.takesKeys, !centered)
+            XCTAssertEqual(window.takesKeys, centered)
+        }
+        browser.prefs.splitView = false
+        XCTAssertFalse(pane.takesKeys)
+        XCTAssertFalse(window.takesKeys)
     }
 
     func testSwipingPastNewTabFromNewSpaceLeavesNoFieldFocused() async throws {
@@ -657,7 +677,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             window.close()
         }
         registry.swipes.start(for: browser)
-        let blank = Tab()
+        let blank = Tab(services: browser.pageServices)
         browser.parked[other] = Parked(tabs: [blank], active: blank.id)
         content.layoutSubtreeIfNeeded()
         try await check(browser, window, blank)

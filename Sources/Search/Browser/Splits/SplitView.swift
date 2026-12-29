@@ -257,14 +257,31 @@ struct SplitDropMark<Label: View>: View {
 
 extension EnvironmentValues {
     @Entry var blankPreview = false
+    @Entry var blankHost: BlankField.Host? = nil
 }
 
 struct BlankField: View {
+    /// The same tab can be drawn by a pane and by the window in adjacent
+    /// updates. Its tab ID alone cannot identify the current field.
+    enum Host {
+        case pane, window
+
+        @MainActor
+        func owns(_ tab: Tab.ID?, in browser: Browser) -> Bool {
+            guard let tab, browser.prefs.splitView else { return false }
+            switch self {
+            case .pane: return browser.windowBlankID == nil
+            case .window: return browser.windowBlankID == tab
+            }
+        }
+    }
+
     let browser: Browser
     let tab: Tab.ID
     // Read outside the transition. A preview still fading out on a quick
     // reversal must never make a second editor when the same tab lands.
     let preview: Bool
+    var host: Host = .pane
 
     var body: some View {
         ZStack {
@@ -272,6 +289,7 @@ struct BlankField: View {
             Omnibox(browser: browser, over: false, fitted: true, tab: tab)
         }
         .environment(\.blankPreview, preview)
+        .environment(\.blankHost, host)
         .allowsHitTesting(!preview)
         .disabled(preview)
         .accessibilityHidden(preview)
