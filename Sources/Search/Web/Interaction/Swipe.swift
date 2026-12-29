@@ -1,6 +1,35 @@
 import AppKit
 import WebKit
 
+/// Keep settings and the optional bench override local to one set of
+/// pages. A real gesture still asks macOS for the device at event time.
+@MainActor
+final class SwipeSettings {
+    private let prefs: Preferences
+
+    init(_ prefs: Preferences) { self.prefs = prefs }
+
+    var bounces: Bool { prefs.bounces }
+    var taps: Bool { prefs.swipeTaps }
+    var holdsHistory: Bool { prefs.holdsHistory }
+
+    /// Whether a sideways scroll may mean back or forward: the Mac's own
+    /// Swipe between pages, in System Settings › Trackpad and › Mouse, the
+    /// one Safari follows. Search draws its own swipe, with WebKit's turned
+    /// off, so it has to ask: a one-finger Magic Mouse scroll swiped with the
+    /// setting off, taking a Google Sheet's sideways scroll for a way back
+    /// (#464). The Mac answers for the device of the event being handled —
+    /// the Mouse's switch for a mouse, the Trackpad's for a trackpad — so it
+    /// is asked in scrollWheel, for that event, and never ahead of time or
+    /// kept. A test run stands in for the setting (`ui swipepages`), since
+    /// the Mac's own is the person's, not a test's.
+    var followsTheMac: Bool {
+        testing ?? NSEvent.isSwipeTrackingFromScrollEventsEnabled
+    }
+    /// Set only by a test run (see Bench), never by the browser people use.
+    var testing: Bool?
+}
+
 // Two fingers sideways means back, or forward.
 //
 // WebKit has a swipe of its own, and it drags the whole page across the window
@@ -17,22 +46,6 @@ import WebKit
 // is before there is anything to show.
 
 enum Swipe {
-    /// Whether a sideways scroll may mean back or forward: the Mac's own
-    /// Swipe between pages, in System Settings › Trackpad and › Mouse, the
-    /// one Safari follows. Search draws its own swipe, with WebKit's turned
-    /// off, so it has to ask: a one-finger Magic Mouse scroll swiped with the
-    /// setting off, taking a Google Sheet's sideways scroll for a way back
-    /// (#464). The Mac answers for the device of the event being handled —
-    /// the Mouse's switch for a mouse, the Trackpad's for a trackpad — so it
-    /// is asked in scrollWheel, for that event, and never ahead of time or
-    /// kept. A test run stands in for the setting (`ui swipepages`), since
-    /// the Mac's own is the person's, not a test's.
-    @MainActor static var followsTheMac: Bool {
-        testing ?? NSEvent.isSwipeTrackingFromScrollEventsEnabled
-    }
-    /// Set only by a test run (see Bench), never by the browser people use.
-    @MainActor static var testing: Bool?
-
     /// No rubber-banding. Pulling past the top of a page showed a band of
     /// blank ground above it, and nobody who came from Chrome read that as
     /// anything but a fault. WebKit lets a view turn off the bounce along
@@ -48,9 +61,8 @@ enum Swipe {
     /// wheel event listener (WebKit bug rdar://137757208). Native edge
     /// configuration avoids touching the page's styling and prevents the bug.
     /// Top and bottom bounce after all, when asked for in Settings (Prefs.bounces).
-    static var bounces = false
-
-    static func calm(_ web: WKWebView) {
+    @MainActor static func calm(_ web: PageView) {
+        let bounces = web.pageServices.swipe.bounces
         let set = NSSelectorFromString("_setRubberBandingEnabled:")
         guard web.responds(to: set) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, UInt) -> Void

@@ -7,9 +7,7 @@ import XCTest
 /// A vertical scroll that wobbles sideways for its first few points — common
 /// when scrolling a grid on a trackpad — must not lock into a swipe back.
 @MainActor
-final class SwipeVerticalScrollTests: XCTestCase {
-    private var oldTesting: Bool?
-
+final class SwipeVerticalScrollTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -19,17 +17,12 @@ final class SwipeVerticalScrollTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        oldTesting = Swipe.testing
-        Swipe.testing = true
-    }
-
-    override func tearDown() {
-        Swipe.testing = oldTesting
-        super.tearDown()
+        testWindows.pageServices.swipe.testing = true
     }
 
     private func makePage() -> PageView {
         let page = PageView(frame: CGRect(x: 0, y: 0, width: 600, height: 400), configuration: WKWebViewConfiguration())
+        page.attach(to: testWindows.pageServices)
         return page
     }
 

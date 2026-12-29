@@ -1001,16 +1001,10 @@ final class SettingsIndexTests: WindowTestCase {
     /// Idea 1772: the trackpad's taps on back and forward swipes are on for
     /// everyone and can be turned off from Mouse and key habits.
     func testSwipeTapsAreOnByDefaultFindableAndTurnOff() {
-        let saved = testWindows.preferences.store.object(forKey: "swipe.taps")
-        defer {
-            testWindows.preferences.store.set(saved, forKey: "swipe.taps")
-            PageView.swipeTaps = testWindows.preferences.store.object(forKey: "swipe.taps") as? Bool ?? true
-        }
-        testWindows.preferences.store.removeObject(forKey: "swipe.taps")
-
-        let prefs = reloadedPreferences()
+        let prefs = testWindows.preferences
+        let swipe = testWindows.pageServices.swipe
         XCTAssertTrue(prefs.swipeTaps, "the taps stay as they were for everyone who never touched it")
-        XCTAssertTrue(PageView.swipeTaps)
+        XCTAssertTrue(swipe.taps)
         XCTAssertNil(testWindows.preferences.store.object(forKey: "swipe.taps"))
 
         let row = SettingsIndex.item("swipe.taps")
@@ -1022,9 +1016,28 @@ final class SettingsIndexTests: WindowTestCase {
 
         XCTAssertTrue(SettingsIndex.apply("swipe.taps", false, to: prefs))
         XCTAssertFalse(prefs.swipeTaps)
-        XCTAssertFalse(PageView.swipeTaps, "the swipe reads it at once")
+        XCTAssertFalse(swipe.taps, "the swipe reads it at once")
         XCTAssertEqual(SettingsIndex.values(prefs)["swipe.taps"] as? Bool, false)
         XCTAssertFalse(reloadedPreferences().swipeTaps, "kept across launches")
+    }
+
+    func testPageSwipeSettingsStayWithTheirWindowRegistry() {
+        let other = isolatedWindows()
+        let first = testWindows.pageServices.swipe
+        let second = other.pageServices.swipe
+        first.testing = true
+        second.testing = false
+        testWindows.preferences.swipeTaps = false
+        testWindows.preferences.holdsHistory = false
+        testWindows.preferences.bounces = true
+        XCTAssertTrue(first.followsTheMac)
+        XCTAssertFalse(second.followsTheMac)
+        XCTAssertFalse(first.taps)
+        XCTAssertTrue(second.taps)
+        XCTAssertFalse(first.holdsHistory)
+        XCTAssertTrue(second.holdsHistory)
+        XCTAssertTrue(first.bounces)
+        XCTAssertFalse(second.bounces)
     }
 
     /// The order of spaces is changed from the Spaces row's list: the row

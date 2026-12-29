@@ -40,11 +40,8 @@ struct PreferenceEnvironment {
         case autoScroll(Bool)
         case videoKeys(Bool)
         case wheelGlide(Bool)
-        case bounce(Bool)
         case instant(Bool)
-        case swipeTaps(Bool)
         case hover(Bool)
-        case history(Bool)
         case flicks(Bool)
         case minimizes(Bool)
         case followCookies

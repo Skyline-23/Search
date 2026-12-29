@@ -69,11 +69,8 @@ extension PreferenceEnvironment {
         case .autoScroll(let value): AutoScroll.on = value
         case .videoKeys(let value): VideoKeys.on = value
         case .wheelGlide(let value): WheelGlide.on = value
-        case .bounce(let value): Swipe.bounces = value
         case .instant(let value): Motion.instant = value
-        case .swipeTaps(let value): PageView.swipeTaps = value
         case .hover(let value): HoveredLink.on = value
-        case .history(let value): PageView.holdsHistory = value
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
         case .followCookies: Spaces.everyStore.forEach(Store.followCookies)

@@ -7376,7 +7376,7 @@ final class Bench {
             if let zoom = request["pageZoom"] as? Double { browser.prefs.pageZoom = zoom }
             if let on = request["sidebar"] as? Bool { browser.prefs.sidebar = on }
             // Swipe between pages, standing in for the Mac's own setting.
-            if let on = request["swipepages"] as? Bool, Store.testing { Swipe.testing = on }
+            if let on = request["swipepages"] as? Bool, Store.testing { browser.pageServices.swipe.testing = on }
             // Ask.sure answered without a sheet: yes or no to every question
             // from now on, until "ask".
             if let yes = request["confirm"] as? Bool, Store.testing { Ask.testing = yes }

@@ -755,13 +755,6 @@ final class PageView: WKWebView, NSTextContent {
     /// How far the fingers have gone up (or down, below nought) since the
     /// last step through the list.
     private var climbed: CGFloat = 0
-    /// Settings › General › Hold a swipe to pick from history. Off unless
-    /// asked for; off, a held swipe is a swipe like any other.
-    static var holdsHistory = false
-    /// Settings › Mouse and key habits › Trackpad taps on back and forward
-    /// swipes. On unless turned off; off, a swipe arms, steps back and walks
-    /// the list without a tap from the trackpad.
-    static var swipeTaps = true
     /// How long armed before the list, and how far up or down a step is.
     private static let hold: TimeInterval = 0.45
     private static let step: CGFloat = 22
@@ -843,7 +836,7 @@ final class PageView: WKWebView, NSTextContent {
         // Arm before handing the event to WebKit so the page's wheel listener
         // is queued ahead of the first sideways-leaning move, never behind it;
         // a gesture that starts up or down still never arms it (listenForSwipe).
-        if event.momentumPhase == [], Swipe.followsTheMac,
+        if event.momentumPhase == [], pageServices.swipe.followsTheMac,
            canSwipeBack || canGoForward,
            abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
            event.phase == .began || (event.phase == .changed && !spent && axis == nil && wheelRoute == nil) {
@@ -864,7 +857,7 @@ final class PageView: WKWebView, NSTextContent {
         // mouse wheel, which has no beginning or end to speak of.
         guard event.momentumPhase == [] else { return }
         // And only while the Mac says a swipe may go between pages.
-        guard Swipe.followsTheMac else { return }
+        guard pageServices.swipe.followsTheMac else { return }
 
         switch event.phase {
         case .mayBegin, .began:
@@ -1053,7 +1046,7 @@ final class PageView: WKWebView, NSTextContent {
         // Armed only near the furthest the fingers went: drawn back a little
         // from there, it lets go of the page (the lighter tap says so).
         let armed = travel >= PageView.arm && travel > peak - PageView.giveBack
-        if PageView.holdsHistory, stops == nil, armed != armedNow {
+        if pageServices.swipe.holdsHistory, stops == nil, armed != armedNow {
             holding?.cancel()
             holding = nil
             if armed {
@@ -1062,7 +1055,7 @@ final class PageView: WKWebView, NSTextContent {
                 DispatchQueue.main.asyncAfter(deadline: .now() + PageView.hold, execute: hold)
             }
         }
-        if armed != armedNow, stops == nil, PageView.swipeTaps {
+        if armed != armedNow, stops == nil, pageServices.swipe.taps {
             // Two different taps: one for reaching it, a lighter one for
             // stepping back from it, so you know without looking that
             // letting go now is safe.
@@ -1094,7 +1087,7 @@ final class PageView: WKWebView, NSTextContent {
         stops = list.map { Stop(title: $0.title ?? "", url: $0.url) }
         picked = back ? list.count - 1 : 0
         climbed = 0
-        if PageView.swipeTaps { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        if pageServices.swipe.taps { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         tell()
     }
 
@@ -1120,7 +1113,7 @@ final class PageView: WKWebView, NSTextContent {
         }
         // At either end, the fingers going on further count for nothing.
         climbed = max(-PageView.step, min(PageView.step, climbed))
-        if moved, PageView.swipeTaps { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        if moved, pageServices.swipe.taps { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
     }
 
     private var loadingRoute: WheelRoute {

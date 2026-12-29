@@ -1644,7 +1644,6 @@ final class Preferences: ObservableObject {
     @Published var bounces: Bool {
         didSet {
             store.set(bounces, forKey: "pages.bounce")
-            environment.apply(.bounce(bounces))
         }
     }
     /// Pages draw at 120 frames a second on a screen that can (see FrameRate.swift).
@@ -1751,7 +1750,6 @@ final class Preferences: ObservableObject {
     @Published var swipeTaps: Bool {
         didSet {
             store.set(swipeTaps, forKey: "swipe.taps")
-            environment.apply(.swipeTaps(swipeTaps))
         }
     }
     /// A paused tab keeps the Mac's media keys even after Search goes to the
@@ -1984,7 +1982,6 @@ final class Preferences: ObservableObject {
     @Published var holdsHistory: Bool {
         didSet {
             store.set(holdsHistory, forKey: "swipe.history")
-            environment.apply(.history(holdsHistory))
         }
     }
     /// Two fingers flick the floating video to a corner (see Float.swift).
@@ -2770,9 +2767,7 @@ final class Preferences: ObservableObject {
         arcTabPopup = store.bool(forKey: "newtab.arc")
         returnTakesTop = store.bool(forKey: "field.top")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
-        let history = Retired.on("swipe.history", store)
-        holdsHistory = history
-        environment.apply(.history(history))
+        holdsHistory = Retired.on("swipe.history", store)
         // On for everyone who never touched these three switches (Drice,
         // 27 Sep 2026); a choice made before stands.
         let flicks = store.object(forKey: "float.flicks") as? Bool ?? true
@@ -2816,9 +2811,7 @@ final class Preferences: ObservableObject {
         tabHighlightsLinks = store.bool(forKey: Preferences.tabLinksKey)
         escapeStopsLoading = store.bool(forKey: "keys.escapeStops")
         keepsMediaKeys = store.bool(forKey: "media.keepKeys")
-        let taps = store.object(forKey: "swipe.taps") as? Bool ?? true
-        swipeTaps = taps
-        environment.apply(.swipeTaps(taps))
+        swipeTaps = store.object(forKey: "swipe.taps") as? Bool ?? true
         pinsPeek = keepsSite
         readsTwins = Retired.off("reader.twins", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -2884,9 +2877,7 @@ final class Preferences: ObservableObject {
         let glides = store.object(forKey: "wheel.smooth") as? Bool ?? false
         wheelGlides = glides
         environment.apply(.wheelGlide(glides))
-        let bouncing = store.bool(forKey: "pages.bounce")
-        bounces = bouncing
-        environment.apply(.bounce(bouncing))
+        bounces = store.bool(forKey: "pages.bounce")
         // "pages.120" was a switch before it was three choices: on is now
         // always, an explicit off never. Never touched: Never. It was On
         // power from 24 Oct 2026, but that turns off WebKit's near-60 hold
@@ -3039,7 +3030,6 @@ final class Preferences: ObservableObject {
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
         take(\.liquidPins, store.object(forKey: "tabs.liquid.pins") as? Bool ?? true)
         take(\.bounces, store.bool(forKey: "pages.bounce"))
-        environment.apply(.bounce(bounces))
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: Glyph.standard)
         take(\.tabsGive, Retired.off("tabs.give", store))
         take(\.tabClickAddressOnly, Retired.off("tabs.clickAddressOnly", store))

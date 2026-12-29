@@ -7,7 +7,7 @@ import XCTest
 /// A tab's load and Back/Forward are published on `tab.nav`, not on the tab:
 /// on the tab, every load redrew every view watching it (#999).
 @MainActor
-final class TabNavigationTests: XCTestCase {
+final class TabNavigationTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -23,7 +23,7 @@ final class TabNavigationTests: XCTestCase {
     }
 
     func testTheTabDoesNotPublishLoadOrBackForward() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
         let stored = Set(Mirror(reflecting: tab).children.compactMap(\.label))
         XCTAssertTrue(stored.contains("_title"), "a published field shows as _name: \(stored.sorted())")
@@ -34,7 +34,7 @@ final class TabNavigationTests: XCTestCase {
     }
 
     func testNavFollowsTheLoadAndBackForward() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         try await waitUntil("about:blank opened") { tab.web.url?.absoluteString == "about:blank" && !tab.web.isLoading }
@@ -58,10 +58,10 @@ final class TabNavigationTests: XCTestCase {
     }
 
     func testCommandClickBackAndForwardOpenHistoryInNewTab() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
@@ -99,10 +99,10 @@ final class TabNavigationTests: XCTestCase {
     }
 
     func testCommandSwipeBackAndForwardOpenHistoryInNewTab() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
@@ -288,17 +288,13 @@ final class TabNavigationTests: XCTestCase {
                 """),
             "/wait": .init(type: "image/png", body: "", beforeHeaders: gate)
         ])
-        let browser = Browser(record: WindowRecord())
-        let testing = Swipe.testing
-        let taps = PageView.swipeTaps
-        Swipe.testing = true
-        PageView.swipeTaps = false
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        browser.pageServices.swipe.testing = true
+        browser.prefs.swipeTaps = false
         defer {
             gate.signal()
             browser.closeAll()
             server.stop()
-            Swipe.testing = testing
-            PageView.swipeTaps = taps
         }
         let tab = try XCTUnwrap(browser.active)
         let page = tab.web
@@ -321,16 +317,12 @@ final class TabNavigationTests: XCTestCase {
             "/third": .init(type: "text/html", body: "<p>Third</p>"),
             "/pending": .init(type: "text/html", body: "<p>Pending</p>", beforeHeaders: gate)
         ])
-        let browser = Browser(record: WindowRecord())
-        let testing = Swipe.testing
-        let taps = PageView.swipeTaps
-        Swipe.testing = true
-        PageView.swipeTaps = false
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        browser.pageServices.swipe.testing = true
+        browser.prefs.swipeTaps = false
         defer {
             browser.closeAll()
             server.stop()
-            Swipe.testing = testing
-            PageView.swipeTaps = taps
         }
         let tab = try XCTUnwrap(browser.active)
         let page = tab.web

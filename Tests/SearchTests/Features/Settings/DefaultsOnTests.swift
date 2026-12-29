@@ -112,21 +112,15 @@ final class DefaultsOnTests: XCTestCase {
     /// from before its switch went away stands, and it is no longer listed
     /// among the earlier choices.
     func testBounceIsASwitchAgain() {
-        let store = Store.settings
-        let saved = store.object(forKey: "pages.bounce")
-        defer {
-            if let saved { store.set(saved, forKey: "pages.bounce") } else { store.removeObject(forKey: "pages.bounce") }
-            _ = Preferences()
-        }
-        store.removeObject(forKey: "pages.bounce")
-        let prefs = Preferences()
-        XCTAssertFalse(prefs.bounces || Swipe.bounces)
+        let app = isolatedWindows()
+        let prefs = app.preferences
+        XCTAssertFalse(prefs.bounces || app.pageServices.swipe.bounces)
         prefs.bounces = true
-        XCTAssertTrue(Swipe.bounces, "at once")
-        XCTAssertEqual(store.object(forKey: "pages.bounce") as? Bool, true)
-        let again = Preferences()
-        XCTAssertTrue(again.bounces && Swipe.bounces, "after a relaunch, or a line from before")
-        XCTAssertFalse(Retired.earlier().contains { $0.key == "pages.bounce" })
+        XCTAssertTrue(app.pageServices.swipe.bounces, "at once")
+        XCTAssertEqual(prefs.store.object(forKey: "pages.bounce") as? Bool, true)
+        let again = Preferences(store: prefs.store, environment: .isolated)
+        XCTAssertTrue(again.bounces && SwipeSettings(again).bounces, "after a relaunch, or a line from before")
+        XCTAssertFalse(Retired.earlier(prefs.store).contains { $0.key == "pages.bounce" })
     }
 
     func testRetiredSwitchesAreFixedWhateverTheLineSays() {
@@ -149,7 +143,7 @@ final class DefaultsOnTests: XCTestCase {
             XCTAssertTrue(prefs.capturesPages && prefs.sitesStyles && stylesEnabled(for: prefs) && prefs.homeGrid, said)
             XCTAssertTrue(prefs.lightMotion && prefs.floatMinimizes && Float.minimizes && prefs.pinFolders, said)
             XCTAssertTrue(prefs.commandBar && prefs.showsPlayer && prefs.showsPinCounts && prefs.newTabAfterLast, said)
-            XCTAssertTrue(prefs.meetPiP && prefs.meetPolicy.enabled && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory, said)
+            XCTAssertTrue(prefs.meetPiP && prefs.meetPolicy.enabled && prefs.pinPreviews && prefs.holdsHistory && SwipeSettings(prefs).holdsHistory, said)
             XCTAssertTrue(prefs.showsUpdateReady && prefs.pinsKeepSite && prefs.pinsGoHome && prefs.pinsPeek, said)
             XCTAssertTrue(prefs.recentInNewTab, said)
             XCTAssertFalse(prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
@@ -278,7 +272,7 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertFalse(prefs.capturesPages || prefs.sitesStyles || stylesEnabled(for: prefs) || prefs.homeGrid)
         XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || Float.minimizes || prefs.pinFolders)
         XCTAssertFalse(prefs.commandBar || prefs.showsPlayer || prefs.showsPinCounts || prefs.newTabAfterLast)
-        XCTAssertFalse(prefs.meetPiP || prefs.meetPolicy.enabled || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
+        XCTAssertFalse(prefs.meetPiP || prefs.meetPolicy.enabled || prefs.pinPreviews || prefs.holdsHistory || SwipeSettings(prefs).holdsHistory)
         XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.recentInNewTab)
         XCTAssertTrue(prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
                       && prefs.tabClickAddressOnly)
