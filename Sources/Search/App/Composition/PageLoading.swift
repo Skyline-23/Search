@@ -5,7 +5,7 @@ import WebKit
 /// Subsequent loads already have a view and take the gates in sequence.
 @MainActor
 struct PageLoading {
-    var signIns: any PageSignIns
+    var signIns: any PageLoadPrerequisite
     let shield: Shield
     let dev: DevMode
 

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 import XCTest
@@ -6,7 +7,7 @@ import XCTest
 /// A sign-in kept as a session cookie comes back with the tabs after a
 /// relaunch (SessionCookies.swift): which cookies are kept, what the file
 /// holds, what is brought back and when it is too old.
-final class SessionCookiesTests: XCTestCase {
+final class SessionCookiesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -113,15 +114,16 @@ final class SessionCookiesTests: XCTestCase {
     func testForgettingOneSiteLeavesTheRestOfTheSavedSessionCookies() async throws {
         let id = UUID()
         let store = WKWebsiteDataStore(forIdentifier: id)
-        SessionCookies.keep(store)
-        let file = Store.file("session-cookies-\(id.uuidString.lowercased()).json")
-        defer { SessionCookies.forget(identifier: id) }
+        let jar = testWindows.pageServices.sessions.cookies
+        jar.keep(store)
+        let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
+        defer { jar.forget(identifier: id) }
         let site = cookie("sid")
         let other = cookie("other", domain: "other.com")
         XCTAssertTrue(SessionCookies.write(.keeping([site, other]), to: file))
         await store.httpCookieStore.setCookie(site)
         await store.httpCookieStore.setCookie(other)
-        await SessionCookies.forget(site: "example.com", in: store)
+        await jar.forget(site: "example.com", in: store)
         let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
         XCTAssertEqual(saved.cookies.map(\.domain), ["other.com"])
         try? await WKWebsiteDataStore.remove(forIdentifier: id)
@@ -218,6 +220,26 @@ final class SessionCookiesTests: XCTestCase {
 
     /// The read at quit has longer than a second on a slow Mac, and still
     /// can't keep Search open for long (idea 1518).
+    @MainActor
+    func testOnlyTheRegistryWithWatchedStoresWaitsForOneQuitSignal() async throws {
+        let mine = testWindows.pageServices.sessions.cookies
+        let other = isolatedWindows().pageServices.sessions.cookies
+        let id = UUID()
+        do {
+            let store = WKWebsiteDataStore(forIdentifier: id)
+            mine.keep(store)
+            defer { mine.forget(identifier: id) }
+            XCTAssertNil(other.saveBeforeQuit())
+            let save = try XCTUnwrap(mine.saveBeforeQuit(within: 0.2))
+            XCTAssertNil(mine.saveBeforeQuit())
+            var signals = 0
+            for await _ in save.values { signals += 1 }
+            XCTAssertEqual(signals, 1)
+            XCTAssertNil(mine.saveBeforeQuit())
+        }
+        try await WKWebsiteDataStore.remove(forIdentifier: id)
+    }
+
     func testTheQuitReadWaitsAFewSecondsAtMost() {
         XCTAssertGreaterThanOrEqual(SessionCookies.quitLimit, 2)
         XCTAssertLessThanOrEqual(SessionCookies.quitLimit, 5)

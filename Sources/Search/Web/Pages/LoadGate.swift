@@ -29,6 +29,6 @@ extension Publisher where Output == Void, Failure == Never {
 }
 
 @MainActor
-protocol PageSignIns {
+protocol PageLoadPrerequisite {
     func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never>
 }

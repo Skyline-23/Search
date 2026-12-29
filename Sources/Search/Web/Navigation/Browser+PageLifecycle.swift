@@ -70,7 +70,7 @@ extension Browser {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         pageServices.midi.reset(webView)
         if let view = webView as? PageView, view.pendingPage === navigation { view.pendingPage = nil }
-        SessionCookies.activity(in: webView.configuration.websiteDataStore)
+        pageServices.sessions.cookies.activity(in: webView.configuration.websiteDataStore)
         // Another page now: what the one before was asked goes with it.
         // (Not at the start of a load: WebKit opens the connection before
         // that, and its certificate question would be taken down under you.)

@@ -13,6 +13,7 @@ struct PageDependencies {
     let connections: any PageConnections
     let extensionStorage: any ExtensionStorage
     var memory: PageMemoryInput
+    let sessions: WebsiteSessions
     var loading: PageLoading
     var display: PageDisplay
     let panels: SidePanelPages
@@ -32,6 +33,7 @@ final class PageServices {
     var settings: UserDefaults { prefs.store }
     let display: PageDisplay
     let titles: TidyTitles
+    let sessions: WebsiteSessions
     let loading: PageLoading
     let connections: any PageConnections
     let extensions: ExtensionDirectory
@@ -62,6 +64,7 @@ final class PageServices {
         display = inputs.display
         titles = TidyTitles(windows: windows, preferences: prefs,
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
+        sessions = inputs.sessions
         loading = inputs.loading
         connections = inputs.connections
         extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage)

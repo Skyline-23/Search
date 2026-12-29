@@ -86,13 +86,14 @@ extension Browser {
     func clearSites(then done: @escaping () -> Void = {}) {
         pageServices.panels.forgetKept()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let sessions = pageServices.sessions.cookies
         let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
         for store in directory.stores(of: profileID) {
-            SessionCookies.forget(store)
+            sessions.forget(store)
             cleared.enter()
             store.removeData(ofTypes: types, modifiedSince: .distantPast) {
-                SessionCookies.forgotten(store)
+                sessions.forgotten(store)
                 cleared.leave()
             }
         }
@@ -116,6 +117,7 @@ extension Browser {
             WKWebsiteDataTypeOfflineWebApplicationCache,
             WKWebsiteDataTypeFetchCache,
         ]
+        let sessions = pageServices.sessions.cookies
         let cleared = DispatchGroup()
         for store in directory.stores(of: profileID) {
             cleared.enter()

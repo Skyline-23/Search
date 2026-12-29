@@ -204,8 +204,8 @@ enum Spaces {
     /// Empty a signed-out space as it rejoins its profile. Keep the store
     /// for a future sign-out since WebKit can still hold this one.
     @MainActor static func wipe(_ store: WKWebsiteDataStore, id: UUID) {
-        SessionCookies.forget(identifier: id)
-        SharedSignIns.forget(identifier: id)
+        Shared.sessions.cookies.forget(identifier: id)
+        Shared.sessions.sharing.forget(identifier: id)
         Shared.windows.all.first?.forgetDownloads(of: store)
         let everything = WKWebsiteDataStore.allWebsiteDataTypes()
         store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
@@ -219,8 +219,8 @@ enum Spaces {
     /// `store`: nil for one never opened this run, removed by its id alone.
     @MainActor static func eraseStore(_ store: WKWebsiteDataStore?, id: UUID) {
         // Its saved session cookies, by id: the store may never have been opened.
-        SessionCookies.forget(identifier: id)
-        SharedSignIns.forget(identifier: id)
+        Shared.sessions.cookies.forget(identifier: id)
+        Shared.sessions.sharing.forget(identifier: id)
         if let store {
             guard store !== Store.websites else { return }
             Shared.windows.all.first?.forgetDownloads(of: store)

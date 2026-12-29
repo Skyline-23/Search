@@ -12,7 +12,7 @@ final class PageServicesTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
-    private final class DelayedSignIns: PageSignIns {
+    private final class DelayedSignIns: PageLoadPrerequisite {
         var requests: [LoadGate] = []
         var cancellations = 0
 

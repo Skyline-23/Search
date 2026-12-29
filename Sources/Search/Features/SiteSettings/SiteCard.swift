@@ -572,7 +572,7 @@ struct SiteCard: View {
     /// into, and a private tab remembers nothing.
     @ViewBuilder private var signIns: some View {
         if !tab.shy, browser.prefs.usesSpaces, browser.spaces.count > 1,
-           browser.spaces.contains(where: { Spaces.ownsStore($0.id) }),
+           browser.spaces.contains(where: { browser.directory.ownsStore($0.id) }),
            let site = SharedSignIns.site(of: tab.pageAddress) {
             ShareSignIn(site: site, browser: browser, tab: tab)
         }
@@ -582,6 +582,7 @@ struct SiteCard: View {
     /// off, it is this space's alone. Turning it on takes the sign-in in
     /// front, or the first one another space has, and writes it to the rest.
     private struct ShareSignIn: View {
+        private var sharing: SharedSignIns { browser.pageServices.sessions.sharing }
         let site: String
         let browser: Browser
         let tab: Tab
@@ -591,7 +592,7 @@ struct SiteCard: View {
             self.site = site
             self.browser = browser
             self.tab = tab
-            _on = State(initialValue: SharedSignIns.isShared(site, of: browser.profileID))
+            _on = State(initialValue: browser.pageServices.sessions.sharing.isShared(site, of: browser.profileID))
         }
 
         var body: some View {
@@ -606,10 +607,10 @@ struct SiteCard: View {
                     set: { value in
                         if value {
                             on = true
-                            SharedSignIns.share(site, from: tab.store, profile: browser.profileID)
+                            sharing.share(site, from: tab.store, profile: browser.profileID)
                         } else {
                             Task { @MainActor [profile = browser.profileID, space = browser.spaceID] in
-                                _ = await SharedSignInQuestion.ask(site, of: profile, preferring: space)
+                                _ = await SharedSignInQuestion.ask(sharing, site, of: profile, preferring: space)
                             }
                         }
                     }
@@ -619,12 +620,12 @@ struct SiteCard: View {
             .padding(.trailing, MenuMetrics.trailing)
             .frame(height: MenuMetrics.row)
             .help("Signed-out spaces will use this site's sign-in. Signing in or out here changes it everywhere. Storage other than cookies stays in each space.")
-            .onReceive(NotificationCenter.default.publisher(for: SharedSignIns.changed)) { note in
-                guard (note.object as? UUID) == browser.profileID else { return }
-                on = SharedSignIns.isShared(site, of: browser.profileID)
+            .onReceive(sharing.changes) { profile in
+                guard profile == browser.profileID else { return }
+                on = sharing.isShared(site, of: browser.profileID)
             }
             .onChange(of: site) { _, site in
-                on = SharedSignIns.isShared(site, of: browser.profileID)
+                on = sharing.isShared(site, of: browser.profileID)
             }
         }
     }

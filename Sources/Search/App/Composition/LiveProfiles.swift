@@ -35,7 +35,7 @@ private struct LiveProfileCleanup: ProfileCleanup {
         if #available(macOS 15.4, *) { Shared.windows.pageServices.extensions.forget(profile) }
     }
 
-    func forgetSignIns(_ profile: UUID) { SharedSignIns.forget(profile: profile) }
+    func forgetSignIns(_ profile: UUID) { Shared.sessions.sharing.forget(profile: profile) }
 
     func eraseClosedTabs(_ profile: UUID) {
         Archive.forget(profile: profile)

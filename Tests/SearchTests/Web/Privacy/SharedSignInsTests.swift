@@ -9,7 +9,10 @@ import XCTest
 /// to another store. The spaces and the UI are exercised by the browser's
 /// own tests; these are the pieces that must not drift.
 @MainActor
-final class SharedSignInsTests: XCTestCase {
+final class SharedSignInsTests: StoredPageTestCase {
+    private var directory: ProfileDirectory { testWindows.directory }
+    private var sharing: SharedSignIns { testWindows.pageServices.sessions.sharing }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -67,7 +70,7 @@ final class SharedSignInsTests: XCTestCase {
         for cookie in targetCookies { await target.httpCookieStore.setCookie(cookie) }
 
         let all = await source.httpCookieStore.allCookies()
-        await SharedSignIns.copy(SharedSignIns.cookies(all, in: "example.com"), of: "example.com", into: target)
+        await sharing.copy(SharedSignIns.cookies(all, in: "example.com"), of: "example.com", into: target)
 
         let after = await target.httpCookieStore.allCookies()
         let atSite = after.filter { $0.domain.contains("example.com") }
@@ -81,23 +84,25 @@ final class SharedSignInsTests: XCTestCase {
     func testTheListIsPerProfileAndNormalised() {
         let one = UUID()
         let two = UUID()
-        let oneKey = "signins.sharedSites." + one.uuidString.lowercased()
-        let twoKey = "signins.sharedSites." + two.uuidString.lowercased()
-        let oldOne = Store.settings.object(forKey: oneKey)
-        let oldTwo = Store.settings.object(forKey: twoKey)
-        defer {
-            if let oldOne { Store.settings.set(oldOne, forKey: oneKey) } else { Store.settings.removeObject(forKey: oneKey) }
-            if let oldTwo { Store.settings.set(oldTwo, forKey: twoKey) } else { Store.settings.removeObject(forKey: twoKey) }
-        }
-        Store.settings.removeObject(forKey: oneKey)
-        Store.settings.removeObject(forKey: twoKey)
-        SharedSignIns.setShared(true, site: "GitHub.com", profile: one)
-        SharedSignIns.setShared(true, site: "google.com", profile: one)
-        XCTAssertEqual(SharedSignIns.sites(of: one), ["github.com", "google.com"])
-        XCTAssertTrue(SharedSignIns.isShared("github.com", of: one))
-        XCTAssertFalse(SharedSignIns.isShared("github.com", of: two), "a profile's list is its own")
-        SharedSignIns.setShared(false, site: "github.com", profile: one)
-        XCTAssertEqual(SharedSignIns.sites(of: one), ["google.com"])
+        let otherApp = isolatedWindows().pageServices.sessions.sharing
+        var mine = [UUID]()
+        var theirs = [UUID]()
+        let local = sharing.changes.sink { mine.append($0) }
+        let foreign = otherApp.changes.sink { theirs.append($0) }
+        defer { local.cancel(); foreign.cancel() }
+        sharing.setShared(true, site: "GitHub.com", profile: one)
+        sharing.setShared(true, site: "google.com", profile: one)
+        XCTAssertEqual(sharing.sites(of: one), ["github.com", "google.com"])
+        XCTAssertTrue(sharing.isShared("github.com", of: one))
+        XCTAssertFalse(sharing.isShared("github.com", of: two), "a profile's list is its own")
+        sharing.setShared(false, site: "github.com", profile: one)
+        XCTAssertEqual(sharing.sites(of: one), ["google.com"])
+        XCTAssertEqual(mine, [one, one, one])
+        XCTAssertTrue(theirs.isEmpty)
+        XCTAssertTrue(otherApp.sites(of: one).isEmpty)
+        otherApp.setShared(true, site: "example.com", profile: one)
+        XCTAssertEqual(theirs, [one])
+        XCTAssertEqual(sharing.sites(of: one), ["google.com"])
     }
 
     func testTheSiteBehindAPage() {
@@ -139,42 +144,37 @@ final class SharedSignInsTests: XCTestCase {
     /// Personal's store in a probe run is asked for afresh each time, by
     /// identifier: the profile behind it has to be known from that, not from
     /// the object, or every shared site would miss the store it belongs to.
-    func testAProfileStoreIsRecognisedByItsIdentifier() {
-        XCTAssertEqual(Profiles.profile(of: Store.websites), Profile.personalID)
-        XCTAssertEqual(Profiles.profile(of: Store.websites), Profile.personalID,
+    func testAProfileStoreIsRecognisedByItsIdentifier() throws {
+        let personal = directory.websites.profile(Profile.personalID)
+        let id = try XCTUnwrap(personal.identifier)
+        XCTAssertEqual(directory.profile(of: personal), Profile.personalID)
+        XCTAssertEqual(directory.profile(of: WKWebsiteDataStore(forIdentifier: id)), Profile.personalID,
                        "a fresh wrapper of the same probe store")
-        let profile = UUID()
-        let made = Profiles.store(profile)
-        XCTAssertEqual(Profiles.profile(of: made), profile)
+        let profile = directory.profiles.add(named: "Test").id
+        let made = directory.websites.profile(profile)
+        XCTAssertEqual(directory.profile(of: made), profile)
     }
 
     /// Separation keeps the preferred space's cookies and signs out every
     /// other store, then stops sharing the site.
     func testSeparatingKeepsOneSpaceAndClearsTheRest() async throws {
-        let profile = UUID()
+        let profile = directory.profiles.add(named: "Test").id
         let first = Space(id: UUID(), name: "First", colour: 0, sharesSignIns: false, profile: profile)
         let second = Space(id: UUID(), name: "Second", colour: 0, sharesSignIns: false, profile: profile)
-        Spaces.known[first.id] = first
-        Spaces.known[second.id] = second
-        defer {
-            SharedSignIns.forget(profile: profile)
-            Spaces.known[first.id] = nil
-            Spaces.known[second.id] = nil
-            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
-        }
-        let canonical = Profiles.store(profile)
-        let one = Spaces.store(for: first.id)
-        let two = Spaces.store(for: second.id)
+        directory.save([first, second], profile: profile)
+        let canonical = directory.websites.profile(profile)
+        let one = directory.store(for: first.id)
+        let two = directory.store(for: second.id)
         let site = "example.com"
         await canonical.httpCookieStore.setCookie(cookie("sid", value: "shared", domain: site))
         await one.httpCookieStore.setCookie(cookie("sid", value: "first", domain: site))
         await two.httpCookieStore.setCookie(cookie("sid", value: "second", domain: site))
-        SharedSignIns.setShared(true, site: site, profile: profile)
+        sharing.setShared(true, site: site, profile: profile)
 
-        let keeper = await SharedSignIns.keeperName(for: site, of: profile, preferring: first.id)
+        let keeper = await sharing.keeperName(for: site, of: profile, preferring: first.id)
         XCTAssertEqual(keeper, "First")
-        await SharedSignIns.separate(site, of: profile, preferring: first.id)
-        XCTAssertFalse(SharedSignIns.isShared(site, of: profile), "separating stops sharing")
+        await sharing.separate(site, of: profile, preferring: first.id)
+        XCTAssertFalse(sharing.isShared(site, of: profile), "separating stops sharing")
 
         func live(_ store: WKWebsiteDataStore) async -> [String] {
             await store.httpCookieStore.allCookies()
@@ -194,21 +194,16 @@ final class SharedSignInsTests: XCTestCase {
     /// the case where the Settings page copied the stale one over the real
     /// session and signed the space out.
     func testSharingFromTheSpaceInFrontKeepsItsSignInWhenTheProfileStoreIsStale() async throws {
-        let profile = UUID()
+        let profile = directory.profiles.add(named: "Test").id
         let work = Space(id: UUID(), name: "Work", colour: 0, sharesSignIns: false, profile: profile)
-        Spaces.known[work.id] = work
-        defer {
-            SharedSignIns.forget(profile: profile)
-            Spaces.known[work.id] = nil
-            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
-        }
-        let canonical = Profiles.store(profile)
-        let own = Spaces.store(for: work.id)
+        directory.save([work], profile: profile)
+        let canonical = directory.websites.profile(profile)
+        let own = directory.store(for: work.id)
         let site = "example.com"
         await canonical.httpCookieStore.setCookie(cookie("logged_in", value: "no", domain: site))
         await own.httpCookieStore.setCookie(cookie("user_session", value: "valid", domain: site))
 
-        SharedSignIns.share(site, from: own, profile: profile)
+        sharing.share(site, from: own, profile: profile)
         try await waitFor("the real sign-in reaches the profile's store") {
             await canonical.httpCookieStore.allCookies()
                 .contains { $0.name == "user_session" && $0.value == "valid" }
@@ -225,33 +220,28 @@ final class SharedSignInsTests: XCTestCase {
     /// sharing takes the sign-in in front, a change in either store follows
     /// to the other, and signing out in the space clears the profile's too.
     func testASharedSignInFollowsBothWaysAndASignOut() async throws {
-        let profile = UUID()
+        let profile = directory.profiles.add(named: "Test").id
         let space = Space(id: UUID(), name: "Test", colour: 0, sharesSignIns: false, profile: profile)
-        Spaces.known[space.id] = space
-        defer {
-            SharedSignIns.forget(profile: profile)
-            Spaces.known[space.id] = nil
-            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
-        }
-        let canonical = Profiles.store(profile)
-        let own = Spaces.store(for: space.id)
-        XCTAssertTrue(Spaces.ownsStore(space.id))
+        directory.save([space], profile: profile)
+        let canonical = directory.websites.profile(profile)
+        let own = directory.store(for: space.id)
+        XCTAssertTrue(directory.ownsStore(space.id))
 
         await own.httpCookieStore.setCookie(cookie("sid", value: "one", domain: "example.com"))
-        SharedSignIns.share("example.com", from: own, profile: profile)
+        sharing.share("example.com", from: own, profile: profile)
         try await waitFor("the first sign-in reaches the profile's store") {
             await canonical.httpCookieStore.allCookies().contains { $0.name == "sid" && $0.value == "one" }
         }
 
         await canonical.httpCookieStore.setCookie(cookie("sid", value: "two", domain: "example.com"))
-        SharedSignIns.read(await canonical.httpCookieStore.allCookies(), in: canonical)
+        sharing.read(await canonical.httpCookieStore.allCookies(), in: canonical)
         try await waitFor("a change in the profile's store reaches the space") {
             await own.httpCookieStore.allCookies().contains { $0.name == "sid" && $0.value == "two" }
         }
 
         let signedOut = await own.httpCookieStore.allCookies().first { $0.name == "sid" }
         await own.httpCookieStore.deleteCookie(try XCTUnwrap(signedOut))
-        SharedSignIns.read(await own.httpCookieStore.allCookies(), in: own)
+        sharing.read(await own.httpCookieStore.allCookies(), in: own)
         try await waitFor("a sign-out in the space reaches the profile's store") {
             !(await canonical.httpCookieStore.allCookies().contains { $0.name == "sid" })
         }
@@ -260,28 +250,21 @@ final class SharedSignInsTests: XCTestCase {
     /// A space opened after the site was shared has its sign-in before its
     /// first page asks for it, not after a reload.
     func testANewSpaceIsSeededBeforeItsFirstPage() async throws {
-        let profile = UUID()
+        let profile = directory.profiles.add(named: "Test").id
         let first = Space(id: UUID(), name: "First", colour: 0, sharesSignIns: false, profile: profile)
         let second = Space(id: UUID(), name: "Second", colour: 0, sharesSignIns: false, profile: profile)
-        Spaces.known[first.id] = first
-        Spaces.known[second.id] = second
-        defer {
-            SharedSignIns.forget(profile: profile)
-            Spaces.known[first.id] = nil
-            Spaces.known[second.id] = nil
-            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
-        }
-        let canonical = Profiles.store(profile)
-        let source = Spaces.store(for: first.id)
+        directory.save([first, second], profile: profile)
+        let canonical = directory.websites.profile(profile)
+        let source = directory.store(for: first.id)
         await source.httpCookieStore.setCookie(cookie("sid", value: "one", domain: "example.com"))
-        SharedSignIns.share("example.com", from: source, profile: profile)
+        sharing.share("example.com", from: source, profile: profile)
         try await waitFor("the profile's store has the sign-in") {
             await canonical.httpCookieStore.allCookies().contains { $0.name == "sid" }
         }
 
-        let opened = Spaces.store(for: second.id)
+        let opened = directory.store(for: second.id)
         let ready = expectation(description: "the new space's page may load")
-        let wait = SharedSignIns.shared.beforeLoad(in: opened).sink { ready.fulfill() }
+        let wait = sharing.beforeLoad(in: opened).sink { ready.fulfill() }
         defer { wait.cancel() }
         await fulfillment(of: [ready], timeout: 10)
         let all = await opened.httpCookieStore.allCookies()
@@ -293,28 +276,21 @@ final class SharedSignInsTests: XCTestCase {
     /// starts: its store is made from the session-cookie file, and the restore
     /// is waited for before the source is chosen.
     func testSharingFindsTheSignInOfASpaceNotOpenedThisRun() async throws {
-        let profile = UUID()
+        let profile = directory.profiles.add(named: "Test").id
         let front = Space(id: UUID(), name: "Front", colour: 0, sharesSignIns: false, profile: profile)
         let closed = Space(id: UUID(), name: "Closed", colour: 0, sharesSignIns: false, profile: profile)
-        Spaces.known[front.id] = front
-        Spaces.known[closed.id] = closed
-        let file = Store.file("session-cookies-\(closed.id.uuidString.lowercased()).json")
-        defer {
-            SessionCookies.forget(identifier: closed.id)
-            SharedSignIns.forget(profile: profile)
-            Spaces.known[front.id] = nil
-            Spaces.known[closed.id] = nil
-            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
-        }
-        let canonical = Profiles.store(profile)
+        directory.save([front, closed], profile: profile)
+        stores.reserve(closed.id)
+        let file = testFolder.appendingPathComponent("session-cookies-\(closed.id.uuidString.lowercased()).json")
+        let canonical = directory.websites.profile(profile)
         let site = "example.com"
         XCTAssertTrue(SessionCookies.write(SavedCookies.keeping([cookie("sid", value: "closed", domain: site)]),
                                            to: file))
-        let inFront = Spaces.store(for: front.id)
-        XCTAssertFalse(Spaces.ownStores(of: profile).contains { $0.id == closed.id },
+        let inFront = directory.store(for: front.id)
+        XCTAssertFalse(directory.ownStores(of: profile).contains { $0.id == closed.id },
                        "the closed space's store is not made yet")
 
-        SharedSignIns.share(site, from: inFront, profile: profile)
+        sharing.share(site, from: inFront, profile: profile)
         try await waitFor("the closed space's session cookie reaches the profile's store") {
             await canonical.httpCookieStore.allCookies()
                 .contains { $0.name == "sid" && $0.value == "closed" }
@@ -329,26 +305,21 @@ final class SharedSignInsTests: XCTestCase {
     /// space's old cookies for the shared site are taken out when its first
     /// page loads, not kept to be published back to every space.
     func testASignOutWhileASpaceWasClosedStaysASignOut() async throws {
-        let profile = UUID()
+        let profile = directory.profiles.add(named: "Test").id
         let away = Space(id: UUID(), name: "Away", colour: 0, sharesSignIns: false, profile: profile)
-        Spaces.known[away.id] = away
-        defer {
-            SharedSignIns.forget(profile: profile)
-            Spaces.known[away.id] = nil
-            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
-        }
-        let canonical = Profiles.store(profile)
+        directory.save([away], profile: profile)
+        let canonical = directory.websites.profile(profile)
         // Shared, then signed out in the profile's store while this space's
         // store still held the old cookie and had not been seeded this run.
-        SharedSignIns.setShared(true, site: "example.com", profile: profile)
-        let stale = Spaces.store(for: away.id)
+        sharing.setShared(true, site: "example.com", profile: profile)
+        let stale = directory.store(for: away.id)
         await stale.httpCookieStore.setCookie(cookie("sid", value: "old", domain: "example.com"))
         await stale.httpCookieStore.setCookie(cookie("keep", value: "x", domain: "other.com"))
         let before = await canonical.httpCookieStore.allCookies()
         XCTAssertFalse(before.contains { $0.name == "sid" })
 
         let ready = expectation(description: "the space's page may load")
-        let wait = SharedSignIns.shared.beforeLoad(in: stale).sink { ready.fulfill() }
+        let wait = sharing.beforeLoad(in: stale).sink { ready.fulfill() }
         defer { wait.cancel() }
         await fulfillment(of: [ready], timeout: 10)
         let all = await stale.httpCookieStore.allCookies()

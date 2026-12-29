@@ -54,7 +54,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // shutdown isn't held up: cancelled, it would be cancelled too;
             // the stores are read every few seconds while in use anyway.
             if !Links.systemQuit {
-                if let saved = MainActor.assumeIsolated({ SessionCookies.saveBeforeQuit() }) {
+                if let saved = MainActor.assumeIsolated({ Shared.sessions.cookies.saveBeforeQuit() }) {
                     sessionSave = saved.sink { [weak sender] in sender?.terminate(nil) }
                     return .terminateCancel
                 }

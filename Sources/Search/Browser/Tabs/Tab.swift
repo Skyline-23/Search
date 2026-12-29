@@ -2636,7 +2636,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let address = siteDataReloadAddress, let site = SiteDataReload.site(at: address), let web = built else { return }
         let token = loadGeneration
         let store = web.configuration.websiteDataStore
-        SiteDataReload.run(site: site, in: store, over: web, stillThere: { [weak self, weak web] in
+        services.sessions.resets.run(site: site, in: store, over: web, stillThere: { [weak self, weak web] in
             guard let self, let web else { return false }
             return self.built === web && self.loadGeneration == token && self.siteDataReloadAddress == address
         }, reload: { [weak self] in

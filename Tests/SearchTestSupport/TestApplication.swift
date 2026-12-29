@@ -31,11 +31,15 @@ extension XCTestCase {
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
         }
+        let sessions = WebsiteSessions(settings: store, directory: directory, folder: folder,
+                                        policy: EmptyCookiePolicy(), observeInput: false)
+        addTeardownBlock { @MainActor in sessions.cookies.stop() }
         let pages = PageDependencies(
             connections: connections,
             extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
-            loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: dev),
+            sessions: sessions,
+            loading: PageLoading(signIns: sessions.sharing, shield: Shield(store: nil, settings: store), dev: dev),
             display: PageDisplay(appearance: Dusk(settings: store, enabled: prefs.$darkensPages.eraseToAnyPublisher()),
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
@@ -99,7 +103,7 @@ private struct EmptyContacts: ContactOffering {
     func offers(for kind: String) -> [MeCard.Offer] { [] }
 }
 
-private struct EmptySignIns: PageSignIns {
+private struct EmptyCookiePolicy: PageLoadPrerequisite {
     func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> { Just(()).eraseToAnyPublisher() }
 }
 

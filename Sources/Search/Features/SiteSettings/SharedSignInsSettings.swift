@@ -69,6 +69,7 @@ enum SharedSignInsListing {
 /// page is opened or refreshed.
 @MainActor
 struct SharedSignInsSettings: View {
+    private var sharing: SharedSignIns { browser.pageServices.sessions.sharing }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject private var profiles = Profiles.shared
@@ -99,7 +100,7 @@ struct SharedSignInsSettings: View {
 
     private var profile: Profile { profiles.profile(browser.profileID) }
     private var ownSpaces: [Space] {
-        browser.spaces.filter { Spaces.ownsStore($0.id) }
+        browser.spaces.filter { browser.directory.ownsStore($0.id) }
     }
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var sharedRows: [SharedSignInsSite] { filtered(sites.filter(\.shared)) }
@@ -183,9 +184,9 @@ struct SharedSignInsSettings: View {
             }
         }
         .task(id: reload) { await read() }
-        .onReceive(NotificationCenter.default.publisher(for: SharedSignIns.changed)) { note in
-            guard (note.object as? UUID) == browser.profileID else { return }
-            let names = Set(SharedSignIns.sites(of: browser.profileID))
+        .onReceive(sharing.changes) { profile in
+            guard profile == browser.profileID else { return }
+            let names = Set(sharing.sites(of: browser.profileID))
             let changes = sites.indices.filter { sites[$0].shared != names.contains(sites[$0].name) }
             guard let first = changes.first else { return }
             settle(moving: sites[first].id, to: names.contains(sites[first].name)) {
@@ -300,7 +301,7 @@ struct SharedSignInsSettings: View {
             // what happens to the cookies; put away, the row comes back.
             settleOff(site)
             Task { @MainActor [profile = browser.profileID, space = browser.spaceID] in
-                let outcome = await SharedSignInQuestion.ask(site.name, of: profile, preferring: space)
+                let outcome = await SharedSignInQuestion.ask(sharing, site.name, of: profile, preferring: space)
                 asking = nil
                 guard browser.profileID == profile else { return }
                 switch outcome {
@@ -341,15 +342,15 @@ struct SharedSignInsSettings: View {
         // The sign-in in the space the window is in is the one shared, as
         // the site card does. The profile's store may hold an older,
         // signed-out copy of the site, and it must not win over a real one.
-        let source = Spaces.store(for: browser.spaceID)
-        SharedSignIns.share(site.name, from: source, profile: browser.profileID)
+        let source = browser.directory.store(for: browser.spaceID)
+        sharing.share(site.name, from: source, profile: browser.profileID)
     }
 
     private func stopSharing(_ site: SharedSignInsSite) {
         guard asking == nil,
               let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else { return }
         settle(moving: site.id, to: false) { sites[at].shared = false }
-        SharedSignIns.unshare(site.name, profile: browser.profileID)
+        sharing.unshare(site.name, profile: browser.profileID)
     }
 
     /// The two sections' order: shared first, each by name, as a read lists
@@ -389,7 +390,7 @@ struct SharedSignInsSettings: View {
     private func askToSeparate(_ site: SharedSignInsSite) {
         guard asking == nil else { return }
         Task { @MainActor in
-            guard let keeper = await SharedSignIns.keeperName(for: site.name, of: browser.profileID,
+            guard let keeper = await sharing.keeperName(for: site.name, of: browser.profileID,
                                                               preferring: browser.spaceID) else {
                 Ask.tell("No Sign-In to Keep", detail: "No space has cookies for \(site.name). Stop sharing it instead.")
                 return
@@ -408,14 +409,14 @@ struct SharedSignInsSettings: View {
         guard let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else { return }
         settle(moving: site.id, to: false) { sites[at].shared = false }
         Task { @MainActor in
-            await SharedSignIns.separate(site.name, of: browser.profileID, preferring: browser.spaceID)
+            await sharing.separate(site.name, of: browser.profileID, preferring: browser.spaceID)
             reloadAfterMove()
         }
     }
 
     private func icon(for site: String) -> NSImage? {
         let host = site.contains(":") && !site.hasPrefix("[") ? "[\(site)]" : site
-        return URL(string: "https://\(host)").flatMap { Favicons.shared.cached(for: $0) }
+        return URL(string: "https://\(host)").flatMap { browser.pageServices.display.icons.cached(for: $0) }
     }
 
     private func letter(for site: String) -> String {
@@ -424,7 +425,7 @@ struct SharedSignInsSettings: View {
 
     /// Reads the profile's store and each of its signed-out spaces' stores,
     /// one after another: a few reads when the page opens, never while it is
-    /// closed. A store not opened this run is made by `Spaces.store(for:)`,
+    /// closed. A store not opened this run is made by `browser.directory.store(for:)`,
     /// so its cookies are counted too.
     private func read() async {
         reading = true
@@ -451,28 +452,28 @@ struct SharedSignInsSettings: View {
         // the jar before it was filled.
         Store.network()
         let profile = browser.profileID
-        let canonical = Profiles.store(profile)
+        let canonical = browser.directory.websites.profile(profile)
         var stores: [(label: String, cookies: [HTTPCookie])] = []
         await restored(canonical)
         guard !Task.isCancelled else { return }
         let shared = await canonical.httpCookieStore.allCookies()
         guard !Task.isCancelled else { return }
         stores.append(("Signed-in spaces", shared))
-        for space in browser.spaces where Spaces.ownsStore(space.id) {
-            let store = Spaces.store(for: space.id)
+        for space in browser.spaces where browser.directory.ownsStore(space.id) {
+            let store = browser.directory.store(for: space.id)
             await restored(store)
             guard !Task.isCancelled else { return }
             let cookies = await store.httpCookieStore.allCookies()
             guard !Task.isCancelled else { return }
             stores.append((space.name, cookies))
         }
-        let rows = SharedSignInsListing.rows(stores: stores, shared: SharedSignIns.sites(of: profile))
+        let rows = SharedSignInsListing.rows(stores: stores, shared: sharing.sites(of: profile))
         guard !Task.isCancelled else { return }
         sites = rows
     }
 
     /// Waits for a store's session cookies of the last run, a second at most.
     private func restored(_ store: WKWebsiteDataStore) async {
-        for await _ in SessionCookies.beforeLoad(in: store).values { return }
+        for await _ in browser.pageServices.sessions.cookies.beforeLoad(in: store).values { return }
     }
 }

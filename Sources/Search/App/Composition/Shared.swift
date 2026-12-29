@@ -12,6 +12,10 @@ enum Shared {
     )
     static let directory = ProfileDirectory.production()
     static let prefs = Preferences()
+    // Preferences installs cookie policies during its own initialization.
+    // This path must be usable before that model has finished loading.
+    static let sessions = WebsiteSessions(settings: Store.settings, directory: directory, folder: Store.folder,
+                                           policy: LiveCookiePolicy(), observeInput: true)
 
     // Immutable for this launch. Proxy ownership must match the WebKit
     // controllers without constructing a window just to read the policy.

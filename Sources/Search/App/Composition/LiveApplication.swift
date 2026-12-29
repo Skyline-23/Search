@@ -1,6 +1,12 @@
 import Combine
 import WebKit
 
+struct LiveCookiePolicy: PageLoadPrerequisite {
+    func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
+        Store.cookiesReady(in: store)
+    }
+}
+
 extension AgentAccess {
     static let live = AgentAccess(folder: Store.file("Agent"), vault: KeychainVault.agents)
 }
@@ -21,7 +27,8 @@ struct LiveApplication: ApplicationSource {
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
                 meter: ProcessFootprints()),
-            loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: dev),
+            sessions: Shared.sessions,
+            loading: PageLoading(signIns: Shared.sessions.sharing, shield: .shared, dev: dev),
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: .shared, articles: ArticleRenderer(),

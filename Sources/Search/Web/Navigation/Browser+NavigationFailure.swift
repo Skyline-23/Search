@@ -33,7 +33,7 @@ extension Browser {
         // A page with nothing to lay out never has a first frame. Done is
         // done, and it is shown.
         (webView as? PageView)?.showFirstFrame()
-        SessionCookies.pageFinished(in: webView.configuration.websiteDataStore)
+        pageServices.sessions.cookies.pageFinished(in: webView.configuration.websiteDataStore)
         // A peek's or a small window's page, looked at again once it is in,
         // as a tab's is below; the rest is for the row's tabs only.
         if anyTab(for: webView) == nil, let shown = popupTab(for: webView) { duskLook(shown) }

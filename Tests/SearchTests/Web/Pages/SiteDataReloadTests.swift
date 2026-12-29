@@ -5,6 +5,8 @@ import XCTest
 
 @MainActor
 final class SiteDataReloadTests: WindowTestCase {
+    private var sessions: WebsiteSessions { testWindows.pageServices.sessions }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -33,7 +35,7 @@ final class SiteDataReloadTests: WindowTestCase {
         let web = view(in: .nonPersistent())
         var prompts = 0
         for _ in 0..<2 {
-            SiteDataReload.run(site: "example.com", in: web.configuration.websiteDataStore, over: web,
+            sessions.resets.run(site: "example.com", in: web.configuration.websiteDataStore, over: web,
                                stillThere: { true }, reload: { XCTFail("A cancelled reset reloaded the page") },
                                present: { alert, _, reply in
                 prompts += 1
@@ -72,7 +74,7 @@ final class SiteDataReloadTests: WindowTestCase {
         let delegate = Navigation { loaded.fulfill() }
         target.navigationDelegate = delegate
         let site = try XCTUnwrap(SiteDataReload.site(at: address))
-        SiteDataReload.run(site: site, in: store, over: target, stillThere: { true },
+        sessions.resets.run(site: site, in: store, over: target, stillThere: { true },
                            reload: { target.reloadFromOrigin() }, present: { _, _, reply in
             reply(.alertFirstButtonReturn)
         })
@@ -88,12 +90,12 @@ final class SiteDataReloadTests: WindowTestCase {
 
     func testClearsTheSitesSavedSessionCookiesOnly() async throws {
         let id = UUID()
-        let file = Store.file("session-cookies-\(id.uuidString.lowercased()).json")
+        let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
         do {
             let store = WKWebsiteDataStore(forIdentifier: id)
-            SessionCookies.keep(store)
+            sessions.cookies.keep(store)
             let jar = store.httpCookieStore
-            defer { SessionCookies.forget(identifier: id) }
+            defer { sessions.cookies.forget(identifier: id) }
             func cookie(for host: String) throws -> HTTPCookie {
                 try XCTUnwrap(HTTPCookie(properties: [.name: "marker", .value: "test", .domain: host, .path: "/"]))
             }
@@ -102,7 +104,7 @@ final class SiteDataReloadTests: WindowTestCase {
             await jar.setCookie(target)
             await jar.setCookie(other)
             XCTAssertTrue(SessionCookies.write(.keeping([target, other]), to: file))
-            await SiteDataReload.clear("example.com", in: store)
+            await sessions.resets.clear("example.com", in: store)
             let live = await jar.allCookies()
             let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
             XCTAssertEqual(live.map(\.domain), [other.domain])
