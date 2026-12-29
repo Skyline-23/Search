@@ -24,8 +24,10 @@ import AppKit
 final class LiveFolders {
     private let library: PinLibrary
     private let preferences: Preferences
+    let reader: any FeedLoading
 
-    init(library: PinLibrary, preferences: Preferences) {
+    init(library: PinLibrary, preferences: Preferences, reader: any FeedLoading) {
+        self.reader = reader
         self.library = library
         self.preferences = preferences
     }
@@ -34,8 +36,18 @@ final class LiveFolders {
     /// Folders whose last fetch failed: their tooltip says so.
     private(set) var failed: Set<UUID> = []
     /// Folders being fetched now: a second Refresh waits for the first.
-    private var fetching: Set<UUID> = []
+    private struct Refresh {
+        let space: UUID
+        let url: URL
+        let ready: LoadGate
+        let task: Task<Void, Never>
+    }
+    private var fetching: [UUID: Refresh] = [:]
     private var refreshes: AnyCancellable?
+
+    deinit {
+        for refresh in fetching.values { refresh.task.cancel() }
+    }
 
     /// At launch: a first fetch once the windows are up, then every half
     /// hour.
@@ -56,27 +68,39 @@ final class LiveFolders {
         }
     }
 
-    func isFetching(_ id: UUID) -> Bool { fetching.contains(id) }
+    @discardableResult
+    func refresh(_ id: UUID, in space: UUID) -> AnyPublisher<Void, Never> {
+        guard let url = library.folders(space).first(where: { $0.id == id })?.feed else { return LoadGate.ready }
+        if let pending = fetching[id], pending.space == space, pending.url == url {
+            return pending.ready.signal
+        }
+        let ready = LoadGate()
+        let task = Task { [weak self, reader] in
+            defer { ready.open() }
+            guard !Task.isCancelled else { return }
+            let result = await reader.load(url)
+            guard !Task.isCancelled, let self, self.fetching[id]?.ready === ready else { return }
+            self.fetching[id] = nil
 
-    func refresh(_ id: UUID, in space: UUID) {
-        guard let feed = library.folders(space).first(where: { $0.id == id })?.feed,
-              fetching.insert(id).inserted else { return }
-        Task {
-            let result = await Feed.load(feed)
-            fetching.remove(id)
-            // The folder as it is now, renamed or moved meanwhile: only its
-            // posts change.
-            var folders = library.folders(space)
-            guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+            // Keep edits made while the request was in flight. A replaced
+            // feed, including one with the same folder ID, owns its own posts.
+            var folders = self.library.folders(space)
+            guard let index = folders.firstIndex(where: { $0.id == id && $0.feed == url }) else { return }
             switch result {
             case .success(let read):
-                failed.remove(id)
+                self.failed.remove(id)
                 folders[index].items = Feed.keepingIDs(read.items, from: folders[index].items ?? [])
             case .failure:
-                failed.insert(id)
+                self.failed.insert(id)
             }
-            library.setFolders(space, folders, from: nil, always: true)
+            self.library.setFolders(space, folders, from: nil, always: true)
         }
+        let replacement = Refresh(space: space, url: url, ready: ready, task: task)
+        if let previous = fetching.updateValue(replacement, forKey: id) {
+            previous.task.cancel()
+            previous.ready.open()
+        }
+        return ready.signal
     }
 
     /// New Live Folder: the address asked for, a feed found there, and a
@@ -94,7 +118,7 @@ final class LiveFolders {
                     return
                 }
                 Task {
-                    switch await Feed.load(url) {
+                    switch await browser.windows.liveFolders.reader.load(url) {
                     case .success(let read):
                         browser.newLiveFolder(read, in: parent)
                     case .failure(let problem):
@@ -108,6 +132,10 @@ final class LiveFolders {
     /// A folder deleted: nothing more to say about it.
     func forget(_ id: UUID) {
         failed.remove(id)
+        if let pending = fetching.removeValue(forKey: id) {
+            pending.task.cancel()
+            pending.ready.open()
+        }
     }
 }
 
@@ -150,54 +178,6 @@ extension Feed {
             case .tooBig: "What \(url.host() ?? url.absoluteString) sent is too large to be a feed."
             case .notAFeed: "There’s no RSS or Atom feed at \(url.absoluteString), nor one that page points to."
             }
-        }
-    }
-
-    /// A session of its own that keeps nothing and sends no sign-in.
-    private static let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 30
-        config.httpAdditionalHeaders = [
-            "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.5, */*;q=0.1",
-        ]
-        return URLSession(configuration: config)
-    }()
-
-    /// The feed at `url`, or, for a page, the feed the page points to.
-    static func load(_ url: URL) async -> Result<Read, Problem> {
-        switch await fetch(url) {
-        case .failure(let problem): return .failure(problem)
-        case .success(let data):
-            if let read = parse(data, url: url) { return .success(read) }
-            guard let found = discover(data, page: url), found != url else { return .failure(.notAFeed) }
-            switch await fetch(found) {
-            case .failure(let problem): return .failure(problem)
-            case .success(let data): return parse(data, url: found).map { .success($0) } ?? .failure(.notAFeed)
-            }
-        }
-    }
-
-    private static func fetch(_ url: URL) async -> Result<Data, Problem> {
-        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return .failure(.notAFeed) }
-        do {
-            let (bytes, response) = try await session.bytes(from: url)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return .failure(.network) }
-            if response.expectedContentLength > maxBytes { return .failure(.tooBig) }
-            var data = Data()
-            for try await byte in bytes {
-                data.append(byte)
-                if data.count > maxBytes { return .failure(.tooBig) }
-            }
-            return .success(data)
-        } catch {
-            return .failure(.network)
         }
     }
 }

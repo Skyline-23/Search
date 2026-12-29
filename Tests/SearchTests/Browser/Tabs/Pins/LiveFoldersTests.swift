@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -88,5 +89,101 @@ final class LiveFoldersTests: XCTestCase {
         XCTAssertNotEqual(pages.first?.folder, live.id)
         // And an import's sweep of empty folders leaves it.
         XCTAssertEqual(PinTree.withoutEmpty([live], keeping: [], pins: []).map(\.id), [live.id])
+    }
+}
+
+@MainActor
+private final class FeedFixture: FeedLoading {
+    var response: Result<Feed.Read, Feed.Problem> = .failure(.network)
+    private(set) var requests: [URL] = []
+
+    func load(_ url: URL) async -> Result<Feed.Read, Feed.Problem> {
+        requests.append(url)
+        return response
+    }
+}
+
+extension LiveFoldersTests {
+    @MainActor
+    func testRefreshIsSharedWithinOneLibraryAndKeepsSiblingApplicationsIndependent() async throws {
+        let library = PinLibrary.isolated, sibling = PinLibrary.isolated
+        let space = UUID(), folder = liveFolder()
+        let url = try XCTUnwrap(folder.feed)
+        for pins in [library, sibling] { pins.setFolders(space, [folder], from: nil) }
+        let reader = FeedFixture()
+        let xml = "<rss><channel><title>F</title><item><title>Fresh</title><link>https://x.example/p</link></item></channel></rss>"
+        reader.response = .success(try XCTUnwrap(Feed.parse(Data(xml.utf8), url: url)))
+        let first = LiveFolders(library: library, preferences: isolatedPreferences(), reader: reader)
+        let second = LiveFolders(library: sibling, preferences: isolatedPreferences(), reader: OfflineFeeds())
+
+        let ready = expectation(description: "both subscribers and the second application finish")
+        ready.expectedFulfillmentCount = 3
+        var subscriptions = Set<AnyCancellable>()
+        for owner in [first, first, second] {
+            owner.refresh(folder.id, in: space).sink { ready.fulfill() }.store(in: &subscriptions)
+        }
+        var renamed = folder
+        renamed.name = "Reading"
+        library.setFolders(space, [renamed], from: nil)
+        await fulfillment(of: [ready], timeout: 3)
+        XCTAssertEqual(reader.requests, [url])
+        XCTAssertEqual(library.folders(space).first?.name, "Reading")
+        XCTAssertEqual(library.folders(space).first?.items?.first?.title, "Fresh")
+        XCTAssertEqual(library.folders(space).first?.items?.first?.id, folder.items?.first?.id)
+        XCTAssertTrue(first.failed.isEmpty)
+        XCTAssertTrue(second.failed.contains(folder.id))
+        XCTAssertEqual(sibling.folders(space), [folder])
+        withExtendedLifetime(subscriptions) {}
+    }
+
+    @MainActor
+    func testChangingAFeedAndDeletingAFolderDiscardsOldRefreshes() async throws {
+        let pins = PinLibrary.isolated, reader = FeedFixture()
+        let space = UUID(), original = liveFolder()
+        pins.setFolders(space, [original], from: nil)
+        let owner = LiveFolders(library: pins, preferences: isolatedPreferences(), reader: reader)
+        let finished = expectation(description: "stale and cancelled refreshes both unblock the caller")
+        finished.expectedFulfillmentCount = 2
+        var subscriptions = Set<AnyCancellable>()
+        owner.refresh(original.id, in: space).sink { finished.fulfill() }.store(in: &subscriptions)
+        var replacement = original
+        replacement.feed = URL(string: "https://x.example/new")
+        pins.setFolders(space, [replacement], from: nil)
+        owner.refresh(original.id, in: space).sink { finished.fulfill() }.store(in: &subscriptions)
+        owner.forget(original.id)
+        pins.setFolders(space, [], from: nil)
+        await fulfillment(of: [finished], timeout: 3)
+        XCTAssertTrue(reader.requests.isEmpty)
+        XCTAssertTrue(owner.failed.isEmpty)
+        XCTAssertTrue(pins.folders(space).isEmpty)
+        withExtendedLifetime(subscriptions) {}
+    }
+
+    @MainActor
+    func testOldResponseCannotMarkAReplacementAsFailed() async throws {
+        let pins = PinLibrary.isolated, reader = FeedFixture()
+        let space = UUID(), original = liveFolder()
+        pins.setFolders(space, [original], from: nil)
+        let owner = LiveFolders(library: pins, preferences: isolatedPreferences(), reader: reader)
+        let ready = expectation(description: "the original request completed")
+        let subscription = owner.refresh(original.id, in: space).sink { ready.fulfill() }
+        var replacement = original
+        replacement.feed = URL(string: "https://x.example/other")
+        pins.setFolders(space, [replacement], from: nil)
+        await fulfillment(of: [ready], timeout: 3)
+        XCTAssertEqual(reader.requests, [try XCTUnwrap(original.feed)])
+        XCTAssertTrue(owner.failed.isEmpty)
+        XCTAssertEqual(pins.folders(space), [replacement])
+        withExtendedLifetime(subscription) {}
+    }
+
+    func testFeedReadersHaveNoCookiesCredentialsOrDiskCache() {
+        let configuration = FeedSession.configuration()
+        XCTAssertNil(configuration.httpCookieStorage)
+        XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
+        XCTAssertNil(configuration.urlCredentialStorage)
+        XCTAssertNil(configuration.urlCache)
+        XCTAssertEqual(configuration.timeoutIntervalForResource, 30)
     }
 }

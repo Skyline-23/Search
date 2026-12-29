@@ -329,7 +329,7 @@ final class WindowScopeTests: XCTestCase {
         let app = isolatedApplication()
         let records = TestWindowRecords()
         let rows = TestSessionRows()
-        let windows = Browsers(pins: .isolated, records: records, sessions: rows, application: app)
+        let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows, application: app)
         let first = windows.makeWindow(record: WindowRecord())
         windows.register(first)
         let other = windows.makeWindow(record: WindowRecord(space: first.spaceID))
@@ -390,7 +390,7 @@ final class WindowScopeTests: XCTestCase {
             }
         }
         let inputs = isolatedApplication()
-        let windows = Browsers(pins: .isolated, records: records, sessions: rows,
+        let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows,
                                application: UnexpectedStart(fallback: inputs))
         XCTAssertTrue(windows.preferences === inputs.preferences)
         XCTAssertTrue(windows.directory === inputs.directory)

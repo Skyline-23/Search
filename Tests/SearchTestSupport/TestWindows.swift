@@ -41,6 +41,10 @@ final class TestWindowRecords: WindowRecords {
     }
 }
 
+struct OfflineFeeds: FeedLoading {
+    func load(_ url: URL) async -> Result<Feed.Read, Feed.Problem> { .failure(.network) }
+}
+
 extension Browsers {
     /// Giving a window a private pin library must not leave its rows backed
     /// by the process-wide session files. Each call owns both stores.
@@ -48,7 +52,7 @@ extension Browsers {
                          application: AppDependencies, pins: PinLibrary? = nil) -> Browsers {
         let journal = records ?? TestWindowRecords()
         let files = TestSessionRows()
-        return Browsers(pins: pins ?? .isolated, records: journal, sessions: files, input: input, application: application)
+        return Browsers(pins: pins ?? .isolated, feeds: OfflineFeeds(), records: journal, sessions: files, input: input, application: application)
     }
 }
 

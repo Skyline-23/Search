@@ -6902,7 +6902,7 @@ final class Bench {
                 guard let url = Feed.address(request["url"] as? String ?? "") else { answer(["error": "live needs a url"]); return }
                 let parent = named("in")?.id
                 Task { @MainActor in
-                    switch await Feed.load(url) {
+                    switch await browser.windows.liveFolders.reader.load(url) {
                     case .success(let read):
                         if let made = browser.newLiveFolder(read, in: parent) { answer(state(["made": made.uuidString])) }
                         else { answer(state(["error": "a private window keeps no folders"])) }
@@ -6913,13 +6913,8 @@ final class Bench {
             case "refresh":
                 // Refresh in a live folder's menu; answered once it is back.
                 guard let folder = named("name"), folder.isLive else { answer(["error": "no live folder “\(request["name"] as? String ?? "")”"]); return }
-                browser.windows.liveFolders.refresh(folder.id, in: browser.spaceID)
-                func wait(_ left: Int) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        if browser.windows.liveFolders.isFetching(folder.id) && left > 0 { wait(left - 1) } else { answer(state()) }
-                    }
-                }
-                wait(150)
+                let refreshed = browser.windows.liveFolders.refresh(folder.id, in: browser.spaceID)
+                channel.keep(refreshed.firstSignal(within: 30).sink { answer(state()) })
                 return
             case "openitem":
                 // A live folder's post clicked: its page in a new tab.

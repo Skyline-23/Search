@@ -348,7 +348,8 @@ final class SceneSlot: WindowSlot {
 final class Browsers {
     let twins = Twins()
     let pins: PinLibrary
-    private(set) lazy var liveFolders = LiveFolders(library: pins, preferences: application.preferences)
+    private let feeds: any FeedLoading
+    private(set) lazy var liveFolders = LiveFolders(library: pins, preferences: application.preferences, reader: feeds)
     var journals: WindowJournals { source.journals }
     let records: any WindowRecords
     let sessions: any SessionRows
@@ -410,10 +411,11 @@ final class Browsers {
     private(set) lazy var fullScreenReturn = FullScreenReturn(windows: self)
     private(set) lazy var scene = SceneSlot(windows: self)
 
-    init(pins: PinLibrary, records: any WindowRecords, sessions: any SessionRows,
+    init(pins: PinLibrary, feeds: any FeedLoading, records: any WindowRecords, sessions: any SessionRows,
          input: WindowInput? = nil, application: any ApplicationSource) {
         self.input = input
         self.pins = pins
+        self.feeds = feeds
         self.records = records
         self.sessions = sessions
         source = application
