@@ -707,6 +707,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
     var awake = Set<ObjectIdentifier>()
     private weak var extensionWeb: WKWebView?
     private var extensionSession: DeveloperExtensionPanels?
+    private var panelChanges: AnyCancellable?
 
     private let sessions: ProxySessions
     private weak var packages: DevToolsPackages?
@@ -775,7 +776,9 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
               let browser = tab.delegate as? Browser else { return }
         if let extensionWeb { stopExtensionPanels(in: extensionWeb) }
         let session = DeveloperExtensionPanels()
-        session.changed = changed
+        // Keep the existing plug-in ABI. The subscription belongs to the
+        // current session and is released when its panels close.
+        panelChanges = session.changes.sink { changed() }
         extensionWeb = webView
         extensionSession = session
         let appearance = webView.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
@@ -786,7 +789,9 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
         guard extensionWeb === webView, let session = extensionSession else { return }
         extensionWeb = nil
         extensionSession = nil
-        session.stop()
+        let previous = panelChanges
+        panelChanges = nil
+        withExtendedLifetime(previous) { session.stop() }
     }
 
     func extensionDocumentChanged(in webView: WKWebView) {

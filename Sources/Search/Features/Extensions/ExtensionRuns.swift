@@ -3,6 +3,7 @@ import Combine
 
 /// Data owned by a single load of one extension. Profiles may load the
 /// same identifier at the same version from different package directories.
+@available(macOS 15.4, *)
 @MainActor
 final class ExtensionRun {
     struct Panel {
@@ -18,12 +19,16 @@ final class ExtensionRun {
         }
     }
 
+    /// Hosts are owned by the inspected pane. A registration belongs to
+    /// this load of this extension and never keeps an inspector alive.
+    private(set) lazy var inspectors = NSMapTable<NSString, ExtensionDevtoolsHost>.strongToWeakObjects()
     var panel = Panel()
     var popups: [String: String] = [:]
     var headers: (version: String, sets: [String: [[String: Any]]])?
     var keepAwake: AnyCancellable?
 }
 
+@available(macOS 15.4, *)
 @MainActor
 final class ExtensionRuns {
     private var running: [String: ExtensionRun] = [:]

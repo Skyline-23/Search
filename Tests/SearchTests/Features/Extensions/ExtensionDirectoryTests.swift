@@ -28,6 +28,7 @@ final class ExtensionDirectoryTests: WindowTestCase {
         let first = a.runs[id], sibling = b.runs[id]
         XCTAssertTrue(a.runs[id] === first)
         XCTAssertFalse(sibling === first)
+        XCTAssertFalse(sibling.inspectors === first.inspectors)
         first.panel.path = "default.html"
         first.panel.opensOnClick = true
         first.panel.enabled = false
@@ -51,6 +52,7 @@ final class ExtensionDirectoryTests: WindowTestCase {
         XCTAssertEqual(releases, ["first"])
         first.headers = ("1.0", ["late": []])
         let replacement = a.runs[id]
+        XCTAssertFalse(replacement.inspectors === first.inspectors)
         XCTAssertNil(replacement.headers)
         XCTAssertNil(sibling.headers)
         XCTAssertTrue(replacement.popups.isEmpty)

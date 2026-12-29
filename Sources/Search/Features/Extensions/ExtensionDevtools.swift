@@ -110,7 +110,8 @@ enum ExtensionDevtools {
 extension ExtensionDevtools {
     @MainActor
     static func run(_ api: String, _ args: [Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
-        guard let token = args.first as? String, let host = ExtensionDevtoolsHost.active(token),
+        guard let token = args.first as? String,
+              let host = owner.runs[context.uniqueIdentifier].inspectors.object(forKey: token as NSString),
               host.context === context, let panels = host.panels, let target = host.target(owner: owner) else {
             throw ExtensionShims.Unsupported(what: "DevTools is unavailable for this extension and inspected page.")
         }
@@ -208,9 +209,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
         let generation: UInt64
     }
 
-    private static let activeHosts = NSMapTable<NSString, ExtensionDevtoolsHost>.strongToWeakObjects()
-    static func active(_ token: String) -> ExtensionDevtoolsHost? { activeHosts.object(forKey: token as NSString) }
-
+    private weak var run: ExtensionRun?
     let context: WKWebExtensionContext
     let web: WKWebView
     var extensionID: String { context.uniqueIdentifier }
@@ -238,6 +237,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
         preferences.inactiveSchedulingPolicy = .none
         configuration.preferences = preferences
         self.context = context
+        self.run = owner.runs[context.uniqueIdentifier]
         self.page = page
         self.probe = probe
         self.theme = theme
@@ -299,7 +299,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     func close() {
         guard phase != .closed else { return }
         phase = .closed
-        Self.activeHosts.removeObject(forKey: token as NSString)
+        run?.inspectors.removeObject(forKey: token as NSString)
         deadline?.cancel()
         deadline = nil
         web.navigationDelegate = nil
@@ -313,7 +313,8 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     private func findInspectedTab() {
         web.callAsyncJavaScript(ExtensionDevtools.probeScript, arguments: [:], in: nil, in: .page) { [weak self] result in
             guard let self, self.phase == .probing else { return }
-            guard let owner = Extensions.owner(of: self.context) else { return self.close() }
+            guard let owner = Extensions.owner(of: self.context), let run = self.run,
+                  owner.runs[self.extensionID] === run else { return self.close() }
             guard case .success(let value) = result, let tabs = value as? [[String: Any]],
                   let inspected = self.inspected, let browser = self.browser,
                   Self.authorized(context: self.context, for: inspected, in: browser, owner: owner)?.web === self.inspectedWeb,
@@ -325,7 +326,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
             parts.queryItems = (parts.queryItems ?? []).filter { item in !fields.contains { $0.name == item.name } } + fields
             guard let address = parts.url else { return self.close() }
             self.phase = .loading
-            Self.activeHosts.setObject(self, forKey: self.token as NSString)
+            run.inspectors.setObject(self, forKey: self.token as NSString)
             self.web.load(URLRequest(url: address))
         }
     }
@@ -374,7 +375,8 @@ final class DeveloperExtensionPanels {
     private var registry = ExtensionPanelRegistry()
     private(set) var selected: String?
     private(set) var icons: [String: NSImage] = [:]
-    var changed: (() -> Void)?
+    private let updates = PassthroughSubject<Void, Never>()
+    var changes: AnyPublisher<Void, Never> { updates.eraseToAnyPublisher() }
     // WebKit extensions are available starting in macOS 15.4.
     private var hosts: [String: AnyObject] = [:]
     private var watch: AnyCancellable?
@@ -421,7 +423,7 @@ final class DeveloperExtensionPanels {
         if #available(macOS 15.4, *) {
             for case let host as ExtensionDevtoolsHost in all { host.hide(); host.close() }
         }
-        if hadPanels { changed?() }
+        if hadPanels { updates.send(()) }
     }
 
     func select(_ id: String?) {
@@ -431,7 +433,7 @@ final class DeveloperExtensionPanels {
         if let before = selectedItem, before.extensionID != after?.extensionID { host(before.extensionID)?.hide() }
         selected = id
         if let after { host(after.extensionID)?.show(after.id) }
-        changed?()
+        updates.send(())
     }
 
     func web(for item: ExtensionPanelItem) -> WKWebView? {
@@ -478,7 +480,7 @@ final class DeveloperExtensionPanels {
               ExtensionPageScript.file(String(own.prefix { $0 != "?" && $0 != "#" }), in: browser.extensionOwner.package(host.extensionID)) != nil,
               let item = registry.add(extensionID: host.extensionID, title: title, icon: icon, page: page) else { return nil }
         icons[item.id] = ExtensionDevtools.icon(icon, for: host.context)
-        changed?()
+        updates.send(())
         return item
     }
 
@@ -500,7 +502,7 @@ final class DeveloperExtensionPanels {
         if selectedItem?.extensionID == id { selected = nil }
         for item in removed { icons[item.id] = nil }
         registry.remove(extensionID: id)
-        changed?()
+        updates.send(())
     }
 }
 
