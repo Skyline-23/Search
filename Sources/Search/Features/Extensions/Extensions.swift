@@ -942,9 +942,7 @@ final class Extensions: NSObject, ObservableObject {
             if ExtensionTakenBack.registers(found), let pageScripts {
                 takenBack.keep(pageScripts, for: controller, store: websites)
             }
-            let undoRecovery = recovery.register(context)
-            do { try controller.load(context) }
-            catch { undoRecovery(); throw error }
+            try recovery.register(context) { try controller.load(context) }
             watch(context)
             if contexts[item.id] == nil, loadsThisRun.contains(item.id) { loadedBefore.insert(item.id); installing.remove(item.id) }
             loadsThisRun.insert(item.id)

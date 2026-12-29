@@ -1,3 +1,4 @@
+import Combine
 import JavaScriptCore
 import WebKit
 import XCTest
@@ -348,21 +349,24 @@ final class ExtensionWorkerPortTests: XCTestCase {
         let recovery = ExtensionWorkerRecovery()
         var retired = 0, rejected = 0, replacement = 0, other = 0
         for index in 0..<ExtensionWorkerRecovery.observerLimit {
-            recovery.observe("first", generation: 0, token: "port-\(index)", lifetime: nil) { _ in retired += 1 }
+            recovery.observe("first", generation: 0, token: "port-\(index)", lifetime: nil) { $0.sink { _ in retired += 1 } }
         }
         recovery.observe("first", generation: 0, token: "overflow", lifetime: nil) {
-            XCTAssertNil($0); rejected += 1
+            $0.sink { value in
+                XCTAssertNil(value)
+                rejected += 1
+            }
         }
         XCTAssertEqual(rejected, 1)
         XCTAssertEqual(retired, 0, "Overflow must not evict working ports")
-        recovery.observe("second", generation: 0, token: "other", lifetime: nil) { _ in other += 1 }
+        recovery.observe("second", generation: 0, token: "other", lifetime: nil) { $0.sink { _ in other += 1 } }
         XCTAssertEqual(other, 0, "Another extension has its own capacity")
-        recovery.observe("first", generation: 0, token: "port-0", lifetime: nil) { _ in replacement += 1 }
+        recovery.observe("first", generation: 0, token: "port-0", lifetime: nil) { $0.sink { _ in replacement += 1 } }
         XCTAssertEqual(retired, 1, "Replacing a token at capacity must remain possible")
         XCTAssertEqual(replacement, 0)
         recovery.cancel("first", token: "port-1")
         XCTAssertEqual(retired, 2)
-        recovery.observe("first", generation: 0, token: "new", lifetime: nil) { _ in replacement += 1 }
+        recovery.observe("first", generation: 0, token: "new", lifetime: nil) { $0.sink { _ in replacement += 1 } }
         XCTAssertEqual(replacement, 0)
         recovery.restarted("first")
         XCTAssertEqual(retired, ExtensionWorkerRecovery.observerLimit)
@@ -377,7 +381,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testCancellationDoesNotAdvanceNativeGeneration() {
         let recovery = ExtensionWorkerRecovery()
         var value: Int?, replies = 0
-        recovery.observe("first", generation: 0, token: "closing-page", lifetime: nil) { value = $0; replies += 1 }
+        recovery.observe("first", generation: 0, token: "closing-page", lifetime: nil) { $0.sink { value = $0; replies += 1 } }
         recovery.cancel("first", token: "closing-page")
         XCTAssertNil(value)
         XCTAssertEqual(replies, 1)
@@ -388,8 +392,8 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testWorkerOnlyWakeRetiresOldPortsButKeepsTheConnectionWakingIt() {
         let recovery = ExtensionWorkerRecovery(), oldWorker = UUID(), freshWorker = UUID()
         var old: [Int?] = [], waking: [Int?] = []
-        recovery.observe("first", generation: 0, token: "old-port", lifetime: oldWorker) { old.append($0) }
-        recovery.observe("first", generation: 0, token: "new-port", lifetime: nil) { waking.append($0) }
+        recovery.observe("first", generation: 0, token: "old-port", lifetime: oldWorker) { $0.sink { old.append($0) } }
+        recovery.observe("first", generation: 0, token: "new-port", lifetime: nil) { $0.sink { waking.append($0) } }
         recovery.createdWorker("first", lifetime: freshWorker)
         XCTAssertEqual(old, [0])
         XCTAssertTrue(waking.isEmpty)
@@ -405,9 +409,9 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testWorkerTeardownDisconnectsItsPortsOnceBeforeAnyReplacement() {
         let recovery = ExtensionWorkerRecovery(), worker = UUID()
         var old: [Int?] = [], waking: [Int?] = [], other: [Int?] = []
-        recovery.observe("first", generation: 0, token: "old-port", lifetime: worker) { old.append($0) }
-        recovery.observe("first", generation: 0, token: "waking", lifetime: nil) { waking.append($0) }
-        recovery.observe("second", generation: 0, token: "other", lifetime: worker) { other.append($0) }
+        recovery.observe("first", generation: 0, token: "old-port", lifetime: worker) { $0.sink { old.append($0) } }
+        recovery.observe("first", generation: 0, token: "waking", lifetime: nil) { $0.sink { waking.append($0) } }
+        recovery.observe("second", generation: 0, token: "other", lifetime: worker) { $0.sink { other.append($0) } }
         recovery.retired("first", lifetime: worker)
         XCTAssertEqual(old, [0], "The dead worker's port hears onDisconnect at teardown")
         XCTAssertTrue(waking.isEmpty, "A connection waiting for the next worker keeps its port")
@@ -425,7 +429,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testReleasingTheWorkerViewRetiresItsPorts() async throws {
         let recovery = ExtensionWorkerRecovery(), worker = UUID()
         var old: [Int?] = []
-        recovery.observe("first", generation: 0, token: "old-port", lifetime: worker) { old.append($0) }
+        recovery.observe("first", generation: 0, token: "old-port", lifetime: worker) { $0.sink { old.append($0) } }
         let view = NSObject()
         weak var gone: NSObject?
         autoreleasepool {
@@ -444,11 +448,11 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testReloadingSameContextRetiresPortsWithoutStalingCachedShims() {
         let recovery = ExtensionWorkerRecovery()
         var old: [Int?] = [], fresh: [Int?] = []
-        recovery.observe("first", generation: 0, token: "old", lifetime: UUID()) { old.append($0) }
+        recovery.observe("first", generation: 0, token: "old", lifetime: UUID()) { $0.sink { old.append($0) } }
         recovery.restarted("first", replacingContext: false)
         XCTAssertEqual(old, [0])
         XCTAssertEqual(recovery.generation(for: "first"), 0)
-        recovery.observe("first", generation: 0, token: "fresh", lifetime: nil) { fresh.append($0) }
+        recovery.observe("first", generation: 0, token: "fresh", lifetime: nil) { $0.sink { fresh.append($0) } }
         recovery.createdWorker("first", lifetime: UUID())
         XCTAssertTrue(fresh.isEmpty)
         recovery.cancel("first", token: "fresh")
@@ -478,7 +482,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
         try Data().write(to: folder.appendingPathComponent("bg.js"))
         let context = StubContext(for: try await WKWebExtension(resourceBaseURL: folder))
         let recovery = ExtensionWorkerRecovery(), id = context.uniqueIdentifier
-        _ = recovery.register(context)
+        recovery.register(context) {}
         XCTAssertNil(recovery.worker(of: id), "No worker runs yet")
 
         context.view = WKWebView()
@@ -501,12 +505,46 @@ final class ExtensionWorkerPortTests: XCTestCase {
     }
 
     @MainActor
+    func testAStaleCancellationCannotRetireTheReplacementForTheSameToken() {
+        let recovery = ExtensionWorkerRecovery()
+        let old = UUID()
+        var replies: [Int?] = []
+        recovery.observe("same", generation: 0, token: "port", lifetime: nil, request: old) {
+            $0.sink { replies.append($0) }
+        }
+        recovery.observe("same", generation: 0, token: "port", lifetime: nil, request: UUID()) {
+            $0.sink { replies.append($0) }
+        }
+        recovery.cancel("same", token: "port", request: old)
+        XCTAssertEqual(replies, [nil])
+        recovery.restarted("same")
+        recovery.unregister("same")
+        XCTAssertEqual(replies, [nil, 1])
+    }
+
+    @MainActor
+    func testReplacementIsVisibleDuringSynchronousCancellation() {
+        let recovery = ExtensionWorkerRecovery()
+        var replies: [Int?] = []
+        recovery.observe("same", generation: 0, token: "port", lifetime: nil) { values in
+            values.sink { value in
+                replies.append(value)
+                recovery.restarted("same")
+            }
+        }
+        recovery.observe("same", generation: 0, token: "port", lifetime: nil) {
+            $0.sink { replies.append($0) }
+        }
+        XCTAssertEqual(replies, [nil, 1])
+    }
+
+    @MainActor
     func testUnregisterCancelsPendingObserversWithoutClaimingRestart() {
         let recovery = ExtensionWorkerRecovery()
         recovery.restarted("first")
         var replies: [Int?] = [], other: [Int?] = []
-        recovery.observe("first", generation: 1, token: "pending", lifetime: nil) { replies.append($0) }
-        recovery.observe("second", generation: 0, token: "pending", lifetime: nil) { other.append($0) }
+        recovery.observe("first", generation: 1, token: "pending", lifetime: nil) { $0.sink { replies.append($0) } }
+        recovery.observe("second", generation: 0, token: "pending", lifetime: nil) { $0.sink { other.append($0) } }
         recovery.unregister("first")
         XCTAssertEqual(replies.count, 1)
         XCTAssertNil(replies[0])

@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// Passive port subscriptions, scoped to the native background they belong to.
@@ -13,7 +14,8 @@ final class ExtensionWorkerRecovery {
     private var generations: [String: Int] = [:]
     private struct Observation {
         var lifetime: UUID?
-        let reply: (Int?) -> Void
+        let request: UUID?
+        let reply: PageReply<Int?>
     }
     private var waiting: [String: [String: Observation]] = [:]
     static let observerLimit = 4096
@@ -39,8 +41,9 @@ final class ExtensionWorkerRecovery {
     }
 
     /// Registration precedes controller.load because its first background
-    /// callback can be synchronous. The caller rolls back if loading fails.
-    func register(_ context: WKWebExtensionContext) -> @MainActor () -> Void {
+    /// callback can be synchronous. Restore the previous registration
+    /// on failure unless a newer registration has already replaced it.
+    func register(_ context: WKWebExtensionContext, load: () throws -> Void) rethrows {
         let id = context.uniqueIdentifier
         let previous = contexts[id], previousBackground = backgrounds[id]
         let addedHandler = handlers[id] == nil
@@ -50,11 +53,14 @@ final class ExtensionWorkerRecovery {
             handlers[id] = handler
             for controller in controllers.allObjects { handler.attach(controller) }
         }
-        return { [weak self, weak context] in
-            guard let self, let context, self.contexts[id]?.value === context else { return }
-            if addedHandler { self.unregister(id) }
-            self.contexts[id] = previous
-            self.backgrounds[id] = previousBackground
+        do { try load() }
+        catch {
+            if contexts[id]?.value === context {
+                if addedHandler { unregister(id) }
+                contexts[id] = previous
+                backgrounds[id] = previousBackground
+            }
+            throw error
         }
     }
 
@@ -67,7 +73,7 @@ final class ExtensionWorkerRecovery {
         contexts[id] = nil
         backgrounds[id] = nil
         let replies = waiting.removeValue(forKey: id) ?? [:]
-        replies.values.forEach { $0.reply(nil) }
+        replies.values.forEach { $0.reply.answer(nil) }
     }
 
     private func lifetime(for id: String) -> UUID? {
@@ -95,25 +101,43 @@ final class ExtensionWorkerRecovery {
     }
 
     func observe(_ id: String, generation: Int, token: String) async -> Int? {
-        await withCheckedContinuation { done in
-            observe(id, generation: generation, token: token, lifetime: lifetime(for: id)) { done.resume(returning: $0) }
+        let request = UUID()
+        return await withTaskCancellationHandler {
+            guard !Task.isCancelled else { return nil }
+            return await withCheckedContinuation { done in
+                observe(id, generation: generation, token: token, lifetime: lifetime(for: id), request: request) {
+                    $0.sink { done.resume(returning: $0) }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancel(id, token: token, request: request) }
         }
     }
 
-    func observe(_ id: String, generation: Int, token: String, lifetime: UUID?, reply: @escaping (Int?) -> Void) {
+    func observe(_ id: String, generation: Int, token: String, lifetime: UUID?, request: UUID? = nil,
+                 connect: (AnyPublisher<Int?, Never>) -> AnyCancellable) {
+        let reply = PageReply<Int?>(dismissed: nil, connect: connect)
         let current = self.generation(for: id)
-        guard !token.isEmpty, token.count <= 128, generation >= 0, generation <= current else { reply(nil); return }
-        if generation < current { reply(current) }
-        else {
-            cancel(id, token: token)
-            guard waiting[id, default: [:]].count < Self.observerLimit else { reply(nil); return }
-            waiting[id, default: [:]][token] = Observation(lifetime: lifetime, reply: reply)
+        guard !token.isEmpty, token.count <= 128, generation >= 0, generation <= current else { reply.answer(nil); return }
+        guard generation == current else { reply.answer(current); return }
+        guard waiting[id]?[token] != nil || (waiting[id]?.count ?? 0) < Self.observerLimit else {
+            reply.answer(nil)
+            return
         }
+        // Publish after replacement. A subscriber may immediately register
+        // another port, cancel this one or retire the worker.
+        let observation = Observation(lifetime: lifetime, request: request, reply: reply)
+        let old = waiting[id, default: [:]].updateValue(observation, forKey: token)
+        old?.reply.answer(nil)
     }
 
-    func cancel(_ id: String, token: String) {
-        waiting[id]?.removeValue(forKey: token)?.reply(nil)
+    func cancel(_ id: String, token: String, request: UUID? = nil) {
+        // A cancelled task can run its handler after a new page has reused
+        // its token. Explicit WebKit disconnects target the current port.
+        if let request, waiting[id]?[token]?.request != request { return }
+        let old = waiting[id]?.removeValue(forKey: token)
         if waiting[id]?.isEmpty == true { waiting[id] = nil }
+        old?.reply.answer(nil)
     }
 
     func restarted(_ id: String, replacingContext: Bool = true) {
@@ -121,7 +145,7 @@ final class ExtensionWorkerRecovery {
         generations[id] = generation
         backgrounds[id] = nil
         let replies = waiting.removeValue(forKey: id) ?? [:]
-        replies.values.forEach { $0.reply(generation) }
+        replies.values.forEach { $0.reply.answer(generation) }
     }
 
     func created(_ view: WKWebView, in context: WKWebExtensionContext) {
@@ -162,17 +186,18 @@ final class ExtensionWorkerRecovery {
     /// hear onDisconnect now, not when something later wakes a new worker.
     func retired(_ id: String, lifetime: UUID) {
         if backgrounds[id]?.lifetime == lifetime { backgrounds[id] = nil }
-        var replies: [(Int?) -> Void] = []
+        var replies: [PageReply<Int?>] = []
         for (token, observation) in waiting[id] ?? [:] where observation.lifetime == lifetime {
             waiting[id]?.removeValue(forKey: token)
             replies.append(observation.reply)
         }
         if waiting[id]?.isEmpty == true { waiting[id] = nil }
-        replies.forEach { $0(generation(for: id)) }
+        let generation = generation(for: id)
+        replies.forEach { $0.answer(generation) }
     }
 
     func createdWorker(_ id: String, lifetime: UUID) {
-        var replies: [(Int?) -> Void] = []
+        var replies: [PageReply<Int?>] = []
         for (token, var observation) in waiting[id] ?? [:] {
             if observation.lifetime == nil {
                 // The caller connected while no background existed. It is
@@ -185,7 +210,8 @@ final class ExtensionWorkerRecovery {
             }
         }
         // Remove old observers before callbacks can register fresh ports.
-        replies.forEach { $0(generation(for: id)) }
+        let generation = generation(for: id)
+        replies.forEach { $0.answer(generation) }
     }
 
     @MainActor
@@ -238,7 +264,9 @@ final class ExtensionWorkerRecovery {
             }
             guard let generation = request["generation"] as? Int, generation >= 0,
                   generation <= owner.generation(for: id) else { replyHandler(nil, "Invalid worker generation"); return }
-            owner.observe(id, generation: generation, token: token, lifetime: owner.lifetime(for: id)) { replyHandler($0, nil) }
+            owner.observe(id, generation: generation, token: token, lifetime: owner.lifetime(for: id)) {
+                $0.sink { replyHandler($0, nil) }
+            }
         }
     }
 }
