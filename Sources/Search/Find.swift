@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Find on Page's words, its two switches and what the page last answered
-/// (`Browser.seeking`): the find bar watches it, and nothing else has to.
+/// (`Browser.findSession.state`): the find bar watches it, and nothing else has to.
 @MainActor
 final class FindState: ObservableObject {
     @Published var needle = ""
@@ -23,7 +23,7 @@ struct FindBar: View {
 
     init(browser: Browser) {
         self.browser = browser
-        seeking = browser.seeking
+        seeking = browser.findSession.state
     }
 
     @FocusState private var focused: Bool

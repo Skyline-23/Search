@@ -282,28 +282,7 @@ final class Browser: NSObject, ObservableObject {
     var settingsScrolls: [String: CGFloat] = [:]
     var settingsAdvanced: [UUID: Set<SettingsPanel.Page>] = [:]
 
-    /// What is looked for and what the page answered, kept apart in
-    /// `seeking` for the find bar alone to watch: published here, every
-    /// letter typed into Find drew the whole window again, every row and pin.
-    let seeking = FindState()
-
-    let pageFind = PageFind()
-    let findIndicator = FindIndicator()
-
-    var findSpec: FindSpec?
-    /// Goes up whenever what is looked for, or the page it is looked for on,
-    /// changes: an answer for an older one is dropped.
-    var findGeneration: UInt64 = 0
-    /// One question to the page at a time. Letters typed while it answers
-    /// wait here, and only the last of them is asked next: on a long page
-    /// every letter would otherwise queue a whole search of its own.
-    var findAsking: UInt64?
-    var findAsked: UInt64 = 0
-    /// A new search not yet asked, and Next / Previous presses not yet sent.
-    var findFresh = false
-    var findSteps = 0
-    var resettingFind = false
-    weak var findWeb: WKWebView?
+    let findSession: FindSession
 
     /// ⌘F on the Settings tab: its Find a setting field takes the keys.
     @Published var settingsFind = 0
@@ -821,6 +800,7 @@ final class Browser: NSObject, ObservableObject {
         floater = dependencies.floater
         webServices = dependencies.web
         automation = dependencies.automation
+        findSession = FindSession(page: dependencies.pageFind)
         addressWorker = dependencies.addressWorker
         signIn = dependencies.signIn
         otherDevices = dependencies.otherDevices

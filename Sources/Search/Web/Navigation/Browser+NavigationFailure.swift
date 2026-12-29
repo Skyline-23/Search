@@ -51,7 +51,7 @@ extension Browser {
         duskLook(tab)
         // The find bar still open over a page that has just come in: look
         // for the same words on it.
-        if tab.id == activeID, finding, findSpec == nil,
+        if tab.id == activeID, finding, findSession.requests.spec == nil,
            !needle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             look(forward: true)
         }

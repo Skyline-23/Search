@@ -35,6 +35,7 @@ struct WindowDependencies {
     let automation: AutomationServices
     let signIn: SignInServices
     let addressWorker: any AddressSearching
+    let pageFind: any PageFinding
     let otherDevices: (String) -> [Suggestion]
     let launch: AppDependencies.FirstWindow
 }
@@ -45,7 +46,7 @@ extension AppDependencies {
         return WindowDependencies(shown: shown, profile: profile(shown), preferences: preferences,
                                   curtain: curtain, floater: floater, fetches: fetches, web: web,
                                   automation: automation, signIn: signIn(), addressWorker: makeAddressWorker(),
-                                  otherDevices: otherDevices, launch: launch)
+                                  pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)
     }
 }
 
