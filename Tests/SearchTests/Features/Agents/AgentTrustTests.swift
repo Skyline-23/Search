@@ -181,9 +181,7 @@ final class AgentTrustTests: XCTestCase {
     }
 
     func testTheSwitchForgetsWhenTurnedOffOrOn() throws {
-        let suite = "agents-\(UUID())"
-        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { store.removePersistentDomain(forName: suite) }
+        let store = isolatedSettings()
         let vault = MemoryVault()
         let trust = AgentTrust(vault: vault)
         var environment = PreferenceEnvironment.isolated
@@ -206,21 +204,18 @@ final class AgentTrustTests: XCTestCase {
         let forged = try JSONEncoder().encode([RememberedAgent(
             client: "Claude Code", requirement: "anchor apple generic", team: "EVIL", identifier: "evil", signer: "evil",
             path: "/tmp/evil", added: Date(), used: Date())])
-        Store.settings.set(forged, forKey: "agents.trusted")
-        Store.settings.set(String(decoding: forged, as: UTF8.self), forKey: "trusted")
-        defer {
-            Store.settings.removeObject(forKey: "agents.trusted")
-            Store.settings.removeObject(forKey: "trusted")
-        }
-        try? FileManager.default.createDirectory(at: Store.file("Agent"), withIntermediateDirectories: true)
-        let file = Store.file("Agent").appendingPathComponent("trusted.json")
-        try forged.write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
+        let app = isolatedApplication()
+        let access = app.automation.agents
+        app.defaults.set(forged, forKey: "agents.trusted")
+        app.defaults.set(String(decoding: forged, as: UTF8.self), forKey: "trusted")
+        try FileManager.default.createDirectory(at: access.folder, withIntermediateDirectories: true)
+        try forged.write(to: access.folder.appendingPathComponent("trusted.json"))
+        XCTAssertTrue(access.trust.remembered.isEmpty)
 
         // The keychain item, from a copy without Search's access group (this
         // test runner): nowhere safe, so nothing read, nothing kept, and no
         // falling back to the defaults.
-        let keychain = KeychainVault(service: "com.officecommun.search.agents.trusted.tests", account: "trusted (\(getpid()))")
+        let keychain = KeychainVault(service: "com.officecommun.search.agents.trusted.tests", account: "trusted (\(UUID()))")
         let trust = AgentTrust(vault: keychain)
         if !trust.usable {
             XCTAssertTrue(trust.remembered.isEmpty)

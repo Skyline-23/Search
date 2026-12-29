@@ -278,9 +278,6 @@ struct KeychainVault: AgentVault {
         return value as? String
     }()
 
-    static let agents = KeychainVault(service: "com.officecommun.search.agents.trusted",
-                                      account: Store.world.map { "trusted (\($0))" } ?? "trusted")
-
     private var query: [String: Any] {
         var out: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                   kSecUseDataProtectionKeychain as String: true,

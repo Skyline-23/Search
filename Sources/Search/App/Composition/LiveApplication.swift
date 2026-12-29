@@ -42,8 +42,11 @@ final class LiveApplication: ApplicationSource {
         return updater
     }()
     private let benchApproval = SwitchMark(service: "com.officecommun.search.bench")
-    private lazy var agentAccess = AgentAccess(folder: folder.appendingPathComponent("Agent"),
-                                               vault: KeychainVault.agents)
+    private lazy var agentAccess: AgentAccess = {
+        let account = Store.world.map { "trusted (\($0))" } ?? "trusted"
+        let vault = KeychainVault(service: "com.officecommun.search.agents.trusted", account: account)
+        return AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: vault)
+    }()
     private(set) lazy var shortcuts = ShortcutStore(settings: settings)
     // Read the launch-only extension setting before constructing WebKit.
     // Reading Preferences here would in turn require the profile directory.
