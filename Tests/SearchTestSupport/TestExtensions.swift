@@ -7,12 +7,14 @@ import WebKit
 @MainActor
 final class TestExtensions: ExtensionStorage {
     let startsAutomatically = false
+    let requests: any ExtensionRequests
     let activity: any IdleSource = QuietDesktop()
     private let folder: URL
     private let settings: UserDefaults
     private var domains = [UUID: String]()
 
-    init(folder: URL, settings: UserDefaults) {
+    init(folder: URL, settings: UserDefaults, requests: any ExtensionRequests) {
+        self.requests = requests
         self.folder = folder
         self.settings = settings
     }
@@ -61,4 +63,10 @@ private struct QuietDesktop: IdleSource {
     var reading: IdleWatch.Reading { .init(locked: false, quiet: 0) }
     var signals: AnyPublisher<Void, Never> { Empty(completeImmediately: false).eraseToAnyPublisher() }
     func tick(after delay: TimeInterval) -> AnyPublisher<Void, Never> { signals }
+}
+
+struct OfflineExtensions: ExtensionRequests {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        throw URLError(.notConnectedToInternet)
+    }
 }

@@ -179,37 +179,10 @@ enum ProxyNetwork {
         lock.unlock()
     }
 
-    /// A test's stand-in for the network. `URLSession.shared` consulted every
-    /// class given to `URLProtocol.registerClass`; a session made from a
-    /// configuration consults only the classes that configuration names, so
-    /// a test that stands in for what Search fetches itself says so here
-    /// (as AI.mock and AIEngine.testEngine do for theirs). Only a test world
-    /// can set it, so a shipping run is left with nothing of this.
-    nonisolated(unsafe) private static var stand: [AnyClass] = []
-
-    static var testProtocols: [AnyClass] {
-        get {
-            lock.lock()
-            defer { lock.unlock() }
-            return stand
-        }
-        set {
-            guard Store.testing else { return }
-            lock.lock()
-            stand = newValue
-            generation += 1
-            lock.unlock()
-        }
-    }
-
     /// Stamped on a configuration before its session is made. WebKit's own
     /// requests go through the stores instead (see BrowserProxy.attach).
     static func stamp(_ configuration: URLSessionConfiguration) {
         configuration.proxyConfigurations = [Self.configuration].compactMap { $0 }
-        let stand = Self.testProtocols
-        if !stand.isEmpty {
-            configuration.protocolClasses = stand + (configuration.protocolClasses ?? [])
-        }
     }
 
     /// A session Search keeps for one purpose, by name. A URLSession holds

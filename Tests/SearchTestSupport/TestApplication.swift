@@ -9,7 +9,8 @@ import XCTest
 @MainActor
 extension XCTestCase {
     func isolatedApplication(in root: URL? = nil, deletion: (any ProfileDeleting)? = nil,
-                             profiles: TestProfiles = .memory) -> AppDependencies {
+                             profiles: TestProfiles = .memory,
+                             extensionRequests: any ExtensionRequests = OfflineExtensions()) -> AppDependencies {
         let id = UUID().uuidString
         let domain = "windows-\(id)"
         let store = UserDefaults(suiteName: domain)!
@@ -18,7 +19,7 @@ extension XCTestCase {
         let directory = profiles.make(settings: store, deletion: deletion)
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
-        let extensions = TestExtensions(folder: folder, settings: store)
+        let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications()
         let dev = DevMode(store: store)

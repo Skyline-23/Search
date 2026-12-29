@@ -100,22 +100,13 @@ final class ExtensionUpdateTests: WindowTestCase {
 
     func testPendingUpdateIsNotStartedTwiceAndFailureAllowsRetry() async {
         _ = NSApplication.shared
-        let extensions = testExtensions
+        let response = UpdateResponse()
+        let application = isolatedApplication(extensionRequests: response)
+        let windows = Browsers.isolated(application: application)
+        let extensions = windows.pageServices.extensions.owner(for: Profile.personalID)
         let item = Installed(id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", name: "Synthetic update",
                              version: "1", enabled: false, fromStore: true, permissions: [])
         let started = expectation(description: "First update requested")
-        let response = UpdateResponse()
-        URLProtocol.registerClass(UpdateProtocol.self)
-        // The update is fetched through Proxy.swift's session now, so that it
-        // can go through a proxy; a session made from a configuration sees
-        // only the classes that configuration names, not the registered ones.
-        ProxyNetwork.testProtocols = [UpdateProtocol.self]
-        UpdateProtocol.response = response
-        defer {
-            URLProtocol.unregisterClass(UpdateProtocol.self)
-            ProxyNetwork.testProtocols = []
-            UpdateProtocol.response = nil
-        }
         response.started = started
         let first = Task { await extensions.update(item) }
         await fulfillment(of: [started], timeout: 5)
@@ -134,39 +125,31 @@ final class ExtensionUpdateTests: WindowTestCase {
     }
 }
 
-private final class UpdateResponse {
-    private let lock = NSLock()
-    private var requests: [URLProtocol] = []
-    private var nextStart: XCTestExpectation?
-    var started: XCTestExpectation? {
-        get { lock.withLock { nextStart } }
-        set { lock.withLock { nextStart = newValue } }
-    }
-    var count: Int { lock.withLock { requests.count } }
-    func receive(_ request: URLProtocol) {
-        let (count, signal) = lock.withLock {
-            requests.append(request)
-            let signal = nextStart
-            nextStart = nil
-            return (requests.count, signal)
-        }
-        if count > 1 {
-            request.client?.urlProtocol(request, didFailWithError: URLError(.notConnectedToInternet))
-        }
-        signal?.fulfill()
-    }
-    func fail() {
-        let request = lock.withLock { requests.first }
-        if let request { request.client?.urlProtocol(request, didFailWithError: URLError(.notConnectedToInternet)) }
-    }
-}
+@MainActor
+private final class UpdateResponse: ExtensionRequests {
+    private var pending: CheckedContinuation<Void, Never>?
+    private(set) var count = 0
+    var started: XCTestExpectation?
 
-private final class UpdateProtocol: URLProtocol {
-    static var response: UpdateResponse?
-    override class func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "clients2.google.com"
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        XCTAssertEqual(request.url?.host, "clients2.google.com")
+        count += 1
+        let signal = started
+        started = nil
+        if count == 1 {
+            await withCheckedContinuation { continuation in
+                pending = continuation
+                signal?.fulfill()
+            }
+        } else {
+            signal?.fulfill()
+        }
+        throw URLError(.notConnectedToInternet)
     }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() { Self.response?.receive(self) }
-    override func stopLoading() {}
+
+    func fail() {
+        let reply = pending
+        pending = nil
+        reply?.resume()
+    }
 }

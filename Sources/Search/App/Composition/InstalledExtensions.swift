@@ -5,6 +5,7 @@ import WebKit
 final class InstalledExtensions: ExtensionStorage {
     let startsAutomatically = true
     let activity: any IdleSource = SystemIdleSource()
+    let requests: any ExtensionRequests = StoreRequests()
     private let settings: UserDefaults
 
     init(settings: UserDefaults) { self.settings = settings }
@@ -52,5 +53,11 @@ final class InstalledExtensions: ExtensionStorage {
             let records = await controller.dataRecords(ofTypes: types)
             if !records.isEmpty { await controller.removeData(ofTypes: types, from: records) }
         }
+    }
+}
+
+private struct StoreRequests: ExtensionRequests {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await ProxyNetwork.session.data(for: request)
     }
 }

@@ -160,12 +160,10 @@ enum Crx {
     /// (the bench's ext-check), to see a failed check retried.
     static var updateBase = "https://clients2.google.com/service/update2/crx"
 
-    static func fetch(_ id: String) async throws -> Data {
+    static func fetch(_ id: String, using requests: any ExtensionRequests) async throws -> Data {
         var request = URLRequest(url: downloadURL(for: id))
         request.timeoutInterval = 60
-        // Not URLSession.shared, which takes no configuration and so could
-        // never be proxied: the Web Store would name every extension you add.
-        let (data, response) = try await ProxyNetwork.session.data(for: request)
+        let (data, response) = try await requests.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw Refused.download(http.statusCode)
         }

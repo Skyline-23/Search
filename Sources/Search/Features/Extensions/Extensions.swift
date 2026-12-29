@@ -1121,7 +1121,7 @@ final class Extensions: NSObject, ObservableObject {
         let staged = stagingFolder(for: id)
         defer { try? FileManager.default.removeItem(at: staged) }
         do {
-            let crx = try await Crx.fetch(id)
+            let crx = try await Crx.fetch(id, using: storage.requests)
             let zip = try Crx.verifiedZip(crx, id: id)
             let target = package(id)
             try Crx.unpack(zip, into: staged)
@@ -1970,7 +1970,7 @@ final class Extensions: NSObject, ObservableObject {
         var handedOn = false
         defer { if !handedOn { updating.remove(item.id) } }
         guard let request = Crx.updateCheckRequest(id: item.id, version: item.version),
-              let (data, response) = try? await ProxyNetwork.session.data(for: request),
+              let (data, response) = try? await storage.requests.data(for: request),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               let xml = String(data: data, encoding: .utf8),
               // The answer is the <updatecheck> element alone: status="ok"
@@ -1994,7 +1994,7 @@ final class Extensions: NSObject, ObservableObject {
         var keepStaged = false
         defer { if !keepStaged { try? FileManager.default.removeItem(at: staged) } }
         do {
-            let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
+            let zip = try Crx.verifiedZip(try await Crx.fetch(item.id, using: storage.requests), id: item.id)
             try Crx.unpack(zip, into: staged)
             try ExtensionShims.prepare(staged, id: item.id, fresh: true)
             let found = try await WKWebExtension(resourceBaseURL: staged)

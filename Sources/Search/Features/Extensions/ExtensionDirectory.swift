@@ -1,5 +1,10 @@
 import WebKit
 
+/// The Web Store and update checks use the same proxy as the application.
+protocol ExtensionRequests: Sendable {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse)
+}
+
 /// Persistence and process integrations used by a profile's extensions.
 /// A temporary application supplies its own defaults, file roots and
 /// nonpersistent controllers. It does not start updates or install proxies.
@@ -7,6 +12,7 @@ import WebKit
 protocol ExtensionStorage: AnyObject {
     var startsAutomatically: Bool { get }
     var activity: any IdleSource { get }
+    var requests: any ExtensionRequests { get }
     func directory(for profile: UUID) -> URL
     func preferences(for profile: UUID) -> UserDefaults
     @available(macOS 15.4, *)
