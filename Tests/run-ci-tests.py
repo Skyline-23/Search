@@ -12,7 +12,7 @@ result = subprocess.run(["swift", "test", "--skip", suite])
 failed = result.returncode != 0
 listing = subprocess.run(["swift", "test", "list"], check=True, capture_output=True, text=True)
 cases = [line.strip() for line in listing.stdout.splitlines()
-         if re.fullmatch(r"SearchTests\.DownloadLifecycleTests/test\w+", line.strip())]
+         if re.fullmatch(r"SearchDownloadTests\.DownloadLifecycleTests/test\w+", line.strip())]
 if not cases:
     raise RuntimeError(f"Expected WebKit download cases; discovered none in {suite}")
 for index, case in enumerate(cases):

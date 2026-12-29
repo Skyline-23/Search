@@ -1,15 +1,6 @@
 import XCTest
 @testable import Search
 
-extension PinLibrary {
-    /// Each registry owns its pins, folder order and delivery of changes.
-    static var isolated: PinLibrary {
-        PinLibrary(files: PinFiles(read: { .init() }, write: { _ in }, legacy: { [:] },
-                                   readFolders: { [:] }, writeFolders: { _ in }),
-                   changes: NotificationCenter())
-    }
-}
-
 @MainActor
 final class PinLibraryTests: XCTestCase {
     private func pin(_ title: String) -> PinDef {

@@ -2,18 +2,6 @@ import Foundation
 import XCTest
 @testable import Search
 
-/// Use identical trees in the preparation and publication probes.
-func benchmarkBookmarks(pageCount: Int) throws -> [Bookmark] {
-    precondition(pageCount.isMultiple(of: 40))
-    return try (0..<40).map { folder in
-        let pages = try (0..<(pageCount / 40)).map { i in
-            let url = try XCTUnwrap(URL(string: "https://example.test/articles/reading-list/\(folder)/\(i)?view=expanded"))
-            return Bookmark.site("A page in a reading list \(folder)-\(i)", url)
-        }
-        return Bookmark.folder("Folder \(folder)", pages)
-    }
-}
-
 /// A queued main-actor job measures availability independently of the time
 /// the caller waits for its result. Run with a release build. No CloudKit,
 /// user profile or network is involved.

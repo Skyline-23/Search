@@ -1,6 +1,51 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// Keep each application test in one suite. A test target can import
+// the executable, while an ordinary library cannot reliably depend on it.
+// Like the two DevTools products, the suites compile a shared source folder
+// through relative links. TestWorld and the fixtures belong to the test
+// process and never enter the Search executable.
+let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
+    ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
+     [.product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
+    ("SearchTabTests", ["Browser/Tabs"], []),
+    ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
+                           "Features/Icons", "Features/SidePanel", "Features/Home"],
+     [.product(name: "URLRules", package: "SearchCore")]),
+    ("SearchSessionTests", ["Browser/Session"], []),
+    ("SearchAddressTests", ["Features/Address", "Features/Find"],
+     [.product(name: "HistorySearch", package: "SearchCore")]),
+    ("SearchLibraryTests", ["Features/Bookmarks", "Features/History"],
+     [.product(name: "BookmarkFormat", package: "SearchCore"), .product(name: "HistorySearch", package: "SearchCore")]),
+    ("SearchTransferTests", ["Features/Import", "Features/Export"], []),
+    ("SearchDownloadTests", ["Features/Downloads"], []),
+    ("SearchSyncTests", ["Features/Sync"],
+     [.product(name: "SyncModels", package: "SearchCore"), .product(name: "BookmarkFormat", package: "SearchCore")]),
+    ("SearchSignInTests", ["Features/Autofill"],
+     [.product(name: "URLRules", package: "SearchCore"), .product(name: "AutofillRules", package: "SearchCore")]),
+    ("SearchAgentTests", ["Features/Agents"], []),
+    ("SearchExtensionTests", ["Features/Extensions"], []),
+    ("SearchDocumentTests", ["Features/Reading", "Features/Documents", "Features/Screenshots"],
+     [.product(name: "MarkdownRendering", package: "SearchCore")]),
+    ("SearchMediaTests", ["Features/Media"], []),
+    ("SearchSettingsTests", ["Features/Settings", "Features/Shortcuts"], []),
+    ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["SearchPluginAPI"]),
+    ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"], []),
+]
+
+let appTests: [Target] = suites.map { suite in
+    let others = suites.filter { $0.name != suite.name }
+    return .testTarget(
+        name: suite.name,
+        dependencies: ["Search", "NoWindows"] + suite.imports,
+        path: "Tests/SearchTests",
+        exclude: others.flatMap { $0.folders + ["Fixtures/" + $0.name] },
+        sources: suite.folders + ["Fixtures/" + suite.name],
+        swiftSettings: [.swiftLanguageMode(.v5)]
+    )
+}
+
 let package = Package(
     name: "Search",
     platforms: [.macOS(.v14)],
@@ -66,20 +111,6 @@ let package = Package(
             dependencies: ["DevToolsFull"],
             path: "Tests/DevToolsFullUnitTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
-        ),
-        .testTarget(
-            name: "SearchTests",
-            dependencies: [
-                "Search", "NoWindows",
-                .product(name: "BookmarkFormat", package: "SearchCore"),
-                .product(name: "MarkdownRendering", package: "SearchCore"),
-                .product(name: "URLRules", package: "SearchCore"),
-                .product(name: "HistorySearch", package: "SearchCore"),
-                .product(name: "SyncModels", package: "SearchCore"),
-                .product(name: "AutofillRules", package: "SearchCore")
-            ],
-            path: "Tests/SearchTests",
-            swiftSettings: [.swiftLanguageMode(.v5)]
         )
-    ]
+    ] + appTests
 )

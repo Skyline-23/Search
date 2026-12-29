@@ -3,59 +3,6 @@ import WebKit
 import XCTest
 @testable import Search
 
-/// Use real WebKit identities without opening the user's persistent stores.
-@MainActor
-final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
-    let prefix = UUID().uuidString
-    let personal = WKWebsiteDataStore.nonPersistent()
-    var settings: UserDefaults
-    var saved: [Space]
-    var profiles: [Profile] = [.personal]
-    var erased = [UUID]()
-    var wiped = [UUID]()
-    var removed = [String]()
-    var announcements = [[Space]]()
-    var acceptsSave = true
-
-    init(_ spaces: [Space], settings: UserDefaults = Store.settings) {
-        saved = spaces
-        self.settings = settings
-    }
-
-    func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
-    func attach(_ store: WKWebsiteDataStore, profile: UUID) {}
-    func isPersonal(_ id: UUID) -> Bool { false }
-    func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
-    func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
-    func openHistory(_ file: String) -> History { History(file: prefix + file, read: { _ in nil }) }
-    func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, settings: settings, changes: NotificationCenter()) }
-    func remove(_ file: String) { removed.append(file) }
-
-    private var receipt: AnyCancellable?
-    var reads = 0
-    func loadProfiles() -> [Profile] { profiles }
-    func saveProfiles(_ profiles: [Profile]) { self.profiles = profiles }
-    func loadLayout() -> SpaceLayout {
-        reads += 1
-        return SpaceLayout(saved: saved, profiles: profiles, moved: true)
-    }
-
-    func saveSpaces(_ spaces: [Space]) -> Bool {
-        guard acceptsSave else { return false }
-        saved = spaces
-        return true
-    }
-
-    func remove(_ id: UUID) { XCTFail("Unexpected profile removal") }
-
-    func make() -> ProfileDirectory {
-        let directory = ProfileDirectory(websites: WebsiteStores(data: self), libraries: ProfileLibraries(files: self),
-                                         storage: self, deletion: self)
-        receipt = directory.changes.sink { [weak self] in self?.announcements.append($0) }
-        return directory
-    }
-}
-
 @MainActor
 final class ProfileDirectoryTests: XCTestCase {
     override class func setUp() {
@@ -267,10 +214,7 @@ final class ProfileDirectoryTests: XCTestCase {
         let sibling = Space(id: UUID(), name: "Other", colour: 3, sharesSignIns: true, profile: other)
         let fixture = ProfileFixture([.first(), home, own, sibling])
         let directory = fixture.make()
-        let windows = isolatedWindows {
-            $0.directory = directory
-            $0.tools.fetches = Fetches(lists: .transient())
-        }
+        let windows = isolatedWindows { $0.directory = directory }
         let downloads = windows.fetches.lists
         let kept = downloads.list(for: other), leaving = downloads.list(for: id)
         let common = directory.history(for: home.id), local = directory.history(for: own.id)
