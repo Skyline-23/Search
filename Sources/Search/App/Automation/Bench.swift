@@ -4405,7 +4405,8 @@ final class Bench {
             // left in this test world's own file, and lets go as a quit
             // does. Without it, how the pick-up at launch went. Never the
             // keychain nor Apple's helper. Debug builds in test runs only.
-            guard Store.testing, Store.world != nil, #available(macOS 15.4, *) else {
+            guard Store.testing, Store.world != nil, #available(macOS 15.4, *),
+                  let socket = browser.windows.appleKeeperSocket else {
                 answer(["error": "applekeeper is for test runs"]); return
             }
             guard let program = request["start"] as? String else {
@@ -4414,9 +4415,9 @@ final class Bench {
                 return
             }
             Task { @MainActor in
-                let link = KeeperLink(launch: KeeperLink.launcher(program: URL(fileURLWithPath: program)))
+                let link = KeeperLink(socket: socket, launch: KeeperLink.launcher(program: URL(fileURLWithPath: program)))
                 guard (try? await link.start()) != nil, let helper = await link.identified(within: 10) else {
-                    answer(["error": "no keeper: \(UnixSocket.silence(AppleKeeper.socket))"]); return
+                    answer(["error": "no keeper: \(UnixSocket.silence(socket))"]); return
                 }
                 let made = KeptPairing(helper: helper, tid: "made up", base64: false, secret: Data(count: 16),
                                        fillsCodes: false, keeper: Data("made up for the probe".utf8))
@@ -8882,7 +8883,10 @@ final class StandInLink: AppleLink {
     }
     let offers: Offers
 
-    init(offers: Offers = Offers()) {
+    private let socket: URL?
+
+    init(offers: Offers = Offers(), socket: URL? = nil) {
+        self.socket = socket
         self.offers = offers
     }
 
@@ -8904,8 +8908,8 @@ extension StandInLink: ApplePasswordHelper {
     }
 
     func silence() -> String {
-        guard #available(macOS 15.4, *), Store.testing, Store.world != nil else { return "no keeper runs" }
-        return UnixSocket.silence(AppleKeeper.socket)
+        guard #available(macOS 15.4, *), Store.testing, Store.world != nil, let socket else { return "no keeper runs" }
+        return UnixSocket.silence(socket)
     }
 }
 

@@ -460,8 +460,8 @@ final class ApplePasswords: ObservableObject {
     /// chosen otherwise; or held by a keeper that can outlive Search
     /// (AppleKeeper.swift), which runs the helper checked here.
     @available(macOS 15.4, *)
-    static func link(to program: URL, kept: Bool, hosts: NativeHosts) -> AppleLink {
-        kept ? KeeperLink(launch: KeeperLink.launcher()) : HelperLink(hosts: hosts, program: program)
+    static func link(to program: URL, kept: Bool, hosts: NativeHosts, socket: URL) -> AppleLink {
+        kept ? KeeperLink(socket: socket, launch: KeeperLink.launcher()) : HelperLink(hosts: hosts, program: program)
     }
 
     /// Paired through the keeper: the pairing is kept for the next Search,

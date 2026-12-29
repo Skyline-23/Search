@@ -37,14 +37,23 @@ import Security
 // - A restart of the Mac ends the helper anyway: then the code is asked for
 //   again, as before.
 
-/// The keeper's side: one helper, one Search at a time.
+/// Both sides derive the same paths from their own application directory.
+struct AppleKeeperFiles: Sendable {
+    let folder: URL
+    var socket: URL { folder.appendingPathComponent("keeper.sock") }
+    var fixture: URL { folder.appendingPathComponent("pairing.json") }
+
+    init(root: URL) {
+        folder = root.appendingPathComponent("AppleKeeper", isDirectory: true)
+    }
+}
+
+/// The keeper's side uses one helper with one Search at a time.
 @available(macOS 15.4, *)
 @MainActor
 final class AppleKeeper {
     nonisolated static let flag = "--apple-passwords-keeper"
     nonisolated static let log = Logger(subsystem: "com.officecommun.search", category: "ApplePasswords")
-    nonisolated static var folder: URL { Store.file("AppleKeeper") }
-    nonisolated static var socket: URL { folder.appendingPathComponent("keeper.sock") }
 
     /// This process was started as the keeper: it keeps, and never returns.
     nonisolated static func runIfAsked() {
@@ -67,7 +76,9 @@ final class AppleKeeper {
             // place, an uninstall leaves nothing there.
             let home = Bundle.main.bundlePath
             let hosts = NativeHosts()
+            let files = AppleKeeperFiles(root: Store.folder)
             let keeper = AppleKeeper(helper: HelperLink(hosts: hosts, program: program), admits: Signature.isSearch,
+                                     folder: files.folder, socket: files.socket,
                                      installed: { FileManager.default.fileExists(atPath: home) })
             // Only a real keeper process exits when the helper and its
             // process group have stopped. A test owns its own lifetime.
@@ -144,8 +155,8 @@ final class AppleKeeper {
     private var secret: SymmetricKey?
     private(set) var ended = false
 
-    init(helper: AppleLink, admits: @escaping (Int32) -> Bool, folder: URL = AppleKeeper.folder,
-         socket: URL = AppleKeeper.socket, waitsForSearch: TimeInterval = AppleKeeper.waitsForSearch,
+    init(helper: AppleLink, admits: @escaping (Int32) -> Bool, folder: URL,
+         socket: URL, waitsForSearch: TimeInterval = AppleKeeper.waitsForSearch,
          nudgeEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          installed: @escaping () -> Bool = { true }) {
         self.helper = helper
@@ -345,7 +356,7 @@ final class KeeperLink: AppleLink {
 
     /// `launch`: how to start a keeper when none answers, saying whether it
     /// still runs; nil to only find one already running.
-    init(socket: URL = AppleKeeper.socket, admits: @escaping (Int32) -> Bool = Signature.isSearch,
+    init(socket: URL, admits: @escaping (Int32) -> Bool = Signature.isSearch,
          launch: (() throws -> () -> Bool)?) {
         self.path = socket
         self.admits = admits
@@ -554,34 +565,18 @@ final class KeychainPairings: PairingStore {
          kSecAttrAccount as String: "pairing"]
     }
 
-    /// A test world keeps it in a file of its own: a build without the
-    /// profile has no keychain to keep it in, and a test never touches the
-    /// keychain of whoever runs it.
-    private var file: URL? {
-        Store.world == nil ? nil : Store.file("AppleKeeper").appendingPathComponent("pairing.json")
-    }
-
     func load() -> KeptPairing? {
-        let data: Data?
-        if let file {
-            data = try? Data(contentsOf: file)
-        } else {
-            var asked = query
-            asked[kSecReturnData as String] = true
-            var found: CFTypeRef?
-            data = SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess ? found as? Data : nil
-        }
-        return data.flatMap { try? JSONDecoder().decode(KeptPairing.self, from: $0) }
+        var asked = query
+        asked[kSecReturnData as String] = true
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
+              let data = found as? Data else { return nil }
+        return try? JSONDecoder().decode(KeptPairing.self, from: data)
     }
 
     func save(_ pairing: KeptPairing) -> Bool {
         guard let data = try? JSONEncoder().encode(pairing) else { return false }
         clear()
-        if let file {
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                     attributes: [.posixPermissions: 0o700])
-            return FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
-        }
         var item = query
         item[kSecValueData as String] = data
         // This Mac only, never in a backup or iCloud: the helper it goes
@@ -595,9 +590,30 @@ final class KeychainPairings: PairingStore {
     }
 
     func clear() {
-        if let file { try? FileManager.default.removeItem(at: file); return }
         SecItemDelete(query as CFDictionary)
     }
+}
+
+/// Only the stand-in helper uses a fixture. The installed helper always
+/// uses KeychainPairings and has no file fallback.
+final class ProbePairings: PairingStore {
+    private let file: URL
+    init(files: AppleKeeperFiles) { file = files.fixture }
+
+    func load() -> KeptPairing? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(KeptPairing.self, from: data)
+    }
+
+    func save(_ pairing: KeptPairing) -> Bool {
+        guard let data = try? JSONEncoder().encode(pairing) else { return false }
+        clear()
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        return FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
+    }
+
+    func clear() { try? FileManager.default.removeItem(at: file) }
 }
 
 /// Chrome's framing (four bytes of length, then JSON) over a socket, read on

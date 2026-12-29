@@ -1418,17 +1418,38 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertTrue(fake.stopped)
     }
 
+    @available(macOS 15.4, *)
+    func testSeparateKeeperHomesNeverReadOrRemoveTheOtherProbesPairing() throws {
+        TestWorld.enter()
+        let root = TestWorld.home.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let a = AppleKeeperFiles(root: root.appendingPathComponent("one"))
+        let b = AppleKeeperFiles(root: root.appendingPathComponent("two"))
+        let first = ProbePairings(files: a)
+        let second = ProbePairings(files: b)
+        XCTAssertNotEqual(a.socket, b.socket)
+        XCTAssertEqual(a.socket.lastPathComponent, "keeper.sock")
+        let fixture = KeptPairing(helper: "fixture", tid: "test", base64: false, secret: Data(),
+                                  fillsCodes: false, keeper: Data())
+        XCTAssertTrue(first.save(fixture))
+        XCTAssertNil(second.load())
+        XCTAssertTrue(second.save(fixture))
+        first.clear()
+        XCTAssertNil(first.load())
+        XCTAssertEqual(ProbePairings(files: b).load(), fixture)
+    }
+
     /// Stay connected after Search quits set to No, as it is unless chosen:
     /// the helper is Search's own child, no keeper is started, and a pairing
     /// made through one anyway is neither kept nor left running at the quit.
     @available(macOS 15.4, *)
     @MainActor
     func testWithStayConnectedOffNoKeeperOutlivesSearch() async {
-        // A KeeperLink's socket is in Search's folder: the test world's.
         TestWorld.enter()
+        let socket = AppleKeeperFiles(root: TestWorld.home.appendingPathComponent(UUID().uuidString)).socket
         let program = URL(fileURLWithPath: "/usr/bin/true")
-        XCTAssertTrue(ApplePasswords.link(to: program, kept: false, hosts: NativeHosts()) is HelperLink)
-        XCTAssertTrue(ApplePasswords.link(to: program, kept: true, hosts: NativeHosts()) is KeeperLink)
+        XCTAssertTrue(ApplePasswords.link(to: program, kept: false, hosts: NativeHosts(), socket: socket) is HelperLink)
+        XCTAssertTrue(ApplePasswords.link(to: program, kept: true, hosts: NativeHosts(), socket: socket) is KeeperLink)
 
         let fake = FakeHelper(code: "246810")
         let kept = Keeping(fake)

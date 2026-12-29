@@ -171,9 +171,12 @@ final class LiveApplication: ApplicationSource {
                                proof: CardProof(owner: owner, locks: locks), settings: settings)
         let passwords = KeychainPasswords(protection: protection)
         let permission = PasskeyPermission(source: !Store.testing && preferences.passkeysPossible ? MacPasskeyPermission() : nil)
+        let keeper = AppleKeeperFiles(root: folder)
+        let pairings: any PairingStore = Store.testing ? ProbePairings(files: keeper) : KeychainPairings()
         let signIn = SignInProviders(
             protection: protection, cards: cards, passwords: passwords, library: passwords, importer: PasswordImport(),
-            apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings(), hosts: processes.hosts,
+            apple: ApplicationAppleConnections(preferences: preferences, pairings: pairings, hosts: processes.hosts,
+                                               socket: keeper.socket,
                                                probe: Store.testing ? ProbeAppleConnections() : nil),
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
@@ -296,7 +299,12 @@ private final class ApplicationAppleConnections: AppleConnections {
     private let hosts: NativeHosts
     private let probe: ProbeAppleConnections?
 
-    init(preferences: Preferences, pairings: any PairingStore, hosts: NativeHosts, probe: ProbeAppleConnections?) {
+    private let socket: URL
+    var keeperSocket: URL? { socket }
+
+    init(preferences: Preferences, pairings: any PairingStore, hosts: NativeHosts, socket: URL,
+         probe: ProbeAppleConnections?) {
+        self.socket = socket
         self.hosts = hosts
         self.preferences = preferences
         self.pairings = pairings
@@ -305,11 +313,12 @@ private final class ApplicationAppleConnections: AppleConnections {
 
     // A debug process may resume its own made-up pairing across launches.
     // The helper for an individual window must never perform that recovery.
-    private lazy var helper: any ApplePasswordHelper = probe == nil ? InstalledPasswordHelper(hosts: hosts) : StandInLink()
+    private lazy var helper: any ApplePasswordHelper = probe == nil
+        ? InstalledPasswordHelper(hosts: hosts, socket: socket) : StandInLink(socket: socket)
     private(set) lazy var keeper = ApplePasswords(helper: helper,
-                                                 prefs: preferences, pairings: pairings, findKept: {
+                                                 prefs: preferences, pairings: pairings, findKept: { [socket] in
         guard #available(macOS 15.4, *) else { return nil }
-        let link = KeeperLink(launch: nil)
+        let link = KeeperLink(socket: socket, launch: nil)
         return (try? await link.start()) == nil ? nil : link
     }, entitled: ApplePasswords.holdsBrowserEntitlement)
 

@@ -26,9 +26,9 @@ final class Links: NSObject, NSApplicationDelegate {
     }
 
     /// A keeper's socket left from an earlier Search (AppleKeeper.swift).
-    private static var leftoverKeeper: Bool {
-        guard #available(macOS 15.4, *) else { return false }
-        return FileManager.default.fileExists(atPath: AppleKeeper.socket.path)
+    private var leftoverKeeper: Bool {
+        guard #available(macOS 15.4, *), let socket = windows.appleKeeperSocket else { return false }
+        return FileManager.default.fileExists(atPath: socket.path)
     }
 
     /// A first quit waits for an import worker to remove its temporary files.
@@ -117,7 +117,7 @@ final class Links: NSObject, NSApplicationDelegate {
         NSSetUncaughtExceptionHandler { exception in
             let line = "\(Date()) — \(exception.name.rawValue): \(exception.reason ?? "?")\n"
                 + exception.callStackSymbols.joined(separator: "\n") + "\n\n"
-            let file = Store.file("crash.log")
+            let file = Store.folder.appendingPathComponent("crash.log")
             if let handle = FileHandle(forWritingAtPath: file.path) {
                 handle.seekToEndOfFile()
                 handle.write(line.data(using: .utf8) ?? Data())
@@ -203,7 +203,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // pairing has no time limit, so none is left behind.
         // A leftover keeper's socket is checked too, both switches off.
         if windows.preferences.applePasswords || windows.preferences.appleStaysConnected
-            || Self.leftoverKeeper {
+            || self.leftoverKeeper {
             Task { [windows] in await windows.appleKeeper.resume() }
         }
         let plain = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true

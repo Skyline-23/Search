@@ -12,7 +12,12 @@ protocol ApplePasswordHelper {
 @MainActor
 final class InstalledPasswordHelper: ApplePasswordHelper {
     private let hosts: NativeHosts
-    init(hosts: NativeHosts) { self.hosts = hosts }
+    private let socket: URL
+
+    init(hosts: NativeHosts, socket: URL) {
+        self.hosts = hosts
+        self.socket = socket
+    }
 
     /// Signature lookup is only needed on the first eligible form.
     private(set) lazy var canOffer: Bool = {
@@ -29,11 +34,11 @@ final class InstalledPasswordHelper: ApplePasswordHelper {
         guard let program = AppleHelper.program() else {
             throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't on this Mac")
         }
-        return ApplePasswords.link(to: program, kept: kept, hosts: hosts)
+        return ApplePasswords.link(to: program, kept: kept, hosts: hosts, socket: socket)
     }
 
     func silence() -> String {
         guard #available(macOS 15.4, *) else { return "no keeper runs" }
-        return UnixSocket.silence(AppleKeeper.socket)
+        return UnixSocket.silence(socket)
     }
 }

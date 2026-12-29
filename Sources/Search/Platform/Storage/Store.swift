@@ -82,10 +82,6 @@ enum Store {
         support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
     }
 
-    static func file(_ name: String) -> URL {
-        folder.appendingPathComponent(name)
-    }
-
     /// A file that didn't decode is set aside rather than overwritten the
     /// next time something is saved over it — bookmarks, history and a
     /// session are the kind of thing nobody wants to lose to a bad read with
