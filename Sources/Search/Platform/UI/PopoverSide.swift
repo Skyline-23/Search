@@ -56,22 +56,24 @@ enum PopoverSide {
         return Placement(turn: up > 0 ? .above : .under, move: across.move)
     }
 
-    /// The screens, each its whole frame and its usable part, in screen
-    /// points. The tests give a screen of their own, far off every real one,
-    /// so a window measured there is never put on the user's screen.
-    nonisolated(unsafe) static var screens: () -> [(frame: NSRect, room: NSRect)] = {
-        NSScreen.screens.map { ($0.frame, $0.visibleFrame) }
-    }
+    typealias Display = (frame: NSRect, room: NSRect)
 
     /// The same for `rect` in `view`, measured on the screen the rect is on,
     /// which needn't be the one most of the window is on. As asked while the
     /// view is in no window.
-    static func placement(of rect: NSRect, in view: NSView, beside: Bool) -> Placement {
+    static func placement(of rect: NSRect, in view: NSView, beside: Bool, displays: [Display]? = nil) -> Placement {
         guard let window = view.window else { return Placement(turn: .none, move: .zero) }
         let frame = window.convertToScreen(view.convert(rect, to: nil))
         let middle = NSPoint(x: frame.midX, y: frame.midY)
-        guard let room = screens().first(where: { $0.frame.contains(middle) })?.room ?? window.screen?.visibleFrame
-        else { return Placement(turn: .none, move: .zero) }
+        // Only ask for the visible frame of the display containing the
+        // button. A supplied layout is self-contained, even for a gap.
+        let room: NSRect?
+        if let displays {
+            room = displays.first { $0.frame.contains(middle) }?.room
+        } else {
+            room = NSScreen.screens.first { $0.frame.contains(middle) }?.visibleFrame ?? window.screen?.visibleFrame
+        }
+        guard let room else { return Placement(turn: .none, move: .zero) }
         return placement(of: frame, in: room, beside: beside)
     }
 

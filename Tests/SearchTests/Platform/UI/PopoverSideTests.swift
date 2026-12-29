@@ -85,19 +85,7 @@ final class PopoverSideTests: XCTestCase {
     private var farRoom: NSRect {
         NSRect(x: farScreen.minX, y: farScreen.minY + 70, width: farScreen.width, height: farScreen.height - 70 - 25)
     }
-    private var realScreens: (() -> [(frame: NSRect, room: NSRect)])?
-
-    override func setUp() {
-        super.setUp()
-        realScreens = PopoverSide.screens
-        let screen = farScreen, room = farRoom
-        PopoverSide.screens = { [(screen, room)] }
-    }
-
-    override func tearDown() {
-        if let realScreens { PopoverSide.screens = realScreens }
-        super.tearDown()
-    }
+    private var displays: [PopoverSide.Display] { [(farScreen, farRoom)] }
 
     /// A window at the foot of the far screen, at its left edge, never
     /// ordered in: its content counted where it would stand.
@@ -121,8 +109,14 @@ final class PopoverSideTests: XCTestCase {
         XCTAssertEqual(frame.minX, farRoom.minX + 10, accuracy: 1, "window placed where asked")
         XCTAssertEqual(frame.minY, farRoom.minY + 7, accuracy: 1)
 
-        let beside = PopoverSide.placement(of: button.bounds, in: button, beside: true)
+        let beside = PopoverSide.placement(of: button.bounds, in: button, beside: true, displays: displays)
         XCTAssertEqual(beside.turn, .above)
+        let gap = PopoverSide.placement(of: button.bounds, in: button, beside: true, displays: [])
+        XCTAssertEqual(gap, .init(turn: .none, move: .zero))
+        let noDock = PopoverSide.placement(of: button.bounds, in: button, beside: true,
+                                           displays: [(farScreen, farScreen)])
+        XCTAssertEqual(noDock, .init(turn: .none, move: .zero))
+        XCTAssertEqual(PopoverSide.placement(of: button.bounds, in: button, beside: true, displays: displays), beside)
         XCTAssertEqual(beside.move.dx, clear - 23, accuracy: 0.5)
         XCTAssertEqual(beside.move.dy, 0)
     }
@@ -135,7 +129,7 @@ final class PopoverSideTests: XCTestCase {
         defer { window.close() }
         let (button, column, content) = foot()
         window.contentView = content
-        let place = PopoverSide.placement(of: button.bounds, in: button, beside: false)
+        let place = PopoverSide.placement(of: button.bounds, in: button, beside: false, displays: displays)
         XCTAssertEqual(place.move.dx, clear - 23, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(place.move.dx, button.bounds.width, "the case: moved off the button")
         let moved = button.bounds.offsetBy(dx: place.move.dx, dy: 0)
@@ -216,7 +210,6 @@ final class PopoverSideTests: XCTestCase {
     func testAPopoverFromTheFirstButtonInTheCornerComesUp() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SEARCH_ONSCREEN_TESTS"] == "1",
                           "shows a window on screen: SEARCH_ONSCREEN_TESTS=1 to run it")
-        if let realScreens { PopoverSide.screens = realScreens }
         let screen = try XCTUnwrap(NSScreen.main)
         let room = screen.visibleFrame
         try XCTSkipIf(room.width < 4 * clear || room.height < 4 * clear, "screen too small")
