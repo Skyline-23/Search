@@ -8,10 +8,11 @@ extension PreferenceEnvironment {
     private static let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
     private static let addressMark = SwitchMark(service: "com.officecommun.search.scripting.setURL")
 
-    static func application(directory: ProfileDirectory, agents: AgentAccess, windows: Browsers?) -> Self {
-        var input = Self(testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: Store.folder),
+    static func application(folder: URL, directory: ProfileDirectory, agents: AgentAccess, windows: Browsers?) -> Self {
+        var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
+                         testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
                          permitted: permitted, authorize: authorize, forgetAgents: { agents.trust.forgetAll() },
-                         downloads: downloads,
+                         downloads: { downloads($0, under: folder) },
                          darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
                          multipleProfiles: { directory.profiles.several },
                          canKeepCards: { Store.testing || KeychainShelf.usable },
@@ -41,9 +42,9 @@ extension PreferenceEnvironment {
         }
     }
 
-    private static func downloads(_ path: String?) -> URL {
+    private static func downloads(_ path: String?, under root: URL) -> URL {
         if Store.testing {
-            let folder = Store.folder.appendingPathComponent("Downloads", isDirectory: true)
+            let folder = root.appendingPathComponent("Downloads", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return folder
         }

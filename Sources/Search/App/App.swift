@@ -826,7 +826,7 @@ struct ContentView: View {
                 HomeBlend(mix: browser.spaceMotion.washMix, atRest: browser.homeBehindChrome) {
                     cards ? Palette.frame : Palette.ground
                 } home: {
-                    HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
+                    HomeBackground(images: browser.prefs.homeImages, theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
                                    image: browser.prefs.homeThemeImage)
                 }
             } else {
@@ -1066,7 +1066,7 @@ struct ContentView: View {
         } else if browser.homeBehindChrome {
             Color.clear
         } else if browser.prefs.homeTheme != .off {
-            HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
+            HomeBackground(images: browser.prefs.homeImages, theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
                            image: browser.prefs.homeThemeImage)
                 .clipShape(Metrics.cardOutline(cardCorner, squareTop: rowsInCard))
         } else {

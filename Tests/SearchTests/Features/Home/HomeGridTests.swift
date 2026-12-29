@@ -14,6 +14,18 @@ final class HomeGridTests: WindowTestCase {
 
     private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
 
+    func testEachApplicationReusesOnlyItsOwnHomeImages() throws {
+        _ = NSApplication.shared
+        let a = testWindows.preferences.homeImages
+        let b = isolatedWindows().preferences.homeImages
+        XCTAssertFalse(a === b)
+        let size = CGSize(width: 128, height: 64)
+        let first = try XCTUnwrap(a.image(.gradient, HomeTuning(), size: size, dark: false, scale: 1))
+        XCTAssertTrue(first === a.image(.gradient, HomeTuning(), size: size, dark: false, scale: 1))
+        let second = try XCTUnwrap(b.image(.gradient, HomeTuning(), size: size, dark: false, scale: 1))
+        XCTAssertFalse(first === second)
+    }
+
     func testHomeStopsAfterEnoughAcceptedSites() {
         let list = isolatedLibrary().bookmarks("home-grid-limit.json")
         defer { list.retire() }

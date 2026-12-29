@@ -380,6 +380,7 @@ extension Preferences {
 final class Preferences: ObservableObject {
     let store: UserDefaults
     private let environment: PreferenceEnvironment
+    var homeImages: HomeImages { environment.homeImages }
 
     /// Settings, Welcome and Import share one Undo for these preferences.
     /// Applying another application's setup cannot replace this snapshot.

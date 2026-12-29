@@ -78,49 +78,6 @@ enum HomeTheme: String, CaseIterable, Identifiable {
         guard let theme = HomeTheme(rawValue: name) else { return nil }
         return theme.retired ? .off : theme
     }
-
-    /// Where a chosen image is kept: a copy, so moving or deleting the
-    /// original never leaves the home screen bare.
-    static var folder: URL {
-        Store.folder.appendingPathComponent("Theme", isDirectory: true)
-    }
-
-    /// Copies a picture into the theme folder and returns where it went.
-    /// Nil when it can't be copied; the caller then keeps what it had.
-    static func keep(_ source: URL) -> String? {
-        let files = FileManager.default
-        // The kept copy chosen again: removing the old one would delete it.
-        if source.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) { return source.path }
-        do {
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let target = folder.appendingPathComponent("home." + (source.pathExtension.isEmpty ? "img" : source.pathExtension))
-            // One picture at a time: the old one goes, so none pile up.
-            for old in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where old.lastPathComponent.hasPrefix("home.") { try? files.removeItem(at: old) }
-            try files.copyItem(at: source, to: target)
-            return target.path
-        } catch {
-            return nil
-        }
-    }
-
-    /// Drops the kept copy, if any.
-    static func forget(_ path: String?) {
-        guard let path, path.hasPrefix(folder.path) else { return }
-        try? FileManager.default.removeItem(atPath: path)
-    }
-
-    /// Asks for a picture; nil when cancelled or not copied.
-    @MainActor
-    static func choose() -> String? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.prompt = "Choose"
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        return keep(url)
-    }
 }
 
 enum StickerPack: String, CaseIterable, Identifiable, Codable {
@@ -273,15 +230,73 @@ struct Seeded: RandomNumberGenerator {
 /// the size, the appearance or the screen's scale is new, and shown as it is
 /// until one of them changes.
 @MainActor
-enum HomeRender {
+final class HomeImages {
+    private let folder: URL
+
+    init(folder: URL) {
+        self.folder = folder
+    }
+
+    /// Copies a picture into the theme folder and returns where it went.
+    /// Nil when it can't be copied; the caller then keeps what it had.
+    func keep(_ source: URL) -> String? {
+        let files = FileManager.default
+        // The kept copy chosen again: removing the old one would delete it.
+        if source.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) { return source.path }
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            let target = folder.appendingPathComponent("home." + (source.pathExtension.isEmpty ? "img" : source.pathExtension))
+            // One picture at a time: the old one goes, so none pile up.
+            for old in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where old.lastPathComponent.hasPrefix("home.") { try? files.removeItem(at: old) }
+            try files.copyItem(at: source, to: target)
+            return target.path
+        } catch {
+            return nil
+        }
+    }
+
+    /// Drops the kept copy, if any.
+    func forget(_ path: String?) {
+        guard let path, path.hasPrefix(folder.path) else { return }
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    /// Asks for a picture; nil when cancelled or not copied.
+    func choose() -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return keep(url)
+    }
+
+    /// Whether the chosen picture can be read; a missing one is Off. Kept
+    /// once decoded, since the body runs on every resize; keyed by the file's
+    /// date too, because a new pick is copied to the same name.
+    private var picture: (key: String, image: NSImage)?
+    func load(_ path: String?) -> NSImage? {
+        guard let path, !path.isEmpty,
+              let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        else { return nil }
+        let key = path + "@\(date.timeIntervalSince1970)"
+        if let picture, picture.key == key { return picture.image }
+        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        picture = (key, image)
+        return image
+    }
+
+
     private struct Key: Hashable {
         let theme: HomeTheme, tuning: HomeTuning, width: Int, height: Int
         let dark: Bool, scale: CGFloat
     }
-    private static var made: [Key: NSImage] = [:]
-    private static var order: [Key] = []
+    private var made: [Key: NSImage] = [:]
+    private var order: [Key] = []
 
-    static func image(_ theme: HomeTheme, _ tuning: HomeTuning, size: CGSize,
+    func image(_ theme: HomeTheme, _ tuning: HomeTuning, size: CGSize,
                       dark: Bool, scale: CGFloat) -> NSImage? {
         guard size.width >= 1, size.height >= 1 else { return nil }
         let key = Key(theme: theme, tuning: tuning, width: Int(size.width), height: Int(size.height),
@@ -307,7 +322,7 @@ enum HomeRender {
 
     /// The window's ground in the given look, resolved now rather than when
     /// drawn, so the render doesn't depend on whichever appearance is current.
-    private static func groundColour(dark: Bool) -> Color {
+    private func groundColour(dark: Bool) -> Color {
         var colour = Color(white: dark ? 0.1 : 1)
         NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
             if let rgb = Palette.NS.ground.usingColorSpace(.sRGB) { colour = Color(nsColor: rgb) }
@@ -328,11 +343,12 @@ struct HomeBackground: View {
         guard !prefs.homeTheme.retired else { return false }
         switch prefs.homeTheme {
         case .off: return false
-        case .custom: return load(prefs.homeThemeImage) != nil
+        case .custom: return prefs.homeImages.load(prefs.homeThemeImage) != nil
         default: return true
         }
     }
 
+    let images: HomeImages
     let theme: HomeTheme
     var tuning = HomeTuning()
     var image: String?
@@ -351,7 +367,7 @@ struct HomeBackground: View {
                 case .off:
                     EmptyView()
                 case .custom:
-                    if let picture = HomeBackground.load(image) {
+                    if let picture = images.load(image) {
                         Image(nsImage: picture)
                             .resizable()
                             .interpolation(.high)
@@ -361,7 +377,7 @@ struct HomeBackground: View {
                         Palette.ground.opacity(1 - shown.intensity)
                     }
                 default:
-                    if let made = HomeRender.image(theme, shown, size: drawn(box.size),
+                    if let made = images.image(theme, shown, size: drawn(box.size),
                                                    dark: scheme == .dark, scale: pixels(box.size)) {
                         Image(nsImage: made)
                             .resizable()
@@ -405,21 +421,6 @@ struct HomeBackground: View {
     private func rounded(_ size: CGSize) -> CGSize {
         guard !thumbnail else { return size }
         return CGSize(width: (size.width / 64).rounded(.up) * 64, height: (size.height / 64).rounded(.up) * 64)
-    }
-
-    /// Whether the chosen picture can be read; a missing one is Off. Kept
-    /// once decoded, since the body runs on every resize; keyed by the file's
-    /// date too, because a new pick is copied to the same name.
-    @MainActor private static var picture: (key: String, image: NSImage)?
-    @MainActor static func load(_ path: String?) -> NSImage? {
-        guard let path, !path.isEmpty,
-              let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-        else { return nil }
-        let key = path + "@\(date.timeIntervalSince1970)"
-        if let picture, picture.key == key { return picture.image }
-        guard let image = NSImage(contentsOfFile: path) else { return nil }
-        picture = (key, image)
-        return image
     }
 
     // MARK: - painting

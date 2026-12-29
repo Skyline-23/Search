@@ -58,7 +58,8 @@ final class LiveApplication: ApplicationSource {
     private lazy var network = WebsiteNetwork(stores: directory.websites)
     private(set) lazy var preferences: Preferences = {
         let preferences = Preferences(
-            store: settings, environment: .application(directory: directory, agents: agentAccess, windows: registry))
+            store: settings, environment: .application(folder: folder, directory: directory,
+                                                        agents: agentAccess, windows: registry))
         network.follow(preferences.$keepsSignIns.eraseToAnyPublisher())
         return preferences
     }()

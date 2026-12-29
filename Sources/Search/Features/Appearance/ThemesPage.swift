@@ -48,7 +48,7 @@ struct ThemesPage: View {
                 image
             }
 
-            if family != .off && (family != .image || HomeBackground.load(prefs.homeThemeImage) != nil) {
+            if family != .off && (family != .image || prefs.homeImages.load(prefs.homeThemeImage) != nil) {
                 sliders
                 behindSwitch
             }
@@ -74,7 +74,7 @@ struct ThemesPage: View {
         return ZStack {
             Palette.ground
             if prefs.homeTheme != .off {
-                HomeBackground(theme: prefs.homeTheme, tuning: prefs.homeTuning, image: prefs.homeThemeImage)
+                HomeBackground(images: prefs.homeImages, theme: prefs.homeTheme, tuning: prefs.homeTuning, image: prefs.homeThemeImage)
             }
             field(in: size, side: side)
             tabs(side: side, right: right)
@@ -154,14 +154,14 @@ struct ThemesPage: View {
         case .off: prefs.homeTheme = .off
         case .image:
             // On the wall only once there is a picture to put there.
-            if HomeBackground.load(prefs.homeThemeImage) != nil { prefs.homeTheme = .custom }
+            if prefs.homeImages.load(prefs.homeThemeImage) != nil { prefs.homeTheme = .custom }
         default:
             if prefs.homeTheme.family != next { prefs.homeTheme = next.first }
         }
     }
 
     private func preview(_ theme: HomeTheme, _ tuning: HomeTuning? = nil) -> some View {
-        HomeBackground(theme: theme, tuning: tuning ?? prefs.homeTuning, image: prefs.homeThemeImage, thumbnail: true)
+        HomeBackground(images: prefs.homeImages, theme: theme, tuning: tuning ?? prefs.homeTuning, image: prefs.homeThemeImage, thumbnail: true)
     }
 
     private func grid(_ cards: [some View]) -> some View {
@@ -246,8 +246,8 @@ struct ThemesPage: View {
     private var image: some View {
         HStack(alignment: .top, spacing: 16) {
             Group {
-                if HomeBackground.load(prefs.homeThemeImage) != nil {
-                    HomeBackground(theme: .custom, tuning: prefs.homeTuning, image: prefs.homeThemeImage, thumbnail: true)
+                if prefs.homeImages.load(prefs.homeThemeImage) != nil {
+                    HomeBackground(images: prefs.homeImages, theme: .custom, tuning: prefs.homeTuning, image: prefs.homeThemeImage, thumbnail: true)
                 } else {
                     Palette.wash.overlay(Image(systemName: "photo").foregroundStyle(Palette.muted))
                 }
@@ -258,15 +258,15 @@ struct ThemesPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Pill("Choose Image…") {
                     // Cancelled, or not copied: what was there stays.
-                    guard let kept = HomeTheme.choose() else { return }
+                    guard let kept = prefs.homeImages.choose() else { return }
                     let old = prefs.homeThemeImage
                     prefs.homeThemeImage = kept
-                    if old != kept { HomeTheme.forget(old) }
+                    if old != kept { prefs.homeImages.forget(old) }
                     prefs.homeTheme = .custom
                 }
                 if prefs.homeThemeImage != nil {
                     Pill("Remove") {
-                        HomeTheme.forget(prefs.homeThemeImage)
+                        prefs.homeImages.forget(prefs.homeThemeImage)
                         prefs.homeThemeImage = nil
                         if prefs.homeTheme == .custom { prefs.homeTheme = .off }
                     }

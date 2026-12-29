@@ -8,6 +8,7 @@ import Foundation
 struct PreferenceEnvironment {
     enum Permission { case bench, agents, setAddress }
 
+    let homeImages: HomeImages
     let testing: Bool
     let ranBefore: Bool
     /// Tests can model a new installation without hiding existing choices
