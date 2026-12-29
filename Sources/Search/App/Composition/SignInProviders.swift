@@ -1,3 +1,16 @@
+/// A script can supply a different helper to every window. Launch still
+/// resumes the one kept pairing for this installation, when requested.
+@MainActor
+protocol AppleConnections {
+    var keeper: ApplePasswords { get }
+    func forWindow() -> ApplePasswords
+}
+
+extension ApplePasswords: AppleConnections {
+    var keeper: ApplePasswords { self }
+    func forWindow() -> ApplePasswords { self }
+}
+
 /// A passkey request can start before a tab has its first window. Its
 /// initial coordinator and the one the window lends it must agree. Apple
 /// connections can still be supplied per window by the automation harness.
@@ -6,19 +19,7 @@ struct SignInProviders {
     var passwords: any PasswordAccess
     var library: any PasswordLibrary
     let importer: PasswordImport
-    enum AppleConnection {
-        case shared(ApplePasswords)
-        case scripted
-
-        @MainActor func forWindow() -> ApplePasswords {
-            switch self {
-            case .shared(let connection): return connection
-            case .scripted: return StandInLink.connection()
-            }
-        }
-    }
-
-    var apple: AppleConnection
+    var apple: any AppleConnections
     var passkeys: any PasskeyHandling
 
     func window() -> SignInServices {

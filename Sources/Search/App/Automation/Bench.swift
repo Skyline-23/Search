@@ -4400,7 +4400,7 @@ final class Bench {
                 answer(["error": "applekeeper is for test runs"]); return
             }
             guard let program = request["start"] as? String else {
-                let apple = ApplePasswords.shared
+                let apple = browser.windows.appleKeeper
                 answer(["paired": apple.state == .paired && apple.kept, "picking": apple.pickingUp, "lost": apple.lostKept ?? ""])
                 return
             }
@@ -4411,7 +4411,7 @@ final class Bench {
                 }
                 let made = KeptPairing(helper: helper, tid: "made up", base64: false, secret: Data(count: 16),
                                        fillsCodes: false, keeper: Data("made up for the probe".utf8))
-                guard KeychainPairings.shared.save(made) else { answer(["error": "not written"]); return }
+                guard browser.windows.appleKeeper.seedTestPairing(made) else { answer(["error": "not written"]); return }
                 link.keep(made.keeper)
                 link.detach()
                 answer(["helper": helper])

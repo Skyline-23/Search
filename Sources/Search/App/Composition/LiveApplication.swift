@@ -50,7 +50,8 @@ struct LiveApplication: ApplicationSource {
         )
         let signIn = SignInProviders(
             passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),
-            apple: Store.testing ? .scripted : .shared(.shared), passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
+            apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings()),
+            passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )
         return AppDependencies(
             preferences: preferences, directory: Shared.directory, agentAccess: .live,
@@ -152,5 +153,29 @@ private struct ApplicationNews: OptIn.Site {
 
     func post(email: String, list: OptIn.List, source: OptIn.Source) -> Future<Result<Void, OptIn.Failure>, Never> {
         OptIn.send(email: email, list: list, source: source, base: OptIn.base, session: OptIn.session)
+    }
+}
+
+@MainActor
+private final class ApplicationAppleConnections: AppleConnections {
+    private let preferences: Preferences
+    private let pairings: any PairingStore
+
+    init(preferences: Preferences, pairings: any PairingStore) {
+        self.preferences = preferences
+        self.pairings = pairings
+    }
+
+    private(set) lazy var keeper = ApplePasswords(prefs: preferences, pairings: pairings, findKept: {
+        guard #available(macOS 15.4, *) else { return nil }
+        let link = KeeperLink(launch: nil)
+        return (try? await link.start()) == nil ? nil : link
+    }, silence: {
+        guard #available(macOS 15.4, *) else { return "no keeper runs" }
+        return UnixSocket.silence(AppleKeeper.socket)
+    })
+
+    func forWindow() -> ApplePasswords {
+        Store.testing ? StandInLink.connection() : keeper
     }
 }

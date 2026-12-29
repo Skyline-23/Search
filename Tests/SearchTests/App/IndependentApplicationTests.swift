@@ -24,6 +24,8 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertTrue(one.history === two.history)
         XCTAssertTrue(one.bookmarks === two.bookmarks)
         XCTAssertTrue(one.signIn.apple === two.signIn.apple)
+        XCTAssertTrue(one.signIn.apple === a.appleKeeper)
+        XCTAssertFalse(a.appleKeeper === b.appleKeeper)
         XCTAssertTrue(one.signIn.passkeys === one.pageServices.passkeys)
         XCTAssertFalse(one.signIn.apple === other.signIn.apple)
         XCTAssertFalse(one.signIn.passkeys === other.signIn.passkeys)

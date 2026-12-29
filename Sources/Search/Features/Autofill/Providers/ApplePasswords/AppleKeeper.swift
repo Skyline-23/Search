@@ -547,7 +547,6 @@ protocol PairingStore: AnyObject {
 /// In the keychain's data protection half, under Search's own access group:
 /// only apps signed as Search with its profile can read it.
 final class KeychainPairings: PairingStore {
-    static let shared = KeychainPairings()
     private let service = "com.officecommun.search.apple-passwords-pairing"
 
     private var query: [String: Any] {

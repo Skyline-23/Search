@@ -63,7 +63,7 @@ extension XCTestCase {
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
             pages: pages,
             signIn: SignInProviders(passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
-                                    apple: .shared(apple), passkeys: TestPasskeys()),
+                                    apple: apple, passkeys: TestPasskeys()),
             permissions: WebPermissions(choices: CaptureChoices(settings: store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),

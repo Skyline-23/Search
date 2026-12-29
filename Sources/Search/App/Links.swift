@@ -199,7 +199,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // A leftover keeper's socket is checked too, both switches off.
             if Shared.prefs.applePasswords || Shared.prefs.appleStaysConnected
                 || Self.leftoverKeeper {
-                Task { await ApplePasswords.shared.resume() }
+                Task { await Shared.windows.appleKeeper.resume() }
             }
         }
         let plain = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true

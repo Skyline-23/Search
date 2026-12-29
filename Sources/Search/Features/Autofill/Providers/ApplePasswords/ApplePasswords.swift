@@ -143,14 +143,13 @@ enum AppleHelper {
 
 @MainActor
 final class ApplePasswords: ObservableObject {
-    static let shared = ApplePasswords(prefs: Shared.prefs, pairings: KeychainPairings.shared, findKept: {
-        guard #available(macOS 15.4, *) else { return nil }
-        let link = KeeperLink(launch: nil)
-        return (try? await link.start()) == nil ? nil : link
-    }, silence: {
-        guard #available(macOS 15.4, *) else { return "no keeper runs" }
-        return UnixSocket.silence(AppleKeeper.socket)
-    })
+    #if DEBUG
+    func seedTestPairing(_ value: KeptPairing) -> Bool {
+        guard Store.testing, Store.world != nil else { return false }
+        return pairings?.save(value) == true
+    }
+    #endif
+
     /// Why the helper ended or a pairing was dropped (#1122): states,
     /// durations, command numbers. Never a key, a code, a name or a site.
     nonisolated static let log = Logger(subsystem: "com.officecommun.search", category: "ApplePasswords")
