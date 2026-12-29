@@ -8,7 +8,7 @@ import XCTest
 final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
     let prefix = UUID().uuidString
     let personal = WKWebsiteDataStore.nonPersistent()
-    var settings = Store.settings
+    var settings: UserDefaults
     var saved: [Space]
     var profiles: [Profile] = [.personal]
     var erased = [UUID]()
@@ -17,7 +17,10 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     var announcements = [[Space]]()
     var acceptsSave = true
 
-    init(_ spaces: [Space]) { saved = spaces }
+    init(_ spaces: [Space], settings: UserDefaults = Store.settings) {
+        saved = spaces
+        self.settings = settings
+    }
 
     func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
     func attach(_ store: WKWebsiteDataStore, profile: UUID) {}

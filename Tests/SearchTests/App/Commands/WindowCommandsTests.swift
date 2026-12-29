@@ -25,9 +25,7 @@ final class WindowCommandsTests: XCTestCase {
         let events = PassthroughSubject<WindowInput.Event, Never>()
         let input = WindowInput.events(events.handleEvents(receiveSubscription: { _ in installs += 1 },
                                                            receiveCancel: { stops += 1 }).eraseToAnyPublisher())
-        var app = AppDependencies.live
-        app.launch = .init()
-        let windows = Browsers.isolated(input: input, application: app)
+        let windows = isolatedWindows(input: input)
         let main = windows.makeWindow(record: WindowRecord())
         let other = windows.makeWindow(record: WindowRecord())
         let popup = windows.makeWindow(record: WindowRecord(), websitePopup: true)

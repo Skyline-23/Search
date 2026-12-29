@@ -26,7 +26,7 @@ final class AccountListKeysTests: XCTestCase {
 
     private func browser() -> Browser {
         let link = StandInLink()
-        let browser = Browser(testAppleLink: link)
+        let browser = appleWindow(link: link)
         browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
         browser.applePasswords.standIn = link
         return browser
@@ -128,7 +128,7 @@ final class AccountListKeysTests: XCTestCase {
     /// bring up the app on the page's host.
     func testReturnOnOpenPasswordsApp() {
         let link = OpenRecorder()
-        let browser = Browser(testAppleLink: link)
+        let browser = appleWindow(link: link)
         defer { browser.closeAll() }
         browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
         let tab = UUID()

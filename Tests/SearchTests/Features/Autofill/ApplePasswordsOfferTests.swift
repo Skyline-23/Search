@@ -118,7 +118,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     private func browser() -> Browser {
         let link = StandInLink()
-        let browser = Browser(testAppleLink: link)
+        let browser = appleWindow(link: link)
         browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
         browser.applePasswords.standIn = link
         return browser

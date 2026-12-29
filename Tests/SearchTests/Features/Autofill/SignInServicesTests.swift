@@ -4,20 +4,16 @@ import WebKit
 import XCTest
 @testable import Search
 
-extension Browser {
-    convenience init(record: WindowRecord?, signIn: SignInServices) {
-        var app = AppDependencies.live
-        app.launch = .init()
-        app.signIn = { signIn }
-        self.init(record: record, dependencies: app.window(for: record, in: Browsers.isolated(application: app)))
-    }
-
-    convenience init(testAppleLink link: AppleLink) {
-        let apple = ApplePasswords(makeLink: { link })
-        self.init(record: WindowRecord(), signIn: SignInServices(
-            passwords: SignInServicesTests.Accounts(),
-            library: KeychainPasswords(), apple: apple, passkeys: Passkeys()
-        ))
+@MainActor
+extension XCTestCase {
+    func appleWindow(link: AppleLink) -> Browser {
+        let windows = isolatedWindows { app in
+            let apple = ApplePasswords(makeLink: { link })
+            let keys = app.passkeys
+            app.signIn = { SignInServices(passwords: EmptyPasswords(), library: EmptyPasswords(),
+                                          apple: apple, passkeys: keys) }
+        }
+        return windows.makeWindow(record: WindowRecord())
     }
 }
 
@@ -79,10 +75,11 @@ final class SignInServicesTests: XCTestCase {
 
     private func window(_ accounts: Accounts, _ user: String, keys: Keys) -> Browser {
         accounts.user = user
-        return Browser(record: WindowRecord(), signIn: SignInServices(
-            passwords: accounts,
-            library: KeychainPasswords(), apple: ApplePasswords(makeLink: { StandInLink() }), passkeys: keys
-        ))
+        let windows = isolatedWindows { app in
+            let apple = ApplePasswords(makeLink: { StandInLink() })
+            app.signIn = { SignInServices(passwords: accounts, library: EmptyPasswords(), apple: apple, passkeys: keys) }
+        }
+        return windows.makeWindow(record: WindowRecord())
     }
 
     private func show(_ browser: Browser, buildWebView: Bool = false) throws -> Tab {
@@ -102,15 +99,12 @@ final class SignInServicesTests: XCTestCase {
         let a = Accounts(), b = Accounts()
         let first = window(a, "ann", keys: Keys())
         let second = window(b, "bob", keys: Keys())
-        let prefs = first.prefs
-        let saved = (prefs.fillsPasswords, prefs.asksBeforeFilling)
-        defer {
-            (prefs.fillsPasswords, prefs.asksBeforeFilling) = saved
-            first.closeAll()
-            second.closeAll()
-        }
-        prefs.fillsPasswords = true
-        prefs.asksBeforeFilling = true
+        defer { first.closeAll(); second.closeAll() }
+        first.prefs.fillsPasswords = true
+        first.prefs.asksBeforeFilling = true
+        XCTAssertFalse(second.prefs.asksBeforeFilling)
+        second.prefs.fillsPasswords = true
+        second.prefs.asksBeforeFilling = true
         _ = try show(first)
         _ = try show(second)
         XCTAssertEqual(first.suggesting?.logins.map(\.user), ["ann"])
@@ -128,11 +122,7 @@ final class SignInServicesTests: XCTestCase {
         let accounts = Accounts()
         let browser = window(accounts, "ann", keys: Keys())
         let prefs = browser.prefs
-        let saved = (prefs.fillsPasswords, prefs.asksBeforeFilling)
-        defer {
-            (prefs.fillsPasswords, prefs.asksBeforeFilling) = saved
-            browser.closeAll()
-        }
+        defer { browser.closeAll() }
         prefs.fillsPasswords = true
         prefs.asksBeforeFilling = true
         let tab = try show(browser)
@@ -146,11 +136,7 @@ final class SignInServicesTests: XCTestCase {
         let accounts = Accounts()
         let browser = window(accounts, "ann", keys: Keys())
         let prefs = browser.prefs
-        let saved = (prefs.fillsPasswords, prefs.asksBeforeFilling)
-        defer {
-            (prefs.fillsPasswords, prefs.asksBeforeFilling) = saved
-            browser.closeAll()
-        }
+        defer { browser.closeAll() }
         prefs.fillsPasswords = true
         prefs.asksBeforeFilling = true
         _ = try show(browser)
@@ -167,11 +153,7 @@ final class SignInServicesTests: XCTestCase {
         let accounts = Accounts()
         let browser = window(accounts, "ann", keys: Keys())
         let prefs = browser.prefs
-        let saved = (prefs.fillsPasswords, prefs.asksBeforeFilling)
-        defer {
-            (prefs.fillsPasswords, prefs.asksBeforeFilling) = saved
-            browser.closeAll()
-        }
+        defer { browser.closeAll() }
         prefs.fillsPasswords = true
         prefs.asksBeforeFilling = true
         _ = try show(browser)

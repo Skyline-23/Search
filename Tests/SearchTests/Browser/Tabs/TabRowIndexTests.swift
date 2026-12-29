@@ -10,7 +10,8 @@ final class TabRowIndexTests: XCTestCase {
     }
 
     func testAnotherWindowDoesNotInvalidateAnUnrelatedRow() {
-        let a = Tab(), b = Tab()
+        let pages = isolatedWindows().pageServices
+        let a = Tab(services: pages), b = Tab(services: pages)
         let first = TabRowIndex([a], groups: [])
         let second = TabRowIndex([b], groups: [])
         b.pin = "B"
@@ -24,10 +25,11 @@ final class TabRowIndexTests: XCTestCase {
     }
 
     func testAnIndexNeverKeepsAClosedTabAliveThroughAMembership() {
-        let survivor = Tab()
+        let pages = isolatedWindows().pageServices
+        let survivor = Tab(services: pages)
         weak var closed: Tab?
         do {
-            let transient = Tab()
+            let transient = Tab(services: pages)
             closed = transient
             let index = TabRowIndex([transient, survivor], groups: [])
             XCTAssertEqual(index.groups[nil]?.count, 2)
@@ -37,20 +39,14 @@ final class TabRowIndexTests: XCTestCase {
 
     func testPinnedSplitOrderAndMembershipMatchAFullScan() throws {
         _ = NSApplication.shared
-        let name = "row-\(UUID())"
-        let store = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { store.removePersistentDomain(forName: name) }
-        var app = AppDependencies.live
-        app.preferences = Preferences(store: store, environment: .isolated)
-        app.launch = .init()
-        let browser = Browsers.isolated(application: app).makeWindow(record: WindowRecord())
+        let browser = isolatedWindows().makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         prefs.usesTabGroups = false
         prefs.sidebar = true
         prefs.listsPins = true
         prefs.splitView = true
-        let row = (0..<24).map { _ in Tab() }
+        let row = (0..<24).map { _ in Tab(services: browser.pageServices) }
         let group = TabGroup(id: UUID(), name: "A", collapsed: false)
         browser.tabGroups = [group]
         row[0].pin = "A"

@@ -17,27 +17,15 @@ extension Browsers {
 
 @MainActor
 extension XCTestCase {
-    /// A drawing or gesture test has real windows and controls. Only the
-    /// application domain and persistence are private to this test case.
-    func isolatedWindows(input: WindowInput? = nil, configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
-        let domain = "windows-\(UUID())"
-        let store = UserDefaults(suiteName: domain)!
-        var app = AppDependencies.live
-        app.preferences = Preferences(store: store, environment: .isolated)
-        app.launch = .init()
-        let agentFolder = FileManager.default.temporaryDirectory.appendingPathComponent("sa-\(UUID().uuidString.prefix(12))")
-        app.agentAccess = AgentAccess(folder: agentFolder, vault: MemoryVault())
-        app.permissions.trust = TrustAnswers()
-        app.permissions.certificates = ClientCertificates(source: KeychainCertificates())
-        app.fileTransfers = TransferServices(store: store, imports: FileImports(), exports: FileExports())
+    func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil,
+                         configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
+        var app = isolatedApplication()
         configure(&app)
-        let registry = Browsers.isolated(input: input, application: app)
+        let registry = Browsers.isolated(records: records, input: input, application: app)
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
             for browser in registry.all.reversed() { registry.discard(browser) }
             registry.automation.agents.stop()
-            try? FileManager.default.removeItem(at: agentFolder)
-            store.removePersistentDomain(forName: domain)
         }
         return registry
     }
@@ -46,17 +34,7 @@ extension XCTestCase {
     /// bookmarks.json, import provenance, or history.
     func libraryWindow() -> Browser {
         _ = NSApplication.shared
-        let windows = isolatedWindows { app in
-            let fixture = ProfileFixture([.first()])
-            fixture.settings = app.defaults
-            app.directory = fixture.make()
-            let history = app.directory.history(for: Space.firstID)
-            let list = app.directory.libraries.bookmarks(Profile.personalID)
-            addTeardownBlock { @MainActor in
-                list.retire()
-                history.retire()
-            }
-        }
+        let windows = isolatedWindows()
         let browser = windows.makeWindow(record: WindowRecord())
         windows.register(browser)
         return browser

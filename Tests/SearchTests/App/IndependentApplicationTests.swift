@@ -1,0 +1,94 @@
+import Combine
+import WebKit
+import XCTest
+@testable import Search
+
+@MainActor
+final class IndependentApplicationTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    override func setUp() { _ = NSApplication.shared }
+
+    func testFreshApplicationsShareNeitherProvidersNorDataForTheSameProfile() throws {
+        let a = isolatedWindows()
+        let b = isolatedWindows()
+        let one = a.makeWindow(record: WindowRecord())
+        let two = a.makeWindow(record: WindowRecord())
+        let other = b.makeWindow(record: WindowRecord())
+        defer { one.closeAll(); two.closeAll(); other.closeAll() }
+
+        XCTAssertEqual(one.spaceID, other.spaceID)
+        XCTAssertTrue(one.history === two.history)
+        XCTAssertTrue(one.bookmarks === two.bookmarks)
+        XCTAssertTrue(one.signIn.apple === two.signIn.apple)
+        XCTAssertTrue(one.signIn.passkeys === one.pageServices.passkeys)
+        XCTAssertFalse(one.signIn.apple === other.signIn.apple)
+        XCTAssertFalse(one.signIn.passkeys === other.signIn.passkeys)
+        XCTAssertFalse(one.webPermissions.trust === other.webPermissions.trust)
+        XCTAssertFalse(one.webPermissions.certificates === other.webPermissions.certificates)
+        XCTAssertFalse(one.webPermissions.portal === other.webPermissions.portal)
+        XCTAssertFalse(one.history === other.history)
+        XCTAssertFalse(one.bookmarks === other.bookmarks)
+        XCTAssertFalse(one.directory.store(for: one.spaceID) === other.directory.store(for: other.spaceID))
+        XCTAssertFalse(one.pageServices.display.icons === other.pageServices.display.icons)
+        XCTAssertFalse(one.pageServices.loading.shield === other.pageServices.loading.shield)
+        XCTAssertFalse(one.windowTools.panels() === other.windowTools.panels())
+        XCTAssertFalse(one.webPermissions.notifications() === other.webPermissions.notifications())
+
+        one.fileTransfers.imports.beginTermination()
+        XCTAssertTrue(two.fileTransfers.imports.isTerminating)
+        XCTAssertFalse(other.fileTransfers.imports.isTerminating)
+        XCTAssertFalse(one.fileTransfers.exports === other.fileTransfers.exports)
+        one.windowTools.shortcuts().clear("file.newTab")
+        XCTAssertNil(two.windowTools.shortcuts().key(for: "file.newTab"))
+        XCTAssertNotNil(other.windowTools.shortcuts().key(for: "file.newTab"))
+        XCTAssertNil(other.defaults.object(forKey: "shortcuts"))
+        one.pageServices.display.appearance.choose(false, for: "scope.example", native: false)
+        XCTAssertEqual(two.pageServices.display.appearance.sites["scope.example"], false)
+        XCTAssertNil(other.defaults.object(forKey: "dusk.sites"))
+        XCTAssertNil(other.pageServices.display.appearance.sites["scope.example"])
+    }
+
+    func testPrivatePagesUseTheirProfileProxyWithoutRegisteringForNotifications() throws {
+        let a = isolatedWindows()
+        let b = isolatedWindows()
+        let pages = a.pageServices
+        let network = try XCTUnwrap(pages.connections as? TestPageConnections)
+        let outside = try XCTUnwrap(b.pageServices.connections as? TestPageConnections)
+        let regular = pages.configuration(space: Space.firstID)
+        let privatePage = pages.configuration(shy: true, space: Space.firstID)
+        let open = ObjectIdentifier(regular.websiteDataStore)
+        let secret = ObjectIdentifier(privatePage.websiteDataStore)
+        XCTAssertNotEqual(open, secret)
+        XCTAssertEqual(network.proxies, [secret: Profile.personalID])
+        XCTAssertEqual(network.attached, [open])
+        XCTAssertTrue(regular.urlSchemeHandler(forURLScheme: LocalServers.scheme) === network)
+        XCTAssertTrue(privatePage.urlSchemeHandler(forURLScheme: LocalServers.scheme) === network)
+        XCTAssertTrue(outside.proxies.isEmpty)
+        XCTAssertTrue(outside.attached.isEmpty)
+    }
+
+    func testCaptureEventsDoNotReachTheNextApplicationOrReplayAPage() {
+        let first = isolatedWindows(), next = isolatedWindows()
+        var calls = 0
+        let page = WKWebView()
+        let events = first.pageServices.capture
+        let observation = events.requests.sink { event in
+            guard case .screen(let web) = event else { return XCTFail("Expected a screen request") }
+            XCTAssertTrue(page === web)
+            calls += 1
+        }
+        let other = next.pageServices.capture.requests.sink { _ in XCTFail("Unrelated page") }
+        events.send(.screen(page))
+        XCTAssertEqual(calls, 1)
+        observation.cancel()
+        let late = events.requests.sink { _ in XCTFail("Unexpected replay") }
+        late.cancel()
+        events.send(.screen(page))
+        XCTAssertEqual(calls, 1)
+        other.cancel()
+    }
+}

@@ -62,7 +62,7 @@ final class CaptivePortal: ObservableObject {
     /// Tabs opened from the bar.
     private var openedFromBar: Set<UUID> = []
 
-    private init() {}
+    init() {}
 
     // MARK: Lifecycle
 

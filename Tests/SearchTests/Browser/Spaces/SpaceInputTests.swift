@@ -18,9 +18,7 @@ final class SpaceInputTests: XCTestCase {
         let input = WindowInput.events(events.handleEvents(receiveSubscription: { _ in
             installs += 1
         }).eraseToAnyPublisher())
-        var app = AppDependencies.live
-        app.launch = .init()
-        let left = Browsers.isolated(input: input, application: app)
+        let left = isolatedWindows(input: input)
         let right = isolatedWindows()
         let a = left.makeWindow(record: WindowRecord())
         let b = right.makeWindow(record: WindowRecord())
