@@ -108,6 +108,7 @@ extension Browser {
         // had been, the window's buttons over it — and slid out again.
         if folded, peeking {
             columnMotion.foldTicket += 1
+            columnMotion.redraw = nil
             moveColumn(out: true) {
                 self.peeking = false
                 self.folded = false
@@ -120,10 +121,11 @@ extension Browser {
         // A reveal from the keyboard may still be waiting for its first frame.
         columnMotion.held = false
         columnMotion.foldTicket += 1
+        columnMotion.redraw = nil
         // Going away, however the column or the strip moves, what a page
         // grows into is in its own colour until WebKit has drawn it there
         // (see cover). Called off, it shrinks back and the cover goes.
-        if !folded, !foldingAway, !prefs.liveReflow { Browser.cover(shownPages) }
+        if !folded, !foldingAway, !prefs.liveReflow { cover(shownPages) }
         // Pressed again before the column went: it stays.
         if foldingAway {
             foldingAway = false
@@ -149,7 +151,7 @@ extension Browser {
         if !prefs.liveReflow, !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
             let ticket = columnMotion.foldTicket
             foldingAway = true
-            Browser.drawn(pages, within: 0.12) { [weak self] in
+            columnMotion.redraw = Browser.drawn(pages, within: 0.12).sink { [weak self] in
                 guard let self, ticket == self.columnMotion.foldTicket, self.foldingAway else { return }
                 self.moveColumn(out: false) {
                     self.foldingAway = false
@@ -222,7 +224,7 @@ extension Browser {
 
     /// The pages on screen beside the column: the one in front, and its
     /// other half in Split View.
-    private var shownPages: [WKWebView] {
+    private var shownPages: [PageView] {
         guard let active else { return [] }
         // Not `tabs`: a local of that name is in scope in its own closure,
         // which Swift 6.3 rejects as captured before it is declared.
@@ -230,31 +232,40 @@ extension Browser {
         return shown.compactMap { $0.isWeb && !$0.asleep && !$0.floating ? $0.built : nil }
     }
 
-    /// `done` once each of `pages` has its new size and WebKit has put it
-    /// on screen drawn at that size — its next presentation after the
-    /// resize, asked of its private side — or after `within` seconds,
-    /// whichever is first: a WebKit without that question, or a page too
-    /// busy to answer, holds nothing up for long.
-    static func drawn(_ pages: [WKWebView], within: TimeInterval, _ done: @escaping @MainActor () -> Void) {
-        var finished = false
-        let finish = {
-            guard !finished else { return }
-            finished = true
-            done()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + within) { MainActor.assumeIsolated { finish() } }
-        // Asked before the layout that resizes them, the next presentation
-        // is the one already on its way, at the old size.
+    /// Wait for an actual frame change. A nested layout can resize more
+    /// than one pane, so inspect all final bounds on the next main turn.
+    private static func resized(_ pages: [PageView]) -> AnyPublisher<Void, Never> {
         let sizes = pages.map(\.frame.size)
-        func resized() {
-            guard !finished else { return }
-            guard zip(pages, sizes).contains(where: { $0.frame.size != $1 }) else {
-                DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
-                return
+        return Publishers.MergeMany(pages.map(\.frameChanges))
+            .receive(on: DispatchQueue.main)
+            .first { _ in zip(pages, sizes).contains { $0.frame.size != $1 } }
+            .eraseToAnyPublisher()
+    }
+
+    /// Only the visible slide waits on this deadline. Timer coalescing can
+    /// cost another frame after a stalled page. Ask for a single precise
+    /// wakeup and cancel it as soon as WebKit answers or the fold reverses.
+    private static func redrawDeadline(after seconds: TimeInterval) -> AnyPublisher<Void, Never> {
+        Deferred {
+            let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+            return Future<Void, Never> { resolve in
+                timer.setEventHandler { resolve(.success(())) }
+                timer.schedule(deadline: .now() + seconds)
+                timer.activate()
             }
-            presented(pages, finish)
+            .handleEvents(receiveCompletion: { _ in timer.cancel() }, receiveCancel: { timer.cancel() })
         }
-        DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
+        .eraseToAnyPublisher()
+    }
+
+    /// WebKit has presented every pane at its new size or we have reached
+    /// the original bound. A page that never resizes wakes no polling loop.
+    static func drawn(_ pages: [PageView], within seconds: TimeInterval) -> AnyPublisher<Void, Never> {
+        resized(pages)
+            .flatMap { presented(pages) }
+            .merge(with: redrawDeadline(after: seconds))
+            .first()
+            .eraseToAnyPublisher()
     }
 
     /// What each of `pages` grows into, once its size changes, covered in
@@ -272,47 +283,42 @@ extension Browser {
     /// only what the page hasn't drawn, in the colour WebKit gives the
     /// page's surround, and goes once the page has been put on screen at
     /// its new size, or after a second whatever happens.
-    static func cover(_ pages: [WKWebView]) {
+    func cover(_ pages: [PageView]) {
+        columnMotion.sizing = nil
         guard !pages.isEmpty else { return }
         let sizes = pages.map(\.frame.size)
-        let until = CFAbsoluteTimeGetCurrent() + 0.25
-        // Covered here, so the stage leaves them be (PaneStage.backPages).
-        pages.forEach { FoldCover.coming.add($0) }
-        func resized() {
-            let grown = zip(pages, sizes).filter { page, size in
-                page.frame.width > size.width + 0.5 || page.frame.height > size.height + 0.5
+        let deadline = Just(()).delay(for: .milliseconds(250), scheduler: DispatchQueue.main)
+        let sizing = Self.resized(pages)
+            .prefix(untilOutputFrom: deadline)
+            .sink(receiveCompletion: { [weak self] _ in self?.columnMotion.sizing = nil },
+                  receiveValue: { [weak self] in
+                      let grown = zip(pages, sizes).filter { page, size in
+                          page.frame.width > size.width + 0.5 || page.frame.height > size.height + 0.5
+                      }
+                      self?.coverNewArea(grown)
+                  })
+        columnMotion.sizing = sizing
+        for page in pages { page.pendingFoldCover = sizing }
+    }
+
+    private func coverNewArea(_ grown: [(PageView, CGSize)]) {
+        guard !grown.isEmpty else { return }
+        var covers: [FoldCover] = []
+        for (page, old) in grown {
+            for rect in Self.undrawn(page, old: old) {
+                let cover = FoldCover(frame: rect)
+                cover.wantsLayer = true
+                cover.layer?.backgroundColor = page.underPageBackgroundColor.cgColor
+                page.addSubview(cover)
+                covers.append(cover)
             }
-            guard !grown.isEmpty else {
-                guard CFAbsoluteTimeGetCurrent() < until,
-                      zip(pages, sizes).allSatisfy({ $0.frame.size == $1 }) else {
-                    pages.forEach { FoldCover.coming.remove($0) }
-                    return
-                }
-                DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
-                return
-            }
-            pages.forEach { FoldCover.coming.remove($0) }
-            var covers: [NSView] = []
-            for (page, old) in grown {
-                for rect in undrawn(page, old: old) {
-                    let cover = FoldCover(frame: rect)
-                    cover.wantsLayer = true
-                    cover.layer?.backgroundColor = page.underPageBackgroundColor.cgColor
-                    page.addSubview(cover)
-                    covers.append(cover)
-                }
-            }
-            Bench.foldCovers = covers.count
-            var gone = false
-            let remove = {
-                guard !gone else { return }
-                gone = true
-                covers.forEach { $0.removeFromSuperview() }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { remove() } }
-            presented(grown.map(\.0), remove)
         }
-        DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
+        if Store.testing { automation.bench.foldCovers = covers.count }
+        let deadline = Just(()).delay(for: .seconds(1), scheduler: DispatchQueue.main)
+        let ready = Self.presented(grown.map(\.0)).merge(with: deadline).first()
+        for cover in covers {
+            cover.removal = ready.sink { [weak cover] in cover?.removeFromSuperview() }
+        }
     }
 
     /// The part of `page`, now larger than `old`, that WebKit has yet to
@@ -331,21 +337,21 @@ extension Browser {
         return rects
     }
 
-    private static func presented(_ pages: [WKWebView], _ finish: @escaping @MainActor () -> Void) {
-        var left = pages.count
+    private static func presented(_ pages: [PageView]) -> AnyPublisher<Void, Never> {
         let ask = NSSelectorFromString("_doAfterNextPresentationUpdate:")
-        for page in pages {
-            guard page.responds(to: ask), let imp = page.method(for: ask) else { continue }
-            typealias Then = @convention(block) () -> Void
-            typealias After = @convention(c) (AnyObject, Selector, Then) -> Void
-            let then: Then = {
-                MainActor.assumeIsolated {
-                    left -= 1
-                    if left == 0 { finish() }
-                }
+        typealias Then = @convention(block) () -> Void
+        typealias After = @convention(c) (AnyObject, Selector, Then) -> Void
+        let requests = pages.map { page -> AnyPublisher<Void, Never> in
+            guard page.responds(to: ask), let imp = page.method(for: ask) else {
+                // Keep waiting for the caller's deadline on older WebKit.
+                return Empty(completeImmediately: false).eraseToAnyPublisher()
             }
-            unsafeBitCast(imp, to: After.self)(page, ask, then)
+            return Future<Void, Never> { resolve in
+                let then: Then = { MainActor.assumeIsolated { resolve(.success(())) } }
+                unsafeBitCast(imp, to: After.self)(page, ask, then)
+            }.eraseToAnyPublisher()
         }
+        return Publishers.MergeMany(requests).collect().map { _ in () }.eraseToAnyPublisher()
     }
 
     var canToggleFloatingSidebar: Bool {
@@ -1639,10 +1645,7 @@ final class ColumnPointer {
 /// What a page has yet to draw while it grows (see Browser.cover): its
 /// own colour, never in the way of the pointer.
 final class FoldCover: NSView {
-    /// Pages about to grow with ⌘S, whose new room a cover is coming for:
-    /// the stage doesn't clear their ground for it as well (see
-    /// PaneStage.backPages).
-    @MainActor static let coming = NSHashTable<WKWebView>.weakObjects()
+    var removal: AnyCancellable?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override var isOpaque: Bool { true }

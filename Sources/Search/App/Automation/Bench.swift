@@ -71,7 +71,7 @@ final class Bench {
     static var bodies: [String: Int] = [:]
     /// How many covers the last ⌘S laid over what a page had yet to draw
     /// (see Browser.cover).
-    static var foldCovers = 0
+    var foldCovers = 0
     /// "icloudpair": Sync with iCloud over a stand-in, test runs only.
     private lazy var pairingSuite = "com.officecommun.search.icloudpair." + UUID().uuidString
     private var pair: (sync: ICloudSync, engine: ICloudFolderEngine)?
@@ -2002,7 +2002,7 @@ final class Bench {
             }
             for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
             Bench.bodies = [:]
-            Bench.foldCovers = 0
+            self.foldCovers = 0
             // "reduceMotion": the Mac's Reduce Motion as this run should see
             // it (true, false, or null for the Mac's own), kept afterwards.
             if request.keys.contains("reduceMotion") { Motion.testReduceMotion = request["reduceMotion"] as? Bool }
@@ -2013,7 +2013,7 @@ final class Bench {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                 for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
                 answer(["folded": browser.folded, "pageBefore": before, "passes": passes, "lights": lights ?? NSNull(),
-                        "slides": browser.prefs.slidesColumn, "covers": Bench.foldCovers,
+                        "slides": browser.prefs.slidesColumn, "covers": self.foldCovers,
                         "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
             }
 

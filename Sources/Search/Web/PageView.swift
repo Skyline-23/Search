@@ -428,6 +428,18 @@ final class PageView: WKWebView, NSTextContent {
     /// `load` now, or in its turn while the page is out of sight (LoadTurns).
     func inTurn(_ load: any PageLoad) { pageServices.turns.start(self, load) }
 
+    /// Only allocate a signal for a page that has participated in a fold.
+    private var sizes: PassthroughSubject<Void, Never>?
+    var frameChanges: AnyPublisher<Void, Never> {
+        let stream = sizes ?? PassthroughSubject<Void, Never>()
+        sizes = stream
+        return stream.eraseToAnyPublisher()
+    }
+
+    /// A pending fold supplies its own background over the new part of
+    /// this page. Cancelling the resize subscription clears this weak link.
+    weak var pendingFoldCover: AnyCancellable?
+
     /// WebKit draws the page in a view of its own, sized with this one, and
     /// AppKit rounds a view it sizes to the screen's pixels as it is seen at
     /// that moment. A peek is sized as it grows in, seen at 98%, so that view
@@ -439,6 +451,7 @@ final class PageView: WKWebView, NSTextContent {
     /// point wide on whole pixels.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        sizes?.send(())
         if let window, !PageRoom.contains(window), !seenScaled,
            newSize.width >= 320, newSize.height >= 240 {
             pageServices.lastPageSize = newSize

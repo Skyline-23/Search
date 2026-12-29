@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import WebKit
 import SwiftUI
 import XCTest
 @testable import Search
@@ -22,6 +24,42 @@ final class FoldGlassTests: WindowTestCase {
         browser?.closeAll()
         restore?()
         try await super.tearDown()
+    }
+
+    func testWaitingForAResizeEndsWithoutChangingAnotherPage() async throws {
+        _ = NSApplication.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        self.browser = browser
+        let page = PageView(services: testWindows.pageServices, frame: NSRect(x: 0, y: 0, width: 640, height: 480),
+                            configuration: WKWebViewConfiguration())
+        let other = PageView(services: testWindows.pageServices, frame: page.frame, configuration: WKWebViewConfiguration())
+        browser.cover([page])
+        XCTAssertNotNil(page.pendingFoldCover)
+        XCTAssertNil(other.pendingFoldCover)
+        browser.cover([other])
+        XCTAssertNil(page.pendingFoldCover)
+        XCTAssertNotNil(other.pendingFoldCover)
+        other.setFrameSize(NSSize(width: 480, height: 480))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(other.pendingFoldCover)
+        XCTAssertFalse(other.subviews.contains { $0 is FoldCover })
+        XCTAssertTrue(page.subviews.allSatisfy { !($0 is FoldCover) })
+    }
+
+    func testRedrawDeadlineEndsOnceAndDoesNotDeliverAfterCancellation() async throws {
+        _ = NSApplication.shared
+        let page = PageView(services: testWindows.pageServices, frame: NSRect(x: 0, y: 0, width: 640, height: 480),
+                            configuration: WKWebViewConfiguration())
+        var delivered = 0
+        let first = Browser.drawn([page], within: 0.01).sink { delivered += 1 }
+        first.cancel()
+        let second = Browser.drawn([page], within: 0.02).sink { delivered += 1 }
+        defer { second.cancel() }
+        try await Task.sleep(for: .milliseconds(70))
+        XCTAssertEqual(delivered, 1)
+        page.setFrameSize(NSSize(width: 800, height: 600))
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(delivered, 1)
     }
 
     func testTheColumnKeepsTheGlassUntilItHasGone() async throws {
