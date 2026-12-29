@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../Sources/Search/Web/Navigation/PopupGesture.swift'), 'utf8');
-const script = source.match(/static let script = """\n([\s\S]*?)\n    """/)[1];
+const script = source.match(/static let script = """\n([\s\S]*?)\n    """/)[1]
+  .replaceAll('\\\\', '\\'); // Swift string escapes the newline in the message.
 const listeners = new Map();
 const sent = [];
 vm.runInNewContext(script, {
@@ -35,11 +36,20 @@ event('keyup', { key: 'Enter' });
 event('mousedown');
 event('click', { detail: 0 });
 event('contextmenu');
-assert.deepEqual(sent, ['input', 'input', 'click', 'menu']);
+assert.deepEqual(sent, ['input', 'input+mouse', 'click', 'menu+mouse']);
 event('mousedown', { button: 1 });
-assert.equal(sent.at(-1), 'middle');
+assert.equal(sent.at(-1), 'middle+mouse');
 event('mousedown', { button: 0 });
-assert.equal(sent.at(-1), 'input');
+assert.equal(sent.at(-1), 'input+mouse');
+const link = { tagName: 'A', href: 'https://example.test/docs' };
+const pathToLink = () => [{ tagName: 'SPAN' }, link];
+event('click', { detail: 1, composedPath: pathToLink, metaKey: true, shiftKey: true });
+assert.equal(sent.at(-1), 'click+cmd+shift+mouse\n' + link.href);
+event('contextmenu', { composedPath: pathToLink });
+assert.equal(sent.at(-1), 'menu+mouse\n' + link.href);
+link.href += 'a'.repeat(2000);
+event('contextmenu', { composedPath: pathToLink });
+assert.equal(sent.at(-1), 'menu+mouse', 'a truncated address cannot open in another browser');
 event('keydown', { key: ' ', repeat: false });
 assert.equal(sent.at(-1), 'input');
 console.log('Popup gesture listener: trusted input accepted; synthetic, repeated and modifier keys refused.');
