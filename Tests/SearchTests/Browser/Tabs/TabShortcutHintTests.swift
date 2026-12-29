@@ -4,25 +4,25 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TabShortcutHintTests: XCTestCase {
+final class TabShortcutHintTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testDefaultAndPersistence() {
-        let saved = Store.settings.object(forKey: "tabs.shortcuts")
-        defer { Store.settings.set(saved, forKey: "tabs.shortcuts") }
-        Store.settings.removeObject(forKey: "tabs.shortcuts")
-        XCTAssertFalse(Preferences().showsTabShortcuts)
-        let prefs = Preferences()
+        let saved = testWindows.preferences.store.object(forKey: "tabs.shortcuts")
+        defer { testWindows.preferences.store.set(saved, forKey: "tabs.shortcuts") }
+        testWindows.preferences.store.removeObject(forKey: "tabs.shortcuts")
+        XCTAssertFalse(reloadedPreferences().showsTabShortcuts)
+        let prefs = reloadedPreferences()
         prefs.showsTabShortcuts = true
-        XCTAssertTrue(Preferences().showsTabShortcuts)
+        XCTAssertTrue(reloadedPreferences().showsTabShortcuts)
     }
 
     func testNumbersFollowVisibleTabsIncludingPinsGroupsAndSplits() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsTabShortcuts, prefs.usesTabGroups, prefs.splitView)
         defer {
@@ -69,7 +69,7 @@ final class TabShortcutHintTests: XCTestCase {
     /// (#1186).
     func testFoldedGroupHoldingNoPageIsPassedOver() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsTabShortcuts, prefs.usesTabGroups)
         defer {
@@ -108,7 +108,10 @@ final class TabShortcutHintTests: XCTestCase {
 
     func testCommandEventsAndFocusLoss() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        // This integration test sends real modifier events through AppKit.
+        // Other fixtures do not install an application event monitor.
+        let registry = isolatedWindows(input: .application)
+        let browser = registry.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsTabShortcuts, prefs.sidebar, prefs.usesTabGroups, prefs.splitView)
         prefs.showsTabShortcuts = true
@@ -124,10 +127,10 @@ final class TabShortcutHintTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
-        let previousFront = Shared.windows.focus.browser
-        Shared.windows.focus.set(browser)
+        let previousFront = registry.focus.browser
+        registry.focus.set(browser)
         defer {
-            Shared.windows.focus.set(previousFront)
+            registry.focus.set(previousFront)
             browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
