@@ -229,11 +229,17 @@ enum DeveloperApplication {
     private static let storageValueLimit = 64 * 1024
     private static let cookieLimit = 4096
 
-    private struct CookieWrite: Hashable {
+    fileprivate struct CookieWrite: Hashable {
         let store: ObjectIdentifier
-        let cookie: Cookie
+        let cookie: DeveloperApplicationValue.Cookie
     }
-    private static var cookieWrites: Set<CookieWrite> = []
+
+    /// A write can outlive the panel that started it. Reopening the same
+    /// store through this host must keep the in-flight exclusion.
+    @MainActor
+    final class CookieWrites {
+        fileprivate var pending: Set<CookieWrite> = []
+    }
 
     /// Probe the currently committed document only. No data survives navigation
     /// or leaves the window, and the native inspector remains hidden.
@@ -1070,8 +1076,8 @@ enum DeveloperApplication {
         else { throw Issue.invalidCookieValue }
         let jar = web.configuration.websiteDataStore.httpCookieStore
         let write = CookieWrite(store: ObjectIdentifier(jar), cookie: key)
-        guard cookieWrites.insert(write).inserted else { throw Issue.cookieBusy }
-        defer { cookieWrites.remove(write) }
+        guard session.cookieWrites.pending.insert(write).inserted else { throw Issue.cookieBusy }
+        defer { session.cookieWrites.pending.remove(write) }
 
         let current = try await editableCookie(key, address: document.cookieAddress, in: web)
         guard current.value.utf8.elementsEqual(original.utf8) else { throw Issue.valueChanged }

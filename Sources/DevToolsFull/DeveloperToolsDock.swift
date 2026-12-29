@@ -151,6 +151,7 @@ final class DeveloperInspection {
 final class DeveloperTools: ObservableObject {
     let inspection = DeveloperInspection()
     private lazy var properties = DeveloperCSSCatalog()
+    lazy var cookieWrites = DeveloperApplication.CookieWrites()
     lazy var reloads = DeveloperServiceWorkerReloads(defaults: defaults, inspection: inspection)
     lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
     private(set) weak var owner: DeveloperDockOwner?
@@ -211,7 +212,8 @@ final class DeveloperTools: ObservableObject {
             close()
             let store = console(isPrivate: owner?.host?.isPrivate(web) ?? true)
             let opened = DeveloperToolsSession(web: web, client: owner?.host, defaults: defaults,
-                                               shell: shell, files: files, properties: properties, console: store, after: closing)
+                                               shell: shell, files: files, properties: properties,
+                                                   cookieWrites: cookieWrites, console: store, after: closing)
             session = opened
             keys.install(on: self)
             if let host = owner?.host {
