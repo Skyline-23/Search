@@ -52,10 +52,3 @@ extension Browsers {
                 dependencies: dependencies(for: record))
     }
 }
-
-extension Browser {
-    convenience init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
-        self.init(record: record, websitePopup: websitePopup, privateWindow: privateWindow,
-                  dependencies: Shared.windows.dependencies(for: record))
-    }
-}

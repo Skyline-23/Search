@@ -87,14 +87,8 @@ enum Web {
         return pool
     }()
 
-    static func configuration(shy: Bool = false, space: UUID? = nil, store: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
-        MainActor.assumeIsolated { PageServices.live.configuration(shy: shy, space: space, store: store) }
-    }
-
-    static var playback: WKAudiovisualMediaTypes { MainActor.assumeIsolated { PageServices.live.playback } }
-
     /// Every live page view, for preferences that apply across windows and for the bench.
-    @MainActor static var pages: NSHashTable<PageView> { PageServices.live.views }
+    @MainActor static var pages: NSHashTable<PageView> { Shared.windows.pageServices.views }
 
     /// Closes a view's page now, as freeing the view would. The name is
     /// outside the public framework, so it is asked first.
@@ -195,6 +189,11 @@ enum Web {
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, goesBack)
     }
 
+    /// Tab goes to every link on a page too, not only to fields and
+    /// buttons: Safari's "Press Tab to highlight each item on a webpage",
+    /// off there as here (#2107). ⌥Tab does the other one either way, which
+    /// WebKit decides. Buttons and other controls also follow the Mac's own
+    /// System Settings › Keyboard › Keyboard navigation, as in Safari.
     static func tabLinks(_ preferences: WKPreferences, settings: UserDefaults) {
         preferences.tabFocusesLinks = settings.bool(forKey: Preferences.tabLinksKey)
     }

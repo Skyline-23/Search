@@ -604,10 +604,8 @@ final class Browser: NSObject, ObservableObject {
     /// its own to the others (see Twins.swift); and whether it is about to.
     var twinsJoined = false
     var twinsDue = false
-    /// The first browser does what is done once for the app.
-    /// The first window restores the previous session from disk.
-    override convenience init() { self.init(record: nil) }
 
+    /// The first window restores the previous session from disk.
     init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false,
          dependencies: WindowDependencies) {
         self.privateWindow = privateWindow

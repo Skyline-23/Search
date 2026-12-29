@@ -105,16 +105,4 @@ final class PageServices {
         }
         display.icons.forgetShy()
     }
-
-    /// Views created independently of a window, including WebKit helpers.
-    static var live: PageServices { Shared.windows.pageServices }
-}
-
-extension Tab {
-    convenience init(shy: Bool = false, bench: Bool = false, configuration: WKWebViewConfiguration? = nil) {
-        self.init(services: .live, shy: shy, bench: bench, configuration: configuration)
-    }
-
-    convenience init(space: UUID) { self.init(services: .live, space: space) }
-    convenience init(drawing: Void) { self.init(services: .live, drawing: drawing) }
 }
