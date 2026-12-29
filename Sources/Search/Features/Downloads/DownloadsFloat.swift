@@ -12,37 +12,42 @@ import SwiftUI
 // fading; at once with Reduce Motion. It goes with a click anywhere else,
 // Escape, the button again, or Search going to the back.
 @MainActor
-enum DownloadsFloat {
-    private static var panel: Panel?
-    private static var presence: Presence?
+final class DownloadsFloat {
+    private let input: WindowInput?
+
+    init(input: WindowInput?) {
+        self.input = input
+    }
+
+    /// The parent window retains its child. The panel content can also
+    /// refer to this browser, so do not retain the panel back from here.
+    private weak var panel: Panel?
+    private var presence: Presence?
     /// One on its way out, still fading: taken away at once if another
     /// comes in meanwhile.
-    private static var leaving: Panel?
-    private static weak var owner: Browser?
-    private static weak var anchor: NSView?
-    private static var edge: Edge = .bottom
+    private weak var leaving: Panel?
+    private weak var owner: Browser?
+    private weak var anchor: NSView?
+    private var edge: Edge = .bottom
     /// Beside a button in the window's top half: hanging from the button's
     /// top rather than standing on its bottom (see hangs(button:in:)).
-    private static var hanging = false
-    private static var watches: [Any] = []
-    /// The list changing while the card is in: it grows or shrinks to it.
-    private static var listening: [AnyCancellable] = []
-    private static var monitor: Any?
+    private var hanging = false
+    private var listening = Set<AnyCancellable>()
+    private var departure: AnyCancellable?
 
-    /// Beside `button`, in `browser`'s window. `edge`: the side of the button
-    /// it stands on — under a button in the row, beside one in the column.
-    static func show(_ browser: Browser, from button: NSView, edge: Edge) {
+    /// The edge is relative to the button in its own window.
+    func show(_ browser: Browser, from button: NSView, edge: Edge) {
         guard let window = button.window else { return }
         if let shown = owner, shown !== browser { shown.downloadsHanging = false }
         hide()
         owner = browser
         anchor = button
         self.edge = edge
-        hanging = hangs(button: window.convertToScreen(button.convert(button.bounds, to: nil)),
+        hanging = Self.hangs(button: window.convertToScreen(button.convert(button.bounds, to: nil)),
                         in: window.convertToScreen(window.contentLayoutRect))
 
         let presence = Presence()
-        let host = FirstClick(rootView: content(browser, edge: edge, hanging: hanging, presence: presence))
+        let host = FirstClick(rootView: Self.content(browser, edge: edge, hanging: hanging, presence: presence))
         let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                           backing: .buffered, defer: false)
         panel.contentView = host
@@ -65,55 +70,57 @@ enum DownloadsFloat {
         window.addChildWindow(panel, ordered: .above)
         // A download coming in or the list cleared: the card's height
         // follows. Published before the change, so measured after it.
-        let relayout: (Any) -> Void = { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { if self.presence === presence { place(animated: true) } } }
-        }
-        listening = [browser.loot.$kept.dropFirst().sink(receiveValue: relayout),
-                     browser.fetches.$entries.dropFirst().sink(receiveValue: relayout)]
-        // In, from the next frame: the first one draws it as it starts.
-        DispatchQueue.main.async {
-            guard self.presence === presence else { return }
+        browser.loot.$kept.dropFirst().map { _ in () }
+            .merge(with: browser.fetches.$entries.dropFirst().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard self?.presence === presence else { return }
+                self?.place(animated: true)
+            }
+            .store(in: &listening)
+        // Draw the first frame at the button before the card grows.
+        DispatchQueue.main.async { [weak self] in
+            guard self?.presence === presence else { return }
             withAnimation(Motion.settle) { presence.shown = true }
         }
 
         let center = NotificationCenter.default
-        watches = [
-            center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { _ in
-                MainActor.assumeIsolated { place() }
-            },
-            center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-                MainActor.assumeIsolated { owner?.downloadsHanging = false }
-            },
-            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { owner?.downloadsHanging = false }
-            },
-        ]
-        // A click anywhere but the card and its own button, or Escape. The
-        // button is left to itself: it closes the card by toggling, and
-        // closing here first would only have it open again.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { event in
-            guard let panel = DownloadsFloat.panel else { return event }
-            if event.type == .keyDown {
-                guard event.keyCode == 53 else { return event }
-                owner?.downloadsHanging = false
-                return nil
+        center.publisher(for: NSWindow.didResizeNotification, object: window)
+            .sink { [weak self] _ in self?.place() }
+            .store(in: &listening)
+        center.publisher(for: NSWindow.willCloseNotification, object: window)
+            .sink { [weak self] _ in
+                self?.owner?.downloadsHanging = false
+                self?.hide()
             }
-            if event.window === panel { return event }
-            if let anchor, event.window === anchor.window,
-               anchor.convert(anchor.bounds, to: nil).contains(event.locationInWindow) { return event }
+            .store(in: &listening)
+        input?.deactivations.sink { [weak self] in self?.owner?.downloadsHanging = false }
+            .store(in: &listening)
+        input?.publisher(matching: [.leftMouseDown, .rightMouseDown, .keyDown])
+            .sink { [weak self] input in self?.dismiss(on: input) }
+            .store(in: &listening)
+    }
+
+    private func dismiss(on input: WindowInput.Event) {
+        guard let panel else { return }
+        let event = input.value
+        if event.type == .keyDown {
+            guard event.keyCode == 53 else { return }
             owner?.downloadsHanging = false
-            return event
+            input.consume()
+            return
         }
+        guard event.window !== panel else { return }
+        if let anchor, event.window === anchor.window,
+           anchor.convert(anchor.bounds, to: nil).contains(event.locationInWindow) { return }
+        owner?.downloadsHanging = false
     }
 
     /// Away: shrinking back into the button as it fades, or at once —
     /// another card coming in, a window closing, Reduce Motion.
-    static func hide(animated: Bool = false) {
-        watches.forEach(NotificationCenter.default.removeObserver)
-        watches = []
-        listening = []
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+    private func hide(animated: Bool = false) {
+        listening.removeAll()
+        departure = nil
         if let leaving { take(leaving) }
         leaving = nil
         if let panel {
@@ -122,11 +129,12 @@ enum DownloadsFloat {
                 panel.ignoresMouseEvents = true
                 leaving = panel
                 withAnimation(out) { presence.shown = false }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                    guard leaving === panel else { return }
-                    take(panel)
-                    leaving = nil
-                }
+                departure = Just(()).delay(for: .milliseconds(160), scheduler: DispatchQueue.main)
+                    .sink { [weak self, weak panel] in
+                        guard let self, let panel, self.leaving === panel else { return }
+                        self.take(panel)
+                        self.leaving = nil
+                    }
             } else {
                 take(panel)
             }
@@ -136,13 +144,13 @@ enum DownloadsFloat {
         owner = nil
     }
 
-    private static func take(_ panel: Panel) {
+    private func take(_ panel: Panel) {
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
     }
 
     /// Only the one shown for `browser`: another window's card stays.
-    static func hide(for browser: Browser, animated: Bool = false) {
+    func hide(for browser: Browser, animated: Bool = false) {
         guard owner === browser else { return }
         hide(animated: animated)
     }
@@ -192,19 +200,19 @@ enum DownloadsFloat {
     /// inside the window and its screen, and never over the button: short
     /// of room on the button's side, it is smaller rather than pushed back
     /// onto it.
-    private static func place(animated: Bool = false) {
+    private func place(animated: Bool = false) {
         guard let panel, let anchor, let window = anchor.window, let owner else { return }
         let gap = Metrics.cardGap
         let button = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         var room = window.convertToScreen(window.contentLayoutRect).insetBy(dx: gap, dy: gap)
         if let screen = window.screen?.visibleFrame { room = room.intersection(screen) }
         let windowHeight = window.contentLayoutRect.height
-        let widest = layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
+        let widest = Self.layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
                             windowHeight: windowHeight, hanging: hanging)
-        let spot = layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
-                          windowHeight: windowHeight, content: height(of: owner, width: widest.card.width),
+        let spot = Self.layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
+                          windowHeight: windowHeight, content: Self.height(of: owner, width: widest.card.width),
                           hanging: hanging)
-        move(panel, to: spot.window, animated: animated)
+        Self.move(panel, to: spot.window, animated: animated)
     }
 
     /// One animation of the window's frame, by Core Animation, while the

@@ -9,6 +9,18 @@ final class WindowPopovers {
     private(set) lazy var pinPreview = PinPreview(input: input)
     private(set) lazy var spaceTip = SpaceTip(input: input)
 
+    private var presentedDownloads: DownloadsFloat?
+    var downloads: DownloadsFloat {
+        if let presentedDownloads { return presentedDownloads }
+        let presenter = DownloadsFloat(input: input)
+        presentedDownloads = presenter
+        return presenter
+    }
+
+    func close(in browser: Browser) {
+        presentedDownloads?.hide(for: browser)
+    }
+
     init(input: WindowInput?) {
         self.input = input
     }

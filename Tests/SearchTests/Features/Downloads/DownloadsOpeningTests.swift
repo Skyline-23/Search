@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -265,6 +266,43 @@ final class DownloadsOpeningTests: WindowTestCase {
     /// The window's height changes as one animation: many frames, each a
     /// small step, ending where asked (idea 897). Staged far off every
     /// screen, never in front of anything.
+    func testDownloadsLoseTheirInputWithTheOwningWindow() throws {
+        let input = PassthroughSubject<WindowInput.Event, Never>()
+        let left = isolatedWindows(input: .events(input.eraseToAnyPublisher()))
+        let browser = left.makeWindow(record: WindowRecord())
+        let other = left.makeWindow(record: WindowRecord())
+        let separate = testWindows.makeWindow(record: WindowRecord())
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 900, height: 680),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            browser.popovers.downloads.hide(for: browser)
+            window.close()
+            other.closeAll()
+            separate.closeAll()
+        }
+        let button = NSView(frame: CGRect(x: 400, y: 580, width: 30, height: 30))
+        window.contentView?.addSubview(button)
+        browser.downloadsHanging = true
+        separate.downloadsHanging = true
+        browser.popovers.downloads.show(browser, from: button, edge: .bottom)
+        XCTAssertEqual(window.childWindows?.count, 1)
+        other.popovers.downloads.hide(for: other)
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                timestamp: 1, windowNumber: 0, context: nil, characters: "\u{1B}",
+                                                charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+        let escape = WindowInput.Event(key)
+        input.send(escape)
+        XCTAssertTrue(escape.consumed)
+        XCTAssertFalse(browser.downloadsHanging)
+        XCTAssertTrue(separate.downloadsHanging)
+        browser.closeAll()
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+        let later = WindowInput.Event(key)
+        input.send(later)
+        XCTAssertFalse(later.consumed)
+    }
+
     func testTheWindowResizesInSmallSteps() async throws {
         let panel = NSPanel(contentRect: NSRect(x: -30000, y: -30000, width: 380, height: 150),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

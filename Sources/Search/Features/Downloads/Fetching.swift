@@ -953,9 +953,9 @@ struct FetchDoor: View {
     private var checking: Bool { gauge.done && wantsCheck && !checkGone }
 
     private func float(_ on: Bool) {
-        guard on else { return DownloadsFloat.hide(for: browser, animated: true) }
+        guard on else { return browser.popovers.downloads.hide(for: browser, animated: true) }
         guard live, let view = spot.view, view.window != nil else { return }
-        DownloadsFloat.show(browser, from: view, edge: arrowEdge)
+        browser.popovers.downloads.show(browser, from: view, edge: arrowEdge)
     }
 
     var body: some View {
@@ -1015,7 +1015,7 @@ struct FetchDoor: View {
                 if live { browser.doorSpot.view = spot.view }
             }
             .onDisappear {
-                DownloadsFloat.hide(for: browser)
+                browser.popovers.downloads.hide(for: browser)
                 if browser.doorSpot.view === spot.view { browser.doorSpot.view = nil }
             }
             .transition(.scale(scale: 0.6).combined(with: .opacity))

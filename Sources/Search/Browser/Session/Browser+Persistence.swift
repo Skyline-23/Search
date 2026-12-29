@@ -77,6 +77,7 @@ extension Browser {
 
     /// Its window closed for good, with others open: every page let go.
     func closeAll() {
+        popovers.close(in: self)
         pageReads.cancelAll()
         credentials.cancelProofs()
         passwordList.close()
