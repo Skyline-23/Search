@@ -8,16 +8,16 @@ final class ProfileDirectory {
     let websites: WebsiteStores
     let libraries: ProfileLibraries
     let rows: SpaceRows
-    private let catalog: () -> Profiles
+    private let catalog: (ProfileDirectory) -> Profiles
     private let load: () -> SpaceLayout
     private let persist: ([Space]) -> Bool
     private let announce: ([Space]) -> Void
 
     var current = Space.firstID
-    var profiles: Profiles { catalog() }
+    private(set) lazy var profiles = catalog(self)
     lazy var known = index(load().all)
 
-    init(websites: WebsiteStores, libraries: ProfileLibraries, profiles: @escaping () -> Profiles,
+    init(websites: WebsiteStores, libraries: ProfileLibraries, profiles: @escaping (ProfileDirectory) -> Profiles,
          load: @escaping () -> SpaceLayout, persist: @escaping ([Space]) -> Bool,
          announce: @escaping ([Space]) -> Void) {
         self.websites = websites

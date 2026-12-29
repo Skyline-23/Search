@@ -9,7 +9,7 @@ struct AppDependencies {
     var defaults: UserDefaults { preferences.store }
     let curtain: Curtain
     let floater: Float
-    let fetches: Fetches
+    var fetches: Fetches
     var web: WebServices
     let automation: AutomationServices
     var importRecords: ImportRecords

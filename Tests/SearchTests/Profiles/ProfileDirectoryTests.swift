@@ -14,6 +14,7 @@ final class ProfileDirectoryTests: XCTestCase {
     private final class Fixture {
         let personal = WKWebsiteDataStore.nonPersistent()
         var saved: [Space]
+        var profiles: [Profile] = [.personal]
         var erased = [UUID]()
         var wiped = [UUID]()
         var removed = [String]()
@@ -36,8 +37,10 @@ final class ProfileDirectoryTests: XCTestCase {
                 remove: { self.removed.append($0) }
             )
             return ProfileDirectory(
-                websites: websites, libraries: libraries, profiles: { .shared },
-                load: { SpaceLayout(saved: self.saved, profiles: [.personal], moved: true) },
+                websites: websites, libraries: libraries, profiles: { _ in
+                    Profiles(initial: self.profiles, persist: { self.profiles = $0 }, insertHome: { _ in }, erase: { _ in })
+                },
+                load: { SpaceLayout(saved: self.saved, profiles: self.profiles, moved: true) },
                 persist: { spaces in
                     guard self.acceptsSave else { return false }
                     self.saved = spaces
@@ -155,5 +158,72 @@ final class ProfileDirectoryTests: XCTestCase {
         XCTAssertEqual(fixture.removed, [
             "history-space-\(id.uuidString).json", "history-\(id.uuidString).json", "bookmarks-\(id.uuidString).json"
         ])
+    }
+
+    func testLegacyHomeSharesUnlessExplicitlySignedOut() {
+        let id = UUID()
+        let home = Space(id: UUID(), name: "Original", colour: 3, profile: id)
+        let own = Space(id: UUID(), name: "Separate", colour: 4, sharesSignIns: false, profile: id)
+        let fixture = Fixture([.first(), home, own])
+        fixture.profiles.append(Profile(id: id, name: "Work", home: home.id))
+        let directory = fixture.make()
+        XCTAssertFalse(directory.ownsStore(home.id))
+        XCTAssertTrue(directory.ownsStore(own.id))
+        let web = directory.store(for: own.id)
+        let history = directory.history(for: own.id)
+        directory.profiles.rehome(id, to: own.id)
+        XCTAssertTrue(directory.ownsStore(own.id))
+        XCTAssertTrue(directory.history(for: own.id) === history)
+        XCTAssertTrue(directory.store(for: own.id) === web)
+        XCTAssertFalse(directory.store(for: own.id) === directory.websites.profile(id))
+    }
+
+    func testRemovalRevokesOnlyTheRequestedOwnersInOneApplication() {
+        let id = UUID(), other = UUID()
+        let home = Space(id: UUID(), name: "Home", colour: 1, sharesSignIns: true, profile: id)
+        let own = Space(id: UUID(), name: "Local", colour: 2, sharesSignIns: false, profile: id)
+        let sibling = Space(id: UUID(), name: "Other", colour: 3, sharesSignIns: true, profile: other)
+        let fixture = Fixture([.first(), home, own, sibling])
+        let directory = fixture.make()
+        let windows = isolatedWindows {
+            $0.directory = directory
+            $0.fetches = Fetches(lists: .transient())
+        }
+        let downloads = windows.application.fetches.lists
+        let kept = downloads.list(for: other), leaving = downloads.list(for: id)
+        let common = directory.history(for: home.id), local = directory.history(for: own.id)
+        let siblingHistory = directory.history(for: sibling.id)
+        let siblingStore = directory.store(for: sibling.id)
+        let personal = directory.history(for: Space.firstID)
+        let preferences = windows.application.defaults
+        let key = "space.current.\(id.uuidString)"
+        preferences.set(home.id.uuidString, forKey: key)
+        var steps = [String]()
+        let removal = ProfileRemoval(windows: windows, cleanup: .init(
+            discardPanels: { steps.append("panels") },
+            eraseSpace: { space in
+                XCTAssertEqual(fixture.saved, [.first(), sibling])
+                steps.append(space == home.id ? "home" : "local")
+            },
+            eraseBackups: { ids in
+                XCTAssertEqual(ids, [home.id, own.id])
+                steps.append("backups")
+            },
+            eraseExtensions: { XCTAssertEqual($0, id); steps.append("extensions") },
+            forgetSignIns: { XCTAssertEqual($0, id); steps.append("sign-ins") },
+            eraseClosedTabs: { XCTAssertEqual($0, id); steps.append("closed tabs") }
+        ))
+        removal.remove(Profile.personalID)
+        XCTAssertTrue(steps.isEmpty)
+        removal.remove(id)
+        XCTAssertEqual(steps, ["panels", "home", "local", "backups", "extensions", "sign-ins", "closed tabs"])
+        XCTAssertEqual(fixture.erased, [own.id, id])
+        XCTAssertTrue(local.retired && common.retired)
+        XCTAssertFalse(personal.retired || siblingHistory.retired)
+        XCTAssertTrue(siblingHistory === directory.history(for: sibling.id))
+        XCTAssertTrue(siblingStore === directory.store(for: sibling.id))
+        XCTAssertFalse(leaving.persists)
+        XCTAssertTrue(kept.persists)
+        XCTAssertNil(preferences.object(forKey: key))
     }
 }

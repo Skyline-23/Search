@@ -1,13 +1,13 @@
 /// What every window shares: the settings, History, bookmarks, the
 /// downloads under way, hidden elements, and the one floating video. The
-/// downloads list is each profile's (Loot.of). Each window's Browser holds only its own tabs and
+/// downloads list is each profile's. Each Browser holds its own tabs and
 /// what is drawn over them.
 @MainActor
 enum Shared {
     /// The app delegate and SwiftUI scene share this instance. Accessing it
     /// must not construct a scene or initialize every service at test startup.
     static let windows: Browsers = Browsers(pins: PinLibrary(files: .disk(sessions: .disk), changes: .default)) { .live }
-    static let directory = ProfileDirectory.production()
+    static let directory = ProfileDirectory.production(windows: { Shared.windows })
     static let prefs = Preferences()
     static let curtain = Curtain()
     static let floater = Float()

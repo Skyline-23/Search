@@ -2295,8 +2295,8 @@ enum SpaceMenu {
         // With profiles in one window, every profile's spaces under its name,
         // ⌃1–⌃9 counting through them all (see OneWindow.swift).
         let lists: [(name: String?, spaces: [Space])] = browser.merges
-            ? Profiles.shared.list.map { profile in
-                (profile.name, profile.id == browser.profileID ? browser.spaces : Spaces.read(profile: profile.id))
+            ? browser.profileStores.profiles.list.map { profile in
+                (profile.name, profile.id == browser.profileID ? browser.spaces : browser.directory.rows.spaces(for: profile.id))
             }
             : [(nil, browser.spaces)]
         var index = 0
@@ -2317,7 +2317,7 @@ enum SpaceMenu {
         // The profiles, once there is more than one (see Profiles.swift).
         // It switches the window's profile, the one ticked; it doesn't move
         // the space, so it isn't named like one of the space's own settings.
-        if Profiles.shared.several {
+        if browser.profileStores.profiles.several {
             menu.addItem(.separator())
             let profiles = NSMenu()
             for entry in ProfileMenu.items(for: browser) { profiles.addItem(entry) }
@@ -2343,10 +2343,10 @@ enum SpaceMenu {
         // in the other store (see Browser.setSpaceSignIns).
         let signIns = NSMenuItem(title: "Sign-ins", action: nil, keyEquivalent: "")
         signIns.submenu = NSMenu()
-        signIns.submenu?.addItem(item("Signed In with Your Other Spaces", checked: !Spaces.ownsStore(here.id)) {
+        signIns.submenu?.addItem(item("Signed In with Your Other Spaces", checked: !browser.directory.ownsStore(here.id)) {
             browser.askSpaceSignIns(here.id, to: true)
         })
-        signIns.submenu?.addItem(item("Signed Out, with Its Own Cookies", checked: Spaces.ownsStore(here.id)) {
+        signIns.submenu?.addItem(item("Signed Out, with Its Own Cookies", checked: browser.directory.ownsStore(here.id)) {
             browser.askSpaceSignIns(here.id, to: false)
         })
         menu.addItem(signIns)
@@ -2357,12 +2357,12 @@ enum SpaceMenu {
             if at > 0 {
                 menu.addItem(item("Move Left") { browser.moveSpace(here.id, to: at - 1) })
             } else if browser.profileBeyond(-1) != nil {
-                menu.addItem(item("Move Left") { Profiles.shared.move(browser.profileID, by: -1) })
+                menu.addItem(item("Move Left") { browser.profileStores.profiles.move(browser.profileID, by: -1) })
             }
             if at < browser.spaces.count - 1 {
                 menu.addItem(item("Move Right") { browser.moveSpace(here.id, to: at + 1) })
             } else if browser.profileBeyond(1) != nil {
-                menu.addItem(item("Move Right") { Profiles.shared.move(browser.profileID, by: 1) })
+                menu.addItem(item("Move Right") { browser.profileStores.profiles.move(browser.profileID, by: 1) })
             }
         }
         // Every group of this space, folded or opened at once, as in Arc.
@@ -2396,7 +2396,7 @@ enum SpaceMenu {
         if browser.canDeleteSpace(here.id) {
             menu.addItem(.separator())
             // Signed in with the others, it has no cookies of its own to erase.
-            let own = Spaces.ownsStore(here.id)
+            let own = browser.directory.ownsStore(here.id)
             menu.addItem(item("Delete “\(here.name)”…") {
                 Ask.sure("Delete “\(here.name)”?",
                          detail: own ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
@@ -2407,13 +2407,13 @@ enum SpaceMenu {
             })
         } else if browser.spaces.count == 1, browser.profileID != Profile.personalID {
             // A profile's last space goes with the profile.
-            let profile = Profiles.shared.profile(browser.profileID)
+            let profile = browser.profileStores.profiles.profile(browser.profileID)
             menu.addItem(.separator())
             menu.addItem(item("Delete Profile “\(profile.name)”…") {
                 Ask.sure("Delete “\(profile.name)”?",
                          detail: "“\(here.name)” is its last space. The profile's windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
                          confirm: "Delete", returnCancels: true) {
-                    Profiles.shared.delete(profile.id)
+                    browser.profileStores.profiles.delete(profile.id)
                 }
             })
         }

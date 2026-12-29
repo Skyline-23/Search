@@ -33,9 +33,6 @@ import SwiftUI
 
 @MainActor
 enum OneWindow {
-    /// Turned on, with more than one profile to put in it.
-    static var on: Bool { Shared.prefs.profilesInOneWindow && Profiles.shared.several }
-
     /// The other windows of its merged window.
     static func siblings(of browser: Browser) -> [Browser] {
         guard let id = browser.mergeID else { return [] }
@@ -237,6 +234,10 @@ enum OneWindow {
 }
 
 extension Browsers {
+    var mergesProfiles: Bool {
+        application.preferences.profilesInOneWindow && application.directory.profiles.several
+    }
+
     /// A space of another profile chosen in `current`: that profile's window
     /// takes its place, at that space, its rows gliding in from the side
     /// `arriving` says (SpaceSwipe.ready). The space is taken and the rows
@@ -246,7 +247,7 @@ extension Browsers {
     /// The window that shows it now.
     @discardableResult
     func join(space id: UUID, from current: Browser, arriving step: Int? = nil) -> Browser {
-        let profile = Spaces.profile(of: id)
+        let profile = application.directory.profile(of: id)
         guard profile != current.profileID else {
             current.enter(id)
             return current
@@ -431,7 +432,7 @@ extension Browser {
     /// last, the next profile's first.
     func spaceBeyond(_ step: Int) -> UUID? {
         guard let profile = profileBeyond(step) else { return nil }
-        let theirs = Spaces.read(profile: profile)
+        let theirs = directory.spaces(of: profile)
         return step > 0 ? theirs.first?.id : theirs.last?.id
     }
 

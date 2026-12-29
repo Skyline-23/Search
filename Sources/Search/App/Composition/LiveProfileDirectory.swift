@@ -1,7 +1,7 @@
 import WebKit
 
 extension ProfileDirectory {
-    static func production() -> ProfileDirectory {
+    static func production(windows: @escaping () -> Browsers) -> ProfileDirectory {
         let websites = WebsiteStores(
             personal: { Store.websites },
             create: { id in
@@ -18,7 +18,8 @@ extension ProfileDirectory {
             bookmarks: { Bookmarks(file: $0) },
             remove: { Disk.remove(Store.file($0)) }
         )
-        return ProfileDirectory(websites: websites, libraries: libraries, profiles: { .shared },
+        return ProfileDirectory(websites: websites, libraries: libraries,
+                                profiles: { .production(in: $0, windows: windows) },
                                 load: Spaces.layout, persist: Spaces.persist,
                                 announce: { NotificationCenter.default.post(name: Spaces.changed, object: $0) })
     }

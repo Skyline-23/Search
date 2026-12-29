@@ -658,7 +658,7 @@ final class Browsers {
         let space = lastSpace(profile: id)
         // With profiles in one window, tucked behind the one in front, where
         // choosing that profile's space looks for it.
-        if OneWindow.on { return sibling(of: frontBrowser, in: id, at: space) }
+        if mergesProfiles { return sibling(of: frontBrowser, in: id, at: space) }
         let made = makeWindow(record: WindowRecord(space: space))
         made.tucked = true
         open(made, frame: nil)
@@ -1092,7 +1092,7 @@ final class Browsers {
         let browser = makeWindow(record: last.record)
         open(browser, frame: last.record.rect)
         // The windows that were tucked behind it, back behind it.
-        if OneWindow.on, let merge = last.record.merge {
+        if mergesProfiles, let merge = last.record.merge {
             browser.mergeID = merge
             while let sibling = closed.last, sibling.record.merge == merge {
                 closed.removeLast()
@@ -1207,7 +1207,7 @@ final class Browsers {
         guard records.count > 1 else { return }
         // Merged windows come back merged (see OneWindow.swift): the one
         // you were in on screen, the others tucked behind it.
-        let merging = OneWindow.on
+        let merging = mergesProfiles
         if merging, let primary { primary.mergeID = records[0].merge }
         for record in records.dropFirst() {
             let browser = makeWindow(record: record)
