@@ -14,6 +14,33 @@ import XCTest
 /// against a running proxy instead (Tests/proxy_live.py).
 @MainActor
 final class ProxyTests: XCTestCase {
+    @MainActor private final class Controller: ProxyController {
+        var said: [String] = []
+        weak var switching: BrowserProxy.Authority?
+        func announceProxy(_ message: String) { said.append(message) }
+        func credentials(for challenge: ProxyChallenge, controller: String) async -> ProxyCredentials? {
+            switching?.assign("other", owner: self)
+            switching?.assign(controller, owner: self)
+            return ProxyCredentials(username: controller, password: "fixture")
+        }
+    }
+
+    func testAReplacementControllerCannotInheritAnOutstandingAnswer() async {
+        let owner = Controller()
+        let authority = BrowserProxy.Authority("original", owner: owner)
+        let request = ProxyChallenge(url: "https://site.example", method: "GET", proxyHost: "proxy.example",
+                                     proxyPort: 80, realm: "Example", scheme: "basic")
+        owner.switching = authority
+        let stale = await authority.credentials(for: request)
+        XCTAssertNil(stale)
+        owner.switching = nil
+        let fresh = await authority.credentials(for: request)
+        XCTAssertEqual(fresh?.username, "original")
+        authority.assign("", owner: nil)
+        let forgotten = await authority.credentials(for: request)
+        XCTAssertNil(forgotten)
+    }
+
     private final class Passwords: ProxyPasswordStore {
         var kept: [String] = []
         var forgotten = 0
@@ -251,9 +278,9 @@ final class ProxyTests: XCTestCase {
         let proxy = makeProxy(defaults, separate: true)
         let mine = UUID(), theirs = UUID()
         let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
-        var said: [String] = []
-        proxy.follow("x", named: "X", set: set, private: false, in: mine) { said.append($0) }
-        defer { proxy.follow(nil, named: nil, set: nil, private: false, in: mine) { _ in } }
+        let owner = Controller()
+        proxy.follow("x", named: "X", set: set, private: false, in: mine, owner: owner)
+        defer { proxy.follow(nil, named: nil, set: nil, private: false, in: mine) }
 
         XCTAssertNotNil(proxy.effective(for: mine))
         XCTAssertNil(proxy.effective(for: theirs), "another profile's pages")
@@ -272,7 +299,7 @@ final class ProxyTests: XCTestCase {
         XCTAssertTrue(theirStore.proxyConfigurations.isEmpty)
         XCTAssertTrue(myPrivate.proxyConfigurations.isEmpty)
 
-        proxy.follow("x", named: "X", set: set, private: true, in: mine) { said.append($0) }
+        proxy.follow("x", named: "X", set: set, private: true, in: mine, owner: owner)
         XCTAssertEqual(myPrivate.proxyConfigurations.count, 1, "let in")
         XCTAssertTrue(theirStore.proxyConfigurations.isEmpty)
 
@@ -283,7 +310,7 @@ final class ProxyTests: XCTestCase {
         let typed = URLSessionConfiguration.ephemeral
         proxy.sessions.stamp(typed)
         XCTAssertEqual(typed.proxyConfigurations.count, 1)
-        XCTAssertTrue(said.isEmpty, "the relay started")
+        XCTAssertTrue(owner.said.isEmpty, "the relay started")
     }
 
     /// A profile deleted takes its extension's relay with it; another
@@ -294,9 +321,9 @@ final class ProxyTests: XCTestCase {
         let proxy = makeProxy(defaults, separate: true)
         let gone = UUID(), kept = UUID()
         let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
-        proxy.follow("x", named: "X", set: set, private: true, in: gone) { _ in }
-        proxy.follow("y", named: "Y", set: set, private: false, in: kept) { _ in }
-        defer { proxy.follow(nil, named: nil, set: nil, private: false, in: kept) { _ in } }
+        proxy.follow("x", named: "X", set: set, private: true, in: gone)
+        proxy.follow("y", named: "Y", set: set, private: false, in: kept)
+        defer { proxy.follow(nil, named: nil, set: nil, private: false, in: kept) }
         XCTAssertNotNil(proxy.effective(for: gone))
         proxy.forget(profile: gone)
         XCTAssertNil(proxy.effective(for: gone))

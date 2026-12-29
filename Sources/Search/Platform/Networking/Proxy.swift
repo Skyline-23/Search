@@ -1,3 +1,4 @@
+import Combine
 import Network
 import SwiftUI
 import WebKit
@@ -116,6 +117,19 @@ extension BrowserProxy {
     }
 }
 
+@MainActor
+protocol ProxyController: AnyObject {
+    func announceProxy(_ message: String)
+    func credentials(for challenge: ProxyChallenge, controller: String) async -> ProxyCredentials?
+}
+
+@available(macOS 15.4, *)
+extension Extensions: ProxyController {
+    func credentials(for challenge: ProxyChallenge, controller: String) async -> ProxyCredentials? {
+        await ExtensionProxyAuth.ask(challenge, controller: controller, in: self)
+    }
+}
+
 /// Settings' side of it, and what the stores are given.
 @MainActor
 final class BrowserProxy: ObservableObject {
@@ -139,16 +153,50 @@ final class BrowserProxy: ObservableObject {
         init(_ profile: UUID, _ inPrivate: Bool) { self.profile = profile; self.inPrivate = inPrivate }
     }
 
+    /// The extension in control may change while this relay is listening.
+    @MainActor final class Authority: ProxyAuthentication {
+        private(set) weak var owner: (any ProxyController)?
+        private(set) var id: String
+        private var generation: UInt64 = 0
+
+        init(_ id: String, owner: (any ProxyController)?) {
+            self.id = id
+            self.owner = owner
+        }
+
+        func assign(_ id: String, owner: (any ProxyController)?) {
+            guard self.id != id || self.owner !== owner else { return }
+            generation &+= 1
+            self.id = id
+            self.owner = owner
+        }
+
+        func credentials(for challenge: ProxyChallenge) async -> ProxyCredentials? {
+            let current = generation
+            let answer = await owner?.credentials(for: challenge, controller: id)
+            // A new controller, even after switching back, owns a different request.
+            guard generation == current else { return nil }
+            return answer
+        }
+    }
+
     /// An extension holding the proxy in one profile, and its relay.
-    private final class Held {
-        var id: String
+    @MainActor private final class Held {
+        let authority: Authority
         var value: NSObject?
         var goesPrivate: Bool
         let relay: ExtensionProxyRelay
         var port: UInt16?
-        init(id: String, value: NSObject?, goesPrivate: Bool, relay: ExtensionProxyRelay) {
-            self.id = id; self.value = value; self.goesPrivate = goesPrivate; self.relay = relay
+        var starting: AnyCancellable?
+
+        init(id: String, owner: (any ProxyController)?, value: NSObject?, goesPrivate: Bool) {
+            authority = Authority(id, owner: owner)
+            relay = ExtensionProxyRelay(authentication: authority)
+            self.value = value
+            self.goesPrivate = goesPrivate
         }
+
+        deinit { relay.stop() }
     }
 
     /// By the profile whose extensions they are: Personal's alone while
@@ -279,31 +327,27 @@ final class BrowserProxy: ObservableObject {
         follow(holder, named: owner.installed.first { $0.id == holder }?.name,
                set: holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject,
                private: holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false,
-               in: owner.profile, say: { [weak owner] in owner?.announceProxy($0) },
-               signIn: { [weak owner] challenge, holder in
-                   await ExtensionProxyAuth.ask(challenge, controller: holder, in: owner)
-               })
+               in: owner.profile, owner: owner)
     }
 
     /// What a profile's extension in control set, or nil when none is.
-    /// `signIn` asks the profile's extensions when a proxy wants a sign-in,
-    /// the one in control (by id) first.
     func follow(_ holder: String?, named name: String?, set: NSObject?, private goes: Bool, in profile: UUID,
-                say: @escaping @MainActor (String) -> Void,
-                signIn: @escaping @MainActor @Sendable (ProxyChallenge, String) async -> ProxyCredentials? = { _, _ in nil }) {
+                owner: (any ProxyController)? = nil) {
         let was = held[profile]
         // Nothing held before and nothing now is no change either.
-        if was?.id == holder, was?.value == set, was?.goesPrivate == goes { return }
+        if was?.authority.owner === owner, was?.authority.id == holder, was?.value == set, was?.goesPrivate == goes { return }
         names[profile] = name
         guard let holder, let rules = try? ExtensionProxyRules.read(set) else {
-            was?.relay.stop()
+            was?.authority.assign("", owner: nil)
             held[profile] = nil
             apply()
             return
         }
         if let was {
-            if was.id != holder { was.relay.forgetSignIns() }
-            was.id = holder
+            if was.authority.id != holder || was.authority.owner !== owner {
+                was.authority.assign(holder, owner: owner)
+                was.relay.forgetSignIns()
+            }
             was.value = set
             was.goesPrivate = goes
             was.relay.rules = rules
@@ -311,35 +355,26 @@ final class BrowserProxy: ObservableObject {
             apply()
             return
         }
-        // Whoever is in control when the proxy asks, not when the relay
-        // was made: another extension may have taken over since.
-        let made = ExtensionProxyRelay { [weak self] challenge in
-            guard let holder = await self?.held[profile]?.id else { return nil }
-            return await signIn(challenge, holder)
-        }
-        made.rules = rules
-        made.privateLetIn = goes
-        held[profile] = Held(id: holder, value: set, goesPrivate: goes, relay: made)
+        let entry = Held(id: holder, owner: owner, value: set, goesPrivate: goes)
+        entry.relay.rules = rules
+        entry.relay.privateLetIn = goes
+        held[profile] = entry
         apply()
-        made.start { [weak self] port in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, let now = self.held[profile], now.relay === made else { return }
-                    guard let port else {
-                        // Still port 1, failing closed; said once, for this relay.
-                        say("\(self.names[profile] ?? "An extension")'s proxy couldn't start, so pages won't load until it's turned off")
-                        return
-                    }
-                    now.port = port
-                    self.apply()
-                }
+        entry.starting = entry.relay.start().receive(on: DispatchQueue.main).sink { [weak self, weak entry] port in
+            guard let self, let entry, self.held[profile] === entry else { return }
+            guard let port else {
+                // Keep failing closed on port 1 if the relay could not listen.
+                entry.authority.owner?.announceProxy("\(self.names[profile] ?? "An extension")'s proxy couldn't start, so pages won't load until it's turned off")
+                return
             }
+            entry.port = port
+            self.apply()
         }
     }
 
     /// A profile deleted: its relay goes with it.
     func forget(profile: UUID) {
-        held.removeValue(forKey: profile)?.relay.stop()
+        held.removeValue(forKey: profile)?.authority.assign("", owner: nil)
         names[profile] = nil
     }
 

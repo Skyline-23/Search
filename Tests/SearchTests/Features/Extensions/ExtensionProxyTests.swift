@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Network
 import XCTest
@@ -244,6 +245,18 @@ final class ExtensionProxyTests: XCTestCase {
         return server
     }
 
+    private struct Answers: ProxyAuthentication {
+        var record: Counter?
+        var details = false
+        var realm: String?
+
+        func credentials(for challenge: ProxyChallenge) async -> ProxyCredentials? {
+            if let realm, challenge.realm != realm { return nil }
+            record?.add(details ? "\(challenge.proxyHost):\(challenge.proxyPort) \(challenge.realm) \(challenge.url)" : "asked")
+            return ProxyCredentials(username: "user", password: "secret")
+        }
+    }
+
     final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var heads: [String] = []
@@ -252,7 +265,7 @@ final class ExtensionProxyTests: XCTestCase {
     }
 
     private func start(_ relay: ExtensionProxyRelay) async throws -> UInt16 {
-        let port: UInt16? = await withCheckedContinuation { done in relay.start { done.resume(returning: $0) } }
+        let port = await relay.start().value
         return try XCTUnwrap(port)
     }
 
@@ -317,10 +330,7 @@ final class ExtensionProxyTests: XCTestCase {
         let seen = Counter()
         let proxy = try await signedProxy(to: echo.port, seen: seen)
         let asked = Counter()
-        let relay = ExtensionProxyRelay { challenge in
-            asked.add("\(challenge.proxyHost):\(challenge.proxyPort) \(challenge.realm) \(challenge.url)")
-            return ProxyCredentials(username: "user", password: "secret")
-        }
+        let relay = ExtensionProxyRelay(authentication: Answers(record: asked, details: true))
         relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": [
             "data": "function FindProxyForURL(url, host) { return 'PROXY 127.0.0.1:\(proxy.port)'; }", "mandatory": true]])
         let port = try await start(relay)
@@ -344,10 +354,7 @@ final class ExtensionProxyTests: XCTestCase {
         let echo = try await echo()
         let proxy = try await signedProxy(to: echo.port, seen: Counter())
         let asked = Counter()
-        let relay = ExtensionProxyRelay { _ in
-            asked.add("asked")
-            return ProxyCredentials(username: "user", password: "secret")
-        }
+        let relay = ExtensionProxyRelay(authentication: Answers(record: asked))
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
             "singleProxy": ["scheme": "http", "host": "127.0.0.1", "port": Int(proxy.port)]]])
         let port = try await start(relay)
@@ -412,7 +419,7 @@ final class ExtensionProxyTests: XCTestCase {
             connection.cancel()
         }
         try await fake.start()
-        let relay = ExtensionProxyRelay { _ in ProxyCredentials(username: "user", password: "secret") }
+        let relay = ExtensionProxyRelay(authentication: Answers())
         relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": [
             "data": "function FindProxyForURL(url, host) { return 'HTTPS localhost:\(fake.port)'; }", "mandatory": true]])
         let port = try await start(relay)
@@ -436,10 +443,7 @@ final class ExtensionProxyTests: XCTestCase {
         }
         try await proxy.start()
         let asked = Counter()
-        let relay = ExtensionProxyRelay { _ in
-            asked.add("asked")
-            return ProxyCredentials(username: "user", password: "secret")
-        }
+        let relay = ExtensionProxyRelay(authentication: Answers(record: asked))
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
             "singleProxy": ["scheme": "http", "host": "127.0.0.1", "port": Int(proxy.port)]]])
         let port = try await start(relay)
@@ -617,9 +621,7 @@ final class ExtensionProxyTests: XCTestCase {
             connection.cancel()
         }
         try await proxy.start()
-        let relay = ExtensionProxyRelay { challenge in
-            challenge.realm == "Tailchrome" ? ProxyCredentials(username: "user", password: "secret") : nil
-        }
+        let relay = ExtensionProxyRelay(authentication: Answers(realm: "Tailchrome"))
         relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": [
             "data": "function FindProxyForURL(url, host) { return 'PROXY 127.0.0.1:\(proxy.port)'; }", "mandatory": true]])
         let port = try await start(relay)

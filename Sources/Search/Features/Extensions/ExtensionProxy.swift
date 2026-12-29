@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Network
 
@@ -343,6 +344,10 @@ struct ProxyChallenge: Sendable {
     var inPrivate = false
 }
 
+protocol ProxyAuthentication: Sendable {
+    func credentials(for challenge: ProxyChallenge) async -> ProxyCredentials?
+}
+
 /// The proxy every store and session is pointed at while an extension holds
 /// the proxy. It speaks just enough HTTP to read where a connection is for
 /// — CONNECT host:port, or a plain request with its full address — then
@@ -372,7 +377,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     var mostAtAll = 512
     var silentFor: TimeInterval = 1
     /// Asked when a proxy answers 407; nil means no sign-in.
-    let authenticate: @Sendable (ProxyChallenge) async -> ProxyCredentials?
+    private let authentication: (any ProxyAuthentication)?
     /// What WebKit signs in to the relay with (see the top of this file):
     /// one secret for ordinary tabs, one for private tabs.
     static let username = "search"
@@ -387,8 +392,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         set { lock.withLock { lettingPrivate = newValue } }
     }
 
-    init(authenticate: @escaping @Sendable (ProxyChallenge) async -> ProxyCredentials? = { _ in nil }) {
-        self.authenticate = authenticate
+    init(authentication: (any ProxyAuthentication)? = nil) {
+        self.authentication = authentication
     }
 
     /// Sign-ins are kept across a change of rules: they are kept by proxy,
@@ -427,21 +432,27 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     }
 
     /// Starts listening on 127.0.0.1 and says the port once it is known.
-    func start(ready: @escaping @Sendable (UInt16?) -> Void) {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        guard let listener = try? NWListener(using: parameters) else { ready(nil); return }
-        self.listener = listener
-        let told = Once()
-        listener.stateUpdateHandler = { state in
-            switch state {
-            case .ready: told.run { ready(listener.port?.rawValue) }
-            case .failed, .cancelled: told.run { ready(nil) }
-            default: break
+    func start() -> Future<UInt16?, Never> {
+        Future { [weak self] promise in
+            guard let self else { return promise(.success(nil)) }
+            let parameters = NWParameters.tcp
+            parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+            guard let listener = try? NWListener(using: parameters) else {
+                promise(.success(nil))
+                return
             }
+            self.listener = listener
+            // Future keeps the first result, including readiness before subscription.
+            listener.stateUpdateHandler = { [weak listener] state in
+                switch state {
+                case .ready: promise(.success(listener?.port?.rawValue))
+                case .failed, .cancelled: promise(.success(nil))
+                default: break
+                }
+            }
+            listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+            listener.start(queue: self.queue)
         }
-        listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
-        listener.start(queue: queue)
     }
 
     func stop() {
@@ -813,7 +824,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         guard scheme == "basic" else { return false }
         let challenge = ProxyChallenge(url: head.url, method: method, proxyHost: host, proxyPort: port, realm: realm,
                                        scheme: scheme, inPrivate: head.inPrivate)
-        guard let given = await authenticate(challenge) else { return false }
+        guard let given = await authentication?.credentials(for: challenge) else { return false }
         asked += 1
         keep(given, for: key)
         return true
@@ -953,18 +964,38 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// passed on as a close, so a request that ends with its sender's half
     /// still gets its answer.
     private func join(_ a: NWConnection, _ b: NWConnection) {
-        let finished = Finished(count: 2) { [weak self] in self?.drop(a); self?.drop(b) }
+        let finished = Finished(relay: self, first: a, second: b)
         pump(from: a, to: b, done: finished)
         pump(from: b, to: a, done: finished)
     }
 
     private final class Finished: @unchecked Sendable {
         private let lock = NSLock()
-        private var left: Int
-        private let then: () -> Void
-        init(count: Int, then: @escaping () -> Void) { left = count; self.then = then }
-        func one() { if lock.withLock({ left -= 1; return left == 0 }) { then() } }
-        func all() { if lock.withLock({ defer { left = 0 }; return left > 0 }) { then() } }
+        private var left = 2
+        private weak var relay: ExtensionProxyRelay?
+        private let first: NWConnection
+        private let second: NWConnection
+
+        init(relay: ExtensionProxyRelay, first: NWConnection, second: NWConnection) {
+            self.relay = relay
+            self.first = first
+            self.second = second
+        }
+
+        func one() { finish(1) }
+        func all() { finish(2) }
+
+        private func finish(_ count: Int) {
+            let done = lock.withLock {
+                guard left > 0 else { return false }
+                left = max(0, left - count)
+                return left == 0
+            }
+            if done {
+                relay?.drop(first)
+                relay?.drop(second)
+            }
+        }
     }
 
     private func pump(from source: NWConnection, to sink: NWConnection, done: Finished) {
