@@ -109,10 +109,7 @@ extension Browser {
         if folded, peeking {
             columnMotion.foldTicket += 1
             columnMotion.redraw = nil
-            moveColumn(out: true) {
-                self.peeking = false
-                self.folded = false
-            }
+            moveColumn(out: true, .reveal)
             return
         }
         // Only if it was out: set at all, every row of the column is built
@@ -153,16 +150,13 @@ extension Browser {
             foldingAway = true
             columnMotion.redraw = Browser.drawn(pages, within: 0.12).sink { [weak self] in
                 guard let self, ticket == self.columnMotion.foldTicket, self.foldingAway else { return }
-                self.moveColumn(out: false) {
-                    self.foldingAway = false
-                    self.folded = true
-                }
+                self.moveColumn(out: false, .finishHiding)
                 self.leaveOnGlass(false, after: Motion.columnAway + 0.1)
             }
             return
         }
         let away = !folded
-        moveColumn(out: folded) { self.folded.toggle() }
+        moveColumn(out: folded, .toggle)
         if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnAway + 0.1) }
     }
 
@@ -185,6 +179,26 @@ extension Browser {
         for browser in windows.all where browser.folded { browser.toggleFold() }
     }
 
+    private func applyColumnChange(_ change: ColumnMotion.Change) {
+        switch change {
+        case .reveal:
+            peeking = false
+            folded = false
+        case .finishHiding:
+            foldingAway = false
+            folded = true
+        case .toggle:
+            folded.toggle()
+        case .folded(let hides):
+            folded = hides
+        case .peek(let show, let fromShortcut):
+            // In fade mode the reveal starts a turn later. It may have
+            // been dismissed or docked while waiting for that frame.
+            guard !fromShortcut || (columnMotion.held && canToggleFloatingSidebar) else { return }
+            peeking = show
+        }
+    }
+
     /// `change`, which brings the column out (`out`) or puts it away, on
     /// the column's motion: its slide (Motion.folding), nothing under
     /// Reduce Motion, or with Slide the column in and out on under Reduce
@@ -193,14 +207,14 @@ extension Browser {
     /// only then sent off the window's edge, where it waits for the next
     /// time; coming back, it is put in its place, still clear, a turn
     /// before it fades in.
-    func moveColumn(out: Bool, _ change: @escaping () -> Void) {
+    func moveColumn(out: Bool, _ change: ColumnMotion.Change) {
         // The column is about to lift off the glass or come back onto it:
         // the blur is whole at once, not left with the hole cut around the
         // folded page that covered the window, or the column would show the
         // desktop through it until the page's card settled and cut it again.
         GlassPanes.unsettle(window)
         guard prefs.sidebar, Motion.fadesColumn else {
-            withAnimation(Motion.folding(out: out)) { change() }
+            withAnimation(Motion.folding(out: out)) { applyColumnChange(change) }
             return
         }
         columnMotion.fadeTicket += 1
@@ -212,9 +226,11 @@ extension Browser {
         // gives its room at once. Only the column's opacity is animated, by
         // its own modifier (see Fold).
         if out {
-            DispatchQueue.main.async { withTransaction(Transaction()) { change() } }
+            DispatchQueue.main.async { [weak self] in
+                withTransaction(Transaction()) { self?.applyColumnChange(change) }
+            }
         } else {
-            withTransaction(Transaction()) { change() }
+            withTransaction(Transaction()) { applyColumnChange(change) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fade + 0.05) { [weak self] in
             guard let self, ticket == self.columnMotion.fadeTicket else { return }
@@ -375,12 +391,7 @@ extension Browser {
     /// The folded column out over the page, or back in.
     func peek(_ out: Bool, fromShortcut: Bool = false) {
         if out, leavingOnGlass { leaveOnGlass(false) }
-        moveColumn(out: out) {
-            // In fade mode the reveal starts a turn later. It may have
-            // been dismissed or docked while waiting for that frame.
-            guard !fromShortcut || (self.columnMotion.held && self.canToggleFloatingSidebar) else { return }
-            self.peeking = out
-        }
+        moveColumn(out: out, .peek(out, fromShortcut: fromShortcut))
     }
 
     /// A page filling the screen in front of this window. With
@@ -950,7 +961,7 @@ struct Fold: View {
             resetPending()
             guard prefs.sidebar else { return }
             browser.peeking = false
-            browser.moveColumn(out: !hides) { browser.folded = hides }
+            browser.moveColumn(out: !hides, .folded(hides))
         }
         // The address typed into a row, or the name of a new group or
         // folder, is done with, and the pointer went elsewhere while it was:

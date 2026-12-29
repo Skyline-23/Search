@@ -4,6 +4,11 @@ import Foundation
 /// Each animation cancels only its own delayed completion.
 @MainActor
 struct ColumnMotion {
+    enum Change {
+        case reveal, finishHiding, toggle, folded(Bool)
+        case peek(Bool, fromShortcut: Bool)
+    }
+
     /// A keyboard reveal stays out when the pointer leaves the column.
     var held = false
     /// When the folded column last put back in is off the page: the end of

@@ -70,7 +70,7 @@ final class GlassPanesTests: WindowTestCase {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.window = window
-        browser.moveColumn(out: true) {}
+        browser.moveColumn(out: true, .folded(false))
         let out = GlassPanes.report(window)[0]
         XCTAssertEqual(out["hole"] as? [Double], [], "the blur is whole again as the column comes out")
         XCTAssertEqual((out["panes"] as? [[Double]])?.first,
