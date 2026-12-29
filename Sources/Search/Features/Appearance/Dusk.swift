@@ -46,7 +46,13 @@ final class Dusk: ObservableObject {
     /// The sites someone switched against what was measured: darkened on a
     /// site that measured dark, or left alone on one that measured light.
     /// A choice that agrees with the measuring isn't kept.
-    private(set) var sites: [String: Bool] = Store.settings.dictionary(forKey: "dusk.sites") as? [String: Bool] ?? [:]
+    private(set) var sites: [String: Bool]
+    private let settings: UserDefaults
+
+    init(settings: UserDefaults = Store.settings) {
+        self.settings = settings
+        sites = settings.dictionary(forKey: "dusk.sites") as? [String: Bool] ?? [:]
+    }
 
     /// What each site measured this session: true, dark by itself. Only so a
     /// site's next page can be darkened before its first frame rather than
@@ -80,7 +86,7 @@ final class Dusk: ObservableObject {
     func choose(_ darkened: Bool, for host: String, native: Bool?) {
         let measured = !Dusk.leftAlone(host) && !(native ?? false)
         if darkened == measured { sites[host] = nil } else { sites[host] = darkened }
-        Store.settings.set(sites, forKey: "dusk.sites")
+        settings.set(sites, forKey: "dusk.sites")
         revision += 1
     }
 
@@ -140,7 +146,7 @@ final class Dusk: ObservableObject {
     private func config(for host: String, light: Bool = false, chosen: Bool? = nil) -> String {
         // "filter" keeps a page to the filter even where the browser can do
         // colours: for comparing the two, set by hand.
-        let mode = Store.settings.string(forKey: "dusk.mode") ?? "colours"
+        let mode = settings.string(forKey: "dusk.mode") ?? "colours"
         let known: Bool? = light ? false : seen[host]
         let config: [String: Any] = ["on": true, "host": host, "mode": mode, "filter": Dusk.filters(host),
                                      "choice": (chosen ?? sites[host]).map { $0 as Any } ?? NSNull(),

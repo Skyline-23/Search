@@ -458,10 +458,13 @@ final class ShortcutStore: ObservableObject {
     /// (see `adopt`), by its id here: "ext:" + extension + ":" + command.
     private var manifest: [String: Override] = [:]
 
-    init() {
+    private let settings: UserDefaults
+
+    init(settings: UserDefaults = Store.settings) {
+        self.settings = settings
         // Read with the same rules the Settings box keeps: a key that isn't
         // ours to give stays the Mac's, whatever the file says.
-        let saved = Store.settings.data(forKey: "shortcuts")
+        let saved = settings.data(forKey: "shortcuts")
             .flatMap { try? JSONDecoder().decode([String: Override].self, from: $0) } ?? [:]
         changed = saved.filter { id, override in
             override.key.map { !KeyCombo.isReserved($0) && !(id.hasPrefix("ext:") && KeyCombo.isBrowserOnly($0)) } ?? true
@@ -651,9 +654,9 @@ final class ShortcutStore: ObservableObject {
 
     private func save() {
         if changed.isEmpty {
-            Store.settings.removeObject(forKey: "shortcuts")
+            settings.removeObject(forKey: "shortcuts")
         } else {
-            Store.settings.set(try? JSONEncoder().encode(changed), forKey: "shortcuts")
+            settings.set(try? JSONEncoder().encode(changed), forKey: "shortcuts")
         }
     }
 }

@@ -93,7 +93,12 @@ final class Curtain: ObservableObject {
     @Published private(set) var byHost: [String: [Veil]] = [:]
     private var saving = false
 
-    init() { load() }
+    private let file: URL
+
+    init(file: URL = Store.file("hidden.json")) {
+        self.file = file
+        load()
+    }
 
     func host(of url: URL?) -> String? {
         guard let host = url?.host()?.lowercased() else { return nil }
@@ -198,10 +203,8 @@ final class Curtain: ObservableObject {
 
     // MARK: - the file
 
-    private static var file: URL { Store.file("hidden.json") }
-
     private func load() {
-        guard let data = try? Data(contentsOf: Curtain.file),
+        guard let data = try? Data(contentsOf: file),
               let stored = try? JSONDecoder().decode([String: [Veil]].self, from: data)
         else { return }
         byHost = stored
@@ -214,7 +217,7 @@ final class Curtain: ObservableObject {
             guard let self else { return }
             saving = false
             let snapshot = byHost
-            let file = Curtain.file
+            let file = self.file
             DispatchQueue.global(qos: .utility).async {
                 guard let data = try? JSONEncoder().encode(snapshot) else { return }
                 try? FileManager.default.createDirectory(
