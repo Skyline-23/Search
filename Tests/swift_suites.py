@@ -31,7 +31,7 @@ def changed_files(base):
             | paths("ls-files", "--others", "--exclude-standard", "-z"))
 
 
-# Integrations inside the single Search executable are invisible to SwiftPM.
+# Integrations inside the Search module are invisible to SwiftPM.
 # These are extra integration suites for local edits, not a replacement
 # for CI. Cross-cutting changes to the tab model or window composition
 # always take the full regression path.
@@ -191,6 +191,31 @@ def cases_in_suite(listing, product, suite):
     if not cases or len(set(cases)) != len(cases):
         raise RuntimeError(f"Expected distinct cases for {product}.{suite}")
     return cases
+
+
+def process_groups(listing, products, packages_built):
+    """Partition the complete XCTest inventory. A process owns one test product."""
+    separate = isolated_suites(products, packages_built)
+    groups = []
+    for product in sorted(products):
+        names = [s.strip() for s in listing.splitlines() if s.strip().startswith(product + ".")]
+        if not names or len(names) != len(set(names)):
+            raise RuntimeError(f"Expected distinct cases for {product}")
+        if any(not re.fullmatch(r"\w+\.\w+/\w+", name) for name in names):
+            raise RuntimeError(f"Unexpected XCTest identifier for {product}")
+        isolated = []
+        for suite in separate.get(product, ()):
+            cases = cases_in_suite(listing, product, suite)
+            if suite == "DownloadLifecycleTests":
+                isolated.extend([[case] for case in cases])
+            else:
+                isolated.append(cases)
+        reserved = {case for group in isolated for case in group}
+        ordinary = [case for case in names if case not in reserved]
+        if ordinary:
+            groups.append((product, ordinary))
+        groups.extend((product, group) for group in isolated)
+    return groups
 
 
 def finished_cases(output):

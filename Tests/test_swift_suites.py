@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, finished_cases, isolated_suites
+from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, finished_cases, isolated_suites, process_groups
 
 
 class SwiftSuitesTests(unittest.TestCase):
@@ -86,6 +86,26 @@ class SwiftSuitesTests(unittest.TestCase):
         groups = isolated_suites(self.plan.all, packages_built=True)
         self.assertEqual(groups[product], ("DevToolsTests", "DevToolsFullTests", "SourceMapStallTests"))
         self.assertEqual(groups["SearchDownloadTests"], ("DownloadLifecycleTests",))
+
+    def test_processes_partition_the_complete_inventory(self):
+        names = ["SearchWindowTests.ViewTests/testView",
+                 "SearchDownloadTests.DownloadLifecycleTests/testOne",
+                 "SearchDownloadTests.FileTests/testRegular",
+                 "SearchDownloadTests.DownloadLifecycleTests/testTwo",
+                 "SearchWindowTests.ProfileTests/testProfile"]
+        listing = "\n".join(names)
+        groups = process_groups(listing, {"SearchWindowTests", "SearchDownloadTests"}, False)
+        self.assertEqual(sorted(case for _, group in groups for case in group), sorted(names))
+        self.assertEqual([group for product, group in groups if product == "SearchWindowTests"],
+                         [[names[0], names[4]]])
+        self.assertEqual([group for product, group in groups if product == "SearchDownloadTests"],
+                         [[names[2]], [names[1]], [names[3]]])
+
+    def test_no_missing_or_duplicate_results_in_an_ordinary_product(self):
+        case = "SearchTabTests.TabTests/testOne"
+        for listing in ("", case + "\n" + case, "SearchTabTests.unrecognized"):
+            with self.assertRaises(RuntimeError):
+                process_groups(listing, {"SearchTabTests"}, False)
 
     def test_empty_filter_and_incomplete_test_do_not_count_as_success(self):
         started = "Test Case '-[Module.Suite testOne]' started."

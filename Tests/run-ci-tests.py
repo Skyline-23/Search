@@ -9,66 +9,77 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
-from swift_suites import (CORE, ROOT, TestPlan, cases_in_suite, changed_files,
-                          finished_cases, isolated_suites)
+from swift_suites import CORE, ROOT, TestPlan, changed_files, finished_cases, process_groups
 
 
-def run(command, folder, env=None, expected=None):
-    print("+", *command, flush=True)
+def run(command, folder, phase, expected=None, env=None):
+    """Keep progress visible even on a long run. Only retain test identifiers."""
     started = time.monotonic()
-    if expected:
-        result = subprocess.run(command, cwd=folder, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, errors="replace")
-        print(result.stdout, end="")
-        if finished_cases(result.stdout) != sorted(expected):
-            print(f"Expected exactly these XCTest results: {expected}", file=sys.stderr, flush=True)
-            return False
+    if expected is None:
+        print("+", *command, flush=True)
+        status = subprocess.run(command, cwd=folder).returncode
     else:
-        result = subprocess.run(command, cwd=folder, env=env)
-    print(f"{time.monotonic() - started:.2f}s elapsed", flush=True)
-    return result.returncode == 0
-
-
-def isolated(folder, product, suites):
-    directory = subprocess.check_output(["swift", "build", "--show-bin-path"], cwd=folder, text=True)
-    bundle = Path(directory.strip()) / f"{product}.xctest"
-    selection = ["--test-product", product] if bundle.is_dir() else []
-    listing = subprocess.check_output(
-        ["swift", "test", "list", "--skip-build", *selection], cwd=folder, text=True
-    )
-    passed = True
-    for name in suites:
-        cases = cases_in_suite(listing, product, name)
-        # WebKit downloads get one process per journey (#579). A developer
-        # tools package stays loaded, and its tests run in order as a class.
-        groups = [[case] for case in cases] if name == "DownloadLifecycleTests" else [cases]
-        print(f"Isolating {len(cases)} {name} cases in {len(groups)} processes", flush=True)
-        for index, group in enumerate(groups):
-            env = dict(os.environ, SEARCH_PROBE=f"ci-{name}-{os.getpid()}-{index}")
-            if bundle.is_dir():
-                command = ["xcrun", "xctest", "-XCTest", ",".join(group), str(bundle)]
-            else:
-                pattern = "^(" + "|".join(map(re.escape, group)) + ")$"
-                command = ["swift", "test", "--skip-build", "--filter", pattern]
-            passed &= run(command, folder, env, group)
-    return passed
+        print(f"Running {len(expected)} tests in {phase}", flush=True)
+        actual = []
+        with subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors="replace") as process:
+            for line in process.stdout:
+                print(line, end="")
+                if "Test Case " in line:
+                    actual.extend(finished_cases(line))
+            status = process.wait()
+        # A valid XCTest process can run zero cases after a bad filter.
+        if sorted(actual) != sorted(expected):
+            print(f"{phase}: missing {sorted(set(expected) - set(actual))}, "
+                  f"extra {sorted(set(actual) - set(expected))}, "
+                  f"duplicates {len(actual) - len(set(actual))}", file=sys.stderr, flush=True)
+            status = 1
+    print(f"{phase} took {time.monotonic() - started:.2f}s", flush=True)
+    return status == 0
 
 
 def suite(folder, products, all_products, jobs):
     if not products:
         return True
     everything = products == all_products
-    # An unfiltered build uses the package's usual full test command.
+    if folder == ROOT / CORE:
+        # Portable SwiftPM tests have no application home or loaded plug-ins.
+        passed = True
+        for target in [None] if everything else sorted(products):
+            only = ["--test-product", target] if target else []
+            passed &= run(["swift", "test", *jobs, *only], folder, target or "SearchCore")
+        return passed
+
     selected = [None] if everything else sorted(products)
-    passed = True
     for target in selected:
-        selection = ["--test-product", target] if target else []
-        separate = isolated_suites({target} if target else products, "SEARCH_TEST_DEVTOOLS" in os.environ)
-        names = [name for group in separate.values() for name in group]
-        skip = ["--skip", "|".join(names)] if names else []
-        passed &= run(["swift", "test", *jobs, *selection, *skip], folder)
-        for product, suites in separate.items():
-            passed &= isolated(folder, product, suites)
+        flags = ["--product", target] if target else ["--build-tests"]
+        if not run(["swift", "build", *jobs, *flags], folder, f"Build {target or 'all tests'}"):
+            return False
+
+    started = time.monotonic()
+    directory = Path(subprocess.check_output(["swift", "build", "--show-bin-path"], cwd=folder, text=True).strip())
+    inventory = []
+    for target in selected:
+        only = ["--test-product", target] if target else []
+        inventory.append(subprocess.check_output(
+            ["swift", "test", "list", "--skip-build", *only], cwd=folder, text=True
+        ))
+    groups = process_groups("\n".join(inventory), products, "SEARCH_TEST_DEVTOOLS" in os.environ)
+    count = sum(len(cases) for _, cases in groups)
+    print(f"Discovered {count} tests in {time.monotonic() - started:.2f}s", flush=True)
+    started = time.monotonic()
+    passed = True
+    for index, (product, cases) in enumerate(groups):
+        bundle = directory / f"{product}.xctest"
+        if bundle.is_dir():
+            command = ["xcrun", "xctest", "-XCTest", ",".join(cases), str(bundle)]
+        else:
+            # Some toolchains link one combined test bundle.
+            pattern = "^(" + "|".join(map(re.escape, cases)) + ")$"
+            command = ["swift", "test", "--skip-build", "--filter", pattern]
+        env = dict(os.environ, SEARCH_PROBE=f"ci-{os.getpid()}-{index}")
+        passed &= run(command, folder, product, cases, env)
+    print(f"Execution of {len(groups)} groups took {time.monotonic() - started:.2f}s", flush=True)
     return passed
 
 

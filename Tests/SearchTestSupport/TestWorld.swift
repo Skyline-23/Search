@@ -24,14 +24,14 @@ enum TestWorld {
     /// agent socket (Agent/agent.sock in Store.folder) past the 104 bytes a
     /// Unix socket's path can have.
     static let home = URL(fileURLWithPath: "/tmp/search-unit-\(getpid())", isDirectory: true)
-    nonisolated(unsafe) private static var entered = false
+    static func enter() { _ = installation }
 
-    static func enter() {
+    /// The first suite in a process installs its world exactly once.
+    /// Concurrent callers cannot observe a half-configured home.
+    private static let installation: Void = {
         // Never a window on the person's screen (Tests/NoWindows). Already
         // in place since the bundle loaded; named here so it stays linked.
         NoWindowsInstall()
-        guard !entered else { return }
-        entered = true
         // Before anything reads Store: its folder is under this home, never
         // the person's own Library.
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -48,7 +48,7 @@ enum TestWorld {
         // scene here would attach real observers before the first fixture.
         XCTestObservationCenter.shared.addTestObserver(Cleanup.shared)
         sweepEarlierRuns()
-    }
+    }()
 
     /// The world removed once the run is over: its folder, and its settings,
     /// which macOS keeps in ~/Library/Preferences whatever the home.
