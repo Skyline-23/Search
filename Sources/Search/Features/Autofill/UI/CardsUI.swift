@@ -119,26 +119,25 @@ struct SavedCardsSettings: View {
 
     private func addCard() {
         guard browser.signIn.cards.macHasPassword else { browser.announce(CardKeeper.needsPassword); return }
-        CardEditor.card(title: "Add a Card", confirm: "Add", initial: nil) { secret, nickname in
-            guard browser.signIn.cards.shelf.keep(secret, nickname: nickname, replacing: nil) != nil else {
-                browser.announce("The keychain refused it")
-                return
-            }
-            browser.cardsChanged &+= 1
+        guard let (secret, nickname) = CardEditor.card(title: "Add a Card", confirm: "Add", initial: nil) else { return }
+        save(secret, nickname: nickname, replacing: nil)
+    }
+
+    private func save(_ secret: CardSecret, nickname: String, replacing id: String?) {
+        guard browser.signIn.cards.shelf.keep(secret, nickname: nickname, replacing: id) != nil else {
+            browser.announce("The keychain refused it")
+            return
         }
+        browser.cardsChanged &+= 1
     }
 
     /// The number is shown only once the Mac's owner has said yes.
     private func edit(_ card: SavedCard) {
         editing = browser.signIn.cards.proof.ask(.settings, reason: "show your \(card.title)").sink { context in
             guard let context, let secret = browser.signIn.cards.shelf.secret(of: card.id, context: context) else { return }
-            CardEditor.card(title: "Edit \(card.title)", confirm: "Save", initial: (secret, card.nickname)) { changed, nickname in
-                guard browser.signIn.cards.shelf.keep(changed, nickname: nickname, replacing: card.id) != nil else {
-                    browser.announce("The keychain refused it")
-                    return
-                }
-                browser.cardsChanged &+= 1
-            }
+            guard let (changed, nickname) = CardEditor.card(title: "Edit \(card.title)", confirm: "Save",
+                                                            initial: (secret, card.nickname)) else { return }
+            save(changed, nickname: nickname, replacing: card.id)
         }
     }
 
@@ -154,17 +153,17 @@ struct SavedCardsSettings: View {
     }
 
     private func addAddress() {
-        CardEditor.address(title: "Add an Address", confirm: "Add", initial: SavedAddress()) { place in
-            guard browser.signIn.cards.shelf.keep(place) else { browser.announce("The keychain refused it"); return }
-            browser.cardsChanged &+= 1
-        }
+        save(CardEditor.address(title: "Add an Address", confirm: "Add", initial: SavedAddress()))
     }
 
     private func edit(_ place: SavedAddress) {
-        CardEditor.address(title: "Edit Address", confirm: "Save", initial: place) { changed in
-            guard browser.signIn.cards.shelf.keep(changed) else { browser.announce("The keychain refused it"); return }
-            browser.cardsChanged &+= 1
-        }
+        save(CardEditor.address(title: "Edit Address", confirm: "Save", initial: place))
+    }
+
+    private func save(_ place: SavedAddress?) {
+        guard let place else { return }
+        guard browser.signIn.cards.shelf.keep(place) else { browser.announce("The keychain refused it"); return }
+        browser.cardsChanged &+= 1
     }
 
     private func remove(_ place: SavedAddress) {
@@ -203,40 +202,39 @@ enum CardEditor {
         return grid
     }
 
-    static func card(title: String, confirm: String, initial: (CardSecret, String)?, problem: String? = nil,
-                     typed: [String]? = nil, then: @escaping (CardSecret, String) -> Void) {
-        guard !Store.testing else { return }
-        let number = box("1234 5678 9012 3456", typed?[0] ?? initial?.0.number ?? "")
-        let expiry = box("MM/YY", typed?[1] ?? initial?.0.expiry.short ?? "", width: 90)
-        let holder = box("As written on the card", typed?[2] ?? initial?.0.holder ?? "")
-        let nickname = box("Optional, such as Work", typed?[3] ?? initial?.1 ?? "")
+    static func card(title: String, confirm: String, initial: (CardSecret, String)?) -> (CardSecret, String)? {
+        guard !Store.testing else { return nil }
+        let number = box("1234 5678 9012 3456", initial?.0.number ?? "")
+        let expiry = box("MM/YY", initial?.0.expiry.short ?? "", width: 90)
+        let holder = box("As written on the card", initial?.0.holder ?? "")
+        let nickname = box("Optional, such as Work", initial?.1 ?? "")
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = problem ?? "Kept in this Mac's keychain only. The security code on the back is never kept: you type it each time."
+        alert.informativeText = "Kept in this Mac's keychain only. The security code on the back is never kept: you type it each time."
         alert.accessoryView = stack([("Card number", number), ("Expires", expiry), ("Name on card", holder), ("Nickname", nickname)])
         alert.addButton(withTitle: confirm)
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = number
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let values = [number.stringValue, expiry.stringValue, holder.stringValue, nickname.stringValue]
-        func again(_ why: String) {
-            card(title: title, confirm: confirm, initial: initial, problem: why, typed: values, then: then)
+        while alert.runModal() == .alertFirstButtonReturn {
+            guard let digits = CardNumber.clean(number.stringValue), CardNumber.valid(digits) else {
+                alert.informativeText = "That card number doesn't look right. Check its digits."
+                alert.window.initialFirstResponder = number
+                continue
+            }
+            guard let when = CardExpiry.parse(expiry.stringValue) else {
+                alert.informativeText = "Write the expiry as on the card, such as 08/29."
+                alert.window.initialFirstResponder = expiry
+                continue
+            }
+            let name = holder.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (CardSecret(number: digits, holder: String(name.prefix(80)), expiry: when),
+                    String(nickname.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))
         }
-        guard let digits = CardNumber.clean(values[0]), CardNumber.valid(digits) else {
-            again("That card number doesn't look right. Check its digits.")
-            return
-        }
-        guard let when = CardExpiry.parse(values[1]) else {
-            again("Write the expiry as on the card, such as 08/29.")
-            return
-        }
-        let name = values[2].trimmingCharacters(in: .whitespacesAndNewlines)
-        then(CardSecret(number: digits, holder: String(name.prefix(80)), expiry: when),
-             String(values[3].trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))
+        return nil
     }
 
-    static func address(title: String, confirm: String, initial: SavedAddress, then: @escaping (SavedAddress) -> Void) {
-        guard !Store.testing else { return }
+    static func address(title: String, confirm: String, initial: SavedAddress) -> SavedAddress? {
+        guard !Store.testing else { return nil }
         let lines = initial.street.components(separatedBy: .newlines)
         let name = box("Full name", initial.name)
         let company = box("Optional", initial.organization)
@@ -256,7 +254,7 @@ enum CardEditor {
         alert.addButton(withTitle: confirm)
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = name
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         func clean(_ field: NSTextField) -> String { String(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) }
         var place = initial
         place.name = clean(name)
@@ -269,7 +267,6 @@ enum CardEditor {
         place.countryName = SavedAddress.countryName(place.country)
         place.email = clean(email)
         place.phone = clean(phone)
-        guard !place.isEmpty else { return }
-        then(place)
+        return place.isEmpty ? nil : place
     }
 }
