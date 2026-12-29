@@ -1565,7 +1565,8 @@ private struct ConsoleListMonitor: NSViewRepresentable {
                 }
                 return false
             case .rightMouseDown:
-                menuShown = ConsoleMenuAnchor.popUp(for: event, in: window)
+                guard let rows = enclosingScrollView?.documentView else { return false }
+                menuShown = ConsoleMenuAnchor.popUp(for: event, in: rows)
                 return menuShown
             case .rightMouseUp:
                 // The release of a click whose menu the console showed,
@@ -1605,9 +1606,9 @@ struct ConsoleMenuAnchor: NSViewRepresentable {
     /// The innermost row's menu under a right-click, shown; false when no
     /// row is there (the prompt, an empty stretch) or before macOS 15.
     @MainActor
-    static func popUp(for event: NSEvent, in window: NSWindow) -> Bool {
+    static func popUp(for event: NSEvent, in rows: NSView) -> Bool {
         guard #available(macOS 15, *) else { return false }
-        guard let anchor = innermost(at: event.locationInWindow, in: window), let items = anchor.items else { return false }
+        guard let anchor = innermost(at: event.locationInWindow, in: rows), let items = anchor.items else { return false }
         let menu = NSHostingMenu(rootView: items)
         NSMenu.popUpContextMenu(menu, with: event, for: anchor)
         // The system still opens the selectable text's own menu once this
@@ -1629,30 +1630,33 @@ struct ConsoleMenuAnchor: NSViewRepresentable {
         return true
     }
 
-    /// The smallest row under a point in the window: a property inside
-    /// an object inside a message gets its own menu.
+    /// Search this console only when a menu opens. A property inside an
+    /// object inside a message gets its own menu. SwiftUI's hosted views
+    /// can report a visible rect past their bounds, so test both.
     @MainActor
-    static func innermost(at point: NSPoint, in window: NSWindow) -> AnchorView? {
-        AnchorView.live.allObjects.filter { anchor in
-            guard anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { return false }
-            let local = anchor.convert(point, from: nil)
-            // SwiftUI's hosted views can report a visible rect past their
-            // bounds, so both are asked.
-            return anchor.bounds.contains(local) && anchor.visibleRect.contains(local)
+    static func innermost(at point: NSPoint, in rows: NSView) -> AnchorView? {
+        var stack = [rows]
+        var best: AnchorView?
+        var area = CGFloat.infinity
+        while let view = stack.popLast() {
+            guard !view.isHidden else { continue }
+            if let anchor = view as? AnchorView {
+                let local = anchor.convert(point, from: nil)
+                let size = anchor.bounds.width * anchor.bounds.height
+                if size < area, anchor.bounds.contains(local), anchor.visibleRect.contains(local) {
+                    best = anchor
+                    area = size
+                }
+            } else {
+                stack.append(contentsOf: view.subviews)
+            }
         }
-        .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+        return best
     }
 
     final class AnchorView: NSView {
-        @MainActor static let live = NSHashTable<AnchorView>.weakObjects()
         var items: AnyView?
-
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window == nil { Self.live.remove(self) } else { Self.live.add(self) }
-        }
     }
 }
 
