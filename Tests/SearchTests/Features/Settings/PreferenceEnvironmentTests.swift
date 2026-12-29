@@ -16,6 +16,26 @@ final class PreferenceEnvironmentTests: XCTestCase {
         return store
     }
 
+    func testPinRowsAndFoldersSurviveReconstructionOnlyInTheSameDomain() {
+        let store = isolatedSettings()
+        let old = isolatedPreferences(store: store)
+        old.sidebar = true
+        old.listsPins = true
+        old.pinFolders = false
+
+        let again = isolatedPreferences(store: store)
+        XCTAssertTrue(again.showsPinRows)
+        XCTAssertFalse(again.showsPinFolders)
+        again.pinFolders = true
+        let restored = isolatedPreferences(store: store)
+        XCTAssertTrue(restored.showsPinFolders)
+        XCTAssertFalse(isolatedPreferences().listsPins)
+        restored.sidebar = false
+        XCTAssertFalse(restored.showsPinFolders)
+        XCTAssertTrue(restored.listsPins)
+        XCTAssertTrue(restored.pinFolders)
+    }
+
     func testReadingAndChangingSettingsUsesOneApplicationDomain() throws {
         let first = try domain(), second = try domain()
         first.set(PageLimit.half.rawValue, forKey: PageLimit.key)
