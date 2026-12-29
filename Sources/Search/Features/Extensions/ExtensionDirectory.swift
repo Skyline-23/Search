@@ -15,6 +15,7 @@ protocol ExtensionStorage: AnyObject {
     var separateProfiles: Bool { get }
     var activity: any IdleSource { get }
     var requests: any ExtensionRequests { get }
+    var clipboard: NSPasteboard { get }
     var nativeHostFolders: [URL] { get }
     var safariApplications: [URL] { get }
     func directory(for profile: UUID) -> URL

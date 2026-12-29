@@ -25,6 +25,14 @@ final class TestExtensions: ExtensionStorage {
     private let folder: URL
     private let settings: UserDefaults
     private var domains = [UUID: String]()
+    private var board: NSPasteboard?
+
+    var clipboard: NSPasteboard {
+        if let board { return board }
+        let made = NSPasteboard.withUniqueName()
+        board = made
+        return made
+    }
 
     init(folder: URL, settings: UserDefaults, requests: any ExtensionRequests, sessions: ProxySessions) {
         self.sessions = sessions
@@ -60,6 +68,8 @@ final class TestExtensions: ExtensionStorage {
     }
 
     func clear() {
+        board?.releaseGlobally()
+        board = nil
         for domain in domains.values { settings.removePersistentDomain(forName: domain) }
         domains.removeAll()
     }

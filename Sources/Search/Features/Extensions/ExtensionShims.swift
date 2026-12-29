@@ -7583,16 +7583,6 @@ enum ExtensionShims {
         return icons.encodedURL(for: icon) { pngURL($0, side: 32) }
     }
 
-    /// Where extension clipboard shims read and write: the Mac's clipboard,
-    /// or a private pasteboard in tests so unit tests never touch the user's.
-    /// A probe started with SEARCH_CLIPBOARD=name keeps to the pasteboard of
-    /// that name (Tests/extension_offscreen_html.py).
-    static var clipboardBoard: NSPasteboard = {
-        guard Store.testing, let name = ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"], !name.isEmpty else { return .general }
-        return NSPasteboard(name: NSPasteboard.Name(name))
-    }()
-    /// Extensions refused clipboard reading this run, so one can't nag.
-    private static var clipboardReadRefused: Set<String> = []
     /// How long after a real click or key an extension page may use the clipboard.
     static let clipboardGestureWindow: TimeInterval = 5
 
@@ -7607,7 +7597,7 @@ enum ExtensionShims {
     static func forgetClipboard(_ id: String, in owner: Extensions) {
         owner.defaults.removeObject(forKey: clipboardReadKey(id))
         let scope = owner.scoped(id)
-        clipboardReadRefused.remove(scope)
+        owner.clipboardReadRefused.remove(scope)
         owner.touchedView[scope] = nil
     }
 
@@ -7760,8 +7750,7 @@ enum ExtensionShims {
     /// `html` goes on beside the text, or alone when there is no text, just
     /// as the extension wrote it: only Chrome's own charset mark comes before
     /// it, without which Mac apps read its accents as another encoding.
-    static func writeClipboardText(_ text: String, html: String? = nil, passing: Bool, to board: NSPasteboard? = nil) {
-        let board = board ?? clipboardBoard
+    static func writeClipboardText(_ text: String, html: String? = nil, passing: Bool, to board: NSPasteboard) {
         if passing {
             board.prepareForNewContents(with: .currentHostOnly)
         } else {
@@ -7784,6 +7773,7 @@ enum ExtensionShims {
         now: Date = Date(), to board: NSPasteboard? = nil,
         claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil
     ) async throws {
+        let board = board ?? owner.clipboard
         if hasWritePermission {
             writeClipboardText(text, html: html, passing: activeShy, to: board)
             return
@@ -7808,7 +7798,7 @@ enum ExtensionShims {
         claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil,
         ask: () async -> Bool
     ) async throws -> String {
-        let board = board ?? clipboardBoard
+        let board = board ?? owner.clipboard
         let scope = owner.scoped(id)
         if !hasApprovedRead {
             guard await verifyAndConsumeClipboardGesture(
@@ -7817,11 +7807,11 @@ enum ExtensionShims {
                 throw Unsupported(what: "Clipboard read requires a user gesture in the extension's frame.")
             }
             if !owner.defaults.bool(forKey: clipboardReadKey(id)) {
-                guard !clipboardReadRefused.contains(scope) else {
+                guard !owner.clipboardReadRefused.contains(scope) else {
                     throw Unsupported(what: "Clipboard read was refused.")
                 }
                 guard await ask() else {
-                    clipboardReadRefused.insert(scope)
+                    owner.clipboardReadRefused.insert(scope)
                     throw Unsupported(what: "Clipboard read was refused.")
                 }
                 owner.defaults.set(true, forKey: clipboardReadKey(id))

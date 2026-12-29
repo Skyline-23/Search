@@ -95,6 +95,10 @@ final class Extensions: NSObject, ObservableObject {
     private let storage: any ExtensionStorage
     var proxy: BrowserProxy { storage.proxy }
     func announceProxy(_ message: String) { (browser ?? registry?.front)?.announce(message) }
+    var clipboard: NSPasteboard { storage.clipboard }
+    /// A refusal lasts through a reload of the extension. Uninstalling
+    /// forgets it along with the corresponding saved grant.
+    var clipboardReadRefused: Set<String> = []
     let popupSurface: ExtensionPopup
     let ports: ExtensionNative
     let fetch: ExtensionFetch

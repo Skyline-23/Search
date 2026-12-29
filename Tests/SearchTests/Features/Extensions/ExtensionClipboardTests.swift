@@ -450,6 +450,56 @@ final class ExtensionClipboardTests: WindowTestCase {
         XCTAssertNotNil(board.data(forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType")))
     }
 
+    func testAnExtensionUsesOnlyThePasteboardOfItsOwnApplication() async throws {
+        let other = isolatedWindows()
+        let first = testExtensions
+        let second = other.pageServices.extensions.owner(for: first.profile)
+        XCTAssertNotEqual(first.clipboard.name, second.clipboard.name)
+        XCTAssertNotEqual(first.clipboard.name, NSPasteboard.Name.general)
+        XCTAssertNotEqual(second.clipboard.name, NSPasteboard.Name.general)
+        let id = "test.example"
+        try await ExtensionShims.writeClipboard(
+            "One", id: id, token: "", hasWritePermission: true, activeShy: false, owner: first)
+        try await ExtensionShims.writeClipboard(
+            "Two", id: id, token: "", hasWritePermission: true, activeShy: true, owner: second)
+        for (owner, expected) in [(first, "One"), (second, "Two")] {
+            let text = try await ExtensionShims.readClipboard(
+                id: id, token: "", hasApprovedRead: true, owner: owner
+            ) { XCTFail("Previously approved"); return false }
+            XCTAssertEqual(text, expected)
+        }
+    }
+
+    func testARefusalStaysInItsApplicationEvenWithAnIdenticalProfileAndExtension() async throws {
+        let other = isolatedWindows()
+        let first = testExtensions
+        let second = other.pageServices.extensions.owner(for: first.profile)
+        XCTAssertEqual(first.profile, second.profile)
+        let id = "read-\(UUID().uuidString)"
+        let page = WKWebView()
+        let board = NSPasteboard.withUniqueName()
+        defer {
+            board.releaseGlobally()
+            ExtensionShims.forgetClipboard(id, in: first)
+            ExtensionShims.forgetClipboard(id, in: second)
+        }
+        var prompts = 0
+        for owner in [first, first, second] {
+            owner.pageTouched = Date()
+            owner.pageTouchedView = page
+            do {
+                _ = try await ExtensionShims.readClipboard(
+                    id: id, token: "from-frame", hasApprovedRead: false,
+                    owner: owner, from: board, claimInWeb: { view, _, embedded in view === page && embedded }
+                ) { prompts += 1; return false }
+                XCTFail("An unapproved read must fail")
+            } catch {
+                XCTAssertEqual(error.localizedDescription, "Clipboard read was refused.")
+            }
+        }
+        XCTAssertEqual(prompts, 2, "Refuse once in each application, without prompting twice in either")
+    }
+
     func testReadConsumesGestureAndPreExistingClipboardReadStillAsksOnce() async throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
