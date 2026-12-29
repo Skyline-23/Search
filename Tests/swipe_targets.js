@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../Sources/Search/Swipe.swift'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../Sources/Search/Web/Interaction/Swipe.swift'), 'utf8');
 const script = source.match(/static let watch = """\n([\s\S]*?)\n    """/)[1];
 assert.ok(global.gc, 'Run with node --expose-gc');
 

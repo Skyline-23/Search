@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const script = require('fs').readFileSync('Sources/Search/WebMIDIScript.swift','utf8').split('#"""')[1].split('"""#')[0];
-const bridge = require('fs').readFileSync('Sources/Search/WebMIDI.swift','utf8').split('#"""')[1].split('"""#')[0];
+const script = require('fs').readFileSync('Sources/Search/Web/Media/WebMIDIScript.swift','utf8').split('#"""')[1].split('"""#')[0];
+const bridge = require('fs').readFileSync('Sources/Search/Web/Media/WebMIDI.swift','utf8').split('#"""')[1].split('"""#')[0];
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 const device = {id:'12',name:'Piano',version:'1',manufacturer:'A'};
 function frame(secure=true,main=true) {
