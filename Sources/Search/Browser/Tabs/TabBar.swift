@@ -2288,7 +2288,8 @@ struct TabAddressField: NSViewRepresentable {
     func updateNSView(_ field: NSTextField, context: Context) {
         let coordinator = context.coordinator
         coordinator.browser = browser
-        if !coordinator.typing, field.stringValue != browser.tabDraft {
+        if !coordinator.typing, field.stringValue != browser.tabDraft,
+           (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
             field.stringValue = browser.tabDraft
         }
         guard !coordinator.claimed else { return }
@@ -2323,16 +2324,12 @@ struct TabAddressField: NSViewRepresentable {
             guard let field = note.object as? NSTextField else { return }
             typing = true
             defer { typing = false }
-            let text = field.stringValue
-            let ending = browser.tabTyped(text)
-            // The rest of a place you have been, typed in selected, as ⌘L's
-            // field does: the next key replaces it and Return takes it.
-            if !deleting, let ending, let editor = field.currentEditor() as? NSTextView {
-                field.stringValue = text + ending
-                editor.selectedRange = NSRange(location: (text as NSString).length, length: (ending as NSString).length)
+            let completion = AddressCompletion(field: field, deleting: deleting) { field, start in
+                guard let editor = field.currentEditor() as? NSTextView else { return }
+                editor.selectedRange = NSRange(location: start, length: field.stringValue.utf16.count - start)
             }
             deleting = false
-            browser.tabDraft = field.stringValue
+            browser.userEditedTab(field.stringValue, completion: completion)
         }
 
         func control(

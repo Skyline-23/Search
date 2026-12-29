@@ -4,7 +4,7 @@ import Foundation
 // search, whatever the default engine is. Firefox calls these keyword
 // bookmarks; there is no bookmark here, only the word and where it sends you.
 
-struct Keyword: Codable, Identifiable, Equatable {
+struct Keyword: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
     var keyword: String
     var template: String

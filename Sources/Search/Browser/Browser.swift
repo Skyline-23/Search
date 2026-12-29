@@ -64,6 +64,8 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            fieldQuery.cancel()
+            tabQuery.cancel()
             if prefs.usesTabGroups {
                 let folded = Set(tabGroups.filter(\.collapsed).map(\.id))
                 if !folded.isEmpty, tabs.contains(where: { tab in
@@ -266,6 +268,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var editing = false {
         // The field put away takes its chip with it.
         didSet {
+            if !editing { fieldQuery.cancel() }
             if !editing, siteChip != nil { siteChip = nil }
             if !editing, launching { launching = false }
             // The field put away is no longer the address line's: left set,
@@ -310,6 +313,9 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let typing = FieldState()
+    let addressWorker: any AddressSearching
+    let fieldQuery = AddressQuery()
+    let tabQuery = AddressQuery()
 
     /// Bumped when what was typed isn't an address and can't be searched for.
     @Published var refusals = 0
@@ -661,7 +667,14 @@ final class Browser: NSObject, ObservableObject {
     /// The profile this window is in, for its whole life: its spaces, its
     /// sign-ins, its history and bookmarks.
     let profileID: UUID
-    @Published var spaceID = Space.firstID
+    @Published var spaceID = Space.firstID {
+        didSet {
+            guard spaceID != oldValue else { return }
+            fieldQuery.cancel()
+            tabQuery.cancel()
+            pastSearches = nil
+        }
+    }
     /// The space on its way in while its rows slide into place, before the
     /// column takes it (SpaceSwipe.bring): drawn in the place beside this one.
     var spaceComing: UUID?
@@ -886,6 +899,7 @@ final class Browser: NSObject, ObservableObject {
         floater = dependencies.floater
         webServices = dependencies.web
         automation = dependencies.automation
+        addressWorker = dependencies.addressWorker
         signIn = dependencies.signIn
         otherDevices = dependencies.otherDevices
         let stores = dependencies.profile
@@ -989,5 +1003,5 @@ final class Browser: NSObject, ObservableObject {
     /// The engine's last words, and what they answered.
     var engineWords: (asked: String, words: [String]) = ("", [])
 
-    var pastSearches: (template: String, words: [String])?
+    var pastSearches: (template: String, version: History.ListVersion, words: [String])?
 }

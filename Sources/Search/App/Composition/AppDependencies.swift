@@ -12,6 +12,7 @@ struct AppDependencies {
     let web: WebServices
     let automation: AutomationServices
     var signIn: () -> SignInServices
+    var makeAddressWorker: () -> any AddressSearching
     let profile: (UUID) -> ProfileDependencies
     let lastSpace: () -> UUID
     let otherDevices: (String) -> [Suggestion]
@@ -25,7 +26,7 @@ struct AppDependencies {
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),
         automation: AutomationServices(bench: { .shared }, agents: { .shared }),
-        signIn: productionSignIn,
+        signIn: productionSignIn, makeAddressWorker: { AddressWorker() },
         profile: { ProfileDependencies.live(for: Spaces.profile(of: $0)) },
         lastSpace: { Store.settings.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID },
         otherDevices: { ICloudSync.shared.offers(for: $0) },

@@ -74,7 +74,7 @@ final class Bookmarks {
     /// profile (see Profiles.swift).
     private let fileName: String
     /// Its profile deleted: nothing more is written.
-    private var retired = false
+    private(set) var retired = false
 
     /// The folders open in the column's bookmarks (Show the bookmarks bar
     /// in the sidebar), kept between launches, each profile its own.

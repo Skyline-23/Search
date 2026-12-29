@@ -4,7 +4,7 @@ extension Browser {
     /// What an address field offers for what is typed in it, and the rest of
     /// the address it would complete to: ⌘L's field and the one in the tab
     /// ask the same question (#534).
-    func placeOffers(for typed: String) -> (offers: [Suggestion], ending: String?) {
+    func placeOffers(for typed: String, using matches: AddressMatches? = nil) -> (offers: [Suggestion], ending: String?) {
         // Three places and, if it can't be a place, a search. No open pages:
         // ⌘K exists for those, and mixing them in here made the list long
         // enough that reading it cost more than typing the address would have.
@@ -13,14 +13,21 @@ extension Browser {
         // (idea 417): a bookmark is a place you chose to keep. One place of
         // history stays if it has one, the front door the field completes
         // towards, and a page that is both is one row, the bookmark's.
-        let visited = history.suggestions(for: typed, limit: 3)
+        let visited: [Suggestion]
+        let kept: (found: [Suggestion], slips: [Suggestion])
+        if let matches {
+            visited = matches.visits.map(Suggestion.init)
+            kept = (matches.found.map(Suggestion.init), matches.slips.map(Suggestion.init))
+        } else {
+            visited = history.suggestions(for: typed, limit: 3)
+            kept = bookmarks.places(for: typed, limit: 3)
+        }
         var list: [Suggestion] = []
         var seen = Set<String>()
         func add(_ place: Suggestion) {
             if list.count < 3, seen.insert(History.identity(for: place.url)).inserted { list.append(place) }
         }
         let front = visited.first.map { History.identity(for: $0.url) }
-        let kept = bookmarks.places(for: typed, limit: 3)
         if prefs.bookmarksAfterHistory {
             // Settings › The ⌘T field › Bookmarks after places you've been: the best
             // two places from History, then a matching bookmark, then the rest of

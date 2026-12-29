@@ -182,4 +182,44 @@ final class LauncherTests: XCTestCase {
         launcher.submit()
         XCTAssertEqual(browser.active?.address, page)
     }
+
+    func testAsyncResultsSurviveOnlyWhileTheSameLauncherIsOpen() async throws {
+        let page = try XCTUnwrap(URL(string: "https://separate-launcher.example/"))
+        _ = NSApplication.shared
+        let activationPolicy = NSApp.activationPolicy()
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = Browser(record: WindowRecord())
+        let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        browser.window = window
+        let previous = Front.shared.browser
+        let prefs = browser.prefs
+        let saved = (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop)
+        let launcher = Launcher()
+        let query = "independent launcher"
+        browser.history.record(page, title: "Independent launcher")
+        Front.shared.set(browser)
+        defer {
+            launcher.dismiss(keeping: false)
+            (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop) = saved
+            Front.shared.set(previous)
+            browser.history.forget(History.identity(for: page))
+            browser.closeAll()
+            window.close()
+            NSApp.setActivationPolicy(activationPolicy)
+        }
+        prefs.launcher = true
+        prefs.launcherLittle = false
+        prefs.bench = true
+        prefs.returnTakesTop = false
+        launcher.show()
+        await launcher.userTyped(query)?.value
+        XCTAssertEqual(launcher.offers.first?.url, page)
+        let outdated = try XCTUnwrap(launcher.userTyped("old draft"))
+        launcher.dismiss(keeping: false)
+        await outdated.value
+        XCTAssertFalse(launcher.up)
+        XCTAssertTrue(launcher.offers.isEmpty)
+        XCTAssertEqual(launcher.typed, "")
+    }
 }

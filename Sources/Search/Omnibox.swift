@@ -778,10 +778,10 @@ struct AddressField: NSViewRepresentable {
         // it back in. That is a field you cannot shorten, and it reads exactly
         // like one that has stopped responding.
         let want = browser.completed
-        if want != coordinator.synced {
+        if want != coordinator.synced, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
             coordinator.synced = want
             field.stringValue = want
-            coordinator.select(from: browser.typed.count, in: field)
+            coordinator.select(from: browser.typed.utf16.count, in: field)
         }
 
         let words = Self.placeholderWords(for: browser)
@@ -1008,7 +1008,7 @@ struct AddressField: NSViewRepresentable {
             // A draft come back to its blank tab is carried on, not typed
             // over: the caret after it. An address ⌘L raises is selected whole.
             if browser.active?.isBlank == true, !browser.typed.isEmpty {
-                select(from: browser.typed.count, in: field)
+                select(from: browser.typed.utf16.count, in: field)
             } else {
                 editor.selectAll(nil)
             }
@@ -1032,20 +1032,16 @@ struct AddressField: NSViewRepresentable {
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
-            let text = field.stringValue
-
-            browser.typed = text
-            guard !deleting, let ending = browser.ending else {
-                if deleting { browser.stopCompleting() }
-                deleting = false
-                synced = browser.completed
-                return
+            let completion = AddressCompletion(field: field, deleting: deleting, accepts: { [weak self] control in
+                guard let control = control as? Field else { return false }
+                return self?.wantsKeys(control) == true
+            }) { [weak self] field, start in
+                self?.synced = field.stringValue
+                self?.select(from: start, in: field)
             }
             deleting = false
-
-            field.stringValue = text + ending
             synced = field.stringValue
-            select(from: text.count, in: field)
+            browser.userTyped(synced, completion: completion)
         }
 
         /// The part after the caret, shown as selected, so the next keystroke
@@ -1056,7 +1052,7 @@ struct AddressField: NSViewRepresentable {
                 .backgroundColor: NSColor(Palette.ink.opacity(0.12)),
                 .foregroundColor: Palette.NS.ink,
             ]
-            let length = field.stringValue.count
+            let length = field.stringValue.utf16.count
             guard start <= length else { return }
             editor.selectedRange = NSRange(location: start, length: length - start)
             // The start in view, not the end: selecting a long completion
@@ -1071,6 +1067,11 @@ struct AddressField: NSViewRepresentable {
             textView: NSTextView,
             doCommandBy command: Selector
         ) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            if command == #selector(NSResponder.moveDown(_:)) || command == #selector(NSResponder.moveUp(_:))
+                || command == #selector(NSResponder.insertTab(_:)) {
+                browser.fieldQuery.resolve()
+            }
             let defaultOrNoPick = browser.picked == nil || browser.blankTabPickedByDefault
             switch command {
             case #selector(NSResponder.insertNewline(_:)):

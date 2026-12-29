@@ -46,10 +46,13 @@ extension Browser {
     /// Never in a private tab, whose field says nothing of where you have been.
     private func searchedBefore(on site: SearchSite) -> [String] {
         guard active?.shy != true else { return [] }
-        if let pastSearches, pastSearches.template == site.template { return pastSearches.words }
+        let version = history.listVersion
+        if let pastSearches, pastSearches.template == site.template, pastSearches.version == version {
+            return pastSearches.words
+        }
         let host = site.host.split(separator: "/").first.map(String.init) ?? site.host
         let words = SiteSearch.pastSearches(on: site, in: history.everything(matching: host))
-        pastSearches = (site.template, words)
+        pastSearches = (site.template, version, words)
         return words
     }
 

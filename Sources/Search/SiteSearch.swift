@@ -9,7 +9,7 @@ import Foundation
 // words ("yt cats", Settings › General › Site shortcuts) go on working
 // as before, whether this is on or off.
 
-struct SearchSite: Codable, Identifiable, Equatable {
+struct SearchSite: Codable, Identifiable, Equatable, Sendable {
     var id: String { host }
     let name: String
     /// The site, without its www.
@@ -99,64 +99,80 @@ enum SiteSearch {
     /// ones only, so no profile's field says where another has been.
     static func match(_ typed: String, learnedToo: Bool = true, keywords: [Keyword] = [],
                       visits: ([SearchSite]) -> [String: Int] = { _ in [:] }) -> SearchSite? {
-        let word = typed.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard word.count >= 2, !word.contains("/") else { return nil }
-        let spaced = word.contains(" ")
-        func names(_ site: SearchSite) -> [String] {
-            if spaced { return site.name.contains(" ") ? [site.name.lowercased()] : [] }
-            let host = site.host.hasPrefix("www.") ? String(site.host.dropFirst(4)) : site.host
-            return [site.name.lowercased().replacingOccurrences(of: " ", with: ""), host] + site.aliases
-        }
-        struct Found { let site: SearchSite; let length: Int; let whole: Bool; let builtIn: Bool }
-        var found: [Found] = []
-        for site in builtIn {
-            let fits = names(site).filter { $0.hasPrefix(word) }
-            guard let length = fits.map(\.count).min() else { continue }
-            found.append(Found(site: site, length: length, whole: fits.contains(word), builtIn: true))
-        }
-        for keyword in keywords where Keyword.accepts(keyword.template) {
-            let key = keyword.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let host = keyword.name
-            let name = host.split(separator: ".").first.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() } ?? key
-            let site = SearchSite(
-                name: name,
-                host: host,
-                template: keyword.template,
-                aliases: [key]
-            )
-            let fits = names(site).filter { $0.hasPrefix(word) }
-            guard let length = fits.map(\.count).min() else { continue }
-            found.append(Found(site: site, length: length, whole: fits.contains(word), builtIn: true))
-        }
-        if learnedToo, !spaced {
-            for site in learned where site.host.hasPrefix(word) {
-                let label = site.host.split(separator: ".").first.map(String.init) ?? site.host
-                // Measured by its whole address, so a built-in name as short
-                // stays first; named whole by it or by its first part.
-                found.append(Found(site: site, length: site.host.count,
-                                   whole: word == site.host || word == label, builtIn: false))
+        catalog(learnedToo: learnedToo, keywords: keywords).match(typed, visits: visits)
+    }
+
+    static func catalog(learnedToo: Bool, keywords: [Keyword]) -> Catalog {
+        Catalog(builtIn: builtIn, learned: learnedToo ? learned : [], keywords: keywords)
+    }
+
+    /// Only the profile owner can read learned sites. Ranking needs no
+    /// reference to the preferences or to the global list on disk.
+    struct Catalog: Sendable, Equatable {
+        let builtIn: [SearchSite]
+        let learned: [SearchSite]
+        let keywords: [Keyword]
+
+        func match(_ typed: String, visits: ([SearchSite]) -> [String: Int]) -> SearchSite? {
+            let word = typed.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard word.count >= 2, !word.contains("/") else { return nil }
+            let spaced = word.contains(" ")
+            func names(_ site: SearchSite) -> [String] {
+                if spaced { return site.name.contains(" ") ? [site.name.lowercased()] : [] }
+                let host = site.host.hasPrefix("www.") ? String(site.host.dropFirst(4)) : site.host
+                return [site.name.lowercased().replacingOccurrences(of: " ", with: ""), host] + site.aliases
             }
+            struct Found { let site: SearchSite; let length: Int; let whole: Bool; let builtIn: Bool }
+            var found: [Found] = []
+            for site in builtIn {
+                let fits = names(site).filter { $0.hasPrefix(word) }
+                guard let length = fits.map(\.count).min() else { continue }
+                found.append(Found(site: site, length: length, whole: fits.contains(word), builtIn: true))
+            }
+            for keyword in keywords where Keyword.accepts(keyword.template) {
+                let key = keyword.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let host = keyword.name
+                let name = host.split(separator: ".").first.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() } ?? key
+                let site = SearchSite(
+                    name: name,
+                    host: host,
+                    template: keyword.template,
+                    aliases: [key]
+                )
+                let fits = names(site).filter { $0.hasPrefix(word) }
+                guard let length = fits.map(\.count).min() else { continue }
+                found.append(Found(site: site, length: length, whole: fits.contains(word), builtIn: true))
+            }
+            if !spaced {
+                for site in learned where site.host.hasPrefix(word) {
+                    let label = site.host.split(separator: ".").first.map(String.init) ?? site.host
+                    // Measured by its whole address, so a built-in name as short
+                    // stays first; named whole by it or by its first part.
+                    found.append(Found(site: site, length: site.host.count,
+                                       whole: word == site.host || word == label, builtIn: false))
+                }
+            }
+            guard found.count > 1 else { return found.first?.site }
+            let whole = found.filter(\.whole)
+            let pool = whole.isEmpty ? found : whole
+            guard pool.count > 1 else { return pool.first?.site }
+            // History is read only when it has something to decide.
+            let seen = visits(pool.map(\.site))
+            func count(_ one: Found) -> Int { seen[one.site.host] ?? 0 }
+            let ranked = pool.sorted { a, b in
+                if a.builtIn != b.builtIn { return a.builtIn }
+                if a.length != b.length { return a.length < b.length }
+                return count(a) > count(b)
+            }
+            guard let first = ranked.first else { return nil }
+            // Ten visits at least, and three times the other's: a habit, not a
+            // page seen once. Never over a site the words name whole.
+            if whole.isEmpty, let busiest = ranked.max(by: { count($0) < count($1) }),
+               count(busiest) >= 10, count(busiest) >= 3 * count(first) {
+                return busiest.site
+            }
+            return first.site
         }
-        guard found.count > 1 else { return found.first?.site }
-        let whole = found.filter(\.whole)
-        let pool = whole.isEmpty ? found : whole
-        guard pool.count > 1 else { return pool.first?.site }
-        // History is read only when it has something to decide.
-        let seen = visits(pool.map(\.site))
-        func count(_ one: Found) -> Int { seen[one.site.host] ?? 0 }
-        let ranked = pool.sorted { a, b in
-            if a.builtIn != b.builtIn { return a.builtIn }
-            if a.length != b.length { return a.length < b.length }
-            return count(a) > count(b)
-        }
-        guard let first = ranked.first else { return nil }
-        // Ten visits at least, and three times the other's: a habit, not a
-        // page seen once. Never over a site the words name whole.
-        if whole.isEmpty, let busiest = ranked.max(by: { count($0) < count($1) }),
-           count(busiest) >= 10, count(busiest) >= 3 * count(first) {
-            return busiest.site
-        }
-        return first.site
     }
 
     // MARK: - what was searched there before
@@ -175,7 +191,7 @@ enum SiteSearch {
     /// the path ("/search/%s"). Nothing is asked of anyone: a site with no
     /// suggestions of its own (Reddit, GitHub) still has what you searched
     /// it for.
-    static func pastSearches(on site: SearchSite, in traces: [History.Trace], most: Int = 50) -> [String] {
+    nonisolated static func pastSearches(on site: SearchSite, in traces: [History.Trace], most: Int = 50) -> [String] {
         guard let shape = Shape(site.template) else { return [] }
         var seen: Set<String> = []
         var out: [String] = []

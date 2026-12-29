@@ -74,6 +74,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// The window whose profile answers what is typed, and that Return goes
     /// to: the one in front when the key was pressed.
     private weak var target: Browser?
+    private let query = AddressQuery()
     /// The app in front when the field came up over it, for Escape to give
     /// it back: none when it was Search itself (idea 1449).
     private var previous: NSRunningApplication?
@@ -242,6 +243,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// Put away. What was typed waits for the next time, unless it went
     /// somewhere.
     func dismiss(keeping: Bool = true, away: Away = .put) {
+        query.cancel()
         guard up else { return }
         let before = previous
         previous = nil
@@ -358,7 +360,26 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     // MARK: - what is typed
 
+    @discardableResult
+    func userTyped(_ text: String, completion: AddressCompletion? = nil) -> Task<Void, Never>? {
+        query.cancel()
+        typed = text
+        guard up, let target, !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            guess()
+            return nil
+        }
+        offers = []
+        ending = nil
+        picked = nil
+        return query.start(in: target, text: text) { [weak self, weak target] matches in
+            guard let self, let target, self.up, self.target === target, self.typed == text else { return }
+            self.guess(using: matches)
+            if let suffix = self.ending, completion?.apply(suffix) == false { self.ending = nil }
+        }
+    }
+
     func type(_ text: String) {
+        query.cancel()
         typed = text
         guess()
     }
@@ -369,10 +390,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         return typed + (ending ?? "")
     }
 
-    func stopCompleting() { ending = nil }
+    func stopCompleting() {
+        query.resolve()
+        ending = nil
+    }
 
     /// The arrow keys walk the list, and walking off either end lets go.
     func walk(_ step: Int) {
+        query.resolve()
         guard !offers.isEmpty else { return }
         switch picked {
         case nil: picked = step > 0 ? 0 : offers.count - 1
@@ -384,14 +409,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// What ⌘L's field would offer for the same words, in the window the
     /// key was pressed over, with the pages already open first.
-    private func guess() {
+    private func guess(using matches: AddressMatches? = nil) {
         picked = nil
         guard let target, !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
             offers = []
             ending = nil
             return
         }
-        let places = target.placeOffers(for: typed)
+        let places = target.placeOffers(for: typed, using: matches)
         let open = openTabs(matching: typed, for: target)
         // A page offered as open isn't offered again as a place to load.
         let shown = Set(open.map(\.url))
@@ -455,6 +480,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// if none is open — and Search in front of the app the field was
     /// raised over. The same order as Browser.submit.
     func submit(address: URL? = nil) {
+        if address == nil { query.resolve() } else { query.cancel() }
         guard up, let target = target ?? Browsers.front else { return }
         let chosen = address == nil ? picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil } : nil
 
@@ -707,10 +733,10 @@ private struct LauncherField: NSViewRepresentable {
         // Only when something other than typing changed it: the words kept
         // from last time, a walk through the list, a submit clearing it.
         let want = launcher.completed
-        if want != coordinator.synced {
+        if want != coordinator.synced, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
             coordinator.synced = want
             field.stringValue = want
-            coordinator.select(from: launcher.typed.count, in: field)
+            coordinator.select(from: launcher.typed.utf16.count, in: field)
         }
         if coordinator.answered != launcher.focusRequest {
             coordinator.answered = launcher.focusRequest
@@ -751,30 +777,26 @@ private struct LauncherField: NSViewRepresentable {
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
-            let text = field.stringValue
-            launcher.type(text)
-            guard !deleting, let ending = launcher.ending else {
-                if deleting { launcher.stopCompleting() }
-                deleting = false
-                synced = launcher.completed
-                return
+            let completion = AddressCompletion(field: field, deleting: deleting) { [weak self] field, start in
+                self?.synced = field.stringValue
+                self?.select(from: start, in: field)
             }
             deleting = false
-            field.stringValue = text + ending
             synced = field.stringValue
-            select(from: text.count, in: field)
+            launcher.userTyped(synced, completion: completion)
         }
 
         /// The part after the caret, selected, so the next key replaces it.
         func select(from start: Int, in field: NSTextField) {
             guard let editor = field.currentEditor() as? NSTextView else { return }
-            let length = field.stringValue.count
+            let length = field.stringValue.utf16.count
             guard start <= length else { return }
             editor.selectedRange = NSRange(location: start, length: length - start)
             editor.scrollRangeToVisible(NSRange(location: 0, length: 0))
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
             switch command {
             case #selector(NSResponder.insertNewline(_:)):
                 launcher.submit()

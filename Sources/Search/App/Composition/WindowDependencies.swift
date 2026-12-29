@@ -34,6 +34,7 @@ struct WindowDependencies {
     let web: WebServices
     let automation: AutomationServices
     let signIn: SignInServices
+    let addressWorker: any AddressSearching
     let otherDevices: (String) -> [Suggestion]
     let launch: AppDependencies.FirstWindow
 }
@@ -43,7 +44,8 @@ extension AppDependencies {
         let shown = record?.space ?? lastSpace()
         return WindowDependencies(shown: shown, profile: profile(shown), preferences: preferences,
                                   curtain: curtain, floater: floater, fetches: fetches, web: web,
-                                  automation: automation, signIn: signIn(), otherDevices: otherDevices, launch: launch)
+                                  automation: automation, signIn: signIn(), addressWorker: makeAddressWorker(),
+                                  otherDevices: otherDevices, launch: launch)
     }
 }
 

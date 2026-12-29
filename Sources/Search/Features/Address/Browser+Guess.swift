@@ -1,7 +1,8 @@
 import Foundation
 
 extension Browser {
-    func guess() {
+    func guess(using matches: AddressMatches? = nil) {
+        fieldQuery.cancel()
         // ⌘K asks nobody (see askEngine, at the end).
         if summoning || typed.trimmingCharacters(in: .whitespaces).isEmpty {
             suggester.stop()
@@ -47,12 +48,18 @@ extension Browser {
             return
         }
         // "red": Reddit's search, a Tab away.
-        let site = prefs.searchesSites && !summoning
-            ? SiteSearch.match(typed, learnedToo: profileID == Profile.personalID, keywords: prefs.keywords) { [history] in history.visits(to: $0.map(\.host)) }
-            : nil
+        let site: SearchSite?
+        if let matches {
+            site = matches.site
+        } else {
+            site = prefs.searchesSites && !summoning
+                ? SiteSearch.match(typed, learnedToo: profileID == Profile.personalID, keywords: prefs.keywords) { [history] in
+                    history.visits(to: $0.map(\.host))
+                } : nil
+        }
         if siteOffer != site { siteOffer = site }
 
-        (offers, ending) = placeOffers(for: typed)
+        (offers, ending) = placeOffers(for: typed, using: matches)
         // The empty page of a pair is there to bring a page in, and its list
         // of open tabs goes once typing starts (SplitView's OpenTabs): the
         // open tabs that answer to what is typed come first, as in ⌘K, so
@@ -95,6 +102,7 @@ extension Browser {
     /// same question but must not share an answer: a list that appears under a
     /// resting cursor would otherwise rewrite the field before you had moved.
     func take(_ offer: Suggestion) {
+        fieldQuery.cancel()
         // ⌘K's own last row, chosen with the pointer: a new tab, as Return.
         let fromSwitcher = summoning && active?.isBlank == false
         summoning = false
@@ -126,11 +134,15 @@ extension Browser {
     /// A backspace means the ending was not wanted. Recomputing it on the very
     /// next keystroke is right; putting it back on this one is what makes a
     /// field impossible to shorten.
-    func stopCompleting() { ending = nil }
+    func stopCompleting() {
+        fieldQuery.resolve()
+        ending = nil
+    }
 
     /// Tab with a site offered: the site goes into the field as a chip, and
     /// what was typed to name it is let go. True when it did.
     func lockSiteOffer() -> Bool {
+        fieldQuery.resolve()
         guard prefs.searchesSites, siteChip == nil, let site = siteOffer else { return false }
         siteOffer = nil
         typed = ""
@@ -140,6 +152,7 @@ extension Browser {
 
     /// The arrow keys walk the list, and walking off the top lets go of it.
     func walk(_ step: Int) {
+        fieldQuery.resolve()
         guard !offers.isEmpty else { return }
         // A tab picked by what was typed, let go of: its address goes from
         // the grey ending too, so Return opens what was typed.
