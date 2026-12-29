@@ -211,10 +211,26 @@ extension DeveloperToolsSession {
         let id = UUID()
         let level: String
         let text: String
-        var url: String?
-        var line: Int?
-        var repeatCount = 1
-        var details: ConsoleMessageDetails?
+        let url: String?
+        let line: Int?
+        var repeatCount: Int
+        let details: ConsoleMessageDetails?
+        let cache = ConsoleLineCache()
+
+        init(level: String, text: String, url: String? = nil, line: Int? = nil,
+             repeatCount: Int = 1, details: ConsoleMessageDetails? = nil) {
+            self.level = level
+            self.text = text
+            self.url = url
+            self.line = line
+            self.repeatCount = repeatCount
+            self.details = details
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            // A copy can only differ in its repeat count.
+            lhs.id == rhs.id && lhs.repeatCount == rhs.repeatCount
+        }
     }
 
     struct Request: Identifiable, Equatable {

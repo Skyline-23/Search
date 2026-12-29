@@ -1,11 +1,12 @@
 import Foundation
+import os
 import SwiftUI
 
 // MARK: - Remote objects
 
 /// A `Runtime.RemoteObject` as the console shows it: a primitive, or an
 /// object with its preview and an id to ask for its properties.
-struct ConsoleRemoteObject: Equatable, Hashable {
+struct ConsoleRemoteObject: Equatable, Hashable, Sendable {
     var type: String
     var subtype: String?
     var className: String?
@@ -62,7 +63,7 @@ struct ConsoleRemoteObject: Equatable, Hashable {
     }
 }
 
-enum ConsoleValue: Equatable, Hashable {
+enum ConsoleValue: Equatable, Hashable, Sendable {
     case string(String)
     case number(Double)
     case bool(Bool)
@@ -89,8 +90,8 @@ enum ConsoleValue: Equatable, Hashable {
     }
 }
 
-struct ConsoleObjectPreview: Equatable, Hashable {
-    struct Property: Equatable, Hashable {
+struct ConsoleObjectPreview: Equatable, Hashable, Sendable {
+    struct Property: Equatable, Hashable, Sendable {
         var name: String
         var type: String
         var subtype: String?
@@ -99,7 +100,7 @@ struct ConsoleObjectPreview: Equatable, Hashable {
         var valuePreview: ConsoleObjectPreview?
     }
 
-    struct Entry: Equatable, Hashable {
+    struct Entry: Equatable, Hashable, Sendable {
         var key: ConsoleObjectPreview?
         var value: ConsoleObjectPreview?
     }
@@ -252,13 +253,13 @@ struct ConsoleMessageDetails: Equatable {
 // MARK: - Formatting
 
 /// A piece of one console line: text in a `%c` style, or an argument.
-enum ConsoleSegment: Equatable {
+enum ConsoleSegment: Equatable, Sendable {
     case text(String, ConsoleStyle)
     case object(ConsoleRemoteObject, ConsoleStyle)
 }
 
 /// The CSS a `%c` directive may set, as far as the console can draw it.
-struct ConsoleStyle: Equatable, Hashable {
+struct ConsoleStyle: Equatable, Hashable, Sendable {
     var color: ConsoleColor?
     var background: ConsoleColor?
     var bold = false
@@ -303,7 +304,7 @@ struct ConsoleStyle: Equatable, Hashable {
     init() {}
 }
 
-struct ConsoleColor: Equatable, Hashable {
+struct ConsoleColor: Equatable, Hashable, Sendable {
     var red: Double
     var green: Double
     var blue: Double
@@ -814,7 +815,7 @@ enum ConsoleLayout {
     /// Chrome groups messages with the same level, source, text and
     /// location; ones that carry objects or stacks stay apart.
     static func similarKey(_ line: DeveloperToolsSession.ConsoleLine) -> String? {
-        ConsoleLineCache.shared.similarKey(line) {
+        line.cache.similarKey {
             guard let details = line.details, details.source != nil, details.type == nil || details.type == "log",
                   details.parameters.allSatisfy({ !$0.expandable }) else { return nil }
             return [line.level, details.source ?? "", argumentText(line), line.url ?? "",
@@ -823,69 +824,43 @@ enum ConsoleLayout {
     }
 
     static func searchableText(_ line: DeveloperToolsSession.ConsoleLine) -> String {
-        ConsoleLineCache.shared.searchableText(line) { argumentText(line) + " " + (line.url ?? "") }
+        line.cache.searchableText { argumentText(line) + " " + (line.url ?? "") }
     }
 
     /// The message's arguments as plain text, or its text when it has none.
     private static func argumentText(_ line: DeveloperToolsSession.ConsoleLine) -> String {
-        ConsoleLineCache.shared.argumentText(line) {
+        line.cache.argumentText {
             guard let details = line.details, !details.parameters.isEmpty else { return line.text }
             return ConsoleFormat.plain(ConsoleFormat.segments(details.parameters))
         }
     }
 }
 
-/// What the list derives from each message's text and arguments, worked
-/// out once per message rather than on every pass over up to 10,000 of
-/// them. Keyed by the message's id: a message's level, text, location and
-/// arguments never change once logged, only its repeat count, which none
-/// of these depend on. Ids are unique across sessions, so one cache serves
-/// every Console; a table that grows past its limit starts over.
-final class ConsoleLineCache: @unchecked Sendable {
-    static let shared = ConsoleLineCache()
-
-    private let lock = NSLock()
-    private var arguments: [UUID: String] = [:]
-    private var similar: [UUID: String?] = [:]
-    private var searchable: [UUID: String] = [:]
-    private var rowSegments: [UUID: [ConsoleSegment]] = [:]
-    private var display: [UUID: String] = [:]
-    private static let limit = 60_000
-
-    func argumentText(_ line: DeveloperToolsSession.ConsoleLine, _ make: () -> String) -> String {
-        value(\.arguments, line.id, make)
+/// Copies of the same message share its derived strings, including when
+/// only the repeat count changes. Clearing the console or evicting a line
+/// releases its data with the last reader, even during a background filter.
+final class ConsoleLineCache: Sendable {
+    private struct Values: Sendable {
+        var arguments: String?
+        var similar: String??
+        var searchable: String?
+        var rowSegments: [ConsoleSegment]?
+        var display: String?
     }
 
-    func similarKey(_ line: DeveloperToolsSession.ConsoleLine, _ make: () -> String?) -> String? {
-        value(\.similar, line.id, make)
-    }
+    private let values = OSAllocatedUnfairLock(initialState: Values())
 
-    func searchableText(_ line: DeveloperToolsSession.ConsoleLine, _ make: () -> String) -> String {
-        value(\.searchable, line.id, make)
-    }
+    func argumentText(_ make: () -> String) -> String { value(\.arguments, make) }
+    func similarKey(_ make: () -> String?) -> String? { value(\.similar, make) }
+    func searchableText(_ make: () -> String) -> String { value(\.searchable, make) }
+    func segments(_ make: () -> [ConsoleSegment]) -> [ConsoleSegment] { value(\.rowSegments, make) }
+    func displayText(_ make: () -> String) -> String { value(\.display, make) }
 
-    func segments(_ line: DeveloperToolsSession.ConsoleLine, _ make: () -> [ConsoleSegment]) -> [ConsoleSegment] {
-        value(\.rowSegments, line.id, make)
-    }
-
-    func displayText(_ line: DeveloperToolsSession.ConsoleLine, _ make: () -> String) -> String {
-        value(\.display, line.id, make)
-    }
-
-    /// The lock is not held while `make` runs, as one value may be built
-    /// from another.
-    private func value<T>(_ table: ReferenceWritableKeyPath<ConsoleLineCache, [UUID: T]>, _ id: UUID, _ make: () -> T) -> T {
-        lock.lock()
-        if let cached = self[keyPath: table][id] {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
+    private func value<T: Sendable>(_ key: WritableKeyPath<Values, T?>, _ make: () -> T) -> T {
+        if let cached = values.withLock({ $0[keyPath: key] }) { return cached }
+        // Formatting one representation may use another on the same line.
         let made = make()
-        lock.lock()
-        if self[keyPath: table].count >= Self.limit { self[keyPath: table].removeAll(keepingCapacity: true) }
-        self[keyPath: table][id] = made
-        lock.unlock()
+        values.withLock { $0[keyPath: key] = .some(made) }
         return made
     }
 }
@@ -1240,9 +1215,9 @@ extension DeveloperToolsSession {
                 // Chrome quotes a string result, unlike a logged string.
                 var text = ConsoleFormat.inline(object, nested: true)
                 if thrown { text = "Uncaught " + (object.description ?? text) }
-                var line = ConsoleLine(level: thrown ? "error" : "result", text: String(text.prefix(8_192)))
-                line.details = ConsoleMessageDetails(type: "result", timestamp: Date().timeIntervalSince1970,
-                                                     targetID: target, parameters: [object])
+                let details = ConsoleMessageDetails(type: "result", timestamp: Date().timeIntervalSince1970,
+                                                    targetID: target, parameters: [object])
+                let line = ConsoleLine(level: thrown ? "error" : "result", text: String(text.prefix(8_192)), details: details)
                 self.consoleStore.followRequest += 1
                 // The result goes where the reply came among the events (see
                 // searchInspector.mark), or last if that mark was missed.

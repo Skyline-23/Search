@@ -534,7 +534,7 @@ enum ConsoleRowContent {
 
     /// Worked out once per message: rows read these several times a pass.
     static func segments(_ line: DeveloperToolsSession.ConsoleLine) -> [ConsoleSegment] {
-        ConsoleLineCache.shared.segments(line) { build(line) }
+        line.cache.segments { build(line) }
     }
 
     /// A JavaScript error as Chrome words it: an exception the page didn't
@@ -566,7 +566,7 @@ enum ConsoleRowContent {
 
     static func displayText(_ line: DeveloperToolsSession.ConsoleLine) -> String {
         if line.details?.type == "clear" || line.details?.type == "navigation" { return line.text }
-        return ConsoleLineCache.shared.displayText(line) { ConsoleFormat.plain(segments(line)) }
+        return line.cache.displayText { ConsoleFormat.plain(segments(line)) }
     }
 }
 
