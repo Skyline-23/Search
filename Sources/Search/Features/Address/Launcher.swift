@@ -748,7 +748,7 @@ private struct LauncherField: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextFieldDelegate {
+    final class Coordinator: NSObject, AddressSelection {
         var launcher: Launcher
         var answered = -1
         var synced = ""
@@ -780,10 +780,7 @@ private struct LauncherField: NSViewRepresentable {
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
-            let completion = AddressCompletion(field: field, deleting: deleting) { [weak self] field, start in
-                self?.synced = field.stringValue
-                self?.select(from: start, in: field)
-            }
+            let completion = AddressCompletion(field: field, deleting: deleting)
             deleting = false
             synced = field.stringValue
             launcher.userTyped(synced, completion: completion)

@@ -26,20 +26,44 @@ final class AddressCompletionTests: XCTestCase {
 
     func testAppKitGetsAUTF16SelectionAfterAnEmoji() throws {
         try withEditor { _, field, editor in
-            let insertion = AddressCompletion(field: field, deleting: false) { field, start in
-                editor.selectedRange = NSRange(location: start, length: field.stringValue.utf16.count - start)
-            }
+            let insertion = AddressCompletion(field: field, deleting: false)
             XCTAssertTrue(insertion.apply("🧭"))
             XCTAssertEqual(field.stringValue, "🔎한글🧭")
             XCTAssertEqual(editor.selectedRange(), NSRange(location: 4, length: 2))
         }
     }
 
+    private final class Selection: NSObject, AddressSelection {
+        var synced = ""
+        var start: Int?
+        var accepts = true
+        func acceptsCompletion(in field: NSTextField) -> Bool { accepts }
+        func select(from start: Int, in field: NSTextField) { self.start = start }
+    }
+
+    func testDeliveryRequiresTheOriginalCoordinatorAndItsPermission() throws {
+        try withEditor { _, field, _ in
+            let original = Selection()
+            let replacement = Selection()
+            field.delegate = original
+            let insertion = AddressCompletion(field: field, deleting: false)
+            original.accepts = false
+            XCTAssertFalse(insertion.apply("hidden"))
+            original.accepts = true
+            field.delegate = replacement
+            XCTAssertFalse(insertion.apply("reused"))
+            XCTAssertNil(replacement.start)
+            field.delegate = original
+            XCTAssertTrue(insertion.apply("🧭"))
+            XCTAssertEqual(original.synced, "🔎한글🧭")
+            XCTAssertEqual(original.start, 4)
+        }
+    }
+
     func testMovedCaretDeletionAndReusedFieldEditorAreLeftAlone() throws {
         try withEditor { window, field, editor in
-            let refused: (NSTextField, Int) -> Void = { _, _ in XCTFail("A stale edit inserted text") }
-            let insertion = AddressCompletion(field: field, deleting: false, selected: refused)
-            let deleting = AddressCompletion(field: field, deleting: true, selected: refused)
+            let insertion = AddressCompletion(field: field, deleting: false)
+            let deleting = AddressCompletion(field: field, deleting: true)
             XCTAssertFalse(deleting.apply("deleted"))
             editor.selectedRange = NSRange(location: 2, length: 0)
             XCTAssertFalse(insertion.apply("moved"))
@@ -54,12 +78,11 @@ final class AddressCompletionTests: XCTestCase {
 
     func testCompositionStartingBeforeOrDuringAQueryKeepsTheMarkedText() throws {
         try withEditor { _, field, editor in
-            let refused: (NSTextField, Int) -> Void = { _, _ in XCTFail("Composition was interrupted") }
-            let first = AddressCompletion(field: field, deleting: false, selected: refused)
+            let first = AddressCompletion(field: field, deleting: false)
             editor.setMarkedText("글", selectedRange: NSRange(location: 1, length: 0),
                                  replacementRange: NSRange(location: 3, length: 1))
             XCTAssertTrue(editor.hasMarkedText())
-            let marked = AddressCompletion(field: field, deleting: false, selected: refused)
+            let marked = AddressCompletion(field: field, deleting: false)
             XCTAssertFalse(first.apply("before"))
             XCTAssertTrue(editor.hasMarkedText())
             editor.unmarkText()

@@ -932,7 +932,7 @@ struct AddressField: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, NSTextFieldDelegate {
+    final class Coordinator: NSObject, AddressSelection {
         var browser: Browser
         var tab: Tab.ID?
         var answered = -1
@@ -1016,15 +1016,14 @@ struct AddressField: NSViewRepresentable {
             again.selectedRange = NSRange(location: start, length: min(selected.length, length - start))
         }
 
+        func acceptsCompletion(in field: NSTextField) -> Bool {
+            guard let field = field as? Field else { return false }
+            return wantsKeys(field)
+        }
+
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
-            let completion = AddressCompletion(field: field, deleting: deleting, accepts: { [weak self] control in
-                guard let control = control as? Field else { return false }
-                return self?.wantsKeys(control) == true
-            }) { [weak self] field, start in
-                self?.synced = field.stringValue
-                self?.select(from: start, in: field)
-            }
+            let completion = AddressCompletion(field: field, deleting: deleting)
             deleting = false
             synced = field.stringValue
             browser.userTyped(synced, completion: completion)

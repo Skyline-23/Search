@@ -2267,10 +2267,7 @@ struct TabAddressField: NSViewRepresentable {
             guard let field = note.object as? NSTextField else { return }
             typing = true
             defer { typing = false }
-            let completion = AddressCompletion(field: field, deleting: deleting) { field, start in
-                guard let editor = field.currentEditor() as? NSTextView else { return }
-                editor.selectedRange = NSRange(location: start, length: field.stringValue.utf16.count - start)
-            }
+            let completion = AddressCompletion(field: field, deleting: deleting)
             deleting = false
             browser.userEditedTab(field.stringValue, completion: completion)
         }
