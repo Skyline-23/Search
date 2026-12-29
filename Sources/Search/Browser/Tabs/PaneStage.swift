@@ -315,6 +315,8 @@ final class PaneStage: NSView {
     /// Which change is the latest: a picture that arrives for an older one
     /// is let go.
     fileprivate var generation = 0
+    private var captureRequest: AnyCancellable?
+    private var drawing: AnyCancellable?
     /// The pictures standing in for pages while they move.
     fileprivate var pictures: [NSView] = []
     fileprivate var motionLog: [(NSView, CGRect, CGRect)] = []
@@ -359,7 +361,7 @@ final class PaneStage: NSView {
         let leaving = self.tabs.filter { before[$0.id] != nil }
         generation += 1
         let ticket = generation
-        capture(leaving) { [weak self] pictures in
+        captureRequest = capture(leaving).sink { [weak self] pictures in
             guard let self, ticket == self.generation else { return }
             self.clearPictures()
             self.apply(tabs, split: split, focused: focused)
@@ -1204,47 +1206,42 @@ extension PaneStage {
     /// stand-ins for the pictures still to come: a page just arrived in a
     /// window on no screen can keep WebKit waiting for seconds, and so can
     /// a busy machine.
-    fileprivate func capture(_ pages: [Tab], _ done: @escaping ([Tab.ID: NSImage]) -> Void) {
-        var pictures: [Tab.ID: NSImage] = [:]
+    private func capture(_ pages: [Tab]) -> AnyPublisher<[Tab.ID: NSImage], Never> {
         var sizes: [Tab.ID: NSSize] = [:]
-        var waiting = pages.count
-        var finished = false
-        func finish() {
-            guard !finished else { return }
-            finished = true
-            done(pictures)
+        let visible = pages.compactMap { tab -> (Tab.ID, WKWebView)? in
+            guard let web = tab.built, web.window === window, !web.isHidden else { return nil }
+            sizes[tab.id] = web.bounds.size
+            return (tab.id, web)
         }
-        guard waiting > 0 else { return finish() }
-        for tab in pages {
-            guard let web = tab.built, web.window === window, !web.isHidden else {
-                waiting -= 1
-                if waiting == 0 { finish() }
-                continue
-            }
-            let size = web.bounds.size
-            sizes[tab.id] = size
-            web.takeSnapshot(with: nil) { image, _ in
-                MainActor.assumeIsolated {
-                    // A test run's window is on no screen, and WebKit pictures
-                    // nothing there: a plain stand-in, so what moves can
-                    // still be followed (see Bench, split motion).
-                    if let image { pictures[tab.id] = image }
-                    else if Store.testing { pictures[tab.id] = PaneStage.standIn(size) }
-                    waiting -= 1
-                    if waiting == 0 { finish() }
-                }
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            if !finished {
+        return Self.snapshots(visible, using: nil, within: 50)
+            .map { [sizes] shots -> [Tab.ID: NSImage] in
+                guard shots.count == sizes.count || Store.testing else { return [:] }
+                var pictures: [Tab.ID: NSImage] = [:]
+                for (id, image) in shots { pictures[id] = image }
                 if Store.testing {
-                    for (id, size) in sizes where pictures[id] == nil { pictures[id] = PaneStage.standIn(size) }
-                } else {
-                    pictures = [:]
+                    for (id, size) in sizes where pictures[id] == nil {
+                        pictures[id] = PaneStage.standIn(size)
+                    }
                 }
+                return pictures
             }
-            finish()
+            .eraseToAnyPublisher()
+    }
+
+    /// All pages share a single deadline. A late WebKit reply keeps only
+    /// the page identifier and cannot revive a superseded transition.
+    private static func snapshots(_ pages: [(Tab.ID, WKWebView)], using config: WKSnapshotConfiguration?,
+                                  within milliseconds: Int) -> AnyPublisher<[(Tab.ID, NSImage?)], Never> {
+        let requests = pages.map { id, web in
+            Future<(Tab.ID, NSImage?), Never> { resolve in
+                web.takeSnapshot(with: config) { image, _ in resolve(.success((id, image))) }
+            }
         }
+        let deadline = Just(()).delay(for: .milliseconds(milliseconds), scheduler: DispatchQueue.main)
+        return Publishers.MergeMany(requests)
+            .prefix(untilOutputFrom: deadline)
+            .collect()
+            .eraseToAnyPublisher()
     }
 
     private static func standIn(_ size: NSSize) -> NSImage {
@@ -1388,7 +1385,7 @@ extension PaneStage {
         CATransaction.commit()
         // The fade waits for WebKit to draw the pages at their new size.
         // Uncovered sooner, a page that grew showed its tiles coming in.
-        drawn {
+        drawing = drawn().sink {
             CATransaction.begin()
             CATransaction.setCompletionBlock { MainActor.assumeIsolated { finish() } }
             let start = max(CACurrentMediaTime(), began + fadeFrom)
@@ -1410,36 +1407,23 @@ extension PaneStage {
         }
     }
 
-    /// Calls back once WebKit has drawn each page on screen at its size, or
-    /// after a third of a second, whichever comes first.
-    private func drawn(_ then: @escaping () -> Void) {
-        let pages = tabs.indices.compactMap { index -> WKWebView? in
+    /// Wait for WebKit to redraw every page, up to a third of a second.
+    private func drawn() -> AnyPublisher<Void, Never> {
+        let pages = tabs.indices.compactMap { index -> (Tab.ID, WKWebView)? in
             guard shown(index), let web = page(tabs[index]) as? WKWebView, web.window === window else { return nil }
-            return web
+            return (tabs[index].id, web)
         }
-        var waiting = pages.count
-        var called = false
-        let call = {
-            guard !called else { return }
-            called = true
-            then()
-        }
-        guard waiting > 0 else { return call() }
         // The whole page, drawn tiny: it waits for all of it, copies little.
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 8
-        for web in pages {
-            web.takeSnapshot(with: config) { _, _ in
-                MainActor.assumeIsolated {
-                    waiting -= 1
-                    if waiting == 0 { call() }
-                }
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) { call() }
+        return Self.snapshots(pages, using: config, within: 330)
+            .map { _ in () }
+            .eraseToAnyPublisher()
     }
 
     fileprivate func clearPictures() {
+        captureRequest = nil
+        drawing = nil
         for view in pictures { view.removeFromSuperview() }
         pictures.removeAll()
     }
