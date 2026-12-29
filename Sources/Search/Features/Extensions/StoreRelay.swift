@@ -25,7 +25,7 @@ final class StoreRelay: NSObject, WKScriptMessageHandler {
         guard let body = message.body as? [String: Any] else { return }
         MainActor.assumeIsolated {
             guard let tab else { return }
-            if body["add"] != nil { tab.onStoreAdd?(tab) }
+            if body["add"] != nil { tab.report(.addExtension) }
             if let placed = body["placed"] as? String { tab.storePlaced = placed }
         }
     }

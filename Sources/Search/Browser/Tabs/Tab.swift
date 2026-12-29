@@ -638,11 +638,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// stays as sharp at 200% as it was at 100%.
     @Published private(set) var zoom: CGFloat = 1
 
-    var onZoom: ((Tab, CGFloat) -> Void)?
-    /// The resolved address under the pointer, or nil when it leaves a link.
-    var onLink: ((Tab, String?) -> Void)?
-    /// The page took the keys (see PageView.Event.keys).
-    var onKeys: ((Tab) -> Void)?
+    /// Only a detached window has its own zoom readout.
+    weak var localZoom: PassthroughSubject<CGFloat, Never>?
+
+    private func reportZoom(_ value: CGFloat) {
+        if let localZoom { localZoom.send(value) } else { report(.zoom(value)) }
+    }
 
     /// True while something on the page is making noise, so the row can say
     /// which tab it is coming from.
@@ -692,20 +693,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let built { Muter.set(muted, on: built) }
     }
 
-    /// What the page hands back when you point at something and click it.
-    var onPick: ((Tab, Veil) -> Void)?
-    /// What the page hands back when you drag it instead: moved or resized.
-    var onShape: ((Tab, Veil) -> Void)?
-    /// The page has a sign-in on it; the page has just sent one.
-    var onSignIn: ((Tab) -> Void)?
-    /// The caret has entered or left one of the sign-in boxes; where the box
-    /// is, in the web view's points, or nil when it has left. Then whether
-    /// it goes with a password, and whether it is a first step's name box,
-    /// which takes the name alone.
-    /// Then whether it is a box for a verification code.
-    /// Last, what else the box takes that Search can fill (Fill), if not a
-    /// sign-in.
-    var onField: ((Tab, CGRect?, Bool, Bool, Bool, Bool, Fill?) -> Void)?
     /// What is typed in the sign-in name box the caret is in, as the page
     /// last said: the list under it keeps the accounts whose name starts
     /// with it. Empty in any other box. In memory only.
@@ -719,7 +706,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     var codeFieldID: String?
-    var onCodeFocus: ((Tab, WKFrameInfo, String?) -> Void)?
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
         case generate(String, needsAccount: Bool)
@@ -731,52 +717,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         /// "cc-exp"…) and the page's number for it.
         case card(String, box: Int)
     }
-    /// The login and its HTTPS origin for Apple Passwords, taken before the
-    /// form can take the tab to a different page.
-    /// Then whether it may only update an account, and whether Apple
-    /// Passwords should ask for the name rather than use the login's.
-    var onCredentials: ((Tab, Login, String?, Bool, Bool) -> Void)?
-    var onPickEnd: ((Tab) -> Void)?
-    var onPickTrouble: ((Tab, String) -> Void)?
-    /// Right-click landed on an image. WebKit's own menu offers to copy or
-    /// download it and then, on at least some sites, does neither — see
-    /// ImageMenu.swift for why this is built rather than patched.
-    var onImageMenu: ((Tab, URL) -> Void)?
-    /// WebKit's Copy Image (true) or Download Image (false) chosen over a
-    /// picture that is also a link, done as the image menu does them.
-    var onImageItem: ((Tab, URL, Bool) -> Void)?
-    /// The picture menu's items, in place of WebKit's menu over a picture
-    /// that is no link (PictureMenu).
-    var onPictureItems: ((Tab, URL) -> [NSMenuItem])?
     /// Where the last image right-clicked came from (see ImageMenu.swift).
     var imageFrame: WKFrameInfo? { images.frame }
-    var searchName: (() -> String?)?
-    var onSearch: ((Tab, String) -> Void)?
-    /// Go to a selected address, from the page's right-click menu.
-    var onGoTo: ((Tab, URL) -> Void)?
-    /// ⌘+two-finger swipe on the page: opens the previous/next history page
-    /// in a new tab without leaving this one (#1924).
-    var onOpenHistory: ((Tab, URL, Bool) -> Void)?
-    /// Bookmark This Page in the page's right-click menu (Browser.bookmark),
-    /// and whether the page is kept already, for its title.
-    var onBookmark: ((Tab) -> Void)?
-    var groundTitle: ((Tab) -> String?)?
-    var onGround: ((Tab) -> Void)?
-    var isKept: ((Tab) -> Bool)?
-    /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
-    var onStoreAdd: ((Tab) -> Void)?
+
     /// Only ⌘-click can start a group, though the middle button opens a
     /// tab behind the page too (see MiddleRelay).
     enum LinkClick { case middle, command, shiftCommand }
-    var onLinkClick: ((Tab, URL, LinkClick) -> Void)?
-    /// A page on this Mac's link to another file, clicked: here, or in a
-    /// tab of its own for target="_blank" (see MiddleRelay).
-    var onFileLink: ((Tab, URL, Bool) -> Void)?
-    /// Sent where this tab's view can't go: from an extension's page to the
-    /// web or another extension, or from the web to an extension's page.
-    /// WebKit keeps each kind of view to its own pages, so the tab has to be
-    /// swapped for one built for the address (see Browser.replace).
-    var onCross: ((Tab, URL) -> Void)?
+
     /// The extension whose store page has its own "Add to Search" button in
     /// place — so the bar at the bottom of the window doesn't offer it twice.
     @Published var storePlaced: String?
@@ -1436,16 +1383,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         case .touch: uncover()
         case .pull(let value): pull = value
         case .wheelZoom(let factor): magnify(by: factor)
-        case .keys: onKeys?(self)
+        case .keys: report(.keys)
         case .menuClosed: popupGesture.menuClosed()
         case .leave: if leave != nil { firstPageBack.send(()) }
-        case .bookmark: onBookmark?(self)
-        case .ground: onGround?(self)
+        case .bookmark: report(.bookmark)
+        case .ground: report(.ground)
         case .translate: toggleTranslation()
-        case .image(let url, let copy): onImageItem?(self, url, copy)
-        case .search(let words): onSearch?(self, words)
-        case .goTo(let url): onGoTo?(self, url)
-        case .openStep(let url, let foreground): onOpenHistory?(self, url, foreground)
+        case .image(let url, let copy): report(.image(url, copy: copy))
+        case .search(let words): report(.search(words))
+        case .goTo(let url): report(.goTo(url))
+        case .openStep(let url, let foreground): report(.history(url, foreground: foreground))
         }
     }
 
@@ -1685,7 +1632,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // read at: kept for the site, 400% of a paper would open its
         // pages at 300%.
         if !pdf { rememberZoom() }
-        onZoom?(self, wanted)
+        reportZoom(wanted)
     }
 
     /// WebKit's own limits for a PDF's scale (UnifiedPDFPlugin's minimum and
@@ -1718,14 +1665,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         magnify(to: showsPDF ? 1 : defaultZoom)
         guard web.magnification != 1 else { return }
         web.magnification = 1
-        onZoom?(self, 1)
+        reportZoom(1)
     }
 
     private func magnifyOwn(to value: CGFloat) {
         let wanted = min(3, max(0.4, value))
         guard abs(wanted - zoom) > 0.004 else { return }
         zoom = wanted
-        onZoom?(self, wanted)
+        reportZoom(wanted)
     }
 
     // MARK: - taking things off the page
@@ -1985,16 +1932,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// frame info means the page) or a payment frame CardRelay let through.
     /// A pick fills that frame and no other.
     var fieldFrame: WKFrameInfo?
-    /// A card typed into the page (or a payment frame) and sent: the site,
-    /// then the card's details by kind. Browser offers to save it.
-    var onCardSent: ((Tab, String, [String: String]) -> Void)?
 
     func picked(_ veil: Veil) {
-        onPick?(self, veil)
+        report(.pick(veil))
     }
 
     func shaped(_ veil: Veil) {
-        onShape?(self, veil)
+        report(.shape(veil))
     }
 
     /// Show one hidden thing while the pointer rests on its row in the list.
@@ -2013,8 +1957,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             .replacingOccurrences(of: "`", with: "\\`")
             .replacingOccurrences(of: "$", with: "\\$")
     }
-    func pickingEnded() { onPickEnd?(self) }
-    func pickingFailed(_ reason: String) { onPickTrouble?(self, reason) }
+    func pickingEnded() { report(.pickEnd) }
+    func pickingFailed(_ reason: String) { report(.pickTrouble(reason)) }
 
     /// Called from the page at most ten times a second during scrolling.
     func scrolled(to y: Double, of ceiling: Double, screens: Double? = nil) {
@@ -2061,9 +2005,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // extension's page opened with window.open is built from that
         // extension's configuration too. A tab with no page yet was just
         // built for where it is going, so it goes there.
-        if let onCross, let here = built?.url ?? address,
+        if events?.recipient != nil, let here = built?.url ?? address,
            Browser.extensionHost(of: here) != Browser.extensionHost(of: url) {
-            onCross(self, url)
+            report(.cross(url))
             return
         }
         // A sleeping tab sent to a new address gets its web view here, not in
@@ -2878,15 +2822,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         (delegate as? Browser)?.spaceMotion.rowKeys[id] = nil
         TidyTitles.closed(self)
         events = nil
-        onZoom = nil
-        onLink = nil
-        onPick = nil
-        onShape = nil
-        onPickEnd = nil
-        onSignIn = nil
-        onField = nil
-        onCredentials = nil
-        // A peek or a small window put away: gone for the extensions too.
+        localZoom = nil
+        leave = nil
         if #available(macOS 15.4, *) { extensionOwner.closedAside(self) }
         discard(closing: true)
         // The last private tab gone, in every window: what its pages wore
@@ -3223,11 +3160,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
 extension Tab: PageSurfaceOwner {
     var pageIsTranslated: Bool { translator != nil && translation?.failed != true }
-    var pageIsBookmarked: Bool { isKept?(self) ?? false }
-    var pageSearchName: String? { searchName?() }
-    var pageGroundTitle: String? { groundTitle?(self) }
+    var pageIsBookmarked: Bool { events?.recipient?.isBookmarked(self) ?? false }
+    var pageSearchName: String? { events?.recipient?.menuSearchEngine }
+    var pageGroundTitle: String? { events?.recipient?.groundTitle(self) }
 
     func pagePictureItems(for url: URL) -> [NSMenuItem] {
-        onPictureItems?(self, url) ?? []
+        events?.recipient?.pictureItems(for: self, at: url) ?? []
     }
 }

@@ -51,11 +51,11 @@ final class GroupCommandLinksTests: XCTestCase {
             let source = try XCTUnwrap(page.address)
             let first = URL(string: "https://example.net/1")!
             let second = URL(string: "https://example.net/2")!
-            page.onLinkClick?(page, first, .command)
+            page.report(.openLink(first, .command))
             let group = try XCTUnwrap(page.groupID)
             XCTAssertEqual(browser.tabGroups.first?.name, "example.org")
             browser.renameTabGroup(group, to: "Reading")
-            page.onLinkClick?(page, second, .command)
+            page.report(.openLink(second, .command))
             XCTAssertEqual(browser.tabGroups.map(\.name), ["Reading"])
             XCTAssertEqual(browser.tabs(in: group).compactMap(\.address), [source, first, second])
             XCTAssertEqual(browser.activeID, page.id)
@@ -67,13 +67,13 @@ final class GroupCommandLinksTests: XCTestCase {
         try withPage { browser, page in
             let url = URL(string: "https://example.net/")!
             browser.prefs.groupsCommandLinks = false
-            page.onLinkClick?(page, url, .command)
+            page.report(.openLink(url, .command))
             browser.prefs.groupsCommandLinks = true
-            page.onLinkClick?(page, url, .middle)
+            page.report(.openLink(url, .middle))
             XCTAssertTrue(browser.tabGroups.isEmpty)
             let earlier = browser.tabs.filter { $0 !== page }
             XCTAssertEqual(earlier.count, 2)
-            page.onLinkClick?(page, url, .command)
+            page.report(.openLink(url, .command))
             XCTAssertEqual(browser.tabs(in: try XCTUnwrap(page.groupID)).count, 2)
             XCTAssertTrue(earlier.allSatisfy { $0.groupID == nil })
         }
@@ -88,7 +88,7 @@ final class GroupCommandLinksTests: XCTestCase {
             let partner = browser.newTab()
             partner.restore(url: URL(string: "about:blank#two")!, title: "Two")
             browser.pair(partner, with: page, onLeft: false)
-            partner.onLinkClick?(partner, URL(string: "about:blank#three")!, .shiftCommand)
+            partner.report(.openLink(URL(string: "about:blank#three")!, .shiftCommand))
             let group = try XCTUnwrap(page.groupID)
             let link = try XCTUnwrap(browser.active)
             XCTAssertTrue(browser.split(for: page)?.contains(partner.id) == true)
@@ -103,10 +103,10 @@ final class GroupCommandLinksTests: XCTestCase {
             browser.pin(page)
             defer { browser.unpin(page) }
             XCTAssertNotNil(page.pin)
-            page.onLinkClick?(page, url, .command)
+            page.report(.openLink(url, .command))
             let shy = browser.newShyTab()
             shy.restore(url: url, title: "Private")
-            shy.onLinkClick?(shy, url, .command)
+            shy.report(.openLink(url, .command))
             XCTAssertTrue(browser.tabGroups.isEmpty)
             XCTAssertEqual(browser.tabs.filter(\.shy).count, 2)
         }

@@ -74,8 +74,6 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 // A form went out from the page with a card typed in, or a
                 // payment frame's card may be (Tab.cardSent asks it).
                 tab?.cardSent(body["card"] as? [String: Any])
-            case "form":
-                tab?.foundSignIn()
             case "submit":
                 guard let tab, let web = message.webView, tab.built === web,
                       Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
@@ -110,7 +108,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 if let tab, let web = message.webView, web === tab.built {
                     let sameSite = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.committed)
                     tab.codeFieldID = sameSite && web.hasOnlySecureContent ? body["codeFieldID"] as? String : nil
-                    tab.onCodeFocus?(tab, message.frameInfo, tab.codeFieldID)
+                    tab.report(.codeFocus(message.frameInfo, field: tab.codeFieldID))
                 }
                 // Set only when it changes: every assignment to a published
                 // value redraws whatever watches the tab, same value or not.
@@ -1624,18 +1622,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         }
       }, true);
 
-      var told = false;
-      function tell() {
-        if (framed || told || !pair()) return;
-        told = true;
-        window.webkit.messageHandlers.officeForms.postMessage({ kind: 'form' });
+      // Remember the form locally so a later removal can confirm a
+      // submission. Only the field taking focus needs to notify the app.
+      var hadForm = false;
+      function noticeForm() {
+        if (framed || hadForm || !pair()) return;
+        hadForm = true;
       }
-      if (document.readyState === 'complete') { tell(); }
-      else { window.addEventListener('load', tell); }
+      if (document.readyState === 'complete') { noticeForm(); }
+      else { window.addEventListener('load', noticeForm); }
       // A form the page builds for itself, a moment after it loads — or the
       // password step of a sign-in that asks for the name first.
-      setTimeout(tell, 700);
-      setTimeout(tell, 2200);
+      setTimeout(noticeForm, 700);
+      setTimeout(noticeForm, 2200);
       // The boxes going away without a new page — a sign-in done in place —
       // is the other way a sign-in shows it took.
       //
@@ -1653,9 +1652,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           purpose.disconnect();
           caret();
         }
-        if (!told) { tell(); return; }
+        if (!hadForm) { noticeForm(); return; }
         if (present()) return;
-        told = false;
+        hadForm = false;
         clearTimeout(settling);
         settling = setTimeout(function () {
           if (present()) return;

@@ -152,7 +152,7 @@ final class ImageRelay: NSObject, WKScriptMessageHandler {
             frame = message.frameInfo
             // No WebKit menu came for it: the page kept it away.
             tab.built?.keepPicture(nil, keep: false)
-            tab.onImageMenu?(tab, url)
+            tab.report(.pictureMenu(url))
         }
     }
 }

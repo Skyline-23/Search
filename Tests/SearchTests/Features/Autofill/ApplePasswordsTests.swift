@@ -2113,7 +2113,7 @@ final class ApplePairingTests: XCTestCase {
         func submit(_ user: String, origin: String?) {
             let login = Login(host: "login.example.test", user: user, password: "synthetic-secret",
                               used: nil, clear: origin == nil)
-            tab.onCredentials?(tab, login, origin, false, false)
+            tab.report(.credentials(.init(login: login, appleOrigin: origin, updateOnly: false, asksName: false)))
         }
         submit("local-fixture", origin: origin)
         XCTAssertEqual(browser.offering?.destination, .search)
@@ -2155,7 +2155,7 @@ final class ApplePairingTests: XCTestCase {
         let (tab, _) = try page(in: browser, "https://example.test/")
         let login = Login(host: "example.test", user: "ada@example.test", password: "new-fixture", used: nil, clear: false)
         let origin = "https://example.test"
-        tab.onCredentials?(tab, login, origin, false, false)
+        tab.report(.credentials(.init(login: login, appleOrigin: origin, updateOnly: false, asksName: false)))
         try await settle { browser.offering != nil }
         let initial = try XCTUnwrap(browser.offering)
         XCTAssertFalse(initial.changed)
@@ -2168,10 +2168,10 @@ final class ApplePairingTests: XCTestCase {
         browser.dropOffer()
 
         tab.appleFill = AppleFill(host: login.host, user: login.user, password: login.password)
-        tab.onCredentials?(tab, login, origin, false, false)
+        tab.report(.credentials(.init(login: login, appleOrigin: origin, updateOnly: false, asksName: false)))
         XCTAssertNil(browser.offering)
         tab.appleFill = nil
-        tab.onCredentials?(tab, login, origin, false, false)
+        tab.report(.credentials(.init(login: login, appleOrigin: origin, updateOnly: false, asksName: false)))
         try await settle { browser.offering?.changed == true }
         XCTAssertNil(fake.saveMessage)
         browser.keepOffer()
@@ -2286,14 +2286,14 @@ final class ApplePairingTests: XCTestCase {
 
         // Off: nothing asked, nothing up.
         browser.prefs.applePasswords = false
-        tab.onField?(tab, spot, false, false, true, true, nil)
+        tab.report(.field(spot, passwords: false, name: false, wide: true, code: true, fill: nil))
         XCTAssertNil(browser.suggesting)
         XCTAssertEqual(fake.handshakes, 0)
 
         // On, not paired: a row to connect, and the helper not yet run.
         browser.prefs.applePasswords = true
-        tab.onField?(tab, spot, false, false, true, false, nil)
-        tab.onField?(tab, spot, false, false, true, true, nil)
+        tab.report(.field(spot, passwords: false, name: false, wide: true, code: false, fill: nil))
+        tab.report(.field(spot, passwords: false, name: false, wide: true, code: true, fill: nil))
         XCTAssertEqual(browser.suggesting?.appleConnect, true)
         XCTAssertEqual(browser.suggesting?.appleOffer, nil)
         XCTAssertEqual(fake.handshakes, 0)
@@ -2301,9 +2301,9 @@ final class ApplePairingTests: XCTestCase {
         // Paired: the accounts, without their codes.
         await browser.applePasswords.connect()
         await browser.applePasswords.enter("246810")
-        tab.onField?(tab, nil, false, false, false, false, nil)
+        tab.report(.field(nil, passwords: false, name: false, wide: false, code: false, fill: nil))
         XCTAssertNil(browser.suggesting?.codes.first)
-        tab.onField?(tab, spot, false, false, true, true, nil)
+        tab.report(.field(spot, passwords: false, name: false, wide: true, code: true, fill: nil))
         try await settle { browser.suggesting?.codes.isEmpty == false }
         let list = try XCTUnwrap(browser.suggesting)
         XCTAssertEqual(list.codes.map(\.user), ["ada@example.test"])
@@ -2322,7 +2322,7 @@ final class ApplePairingTests: XCTestCase {
         try await settle { fake.commands == [16, 17] }
 
         // Picked: the list stays down until the caret leaves the box.
-        tab.onField?(tab, spot, false, false, true, true, nil)
+        tab.report(.field(spot, passwords: false, name: false, wide: true, code: true, fill: nil))
         XCTAssertNil(browser.suggesting)
     }
 
@@ -2336,7 +2336,7 @@ final class ApplePairingTests: XCTestCase {
         let (sub, spot) = try page(in: browser, "https://sso.example.test/otp")
 
         // Not paired: nothing up, and the helper not run.
-        sub.onField?(sub, spot, false, false, false, true, nil)
+        sub.report(.field(spot, passwords: false, name: false, wide: false, code: true, fill: nil))
         XCTAssertNil(browser.suggesting)
         XCTAssertEqual(fake.handshakes, 0)
 
@@ -2344,15 +2344,15 @@ final class ApplePairingTests: XCTestCase {
         await browser.applePasswords.enter("246810")
 
         // Another host of the site: asked, and not offered.
-        sub.onField?(sub, nil, false, false, false, false, nil)
-        sub.onField?(sub, spot, false, false, false, true, nil)
+        sub.report(.field(nil, passwords: false, name: false, wide: false, code: false, fill: nil))
+        sub.report(.field(spot, passwords: false, name: false, wide: false, code: true, fill: nil))
         try await settle { fake.commands == [16] }
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertNil(browser.suggesting)
 
         // This very host: offered, and a pick asks for the code.
         let (own, _) = try page(in: browser, "https://example.test/otp")
-        own.onField?(own, spot, false, false, false, true, nil)
+        own.report(.field(spot, passwords: false, name: false, wide: false, code: true, fill: nil))
         try await settle { browser.suggesting?.codes.isEmpty == false }
         let list = try XCTUnwrap(browser.suggesting)
         XCTAssertFalse(list.wide)
@@ -2371,13 +2371,13 @@ final class ApplePairingTests: XCTestCase {
 
         // The helper's account is example.test's; this page is someone else's.
         let (other, spot) = try page(in: browser, "https://example.net/otp")
-        other.onField?(other, spot, false, false, true, true, nil)
+        other.report(.field(spot, passwords: false, name: false, wide: true, code: true, fill: nil))
         try await settle { fake.commands == [16] }
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertNil(browser.suggesting)
 
         let (clear, _) = try page(in: browser, "http://sso.example.test/otp")
-        clear.onField?(clear, spot, false, false, true, true, nil)
+        clear.report(.field(spot, passwords: false, name: false, wide: true, code: true, fill: nil))
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertNil(browser.suggesting)
         XCTAssertEqual(fake.commands, [16], "plain http isn't even asked about")

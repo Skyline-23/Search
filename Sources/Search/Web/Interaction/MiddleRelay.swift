@@ -125,7 +125,7 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
             let blank = body["blank"] as? Bool ?? false
             MainActor.assumeIsolated { [weak self] in
                 guard let self, let tab, tab.address?.isFileURL == true else { return }
-                tab.onFileLink?(tab, url, blank)
+                tab.report(.fileLink(url, blank: blank))
             }
             return
         }
@@ -140,7 +140,7 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
         let click: Tab.LinkClick = (body["front"] as? Bool).map { $0 ? .shiftCommand : .command } ?? .middle
         MainActor.assumeIsolated { [weak self] in
             guard let self, let tab else { return }
-            tab.onLinkClick?(tab, url, click)
+            tab.report(.openLink(url, click))
         }
     }
 }

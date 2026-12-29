@@ -91,7 +91,7 @@ final class SignInServicesTests: XCTestCase {
         if buildWebView { _ = tab.web }
         tab.restore(url: try XCTUnwrap(URL(string: "https://login.example.test/")), title: "Sign in")
         browser.activeID = tab.id
-        tab.onField?(tab, CGRect(x: 40, y: 120, width: 280, height: 30), true, false, true, false, nil)
+        tab.report(.field(CGRect(x: 40, y: 120, width: 280, height: 30), passwords: true, name: false, wide: true, code: false, fill: nil))
         var list = try XCTUnwrap(browser.suggesting)
         list.shown = Date().addingTimeInterval(-1)
         browser.testSuggest(list)

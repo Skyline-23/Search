@@ -23,9 +23,6 @@ extension Tab {
     var cardFrameFocused: Bool { formFocus.cardFrameFocused }
     var signInFrameFocused: Bool { formFocus.signInFrameFocused }
 
-    func foundSignIn() { onSignIn?(self) }
-
-
     func cardFrameLeft() { formFocus.cardFrameFocused = false }
 
     // MARK: same-site sign-in frames (#2320)
@@ -147,7 +144,7 @@ extension Tab {
         }
         let own = strings(card)
         if own["number"] != nil {
-            onCardSent?(self, host, own)
+            report(.card(host: host, fields: own))
             return
         }
         guard let built else { return }
@@ -171,7 +168,7 @@ extension Tab {
                     waiting -= 1
                     guard waiting == 0, self.pageAddress.flatMap(Tab.origin(of:)) == Tab.origin(of: page) else { return }
                     if let whole = found.values.first(where: { $0["number"] != nil }) {
-                        self.onCardSent?(self, host, whole)
+                        self.report(.card(host: host, fields: whole))
                     }
                 }
             }
@@ -219,14 +216,14 @@ extension Tab {
                       typed: String = "", fill: Fill? = nil) {
         formFocus.fieldTyped = rect == nil ? "" : String(typed.prefix(256))
         guard let rect else {
-            onField?(self, nil, false, false, false, false, nil)
+            report(.field(nil, passwords: false, name: false, wide: false, code: false, fill: nil))
             return
         }
         let zoom = built?.pageZoom ?? 1
-        onField?(self, CGRect(
+        report(.field(CGRect(
             x: rect.minX * zoom, y: rect.minY * zoom,
             width: rect.width * zoom, height: rect.height * zoom
-        ), passwords, name, wide, code, fill)
+        ), passwords: passwords, name: name, wide: wide, code: code, fill: fill))
     }
 
     /// The name a sign-in that asks for it first was just sent, for the
@@ -278,7 +275,7 @@ extension Tab {
         built.evaluateInSearch("!!(window.__officeForms && window.__officeForms.hasPassword())") { [weak self] still in
             MainActor.assumeIsolated {
                 guard let self, let offer = self.currentForm?.result(for: request, hasPassword: still as? Bool) else { return }
-                self.onCredentials?(self, offer.login, offer.appleOrigin, offer.updateOnly, offer.asksName)
+                self.report(.credentials(offer))
             }
         }
     }

@@ -171,7 +171,7 @@ struct InternalPageView: View {
             .background(Palette.ground)
             .clipShape(Metrics.cardOutline(corner, squareTop: squareTop))
             // In a pair, a click on this page makes it the one with the keys,
-            // as a click on a web page does (see PageView.onKeys).
+            // as a click on a web page does (see PageView.Event.keys).
             .simultaneousGesture(TapGesture().onEnded {
                 if browser.activeID != tab.id, browser.split(for: tab) != nil { browser.focusPane(tab) }
             })

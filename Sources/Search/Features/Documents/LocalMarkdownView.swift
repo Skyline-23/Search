@@ -149,7 +149,7 @@ struct LocalMarkdownView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(Color(nsColor: .windowBackgroundColor))
-            .simultaneousGesture(TapGesture().onEnded { tab.onKeys?(tab) })
+            .simultaneousGesture(TapGesture().onEnded { tab.report(.keys) })
         }
     }
 

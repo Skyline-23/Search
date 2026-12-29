@@ -3,10 +3,8 @@ import WebKit
 import XCTest
 @testable import Search
 
-/// What a window listens to in its tabs goes with each tab: the window's own
-/// set stays the size it was, however many tabs open and close over a run
-/// (each closed tab used to leave five sinks in it), and a tab prepared again
-/// is listened to once.
+/// One subscription per window. Preparing a tab again must not duplicate
+/// events, and closing or moving it must release the old route.
 @MainActor
 final class TabListeningTests: XCTestCase {
     private var browser: Browser!
@@ -57,6 +55,12 @@ final class TabListeningTests: XCTestCase {
         browser.prepare(page)
         browser.prepare(page)
         XCTAssertTrue(page.events === once)
+        browser.activeID = page.id
+        var updates = 0
+        let subscription = browser.objectWillChange.sink { updates += 1 }
+        page.report(.blankChanged)
+        XCTAssertEqual(updates, 1)
+        subscription.cancel()
         page.noisy = true
         XCTAssertEqual(browser.sounding, [page.id])
         page.noisy = false

@@ -48,6 +48,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private var cascaded = false
     /// What it says for a moment at its foot: "Address copied".
     private let note = LittleNote()
+    private let zooms = PassthroughSubject<CGFloat, Never>()
+    private var zoomReadout: AnyCancellable?
     /// The list of other spaces under Open in's chevron.
     let spaces = LittleSpaces()
     /// No smaller than this, by hand or from a kept place.
@@ -156,8 +158,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             little.browser = heir
             // Its page's delegate too, or a crash there reached the
             // closed window, or nobody, and the page stayed white.
-            // Only the delegate: prepare would undo the handlers this window
-            // set on the tab after it (leave, onZoom).
+            // Keep the detached window's swipe and zoom subscriptions.
             little.tab.delegate = heir
             little.tab.events = heir.tabEvents
             if let space = little.liftedSpace, !heir.spaces.contains(where: { $0.id == space }) {
@@ -412,7 +413,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // A zoom said at this window's foot, not the browser's behind it,
         // where Browser.prepare pointed it; kept, the tab is prepared again
         // and says it there.
-        tab.onZoom = { [weak note] _, value in note?.say("\(Int((value * 100).rounded()))%") }
+        tab.localZoom = zooms
+        zoomReadout = zooms.sink { [weak note] value in note?.say("\(Int((value * 100).rounded()))%") }
     }
 
     /// Its own key monitor, the only one that handles a small window's keys.
@@ -757,6 +759,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         kept = true
         // In the row, back from the first page goes nowhere, as any tab's.
         tab.leave = nil
+        tab.localZoom = nil
         // Its page out of this window first: closed, the window isn't let
         // go of, and its page stage, still watching the tab, took the page
         // back from the browser's window, which stayed black until another
@@ -860,6 +863,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         if Shared.windows.quitting { return }
         if LittleWindow.switcher.home == tab.id { LittleWindow.switcher.cancel() }
         tab.leave = nil
+        tab.localZoom = nil
         let owner = browser
         let from = owner.flatMap { self.space(in: $0) }
         // Out of the list before the session is written, so a closed one
