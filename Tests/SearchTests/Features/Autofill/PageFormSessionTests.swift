@@ -4,6 +4,10 @@ import XCTest
 
 @MainActor
 final class PageFormSessionTests: XCTestCase {
+    private enum ExactHost: FormSite {
+        static func domain(_ host: String) -> String { host }
+    }
+
     private let now = Date(timeIntervalSince1970: 100)
     private let page = URL(string: "https://site.example/login")!
 
@@ -18,7 +22,7 @@ final class PageFormSessionTests: XCTestCase {
     }
 
     func testEqualTimestampsDoNotLetTheFirstReplyConsumeTheSecondSubmission() throws {
-        let form = PageFormSession(siteOf: { $0 })
+        let form = PageFormSession(sites: ExactHost.self)
         let first = try submit("first", in: form)
         let second = try submit("second", in: form)
         XCTAssertNotEqual(first, second)
@@ -31,7 +35,7 @@ final class PageFormSessionTests: XCTestCase {
     }
 
     func testAbandonedOrExpiredRequestsCannotOfferAnAccount() throws {
-        let form = PageFormSession(siteOf: { $0 })
+        let form = PageFormSession(sites: ExactHost.self)
         let old = try submit("one", in: form)
         form.discard()
         XCTAssertNil(form.result(for: old, hasPassword: false, at: now))
@@ -42,8 +46,8 @@ final class PageFormSessionTests: XCTestCase {
     }
 
     func testUnknownPageResultLeavesTheSystemProviderOutAndClearsThePreviousStep() throws {
-        let form = PageFormSession(siteOf: { $0 })
-        let other = PageFormSession(siteOf: { $0 })
+        let form = PageFormSession(sites: ExactHost.self)
+        let other = PageFormSession(sites: ExactHost.self)
         form.remember("prior", on: page, at: now)
         XCTAssertNil(other.name(on: page, at: now))
         let id = try submit("", in: form)

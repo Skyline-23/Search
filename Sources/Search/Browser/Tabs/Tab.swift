@@ -701,7 +701,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private(set) var currentForm: PageFormSession?
     var formSession: PageFormSession {
         if let currentForm { return currentForm }
-        let session = PageFormSession(siteOf: PublicSuffix.domain)
+        let session = PageFormSession(sites: PublicSuffix.self)
         currentForm = session
         return session
     }

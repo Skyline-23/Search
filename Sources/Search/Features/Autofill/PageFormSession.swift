@@ -1,6 +1,12 @@
 import AutofillRules
 import WebKit
 
+protocol FormSite {
+    static func domain(_ host: String) -> String
+}
+
+extension PublicSuffix: FormSite {}
+
 /// The page's own sign-in steps. Only the identifier crosses a delayed
 /// callback. A newer submission or closing the view invalidates that callback.
 @MainActor
@@ -20,16 +26,16 @@ final class PageFormSession {
 
     private var previous: PreviousName?
     private var pending: Submission?
-    private let siteOf: (String) -> String
+    private let sites: any FormSite.Type
 
-    init(siteOf: @escaping (String) -> String) { self.siteOf = siteOf }
+    init(sites: any FormSite.Type) { self.sites = sites }
 
     func remember(_ user: String, on page: URL?, at now: Date = Date()) {
-        if let step = PreviousName(user, on: page, at: now, siteOf: siteOf) { previous = step }
+        if let step = PreviousName(user, on: page, at: now, siteOf: sites.domain) { previous = step }
     }
 
     func name(on page: URL?, at now: Date = Date()) -> String? {
-        previous?.value(on: page, at: now, siteOf: siteOf)
+        previous?.value(on: page, at: now, siteOf: sites.domain)
     }
 
     func submit(on page: URL?, user: String, password: String, updateOnly: Bool,
@@ -38,7 +44,7 @@ final class PageFormSession {
         // redirected to a different site when the callback arrives.
         guard let identity = SubmissionIdentity(page: page, user: user, previous: previous,
                                                 updateOnly: updateOnly, newPassword: newPassword,
-                                                at: now, siteOf: siteOf) else { return }
+                                                at: now, siteOf: sites.domain) else { return }
         let login = Login(host: identity.host, user: identity.name, password: password, used: nil,
                           clear: identity.cleartext)
         let offer = Offer(login: login, appleOrigin: identity.appleOrigin,
