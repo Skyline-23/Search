@@ -40,6 +40,7 @@ private extension CaptureSession.Outcome {
 final class Bench {
     /// The bookmark button's list held off screen for `dropdown popover`.
     private var dropdownHeld: NSViewController?
+    private lazy var dropdownToggle = PassthroughSubject<Bookmark.ID, Never>()
     /// The icons opened over the page held open while the pointer is
     /// elsewhere, for `icons` with "opened": a probe has no pointer on the
     /// column, and the fold would take the titles back in a moment.
@@ -3138,7 +3139,9 @@ final class Bench {
                     // many of its rows were built for it (idea 879).
                     draws.bodies["bookmarkRow"] = 0
                     let start = CACurrentMediaTime()
-                    let held = NSHostingController(rootView: BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks))
+                    let list = BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks,
+                                                 toggles: dropdownToggle.eraseToAnyPublisher())
+                    let held = NSHostingController(rootView: list)
                     held.sizingOptions = [.preferredContentSize]
                     _ = held.view
                     held.view.layoutSubtreeIfNeeded()
@@ -3150,7 +3153,7 @@ final class Bench {
                 case "close": self.dropdownHeld = nil
                 default:
                     if let folder = Bookmarks.folders(browser.bookmarks.roots).first(where: { $0.node.title == what }) {
-                        BookmarksDropdown.benchToggle.send(folder.node.id)
+                        dropdownToggle.send(folder.node.id)
                     }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

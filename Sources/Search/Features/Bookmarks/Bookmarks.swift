@@ -1277,10 +1277,14 @@ struct BookmarksDropdown: View {
     let bookmarks: Bookmarks
 
     @State private var expanded: Set<Bookmark.ID>
+    private let toggles: AnyPublisher<Bookmark.ID, Never>
 
-    init(browser: Browser, bookmarks: Bookmarks) {
+    /// Only the offscreen list under inspection receives bench clicks.
+    init(browser: Browser, bookmarks: Bookmarks,
+         toggles: AnyPublisher<Bookmark.ID, Never> = Empty().eraseToAnyPublisher()) {
         self.browser = browser
         self.bookmarks = bookmarks
+        self.toggles = toggles
         _expanded = State(initialValue: Self.opening(bookmarks.roots))
     }
 
@@ -1310,7 +1314,7 @@ struct BookmarksDropdown: View {
                     .padding(6)
                 }
                 .frame(height: listHeight)
-                .onReceive(Self.benchToggle) { id in
+                .onReceive(toggles) { id in
                     if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
                 }
             }
@@ -1356,10 +1360,6 @@ struct BookmarksDropdown: View {
             if let kids = node.children, !kids.isEmpty { count(kids, open: open, into: &lines, upTo: limit) } else { lines += 1 }
         }
     }
-
-    /// A folder opened or closed in the list by the bench, as a click on
-    /// its row does. Only a test run sends it.
-    static let benchToggle = PassthroughSubject<Bookmark.ID, Never>()
 
     private struct Foot: View {
         let symbol: String?
