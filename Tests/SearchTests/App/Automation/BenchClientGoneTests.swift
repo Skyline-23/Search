@@ -54,7 +54,7 @@ final class BenchClientGoneTests: XCTestCase {
         defer { watch.cancel() }
         let text = String(repeating: "한글 and a newline\n", count: 16384)
         // A fallback lets a regression that writes in a loop finish too.
-        // In that case say has already closed the connection when it returns.
+        // In that case the reply has already closed the connection when it returns.
         let reader = Task.detached {
             try await Task.sleep(for: .milliseconds(100))
             var data = Data(), chunk = [UInt8](repeating: 0, count: 16384)
@@ -67,9 +67,9 @@ final class BenchClientGoneTests: XCTestCase {
                 data.append(contentsOf: chunk[..<count])
             }
         }
-        client.say(["reply": text])
+        client.reply.send(["reply": text])
         XCTAssertEqual(closed, 0)
-        client.say(["reply": "late"])
+        client.reply.send(["reply": "late"])
         let bytes = try await reader.value
         client.drop()
         XCTAssertEqual(closed, 1)

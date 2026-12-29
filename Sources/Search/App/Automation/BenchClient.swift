@@ -5,6 +5,7 @@ import Foundation
 /// the main queue busy while the socket has no room for the next bytes.
 @MainActor
 final class BenchClient {
+    let reply = AutomationReply()
     private let fd: Int32
     private let input = PassthroughSubject<[String: Any], Never>()
     var requests: AnyPublisher<[String: Any], Never> { input.eraseToAnyPublisher() }
@@ -29,6 +30,7 @@ final class BenchClient {
         sources.enter()
         reader.setCancelHandler { [sources] in sources.leave() }
         reader.setEventHandler { [weak self] in self?.read() }
+        reply.keep(reply.messages.sink { [weak self] in self?.say($0) })
         reader.resume()
     }
 
@@ -43,7 +45,7 @@ final class BenchClient {
         let start = bytes.endIndex
         bytes.append(contentsOf: chunk[0..<count])
         guard bytes.count <= 4_000_000 else {
-            say(["error": "request too long"])
+            reply.send(["error": "request too long"])
             return
         }
         guard let newline = bytes[start...].firstIndex(of: 0x0A) else { return }
@@ -51,13 +53,13 @@ final class BenchClient {
         bytes = Data()
         reader.cancel()
         guard let request = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else {
-            say(["error": "not a JSON object"])
+            reply.send(["error": "not a JSON object"])
             return
         }
         input.send(request)
     }
 
-    func say(_ answer: [String: Any]) {
+    private func say(_ answer: [String: Any]) {
         guard !closed, !answered else { return }
         answered = true
         reader.cancel()
@@ -94,6 +96,7 @@ final class BenchClient {
     func drop() {
         guard !closed else { return }
         closed = true
+        reply.cancel()
         reader.cancel()
         writer?.cancel()
         writer = nil

@@ -48,7 +48,6 @@ final class Bench {
     private var listener: Int32 = -1
     private var accepting: DispatchSourceRead?
     private var clients: [Int32: (client: BenchClient, watch: AnyCancellable)] = [:]
-    private var pictures: [UUID: AnyCancellable] = [:]
 
     /// Where the socket is. Beside the session file, so a test run's bench is
     /// as separate from the real one as everything else it keeps.
@@ -252,7 +251,6 @@ final class Bench {
         unlink(Bench.socket.path)
         clients.values.forEach { $0.client.drop() }
         clients = [:]
-        pictures.removeAll()
         running = false
         Bench.unwatchScreens()
         // The tabs a script left open go with it.
@@ -276,7 +274,8 @@ final class Bench {
         let watch = client.requests.sink { [weak self] _ in
             self?.clients[fd] = nil
         } receiveValue: { [weak self, weak client] request in
-            self?.handle(request) { [weak client] in client?.say($0) }
+            guard let client else { return }
+            self?.handle(request, client.reply)
         }
         clients[fd] = (client, watch)
     }
@@ -300,22 +299,17 @@ final class Bench {
         return timingsafe_bcmp(expected, offered, expected.count) == 0
     }
 
-    private func handle(_ request: [String: Any], _ given: @escaping ([String: Any]) -> Void) {
+    private func handle(_ request: [String: Any], _ channel: AutomationReply) {
+        let answer = channel.send
         guard Bench.authorized(request, token: token, testing: Store.testing) else {
-            given(["error": "Bench token required or expired — copy it in Settings › About › Developer"])
+            answer(["error": "Bench token required or expired — copy it in Settings › About › Developer"])
             return
         }
         // One answer, and always one: a page that never replies to a script
         // would otherwise hold the bench — every later command waits behind it.
-        var answered = false
-        let answer: ([String: Any]) -> Void = { reply in
-            guard !answered else { return }
-            answered = true
-            given(reply)
-        }
         let patience = (request["do"] as? String) == "wait" ? (request["seconds"] as? Double ?? 30) + 5 :
             (request["do"] as? String) == "import-file" ? (request["timeout"] as? Double ?? 120) : 25
-        DispatchQueue.main.asyncAfter(deadline: .now() + patience) { answer(["error": "no answer within \(Int(patience)) s"]) }
+        channel.expire(after: patience, with: ["error": "no answer within \(Int(patience)) s"])
         guard let registry else { return answer(["error": "no browser"]) }
         // --window N: the Nth window's browser, oldest first; the first
         // window's otherwise.
@@ -440,7 +434,7 @@ final class Bench {
         case "wait":
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             let limit = Date().addingTimeInterval(request["seconds"] as? Double ?? 20)
-            wait(for: tab, until: limit, answer)
+            wait(for: tab, until: limit, channel)
 
         case "notches":
             // A mouse wheel's notches on a tab's page, as a wheel that steps
@@ -1511,7 +1505,7 @@ final class Bench {
             let path = (request["path"] as? String)
                 ?? NSTemporaryDirectory() + "search-bench-\(Bench.short(tab)).png"
             let width = request["width"] as? Double
-            shoot(tab, to: URL(fileURLWithPath: path), width: width, answer)
+            shoot(tab, to: URL(fileURLWithPath: path), width: width, channel)
 
         case "snap":
             // Capture… (Snap.swift). start, stop and state work the layer as
@@ -2182,10 +2176,13 @@ final class Bench {
             let done = Bench.timePasses(for: seconds, from: start)
             var reply: [String: Any] = [:]
             var call = 0.0
-            handle(inner) { r in
+            let nested = AutomationReply()
+            channel.keep(nested.messages.sink { r in
                 reply = r
                 call = ((CFAbsoluteTimeGetCurrent() - start) * 10000).rounded() / 10
-            }
+            })
+            channel.keep(AnyCancellable { nested.cancel() })
+            handle(inner, nested)
             done { passes in
                 var out = PerfLog.summary(passes)
                 out["callMs"] = call
@@ -5274,7 +5271,7 @@ final class Bench {
                 // draws a tab's: the panel stays where it is, never shown.
                 guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
                 let path = (request["path"] as? String) ?? NSTemporaryDirectory() + "search-bench-meetpip-\(n).png"
-                shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, answer)
+                shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, channel)
             default:
                 answer(["on": MeetPiP.on, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
                         "armed": (browser.tabs + browser.parkedTabs).filter(\.meetPiPArmed).map(\.id.uuidString),
@@ -5451,17 +5448,18 @@ final class Bench {
             }
             // Where it goes on its way, every few milliseconds for a second
             // and a bit: how far out it swings, and where it comes to rest.
-            func follow(_ done: @escaping ([String: Any]) -> Void) {
+            func follow() {
                 let first = Float.benchScreens?.first ?? screen
                 var xs: [Int] = []
                 func look(_ left: Int) {
+                    guard channel.pending else { return }
                     xs.append(Int((panel.frame.minX - first.minX).rounded()))
                     guard left > 0 else {
                         var out = state()
                         out["path"] = xs.enumerated().filter { $0.offset % 4 == 0 }.map(\.element)
                         out["least"] = xs.min() ?? 0
                         out["most"] = xs.max() ?? 0
-                        done(out)
+                        answer(out)
                         return
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { look(left - 1) }
@@ -5513,7 +5511,7 @@ final class Bench {
                 func move(_ n: Int) {
                     guard n < steps else {
                         if let up = scroll(.zero, phase: 4, continuous: true) { controls.scrollWheel(with: up) }
-                        follow { answer($0) }
+                        follow()
                         return
                     }
                     if let e = scroll(step, phase: 2, continuous: true) { controls.scrollWheel(with: e) }
@@ -5524,13 +5522,13 @@ final class Bench {
                 guard args.count == 2, let e = scroll(CGVector(dx: args[0], dy: args[1]), phase: 0, continuous: false)
                 else { answer(["error": "float wheel DX DY"]); return }
                 controls.scrollWheel(with: e)
-                follow { answer($0) }
+                follow()
             case "offer":
                 Float.minimizes = request["on"] as? Bool ?? true
                 answer(state())
             case "minimize":
                 Float.shown?.benchTuck()
-                follow { answer($0) }
+                follow()
             case "click":
                 let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
                 for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -5539,7 +5537,7 @@ final class Bench {
                                                      pressure: type == .leftMouseUp ? 0 : 1) else { continue }
                     if type == .leftMouseDown { controls.mouseDown(with: e) } else { controls.mouseUp(with: e) }
                 }
-                follow { answer($0) }
+                follow()
             case "drag":
                 // The pointer over the window, then pressed at X, Y from its
                 // bottom left, pulled DX, DY and let go. `time` is the one
@@ -7291,7 +7289,7 @@ final class Bench {
             }
 
         case "split":
-            splitCommand(request, browser: browser, answer)
+            splitCommand(request, browser: browser, channel)
 
         #if DEBUG
         case "local-markdown":
@@ -7634,7 +7632,7 @@ final class Bench {
                 answer(["error": "extensions need macOS 15.4"])
                 return
             }
-            extensionCommand(verb, request, browser: browser, answer)
+            extensionCommand(verb, request, browser: browser, channel)
 
         default:
             answer(["error": "unknown command “\(verb)”", "commands": [
@@ -7661,8 +7659,9 @@ final class Bench {
     private func splitCommand(
         _ request: [String: Any],
         browser: Browser,
-        _ answer: @escaping ([String: Any]) -> Void
+        _ channel: AutomationReply
     ) {
+        let answer = channel.send
         guard Store.testing else {
             answer(["error": "split only works on a --test run"])
             return
@@ -8208,7 +8207,8 @@ final class Bench {
     /// Extensions, from the shell. Installing asks as it always does, except
     /// in a test run given `yes` — a real browser can't be made to skip it.
     @available(macOS 15.4, *)
-    private func extensionCommand(_ verb: String, _ request: [String: Any], browser: Browser, _ answer: @escaping ([String: Any]) -> Void) {
+    private func extensionCommand(_ verb: String, _ request: [String: Any], browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
         let extensions = Extensions.of(browser.profileID)
         let skip = Store.testing && (request["yes"] as? Bool ?? false)
         switch verb {
@@ -8372,7 +8372,7 @@ final class Bench {
             guard let id = request["id"] as? String, ExtensionPopup.shared.extensionID == id,
                   let web = ExtensionPopup.shared.view, let path = request["path"] as? String
             else { answer(["error": "no popup open for that extension"]); return }
-            shoot(web, to: URL(fileURLWithPath: path), width: nil, answer)
+            shoot(web, to: URL(fileURLWithPath: path), width: nil, channel)
         case "ext-menu":
             // The list behind the puzzle button, as a picture.
             guard let path = request["path"] as? String, let data = extensionMenuPicture()?.representation(using: .png, properties: [:]) else {
@@ -8551,8 +8551,10 @@ final class Bench {
     }
 
     /// Once the page has stopped loading, or the time is up.
-    private func wait(for tab: Tab, until limit: Date, _ answer: @escaping ([String: Any]) -> Void) {
-        if !tab.loading, tab.address != nil, tab.failure == nil || true {
+    private func wait(for tab: Tab, until limit: Date, _ channel: AutomationReply) {
+        guard channel.pending else { return }
+        let answer = channel.send
+        if !tab.loading, tab.address != nil {
             // A beat for the document's own scripts to settle.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self else { return }
@@ -8569,7 +8571,7 @@ final class Bench {
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.wait(for: tab, until: limit, answer)
+            self?.wait(for: tab, until: limit, channel)
         }
     }
 
@@ -8667,29 +8669,26 @@ final class Bench {
         PageRoom.shared.made()
     }
 
-    private func shoot(_ tab: Tab, to file: URL, width: Double?, _ answer: @escaping ([String: Any]) -> Void) {
-        shoot(tab.web, to: file, width: width, answer)
+    private func shoot(_ tab: Tab, to file: URL, width: Double?, _ channel: AutomationReply) {
+        shoot(tab.web, to: file, width: width, channel)
     }
 
-    private func shoot(_ web: WKWebView, to file: URL, width: Double?, _ answer: @escaping ([String: Any]) -> Void) {
-        let id = UUID()
-        pictures[id] = PageHands.snapshot(web, width: width)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                self?.pictures[id] = nil
-                if case .failure(let error) = completion { answer(["error": error.localizedDescription]) }
+    private func shoot(_ web: WKWebView, to file: URL, width: Double?, _ channel: AutomationReply) {
+        channel.keep(PageHands.snapshot(web, width: width)
+            .sink { completion in
+                if case .failure(let error) = completion { channel.send(["error": error.localizedDescription]) }
             } receiveValue: { rep in
                 guard let png = rep.representation(using: .png, properties: [:]) else {
-                    answer(["error": "no picture"])
+                    channel.send(["error": "no picture"])
                     return
                 }
                 do {
                     try png.write(to: file)
-                    answer(["path": file.path, "width": rep.pixelsWide, "height": rep.pixelsHigh])
+                    channel.send(["path": file.path, "width": rep.pixelsWide, "height": rep.pixelsHigh])
                 } catch {
-                    answer(["error": error.localizedDescription])
+                    channel.send(["error": error.localizedDescription])
                 }
-            }
+            })
     }
 
     // MARK: - page-side helpers

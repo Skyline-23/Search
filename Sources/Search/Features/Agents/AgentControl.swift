@@ -455,50 +455,13 @@ struct AgentRefusal: Error {
     }
 }
 
-/// One in-flight request owns its delivery, deadline and page subscriptions.
-/// An answer may arrive synchronously. Always subscribe before starting work.
-/// Stopping a session drops the whole request, even if WebKit never replies.
-@MainActor
-final class AgentReply {
-    typealias Message = [String: Any]
-
-    private let output = PassthroughSubject<Message, Never>()
-    var messages: AnyPublisher<Message, Never> { output.eraseToAnyPublisher() }
-    private(set) var pending = true
-    private var work = Set<AnyCancellable>()
-
-    func keep(_ subscription: AnyCancellable) {
-        guard pending else { return subscription.cancel() }
-        work.insert(subscription)
-    }
-
+extension AutomationReply {
     func receive<P: Publisher>(_ publisher: P) where P.Output == Message, P.Failure == AgentRefusal {
         keep(publisher.catch { Just($0.said) }.sink { [weak self] in self?.send($0) })
     }
 
     func expire(after seconds: TimeInterval) {
-        keep(Just(()).delay(for: .seconds(seconds), scheduler: DispatchQueue.main)
-            .sink { [weak self] in
-                self?.send(AgentRefusal(code: "no_answer", message: "No answer within \(Int(seconds)) s").said)
-            })
-    }
-
-    func send(_ message: Message) {
-        guard pending else { return }
-        pending = false
-        output.send(message)
-        finish()
-    }
-
-    func cancel() {
-        guard pending else { return }
-        pending = false
-        finish()
-    }
-
-    private func finish() {
-        output.send(completion: .finished)
-        work.removeAll()
+        expire(after: seconds, with: AgentRefusal(code: "no_answer", message: "No answer within \(Int(seconds)) s").said)
     }
 }
 
@@ -608,9 +571,9 @@ final class AgentSession: ObservableObject, Identifiable {
     fileprivate var closing: AnyCancellable?
     fileprivate var bytes = Data()
     fileprivate var inbox: [[String: Any]] = []
-    fileprivate var current: AgentReply?
+    fileprivate var current: AutomationReply?
     fileprivate var working: Bool { current != nil }
-    fileprivate weak var hello: AgentReply?
+    fileprivate weak var hello: AutomationReply?
     fileprivate var pace = AgentPace()
 
     /// p1 → the tab it names. Its own tabs, and yours once listed.
@@ -953,7 +916,7 @@ final class AgentControl: ObservableObject {
             break
         }
         session.inbox.removeFirst()
-        let answer = AgentReply()
+        let answer = AutomationReply()
         session.current = answer
         if verb != "hello" {
             session.stirred = Date()
@@ -1433,7 +1396,7 @@ final class AgentControl: ObservableObject {
 
     // MARK: - the verbs
 
-    private typealias Message = AgentReply.Message
+    private typealias Message = AutomationReply.Message
     private typealias Action = AnyPublisher<Message, AgentRefusal>
 
     private static func immediate(_ value: Message) -> Action {
@@ -1444,7 +1407,7 @@ final class AgentControl: ObservableObject {
         AgentRefusal(code: "stopped", message: "Stopped in Search")
     }
 
-    private func run(_ verb: String, _ request: [String: Any], in session: AgentSession, _ answer: AgentReply) {
+    private func run(_ verb: String, _ request: [String: Any], in session: AgentSession, _ answer: AutomationReply) {
         func refuse(_ refusal: AgentRefusal) { answer.send(refusal.said) }
         guard let registry else {
             refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
@@ -2073,7 +2036,7 @@ final class AgentControl: ObservableObject {
         return page(tab, session, PageScripts.scroll(dx: dx, dy: dy, to: request["to"] as? String))
     }
 
-    private func waitFor(_ request: Message, _ session: AgentSession, _ browser: Browser, _ answer: AgentReply) throws {
+    private func waitFor(_ request: Message, _ session: AgentSession, _ browser: Browser, _ answer: AutomationReply) throws {
         let tab = try self.tab(request, session, browser, .read)
         let timeout = min(max(request["timeout"] as? Double ?? 10, 0), 30)
         let condition: AgentRules.Condition

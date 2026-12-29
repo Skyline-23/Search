@@ -25,7 +25,7 @@ final class AgentControlTests: XCTestCase {
     // MARK: - consent
 
     func testFirstReplyCancelsDeadlineAndReleasesRequest() {
-        let reply = AgentReply()
+        let reply = AutomationReply()
         var values = [Int]()
         weak var retained: NSObject?
         do {
@@ -47,7 +47,7 @@ final class AgentControlTests: XCTestCase {
     }
 
     func testStoppingCancelsPendingAndLatePageSubscriptions() {
-        let reply = AgentReply()
+        let reply = AutomationReply()
         let page = PassthroughSubject<Int, Never>()
         var received = [Int]()
         var cancelled = 0
@@ -61,7 +61,7 @@ final class AgentControlTests: XCTestCase {
     }
 
     func testDeadlineIsOneAnswerEvenWhenThePageRepliesLater() async {
-        let reply = AgentReply()
+        let reply = AutomationReply()
         let expired = expectation(description: "Agent deadline")
         var replies = [[String: Any]]()
         reply.keep(reply.messages.sink { value in
