@@ -41,10 +41,10 @@ enum ClosedWindows {
     /// it was — and takes it out of History: ⇧⌘T and a History click would
     /// otherwise both offer the same window back.
     @MainActor
-    static func restore(_ id: UUID) {
+    static func restore(_ id: UUID, in windows: Browsers) {
         guard let entry = take(id) else { return }
-        let browser = Shared.windows.makeWindow(record: entry.record)
-        Shared.windows.open(browser, frame: entry.record.rect)
+        let browser = windows.makeWindow(record: entry.record)
+        windows.open(browser, frame: entry.record.rect)
     }
 
     /// The store side of `restore(_:)`, with no window opened: out of

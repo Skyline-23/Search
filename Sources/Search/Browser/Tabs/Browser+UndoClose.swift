@@ -88,7 +88,7 @@ extension Browser {
 
     /// A History row's click: the window back, tabs and pins where they were.
     @MainActor func restoreClosedWindow(_ id: UUID) {
-        ClosedWindows.restore(id)
+        ClosedWindows.restore(id, in: windows)
     }
 
     /// What ⇧⌘T brings back: one bulk close, or the last tab or window.
