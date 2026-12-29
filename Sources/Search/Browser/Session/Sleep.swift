@@ -1,6 +1,7 @@
 import Combine
 import AppKit
 import WebKit
+import TabPolicy
 
 // Tabs you aren't using, put to sleep.
 //
@@ -54,27 +55,16 @@ import WebKit
 /// How soon tabs sleep, as chosen in Settings. Three levels rather than
 /// numbers: what someone decides is how much a waking tab bothers them, not
 /// how many minutes.
-enum SleepPace: String, CaseIterable, Identifiable {
-    case later, normal, sooner
+typealias SleepPace = TabPolicy.SleepPace
 
+extension SleepPace {
     nonisolated static let key = "tabs.sleep.pace"
-
-    var id: String { rawValue }
 
     var title: String {
         switch self {
         case .later: return "Later"
         case .normal: return "Normal"
         case .sooner: return "Sooner"
-        }
-    }
-
-    /// Away this long, a tab sleeps.
-    var wait: TimeInterval {
-        switch self {
-        case .later: return 2 * 60 * 60
-        case .normal: return 30 * 60
-        case .sooner: return 10 * 60
         }
     }
 
@@ -88,28 +78,28 @@ enum SleepPace: String, CaseIterable, Identifiable {
     }
 
     /// The one chosen, Normal until someone chooses.
-    nonisolated static var chosen: SleepPace { chosen(in: Store.settings) }
-
     nonisolated static func chosen(in store: UserDefaults) -> SleepPace {
         store.string(forKey: key).flatMap(SleepPace.init) ?? .normal
     }
 }
 
+extension Preferences {
+    /// Read the current choices for every sweep, including the explicit
+    /// interval used by the bench.
+    func idleWait(lowPower: Bool) -> TimeInterval {
+        sleepPace.wait(lowPower: lowPower, savesPower: lightMotion, override: store.double(forKey: "sleep.after"))
+    }
+}
+
 extension Browser {
-    /// How long a tab has to go without being looked at: the chosen pace's
-    /// wait, no longer than Sooner's in Low Power Mode when the switch for it
-    /// is on, or `sleep.after` in seconds, for the bench and the measurements.
-    static var sleepAfter: TimeInterval {
-        let set = Store.settings.double(forKey: "sleep.after")
-        if set > 0 { return set }
-        let wait = SleepPace.chosen.wait
-        return Motion.savingPower ? min(wait, SleepPace.sooner.wait) : wait
+    private var sleepAfter: TimeInterval {
+        prefs.idleWait(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
     /// Started once, at launch. The same look closes the tabs left alone
     /// longest, when tabs close themselves (see Closing.swift).
     func watchForSleep() {
-        let every = min(60, max(5, Browser.sleepAfter / 4))
+        let every = min(60, max(5, sleepAfter / 4))
         let timer = Timer(timeInterval: every, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.sleepIdle()
@@ -136,7 +126,7 @@ extension Browser {
     /// left longest first.
     func sleepIdle(within given: TimeInterval? = nil) {
         guard prefs.sleepsTabs else { return }
-        let wait = given ?? Browser.sleepAfter
+        let wait = given ?? sleepAfter
         let now = Date()
         // The rows of the other spaces too: parked is not the same as used.
         let idle = (tabs + parkedTabs)
