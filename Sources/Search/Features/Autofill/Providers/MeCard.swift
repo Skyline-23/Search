@@ -1,5 +1,6 @@
 import AppKit
 import Contacts
+import Combine
 
 // Your own details under a form's boxes: name, email, phone, address, from
 // your card in Contacts (the one marked Make This My Card), as Safari does.
@@ -14,8 +15,6 @@ import Contacts
 
 @MainActor
 final class MeCard {
-    static let shared = MeCard()
-
     /// One row under a box: one of your addresses, emails or phone numbers,
     /// with the rest of the card beside it.
     struct Offer: Identifiable, Equatable {
@@ -34,17 +33,23 @@ final class MeCard {
     private var card: CNContact?
     private var read = false
     private var reading: Task<Bool, Never>?
-    private var watch: NSObjectProtocol?
+    private var watch: AnyCancellable?
 
     init() {
         // Any change to Contacts, anyone's card: yours is read again now,
         // not when the caret next lands in a box.
-        watch = NotificationCenter.default.addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
+        watch = NotificationCenter.default.publisher(for: .CNContactStoreDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
                 guard let self, self.read else { return }
                 Task { await self.reload() }
             }
-        }
+    }
+
+    /// A grant from Settings already populated the cache. A returning
+    /// session has no copy until this first read.
+    func prepare() async {
+        if !read { await reload() }
     }
 
     static var allowed: Bool { CNContactStore.authorizationStatus(for: .contacts) == .authorized }

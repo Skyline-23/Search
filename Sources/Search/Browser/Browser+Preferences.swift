@@ -162,11 +162,8 @@ extension Browser {
                     tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
                     tab.built?.evaluateInSearch(FormRelay.contacts(on || prefs.fillsCards))
                 }
-                if on { Task { [contacts = windowTools.contacts] in await contacts.reload() } }
             }
             .store(in: &bag)
-        // Your card read ahead, so the first box you click has it.
-        if prefs.fillsContacts { Task { [contacts = windowTools.contacts] in await contacts.reload() } }
         // Cards and addresses saved in Search: every tab's next page, and
         // the flags of the pages up now (a page loaded before it was on
         // finds card boxes once reloaded).
@@ -354,5 +351,19 @@ extension Browser {
         // Dark pages are only ever put into a page while Search is dark: a
         // change of look takes them in, or lets them go.
         redusk()
+    }
+
+    /// The user asked to turn on contact suggestions in this window.
+    /// Neither denial nor a missing personal card may enable the switch.
+    func requestContactFilling() async {
+        guard await windowTools.contacts.ask() else {
+            announce("Search may not read Contacts: System Settings › Privacy & Security › Contacts")
+            return
+        }
+        guard await windowTools.contacts.reload() else {
+            announce("No card of yours in Contacts: pick yours there, then Card › Make This My Card")
+            return
+        }
+        prefs.fillsContacts = true
     }
 }

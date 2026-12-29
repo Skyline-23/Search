@@ -1472,17 +1472,7 @@ struct SettingsPanel: View {
         case "contacts.fill":
             Switch(on: Binding(get: { prefs.fillsContacts }, set: { on in
                 guard on else { prefs.fillsContacts = false; return }
-                Task { @MainActor in
-                    guard await MeCard.shared.ask() else {
-                        browser.announce("Search may not read Contacts: System Settings › Privacy & Security › Contacts")
-                        return
-                    }
-                    guard await MeCard.shared.reload() else {
-                        browser.announce("No card of yours in Contacts: pick yours there, then Card › Make This My Card")
-                        return
-                    }
-                    prefs.fillsContacts = true
-                }
+                Task { await browser.requestContactFilling() }
             }))
         // A copy that can't keep a card in the keychain (no access group)
         // says so and stays off.

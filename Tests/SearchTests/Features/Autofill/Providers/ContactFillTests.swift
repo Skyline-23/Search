@@ -13,6 +13,38 @@ import XCTest
 final class ContactFillTests: WindowTestCase {
     private var holding: [NSObject] = []
 
+    private final class Consent: ContactOffering {
+        var permission = false
+        var hasCard = false
+        var reads = 0
+        func ask() async -> Bool { permission }
+        func reload() async -> Bool {
+            reads += 1
+            return hasCard
+        }
+        func offers(for kind: String) -> [MeCard.Offer] { [] }
+    }
+
+    func testOnlyTheAuthorizingOwnerCanEnableContactFilling() async {
+        let contacts = Consent()
+        let app = isolatedWindows { $0.tools.contacts = contacts }
+        let other = isolatedWindows()
+        let browser = app.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        await browser.requestContactFilling()
+        XCTAssertFalse(app.preferences.fillsContacts)
+        XCTAssertEqual(contacts.reads, 0)
+        contacts.permission = true
+        await browser.requestContactFilling()
+        XCTAssertFalse(app.preferences.fillsContacts)
+        XCTAssertEqual(contacts.reads, 1)
+        contacts.hasCard = true
+        await browser.requestContactFilling()
+        XCTAssertTrue(app.preferences.fillsContacts)
+        XCTAssertEqual(contacts.reads, 2)
+        XCTAssertFalse(other.preferences.fillsContacts)
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()

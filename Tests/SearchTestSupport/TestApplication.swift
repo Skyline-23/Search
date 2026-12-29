@@ -118,6 +118,7 @@ private final class EmptyCalendar: MeetingSource {
 }
 
 private struct EmptyContacts: ContactOffering {
+    func ask() async -> Bool { false }
     func reload() async -> Bool { false }
     func offers(for kind: String) -> [MeCard.Offer] { [] }
 }

@@ -59,7 +59,7 @@ struct LiveApplication: ApplicationSource {
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: .shared, notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-                               shortcuts: .shared, contacts: SystemContacts(), news: ApplicationNews(),
+                               shortcuts: .shared, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,
                                                       preferences: preferences)),
