@@ -70,39 +70,36 @@ final class AppleKeeper {
                                      installed: { FileManager.default.fileExists(atPath: home) })
             // Only a real keeper process exits when the helper and its
             // process group have stopped. A test owns its own lifetime.
-            shutdown = keeper.finished.sink {
+            let shutdown = keeper.finished.sink {
                 HostPipe.stopAll(within: HostPipe.killGrace)
                 exit(0)
             }
-            kept = keeper
-            hearSignals()
+            let signals = keeper.hearSignals()
             Task { @MainActor in
                 guard await keeper.start() else { exit(1) }
             }
+            // Keep this launch and its listeners alive on the original
+            // main thread. dispatchMain() would hand the queue to a worker,
+            // where MainActor.assumeIsolated traps on the first connection.
+            withExtendedLifetime((keeper, shutdown, signals)) {
+                while true { RunLoop.main.run() }
+            }
         }
-        // The main thread's run loop drains the main queue, not
-        // dispatchMain(): that one ends the main thread and hands the queue
-        // to a worker, where MainActor.assumeIsolated traps on the first
-        // connection (found by a process-level probe, 3 Dec).
-        while true { RunLoop.main.run() }
     }
-    private static var kept: AppleKeeper?
-    private static var shutdown: AnyCancellable?
 
     /// Asked to end from outside (a logout, or macOS clearing up after
     /// Search): the keeper says so and lets the helper go, rather than going
     /// without a word, which the next Search can't tell from a crash.
-    private static func hearSignals() {
-        signals = [SIGTERM, SIGHUP, SIGINT].map { number in
+    private func hearSignals() -> [DispatchSourceSignal] {
+        [SIGTERM, SIGHUP, SIGINT].map { number in
             // A handler, not SIG_IGN: ignoring would pass on to the helper.
             signal(number) { _ in }
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { kept?.end("told to from outside (signal \(number))") } }
+            source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.end("told to from outside (signal \(number))") } }
             source.resume()
             return source
         }
     }
-    private static var signals: [DispatchSourceSignal] = []
 
     /// Which helper this is: a new one for every keeper, and a keeper lives
     /// exactly as long as its helper.
