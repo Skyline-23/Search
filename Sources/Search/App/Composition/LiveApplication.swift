@@ -41,6 +41,7 @@ final class LiveApplication: ApplicationSource {
         }
         return updater
     }()
+    private let benchApproval = SwitchMark(service: "com.officecommun.search.bench")
     private lazy var agentAccess = AgentAccess(folder: folder.appendingPathComponent("Agent"),
                                                vault: KeychainVault.agents)
     private(set) lazy var shortcuts = ShortcutStore(settings: settings)
@@ -59,7 +60,7 @@ final class LiveApplication: ApplicationSource {
     private(set) lazy var preferences: Preferences = {
         let preferences = Preferences(
             store: settings, environment: .application(folder: folder, directory: directory,
-                                                        agents: agentAccess, windows: registry))
+                                                        agents: agentAccess, bench: benchApproval, windows: registry))
         network.follow(preferences.$keepsSignIns.eraseToAnyPublisher())
         return preferences
     }()
@@ -157,7 +158,10 @@ final class LiveApplication: ApplicationSource {
         )
         return AppDependencies(
             journals: journals,
-            spotify: spotify, updater: updater, preferences: preferences, directory: directory, agentAccess: agentAccess,
+            spotify: spotify, updater: updater, preferences: preferences, directory: directory,
+            automation: AutomationAccess(agents: agentAccess,
+                                         bench: BenchAccess(socket: folder.appendingPathComponent("bench.sock"),
+                                                            approval: benchApproval)),
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),

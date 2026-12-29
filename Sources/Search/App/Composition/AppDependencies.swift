@@ -26,7 +26,7 @@ struct AppDependencies: ApplicationSource {
     let updater: Updater
     let preferences: Preferences
     var directory: ProfileDirectory
-    var agentAccess: AgentAccess
+    let automation: AutomationAccess
     var pages: PageDependencies
     var signIn: SignInProviders
     var permissions: WebPermissions

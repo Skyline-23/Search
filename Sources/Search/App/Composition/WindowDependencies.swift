@@ -1,15 +1,32 @@
 import WebKit
 
 @MainActor
+protocol SwitchApproval {
+    var given: Bool { get }
+    func grant()
+    func revoke()
+}
+
+struct BenchAccess {
+    let socket: URL
+    let approval: any SwitchApproval
+}
+
+struct AutomationAccess {
+    let agents: AgentAccess
+    let bench: BenchAccess
+}
+
+@MainActor
 struct AutomationServices {
     let room: PageRoom
     let bench: Bench
     let agents: AgentControl
 
-    init(windows: Browsers, access: AgentAccess) {
+    init(windows: Browsers, access: AutomationAccess) {
         room = PageRoom()
-        bench = Bench(windows: windows, room: room)
-        agents = AgentControl(windows: windows, access: access, room: room)
+        bench = Bench(windows: windows, room: room, access: access.bench)
+        agents = AgentControl(windows: windows, access: access.agents, room: room)
     }
 }
 

@@ -14,6 +14,35 @@ final class BenchClientGoneTests: XCTestCase {
         super.setUp()
     }
 
+    func testTwoApplicationsCanListenAndStopIndependently() throws {
+        _ = NSApplication.shared
+        let a = isolatedApplication(), b = isolatedApplication()
+        let left = Browsers.isolated(application: a)
+        let right = Browsers.isolated(application: b)
+        let first = left.makeWindow(record: WindowRecord())
+        let second = right.makeWindow(record: WindowRecord())
+        left.register(first)
+        right.register(second)
+        let one = first.automation.bench, two = second.automation.bench
+        XCTAssertNotEqual(one.socket, two.socket)
+        one.start(for: first)
+        two.start(for: second)
+        defer {
+            one.stop()
+            two.stop()
+        }
+        XCTAssertTrue(one.running)
+        XCTAssertTrue(two.running)
+        a.automation.bench.approval.grant()
+        XCTAssertTrue(a.automation.bench.approval.given)
+        XCTAssertFalse(b.automation.bench.approval.given)
+        XCTAssertNotNil(try answer(from: one.socket)["tabs"])
+        one.stop()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: one.socket.path))
+        XCTAssertNotNil(try answer(from: two.socket)["tabs"])
+        XCTAssertTrue(two.running)
+    }
+
     func testAScriptGoneBeforeItsAnswerLeavesTheBenchRunning() throws {
         _ = NSApplication.shared
         let windows = isolatedWindows()
@@ -25,19 +54,20 @@ final class BenchClientGoneTests: XCTestCase {
 
         // Gone before the bench took the connection: nothing turns the main
         // run loop, which the bench is on, in between.
-        let early = connected()
+        let socket = browser.automation.bench.socket
+        let early = connected(to: socket)
         ask(early)
         close(early)
 
         // Gone after it, before the answer. Connections are taken in order:
         // once a later one has its answer, this one was taken.
-        let late = connected()
-        XCTAssertNotNil(try answer()["tabs"])
+        let late = connected(to: socket)
+        XCTAssertNotNil(try answer(from: socket)["tabs"])
         ask(late)
         close(late)
 
         // The next one still gets its answer.
-        XCTAssertNotNil(try answer()["tabs"])
+        XCTAssertNotNil(try answer(from: socket)["tabs"])
     }
 
     func testAFullBufferYieldsAndDeliversOneCompleteAnswer() async throws {
@@ -79,8 +109,8 @@ final class BenchClientGoneTests: XCTestCase {
     }
 
     /// What a script that waits is told.
-    private func answer() throws -> [String: Any] {
-        let fd = connected()
+    private func answer(from url: URL) throws -> [String: Any] {
+        let fd = connected(to: url)
         defer { close(fd) }
         ask(fd)
         var said = Data()
@@ -94,13 +124,13 @@ final class BenchClientGoneTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: said) as? [String: Any])
     }
 
-    private func connected() -> Int32 {
+    private func connected(to url: URL) -> Int32 {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let room = MemoryLayout.size(ofValue: address.sun_path)
         _ = withUnsafeMutablePointer(to: &address.sun_path) { sun in
-            sun.withMemoryRebound(to: CChar.self, capacity: room) { strlcpy($0, Bench.socket.path, room) }
+            sun.withMemoryRebound(to: CChar.self, capacity: room) { strlcpy($0, url.path, room) }
         }
         let joined = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }

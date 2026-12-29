@@ -425,8 +425,9 @@ final class AgentControlTests: WindowTestCase {
     // MARK: - the socket
 
     func testSocketIsThisUsersOnly() throws {
-        let access = AgentAccess(folder: Store.file("Agent"), vault: MemoryVault())
-        let windows = isolatedWindows { $0.agentAccess = access }
+        let application = isolatedApplication()
+        let access = application.automation.agents
+        let windows = Browsers.isolated(application: application)
         let control = windows.automation.agents
         let path = access.socket.path, dir = access.folder.path
         try FileManager.default.createDirectory(at: access.folder, withIntermediateDirectories: true)
@@ -449,7 +450,7 @@ final class AgentControlTests: WindowTestCase {
         XCTAssertEqual(lstat(dir, &info), 0)
         XCTAssertEqual(info.st_mode & S_IFMT, S_IFDIR)
         XCTAssertEqual(info.st_mode & 0o777, 0o700, "the folder only this user can open")
-        XCTAssertTrue(path.hasPrefix(Store.folder.path), "in Search's own folder")
+        XCTAssertTrue(path.hasPrefix(application.journals.backups.root.path + "/"), "in Search's own folder")
         let now = umask(0o022)
         umask(now)
         XCTAssertEqual(now, mask, "the process's umask is left alone")
@@ -459,8 +460,9 @@ final class AgentControlTests: WindowTestCase {
 
     // L4: a folder that is a link to somewhere else is not listened in.
     func testALinkedFolderIsRefused() throws {
-        let access = AgentAccess(folder: Store.file("Agent"), vault: MemoryVault())
-        let windows = isolatedWindows { $0.agentAccess = access }
+        let application = isolatedApplication()
+        let access = application.automation.agents
+        let windows = Browsers.isolated(application: application)
         let control = windows.automation.agents
         let elsewhere = FileManager.default.temporaryDirectory.appendingPathComponent("agent-elsewhere-\(getpid())")
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)

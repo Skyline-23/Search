@@ -377,7 +377,7 @@ final class Browsers {
 
     private(set) lazy var ownPageWheel = OwnPageWheel(windows: self)
     private(set) lazy var bookmarkMenu = BookmarkMenu(windows: self, icons: pageServices.display.icons)
-    private(set) lazy var automation = AutomationServices(windows: self, access: application.agentAccess)
+    private(set) lazy var automation = AutomationServices(windows: self, access: application.automation)
     private(set) lazy var pageServices = application.makePages(in: self)
     var directory: ProfileDirectory { source.directory }
     var fileTransfers: TransferServices { application.fileTransfers }

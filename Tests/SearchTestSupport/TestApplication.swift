@@ -4,6 +4,13 @@ import WebKit
 import XCTest
 @testable import Search
 
+@MainActor
+private final class TestApproval: SwitchApproval {
+    private(set) var given = false
+    func grant() { given = true }
+    func revoke() { given = false }
+}
+
 /// Every fixture has a separate preferences domain, profile directory,
 /// file root and set of providers. Constructing one must never start a
 /// production watcher, read a system credential or restore a real session.
@@ -85,7 +92,10 @@ extension XCTestCase {
             journals: WindowJournals(backups: library.backups, writer: writer),
             spotify: SpotifyPlayer(source: .quiet, sessions: nil),
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
-            agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
+            automation: AutomationAccess(
+                agents: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
+                bench: BenchAccess(socket: folder.appendingPathComponent("bench.sock"), approval: TestApproval())
+            ),
             pages: pages,
             signIn: SignInProviders(protection: protection, cards: cards, passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
                                     apple: apple, passkeys: TestPasskeys()),

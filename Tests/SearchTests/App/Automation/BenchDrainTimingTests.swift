@@ -29,7 +29,7 @@ final class BenchDrainTimingTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         var rows: [[String: Double]] = []
         for delay in [0, 300, 300, 0, 300, 300, 0, 300] {
-            let fd = try connectToBench(Bench.socket)
+            let fd = try connectToBench(bench.socket)
             let body = Data("{\"do\":\"tabs\"}\n".utf8)
             var maxGap: Double = 0
             let start = CACurrentMediaTime()

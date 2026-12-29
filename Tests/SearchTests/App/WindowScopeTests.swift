@@ -127,8 +127,8 @@ final class WindowScopeTests: XCTestCase {
         let one = isolatedApplication(), two = isolatedApplication()
         let first = Browsers.isolated(application: one), second = Browsers.isolated(application: two)
         let a = first.automation.agents, b = second.automation.agents
-        let firstPath = one.agentAccess.socket.path
-        let secondPath = two.agentAccess.socket.path
+        let firstPath = one.automation.agents.socket.path
+        let secondPath = two.automation.agents.socket.path
         XCTAssertNotEqual(firstPath, secondPath)
         XCTAssertTrue(a.trust.rememberSimulated(client: "Demo", requirement: "demo"))
         XCTAssertTrue(b.trust.remembered.isEmpty)

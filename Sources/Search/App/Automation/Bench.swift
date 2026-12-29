@@ -38,7 +38,11 @@ final class Bench {
 
     private let pageRoom: PageRoom
 
-    init(windows: Browsers, room: PageRoom) {
+    private let approval: any SwitchApproval
+
+    init(windows: Browsers, room: PageRoom, access: BenchAccess) {
+        socket = access.socket
+        approval = access.approval
         pageRoom = room
         registry = windows
     }
@@ -54,7 +58,7 @@ final class Bench {
 
     /// Where the socket is. Beside the session file, so a test run's bench is
     /// as separate from the real one as everything else it keeps.
-    static var socket: URL { Store.file("bench.sock") }
+    let socket: URL
 
     /// True while something is listening.
     private(set) var running = false
@@ -172,26 +176,6 @@ final class Bench {
         }
     }
 
-    // MARK: - who switched it on
-
-    /// Whether the bench was switched on in Settings, by you. The setting
-    /// itself lives in the defaults, which any program you run can write; on
-    /// its own it opens nothing. The switch also leaves a mark in the
-    /// keychain — its data protection half, where only apps signed as Search
-    /// with its profile can read or write, under the app's own access group —
-    /// and without the mark the setting is put back to off at launch, with a
-    /// word about it. Test runs keep the setting alone: their worlds hold
-    /// nothing of yours, and scripts set them up with a defaults write.
-    @MainActor
-    enum Consent {
-        private static let mark = SwitchMark(service: "com.officecommun.search.bench")
-        static var given: Bool { mark.given }
-        static func grant() { mark.grant() }
-        static func revoke() { mark.revoke() }
-    }
-
-    // MARK: - starting and stopping
-
     func start(for browser: Browser) {
         guard browser.windows === registry, !running else { return }
         let token = Store.testing ? nil : Bench.makeToken()
@@ -202,9 +186,9 @@ final class Bench {
         if Store.testing, !Store.measuring, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Bench")
         }
-        let path = Bench.socket.path
+        let path = socket.path
         try? FileManager.default.createDirectory(
-            at: Bench.socket.deletingLastPathComponent(), withIntermediateDirectories: true
+            at: socket.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         unlink(path)
 
@@ -247,7 +231,7 @@ final class Bench {
         accepting?.cancel()
         accepting = nil
         listener = -1
-        unlink(Bench.socket.path)
+        unlink(socket.path)
         clients.values.forEach { $0.client.drop() }
         clients = [:]
         running = false
@@ -6381,13 +6365,13 @@ final class Bench {
             // The mark the Settings switch leaves (see Consent), in this test
             // world's own account: given, then granted or revoked if asked.
             guard Store.testing else { answer(["error": "consent only works on a --test run"]); return }
-            let before = Consent.given
+            let before = approval.given
             switch request["action"] as? String {
-            case "grant": Consent.grant()
-            case "revoke": Consent.revoke()
+            case "grant": approval.grant()
+            case "revoke": approval.revoke()
             default: break
             }
-            answer(["before": before, "after": Consent.given])
+            answer(["before": before, "after": approval.given])
 
         case "clientcert":
             // A site's certificate question in a test run (ClientCertificates):

@@ -1,17 +1,53 @@
 import AppKit
 import Combine
 
+extension SwitchMark: SwitchApproval {}
+
+@MainActor
+private struct PreferenceApprovals {
+    /// Whether the bench was switched on in Settings, by you. The setting
+    /// itself lives in the defaults, which any program you run can write; on
+    /// its own it opens nothing. The switch also leaves a mark in the
+    /// keychain — its data protection half, where only apps signed as Search
+    /// with its profile can read or write, under the app's own access group —
+    /// and without the mark the setting is put back to off at launch, with a
+    /// word about it. Test runs keep the setting alone: their worlds hold
+    /// nothing of yours, and scripts set them up with a defaults write.
+    let bench: any SwitchApproval
+    private let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
+    private let addressMark = SwitchMark(service: "com.officecommun.search.scripting.setURL")
+
+    typealias Permission = PreferenceEnvironment.Permission
+
+    func permitted(_ permission: Permission) -> Bool {
+        if Store.testing { return true }
+        switch permission {
+        case .bench: return bench.given
+        case .agents: return agentsMark.given
+        case .setAddress: return addressMark.given
+        }
+    }
+
+    func authorize(_ permission: Permission, _ on: Bool) {
+        switch permission {
+        case .bench: on ? bench.grant() : bench.revoke()
+        case .agents: on ? agentsMark.grant() : agentsMark.revoke()
+        case .setAddress: on ? addressMark.grant() : addressMark.revoke()
+        }
+    }
+}
+
 /// Connect the settings model to the effects owned by the running app.
 /// Resolve services only when a setting uses them. The first window may
 /// still be starting and reading its preferences here.
 extension PreferenceEnvironment {
-    private static let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
-    private static let addressMark = SwitchMark(service: "com.officecommun.search.scripting.setURL")
-
-    static func application(folder: URL, directory: ProfileDirectory, agents: AgentAccess, windows: Browsers?) -> Self {
+    static func application(folder: URL, directory: ProfileDirectory, agents: AgentAccess,
+                            bench: any SwitchApproval, windows: Browsers?) -> Self {
+        let approvals = PreferenceApprovals(bench: bench)
         var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
-                         permitted: permitted, authorize: authorize, forgetAgents: { agents.trust.forgetAll() },
+                         permitted: approvals.permitted, authorize: approvals.authorize,
+                         forgetAgents: { agents.trust.forgetAll() },
                          downloads: { downloads($0, under: folder) },
                          darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
                          multipleProfiles: { directory.profiles.several },
@@ -23,23 +59,6 @@ extension PreferenceEnvironment {
             apply(effect, windows: windows)
         }
         return input
-    }
-
-    private static func permitted(_ permission: Permission) -> Bool {
-        if Store.testing { return true }
-        switch permission {
-        case .bench: return Bench.Consent.given
-        case .agents: return agentsMark.given
-        case .setAddress: return addressMark.given
-        }
-    }
-
-    private static func authorize(_ permission: Permission, _ on: Bool) {
-        switch permission {
-        case .bench: on ? Bench.Consent.grant() : Bench.Consent.revoke()
-        case .agents: on ? agentsMark.grant() : agentsMark.revoke()
-        case .setAddress: on ? addressMark.grant() : addressMark.revoke()
-        }
     }
 
     private static func downloads(_ path: String?, under root: URL) -> URL {
