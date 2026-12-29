@@ -3613,7 +3613,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let markdown, markdown.isDirty, let owner = delegate as? Browser {
             let editor = markdownEditor, wasPrivate = shy
             DispatchQueue.main.async {
-                let browser = owner.retired ? Shared.windows.regularWindow(profile: owner.profileID, foreground: true) : owner
+                let browser = owner.retired ? owner.windows.regularWindow(profile: owner.profileID, foreground: true) : owner
                 browser.keepMarkdown(markdown, editor: editor, shy: wasPrivate)
             }
         }
@@ -4294,7 +4294,7 @@ final class PageView: WKWebView, NSTextContent {
     /// take, and the page zooms as usual. Also how a test pinches.
     @discardableResult
     func peekPinch(_ phase: NSEvent.Phase, by amount: CGFloat) -> Bool {
-        guard let browser = Shared.windows.all.first(where: { $0.peekTab?.web === self }),
+        guard let browser = navigationDelegate as? Browser, browser.peekTab?.built === self,
               magnification <= 1.001 || peekSpread != 0 else { return false }
         switch phase {
         case .began:
@@ -4848,9 +4848,13 @@ final class PageView: WKWebView, NSTextContent {
     private(set) var covered = false
 
     /// The browser of the window the page is in.
-    private var browser: Browser? {
+    var browser: Browser? {
         guard let window else { return nil }
-        return Shared.windows.all.first { $0.window === window }
+        // A page may still be attached to the old window during a move.
+        // Panels without a tab delegate use the window they are hosted in.
+        guard let owner = navigationDelegate as? Browser else { return Shared.windows.browser(for: window) }
+        if owner.window === window { return owner }
+        return owner.windows.browser(for: window)
     }
 
     /// Whether the event is under cover, and if so, the page told so. A
