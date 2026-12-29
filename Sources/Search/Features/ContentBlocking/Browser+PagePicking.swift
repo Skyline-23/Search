@@ -1,36 +1,40 @@
-import Foundation
+import WebKit
 
 extension Browser {
-    func hidePicked(_ veil: Veil, in tab: Tab) {
-        guard let host = curtain.host(of: tab.address) else { return }
-        let selector = veil.selector
-        // A private tab writes nothing down, hidden.json included: taken
-        // off this page only.
+    @discardableResult
+    func hidePicked(_ veil: Veil, in tab: Tab) -> Task<Void, Never>? {
+        guard let host = curtain.host(of: tab.address) else { return nil }
+        let checked: Veil
         if tab.shy {
+            // Never write private choices to the site's saved rules.
             tab.passingVeils.append(veil)
             tab.applyVeils(curtain.css(on: host) + tab.passingCSS)
-            tab.stillShows(veil.target) { [weak self, weak tab] shows in
-                guard let self, let tab, tab.passingVeils.contains(veil) else { return }
-                guard shows else { return announce("Hidden on this page — ⌘Z puts it back") }
-                tab.passingVeils.removeAll { $0 == veil }
-                tab.applyVeils(curtain.css(on: host) + tab.passingCSS)
-                announce(Self.keptOnScreen)
-            }
-            return
-        }
-        curtain.hide(veil, on: host)
-        reveil(host)
-        // Said once the page shows it gone, not before: a rule the page
-        // outranks was announced as hidden, and listed, while the thing
-        // stayed in front of you (#1270). One that didn't take is
-        // neither kept nor listed.
-        tab.stillShows(veil.target) { [weak self, weak tab] shows in
-            guard let self, tab != nil else { return }
-            guard shows else { return announce("Hidden — ⌘Z puts it back") }
-            if let veil = curtain.veils(on: host).first(where: { $0.selector == selector }) {
-                curtain.restore(veil, on: host)
-            }
+            checked = veil
+        } else {
+            curtain.hide(veil, on: host)
             reveil(host)
+            // Re-picking a selector keeps the original saved rule.
+            checked = curtain.veils(on: host).first { $0.selector == veil.selector } ?? veil
+        }
+
+        let document = tab.documentGeneration
+        // Let WebKit apply the stylesheet before checking the result (#1270).
+        // A late answer must never remove a newer edit to the same selector.
+        return Task { [weak self, weak tab, weak page = tab.built] in
+            let visible = await page?.stillShows(veil.target) ?? false
+            guard !Task.isCancelled, let self, let tab, tab.built === page, tab.documentGeneration == document,
+                  tab.delegate === self else { return }
+            if tab.shy {
+                guard tab.passingVeils.contains(checked) else { return }
+                guard visible else { return announce("Hidden on this page — ⌘Z puts it back") }
+                tab.passingVeils.removeAll { $0 == checked }
+                tab.applyVeils(curtain.css(on: host) + tab.passingCSS)
+            } else {
+                guard curtain.veils(on: host).contains(checked) else { return }
+                guard visible else { return announce("Hidden — ⌘Z puts it back") }
+                curtain.restore(checked, on: host)
+                reveil(host)
+            }
             announce(Self.keptOnScreen)
         }
     }
@@ -48,5 +52,22 @@ extension Browser {
         curtain.shape(veil, on: host)
         reveil(host)
         announce(done + ", kept for this site. ⌘Z puts it back")
+    }
+}
+
+extension WKWebView {
+    /// Whether what `selector` names is still on screen once the stylesheet
+    /// is worn: the page can keep a thing there with its own
+    /// `style="… !important"`, and "Hidden" was said of it all the same
+    /// (#1270). Asked after `applyVeils`, which the page runs first. Nothing
+    /// matching is not "still there".
+    func stillShows(_ selector: String) async -> Bool {
+        let visible = try? await callAsyncJavaScript("""
+            try {
+              var el = document.querySelector(selector);
+              return !!el && getComputedStyle(el).display !== 'none';
+            } catch (e) { return false; }
+            """, arguments: ["selector": selector], contentWorld: Web.world)
+        return visible as? Bool ?? false
     }
 }
