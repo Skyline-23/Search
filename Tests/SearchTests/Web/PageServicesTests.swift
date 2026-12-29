@@ -152,6 +152,22 @@ final class PageServicesTests: XCTestCase {
         }
     }
 
+    func testOnlyConstructingAViewPreparesItsOwnNetwork() throws {
+        let a = isolatedWindows()
+        let b = isolatedWindows()
+        let one = try XCTUnwrap(a.pageServices.connections as? TestPageConnections)
+        let two = try XCTUnwrap(b.pageServices.connections as? TestPageConnections)
+        XCTAssertFalse(one.prepared)
+        XCTAssertFalse(two.prepared)
+
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let page = PageView(services: a.pageServices, frame: .zero, configuration: configuration)
+        XCTAssertTrue(one.prepared)
+        XCTAssertFalse(two.prepared)
+        withExtendedLifetime(page) {}
+    }
+
     func testAReplacedRequestCannotReleaseItsSuccessorsTurn() {
         let services = isolatedWindows().pageServices
         services.settings.set(1, forKey: "load.turns")

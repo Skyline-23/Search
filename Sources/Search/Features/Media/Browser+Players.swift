@@ -26,7 +26,7 @@ extension Browser {
         guard let tab = active else { return }
         // An empty handler, not nil: see Tab.discard (#1031).
         tab.web.pauseAllMediaPlayback {}
-        Store.interacted(with: tab.web)
+        tab.services.connections.interacted(with: tab.web)
         announce("Paused")
     }
 }

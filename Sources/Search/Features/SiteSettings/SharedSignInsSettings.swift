@@ -450,7 +450,7 @@ struct SharedSignInsSettings: View {
         // the last run come back, and the profile's store is read only after
         // its restore, so what it shows is the sign-in the browser has, not
         // the jar before it was filled.
-        Store.network()
+        browser.pageServices.connections.prepareNetwork()
         let profile = browser.profileID
         let canonical = browser.directory.websites.profile(profile)
         var stores: [(label: String, cookies: [HTTPCookie])] = []

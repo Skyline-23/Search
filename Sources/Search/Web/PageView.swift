@@ -110,7 +110,7 @@ final class PageView: WKWebView, NSTextContent {
     /// Before WebKit can load anything into its store (Store.network).
     init(services: PageServices, frame: CGRect, configuration: WKWebViewConfiguration) {
         pageServices = services
-        Store.network()
+        services.connections.prepareNetwork()
         super.init(frame: frame, configuration: configuration)
         services.views.add(self)
     }

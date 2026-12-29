@@ -614,7 +614,7 @@ final class SidePanelPages: NSObject {
         dropKept(in: browser)
         // The window's profile's store for that space: signed in where
         // this window's tabs are, never another profile's.
-        Store.network()
+        browser.pageServices.connections.prepareNetwork()
         let configuration = browser.pageServices.configuration(space: space, store: browser.panelStore(space))
         browser.pageServices.frameRate.apply(to: configuration.preferences)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false

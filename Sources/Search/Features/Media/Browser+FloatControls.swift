@@ -38,14 +38,14 @@ extension Browser {
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
             tab.web.evaluateInSearch(Isolate.skip(seconds), in: self.playback.floatingFrame)
-            Store.interacted(with: tab.web)
+            tab.services.connections.interacted(with: tab.web)
         }
         floater.onSeek = { [weak self] seconds in
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
             tab.web.evaluateInSearch(Isolate.seek(to: seconds), in: self.playback.floatingFrame)
-            Store.interacted(with: tab.web)
+            tab.services.connections.interacted(with: tab.web)
         }
         floater.onSkipAd = { [weak self] in
             guard YouTubePiPSkip.enabled, let self, self.playback.floatingFrame == nil, let id = self.floating,
@@ -83,7 +83,7 @@ extension Browser {
             tab.web.evaluateInSearch(Isolate.toggle, in: self.playback.floatingFrame) { playing in
                 MainActor.assumeIsolated { answer((playing as? Bool) ?? true) }
             }
-            Store.interacted(with: tab.web)
+            tab.services.connections.interacted(with: tab.web)
         }
         floater.onGone = { [weak self] answer in
             guard let self, let id = self.floating,

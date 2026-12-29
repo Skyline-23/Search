@@ -2820,7 +2820,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func still() {
         guard noisy, let built else { return }
         stilled = true
-        Store.interacted(with: built)
+        services.connections.interacted(with: built)
         for frame in media.frames {
             built.evaluateJavaScript(Player.still, in: frame, in: Web.world) { _ in }
         }
@@ -2837,7 +2837,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// when it began, then what the script paused.
     func playAgain() {
         guard stilled, let built else { return }
-        Store.interacted(with: built)
+        services.connections.interacted(with: built)
         if suspended {
             suspended = false
             built.setAllMediaPlaybackSuspended(false) {}
