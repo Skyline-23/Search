@@ -456,7 +456,10 @@ final class ShortcutTests: XCTestCase {
     func testReboundArrowsYieldWhileTyping() async throws {
         _ = NSApplication.shared
         ShortcutStore.shared.resetAll()
-        let browser = Browser(record: WindowRecord())
+        let registry = isolatedWindows()
+        let browser = registry.makeWindow(record: WindowRecord())
+        browser.welcoming = false
+        browser.newsShowing = false
         let tab = try XCTUnwrap(browser.active)
         tab.show(InternalPage(.history))
         tab.show(InternalPage(.bookmarks))
@@ -465,7 +468,12 @@ final class ShortcutTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ContentView(browser: browser))
+        // The extra responder must be a sibling of the SwiftUI host.
+        // SwiftUI owns that host's subviews and may replace them at layout.
+        let root = try XCTUnwrap(window.contentView)
+        let host = NSHostingView(rootView: ContentView(browser: browser))
+        host.frame = root.bounds
+        root.addSubview(host)
         window.orderBack(nil)
         defer {
             ShortcutStore.shared.resetAll()
@@ -474,47 +482,44 @@ final class ShortcutTests: XCTestCase {
             window.close()
             browser.closeAll()
         }
-        var hook: ((NSEvent) -> NSEvent?)?
-        for _ in 0..<50 {
-            hook = browser.windows.commands.keys(for: browser)?.shortcut
-            if hook != nil { break }
+        for _ in 0..<50 where registry.commands.keys(for: browser) == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(hook)
+        let keys = try XCTUnwrap(registry.commands.keys(for: browser))
 
         ShortcutStore.shared.assign(KeyCombo("left"), to: "tabs.back")
         ShortcutStore.shared.assign(KeyCombo("right"), to: "tabs.forward")
 
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 240, height: 40))
         text.string = "hello"
-        window.contentView?.addSubview(text)
+        root.addSubview(text)
         XCTAssertTrue(window.makeFirstResponder(text))
         text.setSelectedRange(NSRange(location: 5, length: 0))
 
         let inField = try arrow(123, in: window)
-        XCTAssertNil(take(inField), "⌘← is delivered straight to the editor and kept from the menu bar")
+        XCTAssertNil(keys.shortcut(inField), "⌘← is delivered straight to the editor and kept from the menu bar")
         XCTAssertEqual(text.selectedRange(), NSRange(location: 0, length: 0))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
         let forwardInField = try arrow(124, in: window)
-        XCTAssertNil(take(forwardInField))
+        XCTAssertNil(keys.shortcut(forwardInField))
         XCTAssertEqual(text.selectedRange(), NSRange(location: 5, length: 0))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
 
         tab.typing = true
         XCTAssertTrue(window.makeFirstResponder(window.contentView))
         let onPage = try arrow(123, in: window)
-        XCTAssertTrue(take(onPage) === onPage, "A page's own field keeps ⌘← too")
+        XCTAssertTrue(keys.shortcut(onPage) === onPage, "A page's own field keeps ⌘← too")
         XCTAssertEqual(tab.page?.kind, .bookmarks)
 
         tab.typing = false
-        XCTAssertNil(take(try arrow(123, in: window)))
+        XCTAssertNil(keys.shortcut(try arrow(123, in: window)))
         XCTAssertEqual(tab.page?.kind, .history)
         tab.typing = true
         let stay = try arrow(124, in: window)
-        XCTAssertTrue(take(stay) === stay, "⌘→ stays put while typing")
+        XCTAssertTrue(keys.shortcut(stay) === stay, "⌘→ stays put while typing")
         XCTAssertEqual(tab.page?.kind, .history)
         tab.typing = false
-        XCTAssertNil(take(try arrow(124, in: window)))
+        XCTAssertNil(keys.shortcut(try arrow(124, in: window)))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
     }
 
@@ -523,8 +528,16 @@ final class ShortcutTests: XCTestCase {
     func testReboundArrowsMoveCaretInWebInputWithoutNavigating() async throws {
         _ = NSApplication.shared
         ShortcutStore.shared.resetAll()
-        let browser = Browser(record: WindowRecord())
-        let tab = try XCTUnwrap(browser.active)
+        let registry = isolatedWindows()
+        let browser = registry.makeWindow(record: WindowRecord())
+        browser.welcoming = false
+        browser.newsShowing = false
+        // A blank tab is owned by its address field and can reclaim the
+        // first responder. Open real content just as a page would receive it.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".html")
+        try "<title>input</title><input id='i' value='hello world'>".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tab = browser.open(file, foreground: true)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -537,29 +550,25 @@ final class ShortcutTests: XCTestCase {
             window.close()
             browser.closeAll()
         }
-        var hook: ((NSEvent) -> NSEvent?)?
-        for _ in 0..<50 {
-            hook = browser.windows.commands.keys(for: browser)?.shortcut
-            if hook != nil { break }
+        for _ in 0..<50 where registry.commands.keys(for: browser) == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(hook)
+        let keys = try XCTUnwrap(registry.commands.keys(for: browser))
 
         let web = tab.web
-        web.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
-        window.contentView?.addSubview(web)
-        web.loadHTMLString("<title>input</title><input id='i' value='hello world'>", baseURL: nil)
-        for _ in 0..<100 where web.title != "input" || web.isLoading {
+        for _ in 0..<100 where web.title != "input" || web.isLoading || web.window !== window {
             try await Task.sleep(for: .milliseconds(20))
         }
+        XCTAssertTrue(web.window === window)
         _ = try await web.evaluateJavaScript("var i = document.getElementById('i'); i.focus(); i.setSelectionRange(11, 11); i.selectionStart")
         XCTAssertTrue(window.makeFirstResponder(web))
+        XCTAssertTrue(window.firstResponder === web)
         tab.typing = true
 
         ShortcutStore.shared.assign(KeyCombo("left"), to: "tabs.back")
         ShortcutStore.shared.assign(KeyCombo("right"), to: "tabs.forward")
 
-        XCTAssertNil(take(try arrow(123, in: window)))
+        XCTAssertNil(keys.shortcut(try arrow(123, in: window)))
         var start: Int?
         for _ in 0..<50 {
             start = try await web.evaluateJavaScript("document.getElementById('i').selectionStart") as? Int
@@ -568,7 +577,7 @@ final class ShortcutTests: XCTestCase {
         }
         XCTAssertEqual(start, 0)
 
-        XCTAssertNil(take(try arrow(124, in: window)))
+        XCTAssertNil(keys.shortcut(try arrow(124, in: window)))
         var end: Int?
         for _ in 0..<50 {
             end = try await web.evaluateJavaScript("document.getElementById('i').selectionStart") as? Int
