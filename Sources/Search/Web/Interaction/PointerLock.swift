@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WebKit
 
@@ -22,7 +23,9 @@ import WebKit
 
 @MainActor
 final class PointerLock {
-    static let shared = PointerLock()
+    private let physical: Bool
+
+    init(physical: Bool) { self.physical = physical }
 
     /// How long the pill stays up once the pointer is taken.
     static let shown: TimeInterval = 3
@@ -37,7 +40,7 @@ final class PointerLock {
     /// Whether the pill is up, for the bench. Not while it fades.
     private(set) var showing = false
     private var panel: PointerLockPanel?
-    private var expiry: DispatchWorkItem?
+    private var expiry: AnyCancellable?
 
     /// Why a page is refused the pointer, or nil when it may have it: never
     /// in a coding agent's tab, only in the tab in front, and only right
@@ -51,10 +54,10 @@ final class PointerLock {
 
     /// A page asking for the pointer: yes only for the front tab, not an
     /// agent's, right after its own real input.
-    func request(_ webView: WKWebView, in browser: Browser, answer: @escaping (Bool) -> Void) {
-        let refuse = { (why: String) in
+    func request(_ webView: WKWebView, in browser: Browser) -> Bool {
+        func refuse(_ why: String) -> Bool {
             self.answered = "denied: " + why
-            answer(false)
+            return false
         }
         asked += 1
         guard let page = webView as? PageView, let tab = browser.tab(for: webView) else { return refuse("not a tab") }
@@ -64,7 +67,7 @@ final class PointerLock {
         answered = "granted"
         self.page = page
         show(over: page)
-        answer(!Store.testing)
+        return physical
     }
 
     /// WebKit's word that the page no longer has the pointer: Escape, the
@@ -82,7 +85,7 @@ final class PointerLock {
         guard event.keyCode == 53, let page, let window = page.window, event.window === window else { return false }
         if window.firstResponder !== page { window.makeFirstResponder(page) }
         // A test run held it only here: Escape lets it go here.
-        if Store.testing { release() } else { hide() }
+        if !physical { release() } else { hide() }
         return true
     }
 
@@ -95,12 +98,10 @@ final class PointerLock {
 
     private func show(over page: PageView) {
         showing = true
-        expiry?.cancel()
-        let expiry = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.hide() } }
-        self.expiry = expiry
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.shown, execute: expiry)
+        expiry = Just(()).delay(for: .seconds(Self.shown), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.hide() }
         // A test run never puts a window up: `showing` is what it reads.
-        guard !Store.testing, let window = page.window else { return }
+        guard physical, let window = page.window else { return }
         let panel = self.panel ?? PointerLockPanel()
         self.panel = panel
         if panel.parent !== window {
@@ -201,13 +202,13 @@ private struct PointerLockHint: View {
 extension Browser {
     /// WebKit asking whether a page may have the pointer (see PointerLock).
     @objc(_webViewDidRequestPointerLock:completionHandler:)
-    func askedForPointerLock(_ webView: WKWebView, completionHandler: @escaping (Bool) -> Void) {
-        PointerLock.shared.request(webView, in: self, answer: completionHandler)
+    func askedForPointerLock(_ webView: WKWebView, completionHandler: (Bool) -> Void) {
+        completionHandler(pageServices.input.pointer.request(webView, in: self))
     }
 
     /// The page no longer has the pointer.
     @objc(_webViewDidLosePointerLock:)
     func lostPointerLock(_ webView: WKWebView) {
-        PointerLock.shared.lost(webView)
+        pageServices.input.pointer.lost(webView)
     }
 }

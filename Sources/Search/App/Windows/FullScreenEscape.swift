@@ -42,7 +42,9 @@ import WebKit
 
 @MainActor
 final class FullScreenEscape {
-    static let shared = FullScreenEscape()
+    private let present: Bool
+
+    init(present: Bool) { self.present = present }
     private static let log = Logger(subsystem: "com.officecommun.search", category: "Escape")
 
     /// How long after the first press a second one still leaves.
@@ -65,8 +67,8 @@ final class FullScreenEscape {
     /// The browser window waiting for its second press leaving full screen,
     /// or closing, by itself: watched, as a page is, until the reminder has
     /// gone.
-    private var windowWatch: [NSObjectProtocol] = []
-    private var expiry: DispatchWorkItem?
+    private var windowWatch = Set<AnyCancellable>()
+    private var expiry: AnyCancellable?
     /// The page leaving full screen by itself: WebKit's word, and the
     /// tab's, which is also how the bench fakes it (Tab.immersed). Watched
     /// until the reminder has gone, its fade too.
@@ -84,7 +86,7 @@ final class FullScreenEscape {
     /// repeats then keep their key-ups too, and its last one never reaches
     /// the page without the key-down it went with.
     private var heldKept = false
-    private var keyUps: Any?
+    private var keyUps: AnyCancellable?
 
     /// The last press decided, and what was decided. The same press can be
     /// asked about again: by a second key monitor of the same browser, whose
@@ -199,12 +201,8 @@ final class FullScreenEscape {
         self.window = window
         self.page = page
         deadline = now + Self.within
-        expiry?.cancel()
-        let expiry = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.expire() }
-        }
-        self.expiry = expiry
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.within, execute: expiry)
+        expiry = Just(()).delay(for: .seconds(Self.within), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.expire() }
         show(over: window)
     }
 
@@ -225,14 +223,11 @@ final class FullScreenEscape {
             context.duration = 0.2
             panel.animator().alphaValue = 0
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            // Up again for a new first press while it faded, or taken away
-            // already: it stays as it is.
-            MainActor.assumeIsolated {
+        expiry = Just(fade).delay(for: .milliseconds(250), scheduler: DispatchQueue.main)
+            .sink { [weak self] fade in
                 guard let self, self.fading, self.fades == fade else { return }
                 self.end()
             }
-        }
     }
 
     /// The wait over at once: the second press has gone on to WebKit, or
@@ -265,16 +260,13 @@ final class FullScreenEscape {
     private func watch(_ window: NSWindow) {
         unwatchWindow()
         for name in [NSWindow.willExitFullScreenNotification, NSWindow.willCloseNotification] {
-            windowWatch.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.disarm() }
-            })
+            NotificationCenter.default.publisher(for: name, object: window)
+                .sink { [weak self] _ in self?.disarm() }
+                .store(in: &windowWatch)
         }
     }
 
-    private func unwatchWindow() {
-        windowWatch.forEach(NotificationCenter.default.removeObserver)
-        windowWatch = []
-    }
+    private func unwatchWindow() { windowWatch.removeAll() }
 
     private func watch(_ page: PageView) {
         leaving = page.observe(\.fullscreenState, options: [.new]) { [weak self] page, _ in
@@ -296,7 +288,7 @@ final class FullScreenEscape {
                 }
             }
         }
-        let tab = Shared.windows.all.lazy.flatMap(\.tabs).first { $0.built === page }
+        let tab = page.pageServices.windows?.all.lazy.flatMap(\.tabs).first { $0.built === page }
         immersion = tab?.immersion.sink { [weak self] on in
             MainActor.assumeIsolated { if !on { self?.disarm() } }
         }
@@ -309,7 +301,7 @@ final class FullScreenEscape {
     private func keepKeyUp() {
         keepsKeyUp = true
         guard keyUps == nil else { return }
-        keyUps = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
             guard event.keyCode == 53 else { return event }
             let keep = MainActor.assumeIsolated { () -> Bool in
                 guard let self, self.keepsKeyUp else { return false }
@@ -317,6 +309,9 @@ final class FullScreenEscape {
                 return true
             }
             return keep ? nil : event
+        }
+        if let monitor {
+            keyUps = AnyCancellable { DispatchQueue.main.async { NSEvent.removeMonitor(monitor) } }
         }
     }
 
@@ -326,10 +321,10 @@ final class FullScreenEscape {
         let first = !showing
         showing = true
         fading = false
+        // The bench only observes the flag and never shows a window.
+        guard present else { return }
         let panel = self.panel ?? ReminderPanel()
         self.panel = panel
-        // A test run never puts a window up: `showing` is what it reads.
-        guard !Store.testing else { return }
         // Over another full screen's window: off the one before first, so it
         // isn't left behind in that Space, and in afresh, faded in.
         if panel.parent !== window { takeAway(panel) }

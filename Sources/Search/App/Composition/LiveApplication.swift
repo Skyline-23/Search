@@ -104,7 +104,7 @@ final class LiveApplication: ApplicationSource {
         let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
-            processes: processes,
+            input: PageInput(physical: !Store.testing), processes: processes,
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"),
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),

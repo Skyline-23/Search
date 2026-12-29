@@ -362,7 +362,7 @@ final class Bench {
             guard Store.testing else { answer(["error": "pointerlock is for test runs"]); return }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             browser.askedForPointerLock(tab.web) { given in
-                answer(["given": given, "answered": PointerLock.shared.answered])
+                answer(["given": given, "answered": browser.pageServices.input.pointer.answered])
             }
 
         case "copyaddress":
@@ -1747,12 +1747,12 @@ final class Bench {
             // "Press Esc again to leave full screen", up over a page filling
             // the screen (Settings › General › Press Esc twice to leave full
             // screen).
-            out["escapeReminder"] = FullScreenEscape.shared.showing
+            out["escapeReminder"] = browser.pageServices.input.escape.showing
             // A page asking for the pointer (PointerLock): the last answer,
             // whether a page holds it, and whether "Press Esc to show your
             // pointer" is up.
-            out["pointerLock"] = ["answered": PointerLock.shared.answered, "asked": PointerLock.shared.asked,
-                                  "held": PointerLock.shared.page != nil, "hint": PointerLock.shared.showing]
+            out["pointerLock"] = ["answered": browser.pageServices.input.pointer.answered, "asked": browser.pageServices.input.pointer.asked,
+                                  "held": browser.pageServices.input.pointer.page != nil, "hint": browser.pageServices.input.pointer.showing]
             // Whether this Mac lets the browser use its passkeys at all — the
             // one-time permission macOS asks a browser other than Safari for.
             switch ASAuthorizationWebBrowserPublicKeyCredentialManager().authorizationStateForPlatformCredentials {

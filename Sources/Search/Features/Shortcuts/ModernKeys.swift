@@ -70,7 +70,7 @@ enum ModernKeys {
               browser.allowsTabSwitcher, !browser.tabSwitcher.active, !browser.fieldShowing,
               !browser.finding, !browser.snapping, !browser.newsShowing, !browser.iphoneAsking,
               browser.assisting == nil, let tab = browser.active, tab.built === page, !tab.immersed,
-              PointerLock.shared.page !== page, page.fullscreenState == .notInFullscreen else { return nil }
+              page.pageServices.input.pointer.page !== page, page.fullscreenState == .notInFullscreen else { return nil }
         return browser
     }
 

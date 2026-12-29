@@ -43,7 +43,7 @@ extension XCTestCase {
                                     downloads: OfflineFilters())
         let processes = PageProcesses.isolated()
         let pages = PageDependencies(
-            processes: processes,
+            input: PageInput(physical: false), processes: processes,
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"),
                                        descriptions: OfflineDescriptions()),
             connections: connections,

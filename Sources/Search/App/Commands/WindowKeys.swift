@@ -62,7 +62,7 @@ struct WindowKeys {
         // Escape while a page holds the pointer (a game, see PointerLock)
         // is the page's, which lets the pointer go on it, ahead of the
         // find bar, the field, or a full screen's Esc twice.
-        if PointerLock.shared.escape(event) { return event }
+        if browser.pageServices.input.pointer.escape(event) { return event }
         if browser.pageServices.loading.packages.keyDown(event, in: browser) { return nil }
         // Escape on a page filling the screen is WebKit's, which leaves
         // on the first one, as Safari does. Its window isn't a browser's,
@@ -75,7 +75,7 @@ struct WindowKeys {
         // reminder up (see FullScreenEscape).
         if event.keyCode == 53, let page = pageFillingScreen(event) {
             if browser.tabSwitcher.active { browser.tabSwitcher.cancel() }
-            if browser.prefs.escapeTwice, !FullScreenEscape.shared.passes(event, to: page) { return nil }
+            if browser.prefs.escapeTwice, !browser.pageServices.input.escape.passes(event, to: page) { return nil }
             if page.usesInWindowFullScreen {
                 // The accounts under a box of that page are drawn over it.
                 if let taken = WindowKeys.accountKeys(event, in: browser) { return taken ? nil : event }
@@ -113,10 +113,10 @@ struct WindowKeys {
         // where AppKit would have taken the window out on it.
         if event.keyCode == 53, !browser.prefs.escapeTwice, let window, event.window === window,
            window.styleMask.contains(.fullScreen) {
-            if FullScreenEscape.shared.cameBack(event) { return nil }
+            if browser.pageServices.input.escape.cameBack(event) { return nil }
             if take(event) { return nil }
             if let page = (window.firstResponder as? NSView).flatMap(FullScreenEscape.page(holding:)) {
-                FullScreenEscape.shared.handOver(event)
+                browser.pageServices.input.escape.handOver(event)
                 page.keyDown(with: event)
                 return nil
             }
@@ -126,7 +126,7 @@ struct WindowKeys {
            window.styleMask.contains(.fullScreen) {
             if event.isARepeat { return nil }
             if take(event) { return nil }
-            FullScreenEscape.shared.press(event, leaving: window)
+            browser.pageServices.input.escape.press(event, leaving: window)
             return nil
         }
         return take(event) ? nil : event

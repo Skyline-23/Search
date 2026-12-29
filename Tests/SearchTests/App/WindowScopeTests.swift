@@ -12,6 +12,31 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testPointerDecisionsAndReturnedEscapeStayWithTheirApplication() throws {
+        _ = NSApplication.shared
+        let a = isolatedWindows(), b = isolatedWindows()
+        let first = a.makeWindow(record: WindowRecord())
+        let second = a.makeWindow(record: WindowRecord())
+        let page = PageView(services: first.pageServices, frame: .zero,
+                            configuration: first.pageServices.configuration(shy: true))
+        let input = first.pageServices.input
+        XCTAssertTrue(input === second.pageServices.input)
+        XCTAssertFalse(input === b.pageServices.input)
+        var replies = [Bool]()
+        first.askedForPointerLock(page) { replies.append($0) }
+        XCTAssertEqual(replies, [false])
+        XCTAssertEqual(input.pointer.answered, "denied: not a tab")
+        XCTAssertEqual(b.pageServices.input.pointer.asked, 0)
+
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 1, windowNumber: 0, context: nil, characters: "\u{1B}",
+            charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+        input.escape.handOver(escape)
+        XCTAssertFalse(b.pageServices.input.escape.cameBack(escape))
+        XCTAssertTrue(second.pageServices.input.escape.cameBack(escape))
+        XCTAssertFalse(input.escape.cameBack(escape))
+    }
+
     func testProxyConfigurationAndSessionsStayWithTheOwningApplication() throws {
         let left = isolatedWindows(), right = isolatedWindows()
         let other = right.proxy.sessions.session

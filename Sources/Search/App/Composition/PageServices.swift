@@ -8,8 +8,19 @@ struct PageHandlers {
     let mediaKeys: MediaKeysKeeper
 }
 
+/// Escape and pointer capture can cross windows, but cannot cross launches.
+@MainActor
+final class PageInput {
+    private let physical: Bool
+    private(set) lazy var pointer = PointerLock(physical: physical)
+    private(set) lazy var escape = FullScreenEscape(present: physical)
+
+    init(physical: Bool) { self.physical = physical }
+}
+
 @MainActor
 struct PageDependencies {
+    let input: PageInput
     let processes: PageProcesses
     let learnedSites: LearnedSites
     let connections: any PageConnections
@@ -29,6 +40,7 @@ struct PageDependencies {
 @MainActor
 final class PageServices {
     weak var windows: Browsers?
+    let input: PageInput
     let processes: PageProcesses
     let prefs: Preferences
     let swipe: SwipeSettings
@@ -62,6 +74,7 @@ final class PageServices {
     init(windows: Browsers, prefs: Preferences, directory: ProfileDirectory,
          inputs: PageDependencies, passkeys: any PasskeyHandling) {
         self.windows = windows
+        input = inputs.input
         processes = inputs.processes
         self.directory = directory
         self.prefs = prefs
