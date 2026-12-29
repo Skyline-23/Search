@@ -245,9 +245,7 @@ struct DeveloperToolsRoot: View {
     @ObservedObject var tools: DeveloperTools
 
     var body: some View {
-        DeveloperToolsView(session: session, tools: tools, extensionPanels: session.extensionPanels, retry: {
-            if let web = session.web { tools.close(); tools.open(web: web, panel: session.panel) }
-        }, shell: tools.shell)
+        DeveloperToolsView(session: session, tools: tools)
         .overlay { DeveloperSheetLayer(sheets: tools.sheets, tools: tools) }
         .environmentObject(tools.sheets)
         .environmentObject(tools.theme)

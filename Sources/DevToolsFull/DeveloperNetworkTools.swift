@@ -218,21 +218,21 @@ final class DeveloperNetworkTools: ObservableObject {
     @Published private(set) var domContentLoaded: Double?
     @Published private(set) var load: Double?
     @Published private(set) var blockingActive = false
-    @Published var blockingEnabled = DevDefaults.store.object(forKey: blockingKey) as? Bool ?? true {
+    @Published var blockingEnabled: Bool {
         didSet {
-            DevDefaults.store.set(blockingEnabled, forKey: Self.blockingKey)
+            defaults.set(blockingEnabled, forKey: Self.blockingKey)
             syncBlocking()
         }
     }
-    @Published var blockPatterns: [BlockPattern] = DeveloperNetworkTools.saved(patternsKey) ?? [] {
+    @Published var blockPatterns: [BlockPattern] {
         didSet {
-            Self.save(blockPatterns, Self.patternsKey)
+            save(blockPatterns, Self.patternsKey)
             syncBlocking()
         }
     }
-    @Published var profiles: [ThrottlingProfile] = DeveloperNetworkTools.saved(profilesKey) ?? [] {
+    @Published var profiles: [ThrottlingProfile] {
         didSet {
-            Self.save(profiles, Self.profilesKey)
+            save(profiles, Self.profilesKey)
             if blockPatterns.contains(where: { $0.throttling != nil }) { syncBlocking() }
         }
     }
@@ -291,18 +291,24 @@ final class DeveloperNetworkTools: ObservableObject {
     private var bandwidthApplied = false
     private var pendingInterception: Task<Void, Never>?
 
+    private let defaults: UserDefaults
+
     init(session: DeveloperToolsSession) {
         self.session = session
+        defaults = session.defaults
+        blockingEnabled = session.defaults.object(forKey: Self.blockingKey) as? Bool ?? true
+        blockPatterns = Self.saved(Self.patternsKey, in: session.defaults) ?? []
+        profiles = Self.saved(Self.profilesKey, in: session.defaults) ?? []
         filmstrip = DeveloperNetworkFilmstrip()
     }
 
-    private static func saved<Value: Decodable>(_ key: String) -> Value? {
-        guard let data = DevDefaults.store.data(forKey: key) else { return nil }
+    private static func saved<Value: Decodable>(_ key: String, in defaults: UserDefaults) -> Value? {
+        guard let data = defaults.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(Value.self, from: data)
     }
 
-    private static func save<Value: Encodable>(_ value: Value, _ key: String) {
-        if let data = try? JSONEncoder().encode(value) { DevDefaults.store.set(data, forKey: key) }
+    private func save<Value: Encodable>(_ value: Value, _ key: String) {
+        if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
 
     private func call(_ source: String, _ arguments: [String: Any] = [:]) async throws -> Any? {

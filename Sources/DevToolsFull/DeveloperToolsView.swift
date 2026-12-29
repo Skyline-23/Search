@@ -50,10 +50,33 @@ struct DeveloperToolsView: View {
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var tools: DeveloperTools
     @ObservedObject var extensionPanels: DeveloperExtensionPanelState
-    let retry: () -> Void
     @ObservedObject var shell: DeveloperToolsShell
     @State private var filter = ""
-    @State private var networkOptions = DeveloperNetworkView.Options()
+    /// Restore the column layout once for this dock, even when the
+    /// session publishes a burst of network changes.
+    @MainActor
+    private final class NetworkDisplay: ObservableObject {
+        @Published var options: DeveloperNetworkView.Options
+
+        init(defaults: UserDefaults) {
+            options = DeveloperNetworkView.Options(defaults: defaults)
+        }
+    }
+    @StateObject private var network: NetworkDisplay
+
+    init(session: DeveloperToolsSession, tools: DeveloperTools) {
+        self.session = session
+        self.tools = tools
+        extensionPanels = session.extensionPanels
+        shell = tools.shell
+        _network = StateObject(wrappedValue: NetworkDisplay(defaults: tools.defaults))
+    }
+
+    private func retry() {
+        guard let web = session.web, tools.session === session else { return }
+        tools.close()
+        tools.open(web: web, panel: session.panel)
+    }
     /// Each tab's width, measured, for what fits before the » menu.
     @State private var tabWidths: [DeveloperToolsTab: CGFloat] = [:]
     @State private var stripWidth: CGFloat = 10_000
@@ -139,7 +162,7 @@ struct DeveloperToolsView: View {
         // An Issues resource's request link.
         .onReceive(NotificationCenter.default.publisher(for: DeveloperIssuesModel.revealRequestNotification)) { note in
             guard note.object as AnyObject? === session, let id = note.userInfo?["id"] as? String else { return }
-            networkOptions.selection = id
+            network.options.selection = id
         }
     }
 
@@ -469,7 +492,7 @@ struct DeveloperToolsView: View {
         switch panel {
         case .elements: return AnyView(DeveloperElementsView(session: session))
         case .console: return AnyView(DeveloperConsoleView(session: session))
-        case .network: return AnyView(DeveloperNetworkView(session: session, options: $networkOptions))
+        case .network: return AnyView(DeveloperNetworkView(session: session, options: $network.options))
         case .sources: return AnyView(sources)
         case .storage: return AnyView(DeveloperApplicationView(session: session, reloads: tools.reloads))
         case .performance: return AnyView(DeveloperPerformanceView(session: session))

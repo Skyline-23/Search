@@ -6,6 +6,22 @@ struct DeveloperNetworkView: View {
     @Binding var options: Options
 
     struct Options {
+        private let defaults: UserDefaults
+
+        init(defaults: UserDefaults) {
+            self.defaults = defaults
+            columns = Self.savedColumns(in: defaults)
+            headerColumns = defaults.stringArray(forKey: Self.headerColumnsKey) ?? []
+            requestHeaderColumns = defaults.stringArray(forKey: Self.requestHeaderColumnsKey) ?? []
+            customHeaders = defaults.stringArray(forKey: Self.customHeadersKey) ?? []
+            columnWidths = Self.savedWidths(in: defaults)
+            listWidth = Self.savedListWidth(in: defaults)
+            bigRows = defaults.bool(forKey: Self.bigRowsKey)
+            showOverview = defaults.object(forKey: Self.overviewKey) as? Bool ?? true
+            groupByFrame = defaults.bool(forKey: Self.groupByFrameKey)
+            captureScreenshots = defaults.bool(forKey: Self.screenshotsKey)
+        }
+
         var query = ""
         var invert = false
         var hideDataURLs = false
@@ -15,8 +31,8 @@ struct DeveloperNetworkView: View {
         var kinds = Set<DeveloperRequestKind>()
         var selection: String?
         var detailTab: DeveloperRequestTab = .headers
-        var columns = Options.savedColumns() {
-            didSet { DevDefaults.store.set(columns.map(\.rawValue), forKey: Self.columnsKey) }
+        var columns: Set<DeveloperNetworkColumn> {
+            didSet { defaults.set(columns.map(\.rawValue), forKey: Self.columnsKey) }
         }
         var sort: DeveloperNetworkListColumn?
         var ascending = true
@@ -25,46 +41,46 @@ struct DeveloperNetworkView: View {
         var waterfallSort = DeveloperNetworkWaterfallSort.startTime
         /// Response headers shown as columns, by lowercased name, in the
         /// order they were added.
-        var headerColumns = DevDefaults.store.stringArray(forKey: Options.headerColumnsKey) ?? [] {
-            didSet { DevDefaults.store.set(headerColumns, forKey: Self.headerColumnsKey) }
+        var headerColumns: [String] {
+            didSet { defaults.set(headerColumns, forKey: Self.headerColumnsKey) }
         }
         /// Request headers shown as columns, likewise, from Request headers.
-        var requestHeaderColumns = DevDefaults.store.stringArray(forKey: Options.requestHeaderColumnsKey) ?? [] {
-            didSet { DevDefaults.store.set(requestHeaderColumns, forKey: Self.requestHeaderColumnsKey) }
+        var requestHeaderColumns: [String] {
+            didSet { defaults.set(requestHeaderColumns, forKey: Self.requestHeaderColumnsKey) }
         }
         /// Headers added through Manage Header Columns…, offered after
         /// Chrome's own in Response Headers.
-        var customHeaders = DevDefaults.store.stringArray(forKey: Options.customHeadersKey) ?? [] {
-            didSet { DevDefaults.store.set(customHeaders, forKey: Self.customHeadersKey) }
+        var customHeaders: [String] {
+            didSet { defaults.set(customHeaders, forKey: Self.customHeadersKey) }
         }
         /// Widths dragged at the header's dividers, by column key.
-        var columnWidths = Options.savedWidths() {
-            didSet { DevDefaults.store.set(columnWidths.mapValues { Double($0) }, forKey: Self.widthsKey) }
+        var columnWidths: [String: CGFloat] {
+            didSet { defaults.set(columnWidths.mapValues { Double($0) }, forKey: Self.widthsKey) }
         }
         /// The names list's width beside a request's tabs, once dragged.
-        var listWidth = Options.savedListWidth() {
+        var listWidth: CGFloat? {
             didSet {
-                if let listWidth { DevDefaults.store.set(Double(listWidth), forKey: Self.listWidthKey) }
-                else { DevDefaults.store.removeObject(forKey: Self.listWidthKey) }
+                if let listWidth { defaults.set(Double(listWidth), forKey: Self.listWidthKey) }
+                else { defaults.removeObject(forKey: Self.listWidthKey) }
             }
         }
         /// Network settings › Big request rows.
-        var bigRows = DevDefaults.store.bool(forKey: Options.bigRowsKey) {
-            didSet { DevDefaults.store.set(bigRows, forKey: Self.bigRowsKey) }
+        var bigRows: Bool {
+            didSet { defaults.set(bigRows, forKey: Self.bigRowsKey) }
         }
         /// Network settings › Show overview.
-        var showOverview = DevDefaults.store.object(forKey: Options.overviewKey) as? Bool ?? true {
-            didSet { DevDefaults.store.set(showOverview, forKey: Self.overviewKey) }
+        var showOverview: Bool {
+            didSet { defaults.set(showOverview, forKey: Self.overviewKey) }
         }
         /// Network settings › Group by frame.
-        var groupByFrame = DevDefaults.store.bool(forKey: Options.groupByFrameKey) {
-            didSet { DevDefaults.store.set(groupByFrame, forKey: Self.groupByFrameKey) }
+        var groupByFrame: Bool {
+            didSet { defaults.set(groupByFrame, forKey: Self.groupByFrameKey) }
         }
         /// The frames whose rows are open while grouped by frame.
         var expandedFrames = Set<String>()
         /// Network settings › Capture screenshots.
-        var captureScreenshots = DevDefaults.store.bool(forKey: Options.screenshotsKey) {
-            didSet { DevDefaults.store.set(captureScreenshots, forKey: Self.screenshotsKey) }
+        var captureScreenshots: Bool {
+            didSet { defaults.set(captureScreenshots, forKey: Self.screenshotsKey) }
         }
         /// The moment of the screenshot clicked in the filmstrip, in WebKit's
         /// seconds: the list shows what had finished by then.
@@ -87,18 +103,18 @@ struct DeveloperNetworkView: View {
         private static let groupByFrameKey = "developerTools.network.groupByFrame"
         private static let screenshotsKey = "developerTools.network.captureScreenshots"
 
-        static func savedColumns() -> Set<DeveloperNetworkColumn> {
-            guard let names = DevDefaults.store.stringArray(forKey: columnsKey) else { return Set(DeveloperNetworkColumn.defaults) }
+        static func savedColumns(in defaults: UserDefaults) -> Set<DeveloperNetworkColumn> {
+            guard let names = defaults.stringArray(forKey: columnsKey) else { return Set(DeveloperNetworkColumn.defaults) }
             return Set(names.compactMap(DeveloperNetworkColumn.init) + [.name])
         }
 
-        static func savedWidths() -> [String: CGFloat] {
-            let saved = DevDefaults.store.dictionary(forKey: widthsKey) as? [String: Double] ?? [:]
+        static func savedWidths(in defaults: UserDefaults) -> [String: CGFloat] {
+            let saved = defaults.dictionary(forKey: widthsKey) as? [String: Double] ?? [:]
             return saved.mapValues { CGFloat($0) }
         }
 
-        static func savedListWidth() -> CGFloat? {
-            (DevDefaults.store.object(forKey: listWidthKey) as? Double).map { CGFloat($0) }
+        static func savedListWidth(in defaults: UserDefaults) -> CGFloat? {
+            (defaults.object(forKey: listWidthKey) as? Double).map { CGFloat($0) }
         }
 
         /// The headers Response Headers offers: Chrome's, then custom ones.
