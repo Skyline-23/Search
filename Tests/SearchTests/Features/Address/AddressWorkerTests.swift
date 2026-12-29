@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -61,6 +62,50 @@ final class AddressWorkerTests: XCTestCase {
         browser.history.settleLoad()
         browser.editing = true
         try await run(browser)
+    }
+
+    func testSupersedingAndResolvingAreDifferentOneShotDeliveries() async {
+        await withWindow { window in
+            let query = AddressQuery()
+            let first = query.start(in: window, text: "old")
+            var events = [String]()
+            let old = first.matches.sink(receiveCompletion: { _ in events.append("old finished") },
+                                         receiveValue: { _ in XCTFail("Cancelled request delivered a value") })
+            let second = query.start(in: window, text: "new")
+            let current = second.matches.sink(receiveCompletion: { _ in events.append("new finished") },
+                                              receiveValue: { result in
+                XCTAssertNil(result)
+                events.append("resolve")
+            })
+            query.resolve()
+            query.resolve()
+            XCTAssertEqual(events, ["old finished", "resolve", "new finished"])
+            await first.task.value
+            await second.task.value
+            withExtendedLifetime((old, current)) {
+                XCTAssertEqual(events, ["old finished", "resolve", "new finished"])
+            }
+        }
+    }
+
+    func testStartingAnotherQueryInsideDeliveryKeepsTheNextSubscription() async {
+        await withWindow { window in
+            let query = AddressQuery()
+            let first = query.start(in: window, text: "one")
+            var subscription: AnyCancellable?
+            var seen = 0
+            let original = first.matches.sink { matches in
+                XCTAssertNotNil(matches)
+                seen += 1
+                subscription = query.start(in: window, text: "two").matches.sink { next in
+                    XCTAssertNil(next)
+                    seen += 1
+                }
+            }
+            await first.task.value
+            query.resolve()
+            withExtendedLifetime((original, subscription)) { XCTAssertEqual(seen, 2) }
+        }
     }
 
     func testSlowResultCannotReplaceMoreRecentText() async throws {

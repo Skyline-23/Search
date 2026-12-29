@@ -75,6 +75,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// to: the one in front when the key was pressed.
     private weak var target: Browser?
     private let query = AddressQuery()
+    private var results: AnyCancellable?
     /// The app in front when the field came up over it, for Escape to give
     /// it back: none when it was Search itself (idea 1449).
     private var previous: NSRunningApplication?
@@ -371,11 +372,13 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         offers = []
         ending = nil
         picked = nil
-        return query.start(in: target, text: text) { [weak self, weak target] matches in
+        let request = query.start(in: target, text: text)
+        results = request.matches.sink { [weak self, weak target] matches in
             guard let self, let target, self.up, self.target === target, self.typed == text else { return }
             self.guess(using: matches)
             if let suffix = self.ending, completion?.apply(suffix) == false { self.ending = nil }
         }
+        return request.task
     }
 
     func type(_ text: String) {

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 extension Browser {
@@ -17,11 +18,13 @@ extension Browser {
         ending = nil
         picked = nil
         siteOffer = nil
-        return typing.query.start(in: self, text: text, field: true) { [weak self] matches in
+        let request = typing.query.start(in: self, text: text, field: true)
+        typing.fieldResults = request.matches.sink { [weak self] matches in
             guard let self, self.fieldShowing, self.typed == text else { return }
             self.guess(using: matches)
             if let suffix = self.ending, completion?.apply(suffix) == false { self.ending = nil }
         }
+        return request.task
     }
 
     @discardableResult
@@ -32,11 +35,13 @@ extension Browser {
         tabOffers = []
         guard let id = editingTab, !renamingTab, !text.trimmingCharacters(in: .whitespaces).isEmpty,
               text != tabEditor.original else { return nil }
-        return typing.tabQuery.start(in: self, text: text) { [weak self] matches in
+        let request = typing.tabQuery.start(in: self, text: text)
+        typing.tabResults = request.matches.sink { [weak self] matches in
             guard let self, self.editingTab == id, !self.renamingTab, self.tabDraft == text else { return }
             let (offers, ending) = self.placeOffers(for: text, using: matches)
             self.tabOffers = offers
             if let ending, completion?.apply(ending) != false { self.tabDraft = text + ending }
         }
+        return request.task
     }
 }

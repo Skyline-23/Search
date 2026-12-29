@@ -17,6 +17,8 @@ final class FieldState: ObservableObject {
     let worker: any AddressSearching
     let query = AddressQuery()
     let tabQuery = AddressQuery()
+    var fieldResults: AnyCancellable?
+    var tabResults: AnyCancellable?
     /// When the field was last asked for the keys and hasn't taken them yet.
     var focusAsked: CFTimeInterval?
     /// What was typed in that moment, for the field once it has the keys.

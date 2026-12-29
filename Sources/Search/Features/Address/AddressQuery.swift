@@ -1,53 +1,67 @@
+import Combine
 import Foundation
 
 /// Each editor keeps one request. Typing supersedes pending work. Neither
 /// a snapshot nor the task processing it should keep a window alive.
 @MainActor
 final class AddressQuery {
-    private var pending: Task<Void, Never>?
-    private var immediate: (() -> Void)?
-    private var generation: UInt64 = 0
+    struct Request {
+        let matches: AnyPublisher<AddressMatches?, Never>
+        let task: Task<Void, Never>
+    }
 
-    deinit { pending?.cancel() }
+    private struct Pending {
+        weak var browser: Browser?
+        let scope: Scope
+        let answers: PassthroughSubject<AddressMatches?, Never>
+        let task: Task<Void, Never>
+    }
+
+    private var pending: Pending?
+
+    deinit {
+        pending?.task.cancel()
+        pending?.answers.send(completion: .finished)
+    }
 
     func cancel() {
-        pending?.cancel()
+        guard let previous = pending else { return }
         pending = nil
-        immediate = nil
-        generation &+= 1
+        previous.task.cancel()
+        previous.answers.send(completion: .finished)
     }
 
-    /// A command can arrive in the event turn that changed the field.
-    /// In that case answer just the last edit through the regular command
-    /// path so Return, Tab and the arrows act on the same text as before.
+    /// Return, Tab or an arrow can arrive in the same turn as an edit.
+    /// Only the current editor may request the synchronous fallback (nil).
+    /// Cancellation on its own finishes the stream without any value.
     func resolve() {
-        guard let reply = immediate else { return }
-        cancel()
-        reply()
+        guard let current = pending else { return }
+        pending = nil
+        current.task.cancel()
+        if let browser = current.browser, current.scope.contains(browser) {
+            current.answers.send(nil)
+        }
+        current.answers.send(completion: .finished)
     }
 
-    @discardableResult
-    func start(in browser: Browser, text: String, field: Bool = false,
-               receive: @escaping @MainActor (AddressMatches?) -> Void) -> Task<Void, Never> {
+    /// The caller subscribes on the main actor before the task can run.
+    /// Each edit owns one stream, so a stale result cannot reach a new sink.
+    func start(in browser: Browser, text: String, field: Bool = false) -> Request {
         cancel()
-        let request = generation
+        let answers = PassthroughSubject<AddressMatches?, Never>()
         let scope = Scope(browser)
         let worker = browser.typing.worker
-        immediate = { [weak browser] in
-            guard let browser, scope.contains(browser) else { return }
-            receive(nil)
-        }
         let task = Task { @MainActor [weak self, weak browser] in
             defer {
-                if self?.generation == request {
+                if self?.pending?.answers === answers {
                     self?.pending = nil
-                    self?.immediate = nil
+                    answers.send(completion: .finished)
                 }
             }
             while !Task.isCancelled {
                 guard let input = browser?.addressInput(text, field: field, scope: scope),
                       let matches = await worker.matches(input), !Task.isCancelled,
-                      let browser, self?.generation == request, scope.contains(browser) else { return }
+                      let browser, self?.pending?.answers === answers, scope.contains(browser) else { return }
                 // Retry only for mutations inside this context, such as
                 // deleting a visit, changing a shortcut or importing a folder.
                 guard input.version == browser.history.listVersion, browser.bookmarks.isCurrent(input.bookmarks),
@@ -55,13 +69,15 @@ final class AddressQuery {
                 else { continue }
                 if let index = matches.prepared { browser.bookmarks.remember(index, for: input.bookmarks) }
                 if let past = matches.past { browser.typing.pastSearches = past }
-                self?.immediate = nil
-                receive(matches)
+                // Applying matches can start another query synchronously.
+                self?.pending = nil
+                answers.send(matches)
+                answers.send(completion: .finished)
                 return
             }
         }
-        pending = task
-        return task
+        pending = Pending(browser: browser, scope: scope, answers: answers, task: task)
+        return Request(matches: answers.eraseToAnyPublisher(), task: task)
     }
 
     fileprivate struct Scope: Equatable {
