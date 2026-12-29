@@ -60,11 +60,11 @@ final class SettingsControlPageTests: XCTestCase {
         return found
     }
 
-    /// Page to function, from pageControl's `case .tabs: tabsControl(item.id)`.
+    /// Page to function, from SettingsPageControl's switch on the item's page.
     private static func route(in source: String) -> [String: String] {
-        guard let from = source.range(of: "func pageControl(") else { return [:] }
+        guard let from = source.range(of: "struct SettingsPageControl: View") else { return [:] }
         let body = source[from.upperBound...].prefix(1500)
-        let line = try! NSRegularExpression(pattern: #"case ((?:\.\w+(?:,\s*)?)+): (\w+Control)\(item\.id\)"#)
+        let line = try! NSRegularExpression(pattern: #"case ((?:\.\w+(?:,\s*)?)+): panel\.(\w+Control)\(item\.id\)"#)
         let text = String(body) as NSString
         var route: [String: String] = [:]
         for match in line.matches(in: String(body), range: NSRange(location: 0, length: text.length)) {
