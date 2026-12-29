@@ -170,7 +170,7 @@ enum MarkdownProbe {
                                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                        context: nil, characters: redo ? "Z" : "z", charactersIgnoringModifiers: "z",
                                                        isARepeat: false, keyCode: 6),
-                          ContentView.keyHooks[ObjectIdentifier(browser)]?(event) != nil,
+                          browser.windows.commands.keys(for: browser)?.shortcut(event) != nil,
                           window.firstResponder?.tryToPerform(Selector(redo ? "redo:" : "undo:"), with: nil) == true else {
                         answer(["error": "edit action did not reach the source responder"]); return
                     }
@@ -225,7 +225,7 @@ enum MarkdownProbe {
     private static func shortcut(_ action: String, in browser: Browser, window: NSWindow) -> [String: Any] {
         let key = action == "cancel-close" ? "w" : action == "cancel-reload" ? "r" : "s"
         let flags: NSEvent.ModifierFlags = action == "cancel" ? [.command, .shift] : .command
-        guard let take = ContentView.keyHooks[ObjectIdentifier(browser)],
+        guard let take = browser.windows.commands.keys(for: browser)?.shortcut,
               let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                            context: nil, characters: key, charactersIgnoringModifiers: key,

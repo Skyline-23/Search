@@ -3990,7 +3990,7 @@ final class Bench {
             ) else { answer(["error": "no event"]); return }
             let before = (finding: browser.finding, summoning: browser.editing, folded: browser.folded)
             var firstPass = "search"
-            if ContentView.keyHooks[ObjectIdentifier(browser)]?(event) != nil {
+            if browser.windows.commands.keys(for: browser)?.shortcut(event) != nil {
                 firstPass = "page"
                 _ = web.performKeyEquivalent(with: event)
             }

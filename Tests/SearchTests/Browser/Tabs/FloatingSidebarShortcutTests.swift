@@ -28,7 +28,7 @@ final class FloatingSidebarShortcutTests: XCTestCase {
         window.orderBack(nil)
         defer {
             store.resetAll()
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
@@ -36,11 +36,10 @@ final class FloatingSidebarShortcutTests: XCTestCase {
             Motion.testReduceMotion = reduced
         }
 
-        let id = ObjectIdentifier(browser)
-        for _ in 0..<50 where ContentView.keyHooks[id] == nil {
+        for _ in 0..<50 where browser.windows.commands.keys(for: browser)?.shortcut == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(ContentView.keyHooks[id])
+        let take = try XCTUnwrap(browser.windows.commands.keys(for: browser)?.shortcut)
         func key(_ code: UInt16, _ characters: String, flags: NSEvent.ModifierFlags = [],
                  repeating: Bool = false) throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,

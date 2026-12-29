@@ -164,15 +164,14 @@ final class PeekAddressTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
         }
-        let id = ObjectIdentifier(browser)
-        for _ in 0..<50 where ContentView.keyHooks[id] == nil {
+        for _ in 0..<50 where browser.windows.commands.keys(for: browser)?.shortcut == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(ContentView.keyHooks[id])
+        let take = try XCTUnwrap(browser.windows.commands.keys(for: browser)?.shortcut)
 
         func escape() throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(

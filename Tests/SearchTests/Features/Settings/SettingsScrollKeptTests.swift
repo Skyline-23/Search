@@ -106,7 +106,7 @@ final class SettingsScrollKeptTests: XCTestCase {
         browser.window = window
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
         }

@@ -3,7 +3,7 @@ import WebKit
 extension Browser {
     /// The close ⌘Z may undo (Settings › Tabs › ⌘Z reopens a closed tab):
     /// one only, and only while it is still the last thing done. Any key or
-    /// click after it lets it go (ContentView.take, watchKeys); so does the
+    /// click after it lets it go (WindowKeys.take, watchKeys); so does the
     /// row or the tab in front changing some other way, a swipe or a page
     /// opening a tab of its own, which `scene` catches. One for the whole
     /// app: a close in one window, then something done in another, isn't

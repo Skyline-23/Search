@@ -55,7 +55,7 @@ final class ExtensionsCommandTests: XCTestCase {
             extensions.menuOwner = nil
             extensions.remove(id)
             try? FileManager.default.removeItem(at: source)
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()

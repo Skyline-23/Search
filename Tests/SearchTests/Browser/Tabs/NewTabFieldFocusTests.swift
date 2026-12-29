@@ -528,7 +528,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         window.contentView = container
         window.orderFrontRegardless()
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
         }
@@ -652,7 +652,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         browser.window = window
         window.orderFrontRegardless()
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
         }

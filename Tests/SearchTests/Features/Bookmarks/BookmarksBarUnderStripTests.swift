@@ -68,7 +68,7 @@ final class BookmarksBarUnderStripTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             for mark in marks { browser.bookmarks.remove(mark.id) }

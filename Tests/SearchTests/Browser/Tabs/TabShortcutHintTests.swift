@@ -128,7 +128,7 @@ final class TabShortcutHintTests: XCTestCase {
         Shared.windows.focus.set(browser)
         defer {
             Shared.windows.focus.set(previousFront)
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
@@ -245,7 +245,7 @@ final class TabShortcutHintTests: XCTestCase {
             modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
             isARepeat: false, keyCode: codes[number - 1]))
-        XCTAssertNil(ContentView.keyHooks[ObjectIdentifier(browser)]?(event))
+        XCTAssertNil(browser.windows.commands.keys(for: browser)?.shortcut(event))
     }
 
     private func flags(_ flags: NSEvent.ModifierFlags, in window: NSWindow, keyCode: UInt16 = 55) async throws {

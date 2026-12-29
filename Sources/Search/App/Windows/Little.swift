@@ -435,7 +435,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     }
 
     /// ⌘[ and ⌘] while the page has the keyboard go to the page first, as
-    /// in the browser's window (ContentView.pageFirst): an editor outdents
+    /// in the browser's window (WindowKeys.pageFirst): an editor outdents
     /// and indents with them. WebKit sends one the page leaves unused back
     /// through the app, and then it is this window's Back or Forward.
     /// Several, as PageView.handed keeps: pressed twice before WebKit
@@ -465,9 +465,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
               ShortcutStore.shared.customCommand(on: combo) != nil,
               event.window?.firstResponder is NSTextView || tab.typing || tab.built?.inputContext != nil
         else { return false }
-        if ContentView.deliverCaretKey(event) { return true }
-        let stolen = ContentView.silenceCaretEquivalents()
-        if !stolen.isEmpty { DispatchQueue.main.async { ContentView.restoreCaretEquivalents(stolen) } }
+        if WindowKeys.deliverCaretKey(event) { return true }
+        let stolen = WindowKeys.silenceCaretEquivalents()
+        if !stolen.isEmpty { DispatchQueue.main.async { WindowKeys.restoreCaretEquivalents(stolen) } }
         return false
     }
 

@@ -311,6 +311,7 @@ final class Browsers {
     var directory: ProfileDirectory { application.directory }
     private let input: WindowInput?
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
+    private(set) lazy var commands = WindowCommands(windows: self, input: input)
     private(set) lazy var tabDrag = TabDrag(input: input)
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
@@ -717,8 +718,8 @@ final class Browsers {
         // Each one's key monitor compares events to the window its view was
         // in, which now holds the other browser: gone, and watched again as
         // each moved view sets itself up in its new window (ContentView.setUp).
-        ContentView.forget(next)
-        ContentView.forget(current)
+        commands.forget(next)
+        commands.forget(current)
         for (browser, window) in [(next, there), (current, here)] {
             // Now, not a turn later as WindowSetup would: bring and
             // becameKey look for each browser in its new window at once.
@@ -1059,7 +1060,7 @@ final class Browsers {
         }
         if #available(macOS 15.4, *) { Extensions.of(browser.profileID).detach(browser) }
         browser.closeAll()
-        ContentView.forget(browser)
+        commands.forget(browser)
         frames[ObjectIdentifier(browser)] = nil
         if focus.browser === browser {
             // A regular window, never a private one or a popup: what comes

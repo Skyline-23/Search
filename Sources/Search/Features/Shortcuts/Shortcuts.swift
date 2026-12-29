@@ -33,7 +33,7 @@ struct KeyCombo: Codable, Hashable {
     /// and the top row by where it sits, as ⌘1–⌘9 are.
     init?(event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let named = KeyCombo.names[event.keyCode] ?? ContentView.digits[event.keyCode].map(String.init)
+        let named = KeyCombo.names[event.keyCode] ?? WindowKeys.digits[event.keyCode].map(String.init)
         let key = named ?? event.shortcutKey
         guard !key.isEmpty else { return nil }
         self.init(key, command: flags.contains(.command), shift: flags.contains(.shift),
@@ -322,7 +322,7 @@ struct Command: Identifiable {
         // ⌃Tab's switcher, most recently used first, on a key of your own
         // (Arc lets you move it). Held, its ⌃, ⌥ or ⌘ keeps the switcher up;
         // with ⇧ too it walks back. No menu line: the key is read before the
-        // menus (see ContentView.take and ShortcutStore.recentSwitch).
+        // menus (see WindowKeys.take and ShortcutStore.recentSwitch).
         Command(Command.recentTabs, "Switch to Recent Tab", .tabs, KeyCombo("tab", command: false, control: true)) {
             $0.switchTabs(backwards: false)
         },

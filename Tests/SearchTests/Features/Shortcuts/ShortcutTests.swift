@@ -66,17 +66,16 @@ final class ShortcutTests: XCTestCase {
         window.orderBack(nil)
         defer {
             ShortcutStore.shared.resetAll()
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
             (prefs.floatingNewTab, prefs.newTabsArePrivate, prefs.newTabEveryTime) = before
         }
-        let id = ObjectIdentifier(browser)
-        for _ in 0..<50 where ContentView.keyHooks[id] == nil {
+        for _ in 0..<50 where browser.windows.commands.keys(for: browser)?.shortcut == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(ContentView.keyHooks[id])
+        let take = try XCTUnwrap(browser.windows.commands.keys(for: browser)?.shortcut)
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
             modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil,
@@ -175,15 +174,15 @@ final class ShortcutTests: XCTestCase {
         window.orderBack(nil)
         defer {
             browser.prefs.singleKeyNavigation = before
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
         }
-        for _ in 0..<100 where ContentView.keyHooks[ObjectIdentifier(browser)] == nil || web.title != "Key test" || web.isLoading {
+        for _ in 0..<100 where browser.windows.commands.keys(for: browser)?.shortcut == nil || web.title != "Key test" || web.isLoading {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(ContentView.keyHooks[ObjectIdentifier(browser)])
+        let take = try XCTUnwrap(browser.windows.commands.keys(for: browser)?.shortcut)
         func closeKey(_ flags: NSEvent.ModifierFlags = [], repeat held: Bool = false) throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -470,14 +469,14 @@ final class ShortcutTests: XCTestCase {
         window.orderBack(nil)
         defer {
             ShortcutStore.shared.resetAll()
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
         }
         var hook: ((NSEvent) -> NSEvent?)?
         for _ in 0..<50 {
-            hook = ContentView.keyHooks[ObjectIdentifier(browser)]
+            hook = browser.windows.commands.keys(for: browser)?.shortcut
             if hook != nil { break }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -533,14 +532,14 @@ final class ShortcutTests: XCTestCase {
         window.orderBack(nil)
         defer {
             ShortcutStore.shared.resetAll()
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
         }
         var hook: ((NSEvent) -> NSEvent?)?
         for _ in 0..<50 {
-            hook = ContentView.keyHooks[ObjectIdentifier(browser)]
+            hook = browser.windows.commands.keys(for: browser)?.shortcut
             if hook != nil { break }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -593,17 +592,16 @@ final class ShortcutTests: XCTestCase {
         root.addSubview(hosting)
         window.orderBack(nil)
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
         }
 
-        let id = ObjectIdentifier(browser)
-        for _ in 0..<50 where ContentView.keyHooks[id] == nil {
+        for _ in 0..<50 where browser.windows.commands.keys(for: browser)?.shortcut == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(ContentView.keyHooks[id])
+        let take = try XCTUnwrap(browser.windows.commands.keys(for: browser)?.shortcut)
         let editor = PasteRecordingEditor(frame: NSRect(x: 0, y: 0, width: 240, height: 40))
         editor.isFieldEditor = true
         root.addSubview(editor)

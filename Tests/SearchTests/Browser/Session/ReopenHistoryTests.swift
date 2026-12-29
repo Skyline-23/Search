@@ -26,7 +26,7 @@ final class ReopenHistoryTests: XCTestCase {
         defer {
             ShortcutStore.shared.resetAll()
             browser.prefs.usesSpaces = usesSpaces
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
             browser.closeAll()
@@ -38,11 +38,10 @@ final class ReopenHistoryTests: XCTestCase {
         }
         browser.closeTab(browser.tabs[0])
 
-        let id = ObjectIdentifier(browser)
-        for _ in 0..<50 where ContentView.keyHooks[id] == nil {
+        for _ in 0..<50 where browser.windows.commands.keys(for: browser)?.shortcut == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
-        let take = try XCTUnwrap(ContentView.keyHooks[id])
+        let take = try XCTUnwrap(browser.windows.commands.keys(for: browser)?.shortcut)
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
             modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: "T", charactersIgnoringModifiers: "t",

@@ -41,7 +41,7 @@ final class OmniboxTransitionTests: XCTestCase {
             window.contentView = NSHostingView(rootView: ContentView(browser: browser))
             window.orderFrontRegardless()
             defer {
-                ContentView.forget(browser)
+                browser.windows.commands.forget(browser)
                 window.contentView = nil
                 window.close()
             }
@@ -96,7 +96,7 @@ final class OmniboxTransitionTests: XCTestCase {
         let content = NSHostingView(rootView: ContentView(browser: browser))
         window.contentView = content
         defer {
-            ContentView.forget(browser)
+            browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
         }

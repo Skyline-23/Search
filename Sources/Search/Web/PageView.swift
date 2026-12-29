@@ -617,7 +617,7 @@ final class PageView: WKWebView, NSTextContent {
         super.keyDown(with: event)
     }
 
-    /// Escape went to the accounts under a box (ContentView.accountKeys):
+    /// Escape went to the accounts under a box (WindowKeys.accountKeys):
     /// the page isn't told of its release either, which some dialogs close on.
     var escapeKept = false
 
