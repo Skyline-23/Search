@@ -1971,13 +1971,10 @@ final class Bench {
             // Where the column's rows are, across the window, as it slides:
             // the left edge of the views catching a middle click on each
             // row (MiddleClick), the column's only AppKit views.
-            let frame = browser.window?.contentView?.superview
-            func catches(in view: NSView) -> [NSView] {
-                (String(describing: type(of: view)) == "Catch" ? [view] : []) + view.subviews.flatMap(catches)
-            }
-            func columnX() -> Any {
-                guard let frame else { return NSNull() }
-                return catches(in: frame).map { Double($0.convert($0.bounds, to: nil).minX) }.min() ?? NSNull()
+            func columnX() -> Any { FoldFrames.columnX(browser) as Any? ?? NSNull() }
+            func buttonOffset() -> Any {
+                guard let bar = Fold.titlebar(in: browser.window), let layer = bar.layer else { return NSNull() }
+                return layer.value(forKeyPath: "transform.translation.x") as? Double ?? 0
             }
             let pressed = CFAbsoluteTimeGetCurrent()
             let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
@@ -1989,7 +1986,7 @@ final class Bench {
                 let built = Bench.bodies["row", default: 0]
                 passes.append(["at": ((start - pressed) * 1000).rounded(), "ms": ((now - start) * 10000).rounded() / 10,
                                "page": Double(web.frame.width), "rows": built - rows, "folded": browser.folded,
-                               "away": browser.foldingAway, "peeking": browser.peeking, "column": columnX(), "held": browser.fadeHeld,
+                               "away": browser.foldingAway, "peeking": browser.peeking, "column": columnX(), "buttonOffset": buttonOffset(), "held": browser.fadeHeld,
                                // Covers over what the page has yet to draw (Browser.cover).
                                "covered": web.subviews.filter { $0 is FoldCover }.count])
                 rows = built

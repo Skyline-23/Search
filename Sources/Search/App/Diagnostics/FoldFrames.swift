@@ -20,6 +20,13 @@ import WebKit
 @MainActor
 enum FoldFrames {
     /// The window's frame before it was staged, kept for nothing but a check.
+    /// The column already reports its actual row viewport for dragging.
+    /// A tab's middle-click view exists only for some layouts (e.g. pins)
+    /// and walking the whole view tree per frame perturbs the measurement.
+    static func columnX(_ browser: Browser) -> Double? {
+        browser.spaceMotion.columnRows.map { Double($0.minX) }
+    }
+
     private static var staged: NSWindow?
 
     static func run(_ browser: Browser, _ request: [String: Any], _ answer: @escaping ([String: Any]) -> Void) {
@@ -158,17 +165,8 @@ enum FoldFrames {
     private static func once(_ browser: Browser, _ window: NSWindow, span: Double, track: Bool = false,
                              _ done: @escaping @MainActor ([String: Any]) -> Void) {
         guard let root = window.contentView?.superview else { done([:]); return }
-        func catches(in view: NSView) -> [NSView] {
-            (String(describing: type(of: view)) == "Catch" ? [view] : []) + view.subviews.flatMap(catches)
-        }
-        // One row's catcher stands for the column: it moves with it.
-        weak var marker = catches(in: root).first
         let ticker = Ticker()
-        ticker.column = {
-            if marker?.window == nil { marker = catches(in: root).first }
-            guard let marker else { return .nan }
-            return Double(marker.convert(marker.bounds, to: nil).minX)
-        }
+        ticker.column = { columnX(browser) ?? .nan }
         let layers = Layers()
         var pageWidths: [Int] = []
         if let top = root.layer {
@@ -278,12 +276,7 @@ enum FoldFrames {
             out["page"] = flip(web.convert(web.bounds, to: nil).offsetBy(dx: 0, dy: 0))
             out["pageSize"] = [Double(web.frame.width), Double(web.frame.height)]
         }
-        func catches(in view: NSView) -> [NSView] {
-            (String(describing: type(of: view)) == "Catch" ? [view] : []) + view.subviews.flatMap(catches)
-        }
-        if let marker = catches(in: root).first {
-            out["column"] = Double(marker.convert(marker.bounds, to: nil).minX)
-        }
+        if let x = columnX(browser) { out["column"] = x }
         if let bar = window.standardWindowButton(.closeButton)?.superview, let layer = bar.layer {
             let shown = layer.presentation() ?? layer
             out["lights"] = (shown.value(forKeyPath: "transform.translation.x") as? Double) ?? 0

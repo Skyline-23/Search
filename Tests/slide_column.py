@@ -35,6 +35,38 @@ def steady(a):
     return all(p["page"] == final for p in moving)
 
 
+def rides_column(result, expected_ms):
+    """Measure LightsRide and the row viewport on the same run-loop passes.
+
+    The window buttons no longer have a separate Core Animation slide.
+    Check the actual travel, timing and easing in both directions.
+    """
+    samples = result["passes"]
+    if result["lights"] or len(samples) < 3:
+        return False
+    start, end = samples[0]["buttonOffset"], samples[-1]["buttonOffset"]
+    if start is None or end is None or abs(end - start) < 1:
+        return False
+    if (end < start) != result["folded"]:
+        return False
+    moving = []
+    for row in samples:
+        button = row["buttonOffset"]
+        if button is None or row["column"] is None:
+            return False
+        progress = (button - start) / (end - start)
+        if 0.001 < progress < 0.999:
+            moving.append((row["at"], progress, row["column"] - button))
+    if len(moving) < 3:
+        return False
+    first, last = moving[0][0], moving[-1][0]
+    # Each end can miss a sample at 60 Hz. The column snaps to pixels.
+    offsets = [x[2] for x in moving]
+    middle = min(moving, key=lambda x: abs(x[0] - (first + last) / 2))[1]
+    return (abs(last - first - expected_ms) <= 34 and max(offsets) - min(offsets) <= 1.01
+            and (middle < 0.45 if result["folded"] else middle > 0.55))
+
+
 try:
     sv.setup(sidebar=True); sv.launch()
     sv.page("slide")
@@ -48,18 +80,14 @@ try:
     sv.cmd({"do": "settings", "set": "sidebar.slides", "value": True})
     t.ok("on: kept", setting() is True, setting())
     a = fold()
-    lights = a["lights"] or {}
     t.ok("on: hidden, the column folded", a["folded"], a)
-    t.ok("on: going in on a 0.22 s ease-in", lights.get("kind") == "eased" and abs(lights.get("duration", 0) - 0.22) < 0.01
-         and "easeIn" in lights.get("timing", "") and "Out" not in lights.get("timing", ""), lights)
+    t.ok("on: going in on a 0.22 s ease-in with the buttons", rides_column(a, 220), a["passes"][:8])
     t.ok("on: the page keeps its width through the slide", steady(a),
          [(p["at"], p["page"], p["folded"]) for p in a["passes"]][:6])
     time.sleep(0.5)
     b = fold()
-    lights = b["lights"] or {}
     t.ok("on: shown, the column out", not b["folded"], b)
-    t.ok("on: coming out on a 0.26 s ease-out", lights.get("kind") == "eased" and abs(lights.get("duration", 0) - 0.26) < 0.01
-         and "easeOut" in lights.get("timing", ""), lights)
+    t.ok("on: coming out on a 0.26 s ease-out with the buttons", rides_column(b, 260), b["passes"][:8])
     narrowed = [p for p in b["passes"] if p["page"] < b["pageBefore"]]
     t.ok("on: the page gives up its room only after the slide",
          not narrowed or narrowed[0]["at"] >= 260, [(p["at"], p["page"]) for p in narrowed][:2])
@@ -74,13 +102,13 @@ try:
     t.ok("Reduce Motion: the buttons fade, 0.2 s", lights.get("path") == "opacity" and abs(lights.get("duration", 0) - 0.2) < 0.01, lights)
     held = [p["column"] for p in a["passes"] if p.get("held")]
     t.ok("Reduce Motion: the column fades in its place, never slides",
-         bool(held) and min(held) == max(held) == xs[0] and set(xs) <= {xs[0], min(xs)}, xs)
-    t.ok("Reduce Motion: …and is off the edge once faded", xs[-1] < 0 and not a["passes"][-1]["held"], xs[-3:])
+         bool(held) and None not in held and bool(xs) and min(held) == max(held) == xs[0] and set(xs) <= {xs[0], min(xs)}, xs)
+    t.ok("Reduce Motion: …and is off the edge once faded", bool(xs) and xs[-1] < 0 and not a["passes"][-1]["held"], xs[-3:])
     time.sleep(0.5)
     b = sv.cmd({"do": "foldtime"})
     xs = [p["column"] for p in b["passes"] if isinstance(p.get("column"), (int, float))]
     t.ok("Reduce Motion: shown, faded in where it stands", not b["folded"] and (b["lights"] or {}).get("path") == "opacity"
-         and set(xs) <= {xs[0], max(xs)} and xs[-1] > 0, (b["lights"], xs[:6]))
+         and bool(xs) and set(xs) <= {xs[0], max(xs)} and xs[-1] > 0, (b["lights"], xs[:6]))
     time.sleep(0.6)
     sv.cmd({"do": "settings", "set": "sidebar.slides", "value": False})
     t.ok("off again", setting() is False)
