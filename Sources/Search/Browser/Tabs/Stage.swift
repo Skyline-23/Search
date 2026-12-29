@@ -691,6 +691,12 @@ final class StageView: NSView {
         guard wanted != nil else { return super.keyDown(with: event) }
     }
 
+    /// PaneStage lays out repeatedly. Keep the fast path tied to the
+    /// same weak reference that the slot uses to restore its page.
+    func showIfChanged(_ page: NSView?) {
+        if wanted !== page { show(page) }
+    }
+
     func show(_ page: NSView?) {
         if let web = page as? PageView { fullScreenHost = web.pageServices }
         if let page, page === parting {

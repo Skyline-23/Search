@@ -271,7 +271,6 @@ final class PaneStage: NSView {
     /// Each divider, the one after page `index` at `index`.
     fileprivate var dividers: [PaneDivider] { [divider] + moreDividers }
     private var watching: [AnyCancellable] = []
-    private var watched: [ObjectIdentifier] = []
     private var queued = false
     private var monitor: Any?
     private var told: [Tab.ID: CGRect] = [:]
@@ -348,9 +347,7 @@ final class PaneStage: NSView {
     }
 
     private func apply(_ tabs: [Tab], split: TabSplit?, focused: Tab.ID?) {
-        let ids = tabs.map(ObjectIdentifier.init)
-        if ids != watched {
-            watched = ids
+        if !self.tabs.elementsEqual(tabs, by: { $0 === $1 }) {
             // A tab going from blank to a page, to sleep or to the floating
             // window changes what its slot holds; the tab says so, not the
             // window. Put right once per turn of the run loop, however many
@@ -446,19 +443,13 @@ final class PaneStage: NSView {
         }
     }
 
-    /// What each slot was last told to show.
-    private var fed: [ObjectIdentifier?] = []
-
-    /// Each slot its page, told only when that changes: which pages are on
-    /// screen depends on the tabs and on the room, and both can change.
+    /// A tab can close and another can take its place between layouts.
+    /// Ask the slot about its live view. A saved ObjectIdentifier can
+    /// already refer to a new WKWebView at the old one's address.
     private func feed() {
-        while fed.count < slots.count { fed.append(nil) }
         for (index, slot) in slots.enumerated() {
             let wanted = index < tabs.count && shown(index) ? page(tabs[index]) : nil
-            let id = wanted.map(ObjectIdentifier.init)
-            guard fed[index] != id else { continue }
-            fed[index] = id
-            slot.show(wanted)
+            slot.showIfChanged(wanted)
         }
     }
 
