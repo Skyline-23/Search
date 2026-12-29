@@ -23,7 +23,6 @@ struct PinFolderHeading: View {
     @State private var hovering = false
     @State private var choosingColor = false
     @State private var spot = FolderPeek.Spot()
-    @FocusState private var focused: Bool
 
     /// Set in by each level, as a group's tabs are under its name.
     static let indent: CGFloat = 14
@@ -187,9 +186,13 @@ struct PinFolderHeading: View {
         TextField("Folder name", text: $draft)
             .textFieldStyle(.plain)
             .font(.system(size: prefs.sideTitle, weight: .medium))
-            .keepsNameKeys($focused, while: { editing }, end: commit)
+            .keepsNameKeys(naming)
             .onSubmit(commit)
             .onExitCommand { browser.editingPinFolder = nil }
+    }
+
+    private var naming: Binding<Bool> {
+        Binding(get: { editing }, set: { if !$0 && editing { commit() } })
     }
 
     private func commit() {

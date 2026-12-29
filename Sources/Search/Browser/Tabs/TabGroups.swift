@@ -97,7 +97,6 @@ struct GroupHeading: View {
     @State private var draft = ""
     @State private var hovering = false
     @State private var dropping = false
-    @FocusState private var focused: Bool
     /// Drawn in the map of every space's rows, not the column: renamed only
     /// in the column, or a second field takes the keys (see SideRow's editing).
     @Environment(\.inSpaceMap) private var inMap
@@ -158,7 +157,7 @@ struct GroupHeading: View {
                 .font(.system(size: 12.5, weight: .medium))
                 .frame(width: 160)
                 .padding(10)
-                .keepsNameKeys($focused, while: { editing }, end: commit)
+                .keepsNameKeys(naming)
                 .onSubmit(commit)
                 .onExitCommand { browser.editingGroupID = nil }
                 .onAppear {
@@ -174,7 +173,7 @@ struct GroupHeading: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
                     .frame(width: horizontal ? max(60, browser.tabText.heading(group.name) - 20) : nil)
-                    .keepsNameKeys($focused, while: { editing }, end: commit)
+                    .keepsNameKeys(naming)
                     .onSubmit(commit)
                     .onExitCommand { browser.editingGroupID = nil }
             } else {
@@ -225,6 +224,10 @@ struct GroupHeading: View {
                 draft = group.name
             }
         }
+    }
+
+    private var naming: Binding<Bool> {
+        Binding(get: { editing }, set: { if !$0 && editing { commit() } })
     }
 
     private func commit() {
