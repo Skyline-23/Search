@@ -7,37 +7,32 @@ import XCTest
 /// 1451), as holding ⌘ shows the tabs': the same switch, Show tab numbers,
 /// with spaces on. ⌃ by default, ⌘ with ⌘1–⌘9 on the spaces.
 @MainActor
-final class SpaceShortcutHintTests: XCTestCase {
+final class SpaceShortcutHintTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testTheKeyThatHoldsThem() {
-        let saved = (Store.settings.object(forKey: "spaces"), Store.settings.object(forKey: Preferences.spacesOnCommandKey))
-        defer {
-            Store.settings.set(saved.0, forKey: "spaces")
-            Store.settings.set(saved.1, forKey: Preferences.spacesOnCommandKey)
-        }
-        Store.settings.set(true, forKey: "spaces")
-        Store.settings.set(false, forKey: Preferences.spacesOnCommandKey)
-        XCTAssertTrue(KeyCombo.holdsSpaceNumbers(.control))
-        XCTAssertFalse(KeyCombo.holdsSpaceNumbers(.command))
-        XCTAssertTrue(KeyCombo.holdsTabNumbers(.command))
+        testWindows.preferences.store.set(true, forKey: "spaces")
+        testWindows.preferences.store.set(false, forKey: Preferences.spacesOnCommandKey)
+        XCTAssertTrue(testWindows.shortcuts.rules.holdsSpaceNumbers(.control))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsSpaceNumbers(.command))
+        XCTAssertTrue(testWindows.shortcuts.rules.holdsTabNumbers(.command))
         let clipboardScreenshot: NSEvent.ModifierFlags = [.command, .shift, .control]
-        XCTAssertFalse(KeyCombo.holdsSpaceNumbers(clipboardScreenshot))
-        XCTAssertFalse(KeyCombo.holdsTabNumbers(clipboardScreenshot))
-        Store.settings.set(true, forKey: Preferences.spacesOnCommandKey)
-        XCTAssertTrue(KeyCombo.holdsSpaceNumbers(.command), "⌘1–⌘9 on the spaces: ⌘ numbers them")
-        XCTAssertFalse(KeyCombo.holdsSpaceNumbers(.control))
-        XCTAssertTrue(KeyCombo.holdsTabNumbers(.control))
-        XCTAssertFalse(KeyCombo.holdsSpaceNumbers([.command, .shift]))
-        XCTAssertFalse(KeyCombo.holdsTabNumbers(clipboardScreenshot))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsSpaceNumbers(clipboardScreenshot))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsTabNumbers(clipboardScreenshot))
+        testWindows.preferences.store.set(true, forKey: Preferences.spacesOnCommandKey)
+        XCTAssertTrue(testWindows.shortcuts.rules.holdsSpaceNumbers(.command), "⌘1–⌘9 on the spaces: ⌘ numbers them")
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsSpaceNumbers(.control))
+        XCTAssertTrue(testWindows.shortcuts.rules.holdsTabNumbers(.control))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsSpaceNumbers([.command, .shift]))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsTabNumbers(clipboardScreenshot))
     }
 
     func testNumbersFollowTheSpacesOrder() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsTabShortcuts, prefs.usesSpaces, prefs.spaceButtons)
         defer {
@@ -68,7 +63,7 @@ final class SpaceShortcutHintTests: XCTestCase {
     /// the picture changes while the key is held, and comes back after.
     func testTheButtonShowsItsNumber() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsTabShortcuts, prefs.usesSpaces, prefs.spaceButtons)
         defer {

@@ -30,7 +30,7 @@ struct LiveApplication: ApplicationSource {
             permissions: WebPermissions(trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: .shared, notifications: { .shared }),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-                               shortcuts: { .shared }, contacts: { MeCard.shared }),
+                               shortcuts: .shared, contacts: { MeCard.shared }),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
             search: SearchProviders(address: { AddressWorker() }, find: { PageFind() },
                                     otherDevices: { ICloudSync.shared.offers(for: $0) }),

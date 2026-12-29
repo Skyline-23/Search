@@ -47,11 +47,11 @@ final class LauncherTests: WindowTestCase {
         XCTAssertEqual(LauncherKey.suggested.combo.display, "⇧⌘Space")
         XCTAssertEqual(LauncherKey.suggested.code, UInt16(kVK_Space))
         XCTAssertTrue(LauncherKey.suggested.combo.isUsable)
-        XCTAssertFalse(KeyCombo.isReserved(LauncherKey.suggested.combo))
-        XCTAssertTrue(LauncherKey.allows(LauncherKey.suggested.combo))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(LauncherKey.suggested.combo))
+        XCTAssertTrue(LauncherKey.allows(LauncherKey.suggested.combo, under: testWindows.shortcuts.rules))
         // Spotlight's own, without ⇧, never is the launcher's (a command
         // inside Search may have it, #1956), nor an extension's.
-        XCTAssertFalse(LauncherKey.allows(KeyCombo("space")))
+        XCTAssertFalse(LauncherKey.allows(KeyCombo("space"), under: testWindows.shortcuts.rules))
         XCTAssertTrue(KeyCombo.isBrowserOnly(KeyCombo("space")))
     }
 

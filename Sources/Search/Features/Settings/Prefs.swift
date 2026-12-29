@@ -2145,7 +2145,7 @@ final class Preferences: ObservableObject {
     @Published var spacesOnCommand: Bool {
         didSet { store.set(spacesOnCommand, forKey: Preferences.spacesOnCommandKey) }
     }
-    static let spacesOnCommandKey = "spaces.commandNumbers"
+    nonisolated static let spacesOnCommandKey = "spaces.commandNumbers"
     @Published var profileExtensions: Bool {
         didSet { store.set(profileExtensions, forKey: "profiles.extensions") }
     }

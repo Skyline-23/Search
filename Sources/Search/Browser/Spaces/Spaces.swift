@@ -1405,7 +1405,7 @@ struct SpaceDot: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: space.look)
-        .help("\(browser.space.name) — \(KeyCombo.spacesOnCommand ? "⌘1–⌘9" : "⌃1–⌃9"), or two fingers \(browser.prefs.sidebar ? "sideways" : "up or down") over the tabs, to switch")
+        .help("\(browser.space.name) — \(browser.windowTools.shortcuts.rules.spacesOnCommand ? "⌘1–⌘9" : "⌃1–⌃9"), or two fingers \(browser.prefs.sidebar ? "sideways" : "up or down") over the tabs, to switch")
         // The name comes with the space on its way in — as soon as the
         // switch is asked for, or the fingers have pulled it far enough to
         // come — rather than after it has landed (SpaceSwipe.landSoon).

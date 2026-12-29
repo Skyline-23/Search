@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class FloatingSidebarShortcutTests: XCTestCase {
+final class FloatingSidebarShortcutTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,14 +12,14 @@ final class FloatingSidebarShortcutTests: XCTestCase {
 
     func testAssignedShortcutFloatsAndDismissesOnlyTheHiddenSidebar() async throws {
         _ = NSApplication.shared
-        let store = ShortcutStore.shared
+        let store = testWindows.shortcuts
         store.resetAll()
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let layout = (prefs.sidebar, prefs.sidePosition, prefs.sideIcons)
         let reduced = Motion.testReduceMotion
         prefs.tabsLayout = .left
         Motion.testReduceMotion = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         try XCTUnwrap(browser.active).show(InternalPage(.history))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -92,21 +92,21 @@ final class FloatingSidebarShortcutTests: XCTestCase {
 
     func testClosingDuringAReducedMotionRevealKeepsTheSidebarHidden() async {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let layout = (prefs.sidebar, prefs.sidePosition, prefs.sideIcons)
         let motion = (Motion.instant, Motion.testReduceMotion)
-        let slides = Store.settings.object(forKey: Motion.slidesKey)
+        let slides = testWindows.preferences.store.object(forKey: Motion.slidesKey)
         prefs.tabsLayout = .left
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.closeAll()
             (prefs.sidebar, prefs.sidePosition, prefs.sideIcons) = layout
             (Motion.instant, Motion.testReduceMotion) = motion
-            Store.settings.set(slides, forKey: Motion.slidesKey)
+            testWindows.preferences.store.set(slides, forKey: Motion.slidesKey)
         }
         Motion.instant = false
         Motion.testReduceMotion = true
-        Store.settings.set(true, forKey: Motion.slidesKey)
+        testWindows.preferences.store.set(true, forKey: Motion.slidesKey)
         browser.folded = true
 
         browser.toggleFloatingSidebar()

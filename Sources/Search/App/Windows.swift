@@ -354,7 +354,7 @@ final class Browsers {
     private lazy var application = source.makeDependencies()
     var preferences: Preferences { application.preferences }
     var fetches: Fetches { application.tools.fetches }
-    var shortcuts: ShortcutStore { application.tools.shortcuts() }
+    var shortcuts: ShortcutStore { application.tools.shortcuts }
 
     func dependencies(for record: WindowRecord?) -> WindowDependencies {
         application.window(for: record, in: self)

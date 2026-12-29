@@ -5,7 +5,7 @@ import XCTest
 /// #2835: tabs put away with ⌘S by mistake stayed away at every launch, with
 /// nothing to say how to have them back.
 @MainActor
-final class FoldToldTests: XCTestCase {
+final class FoldToldTests: WindowTestCase {
     private var browser: Browser!
     private var restore: (() -> Void)?
 
@@ -16,20 +16,20 @@ final class FoldToldTests: XCTestCase {
 
     override func setUp() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.tabsLayout, prefs.sideHides)
         restore = { (prefs.tabsLayout, prefs.sideHides) = previous }
         prefs.tabsLayout = .top
         prefs.sideHides = false
-        ShortcutStore.shared.resetAll()
-        Store.settings.removeObject(forKey: "fold.told")
-        browser = Browser(record: WindowRecord())
+        testWindows.shortcuts.resetAll()
+        testWindows.preferences.store.removeObject(forKey: "fold.told")
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.folded = false
     }
 
     override func tearDown() async throws {
         browser.closeAll()
-        Store.settings.removeObject(forKey: "fold.told")
+        testWindows.preferences.store.removeObject(forKey: "fold.told")
         restore?()
     }
 

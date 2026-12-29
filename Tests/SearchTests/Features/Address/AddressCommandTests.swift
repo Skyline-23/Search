@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class AddressCommandTests: XCTestCase {
+final class AddressCommandTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,7 +11,7 @@ final class AddressCommandTests: XCTestCase {
 
     func testNoExtensionIsOfferedForAShortWordOrAnAddress() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         for typed in ["", "b", "bit", "example.com", "https://example.com"] {
             XCTAssertEqual(AddressCommand.extensions(typed, in: browser), [], typed)
         }
@@ -19,7 +19,7 @@ final class AddressCommandTests: XCTestCase {
 
     func testPartOfANameIsOfferedButNeverTakesReturn() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.prefs.commandBar
         defer { browser.prefs.commandBar = saved }
         browser.prefs.commandBar = true
@@ -48,7 +48,7 @@ final class AddressCommandTests: XCTestCase {
 
     func testMenuCommandsAndSettingsPagesAreOfferedUnderTheRest() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.commandBar, prefs.splitView, prefs.ai, prefs.bookmarksBar)
         defer { (prefs.commandBar, prefs.splitView, prefs.ai, prefs.bookmarksBar) = saved }
@@ -62,7 +62,7 @@ final class AddressCommandTests: XCTestCase {
         XCTAssertEqual(AddressCommand.listed("privacy", in: browser).first, .page(.privacy))
         XCTAssertTrue(AddressCommand.listed("zoom", in: browser).starts(with: [.menu("view.zoomIn"), .menu("view.zoomOut")]))
         XCTAssertEqual(AddressCommand.menu("view.hide").title, "Hide Elements…")
-        XCTAssertEqual(AddressCommand.menu("view.hide").key, ShortcutStore.shared.key(for: "view.hide")?.display)
+        XCTAssertEqual(AddressCommand.menu("view.hide").key, testWindows.shortcuts.key(for: "view.hide")?.display)
         XCTAssertEqual(AddressCommand.page(.privacy).title, "Privacy Settings")
 
         // Never an address, nor two letters, nor what a word above already is.
@@ -102,7 +102,7 @@ final class AddressCommandTests: XCTestCase {
 
     func testABookmarkFoundOnlyThroughATypoGoesUnderHistory() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let slip = try XCTUnwrap(URL(string: "https://dashboards.example/d/nodes"))
         let mark = try XCTUnwrap(browser.bookmarks.add(slip, title: "Nodes dashboard"))
         defer { browser.bookmarks.remove(mark.id) }

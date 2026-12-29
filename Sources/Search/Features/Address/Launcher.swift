@@ -38,8 +38,8 @@ struct LauncherKey: Codable, Equatable {
     /// A key the launcher, which listens everywhere, may have: not one of
     /// the Mac's, nor Spotlight's ⌘Space, which a command inside Search may
     /// have (#1956) but a key held across the whole Mac would take from it.
-    static func allows(_ combo: KeyCombo) -> Bool {
-        !KeyCombo.isReserved(combo) && combo != KeyCombo("space")
+    static func allows(_ combo: KeyCombo, under rules: ShortcutRules) -> Bool {
+        !rules.isReserved(combo) && combo != KeyCombo("space")
     }
 }
 
@@ -920,7 +920,7 @@ struct LauncherKeyBox: View {
         }
         guard let combo = KeyCombo(event: event) else { return }
         guard combo.isUsable else { return say("Add ⌘, ⌥ or ⌃") }
-        guard LauncherKey.allows(combo) else { return say("Can’t be used") }
+        guard LauncherKey.allows(combo, under: launcher.shortcuts.rules) else { return say("Can’t be used") }
         guard !HotKey.usedByMacOS(code: event.keyCode, modifiers: HotKey.modifiers(of: combo)) else {
             return say("Used by macOS")
         }

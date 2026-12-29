@@ -5,20 +5,20 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class ShortcutTests: XCTestCase {
+final class ShortcutTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     override func setUp() async throws {
-        Store.settings.removeObject(forKey: "shortcuts")
-        Store.settings.removeObject(forKey: "links.peekClick")
+        testWindows.preferences.store.removeObject(forKey: "shortcuts")
+        testWindows.preferences.store.removeObject(forKey: "links.peekClick")
     }
 
     override func tearDown() async throws {
-        Store.settings.removeObject(forKey: "shortcuts")
-        Store.settings.removeObject(forKey: "links.peekClick")
+        testWindows.preferences.store.removeObject(forKey: "shortcuts")
+        testWindows.preferences.store.removeObject(forKey: "links.peekClick")
     }
 
     func testCommandSpaceCanBeAssignedToNewTabAndReloaded() throws {
@@ -28,35 +28,35 @@ final class ShortcutTests: XCTestCase {
         let combo = try XCTUnwrap(KeyCombo(event: event))
         XCTAssertEqual(combo, KeyCombo("space"))
         XCTAssertTrue(combo.isUsable)
-        XCTAssertFalse(KeyCombo.isReserved(combo))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(combo))
 
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         XCTAssertEqual(store.key(for: "file.newTab"), KeyCombo("t"))
         store.assign(combo, to: "file.newTab")
-        let reloaded = ShortcutStore()
+        let reloaded = ShortcutStore(settings: testWindows.preferences.store)
         XCTAssertEqual(reloaded.key(for: "file.newTab"), combo)
         XCTAssertEqual(reloaded.customCommand(on: combo)?.id, "file.newTab")
         XCTAssertTrue(reloaded.isFreed(KeyCombo("t")))
         reloaded.reset("file.newTab")
-        XCTAssertEqual(ShortcutStore().key(for: "file.newTab"), KeyCombo("t"))
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).key(for: "file.newTab"), KeyCombo("t"))
         XCTAssertNil(reloaded.customCommand(on: combo))
 
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("space", option: true)))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("space", command: false, control: true)))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("space", command: false, option: true, control: true)))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("q")))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("c")))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("space", option: true)))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("space", command: false, control: true)))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("space", command: false, option: true, control: true)))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("q")))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("c")))
     }
 
     func testCommandSpaceRunsNewTabThroughTheKeyHandler() async throws {
         _ = NSApplication.shared
-        ShortcutStore.shared.resetAll()
-        let prefs = Shared.prefs
+        testWindows.shortcuts.resetAll()
+        let prefs = testWindows.preferences
         let before = (prefs.floatingNewTab, prefs.newTabsArePrivate, prefs.newTabEveryTime)
         prefs.floatingNewTab = false
         prefs.newTabsArePrivate = false
         prefs.newTabEveryTime = true
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
@@ -65,7 +65,7 @@ final class ShortcutTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
         defer {
-            ShortcutStore.shared.resetAll()
+            testWindows.shortcuts.resetAll()
             browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
@@ -84,7 +84,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertTrue(take(event) === event, "unassigned ⌘Space is left alone")
         XCTAssertEqual(browser.tabs.count, count)
 
-        ShortcutStore.shared.assign(KeyCombo("space"), to: "file.newTab")
+        testWindows.shortcuts.assign(KeyCombo("space"), to: "file.newTab")
         XCTAssertNil(take(event))
         XCTAssertEqual(browser.tabs.count, count + 1)
         XCTAssertEqual(browser.active?.isBlank, true)
@@ -92,27 +92,27 @@ final class ShortcutTests: XCTestCase {
 
     func testSingleKeyNavigationIsOptionalAndPersists() {
         let id = "keys.singleNavigation"
-        let saved = Store.settings.object(forKey: id)
-        defer { Store.settings.set(saved, forKey: id) }
-        Store.settings.removeObject(forKey: id)
-        let prefs = Preferences()
+        let saved = testWindows.preferences.store.object(forKey: id)
+        defer { testWindows.preferences.store.set(saved, forKey: id) }
+        testWindows.preferences.store.removeObject(forKey: id)
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.singleKeyNavigation)
         XCTAssertTrue(SettingsIndex.find("single key").contains { $0.id == id && $0.page == .keyboard })
         XCTAssertTrue(SettingsIndex.apply(id, true, to: prefs))
-        XCTAssertTrue(Preferences().singleKeyNavigation)
+        XCTAssertTrue(reloadedPreferences().singleKeyNavigation)
         XCTAssertTrue(SettingsIndex.apply(id, false, to: prefs))
-        XCTAssertFalse(Preferences().singleKeyNavigation)
+        XCTAssertFalse(reloadedPreferences().singleKeyNavigation)
     }
 
     func testSingleKeySettingsListFollowsTheSwitchAndMatchesActionsAndAliases() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let before = (prefs.singleKeyNavigation, prefs.splitView)
         defer {
             (prefs.singleKeyNavigation, prefs.splitView) = before
             browser.closeAll()
         }
-        let page = ShortcutsPage(browser: browser, store: .shared, prefs: prefs)
+        let page = ShortcutsPage(browser: browser, store: testWindows.shortcuts, prefs: prefs)
         prefs.splitView = true
         prefs.singleKeyNavigation = false
         XCTAssertTrue(page.singleKeys(matching: "").isEmpty)
@@ -130,7 +130,7 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testSplitViewSingleKeyRequiresPlainV() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let before = browser.prefs.splitView
         defer {
             browser.prefs.splitView = before
@@ -152,7 +152,7 @@ final class ShortcutTests: XCTestCase {
 
     func testSingleKeyNavigationYieldsToPageHandlersAndFocusedControls() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         browser.welcoming = false
         browser.newsShowing = false
@@ -251,7 +251,7 @@ final class ShortcutTests: XCTestCase {
     /// A button's tooltip says its command's key as it stands (shortcutHelp):
     /// the default, then the one you gave it, then none once it's cleared.
     func testTooltipsFollowTheKeys() {
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         XCTAssertEqual(store.tip("Downloads", "history.downloads"), "Downloads   ⇧⌘J")
         XCTAssertEqual(store.tip("Back", "tabs.back"), "Back   ⌘[")
         store.assign(KeyCombo("d", option: true), to: "history.downloads")
@@ -268,7 +268,7 @@ final class ShortcutTests: XCTestCase {
     /// Search has the ⌘ key — Raindrop.io's Ctrl+Shift+S is ⇧⌘S, Show Tabs
     /// in Sidebar — the command gets ⌃ in its place rather than no key.
     func testExtensionKeyFallsBackToControlWhenSearchHasCommand() {
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         let raindrop = KeyCombo("s", shift: true)
         XCTAssertEqual(store.key(for: "view.sidebar"), raindrop)
         XCTAssertEqual(store.extensionKey(asking: raindrop), KeyCombo("s", command: false, shift: true, control: true))
@@ -291,66 +291,76 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testSpaceKeysCanMoveClearResetAndReload() {
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         let original = KeyCombo("1", command: false, control: true)
         let replacement = KeyCombo("1", option: true)
         XCTAssertEqual(store.customCommand(on: original)?.id, "spaces.1")
         store.assign(replacement, to: "spaces.1")
         XCTAssertNil(store.customCommand(on: original))
         XCTAssertTrue(store.isFreed(original))
-        XCTAssertEqual(ShortcutStore().customCommand(on: replacement)?.id, "spaces.1")
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).customCommand(on: replacement)?.id, "spaces.1")
         store.clear("spaces.1")
         XCTAssertNil(store.key(for: "spaces.1"))
-        XCTAssertNil(ShortcutStore().key(for: "spaces.1"))
+        XCTAssertNil(ShortcutStore(settings: testWindows.preferences.store).key(for: "spaces.1"))
         store.reset("spaces.1")
         XCTAssertEqual(store.customCommand(on: original)?.id, "spaces.1")
         XCTAssertFalse(store.anyChanged)
     }
 
+    func testNumberKeysTrackChangesOnlyInTheirOwnApp() {
+        let other = isolatedWindows()
+        for window in [testWindows, other] { window.preferences.usesSpaces = true }
+        let plain = KeyCombo("2")
+        let control = KeyCombo("2", command: false, control: true)
+        testWindows.preferences.spacesOnCommand = true
+        XCTAssertEqual(testWindows.shortcuts.key(for: "spaces.2"), plain)
+        XCTAssertEqual(testWindows.shortcuts.rules.tabNumber(2), control)
+        XCTAssertEqual(other.shortcuts.key(for: "spaces.2"), control)
+        XCTAssertTrue(other.shortcuts.rules.isReserved(plain))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(plain))
+        testWindows.preferences.usesSpaces = false
+        XCTAssertEqual(testWindows.shortcuts.rules, other.shortcuts.rules)
+    }
+
     /// ⌘1–⌘9 switch spaces and ⌃1–⌃9 pick tabs once the switch is on, as
     /// in Arc — only while spaces are on; a space's own key stays yours.
     func testSpacesOnCommandSwapsTheNumberKeys() {
-        let settings = Store.settings
-        let saved = (settings.object(forKey: "spaces"), settings.object(forKey: Preferences.spacesOnCommandKey))
-        defer {
-            settings.set(saved.0, forKey: "spaces")
-            settings.set(saved.1, forKey: Preferences.spacesOnCommandKey)
-        }
+        let settings = testWindows.preferences.store
         let command3 = KeyCombo("3")
         let control3 = KeyCombo("3", command: false, control: true)
 
         // Off: as always.
         settings.set(true, forKey: "spaces")
         settings.set(false, forKey: Preferences.spacesOnCommandKey)
-        XCTAssertFalse(KeyCombo.spacesOnCommand)
-        XCTAssertTrue(KeyCombo.isReserved(command3))
-        XCTAssertFalse(KeyCombo.isReserved(control3))
-        XCTAssertEqual(ShortcutStore().customCommand(on: control3)?.id, "spaces.3")
-        XCTAssertEqual(KeyCombo.tabNumbers, "⌘1–⌘9")
-        XCTAssertTrue(KeyCombo.holdsTabNumbers(.command))
-        XCTAssertFalse(KeyCombo.holdsTabNumbers(.control))
+        XCTAssertFalse(testWindows.shortcuts.rules.spacesOnCommand)
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(command3))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(control3))
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).customCommand(on: control3)?.id, "spaces.3")
+        XCTAssertEqual(testWindows.shortcuts.rules.tabNumbers, "⌘1–⌘9")
+        XCTAssertTrue(testWindows.shortcuts.rules.holdsTabNumbers(.command))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsTabNumbers(.control))
 
         // The switch on, spaces off: nothing changes.
         settings.set(false, forKey: "spaces")
         settings.set(true, forKey: Preferences.spacesOnCommandKey)
-        XCTAssertFalse(KeyCombo.spacesOnCommand)
-        XCTAssertEqual(ShortcutStore().key(for: "spaces.3"), control3)
+        XCTAssertFalse(testWindows.shortcuts.rules.spacesOnCommand)
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).key(for: "spaces.3"), control3)
 
         // Both on: swapped.
         settings.set(true, forKey: "spaces")
-        XCTAssertTrue(KeyCombo.spacesOnCommand)
-        let store = ShortcutStore()
+        XCTAssertTrue(testWindows.shortcuts.rules.spacesOnCommand)
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         XCTAssertEqual(store.key(for: "spaces.3"), command3)
         XCTAssertEqual(store.customCommand(on: command3)?.id, "spaces.3")
         XCTAssertNil(store.customCommand(on: control3))
-        XCTAssertTrue(KeyCombo.isReserved(control3))
-        XCTAssertFalse(KeyCombo.isReserved(command3))
-        XCTAssertTrue(control3.isTabNumber)
-        XCTAssertFalse(command3.isTabNumber)
-        XCTAssertEqual(KeyCombo.tabNumber(9), KeyCombo("9", command: false, control: true))
-        XCTAssertEqual(KeyCombo.tabNumbers, "⌃1–⌃9")
-        XCTAssertTrue(KeyCombo.holdsTabNumbers([.control, .shift]))
-        XCTAssertFalse(KeyCombo.holdsTabNumbers(.command))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(control3))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(command3))
+        XCTAssertTrue(testWindows.shortcuts.rules.isTabNumber(control3))
+        XCTAssertFalse(testWindows.shortcuts.rules.isTabNumber(command3))
+        XCTAssertEqual(testWindows.shortcuts.rules.tabNumber(9), KeyCombo("9", command: false, control: true))
+        XCTAssertEqual(testWindows.shortcuts.rules.tabNumbers, "⌃1–⌃9")
+        XCTAssertTrue(testWindows.shortcuts.rules.holdsTabNumbers([.control, .shift]))
+        XCTAssertFalse(testWindows.shortcuts.rules.holdsTabNumbers(.command))
         XCTAssertFalse(store.anyChanged, "a swapped default is not a change of yours")
 
         // Words written for the usual keys say where they are now.
@@ -360,7 +370,7 @@ final class ShortcutTests: XCTestCase {
         // A space's key you moved stays moved, and the default comes back ⌘N.
         let option3 = KeyCombo("3", option: true)
         store.assign(option3, to: "spaces.3")
-        XCTAssertEqual(ShortcutStore().key(for: "spaces.3"), option3)
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).key(for: "spaces.3"), option3)
         XCTAssertEqual(store.relabel("⌃3"), "⌥⌘3")
         store.reset("spaces.3")
         XCTAssertEqual(store.key(for: "spaces.3"), command3)
@@ -368,14 +378,14 @@ final class ShortcutTests: XCTestCase {
 
         // Off again: back to ⌃N, with nothing kept.
         settings.set(false, forKey: Preferences.spacesOnCommandKey)
-        XCTAssertEqual(ShortcutStore().key(for: "spaces.3"), control3)
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).key(for: "spaces.3"), control3)
         XCTAssertEqual(store.relabel("⌃1–⌃9"), "⌃1–⌃9")
     }
 
     /// ⌃Tab's switcher on a key of its own, as Arc allows: ⇧ walks back,
     /// its modifiers hold it up, and ⌃Tab can go to another command.
     func testRecentTabsSwitcherCanBeRebound() {
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         let controlTab = KeyCombo("tab", command: false, control: true)
         let back = KeyCombo("tab", command: false, shift: true, control: true)
         XCTAssertEqual(store.key(for: Command.recentTabs), controlTab)
@@ -384,15 +394,15 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(store.recentHold, .control)
 
         // Tab with ⌃ or ⌥ is a key to give; alone, with ⇧ or with ⌘ it isn't.
-        XCTAssertFalse(KeyCombo.isReserved(controlTab))
-        XCTAssertFalse(KeyCombo.isReserved(KeyCombo("tab", command: false, option: true)))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("tab", command: false)))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("tab", command: false, shift: true)))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("tab")))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(controlTab))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(KeyCombo("tab", command: false, option: true)))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("tab", command: false)))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("tab", command: false, shift: true)))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("tab")))
 
         let optionE = KeyCombo("e", command: false, option: true)
         store.assign(optionE, to: Command.recentTabs)
-        XCTAssertEqual(ShortcutStore().key(for: Command.recentTabs), optionE)
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).key(for: Command.recentTabs), optionE)
         XCTAssertEqual(KeyCombo.recentSwitch(optionE, key: optionE), false)
         XCTAssertEqual(KeyCombo.recentSwitch(KeyCombo("e", command: false, shift: true, option: true), key: optionE), true)
         XCTAssertNil(KeyCombo.recentSwitch(controlTab, key: optionE))
@@ -409,23 +419,23 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testConflictsWithSpaceKeysUseExistingReassignmentAndReset() {
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         let original = KeyCombo("2", command: false, control: true)
-        XCTAssertFalse(KeyCombo.isReserved(original))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("2")))
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("c")))
+        XCTAssertFalse(testWindows.shortcuts.rules.isReserved(original))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("2")))
+        XCTAssertTrue(testWindows.shortcuts.rules.isReserved(KeyCombo("c")))
         XCTAssertEqual(store.owner(of: original, except: "tabs.next")?.id, "spaces.2")
         store.assign(original, to: "tabs.next")
         XCTAssertNil(store.key(for: "spaces.2"))
         XCTAssertEqual(store.customCommand(on: original)?.id, "tabs.next")
-        XCTAssertEqual(ShortcutStore().customCommand(on: original)?.id, "tabs.next")
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).customCommand(on: original)?.id, "tabs.next")
         store.reset("spaces.2")
         XCTAssertEqual(store.customCommand(on: original)?.id, "spaces.2")
         XCTAssertNil(store.key(for: "tabs.next"))
-        XCTAssertEqual(ShortcutStore().customCommand(on: original)?.id, "spaces.2")
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).customCommand(on: original)?.id, "spaces.2")
         store.resetAll()
         XCTAssertEqual(store.customCommand(on: original)?.id, "spaces.2")
-        XCTAssertNil(Store.settings.data(forKey: "shortcuts"))
+        XCTAssertNil(testWindows.preferences.store.data(forKey: "shortcuts"))
     }
 
     func testSpaceKeysReadPhysicalDigitsOnOtherLayouts() throws {
@@ -453,10 +463,23 @@ final class ShortcutTests: XCTestCase {
     /// one they still navigate. For an NSTextView (such as the floating New
     /// Tab field) the key is delivered directly to the editor and consumed so
     /// the menu bar can never fire Back or Forward behind it (#1734).
+    func testAReboundKeyOnlyAffectsItsOwnAppAndRelaunch() {
+        let other = isolatedWindows()
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        let key = KeyCombo("left")
+        let previous = other.shortcuts.key(for: "tabs.back")
+        XCTAssertNotEqual(previous, key)
+        testWindows.shortcuts.assign(key, to: "tabs.back")
+        XCTAssertEqual(browser.windowTools.shortcuts.key(for: "tabs.back"), key)
+        XCTAssertEqual(ShortcutStore(settings: browser.defaults).key(for: "tabs.back"), key)
+        XCTAssertEqual(other.shortcuts.key(for: "tabs.back"), previous)
+    }
+
     func testReboundArrowsYieldWhileTyping() async throws {
         _ = NSApplication.shared
-        ShortcutStore.shared.resetAll()
-        let registry = isolatedWindows()
+        testWindows.shortcuts.resetAll()
+        let registry = testWindows
         let browser = registry.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
@@ -476,7 +499,7 @@ final class ShortcutTests: XCTestCase {
         root.addSubview(host)
         window.orderBack(nil)
         defer {
-            ShortcutStore.shared.resetAll()
+            testWindows.shortcuts.resetAll()
             browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
@@ -487,8 +510,8 @@ final class ShortcutTests: XCTestCase {
         }
         let keys = try XCTUnwrap(registry.commands.keys(for: browser))
 
-        ShortcutStore.shared.assign(KeyCombo("left"), to: "tabs.back")
-        ShortcutStore.shared.assign(KeyCombo("right"), to: "tabs.forward")
+        testWindows.shortcuts.assign(KeyCombo("left"), to: "tabs.back")
+        testWindows.shortcuts.assign(KeyCombo("right"), to: "tabs.forward")
 
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 240, height: 40))
         text.string = "hello"
@@ -527,8 +550,8 @@ final class ShortcutTests: XCTestCase {
     /// a web page's input without passing through the menu bar (#1734).
     func testReboundArrowsMoveCaretInWebInputWithoutNavigating() async throws {
         _ = NSApplication.shared
-        ShortcutStore.shared.resetAll()
-        let registry = isolatedWindows()
+        testWindows.shortcuts.resetAll()
+        let registry = testWindows
         let browser = registry.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
@@ -544,7 +567,7 @@ final class ShortcutTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
         defer {
-            ShortcutStore.shared.resetAll()
+            testWindows.shortcuts.resetAll()
             browser.windows.commands.forget(browser)
             window.contentView = nil
             window.close()
@@ -565,8 +588,8 @@ final class ShortcutTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === web)
         tab.typing = true
 
-        ShortcutStore.shared.assign(KeyCombo("left"), to: "tabs.back")
-        ShortcutStore.shared.assign(KeyCombo("right"), to: "tabs.forward")
+        testWindows.shortcuts.assign(KeyCombo("left"), to: "tabs.back")
+        testWindows.shortcuts.assign(KeyCombo("right"), to: "tabs.forward")
 
         XCTAssertNil(keys.shortcut(try arrow(123, in: window)))
         var start: Int?
@@ -589,8 +612,8 @@ final class ShortcutTests: XCTestCase {
 
     func testPasteShortcutsReachTheFocusedFieldEditor() async throws {
         _ = NSApplication.shared
-        ShortcutStore.shared.resetAll()
-        let browser = Browser(record: WindowRecord())
+        testWindows.shortcuts.resetAll()
+        let browser = testWindows.makeWindow(record: WindowRecord())
         try XCTUnwrap(browser.active).show(InternalPage(.settings))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -659,19 +682,19 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testPeekChoicePersistsAndInvalidValueKeepsDefault() {
-        XCTAssertEqual(Preferences().peekClick, .shift)
-        let prefs = Preferences()
+        XCTAssertEqual(reloadedPreferences().peekClick, .shift)
+        let prefs = reloadedPreferences()
         prefs.peekClick = .optionShift
-        XCTAssertEqual(Preferences().peekClick, .optionShift)
-        Store.settings.set("not-a-choice", forKey: "links.peekClick")
-        XCTAssertEqual(Preferences().peekClick, .shift)
+        XCTAssertEqual(reloadedPreferences().peekClick, .optionShift)
+        testWindows.preferences.store.set("not-a-choice", forKey: "links.peekClick")
+        XCTAssertEqual(reloadedPreferences().peekClick, .shift)
     }
 
     func testNavigationUsesChosenPeekClickAndKeepsOtherActions() async throws {
         _ = NSApplication.shared
         let server = try LocalDownloadServer()
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.benchOpen(server.url("page"))
         browser.activeID = tab.id
         let peeks = browser.prefs.peeksLinks, click = browser.prefs.peekClick
@@ -736,7 +759,7 @@ final class ShortcutTests: XCTestCase {
     /// choice the middle button opens a tab as before.
     func testMiddleClickPeeksWhenChosen() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.benchOpen(URL(string: "about:blank#middle")!)
         browser.activeID = tab.id
         let peeks = browser.prefs.peeksLinks, click = browser.prefs.peekClick

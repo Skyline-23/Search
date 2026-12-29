@@ -5,7 +5,7 @@ import XCTest
 /// this Mac only, a choice by hand kept per site and dropped once it says
 /// what the site would do by itself, private tabs keeping nothing.
 @MainActor
-final class DevModeTests: XCTestCase {
+final class DevModeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -90,7 +90,7 @@ final class DevModeTests: XCTestCase {
     func testShortcutAndSettings() {
         let command = Command.named("view.developerMode")
         XCTAssertNotNil(command)
-        XCTAssertEqual(ShortcutStore.shared.display("view.developerMode"), "⌥⇧⌘I")
+        XCTAssertEqual(testWindows.shortcuts.display("view.developerMode"), "⌥⇧⌘I")
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "developer.local" })
     }
 

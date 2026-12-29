@@ -6,13 +6,13 @@ protocol ContactOffering {
 
 extension MeCard: ContactOffering {}
 
-/// Resolve panels and Contacts only when requested. Opening an empty
+/// Resolve Contacts only when requested. Opening an empty
 /// window does not need a connection to the address book.
 @MainActor
 struct WindowTools {
     let curtain: Curtain
     let floater: Float
     var fetches: Fetches
-    let shortcuts: () -> ShortcutStore
+    let shortcuts: ShortcutStore
     let contacts: () -> any ContactOffering
 }

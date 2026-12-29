@@ -1570,6 +1570,7 @@ struct ContentView: View {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
             }
             .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
+            .environment(\.swappedNumberKeys, browser.prefs.usesSpaces && browser.prefs.spacesOnCommand)
             // One gradient across the column, the bars and the ground alike.
             .environment(\.windowRoom, windowRoom)
             // And as strongly, Subtle, Rich, Vivid or Bold, as the space on screen asks.

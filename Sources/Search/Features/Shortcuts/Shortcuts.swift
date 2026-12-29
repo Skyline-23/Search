@@ -111,72 +111,6 @@ struct KeyCombo: Codable, Hashable {
         return KeyboardShortcut(equivalent, modifiers: modifiers)
     }
 
-    /// macOS's own, the ones every text field relies on, and the ones Search
-    /// keeps for itself: ⌘1–⌘9 for tabs, Tab alone, with ⇧ or with ⌘, and
-    /// Escape with anything. Not ours to give, and so never taken from the
-    /// Mac. Tab with ⌃ or ⌥ is a key like another: ⌃Tab is the recent-tabs
-    /// switcher's until it is given to something else, as in Arc.
-    /// ⌘Space is yours to give to one of Search's commands once Spotlight
-    /// lets go of it (#1956): while Spotlight has it, macOS takes it first
-    /// and Search never sees it. Never an extension's (isBrowserOnly).
-    static func isReserved(_ combo: KeyCombo) -> Bool {
-        let system: Set<KeyCombo> = [
-            KeyCombo("q"), KeyCombo("q", option: true), KeyCombo("q", control: true),
-            KeyCombo("q", shift: true), KeyCombo("q", shift: true, option: true),
-            KeyCombo("h"), KeyCombo("h", option: true), KeyCombo("m"), KeyCombo("m", option: true),
-            KeyCombo("c"), KeyCombo("v"), KeyCombo("x"), KeyCombo("a"), KeyCombo("z"), KeyCombo("z", shift: true),
-            KeyCombo("`"), KeyCombo("`", shift: true), KeyCombo("f", control: true),
-            KeyCombo("space", command: false, control: true),
-            KeyCombo("space", option: true), KeyCombo("space", command: false, option: true, control: true),
-        ]
-        if system.contains(combo) || combo.key == "escape" { return true }
-        if combo.key == "tab", combo.command || !(combo.control || combo.option) { return true }
-        return combo.isTabNumber
-    }
-
-    /// ⌘1–⌘9 switch spaces and ⌃1–⌃9 pick tabs, the two swapped as in Arc
-    /// (Settings › Spaces & Pins). Only while spaces are on: without them
-    /// ⌘1–⌘9 are the tabs', as always. Read from the settings each time, so
-    /// the switch, the bench and `defaults write` all count at once.
-    static var spacesOnCommand: Bool {
-        Store.settings.bool(forKey: "spaces") && Store.settings.bool(forKey: Preferences.spacesOnCommandKey)
-    }
-
-    /// What is held with the top row to pick a tab: ⌘, or ⌃ with spaces on ⌘.
-    static var tabNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .control : .command }
-
-    /// Whether the tabs' numbers should show while their modifier is held.
-    static func holdsTabNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
-        holdsNumbers(tabNumberModifier, in: flags)
-    }
-
-    /// What is held with the top row to go to a space: ⌃, or ⌘ with spaces on ⌘.
-    static var spaceNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .command : .control }
-
-    /// Whether the spaces' numbers should show while their modifier is held (idea 1451).
-    static func holdsSpaceNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
-        holdsNumbers(spaceNumberModifier, in: flags)
-    }
-
-    private static func holdsNumbers(_ modifier: NSEvent.ModifierFlags, in flags: NSEvent.ModifierFlags) -> Bool {
-        // Clear the hints before macOS takes the screenshot key, including ⌃ for copying to the clipboard.
-        flags.contains(modifier) && !flags.contains([.command, .shift])
-    }
-
-    /// The tab numbers as menus write them: "⌘1–⌘9", or "⌃1–⌃9".
-    static var tabNumbers: String { spacesOnCommand ? "⌃1–⌃9" : "⌘1–⌘9" }
-
-    /// The key that picks the Nth tab: ⌘N, or ⌃N with spaces on ⌘.
-    static func tabNumber(_ number: Int) -> KeyCombo {
-        KeyCombo(String(number), command: !spacesOnCommand, control: spacesOnCommand)
-    }
-
-    /// One of the keys that pick a tab by its place, kept for that.
-    var isTabNumber: Bool {
-        guard key.count == 1, ("1"..."9").contains(key), !option, !shift else { return false }
-        return self == KeyCombo.tabNumber(Int(key)!)
-    }
-
     /// Keys an extension never has, wherever Search's own commands are:
     /// closing, and opening a tab or a window, as Chrome keeps them, and
     /// Spotlight's ⌘Space. Yours to move among Search's commands, not to
@@ -185,6 +119,77 @@ struct KeyCombo: Codable, Hashable {
         [KeyCombo("w"), KeyCombo("w", shift: true), KeyCombo("w", option: true),
          KeyCombo("t"), KeyCombo("t", shift: true), KeyCombo("n"), KeyCombo("n", shift: true),
          KeyCombo("space")].contains(combo)
+    }
+}
+
+/// One interpretation of the number row for both the menu and the
+/// keyboard event that must match it. Take a fresh value for each event
+/// so a change from Settings or defaults applies without a relaunch.
+struct ShortcutRules: Equatable {
+    let spacesOnCommand: Bool
+
+    init(settings: UserDefaults) {
+        spacesOnCommand = settings.bool(forKey: "spaces")
+            && settings.bool(forKey: Preferences.spacesOnCommandKey)
+    }
+
+    private static let system: Set<KeyCombo> = [
+        KeyCombo("q"), KeyCombo("q", option: true), KeyCombo("q", control: true),
+        KeyCombo("q", shift: true), KeyCombo("q", shift: true, option: true),
+        KeyCombo("h"), KeyCombo("h", option: true), KeyCombo("m"), KeyCombo("m", option: true),
+        KeyCombo("c"), KeyCombo("v"), KeyCombo("x"), KeyCombo("a"), KeyCombo("z"), KeyCombo("z", shift: true),
+        KeyCombo("`"), KeyCombo("`", shift: true), KeyCombo("f", control: true),
+        KeyCombo("space", command: false, control: true),
+        KeyCombo("space", option: true), KeyCombo("space", command: false, option: true, control: true),
+    ]
+
+    /// macOS's own, the ones every text field relies on, and the ones Search
+    /// keeps for itself: ⌘1–⌘9 for tabs, Tab alone, with ⇧ or with ⌘, and
+    /// Escape with anything. Not ours to give, and so never taken from the
+    /// Mac. Tab with ⌃ or ⌥ is a key like another: ⌃Tab is the recent-tabs
+    /// switcher's until it is given to something else, as in Arc.
+    /// ⌘Space is yours to give to one of Search's commands once Spotlight
+    /// lets go of it (#1956): while Spotlight has it, macOS takes it first
+    /// and Search never sees it. Never an extension's (KeyCombo.isBrowserOnly).
+    func isReserved(_ combo: KeyCombo) -> Bool {
+        if Self.system.contains(combo) || combo.key == "escape" { return true }
+        if combo.key == "tab", combo.command || !(combo.control || combo.option) { return true }
+        return isTabNumber(combo)
+    }
+
+    /// What is held with the top row to pick a tab: ⌘, or ⌃ with spaces on ⌘.
+    var tabNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .control : .command }
+
+    /// Whether the tabs' numbers should show while their modifier is held.
+    func holdsTabNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
+        holdsNumbers(tabNumberModifier, in: flags)
+    }
+
+    /// What is held with the top row to go to a space: ⌃, or ⌘ with spaces on ⌘.
+    var spaceNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .command : .control }
+
+    /// Whether the spaces' numbers should show while their modifier is held (idea 1451).
+    func holdsSpaceNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
+        holdsNumbers(spaceNumberModifier, in: flags)
+    }
+
+    private func holdsNumbers(_ modifier: NSEvent.ModifierFlags, in flags: NSEvent.ModifierFlags) -> Bool {
+        // Clear the hints before macOS takes the screenshot key, including ⌃ for copying to the clipboard.
+        flags.contains(modifier) && !flags.contains([.command, .shift])
+    }
+
+    /// The tab numbers as menus write them: "⌘1–⌘9", or "⌃1–⌃9".
+    var tabNumbers: String { spacesOnCommand ? "⌃1–⌃9" : "⌘1–⌘9" }
+
+    /// The key that picks the Nth tab: ⌘N, or ⌃N with spaces on ⌘.
+    func tabNumber(_ number: Int) -> KeyCombo {
+        KeyCombo(String(number), command: !spacesOnCommand, control: spacesOnCommand)
+    }
+
+    /// One of the keys that pick a tab by its place, kept for that.
+    func isTabNumber(_ combo: KeyCombo) -> Bool {
+        guard combo.key.count == 1, let digit = Int(combo.key), (1...9).contains(digit) else { return false }
+        return combo == tabNumber(digit)
     }
 }
 
@@ -210,24 +215,15 @@ struct Command: Identifiable {
     let title: String
     let section: Section
     /// The key as the menus first had it, before ⌘1–⌘9 went to the spaces.
-    let baseKey: KeyCombo?
+    let defaultKey: KeyCombo?
     let run: @MainActor (Browser) -> Void
 
     init(_ id: String, _ title: String, _ section: Section, _ key: KeyCombo?, _ run: @escaping @MainActor (Browser) -> Void) {
         self.id = id
         self.title = title
         self.section = section
-        self.baseKey = key
+        self.defaultKey = key
         self.run = run
-    }
-
-    /// Its key unless you give it another: a space's ⌃N is ⌘N while
-    /// ⌘1–⌘9 switch spaces (KeyCombo.spacesOnCommand).
-    var defaultKey: KeyCombo? {
-        guard section == .spaces, KeyCombo.spacesOnCommand, var key = baseKey, key.control else { return baseKey }
-        key.control = false
-        key.command = true
-        return key
     }
 
     static func named(_ id: String) -> Command? { byID[id] }
@@ -447,7 +443,7 @@ struct Command: Identifiable {
 /// changes it: no page and no extension can.
 @MainActor
 final class ShortcutStore: ObservableObject {
-    static let shared = ShortcutStore()
+    static let shared = ShortcutStore(settings: Store.settings)
 
     private struct Override: Codable, Equatable { var key: KeyCombo? }
 
@@ -459,15 +455,17 @@ final class ShortcutStore: ObservableObject {
     private var manifest: [String: Override] = [:]
 
     private let settings: UserDefaults
+    var rules: ShortcutRules { ShortcutRules(settings: settings) }
 
-    init(settings: UserDefaults = Store.settings) {
+    init(settings: UserDefaults) {
         self.settings = settings
         // Read with the same rules the Settings box keeps: a key that isn't
         // ours to give stays the Mac's, whatever the file says.
         let saved = settings.data(forKey: "shortcuts")
             .flatMap { try? JSONDecoder().decode([String: Override].self, from: $0) } ?? [:]
+        let rules = ShortcutRules(settings: settings)
         changed = saved.filter { id, override in
-            override.key.map { !KeyCombo.isReserved($0) && !(id.hasPrefix("ext:") && KeyCombo.isBrowserOnly($0)) } ?? true
+            override.key.map { !rules.isReserved($0) && !(id.hasPrefix("ext:") && KeyCombo.isBrowserOnly($0)) } ?? true
         }
     }
 
@@ -476,8 +474,16 @@ final class ShortcutStore: ObservableObject {
         return defaultKey(for: id)
     }
 
-    private func defaultKey(for id: String) -> KeyCombo? {
-        guard id.hasPrefix("ext:") else { return Command.named(id)?.defaultKey }
+    private func defaultKey(for command: Command) -> KeyCombo? {
+        guard command.section == .spaces, var key = command.defaultKey, key.control,
+              rules.spacesOnCommand else { return command.defaultKey }
+        key.control = false
+        key.command = true
+        return key
+    }
+
+    func defaultKey(for id: String) -> KeyCombo? {
+        guard id.hasPrefix("ext:") else { return Command.named(id).flatMap { defaultKey(for: $0) } }
         // What the manifest asked for, while no key of Search's is in the
         // way: checked each time, so moving or resetting one of Search's
         // commands frees or takes an extension's key at once.
@@ -518,17 +524,18 @@ final class ShortcutStore: ObservableObject {
     /// Whole keys only, so ⇧⌘S is never read as ⌘S; a key taken away
     /// altogether is left as written.
     func relabel(_ text: String) -> String {
-        let swapped = KeyCombo.spacesOnCommand
+        let rules = self.rules
+        let swapped = rules.spacesOnCommand
         guard !changed.isEmpty || swapped, text.contains(where: { "⌃⌥⇧⌘".contains($0) }) else { return text }
         var moved: [String: String] = [:]
         // As written, a space is on ⌃N and a tab on ⌘N; with the two
         // swapped, each says where it is now.
         for command in Command.all where changed[command.id] != nil || (swapped && command.section == .spaces) {
-            guard let was = command.baseKey?.display, let now = key(for: command.id)?.display, now != was else { continue }
+            guard let was = command.defaultKey?.display, let now = key(for: command.id)?.display, now != was else { continue }
             moved[was] = now
         }
         if swapped {
-            for number in 1...9 { moved[KeyCombo(String(number)).display] = KeyCombo.tabNumber(number).display }
+            for number in 1...9 { moved[KeyCombo(String(number)).display] = rules.tabNumber(number).display }
         }
         guard !moved.isEmpty else { return text }
         let whole = NSRange(text.startIndex..., in: text)
@@ -576,13 +583,13 @@ final class ShortcutStore: ObservableObject {
     /// A key an extension may not have: one of the Mac's, or one of
     /// Search's commands has as things stand.
     func keepsFromExtensions(_ combo: KeyCombo) -> Bool {
-        KeyCombo.isReserved(combo) || KeyCombo.isBrowserOnly(combo) || Command.all.contains { key(for: $0.id) == combo }
+        rules.isReserved(combo) || KeyCombo.isBrowserOnly(combo) || Command.all.contains { key(for: $0.id) == combo }
     }
 
     /// A key the menus had that no command has now: the page's again —
     /// unless you gave it to an extension's command.
     func isFreed(_ combo: KeyCombo) -> Bool {
-        guard Command.all.contains(where: { $0.defaultKey == combo && changed[$0.id] != nil }),
+        guard Command.all.contains(where: { changed[$0.id] != nil && defaultKey(for: $0) == combo }),
               !Command.all.contains(where: { key(for: $0.id) == combo })
         else { return false }
         if #available(macOS 15.4, *), extensionCommands().contains(where: { key(for: $0.id) == combo }) { return false }

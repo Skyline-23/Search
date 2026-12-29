@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class ReopenHistoryTests: XCTestCase {
+final class ReopenHistoryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,8 +13,8 @@ final class ReopenHistoryTests: XCTestCase {
     func testShiftCommandTRestoresHistoryAndStopsWhenEmpty() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        ShortcutStore.shared.resetAll()
-        let browser = Browser(record: WindowRecord())
+        testWindows.shortcuts.resetAll()
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         let usesSpaces = browser.prefs.usesSpaces
@@ -24,7 +24,7 @@ final class ReopenHistoryTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
         defer {
-            ShortcutStore.shared.resetAll()
+            testWindows.shortcuts.resetAll()
             browser.prefs.usesSpaces = usesSpaces
             browser.windows.commands.forget(browser)
             window.contentView = nil

@@ -7,7 +7,7 @@ import XCTest
 /// leaves the rest, one left alone is a tab again, and a file written with
 /// two still reads as it always did.
 @MainActor
-final class SplitManyTests: XCTestCase {
+final class SplitManyTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -207,7 +207,7 @@ final class SplitManyTests: XCTestCase {
             XCTAssertEqual(browser.split(for: t[1])?.tabs.count, 4, "four at most, and still together")
             XCTAssertEqual(browser.splits.count, 1)
             XCTAssertNotNil(Command.named("tabs.addPane"))
-            XCTAssertNil(ShortcutStore.shared.key(for: "tabs.addPane"), "no key until you give one")
+            XCTAssertNil(testWindows.shortcuts.key(for: "tabs.addPane"), "no key until you give one")
             browser.splitKey()
             XCTAssertTrue(browser.splits.isEmpty, "⌥⌘N still takes a split apart")
         }
@@ -282,7 +282,7 @@ final class SplitManyTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {

@@ -41,7 +41,7 @@ extension XCTestCase {
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder)),
-            shortcuts: { shortcuts }, contacts: { EmptyContacts() }
+            shortcuts: shortcuts, contacts: { EmptyContacts() }
         )
         return AppDependencies(
             preferences: prefs, directory: directory,

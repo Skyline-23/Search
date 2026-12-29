@@ -32,8 +32,8 @@ struct ShortcutsPage: View {
         guard !words.isEmpty else { return true }
         let key = words.replacingOccurrences(of: " ", with: "")
         return "Tab 1 to 9".localizedCaseInsensitiveContains(words) || "numbers".localizedCaseInsensitiveContains(words)
-            || KeyCombo.tabNumbers.localizedCaseInsensitiveContains(key)
-            || (1...9).contains { KeyCombo.tabNumber($0).display.localizedCaseInsensitiveContains(key) }
+            || store.rules.tabNumbers.localizedCaseInsensitiveContains(key)
+            || (1...9).contains { store.rules.tabNumber($0).display.localizedCaseInsensitiveContains(key) }
     }
 
     private var numbersNote: String {
@@ -105,7 +105,7 @@ struct ShortcutsPage: View {
                         if numbered {
                             if !commands.isEmpty { Rule() }
                             Line("Tab 1 to 9", numbersNote) {
-                                FixedKey(text: KeyCombo.tabNumbers)
+                                FixedKey(text: store.rules.tabNumbers)
                                     .help("Set in Settings › Spaces & Pins")
                             }
                         }
@@ -245,10 +245,10 @@ private struct KeyBox: View {
         guard let combo = KeyCombo(event: event) else { return }
         guard combo.isUsable else { return say("Add ⌘, ⌥ or ⌃") }
         // ⌘1–⌘9 (or ⌃1–⌃9) pick tabs: the whole set moves, with its switch.
-        guard !combo.isTabNumber else {
+        guard !store.rules.isTabNumber(combo) else {
             return say(browser.prefs.usesSpaces ? "Picks a tab — see Spaces & Pins" : "Picks a tab")
         }
-        guard !KeyCombo.isReserved(combo) else { return say("Can’t be changed") }
+        guard !store.rules.isReserved(combo) else { return say("Can’t be changed") }
         // The switcher stays up while its key's ⌃, ⌥ or ⌘ is held, and
         // takes the tab picked when it is let go of: a key needs one.
         guard id != Command.recentTabs || combo.control || combo.option || combo.command

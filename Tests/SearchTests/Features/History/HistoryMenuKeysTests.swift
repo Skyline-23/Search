@@ -9,14 +9,14 @@ import XCTest
 /// is on screen and from the page when it isn't, and offered in the address
 /// field only when there is somewhere to go.
 @MainActor
-final class HistoryMenuKeysTests: XCTestCase {
+final class HistoryMenuKeysTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testTheCommandsHaveNoKeyUntilOneIsGiven() throws {
-        let store = ShortcutStore.shared
+        let store = testWindows.shortcuts
         store.resetAll()
         defer { store.resetAll() }
         for (id, title) in [("tabs.backHistory", "Show Back History"), ("tabs.forwardHistory", "Show Forward History")] {
@@ -39,7 +39,7 @@ final class HistoryMenuKeysTests: XCTestCase {
             "/c": .init(type: "text/html", body: "<!doctype html><title>C</title>Last"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -109,7 +109,7 @@ final class HistoryMenuKeysTests: XCTestCase {
             "/b": .init(type: "text/html", body: "<!doctype html><title>B</title>Second"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let saved = browser.prefs.commandBar
         browser.prefs.commandBar = true

@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SiteDataReloadTests: XCTestCase {
+final class SiteDataReloadTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,11 +15,9 @@ final class SiteDataReloadTests: XCTestCase {
         XCTAssertEqual(command.section, .view)
         XCTAssertNil(command.defaultKey)
         XCTAssertTrue(command.found(by: "Clear Site Data", key: nil))
-        let saved = Store.settings.object(forKey: "shortcuts")
-        defer { Store.settings.set(saved, forKey: "shortcuts") }
         let shortcut = KeyCombo("r", shift: true, option: true, control: true)
-        ShortcutStore().assign(shortcut, to: command.id)
-        XCTAssertEqual(ShortcutStore().customCommand(on: shortcut)?.id, command.id)
+        ShortcutStore(settings: testWindows.preferences.store).assign(shortcut, to: command.id)
+        XCTAssertEqual(ShortcutStore(settings: testWindows.preferences.store).customCommand(on: shortcut)?.id, command.id)
         XCTAssertEqual(SiteDataReload.site(at: URL(string: "https://app.example.co.uk:8080/login")), "example.co.uk")
         XCTAssertTrue(SiteDataReload.includes(".accounts.example.co.uk", in: "example.co.uk"))
         XCTAssertFalse(SiteDataReload.includes("notexample.co.uk", in: "example.co.uk"))

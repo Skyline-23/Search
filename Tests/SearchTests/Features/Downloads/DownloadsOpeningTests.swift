@@ -8,41 +8,37 @@ import XCTest
 /// only ever showing — and the floating card kept off the button. On the
 /// model only: no window is ever shown.
 @MainActor
-final class DownloadsOpeningTests: XCTestCase {
+final class DownloadsOpeningTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
-    private var saved: Any?
-
     override func setUp() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        saved = Store.settings.object(forKey: "downloads.open")
     }
 
     override func tearDown() async throws {
-        Store.settings.set(saved, forKey: "downloads.open")
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
     }
 
     func testATabUnlessAskedAndNothingWrittenForReadingIt() {
-        Store.settings.removeObject(forKey: "downloads.open")
-        XCTAssertEqual(Preferences().downloadsOpening, .tab)
-        XCTAssertNil(Store.settings.object(forKey: "downloads.open"))
+        testWindows.preferences.store.removeObject(forKey: "downloads.open")
+        XCTAssertEqual(reloadedPreferences().downloadsOpening, .tab)
+        XCTAssertNil(testWindows.preferences.store.object(forKey: "downloads.open"))
 
-        Store.settings.set("panel", forKey: "downloads.open")
-        XCTAssertEqual(Preferences().downloadsOpening, .panel)
-        Store.settings.set("somewhere", forKey: "downloads.open")
-        XCTAssertEqual(Preferences().downloadsOpening, .tab)
+        testWindows.preferences.store.set("panel", forKey: "downloads.open")
+        XCTAssertEqual(reloadedPreferences().downloadsOpening, .panel)
+        testWindows.preferences.store.set("somewhere", forKey: "downloads.open")
+        XCTAssertEqual(reloadedPreferences().downloadsOpening, .tab)
         // The Finder was a choice for a while: chosen then, a tab now.
-        Store.settings.set("folder", forKey: "downloads.open")
-        XCTAssertEqual(Preferences().downloadsOpening, .tab)
+        testWindows.preferences.store.set("folder", forKey: "downloads.open")
+        XCTAssertEqual(reloadedPreferences().downloadsOpening, .tab)
     }
 
     func testTheTab() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.downloadsOpening = .tab
         browser.showDownloads(toggles: true)
         XCTAssertTrue(browser.hoarding)
@@ -51,7 +47,7 @@ final class DownloadsOpeningTests: XCTestCase {
     }
 
     func testUnderTheButton() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.downloadsOpening = .popover
         browser.showDownloads()
         XCTAssertTrue(browser.downloadsHanging)
@@ -65,7 +61,7 @@ final class DownloadsOpeningTests: XCTestCase {
     }
 
     func testTheSidePanel() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.downloadsOpening = .panel
         // Whatever was in the panel makes way.
         browser.sidePanel = .site(url: URL(string: "https://example.com/")!, space: browser.spaceID)
@@ -82,22 +78,19 @@ final class DownloadsOpeningTests: XCTestCase {
     }
 
     func testTheDownloadsPanelShortcutCanBeAssignedAndToggled() throws {
-        let saved = Store.settings.object(forKey: "shortcuts")
-        Store.settings.removeObject(forKey: "shortcuts")
-        defer { Store.settings.set(saved, forKey: "shortcuts") }
 
         let id = "history.toggleDownloadsPanel"
-        let store = ShortcutStore()
+        let store = ShortcutStore(settings: testWindows.preferences.store)
         XCTAssertNil(store.key(for: id))
         let show = try XCTUnwrap(Command.named("history.downloads"))
         XCTAssertEqual(store.key(for: show.id), KeyCombo("j", shift: true))
 
         let key = KeyCombo("j")
         store.assign(key, to: id)
-        let toggle = try XCTUnwrap(ShortcutStore().customCommand(on: key))
+        let toggle = try XCTUnwrap(ShortcutStore(settings: testWindows.preferences.store).customCommand(on: key))
         XCTAssertEqual(toggle.id, id)
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let opening = browser.prefs.downloadsOpening
         defer { browser.prefs.downloadsOpening = opening }
         browser.prefs.downloadsOpening = .tab
@@ -116,7 +109,7 @@ final class DownloadsOpeningTests: XCTestCase {
         XCTAssertEqual(browser.sidePanel, .downloads)
         XCTAssertTrue(browser.sidePanelShown)
 
-        let popup = Browser(record: WindowRecord(), websitePopup: true)
+        let popup = testWindows.makeWindow(record: WindowRecord(), websitePopup: true)
         toggle.run(popup)
         XCTAssertNil(popup.sidePanel)
         XCTAssertFalse(popup.hoarding)
@@ -220,7 +213,7 @@ final class DownloadsOpeningTests: XCTestCase {
 
     /// The card's own height is what it holds: more downloads, a taller card.
     func testTheCardIsMeasuredByWhatItHolds() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("float-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder); browser.loot.forgetAll() }
@@ -241,7 +234,7 @@ final class DownloadsOpeningTests: XCTestCase {
     /// button's too (idea 897): the pixels along the window's four edges, in
     /// the real content drawn at the real window size, are clear.
     func testTheShadowFitsItsWindowOnEverySide() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let room = NSRect(x: 8, y: 8, width: 1164, height: 764)
         let button = NSRect(x: 600, y: 300, width: 26, height: 26)
