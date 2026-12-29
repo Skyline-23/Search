@@ -1658,10 +1658,9 @@ final class ApplePasswordsTests: XCTestCase {
     func testTurnedOffDuringThePickUpPairsNothing() async {
         TestWorld.enter()
         for which in ["Apple Passwords", "Stay connected"] {
-            let prefs = Preferences()
+            let prefs = isolatedPreferences()
             prefs.applePasswords = true
             prefs.appleStaysConnected = true
-            defer { prefs.applePasswords = false; prefs.appleStaysConnected = false }
             let fake = FakeHelper(code: "246810")
             let kept = Keeping(fake)
             let started = await kept.keeper.start()

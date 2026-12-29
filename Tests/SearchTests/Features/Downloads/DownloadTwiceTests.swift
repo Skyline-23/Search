@@ -79,13 +79,10 @@ final class DownloadTwiceTests: XCTestCase {
     }
 
     func testTheWarningIsOnUntilTurnedOff() {
+        let store = isolatedSettings()
         TestWorld.enter()
-        let store = Store.settings
-        let saved = store.object(forKey: "downloads.twice")
-        defer { store.set(saved, forKey: "downloads.twice") }
-        store.removeObject(forKey: "downloads.twice")
-        XCTAssertTrue(Preferences().warnsDownloadingTwice, "on for everyone who never touched it")
+        XCTAssertTrue(isolatedPreferences(store: store).warnsDownloadingTwice, "on for everyone who never touched it")
         store.set(false, forKey: "downloads.twice")
-        XCTAssertFalse(Preferences().warnsDownloadingTwice, "and off once turned off")
+        XCTAssertFalse(isolatedPreferences(store: store).warnsDownloadingTwice, "and off once turned off")
     }
 }
