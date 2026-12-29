@@ -347,7 +347,7 @@ extension Browser {
             }
             // The page now, as a tab switch does (see PaneStage.show(now:)),
             // rather than after the whole column has been built again.
-            if activeSplit == nil, let active, let window { PaneStage.stages.object(forKey: window)?.show(now: active) }
+            if activeSplit == nil, let active, let window { panePresentation.stage(in: window)?.show(now: active) }
         } else {
             showRow([], active: nil)
             restoreSession()
@@ -723,7 +723,7 @@ extension Browser {
             if previous !== next { spaceMotion.aheadDrawn.value += 1 }
             return
         }
-        let stage = window.flatMap { PaneStage.stages.object(forKey: $0) }
+        let stage = window.flatMap { panePresentation.stage(in: $0) }
         stage?.show(now: next, fading: true)
         // Only defer drawing an internal page on the way in. A swipe
         // past Settings can already have put the next page on stage.
@@ -960,7 +960,7 @@ extension Browser {
                     if visible.contains(tab.id), !tab.wake() { tab.revive() }
                 }
                 if window.activeSplit == nil, let active = window.active, let nsWindow = window.window {
-                    PaneStage.stages.object(forKey: nsWindow)?.show(now: active)
+                    window.panePresentation.stage(in: nsWindow)?.show(now: active)
                 }
                 window.reloadSitePanel()
             }

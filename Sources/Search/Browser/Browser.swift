@@ -34,6 +34,7 @@ final class Browser: NSObject, ObservableObject {
     /// Tabs picked with Command or Shift. The active page remains where it is.
     @Published var selectedTabIDs: Set<Tab.ID> = []
     var selectionAnchor: Tab.ID?
+    let panePresentation = PanePresentation()
     @Published var splits: [TabSplit] = [] {
         // A pair taken apart can leave a peek's tab off screen.
         didSet {

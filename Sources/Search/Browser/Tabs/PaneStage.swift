@@ -15,18 +15,35 @@ import WebKit
 // the button comes up. Nothing is
 // published while it moves — not to the window, the row or the menus.
 
+/// Each browser can select its page before SwiftUI updates the column
+/// (#1113). A merged window can successively belong to different browsers.
+/// Only the mounted view may issue commands to the current one.
+@MainActor
+final class PanePresentation {
+    enum Event {
+        case commit(UUID, [Double], [Double]?)
+        case focus(Tab)
+        case frames([Tab.ID: CGRect])
+        case action(PaneStage.Action)
+        case hover(Tab.ID?)
+    }
+
+    fileprivate weak var current: PaneStage?
+    fileprivate let changes = PassthroughSubject<Event, Never>()
+    var events: AnyPublisher<Event, Never> { changes.eraseToAnyPublisher() }
+
+    func stage(in window: NSWindow) -> PaneStage? {
+        guard current?.window === window else { return nil }
+        return current
+    }
+}
+
 /// The stage, for SwiftUI. Its identity never changes; what it shows does.
 struct PaneStageView: NSViewRepresentable {
     let tabs: [Tab]
     let split: TabSplit?
     let focused: Tab.ID?
-    /// A divider let go: each lane's share, and with pages stacked each
-    /// page's share of its lane (TabSplit.across).
-    let commit: (UUID, [Double], [Double]?) -> Void
-    let focus: (Tab) -> Void
-    let frames: ([Tab.ID: CGRect]) -> Void
-    let action: (PaneStage.Action) -> Void
-    let hover: (Tab.ID?) -> Void
+    let presentation: PanePresentation
     var find: Browser? = nil
     /// The accounts hanging from the sign-in box the caret is in, if any.
     var accounts: (browser: Browser, asked: Browser.Suggesting)? = nil
@@ -47,17 +64,17 @@ struct PaneStageView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PaneStage { PaneStage() }
 
+    static func dismantleNSView(_ stage: PaneStage, coordinator: ()) {
+        stage.presentation = nil
+    }
+
     func updateNSView(_ stage: PaneStage, context: Context) {
         stage.corner = corner
         stage.squareTop = squareTop
         stage.paneHead = paneHead
         stage.transparent = transparent
         stage.immersedID = immersed
-        stage.onCommit = commit
-        stage.onFocus = focus
-        stage.onFrames = frames
-        stage.onAction = action
-        stage.onHover = hover
+        stage.presentation = presentation
         stage.show(tabs, split: split, focused: focused)
         stage.showFind(find)
         stage.showAccounts(accounts)
@@ -157,15 +174,20 @@ final class PaneStage: NSView {
         }
         CATransaction.commit()
     }
-    var onCommit: ((UUID, [Double], [Double]?) -> Void)?
-    var onFocus: ((Tab) -> Void)?
-    /// Where each page is, from the top left, each time that changes — never
-    /// while the divider is being dragged.
-    var onFrames: (([Tab.ID: CGRect]) -> Void)?
-    /// The divider's menu.
-    var onAction: ((Action) -> Void)?
-    /// The page under the pointer, as it changes; nil off the stage.
-    var onHover: ((Tab.ID?) -> Void)?
+    weak var presentation: PanePresentation? {
+        didSet {
+            guard oldValue !== presentation else { return }
+            if oldValue?.current === self { oldValue?.current = nil }
+            if window != nil { presentation?.current = self }
+            told = [:]
+        }
+    }
+
+    private func send(_ event: PanePresentation.Event) {
+        guard let presentation, presentation.current === self else { return }
+        presentation.changes.send(event)
+    }
+
     private var hovered: Tab.ID?
 
     enum Action { case swap, even, separate, closeBoth }
@@ -614,7 +636,10 @@ final class PaneStage: NSView {
         if now != told {
             told = now
             let frames = now
-            DispatchQueue.main.async { [weak self] in self?.onFrames?(frames) }
+            DispatchQueue.main.async { [weak self, weak presentation] in
+                guard let self, self.presentation === presentation, self.told == frames else { return }
+                self.send(.frames(frames))
+            }
         }
     }
 
@@ -741,7 +766,7 @@ final class PaneStage: NSView {
         // toolbar (paneHead), which follows the hand the same way.
         if held != told, paneHead > 0 || tabs.indices.contains(where: { shown($0) && page(tabs[$0]) == nil }) {
             told = held
-            onFrames?(held)
+            send(.frames(held))
         }
     }
 
@@ -754,7 +779,7 @@ final class PaneStage: NSView {
         // Already where the hand left it: the split being told is no move.
         dragged = true
         needsLayout = true
-        if let id { onCommit?(id, shares.sizes, stacked ? shares.across : nil) }
+        if let id { send(.commit(id, shares.sizes, stacked ? shares.across : nil)) }
     }
 
     // MARK: - the pages' own colour behind them while they resize
@@ -824,7 +849,7 @@ final class PaneStage: NSView {
         }
         let first = min(max(fraction * both, least), both - least)
         set(seam, first: first, second: both - first, in: &shares)
-        onCommit?(id, TabSplit.clamp(shares.sizes), shape.isFlat ? nil : shares.across)
+        send(.commit(id, TabSplit.clamp(shares.sizes), shape.isFlat ? nil : shares.across))
     }
 
     /// Where the divider stands, as the share of the two either side of it
@@ -837,7 +862,7 @@ final class PaneStage: NSView {
 
     fileprivate var pageCount: Int { tabs.count }
 
-    fileprivate func act(_ action: Action) { onAction?(action) }
+    func act(_ action: Action) { send(.action(action)) }
 
     // MARK: - a click on a page focuses it
 
@@ -868,26 +893,25 @@ final class PaneStage: NSView {
         for (index, slot) in slots.enumerated() where index < tabs.count && slot.frame.contains(point) {
             let tab = tabs[index]
             guard tab.id != focused else { return }
-            DispatchQueue.main.async { [weak self] in self?.onFocus?(tab) }
+            DispatchQueue.main.async { [weak self, weak presentation] in
+                guard let self, self.presentation === presentation, self.tabs.contains(where: { $0 === tab }) else { return }
+                self.send(.focus(tab))
+            }
             return
         }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window != nil { presentation?.current = self }
         watchClicks()
     }
 
-    /// Keeps `stages` pointing only at the window the stage is in.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         if newWindow == nil { unbackPages() } // see backPages
-        if let window, Self.stages.object(forKey: window) === self { Self.stages.removeObject(forKey: window) }
-        if let newWindow { Self.stages.setObject(self, forKey: newWindow) }
+        if presentation?.current === self { presentation?.current = nil }
     }
-
-    /// Each window's stage, so a tab switch can reach it before SwiftUI does.
-    static let stages = NSMapTable<NSWindow, PaneStage>.weakToWeakObjects()
 
     /// Puts the picked tab on the stage right away instead of waiting for
     /// SwiftUI to update the whole window. WebKit paints the page meanwhile,
@@ -936,7 +960,7 @@ final class PaneStage: NSView {
     private func hover(_ id: Tab.ID?) {
         guard hovered != id else { return }
         hovered = id
-        onHover?(id)
+        send(.hover(id))
     }
 }
 

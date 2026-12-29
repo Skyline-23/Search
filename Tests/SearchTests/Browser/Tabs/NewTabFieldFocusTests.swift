@@ -279,7 +279,7 @@ final class NewTabFieldFocusTests: WindowTestCase {
     func testStageOnlyFadesNewTabForAnimatedSpaceSwitches() async throws {
         try await withBlankInLastSpace { browser, window, blank in
             let web = try XCTUnwrap(browser.active)
-            let stage = try XCTUnwrap(PaneStage.stages.object(forKey: window))
+            let stage = try XCTUnwrap(browser.panePresentation.stage(in: window))
             stage.show([web], split: nil, focused: web.id)
             stage.show(now: blank)
             // Core Animation always stores a CATransition under kCATransition.

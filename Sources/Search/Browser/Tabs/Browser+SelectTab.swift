@@ -73,7 +73,7 @@ extension Browser {
         // were elsewhere, which revive() checks for on its own.
         if !away, !tab.wake() { tab.revive() }
         // Show the page now rather than after SwiftUI's update (see PaneStage.show(now:)).
-        if activeSplit == nil, let window { PaneStage.stages.object(forKey: window)?.show(now: tab) }
+        if activeSplit == nil, let window { panePresentation.stage(in: window)?.show(now: tab) }
         if let pair = activeSplit {
             for other in tabs where pair.contains(other.id) && other.id != tab.id {
                 if !other.isBlank, !showsAway(other), !other.wake() { other.revive() }

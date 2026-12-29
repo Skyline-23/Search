@@ -46,18 +46,7 @@ struct SplitStage: View {
         // left and the pages past the right edge, for good.
         PaneStageView(
             tabs: shown, split: split, focused: ahead?.id ?? browser.activeID,
-            commit: { id, sizes, across in browser.setSplitSizes(id, sizes, across: across) },
-            focus: { tab in browser.focusPane(tab) },
-            frames: { frames = $0 },
-            action: { action in
-                switch action {
-                case .swap: browser.swapSplit()
-                case .even: browser.evenSplit()
-                case .separate: if let tab = browser.active { browser.detachSplit(tab) }
-                case .closeBoth: browser.closeSplit()
-                }
-            },
-            hover: { hovered = $0 },
+            presentation: browser.panePresentation,
             find: browser.finding && !browser.peekInFront ? browser : nil,
             accounts: browser.suggestionShown.map { (browser, $0) },
             pairing: browser.applePairing.map { (browser, $0) },
@@ -162,6 +151,20 @@ struct SplitStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(Motion.quick, value: drag.preview)
         .animation(Motion.quick, value: drag.over)
+        .onReceive(browser.panePresentation.events, perform: receive)
+    }
+
+    private func receive(_ event: PanePresentation.Event) {
+        switch event {
+        case let .commit(id, sizes, across): browser.setSplitSizes(id, sizes, across: across)
+        case .focus(let tab): browser.focusPane(tab)
+        case .frames(let bounds): frames = bounds
+        case .hover(let id): hovered = id
+        case .action(.swap): browser.swapSplit()
+        case .action(.even): browser.evenSplit()
+        case .action(.separate): if let tab = browser.active { browser.detachSplit(tab) }
+        case .action(.closeBoth): browser.closeSplit()
+        }
     }
 
     /// Where a page's layers are drawn. The stage reports frames a turn of
