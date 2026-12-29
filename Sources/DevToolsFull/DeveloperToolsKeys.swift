@@ -253,8 +253,9 @@ enum DeveloperToolsKeyRouting {
 /// or zoom the page instead. As DeveloperSourceKeys does for the code view,
 /// a key monitor finds DevTools by walking up from the first responder to
 /// the view that hosts it (DeveloperToolsHostView).
-enum DeveloperToolsKeys {
-    nonisolated(unsafe) private static var monitor: Any?
+@MainActor
+final class DeveloperToolsKeys {
+    private var monitor: Any?
 
     /// One monitor for all of DevTools' keys, so their order is this
     /// file's to say: AppKit asks local monitors newest first, so separate
@@ -264,56 +265,58 @@ enum DeveloperToolsKeys {
     /// monitor therefore asks `takeFirst` before its own shortcuts
     /// (ContentView.watchKeys); this monitor covers windows without one.
     /// Only while a session is open: closed, no monitor and no cost.
-    @MainActor static func uninstall() {
+    func uninstall() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
     }
 
-    @MainActor static func install() {
+    func install(on tools: DeveloperTools) {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { event in
-            MainActor.assumeIsolated { takeFirst(event) } ? nil : event
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak tools] event in
+            guard let tools else { return event }
+            return MainActor.assumeIsolated { Self.takeFirst(event, in: tools) } ? nil : event
         }
     }
 
     /// Whether DevTools took the event: the code view's keys first
     /// (DeveloperSourceKeys: its ⌘P box, Esc for its find bar), then the
     /// Elements panel's (DeveloperElementsKeys), then DevTools' own.
-    @MainActor static func takeFirst(_ event: NSEvent) -> Bool {
+    static func takeFirst(_ event: NSEvent, in tools: DeveloperTools) -> Bool {
+        guard tools.session?.owns(event.window) == true else { return false }
         // A sheet up (DeveloperSheets) has the keyboard: Esc closes it,
         // unless a shortcut is being recorded, and DevTools' own keys wait.
-        if DeveloperTools.shared.sheets.front != nil {
+        if tools.sheets.front != nil {
             guard event.type == .keyDown else { return false }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if event.keyCode == DeveloperToolsKeyRouting.escape, flags.isEmpty, !DeveloperTools.shared.recorder.recording {
-                DeveloperTools.shared.sheets.closeFront()
+            if event.keyCode == DeveloperToolsKeyRouting.escape, flags.isEmpty, !tools.recorder.recording {
+                tools.sheets.closeFront()
                 return true
             }
             return false
         }
         if event.type == .keyDown, DeveloperSourceKeys.take(event) { return true }
         if event.type == .keyDown || event.type == .leftMouseDown, DeveloperElementsKeys.take(event) { return true }
-        return take(event)
+        return take(event, in: tools)
     }
 
-    @MainActor static func take(_ event: NSEvent) -> Bool {
+    private static func take(_ event: NSEvent, in tools: DeveloperTools) -> Bool {
         if event.type == .leftMouseDown || event.type == .rightMouseDown {
             // With DevTools closed there is no host to focus: no hit test
             // on every click in the browser.
-            if DeveloperTools.shared.session != nil { focus(on: event) }
+            if tools.session != nil { focus(on: event) }
             return false
         }
         guard event.type == .keyDown else { return false }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         // F12 opens and closes DevTools from anywhere in the window, as in Chrome.
         if event.keyCode == DeveloperToolsKeyRouting.f12, flags.isEmpty {
-            return toggleWithF12(event)
+            return toggleWithF12(event, in: tools)
         }
         // The keyboard on DevTools' own window itself (nothing in it
         // focused) is still in DevTools.
         guard let host = host(of: event.window?.firstResponder)
-            ?? (event.window?.firstResponder === event.window ? DeveloperToolsWindow.shared.host(in: event.window) : nil),
-            let context = host.context else { return false }
+            ?? (event.window?.firstResponder === event.window ? tools.detached?.host(in: event.window) : nil),
+            let context = host.context, context.tools === tools else { return false }
         let session = context.session
         let shell = context.shell
         let panel: DeveloperPanel? = session.extensionPanels.selection == nil ? session.panel : nil
@@ -384,10 +387,10 @@ enum DeveloperToolsKeys {
     }
 
     /// F12 in DevTools closes it; on the page, FullPlugin.keyDown opens it.
-    @MainActor private static func toggleWithF12(_ event: NSEvent) -> Bool {
-        guard let host = host(of: event.window?.firstResponder) ?? DeveloperToolsWindow.shared.host(in: event.window),
-              host.context != nil else { return false }
-        DeveloperTools.shared.close()
+    @MainActor private static func toggleWithF12(_ event: NSEvent, in tools: DeveloperTools) -> Bool {
+        guard let host = host(of: event.window?.firstResponder) ?? tools.detached?.host(in: event.window),
+              host.context?.tools === tools else { return false }
+        tools.close()
         return true
     }
 }
@@ -411,8 +414,8 @@ struct DeveloperToolsContext {
     let shell: DeveloperToolsShell
 
     /// The tab's device toolbar (Shared/DeviceToolbar.swift), as Lite has it.
-    var viewportEnabled: Bool { session.web.flatMap { FullPlugin.current?.sharedSession($0, making: false) }?.device.on ?? false }
-    func toggleViewport() { if let web = session.web { FullPlugin.current?.open("device", webView: web) } }
+    var viewportEnabled: Bool { session.web.flatMap { tools.owner?.sharedSession($0, making: false) }?.device.on ?? false }
+    func toggleViewport() { if let web = session.web { tools.owner?.open("device", webView: web) } }
 
     /// The panels ⌘[ and ⌘] step through.
     var strip: [DeveloperToolsTab] {

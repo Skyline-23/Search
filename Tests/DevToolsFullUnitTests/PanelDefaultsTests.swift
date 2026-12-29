@@ -6,8 +6,8 @@ final class PanelDefaultsTests: XCTestCase {
     func testToolPreferencesRestoreOnlyInsideTheirOwnHost() {
         let first = DevMemoryDefaults()
         let second = DevMemoryDefaults()
-        let left = DeveloperTools(defaults: first)
-        let right = DeveloperTools(defaults: second)
+        let left = DeveloperTools(defaults: first, owner: nil)
+        let right = DeveloperTools(defaults: second, owner: nil)
         left.shell.scale = 1.25
         left.shell.drawerOpen = true
         left.shell.numberKeysSwitchPanels = true
@@ -23,7 +23,7 @@ final class PanelDefaultsTests: XCTestCase {
         XCTAssertFalse(left.shortcuts === right.shortcuts)
         XCTAssertFalse(left.sheets === right.sheets)
 
-        let restored = DeveloperTools(defaults: first)
+        let restored = DeveloperTools(defaults: first, owner: nil)
         XCTAssertEqual(restored.shell.scale, 1.25)
         XCTAssertTrue(restored.shell.drawerOpen)
         XCTAssertTrue(restored.shell.numberKeysSwitchPanels)

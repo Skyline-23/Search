@@ -166,9 +166,10 @@ final class DeveloperLiveMetricsModel: ObservableObject {
 
     init(session: DeveloperToolsSession) {
         self.session = session
+        world = session.client?.isolatedWorld ?? .defaultClient
     }
 
-    static var world: WKContentWorld { FullPlugin.current?.world ?? .defaultClient }
+    private let world: WKContentWorld
 
     // MARK: The script in the tab
 
@@ -179,10 +180,10 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         guard let session, let web = session.web else { return }
         if observedWeb !== web { removeScript() }
         guard userScript == nil else { return }
-        userScript = WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world)
+        userScript = WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world)
         observedWeb = web
-        FullPlugin.current?.host?.rearm(web)
-        web.evaluateJavaScript(Self.script, in: nil, in: Self.world, completionHandler: nil)
+        session.client?.rearm(web)
+        web.evaluateJavaScript(Self.script, in: nil, in: world, completionHandler: nil)
     }
 
     /// The panel put away, or DevTools closed: the script comes out of the
@@ -194,7 +195,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         removeScript()
         if let web, session?.recordingTimeline != true {
             web.evaluateJavaScript("(() => { const api = \(Self.api); return api ? api.stop() : true; })()",
-                                   in: nil, in: Self.world, completionHandler: nil)
+                                   in: nil, in: world, completionHandler: nil)
         }
         metrics = nil
     }
@@ -203,7 +204,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         let web = observedWeb
         userScript = nil
         observedWeb = nil
-        if let web { FullPlugin.current?.host?.rearm(web) }
+        if let web { session?.client?.rearm(web) }
     }
 
     // MARK: Reading
@@ -230,7 +231,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         guard let session, let web = session.web, !session.paused, !session.recordingTimeline else { return }
         metrics?.interactionLog = []
         metrics?.shiftLog = []
-        Task { _ = await Self.call(web, "api.clearLogs()") }
+        Task { _ = await self.call(web, "api.clearLogs()") }
     }
 
     private func tick() async {
@@ -241,14 +242,14 @@ final class DeveloperLiveMetricsModel: ObservableObject {
             metrics = nil
             address = session.address
         }
-        let read = DeveloperLiveMetrics(raw: await Self.call(web, "api.read()"))
+        let read = DeveloperLiveMetrics(raw: await self.call(web, "api.read()"))
         guard !Task.isCancelled else { return }
         if read != metrics { metrics = read }
     }
 
     /// `call` on the page's metrics script, put there first if it isn't.
-    static func call(_ web: WKWebView, _ call: String) async -> Any? {
-        let body = script + "\nconst api = \(api);\nreturn api ? \(call) : null;"
+    func call(_ web: WKWebView, _ call: String) async -> Any? {
+        let body = Self.script + "\nconst api = \(Self.api);\nreturn api ? \(call) : null;"
         return try? await web.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: world)
     }
 
@@ -256,7 +257,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
 
     /// A recording starting or ending: the estimator keeps going while it
     /// records, whether or not anything reads.
-    static func hold(_ web: WKWebView, _ value: Bool) async {
+    func hold(_ web: WKWebView, _ value: Bool) async {
         _ = await call(web, "api.hold(\(value))")
     }
 
@@ -398,9 +399,9 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     /// timeline's (a console.timeStamp the recording catches) and its
     /// marks, measures, milestones and shifts (DeveloperPerformancePageTimings), and
     /// what pageInfo says.
-    static func recording(_ web: WKWebView) async -> [String: Any]? {
+    func recording(_ web: WKWebView) async -> [String: Any]? {
         guard var page = await call(web, "api.recording()") as? [String: Any] else { return nil }
-        let info = try? await web.callAsyncJavaScript("return \(pageInfo);", arguments: [:], in: nil, contentWorld: world)
+        let info = try? await web.callAsyncJavaScript("return \(Self.pageInfo);", arguments: [:], in: nil, contentWorld: world)
         if var info = info as? [String: Any] {
             // WebKit's naturalWidth of a scaled-down image is its decoded size.
             if let text = info["pageImages"] as? String, let data = text.data(using: .utf8),
@@ -440,7 +441,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
             // The observer is in the package's world, which the inspector
             // can't evaluate in: it says where the element is, as a path of
             // child positions, and the page's document is asked for that.
-            let path = await Self.call(web, """
+            let path = await self.call(web, """
                 (() => { let node = \(call); const steps = [];
                   while (node && node.parentElement) { steps.unshift(Array.prototype.indexOf.call(node.parentElement.children, node) + 1); node = node.parentElement; }
                   return node === document.documentElement ? steps : null; })()

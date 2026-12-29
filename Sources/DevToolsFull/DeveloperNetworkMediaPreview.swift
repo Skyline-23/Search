@@ -160,6 +160,7 @@ struct DeveloperFontPreview: View {
 /// would go round Search's proxy and the tab's own store), and never
 /// written down for a private tab.
 struct DeveloperMediaPreview: View {
+    let session: DeveloperToolsSession
     let data: Data?
     let url: String
     let mimeType: String?
@@ -187,7 +188,7 @@ struct DeveloperMediaPreview: View {
         .task(id: url + ":\(data?.count ?? -1)") {
             DeveloperResponseMedia.remove(written)
             written = nil
-            if let data, !data.isEmpty, !DevHost.isPrivate(DeveloperTools.shared.session?.web) {
+            if let data, !data.isEmpty, !session.isClosed, !DevHost.isPrivate(session.web) {
                 written = DeveloperResponseMedia.write(data, fileExtension: DeveloperResponseMedia.fileExtension(mimeType: mimeType, url: url))
                 file = written
             } else {

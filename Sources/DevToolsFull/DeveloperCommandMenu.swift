@@ -286,9 +286,9 @@ enum DeveloperCommandMenu {
 
         // Rendering, as the device toolbar emulates it (Shared/DeviceToolbar.swift).
         func emulate(_ values: [String: Any]) {
-            guard let web = session.web, let device = FullPlugin.current?.sharedSession(web)?.device else { return }
+            guard let web = session.web, let device = context.tools.owner?.sharedSession(web, making: true)?.device else { return }
             device.set(values)
-            FullPlugin.current?.host?.invalidate()
+            session.client?.invalidate()
         }
         for scheme in ColorSchemeEmulation.allCases {
             rows.append(.init(title: scheme == .none ? "Do not emulate CSS prefers-color-scheme" : "Emulate CSS " + scheme.title,

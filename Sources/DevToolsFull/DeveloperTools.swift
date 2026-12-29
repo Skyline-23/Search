@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SearchPluginAPI
 import WebKit
 
 /// The built-in frontend already negotiates WebKit's versioned protocol and
@@ -44,6 +45,7 @@ final class DeveloperToolsSession: ObservableObject {
     private var hiddenNodeChanges = Set<Int>()
     private var disconnectTask: Task<Void, Never>?
     /// Disconnected (or disconnecting): nothing new starts for it.
+    private(set) weak var client: SearchDevToolsHost?
     let models = DeveloperSessionModels()
     let shell: DeveloperToolsShell
     let files: DeveloperSourceFiles
@@ -182,8 +184,20 @@ final class DeveloperToolsSession: ObservableObject {
     var address: URL? { web?.url }
     var nativeInspectorVisible: Bool { inspector?.visible ?? false }
 
-    init(web: WKWebView, shell: DeveloperToolsShell, files: DeveloperSourceFiles, after closing: Task<Void, Never>?) {
+    /// A key monitor may see events for a different browser window,
+    /// including one belonging to another running copy of the package.
+    func owns(_ window: NSWindow?) -> Bool {
+        guard let window, !isClosed else { return false }
+        if let host = window.contentView as? DeveloperToolsHostView {
+            return host.context?.session === self
+        }
+        return web?.window === window
+    }
+
+    init(web: WKWebView, client: SearchDevToolsHost?, shell: DeveloperToolsShell,
+         files: DeveloperSourceFiles, after closing: Task<Void, Never>?) {
         self.web = web
+        self.client = client
         self.shell = shell
         self.files = files
         consoleStore.keepsHistory = !DevHost.isPrivate(web)
@@ -2196,7 +2210,7 @@ final class DeveloperToolsSession: ObservableObject {
                 // The page's metrics script watches its shifts throughout.
                 session.trackPage = nil
                 session.trackPageDate = nil
-                if let web = session.web, !session.paused { await DeveloperLiveMetricsModel.hold(web, true) }
+                if let web = session.web, !session.paused { await session.liveMetrics.hold(web, true) }
             } else {
                 session.trackShots?.stop()
             }
@@ -2209,9 +2223,9 @@ final class DeveloperToolsSession: ObservableObject {
             if !start, session.capturingTracks, let web = session.web, !session.paused {
                 // While still recording: the page's clock lined up with the
                 // timeline's, and its timings and shifts, for the tracks.
-                session.trackPage = await DeveloperLiveMetricsModel.recording(web)
+                session.trackPage = await session.liveMetrics.recording(web)
                 session.trackPageDate = Date()
-                await DeveloperLiveMetricsModel.hold(web, false)
+                await session.liveMetrics.hold(web, false)
             }
             do {
                 _ = try await session.command(start ? "Timeline.start" : "Timeline.stop", start ? ["maxCallStackDepth": 5] : [:])

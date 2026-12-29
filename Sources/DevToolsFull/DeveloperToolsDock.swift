@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SearchPluginAPI
+import SwiftUI
 import WebKit
 
 enum DeveloperPanel: String, CaseIterable, Identifiable {
@@ -129,6 +130,16 @@ enum DeveloperDockPosition: String, CaseIterable, Identifiable {
     }
 }
 
+/// Only the dock's connection to its owning plugin. The plugin outlives
+/// the dock and already owns the per-tab device and recording sessions.
+@MainActor
+protocol DeveloperDockOwner: AnyObject {
+    var host: SearchDevToolsHost? { get }
+    func sharedSession(_ web: WKWebView, making: Bool) -> DevToolsSession?
+    func open(_ item: String, webView: WKWebView)
+    func removeDock()
+}
+
 /// The one inspection session, on one tab at a time, as the package's
 /// dock shows it (FullPlugin.dockView).
 @MainActor
@@ -141,7 +152,9 @@ final class DeveloperTools: ObservableObject {
     let inspection = DeveloperInspection()
     lazy var reloads = DeveloperServiceWorkerReloads(defaults: defaults, inspection: inspection)
     lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
-    static let shared = DeveloperTools(defaults: DevDefaults.store)
+    private(set) weak var owner: DeveloperDockOwner?
+    private let keys = DeveloperToolsKeys()
+    private(set) var detached: DeveloperToolsWindow?
     let defaults: UserDefaults
     lazy var shell = DeveloperToolsShell(defaults: defaults)
     lazy var theme = DeveloperToolsThemeStore(defaults: defaults)
@@ -149,9 +162,16 @@ final class DeveloperTools: ObservableObject {
     lazy var recorder = DeveloperShortcutRecorder()
     lazy var sheets = DeveloperSheets()
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, owner: DeveloperDockOwner?) {
+        self.owner = owner
         self.defaults = defaults
         dockPosition = defaults.string(forKey: Self.dockKey).flatMap(DeveloperDockPosition.init) ?? .bottom
+    }
+
+    func showWindow(_ content: AnyView, context: DeveloperToolsContext) {
+        let window = detached ?? DeveloperToolsWindow(shell: shell, theme: theme)
+        detached = window
+        window.show(content, context: context)
     }
 
     private static let dockKey = "developerTools.dock"
@@ -161,7 +181,7 @@ final class DeveloperTools: ObservableObject {
     @Published var dockPosition: DeveloperDockPosition {
         didSet {
             defaults.set(dockPosition.rawValue, forKey: Self.dockKey)
-            FullPlugin.current?.host?.invalidate()
+            owner?.host?.invalidate()
         }
     }
     private var closing: Task<Void, Never>?
@@ -175,17 +195,17 @@ final class DeveloperTools: ObservableObject {
 
     func setDockSize(_ size: Double, vertical: Bool) {
         defaults.set(max(vertical ? 182 : 270, size), forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
-        FullPlugin.current?.host?.invalidate()
+        owner?.host?.invalidate()
     }
 
     @discardableResult
     func open(web: WKWebView, panel: DeveloperPanel, point: NSPoint? = nil) -> DeveloperToolsSession {
         if session?.web !== web || session?.connectionFailed == true {
             close()
-            let opened = DeveloperToolsSession(web: web, shell: shell, files: files, after: closing)
+            let opened = DeveloperToolsSession(web: web, client: owner?.host, shell: shell, files: files, after: closing)
             session = opened
-            DeveloperToolsKeys.install()
-            if let host = FullPlugin.current?.host {
+            keys.install(on: self)
+            if let host = owner?.host {
                 host.keepAwake(true, webView: web)
                 opened.extensionPanels.start(in: web, host: host)
             }
@@ -193,7 +213,7 @@ final class DeveloperTools: ObservableObject {
         let session = session!
         session.select(panel)
         if let point { session.inspect(at: point) }
-        FullPlugin.current?.host?.invalidate()
+        owner?.host?.invalidate()
         return session
     }
 
@@ -206,14 +226,15 @@ final class DeveloperTools: ObservableObject {
         if let session {
             closing = session.disconnect()
             if let web = session.web {
-                FullPlugin.current?.host?.keepAwake(false, webView: web)
-                FullPlugin.current?.host?.rearm(web)
+                owner?.host?.keepAwake(false, webView: web)
+                owner?.host?.rearm(web)
             }
             self.session = nil
-            DeveloperToolsKeys.uninstall()
-            DeveloperToolsWindow.shared.dismiss()
+            keys.uninstall()
+            owner?.removeDock()
+            detached?.dismiss()
             DeveloperResponseMedia.clear()
-            FullPlugin.current?.host?.invalidate()
+            owner?.host?.invalidate()
         }
         return closing
     }

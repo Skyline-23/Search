@@ -468,7 +468,7 @@ struct DeveloperRequestDetailsView: View {
                 if media == .font, let data = details.bodyData {
                     DeveloperFontPreview(data: data).id(request.id + ":\(data.count)")
                 } else {
-                    DeveloperMediaPreview(data: details.bodyData, url: details.url,
+                    DeveloperMediaPreview(session: session, data: details.bodyData, url: details.url,
                                           mimeType: details.mimeType ?? request.mimeType, audio: media == .audio)
                         .id(request.id)
                 }

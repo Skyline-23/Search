@@ -15,7 +15,7 @@ enum FullAutomation {
 
     private static func run(_ command: String, _ arguments: [String: Any], _ web: WKWebView,
                             plugin: FullPlugin) async -> [String: Any] {
-        let tools = DeveloperTools.shared
+        let tools = plugin.tools
         func session() -> DeveloperToolsSession? { tools.session?.web === web ? tools.session : nil }
         switch command {
         case "open":

@@ -12,9 +12,9 @@ enum DeveloperPerformanceAutomation {
             guard let web = session.web, !session.paused else { return ["error": "the page cannot be observed"] }
             session.select(.performance)
             if command == "performance.clearLogs" {
-                return ["cleared": await DeveloperLiveMetricsModel.call(web, "api.clearLogs()") as? Bool ?? false]
+                return ["cleared": await session.liveMetrics.call(web, "api.clearLogs()") as? Bool ?? false]
             }
-            guard let metrics = DeveloperLiveMetrics(raw: await DeveloperLiveMetricsModel.call(web, "api.read()")) else {
+            guard let metrics = DeveloperLiveMetrics(raw: await session.liveMetrics.call(web, "api.read()")) else {
                 return ["error": "no local metrics"]
             }
             return ["layoutShifts": metrics.shiftLog.map(\.elements),

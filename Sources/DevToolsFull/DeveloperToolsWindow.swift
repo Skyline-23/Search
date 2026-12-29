@@ -6,10 +6,13 @@ import SwiftUI
 /// Closing the window closes DevTools.
 @MainActor
 final class DeveloperToolsWindow: NSObject, NSWindowDelegate {
-    static let shared = DeveloperToolsWindow()
-
     private var window: NSWindow?
-    private let host = DeveloperToolsHostView(shell: DeveloperTools.shared.shell, theme: DeveloperTools.shared.theme)
+    private let host: DeveloperToolsHostView
+
+    init(shell: DeveloperToolsShell, theme: DeveloperToolsThemeStore) {
+        host = DeveloperToolsHostView(shell: shell, theme: theme)
+        super.init()
+    }
     /// Set while Search closes the window itself, so DevTools stays open
     /// when it is docked again.
     private var dismissing = false
@@ -58,12 +61,12 @@ final class DeveloperToolsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard !dismissing, let session = host.context?.session else { return }
+        guard !dismissing, let context = host.context else { return }
         host.context = nil
         // After the close is done, so the dock's anchor going away finds
         // the window already shut.
         DispatchQueue.main.async {
-            DeveloperTools.shared.close(ifCurrent: session)
+            context.tools.close(ifCurrent: context.session)
         }
     }
 }

@@ -419,7 +419,7 @@ struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
             }
             // Only with the keyboard in DevTools: not the address field's.
             guard DeveloperToolsKeys.host(of: responder) != nil
-                || DeveloperToolsWindow.shared.host(in: window) != nil else { return false }
+                || window.contentView is DeveloperToolsHostView else { return false }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
             switch (flags, key) {

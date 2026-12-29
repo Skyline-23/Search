@@ -1425,7 +1425,7 @@ struct DeveloperPerformanceView: View {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard flags == .command || flags == [.command, .shift],
               event.charactersIgnoringModifiers?.lowercased() == "e",
-              DeveloperTools.shared.session === session else { return false }
+              session.owns(event.window) else { return false }
         if let web = session.web, let responder = event.window?.firstResponder as? NSView,
            responder === web || responder.isDescendant(of: web) {
             return false
