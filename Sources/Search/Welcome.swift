@@ -573,11 +573,17 @@ struct WelcomePanel: View {
             }
         }
         if wantsBookmarks {
-            said(.bookmarks, "\(browser.takeBookmarks(from: source, profile: profile).added) bookmarks")
+            group.enter()
+            Task { @MainActor in
+                let marks = await browser.takeBookmarks(from: source, profile: profile)
+                said(.bookmarks, "\(marks.added) bookmarks")
+                group.leave()
+            }
         }
         if wantsHistory {
             group.enter()
-            browser.takePlaces(from: source, profile: profile) { count in
+            Task { @MainActor in
+                let count = await browser.takePlaces(from: source, profile: profile)
                 said(.history, "\(count) places")
                 group.leave()
             }

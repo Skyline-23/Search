@@ -79,13 +79,13 @@ final class BookmarksExportTests: XCTestCase {
         XCTAssertTrue(list.contains(URL(string: "https://also.example/")!))
     }
 
-    func testMergingStillAddsWithoutDoubles() {
+    func testMergingStillAddsWithoutDoubles() async throws {
         _ = NSApplication.shared
         let list = Bookmarks(file: "bookmarks-export-merge.json")
         defer { list.retire() }
         list.adopt(sample())
         let again = BookmarksFile.parse(BookmarksFile.html(sample()))
-        let took = list.take(again, from: "Search Bookmarks")
+        let took = try await list.takeNoting(again, from: "Search Bookmarks")
         XCTAssertEqual(took.added, 0, "the same file merged adds nothing")
         XCTAssertEqual(list.count, Bookmarks.count(sample()))
     }

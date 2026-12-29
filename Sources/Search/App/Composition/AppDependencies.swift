@@ -12,6 +12,7 @@ struct AppDependencies {
     let fetches: Fetches
     let web: WebServices
     let automation: AutomationServices
+    var importRecords: ImportRecords
     var historyImport: HistoryImport
     var imports: FileImports
     var exports: FileExports
@@ -31,6 +32,7 @@ struct AppDependencies {
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),
         automation: AutomationServices(bench: { .shared }, agents: { .shared }),
+        importRecords: ImportRecords(store: Shared.prefs.store),
         historyImport: HistoryImport(worker: HistoryMergeWorker()),
         imports: FileImports(), exports: FileExports(),
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },

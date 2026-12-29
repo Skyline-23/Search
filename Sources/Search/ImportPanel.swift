@@ -330,7 +330,7 @@ struct ImportPanel: View {
                     .textSelection(.enabled)
                 Rule()
             }
-            if let record = ImportRecords.of(source.name) {
+            if let record = browser.importRecords.of(source.name) {
                 Line("Brought before", broughtBefore(record)) { EmptyView() }
                 Rule()
             }
@@ -370,7 +370,7 @@ struct ImportPanel: View {
             // Brought before: only what is new comes, unless what came from
             // it last time is to go first. An import from before this was
             // kept has nothing recorded, and nothing is guessed at.
-            if wantsBookmarks, preview?.hasBookmarks != false, let record = ImportRecords.of(source.name) {
+            if wantsBookmarks, preview?.hasBookmarks != false, let record = browser.importRecords.of(source.name) {
                 Rule()
                 let recorded = !record.bookmarkIDs.isEmpty
                 Line("Replace what came from \(source.name) before",
@@ -468,7 +468,7 @@ struct ImportPanel: View {
         if let arc = arcCounts[key(source, profile(of: source))], arc.spaces > 0, !source.sidebarAsksKey {
             parts.append(count(arc.spaces, "space"))
         }
-        if let record = ImportRecords.of(source.name) {
+        if let record = browser.importRecords.of(source.name) {
             parts.append("brought \(record.date.formatted(.dateTime.day().month()))")
         }
         return parts.isEmpty ? "Nothing to bring in" : parts.joined(separator: " · ")
@@ -585,17 +585,22 @@ struct ImportPanel: View {
             }
         }
         if marks {
-            let (added, already, kept) = browser.takeBookmarks(from: source, profile: profile, replacing: replaceBookmarks)
-            marksLanded = added + already > 0
-            said[1] = kept
-                ? Said(ok: false, text: "Couldn't read all of \(source.name)'s bookmarks: what came from it before was kept, \(added.formatted()) new")
-                : Said(ok: true, text: added == 0 && already == 0 ? "No bookmarks in \(source.name)"
-                           : already == 0 ? "\(added.formatted()) bookmarks"
-                           : "\(added.formatted()) new bookmarks, \(already.formatted()) already here")
+            group.enter()
+            Task { @MainActor [replaceBookmarks] in
+                let (added, already, kept) = await browser.takeBookmarks(from: source, profile: profile, replacing: replaceBookmarks)
+                marksLanded = added + already > 0
+                said[1] = kept
+                    ? Said(ok: false, text: "Couldn't read all of \(source.name)'s bookmarks: what came from it before was kept, \(added.formatted()) new")
+                    : Said(ok: true, text: added == 0 && already == 0 ? "No bookmarks in \(source.name)"
+                               : already == 0 ? "\(added.formatted()) bookmarks"
+                               : "\(added.formatted()) new bookmarks, \(already.formatted()) already here")
+                group.leave()
+            }
         }
         if places {
             group.enter()
-            browser.takePlaces(from: source, profile: profile) { count in
+            Task { @MainActor in
+                let count = await browser.takePlaces(from: source, profile: profile)
                 said[2] = Said(ok: true, text: "\(count.formatted()) places")
                 group.leave()
             }
@@ -608,7 +613,7 @@ struct ImportPanel: View {
         }
         func land(_ sidebar: ArcSidebar) {
             let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
-            ImportRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
+            browser.importRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
             arcLanded = source.sessionRepeatsSpaces
             func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
             said[4] = Said(ok: true, text: spaces + pins + tabs == 0 ? "\(source.name)'s spaces and pins were all here already"

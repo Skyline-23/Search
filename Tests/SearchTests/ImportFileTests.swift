@@ -217,10 +217,10 @@ final class ImportFileTests: XCTestCase {
 
     @MainActor
     func testBookmarkMergeKeepsAConcurrentEditAndDeduplicates() async throws {
-        let bookmarks = Bookmarks()
+        let bookmarks = libraryWindow().bookmarks
         let existingURL = URL(string: "https://already.example/")!
         let existing = Bookmark.site("Already here", existingURL)
-        _ = bookmarks.take([existing], from: "Other")
+        _ = try await bookmarks.takeNoting([existing], from: "Other")
         let incoming = [Bookmark.site("Duplicate", existingURL)] + (0..<20_000).map { index in
             Bookmark.site("Imported \(index)", URL(string: "https://imported-\(index).example/")!)
         }
@@ -239,53 +239,42 @@ final class ImportFileTests: XCTestCase {
         XCTAssertEqual(result.added, 20_000)
         XCTAssertTrue(Bookmarks.urls(bookmarks.roots).contains(concurrentURL))
         XCTAssertEqual(Bookmarks.count(bookmarks.roots), 20_002)
-        _ = bookmarks.withdraw([existing.id] + incoming.map(\.id))
-        Disk.drain()
     }
 
     @MainActor
-    func testReplaceWithReadableEmptyProfileRemovesOnlyThatSourcesBookmarks() throws {
-        let browser = makeImportTestBrowser()
+    func testReplaceWithReadableEmptyProfileRemovesOnlyThatSourcesBookmarks() async throws {
+        let browser = libraryWindow()
         let bookmarks = browser.bookmarks
-        let previousTop = Store.settings.string(forKey: "bookmarks.top")
-        let previousRecords = Store.settings.data(forKey: "import.records")
         let (source, root) = try makeChromiumSource(name: "Replace Empty \(UUID().uuidString)")
         defer {
-            if let record = ImportRecords.of(source.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
             try? FileManager.default.removeItem(at: root)
-            if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
-            else { Store.settings.removeObject(forKey: "bookmarks.top") }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
-            Disk.drain()
         }
 
         let profile = try makeProfile("Default", under: root)
         let sourceURL = "https://replace-source.example/"
         try writeChromiumBookmarks([chromiumURL("From source", sourceURL)], to: profile)
-        let first = browser.takeBookmarks(from: .chromium(source))
+        let first = await browser.takeBookmarks(from: .chromium(source))
         XCTAssertEqual(first.added, 1)
         XCTAssertFalse(first.kept)
-        let priorRecord = try XCTUnwrap(ImportRecords.of(source.name))
+        let priorRecord = try XCTUnwrap(browser.importRecords.of(source.name))
         XCTAssertEqual(priorRecord.bookmarks, 1)
         XCTAssertEqual(Bookmarks.urls(bookmarks.roots).map(\.absoluteString).filter { $0 == sourceURL }.count, 1)
 
         let manualURL = URL(string: "https://manual-bookmark.example/")!
-        let manual = try XCTUnwrap(bookmarks.add(manualURL, title: "Manual"))
-        defer { _ = bookmarks.withdraw([manual.id]) }
+        _ = try XCTUnwrap(bookmarks.add(manualURL, title: "Manual"))
         let otherSource = try makeChromiumSource(name: "Other Browser \(UUID().uuidString)")
         defer {
-            if let record = ImportRecords.of(otherSource.0.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
             try? FileManager.default.removeItem(at: otherSource.1)
         }
         let otherProfile = try makeProfile("Default", under: otherSource.1)
         let otherURL = "https://other-browser.example/"
         try writeChromiumBookmarks([chromiumURL("Other browser", otherURL)], to: otherProfile)
-        XCTAssertEqual(browser.takeBookmarks(from: .chromium(otherSource.0)).added, 1)
-        let otherRecordBefore = try XCTUnwrap(ImportRecords.of(otherSource.0.name))
+        let inserted = await browser.takeBookmarks(from: .chromium(otherSource.0))
+        XCTAssertEqual(inserted.added, 1)
+        let otherRecordBefore = try XCTUnwrap(browser.importRecords.of(otherSource.0.name))
 
         try writeChromiumBookmarks([], to: profile)
-        let replacement = browser.takeBookmarks(from: .chromium(source), replacing: true)
+        let replacement = await browser.takeBookmarks(from: .chromium(source), replacing: true)
 
         XCTAssertEqual(replacement.added, 0)
         XCTAssertEqual(replacement.already, 0)
@@ -294,87 +283,70 @@ final class ImportFileTests: XCTestCase {
         XCTAssertFalse(urls.contains(sourceURL), "a clean empty profile replaces its earlier import with nothing")
         XCTAssertTrue(urls.contains(manualURL.absoluteString), "manual bookmarks must survive source replacement")
         XCTAssertTrue(urls.contains(otherURL), "bookmarks from another browser must survive source replacement")
-        let sourceRecord = try XCTUnwrap(ImportRecords.of(source.name))
+        let sourceRecord = try XCTUnwrap(browser.importRecords.of(source.name))
         XCTAssertEqual(sourceRecord.bookmarks, 0)
         XCTAssertTrue(sourceRecord.bookmarkIDs.isEmpty)
-        XCTAssertEqual(ImportRecords.of(otherSource.0.name)?.bookmarkIDs, otherRecordBefore.bookmarkIDs)
+        XCTAssertEqual(browser.importRecords.of(otherSource.0.name)?.bookmarkIDs, otherRecordBefore.bookmarkIDs)
     }
 
     @MainActor
-    func testReplaceWithMissingOrMalformedProfilePreservesEarlierImportAndProvenance() throws {
-        let browser = makeImportTestBrowser()
+    func testReplaceWithMissingOrMalformedProfilePreservesEarlierImportAndProvenance() async throws {
+        let browser = libraryWindow()
         let bookmarks = browser.bookmarks
-        let previousTop = Store.settings.string(forKey: "bookmarks.top")
-        let previousRecords = Store.settings.data(forKey: "import.records")
         let (source, root) = try makeChromiumSource(name: "Replace Partial \(UUID().uuidString)")
         defer {
-            if let record = ImportRecords.of(source.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
             try? FileManager.default.removeItem(at: root)
-            if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
-            else { Store.settings.removeObject(forKey: "bookmarks.top") }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
-            Disk.drain()
         }
 
         let usual = try makeProfile("Default", under: root)
         let broken = try makeProfile("Profile 1", under: root)
         let originalURL = "https://original-profile.example/"
         try writeChromiumBookmarks([chromiumURL("Original", originalURL)], to: usual)
-        XCTAssertEqual(browser.takeBookmarks(from: .chromium(source), profile: "Default").added, 1)
-        let originalRecord = try XCTUnwrap(ImportRecords.of(source.name))
+        let inserted = await browser.takeBookmarks(from: .chromium(source), profile: "Default")
+        XCTAssertEqual(inserted.added, 1)
+        let originalRecord = try XCTUnwrap(browser.importRecords.of(source.name))
 
-        let missing = browser.takeBookmarks(from: .chromium(source), profile: "Missing profile", replacing: true)
+        let missing = await browser.takeBookmarks(from: .chromium(source), profile: "Missing profile", replacing: true)
         XCTAssertTrue(missing.kept)
         XCTAssertTrue(Bookmarks.urls(bookmarks.roots).map(\.absoluteString).contains(originalURL))
-        let afterMissing = try XCTUnwrap(ImportRecords.of(source.name))
+        let afterMissing = try XCTUnwrap(browser.importRecords.of(source.name))
         XCTAssertEqual(afterMissing.bookmarks, originalRecord.bookmarks)
         XCTAssertEqual(afterMissing.bookmarkIDs, originalRecord.bookmarkIDs)
 
         let readableURL = "https://readable-profile.example/"
         try writeChromiumBookmarks([chromiumURL("Updated", readableURL)], to: usual)
         try Data("malformed profile bookmarks".utf8).write(to: broken.appendingPathComponent("Bookmarks"))
-        let partial = browser.takeBookmarks(from: .chromium(source), replacing: true)
+        let partial = await browser.takeBookmarks(from: .chromium(source), replacing: true)
 
         XCTAssertTrue(partial.kept, "a malformed profile means the set was not completely read")
         let urls = Set(Bookmarks.urls(bookmarks.roots).map(\.absoluteString))
         XCTAssertTrue(urls.contains(originalURL), "unreadable replacement must preserve prior source bookmarks")
         XCTAssertTrue(urls.contains(readableURL), "readable profiles still contribute their current bookmarks")
-        let afterMalformed = try XCTUnwrap(ImportRecords.of(source.name))
+        let afterMalformed = try XCTUnwrap(browser.importRecords.of(source.name))
         XCTAssertEqual(afterMalformed.bookmarks, 2)
         XCTAssertTrue(originalRecord.bookmarkIDs.allSatisfy(afterMalformed.bookmarkIDs.contains), "prior source provenance must remain attached")
     }
 
     @MainActor
     func testAsyncFileMergeOverlappingEmptyReplaceKeepsFileAndReplacementState() async throws {
-        let browser = makeImportTestBrowser()
+        let browser = libraryWindow()
         let bookmarks = browser.bookmarks
-        let previousTop = Store.settings.string(forKey: "bookmarks.top")
-        let previousRecords = Store.settings.data(forKey: "import.records")
         let (source, root) = try makeChromiumSource(name: "Replace During File \(UUID().uuidString)")
         let fileName = "Concurrent File \(UUID().uuidString)"
         let manualURL = URL(string: "https://manual-during-file-merge.example/")!
-        let manual = try XCTUnwrap(bookmarks.add(manualURL, title: "Manual"))
+        _ = try XCTUnwrap(bookmarks.add(manualURL, title: "Manual"))
         let fileBookmarks = (0..<10_000).map { index in
             Bookmark.site("File bookmark \(index)", URL(string: "https://file-\(index).example/")!)
         }
         defer {
-            if let record = ImportRecords.of(source.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
             try? FileManager.default.removeItem(at: root)
-            _ = bookmarks.withdraw([manual.id])
-            _ = bookmarks.withdraw(fileBookmarks.map(\.id))
-            if let folder = bookmarks.roots.first(where: { $0.isFolder && $0.title == fileName }) { _ = bookmarks.withdraw([folder.id]) }
-            if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
-            else { Store.settings.removeObject(forKey: "bookmarks.top") }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
-            Disk.drain()
         }
 
         let profile = try makeProfile("Default", under: root)
         let sourceURL = "https://to-be-replaced.example/"
         try writeChromiumBookmarks([chromiumURL("Old source bookmark", sourceURL)], to: profile)
-        XCTAssertEqual(browser.takeBookmarks(from: .chromium(source)).added, 1)
+        let inserted = await browser.takeBookmarks(from: .chromium(source))
+        XCTAssertEqual(inserted.added, 1)
         try writeChromiumBookmarks([], to: profile)
 
         let started = expectation(description: "file merge started preparing its snapshot")
@@ -383,7 +355,7 @@ final class ImportFileTests: XCTestCase {
             return try await bookmarks.takeFile(fileBookmarks, from: fileName, control: ImportFile.Control())
         }
         await fulfillment(of: [started], timeout: 5)
-        let replacement = browser.takeBookmarks(from: .chromium(source), replacing: true)
+        let replacement = await browser.takeBookmarks(from: .chromium(source), replacing: true)
         let merged = try await merge.value
 
         XCTAssertFalse(replacement.kept)
@@ -394,7 +366,7 @@ final class ImportFileTests: XCTestCase {
         XCTAssertTrue(urls.contains("https://file-0.example/"))
         XCTAssertTrue(urls.contains("https://file-9999.example/"))
         XCTAssertEqual(urls.intersection(Set(fileBookmarks.compactMap(\.url))).count, fileBookmarks.count)
-        let sourceRecord = try XCTUnwrap(ImportRecords.of(source.name))
+        let sourceRecord = try XCTUnwrap(browser.importRecords.of(source.name))
         XCTAssertTrue(sourceRecord.bookmarkIDs.isEmpty, "the file import must not acquire the replaced browser's provenance")
     }
 
@@ -461,7 +433,7 @@ final class ImportFileTests: XCTestCase {
         }
 
         let result = browser.takeArc(imported)
-        ImportRecords.note(source.name, spaces: result.spaces, pinned: result.pins + result.tabs)
+        browser.importRecords.note(source.name, spaces: result.spaces, pinned: result.pins + result.tabs)
         XCTAssertEqual(result.spaces, 2)
         XCTAssertEqual(result.pins, 2, "each space gets the favourites from its own profile")
         XCTAssertEqual(result.tabs, 3, "pinned tabs from nested folders are restored asleep")
@@ -504,7 +476,7 @@ final class ImportFileTests: XCTestCase {
         XCTAssertEqual(personalTabs.map(\.url), ["https://personal.example/"])
         XCTAssertEqual(personalTabs.map(\.name), ["Personal reading"])
         XCTAssertEqual(personalTabs.map(\.title), ["Personal page"])
-        let record = try XCTUnwrap(ImportRecords.of(source.name))
+        let record = try XCTUnwrap(browser.importRecords.of(source.name))
         XCTAssertEqual(record.spaces, 2)
         XCTAssertEqual(record.pinned, 5)
     }

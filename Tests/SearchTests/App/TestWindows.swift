@@ -6,7 +6,7 @@ import XCTest
 extension XCTestCase {
     /// A drawing or gesture test has real windows and controls. Only the
     /// application domain and persistence are private to this test case.
-    func isolatedWindows() -> Browsers {
+    func isolatedWindows(configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
         let domain = "windows-\(UUID())"
         let store = UserDefaults(suiteName: domain)!
         var app = AppDependencies.live
@@ -14,6 +14,8 @@ extension XCTestCase {
         app.launch = .init { _ in }
         app.exports = FileExports()
         app.imports = FileImports()
+        app.importRecords = ImportRecords(store: store)
+        configure(&app)
         var records = [WindowRecord]()
         var sessions = [UUID: Session.Shape]()
         let journal = WindowRecords(read: { records }, write: { value, _ in records = value })
@@ -25,6 +27,28 @@ extension XCTestCase {
             store.removePersistentDomain(forName: domain)
         }
         return registry
+    }
+
+    /// A real window and two real stores without using Personal's
+    /// bookmarks.json, import provenance, or history.
+    func libraryWindow() -> Browser {
+        _ = NSApplication.shared
+        let windows = isolatedWindows { app in
+            let history = History(file: "history-\(UUID()).json", read: { _ in nil })
+            let list = Bookmarks(file: "bookmarks-\(UUID()).json", settings: app.defaults, changes: NotificationCenter())
+            app.profile = { _ in
+                ProfileDependencies(id: Profile.personalID, profiles: .shared, bookmarks: list,
+                                    spaces: { [] }, mainHistory: { history }, histories: { [history] },
+                                    history: { _ in history }, owner: { _ in nil }, downloads: { Loot.of(Profile.personalID) })
+            }
+            addTeardownBlock { @MainActor in
+                list.retire()
+                history.retire()
+            }
+        }
+        let browser = windows.makeWindow(record: WindowRecord())
+        windows.register(browser)
+        return browser
     }
 
     /// A test of a process-wide adapter needs the real window list.

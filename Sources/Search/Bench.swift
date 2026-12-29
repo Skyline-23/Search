@@ -3414,49 +3414,45 @@ final class Bench {
             let what = request["what"] as? [String] ?? []
             var out: [String: Any] = ["found": found.map(\.name), "profiles": source.profiles.map(\.id),
                                       "profile": profile ?? "all"]
-            if what.contains("bookmarks") {
-                let (added, already, kept) = browser.takeBookmarks(from: source, profile: profile, replacing: request["replace"] as? Bool == true)
-                out["bookmarks"] = ["added": added, "already": already, "kept": kept, "total": browser.bookmarks.count,
-                                    "top": browser.bookmarks.roots.map(\.title)]
-            }
-            if what.contains("history") {
-                let places = source.places(profile: profile)
-                for place in places { browser.history.take(place.url, title: place.title, count: place.count, last: place.last) }
-                browser.history.settle()
-                out["places"] = places.count
-                ImportRecords.note(source.name, places: places.count)
-            }
-            if what.contains("spaces") {
-                if let sidebar = source.arcSidebar(profile: profile) {
-                    let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
-                    ImportRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
-                    out["arc"] = ["spaces": spaces, "pins": pins, "tabs": tabs,
-                                  "names": browser.spaces.map(\.name), "usesSpaces": browser.prefs.usesSpaces,
-                                  "colours": browser.spaces.map(\.colour), "icons": browser.spaces.map(\.symbol),
-                                  "gradients": browser.spaces.map { $0.gradient?.colours ?? [] }]
-                } else {
-                    out["arc"] = "no Arc sidebar"
-                }
-            }
-            if what.contains("tabs") {
-                // Its open tabs and groups, read as the sheet counts them,
-                // then brought in as Bring them in does.
-                let session = source.preview(profile: profile).session
-                let got = browser.takeSession(session, from: source, profile: profile)
-                out["tabs"] = ["found": session.found, "read": session.tabs, "groups": session.groups.count,
-                               "added": got.tabs, "pins": got.pins, "newGroups": got.groups,
-                               "groupNames": browser.tabGroups.map(\.name)]
-            }
-            func respond(_ result: [String: Any]) {
-                var result = result
-                if let record = ImportRecords.of(source.name) {
-                    result["record"] = ["bookmarks": record.bookmarks, "places": record.places, "passwords": record.passwords,
-                                        "ids": record.bookmarkIDs.count]
-                }
-                answer(result)
-            }
-            guard what.contains("passwords") else { respond(out); return }
             Task { @MainActor in
+                if what.contains("bookmarks") {
+                    let (added, already, kept) = await browser.takeBookmarks(from: source, profile: profile, replacing: request["replace"] as? Bool == true)
+                    out["bookmarks"] = ["added": added, "already": already, "kept": kept, "total": browser.bookmarks.count,
+                                        "top": browser.bookmarks.roots.map(\.title)]
+                }
+                if what.contains("history") {
+                    out["places"] = await browser.takePlaces(from: source, profile: profile)
+                }
+                if what.contains("spaces") {
+                    if let sidebar = source.arcSidebar(profile: profile) {
+                        let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
+                        browser.importRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
+                        out["arc"] = ["spaces": spaces, "pins": pins, "tabs": tabs,
+                                      "names": browser.spaces.map(\.name), "usesSpaces": browser.prefs.usesSpaces,
+                                      "colours": browser.spaces.map(\.colour), "icons": browser.spaces.map(\.symbol),
+                                      "gradients": browser.spaces.map { $0.gradient?.colours ?? [] }]
+                    } else {
+                        out["arc"] = "no Arc sidebar"
+                    }
+                }
+                if what.contains("tabs") {
+                    // Its open tabs and groups, read as the sheet counts them,
+                    // then brought in as Bring them in does.
+                    let session = source.preview(profile: profile).session
+                    let got = browser.takeSession(session, from: source, profile: profile)
+                    out["tabs"] = ["found": session.found, "read": session.tabs, "groups": session.groups.count,
+                                   "added": got.tabs, "pins": got.pins, "newGroups": got.groups,
+                                   "groupNames": browser.tabGroups.map(\.name)]
+                }
+                @MainActor func respond(_ result: [String: Any]) {
+                    var result = result
+                    if let record = browser.importRecords.of(source.name) {
+                        result["record"] = ["bookmarks": record.bookmarks, "places": record.places, "passwords": record.passwords,
+                                            "ids": record.bookmarkIDs.count]
+                    }
+                    answer(result)
+                }
+                guard what.contains("passwords") else { respond(out); return }
                 let outcome = await browser.takePasswords(from: source, profile: profile)
                 switch outcome {
                 case .success(let receipt):

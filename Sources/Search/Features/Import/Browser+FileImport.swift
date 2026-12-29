@@ -2,6 +2,8 @@ import AppKit
 import UniformTypeIdentifiers
 
 extension Browser {
+    var importRecords: ImportRecords { windows.application.importRecords }
+
     /// Another browser's bookmarks, folders and all — one profile's, or
     /// every profile's when nil — and, behind them, the icons it had for
     /// those sites, so the menu wears them from the start instead of a
@@ -15,32 +17,44 @@ extension Browser {
     /// bookmarks for good (#375). Then what came before stays, what could be
     /// read is added as usual, and `kept` says so.
     @discardableResult
-    func takeBookmarks(from source: ImportSource, profile: String? = nil, replacing: Bool = false) -> (added: Int, already: Int, kept: Bool) {
-        let read = source.bookmarkRead(profile: profile)
-        let found = read.nodes
-        var kept = false
-        if replacing, let earlier = ImportRecords.of(source.name), !earlier.bookmarkIDs.isEmpty {
-            if read.complete {
-                bookmarks.withdraw(earlier.bookmarkIDs)
-                ImportRecords.forgetBookmarks(source.name)
-            } else {
-                kept = true
+    func takeBookmarks(from source: ImportSource, profile: String? = nil, replacing: Bool = false) async
+        -> (added: Int, already: Int, kept: Bool) {
+        let store = bookmarks
+        let read = await withCheckedContinuation { reply in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let found = source.bookmarkRead(profile: profile)
+                reply.resume(returning: (nodes: found.nodes, complete: found.complete,
+                                         urls: Bookmarks.urls(found.nodes), count: Bookmarks.count(found.nodes)))
             }
         }
-        let (count, already, ids) = bookmarks.takeNoting(found, from: source.name)
-        ImportRecords.note(source.name, bookmarks: ids, bookmarks: count)
+        let records = importRecords
+        let replace = replacing && read.complete
+        let result: (added: Int, already: Int, ids: [Bookmark.ID])
+        do {
+            result = try await store.takeNoting(read.nodes, from: source.name) {
+                replace ? records.of(source.name)?.bookmarkIDs ?? [] : []
+            }
+        } catch {
+            return (0, 0, true)
+        }
+        let count = result.added, already = result.already
+        let kept = replacing && !read.complete && records.of(source.name)?.bookmarkIDs.isEmpty == false
+        records.note(source.name, bookmarks: result.ids, bookmarks: count, replacing: replace)
         announce(
             kept ? "Couldn't read all of \(source.name)'s bookmarks: what came from it before was kept"
-                : Bookmarks.count(found) == 0 ? "No bookmarks in \(source.name)"
+                : read.count == 0 ? "No bookmarks in \(source.name)"
                 : count == 0 ? "The bookmarks from \(source.name) were all here already"
                 : already == 0 ? "\(count) bookmarks from \(source.name)"
                 : "\(count) new bookmarks from \(source.name), \(already) already here"
         )
-        let urls = Bookmarks.urls(found)
-        DispatchQueue.global(qos: .utility).async {
+        let urls = read.urls
+        DispatchQueue.global(qos: .utility).async { [cache = webServices.icons] in
             let icons = source.icons(profile: profile, for: urls)
             Task { @MainActor in
-                for (host, data) in icons { await self.webServices.icons.adopt(data, for: host) }
+                for (host, data) in icons {
+                    guard !store.retired else { return }
+                    await cache.adopt(data, for: host)
+                }
                 self.objectWillChange.send()
             }
         }
@@ -79,7 +93,7 @@ extension Browser {
         )
         if case .success(let receipt) = outcome {
             library.exclude(receipt.never)
-            ImportRecords.note(source.name, passwords: receipt.kept)
+            importRecords.note(source.name, passwords: receipt.kept)
             if !retired { passwordList.changed() }
         }
         return outcome
@@ -103,19 +117,17 @@ extension Browser {
     /// Pin the destination before asking another browser for its file.
     /// Changing space or deleting a profile during that read must never
     /// redirect an import to a different store.
-    func takePlaces(from source: ImportSource, profile: String? = nil, then done: @escaping (Int) -> Void) {
+    func takePlaces(from source: ImportSource, profile: String? = nil) async -> Int {
         let history = profileStores.mainHistory()
         let importer = windows.application.historyImport
-        Task { @MainActor in
-            let places = await withCheckedContinuation { reply in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    reply.resume(returning: source.places(profile: profile))
-                }
+        let places = await withCheckedContinuation { reply in
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply.resume(returning: source.places(profile: profile))
             }
-            let count = await importer.apply(places, to: history)
-            if !history.retired { ImportRecords.note(source.name, places: count) }
-            done(count)
         }
+        let count = await importer.apply(places, to: history)
+        if !history.retired { importRecords.note(source.name, places: count) }
+        return count
     }
 
     /// Something another browser exported: a bookmarks page, a passwords

@@ -20,18 +20,23 @@ struct ImportRecord: Codable, Equatable {
 }
 
 @MainActor
-enum ImportRecords {
-    private static let key = "import.records"
+struct ImportRecords {
+    let store: UserDefaults
+    private let key = "import.records"
 
-    static func of(_ name: String) -> ImportRecord? { all[name] }
+    func of(_ name: String) -> ImportRecord? { all[name] }
 
     /// What an import from `name` just added, on top of what was noted
     /// before.
-    static func note(_ name: String, bookmarks ids: [UUID] = [], bookmarks added: Int = 0, places: Int = 0, passwords: Int = 0,
+    func note(_ name: String, bookmarks ids: [UUID] = [], bookmarks added: Int = 0, replacing: Bool = false, places: Int = 0, passwords: Int = 0,
                      spaces: Int = 0, pinned: Int = 0) {
         var records = all
         var record = records[name] ?? ImportRecord(date: Date())
         record.date = Date()
+        if replacing {
+            record.bookmarks = 0
+            record.bookmarkIDs = []
+        }
         record.bookmarks += added
         record.places += places
         record.passwords += passwords
@@ -42,19 +47,11 @@ enum ImportRecords {
         all = records
     }
 
-    /// Its bookmarks taken back out: what is recorded of them goes too.
-    static func forgetBookmarks(_ name: String) {
-        var records = all
-        records[name]?.bookmarkIDs = []
-        records[name]?.bookmarks = 0
-        all = records
-    }
-
-    private static var all: [String: ImportRecord] {
+    private var all: [String: ImportRecord] {
         get {
-            Store.settings.data(forKey: key)
+            store.data(forKey: key)
                 .flatMap { try? JSONDecoder().decode([String: ImportRecord].self, from: $0) } ?? [:]
         }
-        set { Store.settings.set(try? JSONEncoder().encode(newValue), forKey: key) }
+        nonmutating set { store.set(try? JSONEncoder().encode(newValue), forKey: key) }
     }
 }

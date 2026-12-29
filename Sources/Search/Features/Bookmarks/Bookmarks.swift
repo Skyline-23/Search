@@ -1,3 +1,4 @@
+import BookmarkFormat
 import HistorySearch
 import AppKit
 import Combine
@@ -8,46 +9,6 @@ import SwiftUI
 // Shown as the app's own kind of list rather than a system menu, on purpose:
 // a menu can't be dragged into, and can't be asked a second thing by
 // right-clicking it. A folder you actually keep things in wants both.
-
-struct Bookmark: Codable, Identifiable, Hashable, Sendable {
-    var id = UUID()
-    var title: String
-    /// Nil for a folder.
-    var url: String?
-    var children: [Bookmark]?
-
-    var isFolder: Bool { url == nil }
-
-    /// A bookmark whose name was emptied, as in Chrome and Safari: on the
-    /// bar it is its icon alone. There is no setting; emptying it is the
-    /// choice. A folder always has a name.
-    var unnamed: Bool {
-        !isFolder && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// What a list reads it as: its name, or for one without, its address
-    /// as the address field shows it, so the list is still readable.
-    var label: String {
-        guard unnamed else { return title }
-        return url.flatMap { URL(string: $0) }.map(Address.pretty) ?? url ?? ""
-    }
-
-    var host: String? {
-        url.flatMap { URL(string: $0)?.host()?.lowercased() }
-    }
-
-    var address: URL? {
-        url.flatMap { URL(string: $0) }
-    }
-
-    static func site(_ title: String, _ url: URL) -> Bookmark {
-        Bookmark(title: title.isEmpty ? Address.pretty(url) : title, url: url.absoluteString, children: nil)
-    }
-
-    static func folder(_ title: String, _ children: [Bookmark]) -> Bookmark {
-        Bookmark(title: title, url: nil, children: children)
-    }
-}
 
 /// Observable: only what reads the list hears it change, the Bookmarks
 /// menu's first item included (Tests/bookmark_menu_title.py), not every row.
@@ -73,6 +34,9 @@ final class Bookmarks {
     /// Its file: bookmarks.json for Personal, one of its own for each other
     /// profile (see Profiles.swift).
     private let fileName: String
+    private let settings: UserDefaults
+    private let changes: NotificationCenter
+    private let prepare: any BookmarkMerging
     /// Its profile deleted: nothing more is written.
     private(set) var retired = false
 
@@ -81,16 +45,20 @@ final class Bookmarks {
     private(set) var sideOpen: Set<Bookmark.ID> = []
     private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
 
-    init(file: String = "bookmarks.json") {
+    init(file: String = "bookmarks.json", settings: UserDefaults = Store.settings,
+         changes: NotificationCenter = .default, prepare: any BookmarkMerging = BookmarkMergeWorker()) {
         fileName = file
+        self.settings = settings
+        self.changes = changes
+        self.prepare = prepare
         load()
-        sideOpen = Set((Store.settings.stringArray(forKey: sideOpenKey) ?? []).compactMap(UUID.init(uuidString:)))
+        sideOpen = Set((settings.stringArray(forKey: sideOpenKey) ?? []).compactMap(UUID.init(uuidString:)))
     }
 
     /// A folder in the column folded open, or folded away again.
     func toggleSideOpen(_ id: Bookmark.ID) {
         if sideOpen.contains(id) { sideOpen.remove(id) } else { sideOpen.insert(id) }
-        Store.settings.set(sideOpen.map(\.uuidString).sorted(), forKey: sideOpenKey)
+        settings.set(sideOpen.map(\.uuidString).sorted(), forKey: sideOpenKey)
     }
 
     /// Its profile deleted: its file removed, and nothing written again.
@@ -98,7 +66,7 @@ final class Bookmarks {
         retired = true
         Disk.remove(file)
         Backups.forgetBookmarks(of: fileName)
-        Store.settings.removeObject(forKey: sideOpenKey)
+        settings.removeObject(forKey: sideOpenKey)
     }
 
     var isEmpty: Bool { roots.isEmpty }
@@ -258,12 +226,12 @@ final class Bookmarks {
     /// once that folder is gone.
     var lastFolder: Bookmark.ID? {
         get {
-            Store.settings.string(forKey: lastFolderKey).flatMap(UUID.init)
+            settings.string(forKey: lastFolderKey).flatMap(UUID.init)
                 .flatMap { id in bookmark(id)?.isFolder == true ? id : nil }
         }
         set {
-            if let newValue { Store.settings.set(newValue.uuidString, forKey: lastFolderKey) }
-            else { Store.settings.removeObject(forKey: lastFolderKey) }
+            if let newValue { settings.set(newValue.uuidString, forKey: lastFolderKey) }
+            else { settings.removeObject(forKey: lastFolderKey) }
         }
     }
 
@@ -396,100 +364,45 @@ final class Bookmarks {
         node.id == id || (node.children ?? []).contains { holds(id, $0) }
     }
 
-    /// Another browser's, kept apart in a folder of that browser's name
-    /// unless there was nothing here yet. Bringing them in again adds only
-    /// what is new — a page already in the same place is left as it is, a
-    /// folder of the same name is gone into — and never takes away what
-    /// you have added or moved since. Returns how many pages came in, and
-    /// how many were already here.
-    @discardableResult
-    func take(_ nodes: [Bookmark], from name: String) -> (added: Int, already: Int) {
-        let taken = takeNoting(nodes, from: name)
-        return (taken.added, taken.already)
+    /// A file never acquires another browser's provenance.
+    func takeFile(_ nodes: [Bookmark], from name: String, control: ImportFile.Control) async throws -> (added: Int, already: Int) {
+        let result = try await merge(nodes, from: name, control: control)
+        return (result.added, result.already)
     }
 
-    /// The same, and which bookmarks and folders it added — every one, so
-    /// they can be taken back out exactly (see ImportRecord).
-    func takeNoting(_ nodes: [Bookmark], from name: String) -> (added: Int, already: Int, ids: [Bookmark.ID]) {
-        guard !nodes.isEmpty else { return (0, 0, []) }
-        var added = 0, already = 0
-        var ids: [Bookmark.ID] = []
-        if roots.isEmpty {
-            roots = nodes
-            added = Bookmarks.count(nodes)
-            ids = Bookmarks.ids(nodes)
-            Store.settings.set(name, forKey: Bookmarks.topKey)
-        } else if intoTop(nodes, from: name) {
-            Bookmarks.merge(nodes, into: &roots, added: &added, already: &already, ids: &ids)
-        } else {
-            var kids = roots.first { $0.isFolder && $0.title == name }?.children ?? []
-            Bookmarks.merge(nodes, into: &kids, added: &added, already: &already, ids: &ids)
-            if let at = roots.firstIndex(where: { $0.isFolder && $0.title == name }) {
-                roots[at].children = kids
-            } else {
-                let folder = Bookmark.folder(name, kids)
-                ids.append(folder.id)
-                roots.append(folder)
-            }
-        }
-        save()
-        return (added, already, ids)
+    /// The caller supplies the current set of IDs to replace. A concurrent
+    /// import may have changed them even if this profile's tree is unchanged.
+    func takeNoting(_ nodes: [Bookmark], from name: String, replacing: () -> [UUID] = { [] }) async throws
+        -> (added: Int, already: Int, ids: [Bookmark.ID]) {
+        try await merge(nodes, from: name, replacing: replacing)
     }
 
-    /// Prepare a potentially large file merge away from the UI thread. A live
-    /// edit wins: if bookmarks changed while preparing, merge a fresh snapshot.
-    func takeFile(_ incoming: [Bookmark], from name: String, control: ImportFile.Control) async throws -> (added: Int, already: Int) {
-        guard !incoming.isEmpty else { return (0, 0) }
-        while true {
-            try control.checkCancellation()
-            let snapshot = roots
+    /// The tree and URL membership set are published together. Retry from
+    /// current inputs if a user edit, sync or replacement won the race.
+    private func merge(_ incoming: [Bookmark], from name: String, control: ImportFile.Control? = nil,
+                       replacing: () -> [UUID] = { [] }) async throws -> (added: Int, already: Int, ids: [Bookmark.ID]) {
+        while !retired {
+            try Task.checkCancellation()
+            try control?.checkCancellation()
+            let previous = replacing()
+            guard !incoming.isEmpty || !previous.isEmpty else { return (0, 0, []) }
             let version = revision
-            let top = Store.settings.string(forKey: Bookmarks.topKey)
-            let prepared: (roots: [Bookmark], kept: Set<String>, added: Int, already: Int, top: Bool) = try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    do {
-                        try control.checkCancellation()
-                        var output = snapshot
-                        var added = 0, already = 0
-                        var setTop = false
-                        if snapshot.isEmpty {
-                            output = incoming
-                            added = try Bookmarks.fileCount(incoming, control: control)
-                            setTop = true
-                        } else {
-                            let intoTop: Bool
-                            if let top { intoTop = top == name }
-                            else {
-                                let theirs = try Bookmarks.fileURLs(incoming, control: control)
-                                let ours = Set(try Bookmarks.fileURLs(snapshot, control: control))
-                                intoTop = !theirs.isEmpty && theirs.filter { ours.contains($0) }.count * 2 >= theirs.count
-                                setTop = intoTop
-                            }
-                            if intoTop {
-                                try Bookmarks.mergeFile(incoming, into: &output, added: &added, already: &already, control: control)
-                            } else {
-                                var kids = output.first { $0.isFolder && $0.title == name }?.children ?? []
-                                try Bookmarks.mergeFile(incoming, into: &kids, added: &added, already: &already, control: control)
-                                if let at = output.firstIndex(where: { $0.isFolder && $0.title == name }) {
-                                    output[at].children = kids
-                                } else {
-                                    output.append(.folder(name, kids))
-                                }
-                            }
-                        }
-                        try control.checkCancellation()
-                        continuation.resume(returning: (output, Set(try Bookmarks.fileURLs(output, control: control)), added, already, setTop))
-                    } catch { continuation.resume(throwing: error) }
-                }
-            }
-            try control.checkCancellation()
-            guard revision == version, Store.settings.string(forKey: Bookmarks.topKey) == top else { continue }
-            preparedKept = prepared.kept
-            roots = prepared.roots
-            if prepared.top { Store.settings.set(name, forKey: Bookmarks.topKey) }
+            let top = settings.string(forKey: Bookmarks.topKey)
+            let result = try await prepare.merge(roots: roots, incoming: incoming, from: name, top: top,
+                                                 replacing: previous, control: control)
+            try Task.checkCancellation()
+            try control?.checkCancellation()
+            guard !retired else { break }
+            guard revision == version, settings.string(forKey: Bookmarks.topKey) == top,
+                  replacing() == previous else { continue }
+            preparedKept = result.kept
+            roots = result.roots
+            if result.becameTop { settings.set(name, forKey: Bookmarks.topKey) }
             save()
-            return (prepared.added, prepared.already)
+            return (result.added, result.already, result.ids)
         }
+        control?.cancel()
+        throw CancellationError()
     }
 
     /// A file's bookmarks in place of every one here: Replace Bookmarks…
@@ -503,7 +416,7 @@ final class Bookmarks {
             Backups.keepBookmarks(data, list: fileName)
         }
         roots = nodes
-        Store.settings.set(name, forKey: Bookmarks.topKey)
+        settings.set(name, forKey: Bookmarks.topKey)
         save()
         return Bookmarks.count(nodes)
     }
@@ -514,141 +427,14 @@ final class Bookmarks {
     /// with that in it. Returns how many bookmarks went.
     @discardableResult
     func withdraw(_ ids: [Bookmark.ID]) -> Int {
-        let ours = Set(ids)
-        var gone = 0
-        func strip(_ nodes: [Bookmark]) -> [Bookmark] {
-            nodes.compactMap { node in
-                if !node.isFolder, ours.contains(node.id) {
-                    gone += 1
-                    return nil
-                }
-                guard let kids = node.children else { return node }
-                var copy = node
-                copy.children = strip(kids)
-                if ours.contains(node.id), copy.children?.isEmpty == true { return nil }
-                return copy
-            }
-        }
-        roots = strip(roots)
+        let result = BookmarkMerge.removing(Set(ids), from: roots)
+        roots = result.roots
         save()
-        return gone
-    }
-
-    /// Every id in a tree, folders and all.
-    nonisolated private static func ids(_ nodes: [Bookmark]) -> [Bookmark.ID] {
-        nodes.flatMap { [$0.id] + ids($0.children ?? []) }
-    }
-
-    nonisolated private static func fileURLs(_ nodes: [Bookmark], control: ImportFile.Control) throws -> [String] {
-        var urls: [String] = []
-        var pending = nodes
-        var scanned = 0
-        while let node = pending.popLast() {
-            scanned += 1
-            if scanned % 256 == 0 {
-                try control.checkCancellation()
-            }
-            if let url = node.url, let canonical = URL(string: url)?.absoluteString { urls.append(canonical) }
-            if let children = node.children { pending.append(contentsOf: children) }
-        }
-        try control.checkCancellation()
-        return urls
-    }
-
-    nonisolated private static func fileCount(_ nodes: [Bookmark], control: ImportFile.Control) throws -> Int {
-        var count = 0
-        var scanned = 0
-        var pending = nodes
-        while let node = pending.popLast() {
-            scanned += 1
-            if scanned % 256 == 0 { try control.checkCancellation() }
-            if node.isFolder { pending.append(contentsOf: node.children ?? []) }
-            else { count += 1 }
-        }
-        try control.checkCancellation()
-        return count
-    }
-
-    nonisolated private static func mergeFile(_ incoming: [Bookmark], into nodes: inout [Bookmark], added: inout Int, already: inout Int, control: ImportFile.Control) throws {
-        var folders: [String: Int] = [:]
-        var pages = Set<String>()
-        for (index, node) in nodes.enumerated() {
-            if index % 256 == 0 { try control.checkCancellation() }
-            if node.isFolder { if folders[node.title] == nil { folders[node.title] = index } }
-            else if let url = node.url { pages.insert(url) }
-        }
-        for (index, node) in incoming.enumerated() {
-            if index % 256 == 0 {
-                try control.checkCancellation()
-            }
-            if node.isFolder {
-                if let at = folders[node.title] {
-                    var kids = nodes[at].children ?? []
-                    try mergeFile(node.children ?? [], into: &kids, added: &added, already: &already, control: control)
-                    nodes[at].children = kids
-                } else {
-                    folders[node.title] = nodes.count
-                    nodes.append(node)
-                    added += try Bookmarks.fileCount([node], control: control)
-                }
-            } else if pages.contains(node.url ?? "") {
-                already += 1
-            } else {
-                if let url = node.url { pages.insert(url) }
-                nodes.append(node)
-                added += 1
-            }
-        }
+        return result.count
     }
 
     /// Which browser filled the empty top level, the first time.
     private static let topKey = "bookmarks.top"
-
-    /// Whether this browser's bookmarks belong at the top level: it filled
-    /// it the first time — or, from before that was noted, most of its
-    /// pages are already there.
-    private func intoTop(_ nodes: [Bookmark], from name: String) -> Bool {
-        if let top = Store.settings.string(forKey: Bookmarks.topKey) { return top == name }
-        let theirs = Bookmarks.urls(nodes).map(\.absoluteString)
-        guard !theirs.isEmpty else { return false }
-        let ours = Set(Bookmarks.urls(roots).map(\.absoluteString))
-        let shared = theirs.filter { ours.contains($0) }.count
-        guard shared * 2 >= theirs.count else { return false }
-        Store.settings.set(name, forKey: Bookmarks.topKey)
-        return true
-    }
-
-    /// `incoming` into `nodes`, level by level: a folder into the folder of
-    /// the same name, a page only if the same address isn't already at
-    /// that level.
-    nonisolated private static func merge(_ incoming: [Bookmark], into nodes: inout [Bookmark], added: inout Int, already: inout Int, ids: inout [Bookmark.ID]) {
-        var folders: [String: Int] = [:]
-        for (index, node) in nodes.enumerated() where node.isFolder {
-            if folders[node.title] == nil { folders[node.title] = index }
-        }
-        var pages = Set(nodes.compactMap { $0.isFolder ? nil : $0.url })
-        for node in incoming {
-            if node.isFolder {
-                if let at = folders[node.title] {
-                    var kids = nodes[at].children ?? []
-                    merge(node.children ?? [], into: &kids, added: &added, already: &already, ids: &ids)
-                    nodes[at].children = kids
-                } else {
-                    folders[node.title] = nodes.count
-                    nodes.append(node)
-                    added += count([node])
-                    ids += Bookmarks.ids([node])
-                }
-            } else if pages.contains(node.url ?? "") {
-                already += 1
-            } else {
-                if let url = node.url { pages.insert(url) }
-                nodes.append(node)
-                added += 1
-                ids.append(node.id)
-            }
-        }
-    }
 
     // MARK: - the file
 
@@ -778,7 +564,7 @@ final class Bookmarks {
         let snapshot = roots
         // One after another, the newest last (see Disk).
         Disk.write(file) { try? JSONEncoder().encode(snapshot) }
-        NotificationCenter.default.post(name: Bookmarks.saved, object: self)
+        changes.post(name: Bookmarks.saved, object: self)
     }
 
     /// The list was saved: Sync takes it to the other Macs.

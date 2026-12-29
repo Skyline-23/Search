@@ -6,30 +6,29 @@ import XCTest
 /// History first.
 @MainActor
 final class BookmarksAfterHistoryTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
     private func browserWithOneOfEach() -> Browser {
-        _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = libraryWindow()
         browser.history.record(URL(string: "https://mail.example.com/inbox")!, title: "Inbox - Mail")
         _ = browser.bookmarks.add(URL(string: "https://mailing-list.example.org/archive")!, title: "Mailing list archive")
         return browser
     }
 
     func testIsOffByDefaultAndFindable() {
-        let saved = Store.settings.object(forKey: "field.bookmarksAfter")
-        defer { Store.settings.set(saved, forKey: "field.bookmarksAfter") }
-        Store.settings.removeObject(forKey: "field.bookmarksAfter")
-        let prefs = Preferences()
+        let prefs = isolatedWindows().application.preferences
         XCTAssertFalse(prefs.bookmarksAfterHistory)
         XCTAssertTrue(SettingsIndex.find("bookmarks after").contains { $0.id == "field.bookmarksAfter" })
         XCTAssertTrue(SettingsIndex.apply("field.bookmarksAfter", true, to: prefs))
         XCTAssertTrue(prefs.bookmarksAfterHistory)
-        XCTAssertTrue(Preferences().bookmarksAfterHistory)
+        XCTAssertTrue(Preferences(store: prefs.store, environment: .isolated).bookmarksAfterHistory)
     }
 
     func testBookmarksLeadUnlessAskedOtherwise() {
         let browser = browserWithOneOfEach()
-        let saved = browser.prefs.bookmarksAfterHistory
-        defer { browser.prefs.bookmarksAfterHistory = saved }
         browser.prefs.bookmarksAfterHistory = false
         let offers = browser.placeOffers(for: "mail").offers
         XCTAssertEqual(offers.first?.kind, .bookmark, "as it has always been")
@@ -37,8 +36,6 @@ final class BookmarksAfterHistoryTests: XCTestCase {
 
     func testHistoryLeadsWhenAskedAndTheBookmarkFollows() {
         let browser = browserWithOneOfEach()
-        let saved = browser.prefs.bookmarksAfterHistory
-        defer { browser.prefs.bookmarksAfterHistory = saved }
         browser.prefs.bookmarksAfterHistory = true
         let offers = browser.placeOffers(for: "mail").offers
         XCTAssertEqual(offers.first?.url.host, "mail.example.com", "the place you have been comes first")

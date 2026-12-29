@@ -2543,7 +2543,8 @@ final class ICloudSyncTests: XCTestCase {
         defer { NotificationCenter.default.removeObserver(token) }
 
         let zen = bigImport(6000)[0].children ?? []
-        XCTAssertEqual(store.takeNoting(zen, from: "Zen").added, 6000)
+        let imported = try await store.takeNoting(zen, from: "Zen")
+        XCTAssertEqual(imported.added, 6000)
         XCTAssertEqual(posted, 1, "takeNoting saves, so sync hears of it")
         sync.publish()
         XCTAssertTrue(engine.saved.contains("bookmarks"))
