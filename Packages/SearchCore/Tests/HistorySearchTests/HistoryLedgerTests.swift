@@ -3,8 +3,12 @@ import HistorySearch
 import XCTest
 
 final class HistoryLedgerTests: XCTestCase {
+    private enum Display: HistoryAddress {
+        static func editable(_ url: URL) -> String { (url.host() ?? "") + url.path() }
+    }
+
     private func ledger() -> HistoryLedger {
-        HistoryLedger { ($0.host() ?? "") + $0.path() }
+        HistoryLedger(display: Display.self)
     }
 
     func testQueriesHoldAnIndependentValueWhileAReplacementIsPrepared() throws {

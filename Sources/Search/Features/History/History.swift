@@ -3,6 +3,8 @@ import URLRules
 import Combine
 import Foundation
 
+extension Address: HistoryAddress {}
+
 // Where you have been, so the field can finish the address for you. Kept in one
 // small file next to the app's own settings, written a moment after a visit
 // rather than on every keystroke.
@@ -82,7 +84,7 @@ struct Suggestion: Identifiable, Equatable {
 }
 
 private struct LoadedHistory: Sendable {
-    var ledger = HistoryLedger { Address.editable($0) }
+    var ledger = HistoryLedger(display: Address.self)
     var cleaned = false
     var corrupt = false
 }
@@ -119,7 +121,7 @@ private final class HistoryLoad: @unchecked Sendable {
 
 @MainActor
 final class History: ObservableObject {
-    private(set) var ledger = HistoryLedger { Address.editable($0) }
+    private(set) var ledger = HistoryLedger(display: Address.self)
     private var visits: [String: Visit] { ledger.visits }
     private var pageText: [String: PageText] { ledger.pageText }
 

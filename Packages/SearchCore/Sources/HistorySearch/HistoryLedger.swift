@@ -1,18 +1,24 @@
 import Foundation
 import URLRules
 
+/// Each host supplies its reversible address spelling. The ledger can
+/// cross executors without capturing a window or its display preferences.
+public protocol HistoryAddress: Sendable {
+    static func editable(_ url: URL) -> String
+}
+
 /// Visits and the derived indexes always travel together. A worker can
 /// prepare a change to a copy while a window continues to query the original.
 /// The host owns publication, persistence and its URL display convention.
 public struct HistoryLedger: Sendable {
-    private let display: @Sendable (URL) -> String
+    private let display: any HistoryAddress.Type
     private let epoch: Date
     public private(set) var visits: [String: Visit] = [:]
     public private(set) var pageText: [String: PageText] = [:]
     public private(set) var weights: [String: Double] = [:]
     public private(set) var visitedHosts: Set<String> = []
 
-    public init(epoch: Date = Date(), display: @escaping @Sendable (URL) -> String) {
+    public init(epoch: Date = Date(), display: any HistoryAddress.Type) {
         self.epoch = epoch
         self.display = display
     }
@@ -47,7 +53,7 @@ public struct HistoryLedger: Sendable {
             parts.fragment = nil
             shownURL = parts.url ?? url
         }
-        let address = display(shownURL)
+        let address = display.editable(shownURL)
         let host = (shownURL.host()?.lowercased() ?? "")
         let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         let path = shownURL.path()
