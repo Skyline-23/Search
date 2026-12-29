@@ -1476,7 +1476,6 @@ final class Preferences: ObservableObject {
     @Published var fillsContacts: Bool {
         didSet {
             store.set(fillsContacts, forKey: "contacts.fill")
-            environment.effects.send(.contacts(fillsContacts))
         }
     }
     var canKeepCards: Bool { environment.canKeepCards() }
@@ -1486,7 +1485,6 @@ final class Preferences: ObservableObject {
     @Published var fillsCards: Bool {
         didSet {
             store.set(fillsCards, forKey: "cards.fill")
-            environment.effects.send(.cards(fillsCards))
             if !fillsCards { environment.effects.send(.forgetCards) }
         }
     }
@@ -1617,7 +1615,6 @@ final class Preferences: ObservableObject {
     @Published var autoScroll: Bool {
         didSet {
             store.set(autoScroll, forKey: "autoscroll")
-            environment.effects.send(.autoScroll(autoScroll))
         }
     }
     /// Space and ← → play, pause and seek a clicked video showing the
@@ -1625,7 +1622,6 @@ final class Preferences: ObservableObject {
     @Published var videoKeys: Bool {
         didSet {
             store.set(videoKeys, forKey: "video.keys")
-            environment.effects.send(.videoKeys(videoKeys))
         }
     }
     /// Google Meet's own little window, as Chrome shows it, when you go to
@@ -1978,7 +1974,6 @@ final class Preferences: ObservableObject {
     @Published var showsLinks: Bool {
         didSet {
             store.set(showsLinks, forKey: "links.show")
-            environment.effects.send(.hover(showsLinks))
         }
     }
     /// A back or forward swipe held once armed shows the pages that way to
@@ -2705,10 +2700,8 @@ final class Preferences: ObservableObject {
         appleStaysConnected = store.bool(forKey: "passwords.apple.keep")
         let contacts = store.bool(forKey: "contacts.fill")
         fillsContacts = contacts
-        environment.effects.send(.contacts(contacts))
         let cards = store.bool(forKey: "cards.fill")
         fillsCards = cards
-        environment.effects.send(.cards(cards))
         // Anyone who already has a session was here before the welcome
         // existed; they are not asked to sit through it.
         welcomed = store.bool(forKey: "welcomed") || store.object(forKey: "glyph") != nil
@@ -2839,7 +2832,6 @@ final class Preferences: ObservableObject {
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links
-        environment.effects.send(.hover(links))
         let dusk = store.bool(forKey: "pages.dusk")
         darkensPages = dusk
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -2853,11 +2845,9 @@ final class Preferences: ObservableObject {
         inspectorDark = store.bool(forKey: "inspector.dark")
         let scrolls = store.bool(forKey: "autoscroll")
         autoScroll = scrolls
-        environment.effects.send(.autoScroll(scrolls))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         let videoKeys = Retired.on("video.keys", earlier)
         self.videoKeys = videoKeys
-        environment.effects.send(.videoKeys(videoKeys))
         meetPiP = Retired.on("meet.pip", earlier)
         // Off unless turned on (27 Nov 2026, for 1.0.23): on for everyone
         // from 25 Nov, but each notch cost about four times the CPU and a

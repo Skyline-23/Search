@@ -8,8 +8,6 @@
 // what is under the pointer and which part of it scrolls.
 
 enum AutoScroll {
-    /// Settings › General › Scroll with the middle button.
-    @MainActor static var on = false
 
     /// For a page already up when it is turned off.
     static let off = "window.__searchAutoScrollOff = true;"

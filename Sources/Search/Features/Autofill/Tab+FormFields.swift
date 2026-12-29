@@ -95,7 +95,7 @@ extension Tab {
     func cardFrameFocus(_ frame: WKFrameInfo, body: [String: Any]) {
         let origin = frame.securityOrigin
         let gate = CardGate.Frame(scheme: origin.protocol, host: origin.host, port: origin.port)
-        guard FormRelay.cards,
+        guard services.prefs.fillsCards,
               CardGate.offers(page: pageAddress, privateTab: shy, agent: agent, frame: gate,
                               extra: services.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
         else { return }
@@ -138,7 +138,7 @@ extension Tab {
     /// a number from one frame of one origin goes with an expiry from
     /// another frame of that same origin only.
     func cardSent(_ card: [String: Any]?) {
-        guard FormRelay.cards, !shy, !agent, let page = pageAddress, let host = page.host()?.lowercased() else { return }
+        guard services.prefs.fillsCards, !shy, !agent, let page = pageAddress, let host = page.host()?.lowercased() else { return }
         func strings(_ any: [String: Any]?) -> [String: String] {
             (any ?? [:]).compactMapValues { $0 as? String }.filter { $0.key == "number" || $0.key.hasPrefix("cc-") }
         }

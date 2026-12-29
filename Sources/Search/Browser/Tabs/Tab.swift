@@ -1631,9 +1631,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `to`: where the next document comes from, when that isn't the page up
     /// now (a navigation just decided). Dark pages hand that one site's
     /// answer over, and nothing at all to a page that isn't to be darkened.
-    func arm(hiding css: String, to url: URL? = nil, offeringPasskeys: Bool? = nil) {
+    func arm(hiding css: String, to url: URL? = nil, using incoming: DocumentOptions? = nil) {
         veils = css
         guard let controller = contentController else { return }
+        let options = incoming ?? DocumentOptions(services.prefs)
         var scripts: [WKUserScript] = []
         func add(_ source: String, _ time: WKUserScriptInjectionTime, mainFrameOnly: Bool, in world: WKContentWorld,
                  line: UInt = #line) {
@@ -1659,22 +1660,22 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(FormRelay.script, .atDocumentEnd, mainFrameOnly: false, in: Web.world)
         // The form script looks at boxes for your card only with Fill in
         // your contact details on.
-        if FormRelay.contacts || FormRelay.cards {
+        if options.contacts || options.cards {
             add(FormRelay.contactsOn, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
         // Cards and addresses saved in Search: the form script looks at
         // boxes for a card, and a payment frame of another origin runs its
         // own small script (CardRelay). Nothing of it with that off.
-        if FormRelay.cards {
+        if options.cards {
             add(CardRelay.cardsOn, .atDocumentStart, mainFrameOnly: false, in: Web.world)
             add(CardRelay.frameScript, .atDocumentEnd, mainFrameOnly: false, in: Web.world)
         }
         add(IconRelay.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
-        if AutoScroll.on {
+        if options.autoScroll {
             add(AutoScroll.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
         }
         // Every frame: an embedded video takes its keys in its own document.
-        if VideoKeys.on {
+        if options.videoKeys {
             add(VideoKeys.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         }
         // Every frame: a swipe over an embedded map is the map's, and only the
@@ -1705,7 +1706,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(StoreRelay.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
         }
         // Only while Settings says so: off, pages get nothing at all.
-        if HoveredLink.on {
+        if options.showsLinks {
             add(HoveredLink.script, .atDocumentStart, mainFrameOnly: false, in: .defaultClient)
         }
         // The main frame only: a middle-click on a link inside an ad iframe is
@@ -1741,7 +1742,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // functions — and reach Search through a bridge in Search's, off or on:
         // an extension's page script can carry the patch either way (see
         // Passkeys.swift and ExtensionShims.passkeys).
-        if !(offeringPasskeys ?? services.prefs.passkeys) {
+        if !options.passkeys {
             // A security key still works with passkeys off: Search's handling
             // goes first, and the off patch hands it only what a key answers.
             if Passkeys.securityKeysPossible {

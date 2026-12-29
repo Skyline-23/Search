@@ -231,6 +231,44 @@ final class SavedCardsTests: XCTestCase {
         XCTAssertNotNil(cards.proof.fresh(.site("example.com")))
     }
 
+    func testEachApplicationArmsItsNextDocumentWithTheIncomingSetting() throws {
+        let left = isolatedWindows()
+        let right = isolatedWindows()
+        let first = left.makeWindow(record: WindowRecord())
+        let second = right.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); second.closeAll() }
+        first.newTab()
+        second.newTab()
+        let a = try XCTUnwrap(first.tabs.last)
+        let b = try XCTUnwrap(second.tabs.last)
+        func scripts(_ tab: Tab) -> Set<String> {
+            Set(tab.web.configuration.userContentController.userScripts.map(\.source))
+        }
+        let features: [(ReferenceWritableKeyPath<Preferences, Bool>, String)] = [
+            (\.fillsContacts, FormRelay.contactsOn), (\.fillsCards, CardRelay.frameScript),
+            (\.autoScroll, AutoScroll.script), (\.videoKeys, VideoKeys.script), (\.showsLinks, HoveredLink.script)
+        ]
+        for (option, _) in features {
+            first.prefs[keyPath: option] = false
+            second.prefs[keyPath: option] = false
+        }
+        for (option, script) in features {
+            XCTAssertFalse(scripts(a).contains(script))
+            first.prefs[keyPath: option] = true
+            XCTAssertTrue(scripts(a).contains(script), "next document should already use \(option)")
+            XCTAssertFalse(scripts(b).contains(script))
+            b.arm(hiding: "")
+            XCTAssertFalse(scripts(b).contains(script))
+            first.prefs[keyPath: option] = false
+            XCTAssertFalse(scripts(a).contains(script))
+        }
+        second.prefs.fillsCards = true
+        second.prefs.fillsContacts = false
+        XCTAssertTrue(scripts(b).contains(FormRelay.contactsOn), "saved postal addresses still use contact boxes")
+        XCTAssertTrue(scripts(b).contains(CardRelay.cardsOn))
+        XCTAssertFalse(scripts(a).contains(CardRelay.cardsOn))
+    }
+
     // MARK: - the page's card boxes
 
     private static let checkout = """

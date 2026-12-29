@@ -34,10 +34,9 @@ final class DefaultsOnTests: XCTestCase {
     /// the global WebKit defaults or the UI of another test.
     private func load(_ store: UserDefaults, environment input: PreferenceEnvironment? = nil) -> Preferences {
         let environment = input ?? .isolated
-        var videoKeys, minimizes, glide: Bool?
+        var minimizes, glide: Bool?
         let effects = environment.effects.sink { effect in
             switch effect {
-            case .videoKeys(let value): videoKeys = value
             case .minimizes(let value): minimizes = value
             case .wheelGlide(let value): glide = value
             default: break
@@ -46,7 +45,7 @@ final class DefaultsOnTests: XCTestCase {
         let prefs = isolatedPreferences(store: store, environment: environment)
         effects.cancel()
         XCTAssertEqual(prefs.triesHTTPSFirst, store.object(forKey: "privacy.httpsFirst") as? Bool ?? true)
-        XCTAssertEqual(videoKeys, prefs.videoKeys)
+        XCTAssertEqual(DocumentOptions(prefs).videoKeys, prefs.videoKeys)
         XCTAssertEqual(minimizes, prefs.floatMinimizes)
         XCTAssertEqual(glide, prefs.wheelGlides)
         return prefs

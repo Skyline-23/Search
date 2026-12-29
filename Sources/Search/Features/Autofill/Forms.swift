@@ -13,18 +13,11 @@ import WebKit
 final class FormRelay: NSObject, WKScriptMessageHandler {
     static let name = "officeForms"
 
-    /// Fill in your contact details is on (Prefs.fillsContacts): the form
-    /// script looks at boxes for your card. Off, it doesn't, and costs the
-    /// pages nothing.
-    @MainActor static var contacts = false
+    /// Install only in configurations that offer contacts or addresses.
     /// Said to a page, before its own scripts, with that on; and to the
     /// pages up when it changes.
     static let contactsOn = "window.__officeContacts = true;"
     static func contacts(_ on: Bool) -> String { "window.__officeContacts = \(on);" }
-    /// Cards and addresses saved in Search is on (Prefs.fillsCards): the
-    /// form script looks at boxes for a card (CardRelay.core). Off, it
-    /// doesn't, and costs the pages nothing.
-    @MainActor static var cards = false
 
     weak var tab: Tab?
 

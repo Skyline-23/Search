@@ -1,7 +1,41 @@
 import WebKit
 import Combine
 
+/// Script choices that can change during a synchronous delivery from
+/// @Published. The value being delivered already belongs to the next
+/// document even though the preference still returns its previous value.
+struct DocumentOptions {
+    var contacts: Bool
+    var cards: Bool
+    var autoScroll: Bool
+    var videoKeys: Bool
+    var showsLinks: Bool
+    var passkeys: Bool
+
+    @MainActor
+    init(_ preferences: Preferences) {
+        contacts = preferences.fillsContacts
+        cards = preferences.fillsCards
+        autoScroll = preferences.autoScroll
+        videoKeys = preferences.videoKeys
+        showsLinks = preferences.showsLinks
+        passkeys = preferences.passkeys
+    }
+}
+
 extension Browser {
+    /// Keep each tab's hidden elements intact. A sleeping tab has no
+    /// document to update and will read its own settings when it wakes.
+    private func rearm(_ option: WritableKeyPath<DocumentOptions, Bool>, to value: Bool,
+                       parked: Bool = true, current: (WKWebView) -> Void = { _ in }) {
+        var options = DocumentOptions(prefs)
+        options[keyPath: option] = value
+        for tab in parked ? tabs + parkedTabs : tabs {
+            tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)), using: options)
+            if let web = tab.built { current(web) }
+        }
+    }
+
     /// The few settings that something else has to be told about. The rest are
     /// read where they are used.
     func follow() {
@@ -158,9 +192,8 @@ extension Browser {
             .removeDuplicates()
             .sink { [weak self] on in
                 guard let self else { return }
-                for tab in tabs + parkedTabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
-                    tab.built?.evaluateInSearch(FormRelay.contacts(on || prefs.fillsCards))
+                rearm(\.contacts, to: on) { web in
+                    web.evaluateInSearch(FormRelay.contacts(on || self.prefs.fillsCards))
                 }
             }
             .store(in: &bag)
@@ -172,9 +205,8 @@ extension Browser {
             .removeDuplicates()
             .sink { [weak self] on in
                 guard let self else { return }
-                for tab in tabs + parkedTabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
-                    tab.built?.evaluateInSearch(FormRelay.contacts(on || prefs.fillsContacts) + CardRelay.cards(on))
+                rearm(\.cards, to: on) { web in
+                    web.evaluateInSearch(FormRelay.contacts(on || self.prefs.fillsContacts) + CardRelay.cards(on))
                 }
                 if !on { cardOffering = nil }
             }
@@ -185,9 +217,8 @@ extension Browser {
             .dropFirst()
             .sink { [weak self] on in
                 guard let self else { return }
-                for tab in tabs + parkedTabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
-                    tab.built?.evaluateInSearch(on ? AutoScroll.script : AutoScroll.off)
+                rearm(\.autoScroll, to: on) { web in
+                    web.evaluateInSearch(on ? AutoScroll.script : AutoScroll.off)
                 }
             }
             .store(in: &bag)
@@ -213,9 +244,8 @@ extension Browser {
             .dropFirst()
             .sink { [weak self] on in
                 guard let self else { return }
-                for tab in tabs + parkedTabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
-                    tab.built?.evaluateInSearch(on ? VideoKeys.script : VideoKeys.off)
+                rearm(\.videoKeys, to: on) { web in
+                    web.evaluateInSearch(on ? VideoKeys.script : VideoKeys.off)
                 }
             }
             .store(in: &bag)
@@ -270,9 +300,8 @@ extension Browser {
             .sink { [weak self] on in
                 guard let self else { return }
                 if !on { linkStatus.dismiss() }
-                for tab in tabs + parkedTabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
-                    tab.built?.evaluateJavaScript(on ? HoveredLink.script : HoveredLink.off, in: nil, in: .defaultClient)
+                rearm(\.showsLinks, to: on) { web in
+                    web.evaluateJavaScript(on ? HoveredLink.script : HoveredLink.off, in: nil, in: .defaultClient)
                 }
             }
             .store(in: &bag)
@@ -299,9 +328,7 @@ extension Browser {
                 // Each tab keeps whatever is hidden on the site it is showing:
                 // re-arming with nothing would quietly restore every element
                 // this person had taken off, everywhere.
-                for tab in tabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)), offeringPasskeys: on)
-                }
+                rearm(\.passkeys, to: on, parked: false)
                 announce(on ? "Passkeys offered again — reload the page" : "Sites will ask for a password instead")
             }
             .store(in: &bag)

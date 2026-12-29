@@ -12,8 +12,6 @@
 // sees the page's events but none of its scripts.
 
 enum VideoKeys {
-    /// Settings › Videos › Space and arrow keys control videos.
-    @MainActor static var on = false
 
     /// For a page already up when it is turned off.
     static let off = "window.__searchVideoKeysOff = true;"

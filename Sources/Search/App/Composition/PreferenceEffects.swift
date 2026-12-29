@@ -60,13 +60,8 @@ extension PreferenceEnvironment {
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): windows?.spotify.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
-        case .contacts(let value): FormRelay.contacts = value
-        case .cards(let value): FormRelay.cards = value
-        case .autoScroll(let value): AutoScroll.on = value
-        case .videoKeys(let value): VideoKeys.on = value
         case .wheelGlide(let value): WheelGlide.on = value
         case .instant(let value): Motion.instant = value
-        case .hover(let value): HoveredLink.on = value
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
         case .forgetPasswords: windows?.passwordProtection.forget()

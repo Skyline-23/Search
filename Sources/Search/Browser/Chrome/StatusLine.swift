@@ -11,8 +11,6 @@ import WebKit
 /// WebKit retains this relay; the tab is weak so closing it releases the page.
 final class HoveredLink: NSObject, WKScriptMessageHandler {
     static let name = "link"
-    /// Whether pages get the listener. Set from Settings.
-    @MainActor static var on = false
 
     /// For a page already up when it is turned off: its listener goes quiet.
     static let off = "if (window.__searchLinks) window.__searchLinks.on = false;"
