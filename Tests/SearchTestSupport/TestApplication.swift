@@ -41,7 +41,9 @@ extension XCTestCase {
         addTeardownBlock { @MainActor in sessions.cookies.stop() }
         let blocking = PageBlocking(store: nil, settings: store, cache: folder.appendingPathComponent("Filters"),
                                     downloads: OfflineFilters())
+        let processes = PageProcesses.isolated()
         let pages = PageDependencies(
+            processes: processes,
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"),
                                        descriptions: OfflineDescriptions()),
             connections: connections,
@@ -61,7 +63,7 @@ extension XCTestCase {
         )
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
-            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
+            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
             shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews(),
@@ -278,4 +280,8 @@ struct OfflineUpdates: UpdateSource {
 
 private struct OfflineDescriptions: SiteDescriptions {
     func template(at description: URL, for host: String) async -> String? { nil }
+}
+
+extension PageProcesses {
+    static func isolated() -> PageProcesses { PageProcesses(location: SiteLocation(source: nil)) }
 }

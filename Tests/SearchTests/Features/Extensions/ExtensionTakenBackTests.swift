@@ -40,7 +40,7 @@ final class ExtensionTakenBackTests: XCTestCase {
         context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: "*://*/*"))
         // Every page here is on a store kept in memory, which WebKit counts as private.
         context.hasAccessToPrivateData = true
-        takenBack.keep(pages, for: controller, store: .nonPersistent())
+        takenBack.keep(pages, for: controller, store: .nonPersistent(), processes: .isolated())
         try controller.load(context)
         page = WKWebView(frame: .zero, configuration: try XCTUnwrap(context.webViewConfiguration))
         page.load(URLRequest(url: context.baseURL.appendingPathComponent("page.html")))

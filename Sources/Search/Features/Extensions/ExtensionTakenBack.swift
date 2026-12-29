@@ -43,11 +43,12 @@ final class ExtensionTakenBack {
     private var keeper: WKWebView?
 
     /// Before the first extension that can register scripts is loaded.
-    func keep(_ scripts: WKUserContentController, for controller: WKWebExtensionController, store: WKWebsiteDataStore) {
+    func keep(_ scripts: WKUserContentController, for controller: WKWebExtensionController, store: WKWebsiteDataStore,
+              processes: PageProcesses) {
         guard keeper == nil else { return }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
-        configuration.processPool = Web.pool
+        processes.configure(configuration)
         configuration.applicationNameForUserAgent = Web.userAgentName
         configuration.userContentController = scripts
         configuration.webExtensionController = controller

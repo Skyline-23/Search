@@ -51,7 +51,7 @@ final class FetchEntryTests: XCTestCase {
         XCTAssertEqual(entry.state, .failed)
         XCTAssertTrue(entry.canResume)
         XCTAssertFalse(entry.canRetry)
-        XCTAssertEqual(try XCTUnwrap(Fetches(lists: .transient(), picker: TestDownloadPicker()).beginResume(entry)?.resumeData), Data([1, 2, 3]))
+        XCTAssertEqual(try XCTUnwrap(Fetches(lists: .transient(), picker: TestDownloadPicker(), processes: .isolated()).beginResume(entry)?.resumeData), Data([1, 2, 3]))
     }
 
     func testAFileThatCannotBeCreatedOffersRetryNotResume() async throws {
@@ -182,7 +182,7 @@ final class FetchEntryTests: XCTestCase {
         let webView = makeWebView()
         let entry = FetchEntry(name: "archive.zip", request: nil, webView: webView)
         entry.failed(NSError(domain: "DownloadFixture", code: 1), resumeData: Data([1]))
-        let fetches = Fetches(lists: .transient(), picker: TestDownloadPicker())
+        let fetches = Fetches(lists: .transient(), picker: TestDownloadPicker(), processes: .isolated())
 
         let first = try XCTUnwrap(fetches.beginResume(entry))
 
@@ -195,7 +195,7 @@ final class FetchEntryTests: XCTestCase {
         let request = URLRequest(url: URL(string: "https://example.test/archive.zip")!)
         let entry = FetchEntry(name: "archive.zip", request: request, webView: webView)
         entry.failed(NSError(domain: "DownloadFixture", code: 1), resumeData: nil)
-        let fetches = Fetches(lists: .transient(), picker: TestDownloadPicker())
+        let fetches = Fetches(lists: .transient(), picker: TestDownloadPicker(), processes: .isolated())
         let target = FileManager.default.temporaryDirectory.appendingPathComponent("retry.zip")
         let start = try XCTUnwrap(fetches.beginRetry(entry, destination: .picked(target)))
 

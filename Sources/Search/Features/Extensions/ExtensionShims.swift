@@ -9204,7 +9204,8 @@ enum ExtensionAuth {
                 continuation.resume(with: result)
             }
             quiet[key] = flow
-            flow.start(url, store: browser.directory.store(for: browser.spaceID), limit: limit)
+            flow.start(url, store: browser.directory.store(for: browser.spaceID), limit: limit,
+                       processes: browser.pageServices.processes)
         }
     }
 
@@ -9232,13 +9233,13 @@ enum ExtensionAuth {
             self.finish = finish
         }
 
-        func start(_ url: URL, store: WKWebsiteDataStore, limit: TimeInterval) {
+        func start(_ url: URL, store: WKWebsiteDataStore, limit: TimeInterval, processes: PageProcesses) {
             let config = WKWebViewConfiguration()
             // The front space's sign-ins, as the tab an interactive flow
             // opens would have; no extension's scripts, and the same user
             // agent as every other view (see Web.userAgentName).
             config.websiteDataStore = store
-            config.processPool = Web.pool
+            processes.configure(config)
             config.applicationNameForUserAgent = Web.userAgentName
             config.preferences.javaScriptCanOpenWindowsAutomatically = false
             // No sound or video from nowhere: nobody can click here.

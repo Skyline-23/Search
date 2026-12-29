@@ -33,17 +33,8 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
 
     nonisolated static let scheme = "search-local"
 
-    /// Told to WebKit the first time a site is let through, not before: until
-    /// then the scheme is as blocked as http is, on every page.
-    private static let opened: Bool = {
-        let secure = NSSelectorFromString("_registerURLSchemeAsSecure:")
-        guard Web.pool.responds(to: secure) else { return false }
-        _ = Web.pool.perform(secure, with: scheme)
-        return true
-    }()
-
     /// Whether to offer the switch: this WebKit can be told.
-    static var possible: Bool { Web.pool.responds(to: NSSelectorFromString("_registerURLSchemeAsSecure:")) }
+    static var possible: Bool { WKProcessPool.instancesRespond(to: NSSelectorFromString("_registerURLSchemeAsSecure:")) }
 
     /// localhost, 127.0.0.0/8 written out, and ::1. Not .test or .localhost
     /// names, which DNS could point at another machine.
@@ -79,8 +70,8 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
     // MARK: - the page's side
 
     /// The page's script, on a site that has this on; nil everywhere else.
-    static func script(for url: URL?, shy: Bool, mode: DevMode) -> String? {
-        guard mode.reachesLocal(url, shy: shy), opened else { return nil }
+    static func script(for url: URL?, shy: Bool, mode: DevMode, processes: PageProcesses) -> String? {
+        guard mode.reachesLocal(url, shy: shy), processes.localServers else { return nil }
         return page
     }
 

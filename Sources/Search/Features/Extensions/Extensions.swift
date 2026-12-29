@@ -90,6 +90,7 @@ enum InstalledList {
 final class Extensions: NSObject, ObservableObject {
     private weak var registry: Browsers?
     private let profiles: ProfileDirectory
+    private let processes: PageProcesses
     private let storage: any ExtensionStorage
     var proxy: BrowserProxy { storage.proxy }
     func announceProxy(_ message: String) { (browser ?? registry?.front)?.announce(message) }
@@ -281,7 +282,9 @@ final class Extensions: NSObject, ObservableObject {
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
     init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
-         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative) {
+         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative,
+         processes: PageProcesses) {
+        self.processes = processes
         self.ports = ports
         popupSurface = popup
         self.watch = watch
@@ -301,10 +304,10 @@ final class Extensions: NSObject, ObservableObject {
         // extension's pages keep what they store where the browser does —
         // and a test run's apart from the real one's.
         views.websiteDataStore = websites
-        // The tabs' pool (see Web.pool). Without it each background page
+        // The tabs' pool (see PageProcesses). Without it each background page
         // WebKit makes for a worker got a pool of its own, started cold on
         // the main thread as the worker woke, the window stuck meanwhile.
-        views.processPool = Web.pool
+        processes.configure(views)
         // The same user agent as the web tabs, to the letter. WebKit gives
         // workers the user agent of the last page that loaded and, when it
         // differs, stops the running workers to apply it — and extension
@@ -947,7 +950,7 @@ final class Extensions: NSObject, ObservableObject {
             Extensions.watchTouches()
             context.hasAccessToPrivateData = mayGoPrivate(context)
             if ExtensionTakenBack.registers(found), let pageScripts {
-                takenBack.keep(pageScripts, for: controller, store: websites)
+                takenBack.keep(pageScripts, for: controller, store: websites, processes: processes)
             }
             try recovery.register(context) { try controller.load(context) }
             watch(context)

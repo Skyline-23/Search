@@ -10,6 +10,7 @@ struct PageHandlers {
 
 @MainActor
 struct PageDependencies {
+    let processes: PageProcesses
     let learnedSites: LearnedSites
     let connections: any PageConnections
     let extensionStorage: any ExtensionStorage
@@ -28,6 +29,7 @@ struct PageDependencies {
 @MainActor
 final class PageServices {
     weak var windows: Browsers?
+    let processes: PageProcesses
     let prefs: Preferences
     let swipe: SwipeSettings
     let midi: WebMIDI
@@ -59,6 +61,7 @@ final class PageServices {
     init(windows: Browsers, prefs: Preferences, directory: ProfileDirectory,
          inputs: PageDependencies, passkeys: any PasskeyHandling) {
         self.windows = windows
+        processes = inputs.processes
         self.directory = directory
         self.prefs = prefs
         swipe = SwipeSettings(prefs)
@@ -73,7 +76,7 @@ final class PageServices {
         loading = inputs.loading
         loading.packages.windows = windows
         connections = inputs.connections
-        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage)
+        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage, processes: processes)
         panels = inputs.panels
         capture = inputs.capture
         translation = inputs.translation

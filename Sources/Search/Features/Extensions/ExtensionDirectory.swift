@@ -32,6 +32,7 @@ protocol ExtensionStorage: AnyObject {
 final class ExtensionDirectory: ExtensionCommandSource {
     private weak var windows: Browsers?
     private let profiles: ProfileDirectory
+    private let processes: PageProcesses
     private let storage: any ExtensionStorage
     private let watch: ExtensionWatch
     let separate: Bool
@@ -71,7 +72,8 @@ final class ExtensionDirectory: ExtensionCommandSource {
     @available(macOS 15.4, *)
     var ports: ExtensionNative { surfaces.ports }
 
-    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage) {
+    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage, processes: PageProcesses) {
+        self.processes = processes
         self.windows = windows
         self.profiles = profiles
         self.storage = storage
@@ -84,7 +86,7 @@ final class ExtensionDirectory: ExtensionCommandSource {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
         let owner = Extensions(profile: id, windows: windows, profiles: profiles,
-                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports)
+                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports, processes: processes)
         owners[id] = owner
         return owner
     }

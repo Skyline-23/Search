@@ -71,22 +71,6 @@ enum Web {
         return "\(major).\(min(os.minorVersion, 6))"
     }
 
-    /// One pool for every tab. The property is deprecated and said to do
-    /// nothing now, but a configuration without it gets a pool of its own
-    /// when its view is made — so every new tab started a web process from
-    /// cold, fonts registered and all, on the main thread, before its page
-    /// could begin: 41 to 59 ms from a bookmark or Return to the load
-    /// starting, the window stuck meanwhile. Sharing one lets WebKit have
-    /// the next process ready: 9 to 10 ms, for the same memory and the same
-    /// number of processes (measured with ./bench bookmark URL new, 24 Sep 2026).
-    /// It also carries Search's geolocation provider (see SiteLocation),
-    /// which asks macOS nothing until a page you allowed wants a position.
-    static let pool: WKProcessPool = {
-        let pool = WKProcessPool()
-        SiteLocation.provide(pool)
-        return pool
-    }()
-
     /// Every live page view, for preferences that apply across windows and for the bench.
     @MainActor static var pages: NSHashTable<PageView> { Shared.windows.pageServices.views }
 

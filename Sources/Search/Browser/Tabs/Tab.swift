@@ -1728,7 +1728,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(MeetPiP.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
         // Only a site let reach servers on this Mac (see LocalServers.swift).
-        if let local = LocalServers.script(for: url ?? pageAddress, shy: shy, mode: services.loading.dev) {
+        if let local = LocalServers.script(for: url ?? pageAddress, shy: shy, mode: services.loading.dev,
+                                           processes: services.processes) {
             add(local, .atDocumentStart, mainFrameOnly: true, in: .page)
         }
         // Every frame, in the page's own world: a page an extension lists

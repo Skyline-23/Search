@@ -1,3 +1,4 @@
+import Combine
 import CoreLocation
 import WebKit
 
@@ -50,6 +51,21 @@ private struct GeolocationC {
     }()
 }
 
+@MainActor
+protocol LocationSource {
+    func makeLocator() -> any Locating
+}
+
+struct SystemLocationSource: LocationSource {
+    func makeLocator() -> any Locating { CoreLocator() }
+}
+
+enum LocationEvent {
+    case authorization
+    case found(CLLocation)
+    case failed(Error)
+}
+
 /// What stands in for CoreLocation: the Mac's, or a test's.
 @MainActor
 protocol Locating: AnyObject {
@@ -60,18 +76,15 @@ protocol Locating: AnyObject {
     func ask()
     func start()
     func stop()
-    var statusChanged: (() -> Void)? { get set }
-    var found: ((CLLocation) -> Void)? { get set }
-    var failed: ((Error) -> Void)? { get set }
+    var events: AnyPublisher<LocationEvent, Never> { get }
 }
 
 /// CoreLocation itself, made the first time a page you allowed wants a position.
 @MainActor
 final class CoreLocator: NSObject, Locating, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    var statusChanged: (() -> Void)?
-    var found: ((CLLocation) -> Void)?
-    var failed: ((Error) -> Void)?
+    private let updates = PassthroughSubject<LocationEvent, Never>()
+    var events: AnyPublisher<LocationEvent, Never> { updates.eraseToAnyPublisher() }
 
     override init() {
         super.init()
@@ -88,82 +101,89 @@ final class CoreLocator: NSObject, Locating, @preconcurrency CLLocationManagerDe
     func start() { manager.startUpdatingLocation() }
     func stop() { manager.stopUpdatingLocation() }
 
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { statusChanged?() }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { updates.send(.authorization) }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        if let last = locations.last { found?(last) }
+        if let last = locations.last { updates.send(.found(last)) }
     }
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { failed?(error) }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { updates.send(.failed(error)) }
 }
 
 @MainActor
 final class SiteLocation {
-    static let shared = SiteLocation()
-
-    /// Makes the locator the first time one is needed. A test run gets none,
-    /// so CoreLocation is never touched there; tests put in their own.
-    var makeLocator: @MainActor () -> Locating? = { Store.testing ? nil : CoreLocator() }
-    /// Told when macOS refuses Search the location, so the page you allowed
-    /// isn't simply left with an error and no reason.
-    var refused: (@MainActor () -> Void)? = { Shared.windows.front?.announce("macOS isn't sharing your location with Search") }
-
-    private var locator: Locating?
-    /// The geolocation managers waiting for a position (one per process pool).
-    private var waiting: [Ref] = []
+    private let source: (any LocationSource)?
+    private var locator: (any Locating)?
+    private var updates: AnyCancellable?
+    private var waiting = false
     private var precise = false
     private var told = false
-    /// Every manager the provider was set on.
-    private var provided: [Ref] = []
+    private let refusals = PassthroughSubject<Void, Never>()
+    var refused: AnyPublisher<Void, Never> { refusals.eraseToAnyPublisher() }
 
-    /// WKGeolocationProviderV1, laid out by hand: a version (int), the
-    /// client's pointer, then startUpdating, stopUpdating and
-    /// setEnableHighAccuracy.
-    private static let provider: UnsafeMutableRawPointer = {
-        let start: @convention(c) (Ref?, UnsafeRawPointer?) -> Void = { manager, _ in
-            guard let manager else { return }
-            SiteLocation.onMain { SiteLocation.shared.start(manager) }
-        }
-        let stop: @convention(c) (Ref?, UnsafeRawPointer?) -> Void = { manager, _ in
-            guard let manager else { return }
-            SiteLocation.onMain { SiteLocation.shared.stop(manager) }
-        }
-        let accuracy: @convention(c) (Ref?, Bool, UnsafeRawPointer?) -> Void = { _, on, _ in
-            SiteLocation.onMain { SiteLocation.shared.setPrecise(on) }
-        }
-        let table = UnsafeMutableRawPointer.allocate(byteCount: 16 + 3 * 8, alignment: 8)
-        table.storeBytes(of: Int32(1), toByteOffset: 0, as: Int32.self)
-        table.storeBytes(of: nil, toByteOffset: 8, as: UnsafeRawPointer?.self)
-        table.storeBytes(of: unsafeBitCast(start, to: UnsafeRawPointer.self), toByteOffset: 16, as: UnsafeRawPointer.self)
-        table.storeBytes(of: unsafeBitCast(stop, to: UnsafeRawPointer.self), toByteOffset: 24, as: UnsafeRawPointer.self)
-        table.storeBytes(of: unsafeBitCast(accuracy, to: UnsafeRawPointer.self), toByteOffset: 32, as: UnsafeRawPointer.self)
-        return table
-    }()
+    init(source: (any LocationSource)?) { self.source = source }
 
-    nonisolated private static func onMain(_ work: @escaping @MainActor () -> Void) {
-        if Thread.isMainThread { MainActor.assumeIsolated(work) } else { DispatchQueue.main.async { work() } }
+    // WebKit owns a geolocation manager per pool. Its client pointer does
+    // not retain Swift objects, so let the same pool keep its provider
+    // throughout its lifetime. A late update cannot use a dead manager.
+    private weak var provider: WebKitProvider<SiteLocation>?
+    private var pool: WKProcessPool? { provider?.pool }
+
+    func provide(_ pool: WKProcessPool) {
+        guard provider == nil, let api = GeolocationC.loaded,
+              let manager = api.manager(UnsafeRawPointer(Unmanaged.passUnretained(pool).toOpaque())) else { return }
+        // WKGeolocationProviderV1: version, clientInfo and three C callbacks.
+        let start: @convention(c) (Ref?, Ref?) -> Void = { _, client in
+            SiteLocation.dispatch(.start, to: client)
+        }
+        let stop: @convention(c) (Ref?, Ref?) -> Void = { _, client in
+            SiteLocation.dispatch(.stop, to: client)
+        }
+        let accuracy: @convention(c) (Ref?, Bool, Ref?) -> Void = { _, on, client in
+            SiteLocation.dispatch(.accuracy(on), to: client)
+        }
+        let client = WebKitProvider(self, in: pool, version: 1, callbacks: [
+            unsafeBitCast(start, to: UnsafeRawPointer.self),
+            unsafeBitCast(stop, to: UnsafeRawPointer.self),
+            unsafeBitCast(accuracy, to: UnsafeRawPointer.self)
+        ])
+        provider = client
+        api.setProvider(manager, client.table)
     }
 
-    /// Set on a process pool's geolocation manager, once. Nothing here asks
-    /// macOS anything.
-    nonisolated static func provide(_ pool: WKProcessPool) {
-        onMain {
-            guard let c = GeolocationC.loaded,
-                  let manager = c.manager(UnsafeRawPointer(Unmanaged.passUnretained(pool).toOpaque())),
-                  !shared.provided.contains(manager) else { return }
-            shared.provided.append(manager)
-            c.setProvider(manager, provider)
+    private enum Request: Sendable { case start, stop, accuracy(Bool) }
+
+    nonisolated private static func dispatch(_ request: Request, to client: Ref?) {
+        guard let link = WebKitProvider<SiteLocation>.client(client) else { return }
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { link.owner?.receive(request) }
+        } else {
+            DispatchQueue.main.async { link.owner?.receive(request) }
+        }
+    }
+
+    private func receive(_ request: Request) {
+        guard pool != nil else { return }
+        switch request {
+        case .start: start()
+        case .stop: stop()
+        case .accuracy(let on): setPrecise(on)
         }
     }
 
     // MARK: - WebKit's calls
 
-    func start(_ manager: UnsafeRawPointer) {
-        if !waiting.contains(manager) { waiting.append(manager) }
+    func start() {
+        waiting = true
         told = false
         if locator == nil {
-            locator = makeLocator()
-            locator?.statusChanged = { [weak self] in self?.statusChanged() }
-            locator?.found = { [weak self] in self?.found($0) }
-            locator?.failed = { [weak self] in self?.failed($0) }
+            locator = source?.makeLocator()
+            updates = locator?.events.sink { [weak self] event in
+                guard let self, self.waiting else { return }
+                switch event {
+                case .authorization: self.statusChanged()
+                case .found(let place): self.found(place)
+                case .failed(let error): self.failed(error)
+                }
+            }
         }
         guard let locator else { return fail() }
         locator.precise = precise
@@ -174,9 +194,9 @@ final class SiteLocation {
         }
     }
 
-    func stop(_ manager: UnsafeRawPointer) {
-        waiting.removeAll { $0 == manager }
-        if waiting.isEmpty { locator?.stop() }
+    func stop() {
+        waiting = false
+        locator?.stop()
     }
 
     func setPrecise(_ on: Bool) {
@@ -187,7 +207,7 @@ final class SiteLocation {
     // MARK: - CoreLocation's answers
 
     private func statusChanged() {
-        guard !waiting.isEmpty, let locator else { return }
+        guard waiting, let locator else { return }
         switch locator.status {
         case .notDetermined: break
         case .denied, .restricted: refuse()
@@ -196,7 +216,9 @@ final class SiteLocation {
     }
 
     private func found(_ place: CLLocation) {
-        guard let c = GeolocationC.loaded, !waiting.isEmpty else { return }
+        guard waiting, let pool, let c = GeolocationC.loaded,
+              let manager = c.manager(UnsafeRawPointer(Unmanaged.passUnretained(pool).toOpaque())) else { return }
+        defer { withExtendedLifetime(pool) {} }
         let altitude = place.verticalAccuracy >= 0
         let heading = place.course >= 0
         let speed = place.speed >= 0
@@ -205,7 +227,7 @@ final class SiteLocation {
                                         altitude, place.altitude, altitude, place.verticalAccuracy,
                                         heading, place.course, speed, place.speed) else { return }
         defer { c.release(position) }
-        for manager in waiting { c.changed(manager, position) }
+        c.changed(manager, position)
     }
 
     private func failed(_ error: Error) {
@@ -217,12 +239,13 @@ final class SiteLocation {
 
     /// macOS said no, now or before: the page is told, and you once.
     private func refuse() {
-        if !told { told = true; refused?() }
+        if !told { told = true; refusals.send() }
         fail()
     }
 
     private func fail() {
-        guard let c = GeolocationC.loaded else { return }
-        for manager in waiting { c.failed(manager) }
+        guard waiting, let pool, let c = GeolocationC.loaded,
+              let manager = c.manager(UnsafeRawPointer(Unmanaged.passUnretained(pool).toOpaque())) else { return }
+        withExtendedLifetime(pool) { c.failed(manager) }
     }
 }

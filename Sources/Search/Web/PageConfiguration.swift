@@ -22,7 +22,7 @@ extension PageServices {
         // Web notifications go through the store (see Notifications.swift);
         // a private tab's is left without, and a page there is refused.
         if !shy { connections.notifications(config.websiteDataStore) }
-        config.processPool = Web.pool
+        processes.configure(config)
         // A test run's pretend camera and microphone (see ExtensionCapture).
         if #available(macOS 15.4, *), Store.testing { ExtensionCapture.mockDevices(config.preferences) }
         // Chrome extensions see every page but a private one, unless Settings

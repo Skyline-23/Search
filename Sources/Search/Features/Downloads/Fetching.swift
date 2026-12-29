@@ -416,8 +416,11 @@ final class Fetches: ObservableObject {
     var waitingAfterRefusal: [(Browser, FetchEntry)]?
 
     private let network: (any NetworkStartup)?
+    private let processes: PageProcesses
 
-    init(lists: DownloadDirectory, picker: any DownloadPicking, network: (any NetworkStartup)? = nil) {
+    init(lists: DownloadDirectory, picker: any DownloadPicking, processes: PageProcesses,
+         network: (any NetworkStartup)? = nil) {
+        self.processes = processes
         self.network = network
         self.lists = lists
         self.picker = picker
@@ -719,7 +722,7 @@ final class Fetches: ObservableObject {
         network?.prepareNetwork()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
-        configuration.processPool = Web.pool
+        processes.configure(configuration)
         configuration.applicationNameForUserAgent = Web.userAgentName
         return (WKWebView(frame: .zero, configuration: configuration), true)
     }

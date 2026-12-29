@@ -14,6 +14,7 @@ final class LiveApplication: ApplicationSource {
     private let sync = SyncEnvironment.application
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
+    private var locationNotice: AnyCancellable?
     private var updateNotices: AnyCancellable?
     private lazy var packages = DevToolsPackages(
         settings: settings, sessions: proxy.sessions, folder: folder,
@@ -85,7 +86,13 @@ final class LiveApplication: ApplicationSource {
                                               deliver: !Store.testing)
         let sessions = WebsiteSessions(settings: settings, directory: directory, folder: folder,
                                        policy: network, observeInput: true, restorations: network.restorations)
-        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: DownloadPicker(), network: network)
+        let location = SiteLocation(source: Store.testing ? nil : SystemLocationSource())
+        locationNotice = location.refused.sink { [weak windows] in
+            windows?.front?.announce("macOS isn't sharing your location with Search")
+        }
+        let processes = PageProcesses(location: location)
+        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: DownloadPicker(),
+                              processes: processes, network: network)
         let screenshots = Screenshots(settings: settings)
         captured = screenshots.added.sink { [weak windows, lists = fetches.lists] capture in
             lists.list(for: windows?.front?.profileID ?? Profile.personalID).add(capture)
@@ -97,6 +104,7 @@ final class LiveApplication: ApplicationSource {
         let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
+            processes: processes,
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"),
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),

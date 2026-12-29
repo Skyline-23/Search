@@ -22,7 +22,7 @@ final class DownloadDirectoryTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("downloads-\(id.uuidString).json")
-        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker())
+        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: .isolated())
         let active = fetches.lists.list(for: id)
         let item = Keep(name: "local.zip", from: "example.test", path: "/fixture/local.zip",
                         date: Date(), address: "https://example.test/local.zip")
@@ -56,8 +56,8 @@ final class DownloadDirectoryTests: XCTestCase {
     }
 
     func testTwoRegistriesDoNotRetireEachOthersListsOrRetainLateArrivals() {
-        let one = Fetches(lists: .transient(), picker: TestDownloadPicker())
-        let two = Fetches(lists: .transient(), picker: TestDownloadPicker())
+        let one = Fetches(lists: .transient(), picker: TestDownloadPicker(), processes: .isolated())
+        let two = Fetches(lists: .transient(), picker: TestDownloadPicker(), processes: .isolated())
         let id = UUID()
         let first = one.lists.list(for: id)
         let second = two.lists.list(for: id)
