@@ -15,12 +15,12 @@ final class BenchClientGoneTests: XCTestCase {
 
     func testAScriptGoneBeforeItsAnswerLeavesTheBenchRunning() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
-        defer { Shared.windows.discard(browser) }
-        Bench.shared.start(for: browser)
-        defer { Bench.shared.stop() }
-        XCTAssertTrue(Bench.shared.running)
+        let windows = isolatedWindows()
+        let browser = windows.makeWindow(record: WindowRecord())
+        windows.register(browser)
+        browser.automation.bench.start(for: browser)
+        defer { browser.automation.bench.stop() }
+        XCTAssertTrue(browser.automation.bench.running)
 
         // Gone before the bench took the connection: nothing turns the main
         // run loop, which the bench is on, in between.

@@ -47,6 +47,18 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertTrue(other.typing.typed.isEmpty)
     }
 
+    func testAutomationRejectsAWindowFromAnotherRegistry() {
+        let first = isolatedWindows(), second = isolatedWindows()
+        let one = first.makeWindow(record: WindowRecord())
+        let two = first.makeWindow(record: WindowRecord())
+        let other = second.makeWindow(record: WindowRecord())
+        defer { one.closeAll(); two.closeAll(); other.closeAll() }
+        XCTAssertTrue(one.automation.bench === two.automation.bench)
+        XCTAssertFalse(one.automation.bench === other.automation.bench)
+        one.automation.bench.start(for: other)
+        XCTAssertFalse(one.automation.bench.running)
+    }
+
     func testTwoRegistriesDoNotShareTheFrontWindowOrTheListOfOwners() {
         var configuration = AppDependencies.live
         configuration.launch = .init()

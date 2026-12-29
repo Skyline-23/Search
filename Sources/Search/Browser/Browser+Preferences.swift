@@ -134,10 +134,10 @@ extension Browser {
             .sink { [weak self] on in
                 guard let self else { return }
                 if on {
-                    automation.bench().start(for: self)
-                    announce(automation.bench().running ? "Scripts can drive Search — see ./bench" : "The bench couldn't open")
+                    automation.bench.start(for: self)
+                    announce(automation.bench.running ? "Scripts can drive Search — see ./bench" : "The bench couldn't open")
                 } else {
-                    automation.bench().stop()
+                    automation.bench.stop()
                     announce("The bench is closed")
                 }
             }

@@ -25,7 +25,6 @@ struct AppDependencies: ApplicationSource {
     let floater: Float
     var fetches: Fetches
     var web: WebServices
-    let automation: AutomationServices
     var importRecords: ImportRecords
     var historyImport: HistoryImport
     var imports: FileImports
@@ -52,7 +51,6 @@ struct AppDependencies: ApplicationSource {
                          contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),
-        automation: AutomationServices(bench: { .shared }, agents: { .shared }),
         importRecords: ImportRecords(store: Shared.prefs.store),
         historyImport: HistoryImport(worker: HistoryMergeWorker()),
         imports: FileImports(), exports: FileExports(),
@@ -105,7 +103,7 @@ struct AppDependencies: ApplicationSource {
         CustomFilters.shared.start()
         if #available(macOS 15.4, *) { Extensions.of(window.profileID).start(for: window) }
         if prefs.bench {
-            window.automation.bench().start(for: window)
+            window.automation.bench.start(for: window)
         } else if prefs.benchRefused {
             window.announce("“Let a script drive Search” was turned on outside Settings, and stays off")
         }

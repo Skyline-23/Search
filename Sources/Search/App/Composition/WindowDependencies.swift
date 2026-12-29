@@ -31,8 +31,12 @@ struct WebServices {
 
 @MainActor
 struct AutomationServices {
-    let bench: () -> Bench
-    let agents: () -> AgentControl
+    let bench: Bench
+    let agents: () -> AgentControl = { .shared }
+
+    init(windows: Browsers) {
+        bench = Bench(windows: windows)
+    }
 }
 
 @MainActor
@@ -60,7 +64,7 @@ extension AppDependencies {
         return WindowDependencies(windows: windows, shown: shown, profile: directory.dependencies(for: shown),
                                   preferences: preferences,
                                   defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
-                                  automation: automation, signIn: signIn(), addressWorker: makeAddressWorker(),
+                                  automation: windows.automation, signIn: signIn(), addressWorker: makeAddressWorker(),
                                   pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)
     }
 }

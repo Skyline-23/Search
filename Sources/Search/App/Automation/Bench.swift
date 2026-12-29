@@ -34,7 +34,12 @@ final class Bench {
     static var iconsHeld = false
     static var dropdownMade: (ms: Double, rows: Int) = (0, 0)
 
-    static let shared = Bench()
+    private weak var registry: Browsers?
+
+    init(windows: Browsers) {
+        registry = windows
+    }
+
     /// The column's edge held at a width by "edgetime", or let go (nil).
     static let edgeHeld = Notification.Name("search.bench.edgeHeld")
     private var awake: NSObjectProtocol?
@@ -189,7 +194,7 @@ final class Bench {
     // MARK: - starting and stopping
 
     func start(for browser: Browser) {
-        guard !running else { return }
+        guard browser.windows === registry, !running else { return }
         let token = Store.testing ? nil : Bench.makeToken()
         guard Store.testing || token != nil else { return }
         self.browser = browser
@@ -387,11 +392,12 @@ final class Bench {
         let patience = (request["do"] as? String) == "wait" ? (request["seconds"] as? Double ?? 30) + 5 :
             (request["do"] as? String) == "import-file" ? (request["timeout"] as? Double ?? 120) : 25
         DispatchQueue.main.asyncAfter(deadline: .now() + patience) { answer(["error": "no answer within \(Int(patience)) s"]) }
+        guard let registry else { return answer(["error": "no browser"]) }
         // --window N: the Nth window's browser, oldest first; the first
         // window's otherwise.
-        let picked = (request["window"] as? Int).flatMap { n in Shared.windows.all.indices.contains(n - 1) ? Shared.windows.all[n - 1] : nil }
-        let live = browser.flatMap { b in Shared.windows.all.contains { $0 === b } ? b : nil }
-        guard let browser = picked ?? live ?? Shared.windows.primary else {
+        let picked = (request["window"] as? Int).flatMap { n in registry.all.indices.contains(n - 1) ? registry.all[n - 1] : nil }
+        let live = browser.flatMap { b in registry.all.contains { $0 === b } ? b : nil }
+        guard let browser = picked ?? live ?? registry.primary else {
             answer(["error": "no browser"])
             return
         }
@@ -1155,14 +1161,14 @@ final class Bench {
             if let at = request["at"] as? [Double], at.count == 2 {
                 // Let go at a point of the screen, as a drag out of the row.
                 let taken = browser.dragOut(tab, at: NSPoint(x: at[0], y: at[1]))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(["taken": taken, "windows": Shared.windows.all.count]) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(["taken": taken, "windows": registry.all.count]) }
                 return
             }
             let n = request["to"] as? Int
-            let target = n.flatMap { Shared.windows.all.indices.contains($0 - 1) ? Shared.windows.all[$0 - 1] : nil }
+            let target = n.flatMap { registry.all.indices.contains($0 - 1) ? registry.all[$0 - 1] : nil }
             if n != nil, target == nil { answer(["error": "no window \(n ?? 0)"]); return }
             browser.moveToWindow(tab, target)
-            answer(["windows": Shared.windows.all.count])
+            answer(["windows": registry.all.count])
 
         case "iphoneask":
             // The iPhone beta's waitlist places (IPhoneAsk.swift). "state":
@@ -1336,9 +1342,9 @@ final class Bench {
                     "tabs": Tab.live.allObjects.count,
                     "pages": pages.count,
                     "processes": pids.sorted(),
-                    "inRows": Shared.windows.all.reduce(0) { $0 + $1.tabs.count + $1.parkedTabs.count },
-                    "built": Shared.windows.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.built != nil }.count },
-                    "windows": Shared.windows.all.count,
+                    "inRows": registry.all.reduce(0) { $0 + $1.tabs.count + $1.parkedTabs.count },
+                    "built": registry.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.built != nil }.count },
+                    "windows": registry.all.count,
                     "urls": pages.map { $0.url?.absoluteString ?? "" },
                     "gpu": pages.map { ask($0, "_gpuProcessIdentifier") }.first { $0 > 0 } ?? 0,
                     "network": pages.map { ask($0.configuration.websiteDataStore, "_networkProcessIdentifier") }.first { $0 > 0 } ?? 0,
@@ -1368,16 +1374,16 @@ final class Bench {
             guard Store.testing else { answer(["error": "windows only works on a --test run"]); return }
             let n = (request["n"] as? Int).map { $0 - 1 }
             switch request["action"] as? String {
-            case "new": Shared.windows.newWindow()
+            case "new": registry.newWindow()
             case "close":
-                guard let n, Shared.windows.all.indices.contains(n) else { answer(["error": "no window \((n ?? -1) + 1)"]); return }
-                Shared.windows.all[n].window?.close()
-            case "reopen": _ = Shared.windows.reopenWindow()
+                guard let n, registry.all.indices.contains(n) else { answer(["error": "no window \((n ?? -1) + 1)"]); return }
+                registry.all[n].window?.close()
+            case "reopen": _ = registry.reopenWindow()
             case "front":
                 // The Nth window as if it had come to the front; a hidden
                 // probe's windows never become key on their own.
-                guard let n, Shared.windows.all.indices.contains(n) else { answer(["error": "no window \((n ?? -1) + 1)"]); return }
-                Shared.windows.becameKey(Shared.windows.all[n])
+                guard let n, registry.all.indices.contains(n) else { answer(["error": "no window \((n ?? -1) + 1)"]); return }
+                registry.becameKey(registry.all[n])
             case "link":
                 // A link from another app, the way macOS hands it over, and
                 // "sender" the app's name, as its event says.
@@ -1391,16 +1397,16 @@ final class Bench {
                 answer(["opened": Links.open(url, in: space, little: request["little"] as? Bool == true)])
                 return
             case "frame":
-                guard let n, Shared.windows.all.indices.contains(n), let f = request["frame"] as? [Double], f.count == 4 else { answer(["error": "frame needs N X Y W H"]); return }
-                Shared.windows.all[n].window?.setFrame(NSRect(x: f[0], y: f[1], width: f[2], height: f[3]), display: false)
+                guard let n, registry.all.indices.contains(n), let f = request["frame"] as? [Double], f.count == 4 else { answer(["error": "frame needs N X Y W H"]); return }
+                registry.all[n].window?.setFrame(NSRect(x: f[0], y: f[1], width: f[2], height: f[3]), display: false)
             default: break
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                answer(["windows": Shared.windows.all.enumerated().map { index, b -> [String: Any] in
+                answer(["windows": registry.all.enumerated().map { index, b -> [String: Any] in
                     [
-                        "n": index + 1, "front": b === Shared.windows.front, "scene": b.inScene,
+                        "n": index + 1, "front": b === registry.front, "scene": b.inScene,
                         "shown": b.window?.isVisible ?? false, "files": b.usesFiles,
-                        "away": Shared.windows.isAway(b.window),
+                        "away": registry.isAway(b.window),
                         "space": b.space.name, "tabs": b.tabs.map { $0.address?.absoluteString ?? "" },
                         "ids": b.tabs.map(Bench.short),
                         "profile": Profiles.shared.profile(b.profileID).name,
@@ -1414,7 +1420,7 @@ final class Bench {
                         "inWindowMenu": !(b.window?.isExcludedFromWindowsMenu ?? true),
                         "folded": b.folded, "open": b.isOpen, "shut": b.shut,
                     ]
-                }, "closedWindows": Shared.windows.lastClosedAt != nil, "keptAway": Shared.windows.keptAway,
+                }, "closedWindows": registry.lastClosedAt != nil, "keptAway": registry.keptAway,
                    "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" }])
             }
 
@@ -2233,9 +2239,9 @@ final class Bench {
                 out["gpu"] = pages.map { ask($0, "_gpuProcessIdentifier") }.first { $0 > 0 } ?? 0
                 out["network"] = pages.map { ask($0.configuration.websiteDataStore, "_networkProcessIdentifier") }.first { $0 > 0 } ?? 0
                 out["tabs"] = browser.tabs.count
-                out["inRows"] = Shared.windows.all.reduce(0) { $0 + $1.tabs.count + $1.parkedTabs.count }
-                out["built"] = Shared.windows.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.built != nil }.count }
-                out["asleep"] = Shared.windows.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.asleep }.count }
+                out["inRows"] = registry.all.reduce(0) { $0 + $1.tabs.count + $1.parkedTabs.count }
+                out["built"] = registry.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.built != nil }.count }
+                out["asleep"] = registry.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.asleep }.count }
                 out["log"] = PerfLog.state()
                 answer(out)
             }
@@ -2553,8 +2559,8 @@ final class Bench {
                                     Double(index(browser.spaceID)), Double(index(browser.spaceMotion.coming)),
                                     Double(index(browser.washSpace.id)), mix.map { worn($0.from) } ?? -1,
                                     mix.map { worn($0.toward) } ?? -1, mix.map { Double($0.amount) } ?? -1,
-                                    drawn(browser), Shared.windows.front === browser ? 1 : 0, Shared.windows.front.map(drawn) ?? -1,
-                                    home(browser), Shared.windows.front.map(home) ?? -1])
+                                    drawn(browser), registry.front === browser ? 1 : 0, registry.front.map(drawn) ?? -1,
+                                    home(browser), registry.front.map(home) ?? -1])
                 }
             }
             RunLoop.main.add(sampler, forMode: .common)
@@ -5270,7 +5276,7 @@ final class Bench {
             // a download's): whether a browser window is brought. Only asked:
             // a hidden probe's windows are never ordered in.
             var reopens: Bool?
-            if let anyShown = request["reopen"] as? Bool { reopens = Shared.windows.reopening(anyShown: anyShown) }
+            if let anyShown = request["reopen"] as? Bool { reopens = registry.reopening(anyShown: anyShown) }
             switch request["app"] as? String {
             case "left":
                 // The little window off every screen; the page taken for a
@@ -5300,7 +5306,7 @@ final class Bench {
                         "windows": NSApp.windows.map { w -> [String: Any] in
                             ["class": "\(type(of: w))", "visible": w.isVisible, "key": w.canBecomeKey, "main": w.canBecomeMain,
                              "menu": !w.isExcludedFromWindowsMenu, "behavior": w.collectionBehavior.rawValue,
-                             "level": w.level.rawValue, "mini": w.isMiniaturized, "browser": Shared.windows.browser(for: w) != nil,
+                             "level": w.level.rawValue, "mini": w.isMiniaturized, "browser": registry.browser(for: w) != nil,
                              "frame": [w.frame.minX, w.frame.minY, w.frame.width, w.frame.height], "alpha": w.alphaValue]
                         }])
             }
@@ -5473,7 +5479,7 @@ final class Bench {
                 browser.toggleFloat()
                 DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1)) {
                     answer(["showing": browser.floater.showing, "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? "",
-                            "window": Shared.windows.all.firstIndex { $0 === browser }.map { $0 + 1 } ?? 0])
+                            "window": registry.all.firstIndex { $0 === browser }.map { $0 + 1 } ?? 0])
                 }
                 return
             }
@@ -5481,21 +5487,21 @@ final class Bench {
             // forward, and that it makes none. In a test run nothing is ordered
             // in; the window it would bring is told instead.
             if request["action"] as? String == "return" {
-                let owner = Shared.windows.all.first { $0.floating != nil }
-                let made = Shared.windows.all.count, numbers = Set(NSApp.windows.map(\.windowNumber))
+                let owner = registry.all.first { $0.floating != nil }
+                let made = registry.all.count, numbers = Set(NSApp.windows.map(\.windowNumber))
                 // What the button brought forward before the fix: the app's first window.
                 let first = NSApp.windows.first { $0.contentView != nil }
-                let firstKind = first.map { w in Shared.windows.browser(for: w) === owner ? "owner" : Shared.windows.browser(for: w) != nil ? "other browser" : "\(type(of: w))" } ?? "none"
+                let firstKind = first.map { w in registry.browser(for: w) === owner ? "owner" : registry.browser(for: w) != nil ? "other browser" : "\(type(of: w))" } ?? "none"
                 browser.floater.onReturn?()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     let to = Browser.returnedTo
-                    answer(["showing": browser.floater.showing, "floating": Shared.windows.all.contains { $0.floating != nil },
-                            "owner": owner.flatMap { o in Shared.windows.all.firstIndex { $0 === o }.map { $0 + 1 } } ?? 0,
-                            "to": to.flatMap { t in Shared.windows.all.firstIndex { $0 === t }.map { $0 + 1 } } ?? 0,
+                    answer(["showing": browser.floater.showing, "floating": registry.all.contains { $0.floating != nil },
+                            "owner": owner.flatMap { o in registry.all.firstIndex { $0 === o }.map { $0 + 1 } } ?? 0,
+                            "to": to.flatMap { t in registry.all.firstIndex { $0 === t }.map { $0 + 1 } } ?? 0,
                             "active": (to ?? owner)?.active.map(Bench.short) ?? "",
                             "space": (to ?? owner)?.space.name ?? "",
                             "firstWindow": firstKind,
-                            "browsersMade": Shared.windows.all.count - made,
+                            "browsersMade": registry.all.count - made,
                             "windowsMade": NSApp.windows.filter { !numbers.contains($0.windowNumber) && $0.isVisible }.count,
                             "onScreen": NSApp.windows.filter { w in w.isVisible && w.alphaValue > 0 && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }.count])
                 }
@@ -6576,7 +6582,7 @@ final class Bench {
                 // Browser.openInLittleWindow). `id` is the bench's short id,
                 // looked for in every window, lifted by the window it is in.
                 let found = request["id"] == nil ? browser.active.map { (browser, $0) }
-                    : Shared.windows.all.lazy.compactMap { owner in self.find(request, in: owner).map { (owner, $0) } }.first
+                    : registry.all.lazy.compactMap { owner in self.find(request, in: owner).map { (owner, $0) } }.first
                 guard let (owner, tab) = found else { answer(["error": "no tab to lift"]); return }
                 owner.openInLittleWindow(tab)
             default:
@@ -6637,7 +6643,7 @@ final class Bench {
                 let m = (request["window"] as? Int ?? 1) - 1, n = (request["tab"] as? Int ?? 1) - 1
                 let window = request["little"] as? Bool == true
                     ? LittleWindow.all.last.flatMap { NSApp.window(withWindowNumber: $0.windowNumber) }
-                    : Shared.windows.all.indices.contains(m) ? Shared.windows.all[m].window : nil
+                    : registry.all.indices.contains(m) ? registry.all[m].window : nil
                 guard let window, case let tabs = window.scriptTabs, tabs.indices.contains(n)
                 else { answer(["error": "applescript set: no such tab"]); return }
                 let tab = Scripting.shown(in: window)[n]
@@ -6661,7 +6667,7 @@ final class Bench {
                 ["tabs": window?.scriptTabs.map(\.url) ?? [], "current": window?.scriptCurrentTab?.url ?? NSNull(),
                  "space": window?.scriptSpace ?? NSNull(), "profile": window?.scriptProfile ?? NSNull()]
             }
-            answer(["windows": Shared.windows.all.map { read($0.window) },
+            answer(["windows": registry.all.map { read($0.window) },
                     "littles": LittleWindow.all.map { read(NSApp.window(withWindowNumber: $0.windowNumber)) },
                     "currentProfile": (NSApp.scriptCurrentProfile as? ScriptProfile)?.name ?? NSNull()])
 
@@ -6690,7 +6696,7 @@ final class Bench {
             }
             // A turn later, once the switch's and the key's sinks have run.
             DispatchQueue.main.async {
-                let front = Shared.windows.front ?? browser
+                let front = registry.front ?? browser
                 answer([
                     "on": prefs.launcher,
                     "key": prefs.launcherKey?.combo.display ?? "",
@@ -6703,7 +6709,7 @@ final class Bench {
                     "offers": launcher.offers.map { ["url": $0.url.absoluteString, "open": $0.tab != nil, "kind": "\($0.kind)"] },
                     // The window's own field, which the launcher's never shows in.
                     "editing": front.editing,
-                    "windows": Shared.windows.all.filter { $0.isOpen && !$0.isPopup }.count,
+                    "windows": registry.all.filter { $0.isOpen && !$0.isPopup }.count,
                     "tabs": front.tabs.map { ["id": Bench.short($0), "address": $0.address?.absoluteString ?? "", "private": $0.shy] },
                     "active": front.active.map { Bench.short($0) } ?? "",
                 ])
@@ -7102,7 +7108,7 @@ final class Bench {
             case "window":
                 // A window of the profile, made while the app stays hidden.
                 guard let named else { answer(["error": "no such profile"]); return }
-                Shared.windows.open(profile: named.id)
+                registry.open(profile: named.id)
             case "rename":
                 guard let named, let to = request["to"] as? String else { answer(["error": "rename needs name and to"]); return }
                 profiles.rename(named.id, to: to)
@@ -7786,10 +7792,10 @@ final class Bench {
         case "moveWindow":
             guard let page = tab() else { answer(["error": "split moveWindow needs id"]); return }
             let target = (request["targetWindow"] as? Int).flatMap { n in
-                Shared.windows.all.indices.contains(n - 1) ? Shared.windows.all[n - 1] : nil
+                browser.windows.all.indices.contains(n - 1) ? browser.windows.all[n - 1] : nil
             }
             browser.moveToWindow(page, target)
-            reply(["windows": Shared.windows.all.count])
+            reply(["windows": browser.windows.all.count])
 
         case "rows":
             reply(["rows": browser.allRows().mapValues { row in

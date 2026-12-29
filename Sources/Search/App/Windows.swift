@@ -352,6 +352,7 @@ final class Browsers {
     let sessions: SessionRows
     private let source: any ApplicationSource
     private(set) lazy var application = source.makeDependencies()
+    private(set) lazy var automation = AutomationServices(windows: self)
     private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
     var directory: ProfileDirectory { application.directory }
     private let input: WindowInput?

@@ -85,7 +85,7 @@ extension Browser {
     }
 
     func copyBenchToken() {
-        guard let token = automation.bench().token else {
+        guard let token = automation.bench.token else {
             announce("The bench isn't listening")
             return
         }
