@@ -35,3 +35,16 @@ SEARCH_TEST_DEVTOOLS="$PWD/build/devtools" python3 Tests/run-ci-tests.py --suite
 ```
 
 A loaded package stays in the process. With this setting the runner gives Lite, Full and the source-map probe one fresh process each, preserving the order of the methods within a suite. Running the package tests together through a single filter can leave Full loaded while Lite checks its initial state.
+
+## Test processes and timing
+
+Use `--jobs` to limit Swift compiler jobs and `--workers` to lower the test process limit. The runner starts at most three workers. It reserves two logical CPUs and one third of reported free memory, then budgets three GiB per worker for XCTest and its WebKit children. If it cannot measure the machine it uses one worker.
+
+SearchCore test products and the [audited independent products](swift_workers.py) may overlap. The remaining UI products take turns because they can change focus, the pasteboard or window state. New app suites enter this group by default. Benchmarks, the proxy admission deadline test, download journeys and developer package probes run alone. Each process gets a separate test home.
+
+For a comparison at one revision, run both commands with the same developer packages and build settings. The report records timings and outcomes by identifier. It does not include console output.
+
+```sh
+python3 Tests/run-ci-tests.py --workers 1 --report /tmp/search-serial.json
+python3 Tests/run-ci-tests.py --report /tmp/search-parallel.json
+```

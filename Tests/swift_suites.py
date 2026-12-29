@@ -218,7 +218,7 @@ def process_groups(listing, products, packages_built):
     return groups
 
 
-def finished_cases(output):
+def reported_cases(output):
     # XCTest exits successfully for a filter that selected zero cases.
-    return sorted(f"{suite}/{method}" for suite, method in re.findall(
-        r"Test Case '-\[(\S+) (\w+)\]' (?:passed|failed|skipped)\b", output))
+    return [(f"{suite}/{method}", outcome) for suite, method, outcome in re.findall(
+        r"Test Case '-\[(\S+) (\w+)\]' (passed|failed|skipped)\b", output)]

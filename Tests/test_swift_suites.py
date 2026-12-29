@@ -1,8 +1,10 @@
 """Exercise the real manifests without building the application."""
 from pathlib import Path
 import unittest
+from threading import Barrier, Lock
 
-from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, finished_cases, isolated_suites, process_groups
+from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, reported_cases, isolated_suites, process_groups
+from swift_workers import batches, capacity, execute
 
 
 class SwiftSuitesTests(unittest.TestCase):
@@ -109,11 +111,47 @@ class SwiftSuitesTests(unittest.TestCase):
 
     def test_empty_filter_and_incomplete_test_do_not_count_as_success(self):
         started = "Test Case '-[Module.Suite testOne]' started."
-        self.assertFalse(finished_cases("Executed 0 tests"))
-        self.assertFalse(finished_cases(started))
+        self.assertFalse(reported_cases("Executed 0 tests"))
+        self.assertFalse(reported_cases(started))
         for result in ("passed", "skipped", "failed"):
             output = f"{started}\nTest Case '-[Module.Suite testOne]' {result} (0.3 seconds)."
-            self.assertEqual(finished_cases(output), ["Module.Suite/testOne"])
+            self.assertEqual(reported_cases(output), [("Module.Suite/testOne", result)])
+
+    def test_capacity_reserves_memory_and_respects_a_serial_run(self):
+        gib = 1024 ** 3
+        self.assertEqual(capacity(2, 32 * gib, 100), 1)
+        self.assertEqual(capacity(12, 36 * gib, 5), 1)
+        self.assertEqual(capacity(12, 36 * gib, 60), 3)
+        self.assertEqual(capacity(12, 36 * gib, 60, 1), 1)
+
+    def test_core_work_overlaps_one_ui_worker_and_measurements_run_alone(self):
+        samples = [("SearchTabTests", ["SearchTabTests.A/testX", "SearchTabTests.RowTimingTests/testMove"]),
+                   ("SearchWindowTests", ["SearchWindowTests.B/testY"])]
+        work = list(batches(Path("."), Path("."), samples))
+        work.extend(batches(Path("."), Path("."), [("URLRulesTests", ["URLRulesTests.C/testZ"])], core=True))
+        self.assertEqual([b.lane for b in work], ["ui", "alone", "ui", "independent"])
+        lock = Lock()
+        active = []
+        gate = Barrier(2, timeout=5)
+
+        def check(batch):
+            with lock:
+                if batch.lane == "alone":
+                    self.assertFalse(active)
+                if batch.lane == "ui":
+                    self.assertNotIn("ui", active)
+                self.assertNotIn("alone", active)
+                active.append(batch.lane)
+            if batch is work[0] or batch is work[-1]:
+                gate.wait()
+            with lock:
+                active.remove(batch.lane)
+            return batch.cases
+
+        expected = [case for _, cases in samples for case in cases] + ["URLRulesTests.C/testZ"]
+        self.assertEqual(sorted(case for group in execute(work, 3, check) for case in group), sorted(expected))
+        self.assertEqual(sorted(case for group in execute(work, 1, lambda b: b.cases) for case in group),
+                         sorted(expected))
 
 
 if __name__ == "__main__":
