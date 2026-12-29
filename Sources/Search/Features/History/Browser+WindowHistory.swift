@@ -159,7 +159,7 @@ extension Browser {
                 browser.forgetClosed(since: cutoff)
             }
             windows.forgetClosed(spaces: Set(all), since: cutoff)
-            ClosedWindows.forgetClosed(spaces: Set(all), since: cutoff)
+            windows.journals.closed.forgetClosed(spaces: Set(all), since: cutoff)
         }
         if let cutoff {
             // A partial clear: where files came from in the range, and the

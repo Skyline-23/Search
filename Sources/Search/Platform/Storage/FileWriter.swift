@@ -120,5 +120,13 @@ final class FileWriter: Sendable {
         }
     }
 
+    func recover(_ file: URL, reads: (Data) -> Bool) -> Data? {
+        guard let backups else {
+            Store.quarantine(file)
+            return nil
+        }
+        return backups.restore(file, reads: reads)
+    }
+
     func drain() { queue.sync {} }
 }

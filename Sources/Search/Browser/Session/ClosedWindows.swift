@@ -9,7 +9,8 @@ import Foundation
 /// Before this, a closed window's tabs lived only in `Windows.closed`, an
 /// in-memory list for ⇧⌘T: gone for good once the app quit or crashed,
 /// with nothing in History to bring it back.
-enum ClosedWindows {
+@MainActor
+final class ClosedWindows {
     struct Entry: Codable, Identifiable {
         var id: UUID
         var profileID: UUID
@@ -18,12 +19,18 @@ enum ClosedWindows {
         var record: WindowRecord
     }
 
-    private static var file: URL { Store.file("closed-windows.json") }
+    private let file: URL
+    private let writer: FileWriter
+
+    init(file: URL, writer: FileWriter) {
+        self.file = file
+        self.writer = writer
+    }
     /// Old entries fall off the end rather than growing the file forever.
-    private static let cap = 25
+    private let cap = 25
 
     /// Called where a window actually goes for good (see Browsers.retire).
-    static func remember(_ record: WindowRecord, profileID: UUID) {
+    func remember(_ record: WindowRecord, profileID: UUID) {
         let tabCount = record.rows.values.reduce(0) { $0 + $1.tabs.count }
         guard tabCount > 0 else { return }
         var entries = all()
@@ -33,15 +40,14 @@ enum ClosedWindows {
     }
 
     /// Newest first, a profile's own only.
-    static func all(profileID: UUID) -> [Entry] {
+    func all(profileID: UUID) -> [Entry] {
         all().filter { $0.profileID == profileID }.sorted { $0.closedAt > $1.closedAt }
     }
 
     /// Brings the entry back as its own window — its tabs, its pins, where
     /// it was — and takes it out of History: ⇧⌘T and a History click would
     /// otherwise both offer the same window back.
-    @MainActor
-    static func restore(_ id: UUID, in windows: Browsers) {
+    func restore(_ id: UUID, in windows: Browsers) {
         guard let entry = take(id) else { return }
         let browser = windows.makeWindow(record: entry.record)
         windows.open(browser, frame: entry.record.rect)
@@ -51,7 +57,7 @@ enum ClosedWindows {
     /// History once, for ⇧⌘T (Browsers.reopenWindow) too, so History doesn't
     /// offer a window a second time once that's brought it back.
     @discardableResult
-    static func take(_ id: UUID) -> Entry? {
+    func take(_ id: UUID) -> Entry? {
         var entries = all()
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
         let entry = entries.remove(at: index)
@@ -60,14 +66,14 @@ enum ClosedWindows {
     }
 
     /// A profile deleted: its closed windows go with it.
-    static func forget(profileID: UUID) {
+    func forget(profileID: UUID) {
         write(all().filter { $0.profileID != profileID })
     }
 
     /// Closed windows of `spaces` closed since `cutoff` (nil: all of them),
     /// gone with the history: History no longer offers a window whose pages
     /// were cleared (see Browsers.forgetClosed, the same reasoning).
-    static func forgetClosed(spaces: Set<UUID>, since cutoff: Date?) {
+    func forgetClosed(spaces: Set<UUID>, since cutoff: Date?) {
         write(all().filter { entry in
             !(spaces.contains(entry.record.space) && (cutoff.map { entry.closedAt >= $0 } ?? true))
         })
@@ -75,28 +81,27 @@ enum ClosedWindows {
 
     /// Read once a run: the History menu asks on every rebuild, and every
     /// change goes through `write`, which keeps this up to date.
-    private static var cache: (file: URL, entries: [Entry])?
+    private var cache: [Entry]?
 
-    private static func all() -> [Entry] {
-        if let cache, cache.file == file { return cache.entries }
+    private func all() -> [Entry] {
+        if let cache { return cache }
         let entries = read()
-        cache = (file, entries)
+        cache = entries
         return entries
     }
 
-    private static func read() -> [Entry] {
+    private func read() -> [Entry] {
         guard let data = try? Data(contentsOf: file) else { return [] }
         if let entries = try? JSONDecoder().decode([Entry].self, from: data) { return entries }
         // A file that's there but won't decode isn't the same as no file:
         // set aside, and the newest readable copy brought back in its place
         // (see Session.readIfPresent, the same reasoning).
-        let kept = Store.recover(file) { (try? JSONDecoder().decode([Entry].self, from: $0)) != nil }
+        let kept = writer.recover(file) { (try? JSONDecoder().decode([Entry].self, from: $0)) != nil }
         return kept.flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
     }
 
-    private static func write(_ entries: [Entry]) {
-        let snapshot = entries
-        cache = (file, entries)
-        Disk.write(file, now: true) { try? JSONEncoder().encode(snapshot) }
+    private func write(_ entries: [Entry]) {
+        cache = entries
+        writer.writeJSON(entries, to: file, now: true)
     }
 }

@@ -33,6 +33,6 @@ private struct LiveProfileCleanup: ProfileCleanup {
 
     func eraseClosedTabs(_ profile: UUID) {
         windows.journals.forgetArchive(profile: profile)
-        ClosedWindows.forget(profileID: profile)
+        windows.journals.closed.forget(profileID: profile)
     }
 }

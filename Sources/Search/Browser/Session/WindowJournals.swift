@@ -6,6 +6,7 @@ import Foundation
 final class WindowJournals {
     private let folder: URL
     let writer: FileWriter
+    private(set) lazy var closed = ClosedWindows(file: folder.appendingPathComponent("closed-windows.json"), writer: writer)
     private var archives: [UUID: Archive] = [:]
 
     init(folder: URL, writer: FileWriter) {

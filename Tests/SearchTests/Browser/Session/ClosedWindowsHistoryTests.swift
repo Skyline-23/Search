@@ -25,16 +25,30 @@ final class ClosedWindowsHistoryTests: WindowTestCase {
         return record
     }
 
+    func testASecondRootDoesNotShareTheClosedWindowCacheOrEraseTheFirst() {
+        let profile = Profile.personalID
+        let other = isolatedWindows()
+        let item = record(row(["https://kept.example"]))
+        let journal = testWindows.journals.closed
+        journal.remember(item, profileID: profile)
+        XCTAssertTrue(other.journals.closed.all(profileID: profile).isEmpty)
+        other.journals.closed.forget(profileID: profile)
+        XCTAssertEqual(journal.all(profileID: profile).first?.id, item.id)
+        let reopened = ClosedWindows(file: testFolder.appendingPathComponent("closed-windows.json"),
+                                     writer: FileWriter(backups: nil))
+        XCTAssertEqual(reopened.all(profileID: profile).first?.id, item.id)
+    }
+
     func testRememberingSkipsAnEmptyWindow() {
         let profile = UUID()
-        ClosedWindows.remember(record(row([])), profileID: profile)
-        XCTAssertTrue(ClosedWindows.all(profileID: profile).isEmpty, "nothing to bring back for a window with no tabs")
+        testWindows.journals.closed.remember(record(row([])), profileID: profile)
+        XCTAssertTrue(testWindows.journals.closed.all(profileID: profile).isEmpty, "nothing to bring back for a window with no tabs")
     }
 
     func testClosedWindowCountsEveryTab() {
         let profile = UUID()
-        ClosedWindows.remember(record(row(["https://a.example", "https://b.example"], pinned: ["https://a.example"])), profileID: profile)
-        let entries = ClosedWindows.all(profileID: profile)
+        testWindows.journals.closed.remember(record(row(["https://a.example", "https://b.example"], pinned: ["https://a.example"])), profileID: profile)
+        let entries = testWindows.journals.closed.all(profileID: profile)
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.tabCount, 2, "pinned and ordinary tabs both count toward Multiple Tabs (N)")
     }
@@ -42,17 +56,17 @@ final class ClosedWindowsHistoryTests: WindowTestCase {
     func testEntriesAreKeptSeparateByProfile() {
         let mine = UUID()
         let someoneElses = UUID()
-        ClosedWindows.remember(record(row(["https://mine.example"])), profileID: mine)
-        ClosedWindows.remember(record(row(["https://theirs.example"])), profileID: someoneElses)
-        XCTAssertEqual(ClosedWindows.all(profileID: mine).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url), ["https://mine.example"])
-        XCTAssertEqual(ClosedWindows.all(profileID: someoneElses).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url), ["https://theirs.example"])
+        testWindows.journals.closed.remember(record(row(["https://mine.example"])), profileID: mine)
+        testWindows.journals.closed.remember(record(row(["https://theirs.example"])), profileID: someoneElses)
+        XCTAssertEqual(testWindows.journals.closed.all(profileID: mine).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url), ["https://mine.example"])
+        XCTAssertEqual(testWindows.journals.closed.all(profileID: someoneElses).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url), ["https://theirs.example"])
     }
 
     func testNewestFirst() {
         let profile = UUID()
-        ClosedWindows.remember(record(row(["https://first.example"])), profileID: profile)
-        ClosedWindows.remember(record(row(["https://second.example"])), profileID: profile)
-        let entries = ClosedWindows.all(profileID: profile)
+        testWindows.journals.closed.remember(record(row(["https://first.example"])), profileID: profile)
+        testWindows.journals.closed.remember(record(row(["https://second.example"])), profileID: profile)
+        let entries = testWindows.journals.closed.all(profileID: profile)
         XCTAssertEqual(entries.map(\.tabCount), [1, 1])
         XCTAssertGreaterThanOrEqual(entries[0].closedAt.timeIntervalSince1970, entries[1].closedAt.timeIntervalSince1970)
     }
@@ -62,24 +76,24 @@ final class ClosedWindowsHistoryTests: WindowTestCase {
     /// testRestoredWindowKeepsPinsAsPinsNotAsDuplicateTabs for that part).
     func testTakingAnEntryRemovesItFromHistory() {
         let profile = UUID()
-        ClosedWindows.remember(record(row(["https://once.example"])), profileID: profile)
-        guard let id = ClosedWindows.all(profileID: profile).first?.id else {
+        testWindows.journals.closed.remember(record(row(["https://once.example"])), profileID: profile)
+        guard let id = testWindows.journals.closed.all(profileID: profile).first?.id else {
             return XCTFail("expected a closed window to take")
         }
-        let taken = ClosedWindows.take(id)
+        let taken = testWindows.journals.closed.take(id)
         XCTAssertEqual(taken?.id, id)
-        XCTAssertTrue(ClosedWindows.all(profileID: profile).isEmpty,
+        XCTAssertTrue(testWindows.journals.closed.all(profileID: profile).isEmpty,
                       "taken once: not offered again by both History and ⇧⌘T")
-        XCTAssertNil(ClosedWindows.take(id), "a second take finds nothing left to take")
+        XCTAssertNil(testWindows.journals.closed.take(id), "a second take finds nothing left to take")
     }
 
     func testClearingHistoryForgetsClosedWindowsOfItsSpaces() {
         let profile = UUID()
         let space = UUID()
-        ClosedWindows.remember(record(space: space, row(["https://cleared.example"])), profileID: profile)
-        ClosedWindows.remember(record(row(["https://elsewhere.example"])), profileID: profile)
-        ClosedWindows.forgetClosed(spaces: [space], since: nil)
-        let left = ClosedWindows.all(profileID: profile)
+        testWindows.journals.closed.remember(record(space: space, row(["https://cleared.example"])), profileID: profile)
+        testWindows.journals.closed.remember(record(row(["https://elsewhere.example"])), profileID: profile)
+        testWindows.journals.closed.forgetClosed(spaces: [space], since: nil)
+        let left = testWindows.journals.closed.all(profileID: profile)
         XCTAssertEqual(left.map(\.record.space), [Space.firstID], "only the cleared space's closed window goes")
     }
 
@@ -87,15 +101,15 @@ final class ClosedWindowsHistoryTests: WindowTestCase {
         let profile = UUID()
         var old = record(row(["https://old.example"]))
         old.id = UUID()
-        ClosedWindows.remember(old, profileID: profile)
+        testWindows.journals.closed.remember(old, profileID: profile)
         Thread.sleep(forTimeInterval: 0.02)
         let cutoff = Date()
         Thread.sleep(forTimeInterval: 0.02)
         var recent = record(row(["https://recent.example"]))
         recent.id = UUID()
-        ClosedWindows.remember(recent, profileID: profile)
-        ClosedWindows.forgetClosed(spaces: [Space.firstID], since: cutoff)
-        let left = ClosedWindows.all(profileID: profile)
+        testWindows.journals.closed.remember(recent, profileID: profile)
+        testWindows.journals.closed.forgetClosed(spaces: [Space.firstID], since: cutoff)
+        let left = testWindows.journals.closed.all(profileID: profile)
         XCTAssertEqual(left.count, 1)
         XCTAssertEqual(left.first?.record.rows[Space.firstID.uuidString]?.tabs.first?.url, "https://old.example")
     }
@@ -112,8 +126,8 @@ final class ClosedWindowsHistoryTests: WindowTestCase {
         let pin = PinDef(id: UUID(), letter: "p", home: "https://pinned.example", title: "Pinned", name: nil)
         testWindows.pins.adopt([profile.home: [pin]], in: [profile.home], shared: [], profile: profile.id)
         let shape = row([pin.home, "https://ordinary.example"], pinned: [pin.home])
-        ClosedWindows.remember(record(space: profile.home, shape), profileID: profile.id)
-        guard let entry = ClosedWindows.all(profileID: profile.id).first else {
+        testWindows.journals.closed.remember(record(space: profile.home, shape), profileID: profile.id)
+        guard let entry = testWindows.journals.closed.all(profileID: profile.id).first else {
             return XCTFail("expected a closed window to restore")
         }
         let restored = testWindows.makeWindow(record: entry.record)
