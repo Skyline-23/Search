@@ -1,5 +1,9 @@
 # Keeping Search responsive with PureDI
 
+> [!IMPORTANT]
+> **In progress · downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
+> The measurements below cover the initial pilot. The expanded branch still needs a full test run and a fresh Release comparison.
+
 This branch is a working example for [Search #2917](https://github.com/driceroland/Search/issues/2917). It starts at [92ae8dfb](https://github.com/driceroland/Search/commit/92ae8dfb). The changes are separate commits so we can discuss service ownership, file layout, shared code and execution independently.
 
 **The question is how soon the window can handle another input while work is in progress.** Moving work can cost extra time overall. PureDI makes the dependencies explicit. The scheduling change comes from passing immutable inputs to a separate actor and awaiting its result.
@@ -16,9 +20,15 @@ A new provider can be wired at the window initializer. A test can then supply a 
 
 The same separation helps diagnose slow work. A test can feed the same bookmark tree to two execution policies, pause either one and switch accounts before the reply arrives. The tests exercise cancellation and revalidation without a production account. For a feature that only needs an immutable value, passing that value directly is enough.
 
-## How the full branch differs from the first pilot
+## What changed after the pilot
 
-[The first pilot at 55546947](https://github.com/Skyline-23/Search/tree/55546947) covered sign-in providers, History presentation and scheduled bookmark publication. The [next 33 commits](https://github.com/Skyline-23/Search/compare/55546947...bec05d9f) expand the same approach to window and page lifetimes, the address field, file transfers and profile rows. The performance tables under **Pilot measurements** describe the earlier experiment only.
+[The first pilot at 55546947](https://github.com/Skyline-23/Search/tree/55546947) covered sign-in providers, History presentation and scheduled bookmark publication. The [subsequent changes](https://github.com/Skyline-23/Search/compare/55546947...feat/2917-search-architecture) extend that approach to profiles, tabs and WebKit navigation. For example, the requesting window owns autofill authorization, and a queued navigation owns its loading turn. Unloaded tabs share window observation.
+
+### Remaining work
+
+- **Dependency ownership.** At [b00e8e92](https://github.com/Skyline-23/Search/commit/b00e8e92), 44 app source files still referenced `Shared.windows` directly. Review each caller, pass the relevant window or service into features, and document any remaining app-wide access at startup. Tests should be able to supply isolated windows.
+- **Main actor.** Check the remaining work in browser actions and callbacks. Keep WebKit and UI changes on the main actor. Profile expensive computation and verify that late worker results cannot update a different tab or profile.
+- **Validation.** Run the full app and package suites, report failures and skips, then compare Release builds at 118 and 418 tabs. Record main-loop stalls and memory alongside operation duration, including the scroll and space-switch cases that regressed in the pilot.
 
 The app builds its dependencies in [App/Composition](Sources/Search/App/Composition). A window's [Browser](Sources/Search/Browser/Browser.swift) still publishes the state that the UI observes. Its feature extensions are part of the same Swift type. They provide places to follow a call, while the separate stores, rules and workers below define the actual boundaries.
 
@@ -67,6 +77,7 @@ Sources/Search/
     Splits/              pairs of tabs and pane selection
     Tabs/                tab state, actions, strip and sidebar
   Profiles/              profile catalog and storage
+  Platform/              macOS networking, storage, system and UI adapters
   Web/                   page construction and navigation delegates
     Interaction/         page menus, scrolling and smart zoom
   Features/              address, autofill, bookmarks, history, import, sync, …
@@ -74,11 +85,11 @@ Tests/SearchTests/       app and feature behavior
 Packages/SearchCore/     independent Foundation targets and tests
 ```
 
-The executable still contains views, WebKit adapters, feature orchestration and platform integrations. SwiftPM enforces the boundaries between the app and the five portable products. File layout within the executable follows a convention.
+The executable still contains views, WebKit adapters, feature orchestration and platform integrations. SwiftPM enforces the boundaries between the app and the portable products. File layout within the executable follows a convention.
 
 ## A small package that both apps could use
 
-The Mac imports five products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and the merge and record rules. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
+The Mac imports six products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and the merge and record rules. MarkdownRendering converts article Markdown to HTML while preview policy stays with the caller. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
 
 [BookmarkFormat](Packages/SearchCore/Sources/BookmarkFormat/BookmarkFormat.swift) implements record names, part ordering, splitting and reassembly using Foundation. The Mac app imports this local SwiftPM product. Its [fixtures](Packages/SearchCore/Tests/BookmarkFormatTests/BookmarkFormatTests.swift) exercise exact bytes for small records, continued folders, unknown fields and invalid parts.
 
@@ -158,7 +169,7 @@ In a separate six-second sample of the 418-tab branch process during History ope
 
 The smaller session’s scroll pass and the larger session’s space pass increased. Scroll CPU rose in both. These controls have too few independent launches to attribute the differences to this change. This branch makes no change to tab animation or scroll scheduling.
 
-## Validation and limitations
+## Pilot validation and limitations
 
 - Both revisions built as Release apps, packaged locally with ad hoc signatures. The compiler reported the same 105 source warnings in each build after normalizing the moved paths. This prototype leaves existing concurrency warnings outside its scope.
 - The original branch ran 542 selected XCTest cases in a single process. 541 passed and the real Claude installation check skipped because its executable was unavailable. The full repository suite was not run.
