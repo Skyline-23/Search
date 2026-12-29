@@ -6,6 +6,32 @@ import XCTest
 /// (ExtensionFetch.sends), and what of a response it keeps.
 @available(macOS 15.4, *)
 final class ExtensionFetchTests: XCTestCase {
+    private let matcher = ExtensionRuleMatcher()
+
+    private final class Trial: ExtensionRuleJob, @unchecked Sendable {
+        private let delay: TimeInterval
+        private let value: Int
+        private let lock = NSLock()
+        private var running = 0
+        private var most = 0
+        var peak: Int { lock.withLock { most } }
+
+        init(_ delay: TimeInterval, _ value: Int) {
+            self.delay = delay
+            self.value = value
+        }
+
+        func evaluate() -> Int {
+            lock.withLock {
+                running += 1
+                most = max(most, running)
+            }
+            defer { lock.withLock { running -= 1 } }
+            Thread.sleep(forTimeInterval: delay)
+            return value
+        }
+    }
+
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     func testEmbeddedXHRSchemesAndDowngrades() {
@@ -297,9 +323,9 @@ final class ExtensionFetchTests: XCTestCase {
                 ["header": "X-Lf", "operation": "set", "value": "a\nB: c"],
             ]],
             "condition": ["urlFilter": "|https://api.browser.yandex.ru/", "resourceTypes": ["xmlhttprequest"]]]
-        let changes = (ExtensionFetch.headerChanges([vot], url: url, method: "POST") ?? [])
+        let changes = (matcher.headerChanges([vot], url: url, method: "POST") ?? [])
         XCTAssertEqual(changes.map(\.name), ["Origin", "Sec-Vtrans-Sk", "User-Agent"], "never Cookie, Host, Proxy-*, or a line break")
-        XCTAssertEqual(ExtensionFetch.headerChanges([vot], url: URL(string: "https://example.com/")!, method: "POST")?.isEmpty, true, "another address")
+        XCTAssertEqual(matcher.headerChanges([vot], url: URL(string: "https://example.com/")!, method: "POST")?.isEmpty, true, "another address")
 
         var request = URLRequest(url: url)
         request.setValue("chrome-extension://x", forHTTPHeaderField: "Origin")
@@ -310,10 +336,10 @@ final class ExtensionFetchTests: XCTestCase {
         // Higher priority decides a header; a condition this can't judge,
         // or a resource type that isn't a fetch, doesn't match.
         let high: [String: Any] = ["id": 2, "priority": 5, "action": ["type": "modifyHeaders", "requestHeaders": [["header": "User-Agent", "operation": "set", "value": "high"]]], "condition": ["requestDomains": ["yandex.ru"]]]
-        XCTAssertEqual(ExtensionFetch.headerChanges([vot, high], url: url, method: "POST")?.first { $0.name == "User-Agent" }?.value, "high")
+        XCTAssertEqual(matcher.headerChanges([vot, high], url: url, method: "POST")?.first { $0.name == "User-Agent" }?.value, "high")
         let initiator: [String: Any] = ["id": 3, "action": ["type": "modifyHeaders", "requestHeaders": [["header": "X-A", "operation": "set", "value": "1"]]], "condition": ["initiatorDomains": ["youtube.com"]]]
         let frames: [String: Any] = ["id": 4, "action": ["type": "modifyHeaders", "requestHeaders": [["header": "X-B", "operation": "set", "value": "1"]]], "condition": ["resourceTypes": ["main_frame"]]]
-        XCTAssertEqual(ExtensionFetch.headerChanges([initiator, frames], url: url, method: "GET")?.isEmpty, true)
+        XCTAssertEqual(matcher.headerChanges([initiator, frames], url: url, method: "GET")?.isEmpty, true)
     }
 
     /// A header value with a line break in it, however written.
@@ -338,7 +364,9 @@ final class ExtensionFetchTests: XCTestCase {
         let url = URL(string: "https://api.example.com/x")!
         let set: [[String: Any]] = [["header": "X-A", "operation": "set", "value": "set"]]
         let append: [[String: Any]] = [["header": "X-A", "operation": "append", "value": "more"]]
-        let names = { (rules: [[String: Any]]) in (ExtensionFetch.headerChanges(rules, url: url, method: "GET") ?? []).map { "\($0.operation) \($0.value ?? "")" } }
+        func names(_ rules: [[String: Any]]) -> [String] {
+            (matcher.headerChanges(rules, url: url, method: "GET") ?? []).map { "\($0.operation) \($0.value ?? "")" }
+        }
         XCTAssertEqual(names([rule(1, 2, "modifyHeaders", set), rule(2, 2, "allow")]), [], "an allow rule as high cancels it")
         XCTAssertEqual(names([rule(1, 3, "modifyHeaders", set), rule(2, 2, "allow")]), ["set set"], "a lower allow rule doesn't")
         XCTAssertEqual(names([rule(1, 3, "modifyHeaders", append), rule(2, 2, "modifyHeaders", set)]), ["append more"], "after an append, no set")
@@ -353,10 +381,10 @@ final class ExtensionFetchTests: XCTestCase {
                                         ["header": "Sec-Fetch-Site", "operation": "set", "value": "same-origin"],
                                         ["header": "X-Fine", "operation": "set", "value": "1"]]
         for address in ["http://localhost:41595/api", "http://127.0.0.1:41595/api", "http://[::1]:41595/api"] {
-            let changes = ExtensionFetch.headerChanges([rule(1, 1, "modifyHeaders", headers)], url: URL(string: address)!, method: "GET")
+            let changes = matcher.headerChanges([rule(1, 1, "modifyHeaders", headers)], url: URL(string: address)!, method: "GET")
             XCTAssertEqual(changes?.map(\.name), ["X-Fine"], address)
         }
-        XCTAssertEqual(ExtensionFetch.headerChanges([rule(1, 1, "modifyHeaders", headers)], url: URL(string: "https://example.com/")!, method: "GET")?.count, 3)
+        XCTAssertEqual(matcher.headerChanges([rule(1, 1, "modifyHeaders", headers)], url: URL(string: "https://example.com/")!, method: "GET")?.count, 3)
     }
 
     /// regexFilter as Chrome takes it, and never a match without end.
@@ -378,7 +406,7 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertTrue(ExtensionFetch.regexAllowed("example\\.com/v[0-9]{1,3}/.*"))
 
         let long = "https://x.example/" + String(repeating: "a", count: 20000)
-        XCTAssertEqual(ExtensionFetch.headerChanges([rule(1, 1, "modifyHeaders", [["header": "X-A", "operation": "set", "value": "1"]], ["regexFilter": "a"])],
+        XCTAssertEqual(matcher.headerChanges([rule(1, 1, "modifyHeaders", [["header": "X-A", "operation": "set", "value": "1"]], ["regexFilter": "a"])],
                                                     url: URL(string: long)!, method: "GET")?.isEmpty, true, "over 2 KB of address: not tried")
     }
 
@@ -390,25 +418,28 @@ final class ExtensionFetchTests: XCTestCase {
         for source in ["^.*a.*b", ".*b", "^(ab|a)+b?.*c"] where ExtensionFetch.regexAllowed(source) {
             let rules: [[String: Any]] = [rule(1, 1, "modifyHeaders", [["header": "X-A", "operation": "set", "value": "1"]], ["regexFilter": source])]
             let started = Date()
-            _ = ExtensionFetch.headerChanges(rules, url: url, method: "GET")
+            _ = matcher.headerChanges(rules, url: url, method: "GET")
             XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, source)
         }
         let source = "^https://slow\\.example/.*x"
         let rules: [[String: Any]] = [rule(1, 1, "modifyHeaders", [["header": "X-A", "operation": "set", "value": "1"]], ["regexFilter": source])]
         let matching = URL(string: "https://slow.example/ax")!
-        XCTAssertFalse(ExtensionFetch.tooSlow(source))
-        XCTAssertEqual(ExtensionFetch.headerChanges(rules, url: matching, method: "GET")?.count, 1)
-        ExtensionFetch.markTooSlow(source)
-        XCTAssertEqual(ExtensionFetch.headerChanges(rules, url: matching, method: "GET")?.isEmpty, true, "not tried again")
+        XCTAssertFalse(matcher.tooSlow(source))
+        XCTAssertEqual(matcher.headerChanges(rules, url: matching, method: "GET")?.count, 1)
+        matcher.markTooSlow(source)
+        let independent = ExtensionRuleMatcher()
+        XCTAssertFalse(independent.tooSlow(source))
+        XCTAssertEqual(independent.headerChanges(rules, url: matching, method: "GET")?.count, 1)
+        XCTAssertEqual(matcher.headerChanges(rules, url: matching, method: "GET")?.isEmpty, true, "not tried again")
     }
 
     /// Whatever the work, the request waits no longer than it was given.
     func testWithin() async {
         let started = Date()
-        let late = await ExtensionFetch.within(0.1, lane: "test-within") { Thread.sleep(forTimeInterval: 1); return 1 }
+        let late = await matcher.within(0.1, lane: "test-within", Trial(1, 1))
         XCTAssertNil(late)
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.8)
-        let quick = await ExtensionFetch.within(2, lane: "test-within-quick") { 2 }
+        let quick = await matcher.within(2, lane: "test-within-quick", Trial(0, 2))
         XCTAssertEqual(quick, 2)
     }
 
@@ -443,7 +474,7 @@ final class ExtensionFetchTests: XCTestCase {
         let rules = (1...500).map { rule($0, 1, "modifyHeaders", [["header": "X-A", "operation": "set", "value": "1"]],
                                          ["urlFilter": String(repeating: "*a", count: 2000) + "b"]) }
         var started = Date()
-        XCTAssertEqual(ExtensionFetch.headerChanges(rules, url: huge, method: "GET")?.isEmpty, true)
+        XCTAssertEqual(matcher.headerChanges(rules, url: huge, method: "GET")?.isEmpty, true)
         XCTAssertLessThan(Date().timeIntervalSince(started), 1, "over 8 KB: not tried")
 
         // The matcher's worst: one `*`, then a long literal run that almost
@@ -455,10 +486,10 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertNil(ExtensionFetch.urlFilterMatches(filter, address, caseSensitive: false, deadline: Date().addingTimeInterval(0.02)))
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.3, "stopped at the deadline")
         let one = [rule(1, 1, "modifyHeaders", [["header": "X-A", "operation": "set", "value": "1"]], ["urlFilter": filter])]
-        XCTAssertNil(ExtensionFetch.headerChanges(one, url: URL(string: address)!, method: "GET", deadline: Date().addingTimeInterval(0.05)))
-        XCTAssertTrue(ExtensionFetch.tooSlow("url:" + filter))
+        XCTAssertNil(matcher.headerChanges(one, url: URL(string: address)!, method: "GET", deadline: Date().addingTimeInterval(0.05)))
+        XCTAssertTrue(matcher.tooSlow("url:" + filter))
         started = Date()
-        XCTAssertEqual(ExtensionFetch.headerChanges(one, url: URL(string: address)!, method: "GET")?.isEmpty, true)
+        XCTAssertEqual(matcher.headerChanges(one, url: URL(string: address)!, method: "GET")?.isEmpty, true)
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.05, "not tried again")
     }
 
@@ -466,32 +497,29 @@ final class ExtensionFetchTests: XCTestCase {
     /// a single thread, and past a few waiting nothing more is queued.
     func testOneLanePerExtension() async {
         let id = "test-lane"
-        nonisolated(unsafe) var running = 0, most = 0
-        let lock = NSLock()
-        let work: @Sendable () -> Int = {
-            lock.lock(); running += 1; most = max(most, running); lock.unlock()
-            Thread.sleep(forTimeInterval: 0.3)
-            lock.lock(); running -= 1; lock.unlock()
-            return 1
-        }
+        let matcher = self.matcher
+        let work = Trial(0.3, 1)
         let started = Date()
-        async let a = ExtensionFetch.within(0.05, lane: id, work)
-        async let b = ExtensionFetch.within(0.05, lane: id, work)
-        async let c = ExtensionFetch.within(0.05, lane: id, work)
+        async let a = matcher.within(0.05, lane: id, work)
+        async let b = matcher.within(0.05, lane: id, work)
+        async let c = matcher.within(0.05, lane: id, work)
         let results = await [a, b, c]
         XCTAssertEqual(results.compactMap { $0 }.count, 0, "all given up at the budget")
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.5)
-        XCTAssertLessThanOrEqual(ExtensionFetch.waiting(for: id), 4)
-        for _ in 0..<40 where ExtensionFetch.waiting(for: id) > 0 { try? await Task.sleep(for: .milliseconds(100)) }
-        lock.lock(); let peak = most; lock.unlock()
-        XCTAssertEqual(peak, 1, "never two at once")
+        XCTAssertLessThanOrEqual(matcher.waiting(for: id), 4)
+        for _ in 0..<40 where matcher.waiting(for: id) > 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(work.peak, 1, "never two at once")
         // A full lane takes nothing more.
-        for _ in 0..<4 { Task { _ = await ExtensionFetch.within(0.01, lane: id) { Thread.sleep(forTimeInterval: 0.5); return 0 } } }
+        for _ in 0..<4 { Task { _ = await matcher.within(0.01, lane: id, Trial(0.5, 0)) } }
         try? await Task.sleep(for: .milliseconds(50))
         let refused = Date()
-        let extra = await ExtensionFetch.within(5, lane: id) { 9 }
+        let extra = await matcher.within(5, lane: id, Trial(0, 9))
         XCTAssertNil(extra)
         XCTAssertLessThan(Date().timeIntervalSince(refused), 0.1, "refused at once")
+        let independent = ExtensionRuleMatcher()
+        XCTAssertEqual(independent.waiting(for: id), 0)
+        let value = await independent.within(1, lane: id, Trial(0, 9))
+        XCTAssertEqual(value, 9)
     }
 
     func testRegexQuantifierCount() {

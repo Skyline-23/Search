@@ -132,6 +132,7 @@ final class Extensions: NSObject, ObservableObject {
     let proxyAuth = ExtensionProxyAuth()
     let identity = ExtensionAuth()
     let connections = ExtensionConnections()
+    private lazy var matcher = ExtensionRuleMatcher()
     let offscreen = ExtensionOffscreen.Documents()
     let takenBack = ExtensionTakenBack()
     let watch: ExtensionWatch
@@ -2980,7 +2981,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         ports.add(port)
         nativePorts[id] = ports
         if port.applicationIdentifier == ExtensionFetch.name {
-            fetch.connect(port, from: extensionContext, connections: connections)
+            fetch.connect(port, from: extensionContext, connections: connections, matcher: matcher)
             return
         }
         if port.applicationIdentifier == ExtensionSocket.name {
