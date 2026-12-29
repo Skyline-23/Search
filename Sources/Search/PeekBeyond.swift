@@ -78,7 +78,7 @@ extension Browser {
         var found: [Int: BeyondPage] = [:]
         for step in [-1, 1] {
             guard let profile = profileBeyond(step) else { continue }
-            let theirs = Spaces.read(profile: profile)
+            let theirs = directory.spaces(of: profile)
             guard let space = step > 0 ? theirs.first : theirs.last else { continue }
             if let window = OneWindow.siblings(of: self).first(where: { $0.profileID == profile }) {
                 let row = window.spaceID == space.id
@@ -104,7 +104,7 @@ extension Browser {
     /// pins.json has them and its tabs as its session does, in the order
     /// the column draws them. Unlike loadRow nothing here is this window's:
     /// no tab is given to it, and nothing is matched up with its own pins.
-    private func drawnRow(_ space: UUID, profile: UUID) -> Parked {
+    func drawnRow(_ space: UUID, profile: UUID) -> Parked {
         let saved = windows.sessions.read(space)
         var bySaved: [Int: Tab] = [:]
         var pins: [Tab] = []
