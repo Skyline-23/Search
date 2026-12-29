@@ -14,7 +14,8 @@ struct LiveApplication: ApplicationSource {
             connections: LivePageConnections(),
             loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: { .shared }),
             display: PageDisplay(appearance: .shared, styles: .shared, scripts: .shared,
-                                 icons: .shared, articles: ArticleRenderer()),
+                                 icons: .shared, articles: ArticleRenderer(),
+                                 titleModel: OnDeviceTitles(), titleDelay: .seconds(1)),
             capture: .observingExtensions(),
             handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: { .shared })
         )

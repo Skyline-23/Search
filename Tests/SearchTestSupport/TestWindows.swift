@@ -109,10 +109,12 @@ class WindowTestCase: XCTestCase {
         super.invokeTest()
     }
 
+    @MainActor func configure(_ app: inout AppDependencies) {}
+
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()
-        let windows = isolatedWindows(folder: folder)
+        let windows = isolatedWindows(folder: folder, configure: configure)
         registry = windows
         return windows
     }

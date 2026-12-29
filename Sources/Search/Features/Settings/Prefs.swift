@@ -1304,10 +1304,7 @@ final class Preferences: ObservableObject {
         didSet { store.set(tabClickKeepsName, forKey: "tabs.clickKeepsName") }
     }
     @Published var tidiesTitles: Bool {
-        didSet {
-            store.set(tidiesTitles, forKey: "tabs.tidy")
-            if tidiesTitles != oldValue { environment.apply(.titles(tidiesTitles)) }
-        }
+        didSet { store.set(tidiesTitles, forKey: "tabs.tidy") }
     }
     /// A double-click on a tab renames it, as Rename in its menu does; a
     /// click on the tab you're on still opens its address. Not in the column

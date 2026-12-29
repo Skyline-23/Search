@@ -34,7 +34,7 @@ extension XCTestCase {
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
-                                 articles: ArticleRenderer()),
+                                 articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero),
             capture: WebCaptureEvents(),
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media })
         )
@@ -72,6 +72,10 @@ final class TestPageConnections: NSObject, PageConnections, WKURLSchemeHandler {
         task.didFailWithError(URLError(.notConnectedToInternet))
     }
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+private struct NoTitles: TabTitleModel {
+    func answer(title: String, address: URL?) async -> String? { nil }
 }
 
 private struct EmptyContacts: ContactOffering {

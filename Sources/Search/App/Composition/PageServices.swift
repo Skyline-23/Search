@@ -25,6 +25,7 @@ final class PageServices {
     let prefs: Preferences
     var settings: UserDefaults { prefs.store }
     let display: PageDisplay
+    let titles: TidyTitles
     let loading: PageLoading
     let connections: any PageConnections
     let passkeys: any PasskeyHandling
@@ -43,6 +44,8 @@ final class PageServices {
         self.prefs = prefs
         self.passkeys = passkeys
         display = inputs.display
+        titles = TidyTitles(windows: windows, preferences: prefs,
+                            model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         loading = inputs.loading
         connections = inputs.connections
         capture = inputs.capture

@@ -2,37 +2,61 @@ import WebKit
 import XCTest
 @testable import Search
 
+/// No process-wide override of the on-device model. Tests can hold
+/// a response while the page moves, closes or changes its settings.
 @MainActor
-final class TidyTitlesTests: XCTestCase {
+final class SampleTitles: TabTitleModel {
+    private(set) var asked: [String] = []
+    var hold = false
+    private var reply: CheckedContinuation<Void, Never>?
+    var waiting: Bool { reply != nil }
+
+    func answer(title: String, address: URL?) async -> String? {
+        asked.append(title)
+        if hold { await withCheckedContinuation { reply = $0 } }
+        return "Short title: Tidy " + title.split(separator: " ").prefix(3).joined(separator: " ")
+    }
+
+    func resume() {
+        let current = reply
+        reply = nil
+        current?.resume()
+    }
+}
+
+@MainActor
+class TitleTestCase: WindowTestCase {
+    let model = SampleTitles()
+
+    override func configure(_ app: inout AppDependencies) {
+        app.pages.display.titleModel = model
+        app.pages.display.titleDelay = .milliseconds(10)
+    }
+
+    override func tearDown() {
+        model.hold = false
+        model.resume()
+        super.tearDown()
+    }
+}
+
+@MainActor
+final class TidyTitlesTests: TitleTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
-    private var before = false
     private var tabs: [Tab] = []
-    private var asked: [String] = []
 
     override func setUp() {
         super.setUp()
-        TidyTitles.faking = true
-        before = Shared.prefs.tidiesTitles
-        Shared.prefs.tidiesTitles = true
-        TidyTitles.forget()
-        asked = []
-        TidyTitles.fake = { [weak self] title in
-            self?.asked.append(title)
-            return TidyTitles.madeUp(title)
-        }
+        testWindows.preferences.tidiesTitles = true
     }
 
     override func tearDown() {
         tabs.forEach { $0.close() }
         tabs = []
-        Shared.prefs.tidiesTitles = before
-        TidyTitles.forget()
-        TidyTitles.fake = { TidyTitles.madeUp($0) }
-        TidyTitles.faking = false
         super.tearDown()
     }
 
@@ -82,7 +106,7 @@ final class TidyTitlesTests: XCTestCase {
 
         tab.restore(url: kitchen, title: long)
         XCTAssertEqual(tab.label, "Tidy How to bake")
-        Shared.prefs.tidiesTitles = false
+        testWindows.preferences.tidiesTitles = false
         XCTAssertEqual(tab.label, long)
     }
 
@@ -103,7 +127,7 @@ final class TidyTitlesTests: XCTestCase {
         tab.restore(url: kitchen, title: long)
         XCTAssertEqual(tab.label, worn)
         spin(0.2)
-        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(model.asked.count, 1)
     }
 
     func testAPrivateTabsTitleIsNeverAsked() {
@@ -111,29 +135,24 @@ final class TidyTitlesTests: XCTestCase {
         shy.restore(url: kitchen, title: long)
         spin(0.3)
         XCTAssertEqual(shy.label, long)
-        XCTAssertEqual(asked, [])
+        XCTAssertEqual(model.asked, [])
 
         let open = tidying()
         open.restore(url: kitchen, title: long)
         XCTAssertEqual(open.label, long)
         until("tidied in its own turn") { open.label == "Tidy How to bake" }
-        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(model.asked.count, 1)
         XCTAssertEqual(shy.label, long, "nor given what another tab's title became")
     }
 
     func testANameOrTurningOffWhileTheModelAnswers() {
-        var answering: CheckedContinuation<Void, Never>?
-        TidyTitles.fake = { title in
-            await withCheckedContinuation { answering = $0 }
-            return TidyTitles.madeUp(title)
-        }
+        model.hold = true
 
         let tab = tidying()
         tab.restore(url: kitchen, title: long)
-        until("asked") { answering != nil }
+        until("asked") { model.waiting }
         tab.name = "Bread"
-        answering?.resume()
-        answering = nil
+        model.resume()
         spin(0.1)
         XCTAssertNil(tab.tidy)
         XCTAssertEqual(tab.label, "Bread")
@@ -143,12 +162,11 @@ final class TidyTitlesTests: XCTestCase {
         let rye = "Rye bread with seeds, a recipe for the weekend | The Kitchen Blog"
         let other = tidying()
         other.restore(url: URL(string: "https://kitchen.example/rye")!, title: rye)
-        until("asked again") { answering != nil }
-        Shared.prefs.tidiesTitles = false
-        answering?.resume()
-        answering = nil
+        until("asked again") { model.waiting }
+        testWindows.preferences.tidiesTitles = false
+        model.resume()
         spin(0.1)
-        Shared.prefs.tidiesTitles = true
+        testWindows.preferences.tidiesTitles = true
         XCTAssertNil(other.tidy)
         XCTAssertEqual(other.label, rye)
     }
@@ -162,37 +180,78 @@ final class TidyTitlesTests: XCTestCase {
         spin(0.3)
         XCTAssertEqual(named.label, "Bread")
         XCTAssertEqual(popup.label, "kitchen.example")
-        XCTAssertEqual(asked, [])
+        XCTAssertEqual(model.asked, [])
     }
 
     func testOneTabIsAskedAboutOnceWhileItWaits() {
-        var answering: CheckedContinuation<Void, Never>?
-        TidyTitles.fake = { [weak self] title in
-            self?.asked.append(title)
-            await withCheckedContinuation { answering = $0 }
-            return TidyTitles.madeUp(title)
-        }
+        model.hold = true
         let first = tidying()
         first.restore(url: kitchen, title: long)
-        until("asked") { answering != nil }
+        until("asked") { model.waiting }
         let second = tidying()
         let rye = "Rye bread with seeds, a recipe for the weekend | The Kitchen Blog"
         second.restore(url: URL(string: "https://kitchen.example/rye")!, title: "(1) " + rye)
         spin(0.1)
         second.restore(url: URL(string: "https://kitchen.example/rye")!, title: "(2) " + rye)
         spin(0.1)
-        while let next = answering {
-            answering = nil
-            next.resume()
+        while model.waiting {
+            model.resume()
             spin(0.1)
         }
-        XCTAssertEqual(asked.count, 2)
+        XCTAssertEqual(model.asked.count, 2)
+    }
+
+    func testPendingAnswersAndCachedTitlesAreLocalToTheApplication() {
+        let second = SampleTitles()
+        let windows = isolatedWindows { app in
+            app.pages.display.titleModel = second
+            app.pages.display.titleDelay = .zero
+        }
+        windows.preferences.tidiesTitles = true
+        let peer = Tab(services: windows.pageServices, bench: true)
+        defer { peer.close() }
+        model.hold = true
+        let first = tidying()
+        first.restore(url: kitchen, title: long)
+        until("first application is waiting") { model.waiting }
+        peer.restore(url: kitchen, title: long)
+        until("second application answered independently") { peer.tidy != nil }
+        XCTAssertNil(first.tidy)
+        testWindows.preferences.tidiesTitles = false
+        model.resume()
+        XCTAssertEqual(peer.label, "Tidy How to bake")
+        testWindows.preferences.tidiesTitles = true
+        model.hold = false
+        let next = tidying()
+        next.restore(url: kitchen, title: long)
+        until("same title is asked in its own application") { next.tidy != nil }
+        XCTAssertEqual(model.asked.count, 2)
+        XCTAssertEqual(second.asked.count, 1)
+    }
+
+    func testAnOutstandingAnswerDoesNotRetainOrPopulateAClosedPage() {
+        model.hold = true
+        weak var closed: Tab?
+        autoreleasepool {
+            let tab = Tab(services: testWindows.pageServices, bench: true)
+            closed = tab
+            tab.restore(url: kitchen, title: long)
+            until("asked") { model.waiting }
+            tab.close()
+        }
+        until("released before the model answers") { closed == nil }
+        model.hold = false
+        model.resume()
+        let next = tidying()
+        next.restore(url: kitchen, title: long)
+        until("fresh result") { next.tidy != nil }
+        XCTAssertEqual(model.asked.count, 2)
     }
 
     private func tidying(shy: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: shy, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: shy, configuration: configuration)
         tabs.append(tab)
         return tab
     }

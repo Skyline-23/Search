@@ -98,7 +98,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         didSet {
             if let window = delegate as? Browser {
                 if services !== window.pageServices {
+                    services.titles.closed(self)
+                    tidy = nil
                     services = window.pageServices
+                    services.titles.saw(self)
                     if let built {
                         built.attach(to: services)
                         followPullRequests()
@@ -129,7 +132,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     @Paced private(set) var title = "" {
         willSet { report(.title(newValue)) }
-        didSet { if title != oldValue { TidyTitles.saw(self) } }
+        didSet { if title != oldValue { services.titles.saw(self) } }
     }
     @Paced private(set) var address: URL? {
         willSet {
@@ -857,7 +860,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         didSet {
             guard name == nil, oldValue != nil else { return }
             letGo = Date()
-            TidyTitles.saw(self)
+            services.titles.saw(self)
         }
     }
 
@@ -915,7 +918,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// second with twenty tabs and one that doesn't.
     private(set) var pending: URL? {
         didSet {
-            if pending == nil, oldValue != nil { TidyTitles.saw(self) }
+            if pending == nil, oldValue != nil { services.titles.saw(self) }
             if pending == nil {
                 restored = false
                 tucked = false
@@ -2758,7 +2761,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         clearMarkdownHistory()
         (delegate as? Browser)?.forgetSettings(for: id)
         (delegate as? Browser)?.spaceMotion.rowKeys[id] = nil
-        TidyTitles.closed(self)
+        services.titles.closed(self)
         events = nil
         localFeedback = nil
         leave = nil

@@ -60,7 +60,6 @@ extension PreferenceEnvironment {
         case .pageLimit: PageLimit.follow()
         case .stopMIDI: WebMIDI.endAll()
         case .screenshots(let value): Screenshots.shared.watch(value)
-        case .titles(let value): TidyTitles.turned(value)
         case .cookies(let value): Store.keepsSignIns = value
         case .privacySignal(let value): PrivacySignal.on = value
         case .https(let value): HTTPSFirst.on = value

@@ -7,4 +7,6 @@ struct PageDisplay {
     let scripts: UserScripts
     var icons: Favicons
     var articles: any ArticleRendering
+    var titleModel: any TabTitleModel
+    var titleDelay: Duration
 }

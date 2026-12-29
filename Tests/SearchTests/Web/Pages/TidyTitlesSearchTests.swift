@@ -4,21 +4,10 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TidyTitlesSearchTests: XCTestCase {
+final class TidyTitlesSearchTests: TitleTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    override func setUp() {
-        super.setUp()
-        TidyTitles.faking = true
-    }
-
-    override func tearDown() {
-        TidyTitles.forget()
-        TidyTitles.faking = false
-        super.tearDown()
     }
 
     private let raw = "Screen sharing pill: add a ✕ to hide it by harshith-ashok · Pull Request #1592 · driceroland/Search"
@@ -26,13 +15,13 @@ final class TidyTitlesSearchTests: XCTestCase {
 
     private func makeBrowser() -> (Browser, Tab) {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.newTab()
         return (browser, browser.active!)
     }
 
     func testSearchFindsWordsCutByTidyTitle() {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = prefs.tidiesTitles
         defer { prefs.tidiesTitles = before }
         prefs.tidiesTitles = true
@@ -63,7 +52,7 @@ final class TidyTitlesSearchTests: XCTestCase {
     }
 
     func testCopiedLinksAndNewTabTilesUseOwnTitleNotTidyTitle() {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let wasTidy = prefs.tidiesTitles
         let wasTiles = prefs.homeTiles
         defer {
