@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import OSLog
 import WebKit
@@ -139,21 +140,8 @@ enum ExtensionNative {
         pipe.name = name
         let started = Date()
         log.notice("Host \(name, privacy: .public) started for a port")
-        pipe.onTerminated = { note in
+        pipe.diagnostics = pipe.terminations.sink { note in
             log.notice("Host \(name, privacy: .public) ended: \(note, privacy: .public), \(since(started), privacy: .public) after it started")
-        }
-        pipe.onMessage = { message in
-            // Never to a port that has gone: what the app says after the
-            // extension let go (its page reloaded, its process ended) is
-            // dropped here, not handed to WebKit to deliver to a page that
-            // isn't there (idea 797).
-            DispatchQueue.main.async {
-                guard !port.isDisconnected else { return }
-                port.sendMessage(message, completionHandler: nil)
-            }
-        }
-        pipe.onExit = {
-            DispatchQueue.main.async { if !port.isDisconnected { port.disconnect() } }
         }
         // Listened to before it runs: a host may answer at once. One that
         // can't run is let go as one that has exited.
@@ -262,15 +250,37 @@ enum ExtensionNative {
     }
 
     /// Hosts that are connected, held until they end.
+    @MainActor
     private enum Live {
-        nonisolated(unsafe) static var pipes: [ObjectIdentifier: (pipe: HostPipe, port: WKWebExtension.MessagePort, extensionID: String, worker: Bool, name: String, started: Date)] = [:]
-        static func keep(_ pipe: HostPipe, for port: WKWebExtension.MessagePort, of extensionID: String, name: String, started: Date) {
-            pipes[ObjectIdentifier(pipe)] = (pipe, port, extensionID, false, name, started)
-            let previous = pipe.onExit
-            pipe.onExit = {
-                previous?()
-                DispatchQueue.main.async { pipes[ObjectIdentifier(pipe)] = nil }
+        struct Connection {
+            let pipe: HostPipe
+            let port: WKWebExtension.MessagePort
+            let extensionID: String
+            let name: String
+            let started: Date
+            let observation: AnyCancellable
+            var worker = false
+        }
+
+        static var pipes: [ObjectIdentifier: Connection] = [:]
+
+        static func keep(_ pipe: HostPipe, for port: WKWebExtension.MessagePort, of extensionID: String,
+                         name: String, started: Date) {
+            let id = ObjectIdentifier(pipe)
+            let observation = pipe.events.receive(on: DispatchQueue.main).sink { [weak port] event in
+                switch event {
+                case .message(let message):
+                    // A reply queued before a reload must never reach the
+                    // replacement page (idea 797).
+                    guard let port, !port.isDisconnected else { return }
+                    port.sendMessage(message, completionHandler: nil)
+                case .closed:
+                    if let port, !port.isDisconnected { port.disconnect() }
+                    pipes[id] = nil
+                }
             }
+            pipes[id] = Connection(pipe: pipe, port: port, extensionID: extensionID,
+                                   name: name, started: started, observation: observation)
         }
     }
 }
@@ -297,11 +307,15 @@ final class HostPipe: @unchecked Sendable {
     private let writing = NSLock()
     /// The host's name, for the log only.
     var name = ""
-    var onMessage: ((Any) -> Void)?
-    var onExit: (() -> Void)?
-    /// Once the host's process has exited: how it ended (its status or the
-    /// signal) and what came first, in plain words for a log. Nothing it sent.
-    var onTerminated: ((String) -> Void)?
+    enum Event { case message(Any), closed }
+    private let outputEvents = PassthroughSubject<Event, Never>()
+    var events: AnyPublisher<Event, Never> { outputEvents.eraseToAnyPublisher() }
+
+    // The executable may exit before a child closes the pipe or after
+    // the port is gone. Keep its log subscription for the process lifetime.
+    private let termination = PassthroughSubject<String, Never>()
+    var terminations: AnyPublisher<String, Never> { termination.eraseToAnyPublisher() }
+    var diagnostics: AnyCancellable?
     private var waiters: [(id: Int, continuation: CheckedContinuation<Any?, Error>)] = []
     private var nextWaiter = 0
     private var stopped = false
@@ -445,7 +459,7 @@ final class HostPipe: @unchecked Sendable {
             // of the process it started, so the connection stays, and goes
             // with the whole group when either end lets go (see signal).
             let handedOver = !now && self.handedOver
-            self.onTerminated?("\(how), \(handedOver ? "handed over to a process of its own that holds the connection" : first)")
+            self.termination.send("\(how), \(handedOver ? "handed over to a process of its own that holds the connection" : first)")
             if now {
                 self.finish()
             } else if !handedOver {
@@ -751,7 +765,7 @@ final class HostPipe: @unchecked Sendable {
         let rest = messages.dropFirst(handed.count)
         lock.unlock()
         handed.forEach { $0.0.resume(returning: $0.1) }
-        rest.forEach { onMessage?($0) }
+        rest.forEach { outputEvents.send(.message($0)) }
         // As in Chrome, a host claiming a message past the cap is done with;
         // what it sent before that in the same read is still heard.
         if dropped > 0 {
@@ -807,10 +821,9 @@ final class HostPipe: @unchecked Sendable {
         finished = true
         let pending = waiters
         waiters = []
-        let exit = onExit
-        onExit = nil
         lock.unlock()
         pending.forEach { $0.continuation.resume(throwing: Self.exited) }
-        exit?()
+        outputEvents.send(.closed)
+        outputEvents.send(completion: .finished)
     }
 }

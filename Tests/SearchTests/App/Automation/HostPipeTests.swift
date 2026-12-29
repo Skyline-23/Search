@@ -1,3 +1,4 @@
+import Combine
 import Darwin
 import Foundation
 import XCTest
@@ -5,6 +6,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 final class HostPipeTests: XCTestCase {
+    private var subscriptions: Set<AnyCancellable> = []
     private var folder: URL!
     private var pids: [URL] = []
 
@@ -14,6 +16,7 @@ final class HostPipeTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        subscriptions.removeAll()
         for file in pids { if let pid = pid(file) { kill(pid, SIGKILL) } }
         try? FileManager.default.removeItem(at: folder)
     }
@@ -75,8 +78,12 @@ final class HostPipeTests: XCTestCase {
 
     private func pipe(_ script: URL, exits: Counter, messages: Counter? = nil) -> HostPipe {
         let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
-        pipe.onExit = { exits.bump() }
-        if let messages { pipe.onMessage = { messages.add($0) } }
+        pipe.events.sink { event in
+            switch event {
+            case .message(let value): messages?.add(value)
+            case .closed: exits.bump()
+            }
+        }.store(in: &subscriptions)
         return pipe
     }
 
@@ -130,12 +137,13 @@ final class HostPipeTests: XCTestCase {
         let exits = Counter()
         let pipe = pipe(script, exits: exits)
         let reply = Counter()
-        pipe.onMessage = { [unowned pipe] _ in
+        pipe.events.sink { [unowned pipe] event in
+            guard case .message = event else { return }
             Task {
                 do { reply.add(Result<Any?, Error>.success(try await pipe.readOne())) } catch { reply.add(Result<Any?, Error>.failure(error)) }
             }
             Thread.sleep(forTimeInterval: 0.5)
-        }
+        }.store(in: &subscriptions)
         try pipe.start()
         XCTAssertTrue(settle { reply.all.count == 1 })
         let outcome = try XCTUnwrap(reply.all.first as? Result<Any?, Error>)
@@ -193,7 +201,7 @@ final class HostPipeTests: XCTestCase {
         let (quitting, _) = try host("sys.exit(3)")
         let quit = Note()
         let first = HostPipe(program: quitting, origin: "chrome-extension://test/")
-        first.onTerminated = { quit.set($0) }
+        first.terminations.sink { quit.set($0) }.store(in: &subscriptions)
         try first.start()
         XCTAssertTrue(settle { quit.value != nil })
         XCTAssertTrue(quit.value?.hasPrefix("status 3, ") == true, quit.value ?? "")
@@ -201,7 +209,7 @@ final class HostPipeTests: XCTestCase {
         let (sleeping, pidFile) = try host("time.sleep(60)")
         let stopped = Note()
         let second = HostPipe(program: sleeping, origin: "chrome-extension://test/")
-        second.onTerminated = { stopped.set($0) }
+        second.terminations.sink { stopped.set($0) }.store(in: &subscriptions)
         try second.start()
         XCTAssertTrue(settle { self.alive(pidFile) })
         second.stop()
@@ -310,7 +318,7 @@ final class HostPipeTests: XCTestCase {
         let exits = Counter()
         // A one-shot host's: a connected one's lasts while its group runs (see (m)).
         let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
-        pipe.onExit = { exits.bump() }
+        pipe.events.sink { if case .closed = $0 { exits.bump() } }.store(in: &subscriptions)
         try pipe.start()
         XCTAssertTrue(settle { self.alive(childFile) })
         let waiter = try await waiting(pipe)
@@ -388,7 +396,7 @@ final class HostPipeTests: XCTestCase {
         // And once there are descriptors again, a new one runs as ever.
         let again = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
         let exits = Counter()
-        again.onExit = { exits.bump() }
+        again.events.sink { if case .closed = $0 { exits.bump() } }.store(in: &subscriptions)
         try again.start()
         try again.write(["n": 2])
         XCTAssertTrue(settle { exits.count == 1 })

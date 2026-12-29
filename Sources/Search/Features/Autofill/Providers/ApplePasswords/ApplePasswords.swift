@@ -83,25 +83,25 @@ protocol AppleLink: AnyObject {
 final class HelperLink: AppleLink {
     let events = AppleLinkEvents()
     private let pipe: HostPipe
-    private var started = Date()
+    private var reading: AnyCancellable?
 
     init(program: URL, origin: String = AppleHelper.origin) {
         pipe = HostPipe(program: program, origin: origin)
-        pipe.onMessage = { [weak self] message in
-            guard let message = message as? [String: Any] else { return }
-            DispatchQueue.main.async { self?.events.message(message) }
-        }
-        pipe.onExit = { [weak self] in
-            DispatchQueue.main.async { self?.events.end() }
-        }
-        pipe.onTerminated = { [weak self] note in
-            let lived = Int(Date().timeIntervalSince(self?.started ?? Date()))
-            ApplePasswords.log.notice("Helper process ended: \(note, privacy: .public), after \(lived, privacy: .public)s")
+        reading = pipe.events.receive(on: DispatchQueue.main).sink { [weak self] event in
+            switch event {
+            case .message(let value):
+                if let message = value as? [String: Any] { self?.events.message(message) }
+            case .closed: self?.events.end()
+            }
         }
     }
 
     func start() throws {
-        started = Date()
+        let started = Date()
+        pipe.diagnostics = pipe.terminations.sink { note in
+            let lived = Int(Date().timeIntervalSince(started))
+            ApplePasswords.log.notice("Helper process ended: \(note, privacy: .public), after \(lived, privacy: .public)s")
+        }
         try pipe.start()
     }
     func send(_ message: [String: Any]) throws { try pipe.write(message) }
