@@ -1121,6 +1121,7 @@ extension Browser: TabRowOwner {
 /// with the title bar hidden the interface swallows the clicks a title bar
 /// would have handled, and they have to be put back.
 struct DragStrip: NSViewRepresentable {
+    @Environment(\.menuProbe) private var menuProbe
     /// How much of the leading edge belongs to the tabs. A representable is a
     /// real view sitting under everything SwiftUI draws on top of it, and a
     /// real view takes the click first — so the run the tabs occupy is refused
@@ -1155,10 +1156,6 @@ struct DragStrip: NSViewRepresentable {
     /// column under the tabs with Settings' Move the window by its top
     /// only (#2475).
     var moves = true
-    /// A right-click asked about by the bench (`columnmenu`), where there
-    /// is no event: the strips answer the hit test as they would for one.
-    @MainActor static var probingRightClick = false
-
     /// Whether the pointer at `point` (in the window's coordinates) is over
     /// something in the title bar a press would pick up rather than the
     /// window: what a press there would land on is neither a strip, which
@@ -1186,12 +1183,14 @@ struct DragStrip: NSViewRepresentable {
         view.trailing = trailing
         view.band = band
         view.tabRow = tabRow
+        view.menuProbe = menuProbe
         view.rightMenu = menu
         view.overPage = overPage
         view.moves = moves
     }
 
     final class Strip: NSView {
+        weak var menuProbe: MenuProbe?
         var reserved: CGFloat = 0 { didSet { if reserved != oldValue { aimCursor() } } }
         var below: CGFloat = 0 { didSet { if below != oldValue { aimCursor() } } }
         var trailing: CGFloat = 0 { didSet { if trailing != oldValue { aimCursor() } } }
@@ -1271,7 +1270,7 @@ struct DragStrip: NSViewRepresentable {
             // A right-click over the rows, with a menu to give: the strip
             // lies behind them, so it is asked only where no row, heading
             // or button took it first — the gaps between them.
-            let right = NSApp.currentEvent?.type == .rightMouseDown || DragStrip.probingRightClick
+            let right = NSApp.currentEvent?.type == .rightMouseDown || menuProbe?.rightClick(in: window) == true
             // AppKit measures up from the bottom; the reservation is from the top.
             guard bounds.height - inside.y >= below || (right && rightMenu != nil) else { return nil }
             return super.hitTest(point)

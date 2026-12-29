@@ -42,6 +42,7 @@ struct WindowTools {
     var fetches: Fetches
     let assistance: PageAssistance
     let screenshots: Screenshots
+    let menuProbe: MenuProbe?
     let shortcuts: ShortcutStore
     var launcherKey: any LauncherShortcut
     var defaults: any DefaultApplications

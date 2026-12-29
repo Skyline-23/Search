@@ -10,10 +10,6 @@ import AppKit
 /// has (#2293).
 @MainActor
 enum ColumnMenu {
-    /// Where Paste and Go reads from: the Mac's clipboard, or on a test run
-    /// a pasteboard of the bench's own (`columnmenu`).
-    static var board: NSPasteboard = .general
-
     /// `strip`: the tabs across the top, where there are no pin folders and
     /// no column to hide.
     static func make(for browser: Browser, strip: Bool = false) -> NSMenu {
@@ -77,8 +73,14 @@ enum ColumnMenu {
     /// An address on the clipboard, if that is what it holds: a link, or a
     /// name with a dot and no spaces. Words to search for are not offered.
     static func pasted(for browser: Browser) -> URL? {
-        let text = (board.string(forType: .string) ?? board.string(forType: .URL) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let value: String
+        if let sample = browser.windowTools.menuProbe?.paste(for: browser) {
+            value = sample
+        } else {
+            let board = browser.pageServices.clipboard.board
+            value = board.string(forType: .string) ?? board.string(forType: .URL) ?? ""
+        }
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count < 4096, !text.contains(where: \.isWhitespace) else { return nil }
         if let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
            url.host?.isEmpty == false {

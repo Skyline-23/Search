@@ -4506,21 +4506,24 @@ struct Door: View {
 /// test only for those events, so every plain click and the hover fall through
 /// to the button beneath with no delay.
 struct RightClick: NSViewRepresentable {
+    @Environment(\.menuProbe) private var menuProbe
     var menu: (() -> NSMenu?)? = nil
     var alternate: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> Catcher { Catcher() }
     func updateNSView(_ view: Catcher, context: Context) {
+        view.menuProbe = menuProbe
         view.pages = menu
         view.alternate = alternate
     }
 
     final class Catcher: NSView {
+        weak var menuProbe: MenuProbe?
         var pages: (() -> NSMenu?)?
         var alternate: (() -> Void)?
 
         override func hitTest(_ point: NSPoint) -> NSView? {
-            if DragStrip.probingRightClick { return pages != nil ? super.hitTest(point) : nil }
+            if menuProbe?.rightClick(in: window) == true { return pages != nil ? super.hitTest(point) : nil }
             guard let event = NSApp.currentEvent else { return nil }
             switch event.type {
             case .rightMouseDown:

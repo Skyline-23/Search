@@ -207,6 +207,7 @@ final class LiveApplication: ApplicationSource {
                                floater: Float(settings: settings, motion: preferences.motion,
                 flicks: preferences.$floatFlicks, minimizes: preferences.$floatMinimizes), fetches: fetches,
                                assistance: assistance, screenshots: screenshots,
+                               menuProbe: Store.testing ? MenuProbe() : nil,
                                shortcuts: shortcuts, launcherKey: HotKey(),
                                defaults: WorkspaceApplications(workspace: .shared),
                                contacts: SystemContacts(preferences: preferences), news: news,

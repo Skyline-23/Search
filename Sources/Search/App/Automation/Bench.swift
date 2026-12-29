@@ -1378,7 +1378,7 @@ final class Bench {
             // A right-click at X Y of the window (from its top left) as the
             // column takes it: what the click lands on, and the menu that
             // comes up there — the column's own (ColumnMenu), a row's, or
-            // none. "paste": text put on a pasteboard of the bench's own,
+            // none. "paste": text offered for this menu alone,
             // which Paste and Go reads instead of the Mac's clipboard.
             // "pick": that item chosen. Only on a SEARCH_PROBE run; nothing
             // is drawn and no menu is shown.
@@ -1386,24 +1386,22 @@ final class Bench {
             guard let window = browser.window, let frame = window.contentView?.superview,
                   let x = request["x"] as? Double, let y = request["y"] as? Double
             else { answer(["error": "columnmenu needs an x and a y"]); return }
-            let board = NSPasteboard(name: NSPasteboard.Name("search.bench.column"))
-            board.clearContents()
-            if let text = request["paste"] as? String { board.setString(text, forType: .string) }
-            ColumnMenu.board = board
-            let point = NSPoint(x: x, y: Double(window.frame.height) - y)
-            DragStrip.probingRightClick = true
-            let hit = frame.hitTest(frame.convert(point, from: nil))
-            DragStrip.probingRightClick = false
-            let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
-                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-            var menu = event.flatMap { hit?.menu(for: $0) }
-            // "climb": up the views until one has a menu, as a right-click
-            // no view under it answers is passed up to the next (a panel of
-            // the Spaces overview lands on a container of SwiftUI's own).
-            if request["climb"] as? Bool == true, let event {
-                var view = hit?.superview
-                while menu == nil, let at = view { menu = at.menu(for: event); view = at.superview }
+            guard let probe = browser.windowTools.menuProbe else { answer(["error": "no menu probe"]); return }
+            let (hit, menu) = probe.inspect(browser, pasting: request["paste"] as? String ?? "") {
+                let point = NSPoint(x: x, y: Double(window.frame.height) - y)
+                let hit = frame.hitTest(frame.convert(point, from: nil))
+                let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                var menu = event.flatMap { hit?.menu(for: $0) }
+                // "climb": up the views until one has a menu, as a right-click
+                // no view under it answers is passed up to the next (a panel of
+                // the Spaces overview lands on a container of SwiftUI's own).
+                if request["climb"] as? Bool == true, let event {
+                    var view = hit?.superview
+                    while menu == nil, let at = view { menu = at.menu(for: event); view = at.superview }
+                }
+                return (hit, menu)
             }
             let titles = menu?.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title) ?? []
             let before = browser.tabs.count
@@ -1427,7 +1425,6 @@ final class Bench {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + (request["pick"] == nil ? 0 : 0.6)) {
-                ColumnMenu.board = .general
                 // Every space's panel as the Spaces overview draws it.
                 let spread: [[String: Any]] = browser.spaces.map { space in
                     ["name": space.name, "here": space.id == browser.spaceID,

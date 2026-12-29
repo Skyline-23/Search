@@ -1584,7 +1584,8 @@ struct ContentView: View {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
             }
             .environment(\.searchMotion, browser.prefs.motion)
-        .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
+            .environment(\.menuProbe, browser.windowTools.menuProbe)
+            .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
             .environment(\.swappedNumberKeys, browser.prefs.usesSpaces && browser.prefs.spacesOnCommand)
             // One gradient across the column, the bars and the ground alike.
             .environment(\.windowRoom, windowRoom)

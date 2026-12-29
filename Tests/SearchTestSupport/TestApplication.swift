@@ -99,7 +99,7 @@ extension XCTestCase {
                 fetches: Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
-            shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
+            menuProbe: MenuProbe(), shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
             defaults: TestDefaultApplications(), contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
                                    workspace: NotificationCenter(), preferences: prefs)
