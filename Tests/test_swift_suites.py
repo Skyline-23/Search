@@ -28,6 +28,14 @@ class SwiftSuitesTests(unittest.TestCase):
                  TESTS / "Features/Address/AddressCommandTests.swift"]
         self.assertEqual(self.plan.select(paths), {"HistorySearchTests", "SearchAddressTests"})
 
+    def test_viewport_changes_run_capture_and_find_consumers(self):
+        chosen = self.plan.select([CORE / "Sources/WebGeometry/SnapGeometry.swift"])
+        # Includes the application dependents of both Find and Capture.
+        self.assertEqual(chosen, {"WebGeometryTests", "SearchAddressTests", "SearchDocumentTests",
+                                  "SearchLibraryTests", "SearchSignInTests", "SearchWindowTests",
+                                  "SearchWebTests", "SearchTabTests"})
+        self.assertEqual(self.plan.select([CORE / "Tests/WebGeometryTests/CapturePlanTests.swift"]), {"WebGeometryTests"})
+
     def test_feeds_check_parsing_and_pin_integration(self):
         chosen = self.plan.select([CORE / "Sources/WebFeeds/Feed.swift"])
         self.assertEqual(chosen, {"WebFeedsTests", "SearchTabTests"})
