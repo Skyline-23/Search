@@ -26,16 +26,14 @@ final class WebCaptureEvents {
 
     func send(_ event: Event) { events.send(event) }
 
-    static func observingExtensions() -> WebCaptureEvents {
-        let capture = WebCaptureEvents()
+    func observe(_ directory: ExtensionDirectory) {
         if #available(macOS 15.4, *) {
-            capture.observation = capture.requests.sink { event in
+            observation = requests.sink { [weak directory] event in
                 switch event {
-                case .screen(let web): ExtensionCapture.shared.watchScreen(web)
-                case .media(let web, let frame): ExtensionCapture.shared.watchCapture(web, frame: frame)
+                case .screen(let web): directory?.capture.watchScreen(web)
+                case .media(let web, let frame): directory?.capture.watchCapture(web, frame: frame)
                 }
             }
         }
-        return capture
     }
 }

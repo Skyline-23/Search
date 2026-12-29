@@ -1020,7 +1020,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
                         decisionHandler: @escaping (Int) -> Void) {
-        if #available(macOS 15.4, *) { decisionHandler(ExtensionCapture.shared.displayDecision(for: web)) } else { decisionHandler(0) }
+        if #available(macOS 15.4, *) { decisionHandler(browser?.pageServices.extensions.capture.displayDecision(for: web) ?? 0) } else { decisionHandler(0) }
     }
 
     /// navigator.permissions for the camera or microphone: what was answered
@@ -1133,7 +1133,7 @@ struct SidePanelView: View {
                     if #available(macOS 15.4, *), let icon = browser.extensionOwner.contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
                         Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                     }
-                    Text(Browser.extensionName(id))
+                    Text(browser.extensionName(id))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
@@ -1414,7 +1414,7 @@ struct SidePanelToolbar: View {
                 if #available(macOS 15.4, *), let icon = browser.extensionOwner.contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
                     Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                 }
-                Text(Browser.extensionName(id))
+                Text(browser.extensionName(id))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)

@@ -30,7 +30,7 @@ struct PageDependencies {
     var loading: PageLoading
     var display: PageDisplay
     let panels: SidePanelPages
-    let capture: WebCaptureEvents
+    let observeCapture: Bool
     let translation: PageTranslator.Engine
     let handlers: PageHandlers
 }
@@ -56,7 +56,7 @@ final class PageServices {
     let extensions: ExtensionDirectory
     let passkeys: any PasskeyHandling
     let panels: SidePanelPages
-    let capture: WebCaptureEvents
+    let capture = WebCaptureEvents()
     let translation: PageTranslator.Engine
     let handlers: PageHandlers
     let directory: ProfileDirectory
@@ -92,7 +92,7 @@ final class PageServices {
         connections = inputs.connections
         extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage, processes: processes)
         panels = inputs.panels
-        capture = inputs.capture
+        if inputs.observeCapture { capture.observe(extensions) }
         translation = inputs.translation
         handlers = inputs.handlers
         turns = LoadTurns(settings: prefs.store)

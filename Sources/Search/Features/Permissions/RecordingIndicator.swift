@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WebKit
 
@@ -29,7 +30,13 @@ struct RecordingLine: Identifiable, Equatable {
 
 @MainActor
 final class RecordingIndicator: ObservableObject {
-    static let shared = RecordingIndicator()
+    private weak var windows: Browsers?
+
+    init(windows: Browsers?) { self.windows = windows }
+
+    deinit {
+        if let panel { DispatchQueue.main.async { panel.orderOut(nil) } }
+    }
 
     /// What the pill says, one line per extension recording.
     @Published private(set) var lines: [RecordingLine] = []
@@ -39,7 +46,8 @@ final class RecordingIndicator: ObservableObject {
     /// that says something new (what it records changed) shows again too.
     @Published private(set) var dismissed: [String: String] = [:]
     /// What Stop does, for a line's extension.
-    var onStop: ((String) -> Void)?
+    private let stops = PassthroughSubject<String, Never>()
+    var stopRequests: AnyPublisher<String, Never> { stops.eraseToAnyPublisher() }
 
     private var panel: PillPanel?
     /// Offscreen pages lent to the pill while they record, with where each
@@ -54,7 +62,7 @@ final class RecordingIndicator: ObservableObject {
         let kept = dismissed.filter { id, what in lines.contains { $0.id == id && $0.what == what } }
         if kept != dismissed { dismissed = kept }
         let capturing = Set(pages.map(ObjectIdentifier.init))
-        for browser in Shared.windows.all {
+        for browser in windows?.all ?? [] {
             for tab in browser.tabs {
                 let now = tab.built.map { capturing.contains(ObjectIdentifier($0)) } ?? false
                 if tab.recording != now { tab.recording = now }
@@ -74,7 +82,7 @@ final class RecordingIndicator: ObservableObject {
     }
 
     /// A line's Stop.
-    func stop(_ id: String) { onStop?(id) }
+    func stop(_ id: String) { stops.send(id) }
 
     // MARK: - lending an offscreen page (phase 2)
 
@@ -115,7 +123,7 @@ final class RecordingIndicator: ObservableObject {
             return
         }
         let panel = ownPanel()
-        panel.fit()
+        panel.fit(indicator: self)
         guard !Store.testing else { return }
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
@@ -181,7 +189,8 @@ private final class PillPanel: NSPanel {
     func holds(_ web: WKWebView) -> Bool { web.superview === lending }
 
     /// Its size for what it says, at the foot of the screen, centred.
-    func fit() {
+    func fit(indicator: RecordingIndicator) {
+        if content.rootView.lines != indicator.shown { content.rootView = PillView(indicator: indicator) }
         content.layoutSubtreeIfNeeded()
         let size = content.fittingSize
         let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
@@ -194,11 +203,18 @@ private final class PillPanel: NSPanel {
 
 /// What the pill draws: a line per extension recording, each with Stop.
 struct PillView: View {
-    @ObservedObject var indicator: RecordingIndicator
+    // The panel belongs to its indicator. A hosted view must not own it back.
+    private weak var indicator: RecordingIndicator?
+    let lines: [RecordingLine]
+
+    init(indicator: RecordingIndicator) {
+        self.indicator = indicator
+        lines = indicator.shown
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(indicator.shown) { line in
+            ForEach(lines) { line in
                 HStack(spacing: 8) {
                     // The pill's one colour: a recording is known at a
                     // glance by its red dot, as in Chrome and Loom.
@@ -211,7 +227,7 @@ struct PillView: View {
                         .lineLimit(1)
                         .fixedSize()
                     Spacer(minLength: 12)
-                    Button { indicator.stop(line.id) } label: {
+                    Button { indicator?.stop(line.id) } label: {
                         Text("Stop")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Palette.ground)
@@ -222,7 +238,7 @@ struct PillView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop \(line.name)")
                     if line.dismissible {
-                        Button { indicator.dismiss(line.id) } label: {
+                        Button { indicator?.dismiss(line.id) } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(Palette.ink.opacity(0.6))

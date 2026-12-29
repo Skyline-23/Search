@@ -21,6 +21,7 @@ final class ExtensionDirectoryTests: WindowTestCase {
         XCTAssertTrue(b.browser === second)
         XCTAssertFalse(a.controller === b.controller)
         XCTAssertFalse(a.proxyAuth === b.proxyAuth)
+        XCTAssertFalse(a.capture === b.capture)
         let scripts = try XCTUnwrap(a.pageScripts)
         XCTAssertTrue(testWindows.pageServices.extensions.ownsPages(scripts))
         XCTAssertFalse(other.pageServices.extensions.ownsPages(scripts))

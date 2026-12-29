@@ -105,7 +105,7 @@ struct ExtensionsPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Recorders(extensions: extensions)
+                Recorders(extensions: extensions, capture: extensions.capture)
 
                 Card {
                     Line("Load an unpacked extension", "A folder with a manifest.json — your own, or one exported from another browser. Reload picks up what you've changed in it since.") {
@@ -246,7 +246,7 @@ struct ExtensionsPage: View {
     @available(macOS 15.4, *)
     private struct Recorders: View {
         let extensions: Extensions
-        @ObservedObject private var capture = ExtensionCapture.shared
+        @ObservedObject var capture: ExtensionCapture
 
         var body: some View {
             let ids = ExtensionCapture.allowedIDs(in: extensions)
@@ -255,7 +255,7 @@ struct ExtensionsPage: View {
                     VStack(spacing: 0) {
                         ForEach(Array(ids.enumerated()), id: \.element) { index, id in
                             if index > 0 { Rule() }
-                            Line(Browser.extensionName(id), "Can record your screen — macOS asks what to share each time") {
+                            Line(extensions.displayName(id), "Can record your screen — macOS asks what to share each time") {
                                 Pill("Remove") { ExtensionCapture.forget(id, in: extensions) }
                             }
                         }

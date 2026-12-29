@@ -73,7 +73,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
                         decisionHandler: @escaping (Int) -> Void) {
-        decisionHandler(ExtensionCapture.shared.displayDecision(for: web))
+        decisionHandler(owner?.capture.displayDecision(for: web) ?? 0)
     }
 
     /// On screen now.

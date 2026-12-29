@@ -8116,7 +8116,7 @@ enum ExtensionShims {
         // MARK: offscreen — a page with a DOM for a worker that has none
         // MARK: capture — a stream id for the worker's chooseDesktopMedia
         case "capture.grant":
-            return await ExtensionCapture.shared.grant(for: context)
+            return await owner.capture.grant(for: context)
 
         case "offscreen.createDocument":
             guard let path = (first as? [String: Any])?["url"] as? String

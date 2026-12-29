@@ -2917,7 +2917,7 @@ final class Bench {
             // picture of it drawn off every screen. A test run never puts
             // the pill itself on a screen. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "recording only works on a --test run"]); return }
-            let pill = RecordingIndicator.shared
+            let pill = browser.pageServices.extensions.indicator
             func state(_ extra: [String: Any] = [:]) -> [String: Any] {
                 var out: [String: Any] = [
                     "lines": pill.lines.map { [$0.id, $0.name, $0.what] },
@@ -2938,7 +2938,8 @@ final class Bench {
                 answer(state())
             case "stop":
                 var stopped = ""
-                pill.onStop = { stopped = $0 }
+                let observation = pill.stopRequests.sink { stopped = $0 }
+                defer { observation.cancel() }
                 pill.stop(request["name"] as? String ?? "")
                 answer(state(["stopped": stopped]))
             case "dismiss":
@@ -8332,10 +8333,10 @@ final class Bench {
         case "capture":
             // Extensions' screen recording: ids given, what is recording, who
             // may, and the last request with its answer.
-            answer(ExtensionCapture.shared.state)
+            answer(extensions.capture.state(in: extensions))
         case "capture-stop":
             guard let id = request["id"] as? String else { answer(["error": "capture-stop needs an id"]); return }
-            ExtensionCapture.shared.stop(id)
+            extensions.capture.stop(id)
             answer(["stopping": id])
         case "ext-answer":
             // In a test run: answer every extension's question yes or no

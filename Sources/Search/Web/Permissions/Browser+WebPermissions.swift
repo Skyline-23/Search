@@ -46,7 +46,7 @@ extension Browser {
         let host: String
         let site: String
         if Browser.extensionScheme(asker.protocol) {
-            host = Browser.extensionName(asker.host)
+            host = extensionName(asker.host)
             site = "\(asker.protocol.lowercased())://\(asker.host.lowercased())"
         } else {
             host = origin.host.isEmpty ? (tab(for: webView)?.address?.host() ?? "This page") : origin.host
@@ -203,7 +203,7 @@ extension Browser {
         prompts.decideDisplay = PageReply(dismissed: 0) { $0.sink(receiveValue: decisionHandler) }
         let asker = frame.securityOrigin
         let host = origin.host.isEmpty ? (tab.address?.host() ?? "This page") : origin.host
-        let named = Browser.extensionScheme(asker.protocol) ? Browser.extensionName(asker.host) : host
+        let named = Browser.extensionScheme(asker.protocol) ? extensionName(asker.host) : host
         // Recheck ownership when a background tab's question is shown.
         prompts.displayHeld = ask(from: webView) { actions in
             actions.sink { [weak self, weak webView] action in
@@ -222,10 +222,8 @@ extension Browser {
     }
 
     /// An extension by the name it shows, for a question it asks.
-    static func extensionName(_ id: String) -> String {
-        if #available(macOS 15.4, *), let found = Extensions.front.installed.first(where: { $0.id.lowercased() == id.lowercased() }) {
-            return found.name
-        }
+    func extensionName(_ id: String) -> String {
+        if #available(macOS 15.4, *) { return extensionOwner.displayName(id) }
         return "An extension"
     }
 
@@ -272,7 +270,7 @@ extension Browser {
         prompts.decideTab = tab
         prompts.askedAbout = tab.shy ? "" : key
         prompts.askedRevision = tab.shy ? nil : webPermissions.choices.revision(for: "capture." + key)
-        let named = Browser.extensionScheme(origin.protocol) ? Browser.extensionName(origin.host) : origin.host
+        let named = Browser.extensionScheme(origin.protocol) ? extensionName(origin.host) : origin.host
         asking = CaptureAsk(host: named, wants: "location", once: true, keeps: !tab.shy)
     }
 

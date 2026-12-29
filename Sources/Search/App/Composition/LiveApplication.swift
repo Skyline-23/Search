@@ -120,7 +120,7 @@ final class LiveApplication: ApplicationSource {
                                  icons: icons, articles: ArticleRenderer(),
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower()),
             panels: SidePanelPages(preferences: preferences),
-            capture: .observingExtensions(),
+            observeCapture: true,
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences))

@@ -35,6 +35,17 @@ final class ExtensionDirectory: ExtensionCommandSource {
     private let processes: PageProcesses
     private let storage: any ExtensionStorage
     private let watch: ExtensionWatch
+    private(set) lazy var indicator = RecordingIndicator(windows: windows)
+    private var captureHandler: NSObject?
+
+    @available(macOS 15.4, *)
+    var capture: ExtensionCapture {
+        if let handler = captureHandler as? ExtensionCapture { return handler }
+        let handler = ExtensionCapture(windows: windows, indicator: indicator)
+        captureHandler = handler
+        return handler
+    }
+
     let separate: Bool
 
     // Search also runs on macOS 14. The controller class is only available
@@ -86,7 +97,8 @@ final class ExtensionDirectory: ExtensionCommandSource {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
         let owner = Extensions(profile: id, windows: windows, profiles: profiles,
-                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports, processes: processes)
+                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports,
+                               processes: processes, capture: capture)
         owners[id] = owner
         return owner
     }

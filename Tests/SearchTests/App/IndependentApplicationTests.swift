@@ -5,6 +5,39 @@ import XCTest
 
 @MainActor
 final class IndependentApplicationTests: XCTestCase {
+    func testRecordingStopsAndDismissalsStayWithTheOwningApplication() {
+        _ = NSApplication.shared
+        let a = isolatedWindows(), b = isolatedWindows()
+        let first = a.pageServices.extensions.indicator, second = b.pageServices.extensions.indicator
+        let row = RecordingLine(id: "site", name: "Sample", what: "is recording", dismissible: true)
+        first.update([row])
+        second.update([row])
+        first.dismiss(row.id)
+        XCTAssertTrue(first.shown.isEmpty)
+        XCTAssertEqual(second.shown, [row])
+        var stops = [String]()
+        let one = first.stopRequests.sink { stops.append($0) }
+        let two = second.stopRequests.sink { _ in XCTFail("Stop sent to another application") }
+        let extra = first.stopRequests.sink { _ in }
+        defer { one.cancel(); two.cancel() }
+        first.stop(row.id)
+        extra.cancel()
+        first.stop(row.id)
+        XCTAssertEqual(stops, [row.id, row.id])
+    }
+
+    func testAHostedPillCannotRetainItsController() {
+        _ = NSApplication.shared
+        weak var reference: RecordingIndicator?
+        autoreleasepool {
+            let indicator = RecordingIndicator(windows: nil)
+            reference = indicator
+            indicator.update([RecordingLine(id: "id", name: "Sample", what: "is recording", dismissible: false)])
+            indicator.update([])
+        }
+        XCTAssertNil(reference)
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()

@@ -57,7 +57,7 @@ extension XCTestCase {
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
                                  articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero, power: TestPagePower()),
             panels: SidePanelPages(preferences: prefs),
-            capture: WebCaptureEvents(),
+            observeCapture: false,
             translation: .markers,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media)
         )

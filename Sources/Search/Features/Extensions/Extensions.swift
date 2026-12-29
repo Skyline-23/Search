@@ -115,6 +115,12 @@ final class Extensions: NSObject, ObservableObject {
 
     let profile: UUID
     let defaults: UserDefaults
+    let capture: ExtensionCapture
+
+    func displayName(_ id: String) -> String {
+        installed.first { $0.id.lowercased() == id.lowercased() }?.name ?? "An extension"
+    }
+
     let recovery = ExtensionWorkerRecovery()
     let proxyAuth = ExtensionProxyAuth()
     let takenBack = ExtensionTakenBack()
@@ -283,7 +289,8 @@ final class Extensions: NSObject, ObservableObject {
 
     init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
          storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative,
-         processes: PageProcesses) {
+         processes: PageProcesses, capture: ExtensionCapture) {
+        self.capture = capture
         self.processes = processes
         self.ports = ports
         popupSurface = popup
@@ -321,7 +328,7 @@ final class Extensions: NSObject, ObservableObject {
         if Store.testing, !Store.measuring { views.preferences.inactiveSchedulingPolicy = .none }
         // Screen recording: an extension's pages ask Search through this,
         // which knows which page is asking (see ExtensionCapture).
-        views.userContentController.addScriptMessageHandler(ExtensionCapture.shared, contentWorld: .page, name: ExtensionCapture.channel)
+        views.userContentController.addScriptMessageHandler(capture, contentWorld: .page, name: ExtensionCapture.channel)
         pageScripts = views.userContentController
         recovery.attach(views.userContentController)
         ExtensionCapture.mockDevices(views.preferences)
@@ -1052,7 +1059,7 @@ final class Extensions: NSObject, ObservableObject {
         // What it kept going outside WebKit goes with it: its offscreen
         // page, and a Mac kept awake on its behalf.
         ExtensionOffscreen.close(for: scoped(id))
-        ExtensionCapture.shared.purge(scoped(id))
+        capture.purge(scoped(id))
         // Its side panel, and what it said about it.
         registry?.pageServices.panels.forget(id, in: browsers)
         let scope = scoped(id)
