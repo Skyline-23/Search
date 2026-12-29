@@ -91,6 +91,8 @@ final class Extensions: NSObject, ObservableObject {
     private weak var registry: Browsers?
     private let profiles: ProfileDirectory
     private let storage: any ExtensionStorage
+    var proxy: BrowserProxy { storage.proxy }
+    func announceProxy(_ message: String) { (browser ?? registry?.front)?.announce(message) }
     let popupSurface: ExtensionPopup
     let ports: ExtensionNative
     private let separateProfiles: Bool
@@ -2979,7 +2981,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             return
         }
         if port.applicationIdentifier == ExtensionSocket.name {
-            ExtensionSocket.connect(port, from: extensionContext.uniqueIdentifier, profile: profile)
+            ExtensionSocket.connect(port, from: extensionContext.uniqueIdentifier, profile: profile, proxy: proxy)
             return
         }
         if port.applicationIdentifier == ExtensionWatch.groupsPort || port.applicationIdentifier == ExtensionWatch.idlePort {

@@ -71,7 +71,8 @@ extension Browser {
             $0.lowercased().hasPrefix(lower) && $0.lowercased() != lower && !places.contains($0.lowercased())
         }
         if !still.isEmpty { offers += engineOffers(still) }
-        typing.suggester.ask(question, words: words, profile: profileID) { [weak self] answer in
+        let replies = typing.suggester.ask(question, words: words, profile: profileID, proxy: pageServices.proxy)
+        typing.engineAnswer = replies.sink { [weak self] answer in
             guard let self else { return }
             // Typed on since, or the field gone: nothing to answer.
             guard self.typed.trimmingCharacters(in: .whitespacesAndNewlines) == words,

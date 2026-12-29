@@ -36,7 +36,17 @@ final class LiveApplication: ApplicationSource {
     private lazy var agentAccess = AgentAccess(folder: folder.appendingPathComponent("Agent"),
                                                vault: KeychainVault.agents)
     private(set) lazy var shortcuts = ShortcutStore(settings: settings)
-    private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder, deletion: deletion)
+    // Read the launch-only extension setting before constructing WebKit.
+    // Reading Preferences here would in turn require the profile directory.
+    private(set) lazy var proxy: BrowserProxy = {
+        let separate: Bool
+        if #available(macOS 15.4, *) { separate = settings.bool(forKey: "profiles.extensions") }
+        else { separate = false }
+        return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxyNetwork.sessions,
+                            separateProfiles: separate)
+    }()
+    private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder,
+                                                                 deletion: deletion, proxy: proxy)
     private lazy var network = WebsiteNetwork(stores: directory.websites)
     private(set) lazy var preferences: Preferences = {
         let preferences = Preferences(
@@ -81,10 +91,10 @@ final class LiveApplication: ApplicationSource {
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
                                     cache: Store.file("Shield Filters"), downloads: SubscriptionDownloads())
         let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
-                             network: ProfileIconNetwork())
+                             network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
-            connections: LivePageConnections(network: network, sites: notifications, servers: LocalServers(mode: dev)),
-            extensionStorage: InstalledExtensions(settings: preferences.store),
+            connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),
+            extensionStorage: InstalledExtensions(settings: preferences.store, proxy: proxy),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),

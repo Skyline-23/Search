@@ -10,6 +10,7 @@ protocol ExtensionRequests: Sendable {
 /// nonpersistent controllers. It does not start updates or install proxies.
 @MainActor
 protocol ExtensionStorage: AnyObject {
+    var proxy: BrowserProxy { get }
     var startsAutomatically: Bool { get }
     var separateProfiles: Bool { get }
     var activity: any IdleSource { get }

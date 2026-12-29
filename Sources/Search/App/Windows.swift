@@ -361,6 +361,7 @@ final class Browsers {
     private(set) lazy var enrollment = OptIn.Enrollment(store: preferences.store, site: application.tools.news)
     private(set) lazy var quitConfirmation = QuitConfirmation(settings: preferences.store)
     var appleKeeper: ApplePasswords { application.signIn.apple.keeper }
+    var proxy: BrowserProxy { source.proxy }
     var updater: Updater { source.updater }
     var shortcuts: ShortcutStore { source.shortcuts }
 

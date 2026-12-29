@@ -34,6 +34,7 @@ final class PageServices {
     let display: PageDisplay
     let titles: TidyTitles
     let sessions: WebsiteSessions
+    let proxy: BrowserProxy
     let loading: PageLoading
     let connections: any PageConnections
     let extensions: ExtensionDirectory
@@ -65,6 +66,7 @@ final class PageServices {
         titles = TidyTitles(windows: windows, preferences: prefs,
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         sessions = inputs.sessions
+        proxy = inputs.extensionStorage.proxy
         loading = inputs.loading
         loading.packages.windows = windows
         connections = inputs.connections

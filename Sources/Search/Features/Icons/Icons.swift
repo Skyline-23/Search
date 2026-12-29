@@ -19,15 +19,17 @@ protocol IconNetworking {
 
 @MainActor
 struct ProfileIconNetwork: IconNetworking {
+    let proxy: BrowserProxy
+
     func route(for store: WKWebsiteDataStore) -> IconRoute {
-        let place = BrowserProxy.shared.place(of: store)
+        let place = proxy.place(of: store)
         return IconRoute(profile: place?.profile ?? Profile.personalID, inPrivate: place?.inPrivate ?? false)
     }
 
     func session(for route: IconRoute) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 8
-        ProxyNetwork.stamp(config, for: route.profile, private: route.inPrivate)
+        proxy.stamp(config, for: route.profile, private: route.inPrivate)
         return URLSession(configuration: config)
     }
 }

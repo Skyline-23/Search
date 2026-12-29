@@ -15,6 +15,7 @@ protocol PageConnections: NetworkStartup {
 
 struct LivePageConnections: PageConnections {
     let network: WebsiteNetwork
+    let routing: BrowserProxy
     let sites: SiteNotifications
     let servers: any WKURLSchemeHandler
 
@@ -26,7 +27,7 @@ struct LivePageConnections: PageConnections {
     }
 
     func proxy(_ store: WKWebsiteDataStore, profile: UUID) {
-        BrowserProxy.shared.attach(store, profile: profile, private: true)
+        routing.attach(store, profile: profile, private: true)
     }
 
     func notifications(_ store: WKWebsiteDataStore) {

@@ -6,6 +6,15 @@ import WebKit
 /// No installed scripts, startup workers, proxy or automatic updates.
 @MainActor
 final class TestExtensions: ExtensionStorage {
+    private final class Credentials: ProxyPasswordStore {
+        private var stored = ""
+        func read() -> String { stored }
+        func write(_ password: String) { stored = password }
+        func forget() { stored = "" }
+    }
+
+    private(set) lazy var proxy = BrowserProxy(defaults: settings, passwords: Credentials(), sessions: ProxySessions(),
+                                               separateProfiles: separateProfiles)
     let startsAutomatically = false
     var separateProfiles: Bool { settings.bool(forKey: "profiles.extensions") }
     let requests: any ExtensionRequests

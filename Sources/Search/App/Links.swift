@@ -135,7 +135,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // is first asked for, and until then Search's own requests would go
         // out directly: making a store happens to ask for it early on
         // macOS 15.4, but on 14 the first update check can beat it.
-        MainActor.assumeIsolated { PerfLog.install(); _ = BrowserProxy.shared }
+        MainActor.assumeIsolated { PerfLog.install(); _ = Shared.windows.proxy }
         Links.watchForTrouble()
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handle(getURL:reply:)),

@@ -77,9 +77,9 @@ extension Browser {
         // A site's home page that says where its search is (OpenSearch):
         // with Search a site on, it joins the list (see SiteSearch.learn).
         if prefs.searchesSites, profileID == Profile.personalID, url.scheme == "https", url.path.isEmpty || url.path == "/" {
-            webView.evaluateInSearch(SiteSearch.lookup) { value in
+            webView.evaluateInSearch(SiteSearch.lookup) { [proxy = pageServices.proxy] value in
                 guard let text = value as? String, let description = URL(string: text) else { return }
-                MainActor.assumeIsolated { SiteSearch.learn(from: url, description: description) }
+                MainActor.assumeIsolated { SiteSearch.learn(from: url, description: description, proxy: proxy) }
             }
         }
     }

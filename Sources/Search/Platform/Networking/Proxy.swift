@@ -105,42 +105,41 @@ enum ProxyNetwork {
     static func kept(_ purpose: String, make: () -> URLSession) -> URLSession {
         sessions.kept(purpose, make: make)
     }
+}
 
+extension BrowserProxy {
     /// For what a page or an extension fetches: the way that profile's pages
     /// go, an extension's proxy included, and a private tab's only when the
     /// extension is let in. What Search fetches for itself takes `stamp(_:)`,
     /// the proxy in Settings alone.
-    @MainActor static func stamp(_ configuration: URLSessionConfiguration, for profile: UUID, private inPrivate: Bool = false) {
-        stamp(configuration)
-        configuration.proxyConfigurations = [BrowserProxy.shared.effective(for: profile, private: inPrivate)].compactMap { $0 }
+    func stamp(_ configuration: URLSessionConfiguration, for profile: UUID, private inPrivate: Bool = false) {
+        sessions.stamp(configuration)
+        configuration.proxyConfigurations = [effective(for: profile, private: inPrivate)].compactMap { $0 }
     }
 
     /// The way a page with this store goes: its profile, and whether private.
-    @MainActor static func stamp(_ configuration: URLSessionConfiguration, like store: WKWebsiteDataStore) {
-        let place = BrowserProxy.shared.place(of: store)
+    func stamp(_ configuration: URLSessionConfiguration, like store: WKWebsiteDataStore) {
+        let place = place(of: store)
         stamp(configuration, for: place?.profile ?? Profile.personalID, private: place?.inPrivate ?? false)
     }
 
     /// A kept session for pages of one profile, private or not; `make`
     /// stamps its configuration with `stamp(_:for:private:)`.
-    @MainActor static func kept(_ purpose: String, for profile: UUID, private inPrivate: Bool = false,
+    func kept(_ purpose: String, for profile: UUID, private inPrivate: Bool = false,
                                 make: () -> URLSession) -> URLSession {
-        kept("\(purpose) \(BrowserProxy.shared.owner(of: profile).uuidString)\(inPrivate ? " private" : "")", make: make)
+        sessions.kept("\(purpose) \(owner(of: profile).uuidString)\(inPrivate ? " private" : "")", make: make)
     }
 }
 
 /// Settings' side of it, and what the stores are given.
 @MainActor
 final class BrowserProxy: ObservableObject {
-    static let shared = BrowserProxy(defaults: Store.settings, passwords: ProxySecret(),
-                                     sessions: ProxyNetwork.sessions, separateProfiles: Shared.separateExtensions)
-
     @Published private(set) var value: ProxySettingsValue
     private var password: String
     private let defaults: UserDefaults
     private let passwords: any ProxyPasswordStore
     let sessions: ProxySessions
-    private let separateProfiles: Bool
+    let separateProfiles: Bool
     /// Every store the proxy has been put on, weakly, with the profile it
     /// is in and whether it is a private tab's: a private tab's store is
     /// nobody else's and must not be kept alive past the tab, and a space's
@@ -248,18 +247,18 @@ final class BrowserProxy: ObservableObject {
     /// Those whose user said no: asked once, never again until removed.
     nonisolated private static let declinedKey = "extensions.proxy.declined"
 
-    nonisolated static func declined(_ id: String, in defaults: UserDefaults = Store.settings) -> Bool {
+    nonisolated static func declined(_ id: String, in defaults: UserDefaults) -> Bool {
         defaults.stringArray(forKey: declinedKey)?.contains(id) == true
     }
 
-    nonisolated static func decline(_ id: String, in defaults: UserDefaults = Store.settings) {
+    nonisolated static func decline(_ id: String, in defaults: UserDefaults) {
         var ids = defaults.stringArray(forKey: declinedKey) ?? []
         if !ids.contains(id) { ids.append(id) }
         defaults.set(ids, forKey: declinedKey)
     }
 
     /// A removed extension, added again, is asked at install like any other.
-    nonisolated static func forgetDeclined(_ id: String, in defaults: UserDefaults = Store.settings) {
+    nonisolated static func forgetDeclined(_ id: String, in defaults: UserDefaults) {
         let ids = (defaults.stringArray(forKey: declinedKey) ?? []).filter { $0 != id }
         if ids.isEmpty { defaults.removeObject(forKey: declinedKey) } else { defaults.set(ids, forKey: declinedKey) }
     }
@@ -273,14 +272,15 @@ final class BrowserProxy: ObservableObject {
             return (try? ExtensionProxyRules.read(set)) != nil
         }
         for item in waiting {
-            askingAboutProxy.insert(owner.scoped(item.id))
-            Task { @MainActor [weak owner] in
+            let token = owner.scoped(item.id)
+            askingAboutProxy.insert(token)
+            Task { @MainActor [weak self, weak owner] in
+                defer { self?.askingAboutProxy.remove(token) }
                 guard let owner else { return }
                 let yes = await owner.ask(proxy: item.name, id: item.id)
-                BrowserProxy.shared.askingAboutProxy.remove(owner.scoped(item.id))
                 guard yes else { Self.decline(item.id, in: owner.defaults); return }
                 owner.allowProxy(item.id)
-                BrowserProxy.shared.extensionsChanged(owner)
+                self?.extensionsChanged(owner)
             }
         }
     }
@@ -294,7 +294,7 @@ final class BrowserProxy: ObservableObject {
         follow(holder, named: owner.installed.first { $0.id == holder }?.name,
                set: holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject,
                private: holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false,
-               in: owner.profile, say: { [weak owner] in (owner?.browser ?? Shared.windows.front)?.announce($0) },
+               in: owner.profile, say: { [weak owner] in owner?.announceProxy($0) },
                signIn: { [weak owner] challenge, holder in
                    await ExtensionProxyAuth.ask(challenge, controller: holder, in: owner)
                })
@@ -393,9 +393,17 @@ final class BrowserProxy: ObservableObject {
 /// with the review's two lines added: what actually goes through it, and
 /// that a password reaches a proxy in the clear.
 struct ProxySettings: View {
-    @ObservedObject private var proxy = BrowserProxy.shared
-    @State private var draft = BrowserProxy.shared.value
-    @State private var password = BrowserProxy.shared.savedPassword
+    @ObservedObject private var proxy: BrowserProxy
+    private let profile: UUID
+    @State private var draft: ProxySettingsValue
+    @State private var password: String
+
+    init(proxy: BrowserProxy, profile: UUID) {
+        self.proxy = proxy
+        self.profile = profile
+        _draft = State(initialValue: proxy.value)
+        _password = State(initialValue: proxy.savedPassword)
+    }
     @State private var message: String?
 
     private var note: String {
@@ -415,7 +423,7 @@ struct ProxySettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Line("Send everything through a proxy", draft.mode != .system ? note
-                 : proxy.names[proxy.owner(of: Shared.windows.front?.profileID ?? Profile.personalID)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
+                 : proxy.names[proxy.owner(of: profile)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
                  ?? "Off: Search follows the Mac's own network settings.") {
                 Picker("Proxy", selection: $draft.mode) {
                     ForEach(ProxySettingsValue.Mode.allCases) { Text($0.title).tag($0) }

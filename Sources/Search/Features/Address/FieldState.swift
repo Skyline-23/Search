@@ -45,6 +45,7 @@ final class FieldState: ObservableObject {
     /// rows that came and went with every key would be a list nobody could
     /// read.
     let suggester = EngineSuggester()
+    var engineAnswer: AnyCancellable?
     /// The engine's last words, and what they answered.
     var engineWords: (asked: String, words: [String]) = ("", [])
     var pastSearches: (template: String, version: History.ListVersion, words: [String])?

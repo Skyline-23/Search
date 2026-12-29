@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Settings › General › Suggestions from your search engine (idea 347): the
@@ -143,11 +144,11 @@ enum EngineSuggest {
     /// One session for every question: nothing kept on disk, no cookies
     /// either way, no credentials, no cache, no referrer (a session's
     /// requests carry none), and a short timeout.
-    @MainActor static func session(for profile: UUID) -> URLSession {
-        ProxyNetwork.kept("suggestions", for: profile) { made(for: profile) }
+    @MainActor static func session(for profile: UUID, proxy: BrowserProxy) -> URLSession {
+        proxy.kept("suggestions", for: profile) { made(for: profile, proxy: proxy) }
     }
 
-    @MainActor private static func made(for profile: UUID) -> URLSession {
+    @MainActor private static func made(for profile: UUID, proxy: BrowserProxy) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
@@ -160,14 +161,13 @@ enum EngineSuggest {
         configuration.httpMaximumConnectionsPerHost = 2
         // What you type goes to the engine the way a page would, or a proxy
         // would be given every word of every address bar question.
-        ProxyNetwork.stamp(configuration, for: profile)
-        return URLSession(configuration: configuration, delegate: NoRedirects.shared, delegateQueue: nil)
+        proxy.stamp(configuration, for: profile)
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }
 
     /// An engine that answers by sending us somewhere else isn't followed
     /// there: the words would go to a host nobody picked.
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-        static let shared = NoRedirects()
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
@@ -197,27 +197,32 @@ final class EngineSuggester {
     private(set) var cancelled = 0
     private(set) var tooSlow = 0
 
-    func ask(_ url: URL, words: String, profile: UUID, then answer: @escaping @MainActor ([String]) -> Void) {
+    func ask(_ url: URL, words: String, profile: UUID, proxy: BrowserProxy) -> AnyPublisher<[String], Never> {
         stop()
+        let replies = PassthroughSubject<[String], Never>()
         round += 1
         let mine = round
         task = Task { [weak self] in
-            defer { if let self, self.round == mine { self.task = nil } }
+            defer {
+                if let self, self.round == mine { self.task = nil }
+                replies.send(completion: .finished)
+            }
             do { try await Task.sleep(for: EngineSuggest.pause) } catch { return }
             self?.asked += 1
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: EngineSuggest.patience)
             request.httpShouldHandleCookies = false
             request.setValue("application/json, text/javascript;q=0.9", forHTTPHeaderField: "Accept")
             do {
-                let (data, response) = try await EngineSuggest.session(for: profile).data(for: request)
+                let (data, response) = try await EngineSuggest.session(for: profile, proxy: proxy).data(for: request)
                 guard !Task.isCancelled, let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
                 let words = EngineSuggest.parse(data, asked: words)
                 guard !Task.isCancelled else { return }
-                answer(words)
+                replies.send(words)
             } catch let error as URLError where error.code == .timedOut {
                 self?.tooSlow += 1
             } catch {}
         }
+        return replies.eraseToAnyPublisher()
     }
 
     /// Nothing is waiting any more: the field emptied, or went away, or what

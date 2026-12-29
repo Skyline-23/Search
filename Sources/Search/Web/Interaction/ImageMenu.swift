@@ -222,16 +222,17 @@ extension Browser {
     /// Kept by Proxy.swift rather than here: a session holds the proxy it
     /// was born with, so one made once would copy pictures directly for the
     /// rest of the run after a proxy was turned on.
-    static func fetcher(like store: WKWebsiteDataStore) -> URLSession {
-        let place = BrowserProxy.shared.place(of: store)
-        return ProxyNetwork.kept("copy-image", for: place?.profile ?? Profile.personalID, private: place?.inPrivate ?? false) {
+    private func fetcher(like store: WKWebsiteDataStore) -> URLSession {
+        let proxy = pageServices.proxy
+        let place = proxy.place(of: store)
+        return proxy.kept("copy-image", for: place?.profile ?? Profile.personalID, private: place?.inPrivate ?? false) {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
             configuration.urlCache = nil
             configuration.urlCredentialStorage = nil
             configuration.timeoutIntervalForRequest = 30
-            ProxyNetwork.stamp(configuration, like: store)
+            proxy.stamp(configuration, like: store)
             return URLSession(configuration: configuration)
         }
     }
@@ -239,8 +240,8 @@ extension Browser {
     /// The most a copied picture may weigh, and the most pixels it may
     /// unpack to: a small file can claim to be enormous, and it is this
     /// process that would decode it.
-    private static let largestImage = 50_000_000
-    private static let mostPixels = 100_000_000
+    nonisolated private static let largestImage = 50_000_000
+    nonisolated private static let mostPixels = 100_000_000
 
     /// The menu itself, popped where the pointer already is — the click that
     /// asked for this one happened a moment ago, in JavaScript, with no
@@ -312,7 +313,7 @@ extension Browser {
     /// the frame it was right-clicked in (idea 179).
     func imageData(at url: URL, in tab: Tab) async -> Data? {
         guard url.scheme?.lowercased() == "blob" else {
-            return await ImageFetch(url, limit: Browser.largestImage).data(over: Browser.fetcher(like: tab.store))
+            return await ImageFetch(url, limit: Browser.largestImage).data(over: fetcher(like: tab.store))
         }
         guard let web = tab.built else { return nil }
         let read = """

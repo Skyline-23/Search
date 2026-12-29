@@ -12,6 +12,23 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testProxyConfigurationAndSessionsStayWithTheOwningApplication() throws {
+        let left = isolatedWindows(), right = isolatedWindows()
+        let other = right.proxy.sessions.session
+        let original = left.proxy.sessions.session
+        XCTAssertFalse(original === other)
+        XCTAssertTrue(left.proxy === left.pageServices.proxy)
+        XCTAssertTrue(right.proxy === right.pageServices.proxy)
+        let setting = ProxySettingsValue(mode: .socks5, host: "localhost", port: "1080", username: "test")
+        try left.proxy.save(setting, password: "fixture")
+        XCTAssertFalse(left.proxy.sessions.session === original)
+        XCTAssertEqual(left.proxy.savedPassword, "fixture")
+        XCTAssertEqual(right.proxy.savedPassword, "")
+        XCTAssertTrue(right.proxy.sessions.session === other)
+        XCTAssertNotNil(left.proxy.effective(for: Profile.personalID))
+        XCTAssertNil(right.proxy.effective(for: Profile.personalID))
+    }
+
     func testAssistantAccountsNeverShareTheirEndpointKeysOrSignInFlow() throws {
         let first = isolatedWindows().assistance
         let second = isolatedWindows().assistance
@@ -300,6 +317,7 @@ final class WindowScopeTests: XCTestCase {
         })
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
+            var proxy: BrowserProxy { fallback.proxy }
             var updater: Updater { fallback.updater }
             var shortcuts: ShortcutStore { fallback.shortcuts }
             var directory: ProfileDirectory { fallback.directory }

@@ -569,7 +569,7 @@ struct SettingsPanel: View {
         case .privacy:
             groups(of: page)
             GroupBlock(title: "Proxy", icon: "network") {
-                ProxySettings()
+                ProxySettings(proxy: browser.pageServices.proxy, profile: browser.profileID)
             }
         case .extensions:
             ExtensionsPage(browser: browser)

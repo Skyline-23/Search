@@ -5,7 +5,12 @@ import WebKit
 private final class WebKitData: WebsiteDataAccess {
     private let settings: UserDefaults
 
-    init(settings: UserDefaults) { self.settings = settings }
+    private let proxy: BrowserProxy
+
+    init(settings: UserDefaults, proxy: BrowserProxy) {
+        self.settings = settings
+        self.proxy = proxy
+    }
 
     /// Cookies, sign-ins, caches. WebKit keeps its default store per bundle,
     /// not per folder, so a test run got every site already signed in — and
@@ -20,7 +25,7 @@ private final class WebKitData: WebsiteDataAccess {
 
     func create(_ id: UUID) -> WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: id) }
 
-    func attach(_ store: WKWebsiteDataStore, profile: UUID) { BrowserProxy.shared.attach(store, profile: profile) }
+    func attach(_ store: WKWebsiteDataStore, profile: UUID) { proxy.attach(store, profile: profile) }
     func isPersonal(_ id: UUID) -> Bool { Store.testing && !Store.ownContainer && id == Store.probeStore(1) }
 
     /// Empty a signed-out space as it rejoins its profile. Keep the store
@@ -91,9 +96,9 @@ struct ProfileArchives: ProfileFileBackups {
 }
 
 extension ProfileDirectory {
-    static func production(settings: UserDefaults, folder: URL, deletion: any ProfileDeleting) -> ProfileDirectory {
+    static func production(settings: UserDefaults, folder: URL, deletion: any ProfileDeleting, proxy: BrowserProxy) -> ProfileDirectory {
         let files = ProfileFiles(folder: folder, backups: ProfileArchives())
-        let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings)),
+        let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings, proxy: proxy)),
                                          libraries: ProfileLibraries(files: DiskLibraries()),
                                          storage: DiskProfiles(files: files, settings: settings),
                                          deletion: deletion)

@@ -8931,7 +8931,7 @@ enum ExtensionShims {
             return ["value": value ?? NSNull(), "levelOfControl": levelOfControl(name, set: mine[name] != nil, by: id, owner: owner)]
         }
         owner.setSettings(mine, for: id)
-        if name == "proxy.settings" { BrowserProxy.shared.extensionsChanged(owner) }
+        if name == "proxy.settings" { owner.proxy.extensionsChanged(owner) }
         owner.objectWillChange.send()
         return nil
     }
@@ -8950,7 +8950,7 @@ enum ExtensionShims {
     /// overrides, or the extension installed last of those that set one.
     private static func levelOfControl(_ name: String, set: Bool, by id: String, owner: Extensions) -> String {
         if name == "proxy.settings" {
-            if BrowserProxy.shared.value.mode != .system { return "not_controllable" }
+            if owner.proxy.value.mode != .system { return "not_controllable" }
             if heldAbove(id, by: BrowserProxy.controller(in: owner), order: owner.installed.map(\.id)) {
                 return "controlled_by_other_extensions"
             }

@@ -3061,7 +3061,7 @@ final class Bench {
                       let description = (request["description"] as? String).flatMap(URL.init(string:)) else {
                     answer(["error": "sitesearch learn needs page and description"]); return
                 }
-                SiteSearch.learn(from: page, description: description)
+                SiteSearch.learn(from: page, description: description, proxy: browser.pageServices.proxy)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { answer(state()) }
             case "adopt":
                 // A learned site kept as learn keeps one, past the fetch: the

@@ -4,12 +4,16 @@ import WebKit
 @MainActor
 final class InstalledExtensions: ExtensionStorage {
     let startsAutomatically = true
-    let separateProfiles = Shared.separateExtensions
+    let proxy: BrowserProxy
+    var separateProfiles: Bool { proxy.separateProfiles }
     let activity: any IdleSource = SystemIdleSource()
     let requests: any ExtensionRequests = StoreRequests()
     private let settings: UserDefaults
 
-    init(settings: UserDefaults) { self.settings = settings }
+    init(settings: UserDefaults, proxy: BrowserProxy) {
+        self.settings = settings
+        self.proxy = proxy
+    }
 
     func directory(for profile: UUID) -> URL {
         if profile == Profile.personalID { return Store.folder.appendingPathComponent("Extensions", isDirectory: true) }
@@ -37,11 +41,11 @@ final class InstalledExtensions: ExtensionStorage {
     }
 
     @available(macOS 15.4, *)
-    func changed(_ owner: Extensions) { BrowserProxy.shared.extensionsChanged(owner) }
+    func changed(_ owner: Extensions) { proxy.extensionsChanged(owner) }
 
     @available(macOS 15.4, *)
     func erase(_ profile: UUID, controller: WKWebExtensionController?) {
-        BrowserProxy.shared.forget(profile: profile)
+        proxy.forget(profile: profile)
         let root = directory(for: profile)
         guard controller != nil || FileManager.default.fileExists(atPath: root.path) else { return }
         UserDefaults.standard.removePersistentDomain(forName: suite(profile))

@@ -4,6 +4,7 @@ import Foundation
 /// resolves this input only once, on first use.
 @MainActor
 protocol ApplicationSource {
+    var proxy: BrowserProxy { get }
     var updater: Updater { get }
     var shortcuts: ShortcutStore { get }
     var preferences: Preferences { get }
@@ -31,6 +32,7 @@ struct AppDependencies: ApplicationSource {
     let sync: SyncEnvironment
     let launch: FirstWindow
 
+    var proxy: BrowserProxy { pages.extensionStorage.proxy }
     var shortcuts: ShortcutStore { tools.shortcuts }
     var defaults: UserDefaults { preferences.store }
     func makeDependencies(in windows: Browsers) -> AppDependencies { self }

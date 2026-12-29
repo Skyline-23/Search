@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -13,6 +14,31 @@ final class EngineSuggestTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testSupersededQuestionsCannotDeliverToANewerRequest() async throws {
+        let server = try LocalPageServer([
+            "/old": .init(type: "application/json", body: #"["old", ["old words"]]"#),
+            "/new": .init(type: "application/json", body: #"["new", ["new words"]]"#)
+        ])
+        defer { server.stop() }
+        let asker = EngineSuggester()
+        let proxy = testWindows.proxy
+        let profile = Profile.personalID
+        var tickets = Set<AnyCancellable>()
+        let finished = expectation(description: "Both requests closed")
+        finished.expectedFulfillmentCount = 2
+        var received = [[String]]()
+        for text in ["old", "new"] {
+            asker.ask(server.url("/" + text), words: text, profile: profile, proxy: proxy)
+                .sink(receiveCompletion: { _ in finished.fulfill() }, receiveValue: { received.append($0) })
+                .store(in: &tickets)
+        }
+        await fulfillment(of: [finished], timeout: 4)
+        XCTAssertEqual(received, [["new words"]])
+        XCTAssertEqual(asker.cancelled, 1)
+        XCTAssertEqual(asker.asked, 1)
+        withExtendedLifetime(tickets) {}
     }
 
     // MARK: - what each engine answers
