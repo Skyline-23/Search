@@ -783,6 +783,7 @@ struct ContentView: View {
     /// Its window, held weakly: the window holds this view's state, and
     /// held strongly back, a window closed for good was never freed.
     @State private var held = WindowMount()
+    @State private var mounts = WindowSetup.Mounts()
     private var window: NSWindow? { held.window }
     @State private var resting: RestingLights?
     /// The room the page leaves for the column and the strip, set without
@@ -1497,7 +1498,7 @@ struct ContentView: View {
     /// Handoff.swift).
     private var windowSetup: some View {
         ZStack {
-            WindowSetup(ready: setUp)
+            WindowSetup(mounts: mounts).onReceive(mounts, perform: setUp)
             WidthBridge(active: needsWidth, windowRoom: windowRoom, width: $observedWidth)
             if let tab = browser.active {
                 // Not the window a view leaving it (Browsers.rehost)

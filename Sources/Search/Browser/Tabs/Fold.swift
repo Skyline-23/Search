@@ -591,6 +591,7 @@ struct Fold: View {
     /// The pointer is over the column.
     @State private var inside = false
     @State private var pointer = ColumnPointer()
+    @State private var mounts = WindowSetup.Mounts()
     @Environment(\.displayScale) private var displayScale
 
     /// How near the edge the pointer has to be.
@@ -885,14 +886,15 @@ struct Fold: View {
         }
         // A column folded for good is folded before there is a window to
         // hide the lights of; they go once there is one.
-        .background(WindowSetup { window in
+        .background(WindowSetup(mounts: mounts))
+        .onReceive(mounts) { window in
             // Not a window a trade (Browsers.rehost) has given the other
             // browser since: its buttons and pointer are that one's.
             if browser.windows.tradedAway(window, from: browser) { return }
             window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask.contains(.fullScreen)
             pointer.window = window
             watch()
-        })
+        }
         // Slid with the column, they are placed frame by frame there
         // (LightsRide): placed here as well, they stood at the slide's end
         // for its first frame.

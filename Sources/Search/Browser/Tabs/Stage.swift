@@ -1064,16 +1064,17 @@ final class CallWatch: NSObject {
 /// Hands back the NSWindow once there is one. SwiftUI has no opinion about
 /// traffic lights or title bars, and both need settling by hand here.
 struct WindowSetup: NSViewRepresentable {
-    let ready: (NSWindow) -> Void
+    typealias Mounts = PassthroughSubject<NSWindow, Never>
+    let mounts: Mounts
 
-    func makeNSView(context: Context) -> NSView { Probe(ready: ready) }
+    func makeNSView(context: Context) -> NSView { Probe(mounts: mounts) }
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Probe: NSView {
-        let ready: (NSWindow) -> Void
+        let mounts: Mounts
 
-        init(ready: @escaping (NSWindow) -> Void) {
-            self.ready = ready
+        init(mounts: Mounts) {
+            self.mounts = mounts
             super.init(frame: .zero)
         }
 
@@ -1093,7 +1094,10 @@ struct WindowSetup: NSViewRepresentable {
             // set now gets overwritten a moment later. Only if the view is
             // still in it then: a window traded away again in the meantime
             // (Browsers.rehost) belongs to another browser's view by now.
-            DispatchQueue.main.async { if self.window === window { self.ready(window) } }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                self.mounts.send(window)
+            }
         }
     }
 }
