@@ -1178,7 +1178,7 @@ struct DragStrip: NSViewRepresentable {
     }
 
     /// See Strip.hover: for the bench.
-    @MainActor static func hover(_ window: NSWindow, at point: NSPoint) -> Bool { Strip.hover(window, at: point) }
+    @MainActor static func hover(_ window: NSWindow, at point: NSPoint) -> (movable: Bool, title: Bool?) { Strip.hover(window, at: point) }
 
     func makeNSView(context: Context) -> Strip { Strip() }
 
@@ -1231,10 +1231,6 @@ struct DragStrip: NSViewRepresentable {
         private var pressed: NSEvent?
         private var moved = false
         private var over = false
-        /// How many strips the pointer is over, per window: the strips
-        /// overlap (the corner's lies in the row's).
-        private static var hovered: [ObjectIdentifier: Int] = [:]
-
         /// The strip moves the window and answers the double-click itself.
         /// Left to say yes, AppKit takes drags on too in the title bar the
         /// strip sits in. Double-clicks are claimed with our own click
@@ -1354,15 +1350,8 @@ struct DragStrip: NSViewRepresentable {
         private func hold(_ on: Bool) {
             guard let window, on != over else { return }
             over = on
-            let id = ObjectIdentifier(window)
-            let count = max(0, (Strip.hovered[id] ?? 0) + (on ? 1 : -1))
-            Strip.hovered[id] = count == 0 ? nil : count
-            window.isMovable = Strip.movable(window)
+            window.titleBarDrag.holdStrip(on)
         }
-
-        /// What AppKit itself said, in the last hover, of a single press
-        /// there: that it would move the window (for the bench).
-        static var titleDrag: Bool?
 
         /// AppKit's own word on whether a single press at `point` starts the
         /// window's drag, where it gives one (a private method: the bench
@@ -1379,119 +1368,10 @@ struct DragStrip: NSViewRepresentable {
             return unsafeBitCast(window.method(for: sel), to: Ask.self)(window, sel, press)
         }
 
-        /// Windows whose page has something to press under the pointer in
-        /// AppKit's title bar, below every strip (see holdForPage).
-        private static var pageHeld: Set<ObjectIdentifier> = []
-
-        /// The page in a window's title bar: where the pointer is there (nil
-        /// once it has left), whether a question to the page is out and for
-        /// where, and the page's last answer, in the window's coordinates,
-        /// and where it was asked for.
-        private struct Zone {
-            var at: NSPoint?
-            var asking = false
-            var asked: NSPoint?
-            var box: NSRect?
-            var answered: NSPoint?
-
-            /// Held where the last answer says the page has something, and
-            /// wherever the page has not answered yet: Amazon's page, busy,
-            /// took longer than a moving pointer to answer (bench, hidden,
-            /// over 0.4 s), and a press in that time is the page's rather
-            /// than the window's. Let go only where the page said it has
-            /// nothing.
-            func holds(_ point: NSPoint) -> Bool {
-                box?.contains(point) == true || answered != point
-            }
-        }
-        private static var zones: [ObjectIdentifier: Zone] = [:]
-
-        private static func setHeld(_ on: Bool, _ window: NSWindow) {
-            let id = ObjectIdentifier(window)
-            guard on != pageHeld.contains(id) else { return }
-            if on { pageHeld.insert(id) } else { pageHeld.remove(id) }
-            window.isMovable = movable(window)
-        }
-
-        /// Movable unless the pointer is over a strip's held part or over the
-        /// page in the title bar.
-        static func movable(_ window: NSWindow) -> Bool {
-            let id = ObjectIdentifier(window)
-            return hovered[id] == nil && !pageHeld.contains(id)
-        }
-
-        /// The page in the title bar. With the tabs in the column the page
-        /// goes up to the window's top, and AppKit takes the top 32 points of
-        /// a window with a see-through title bar as title bar: a single press
-        /// anywhere there, on whatever view, starts the window's drag, before
-        /// the view under it hears of the press, while the window is movable
-        /// (NSWindow _shouldStartWindowDragForEvent:: movable, see-through,
-        /// not full screen, in the title bar's frame). Amazon's search box
-        /// starts 11 points down its page, under the band (Fold.top, 12
-        /// points), and most of it lay in those 32: a press-drag to select its
-        /// text moved the window though the band handed its own part to the
-        /// page (idea 935). So, as for a tab in the row (#668), the window is
-        /// unmovable while the pointer is over what the page has to press
-        /// there, asked of the page as the band asks it (PageUnder), at each
-        /// move the page hears (PointerGate), and until the page has
-        /// answered (Zone.holds). The last answer holds the window at once
-        /// while the pointer stays over the same thing; over empty page,
-        /// once the page has said so, the window is movable, for window
-        /// managers (idea 744), as over the band.
-        static func holdForPage(_ page: NSView, at point: NSPoint) {
-            guard let window = page.window else { return }
-            let id = ObjectIdentifier(window)
-            var inside = false
-            if point.y >= window.contentLayoutRect.maxY, !window.styleMask.contains(.fullScreen),
-               let frame = window.contentView?.superview,
-               let hit = frame.hitTest(frame.convert(point, from: nil)) {
-                inside = hit === page || hit.isDescendant(of: page)
-            }
-            var zone = zones[id] ?? Zone()
-            guard inside else {
-                if zone.at != nil { zone.at = nil; zones[id] = zone }
-                setHeld(false, window)
-                return
-            }
-            zone.at = point
-            zones[id] = zone
-            setHeld(zone.holds(point), window)
-            askZone(window)
-        }
-
-        /// Asks the page about where the pointer is in its title bar, one
-        /// question at a time, and holds or lets go the window by the answer.
-        private static func askZone(_ window: NSWindow) {
-            let id = ObjectIdentifier(window)
-            guard var zone = zones[id], !zone.asking, let at = zone.at else { return }
-            zone.asking = true
-            zone.asked = at
-            zones[id] = zone
-            PageUnder.ask(in: window, at: at) { [weak window] _, box in
-                guard var zone = zones[id] else { return }
-                zone.asking = false
-                zone.box = box
-                zone.answered = zone.asked
-                zones[id] = zone
-                guard let window else { zones[id] = nil; return }
-                guard let now = zone.at else { return }
-                setHeld(zone.holds(now), window)
-                if now != zone.asked { askZone(window) }
-            }
-        }
-
-        /// The pointer has left the page: nothing of it holds the window.
-        static func releaseForPage(_ window: NSWindow?) {
-            guard let window else { return }
-            let id = ObjectIdentifier(window)
-            zones[id]?.at = nil
-            setHeld(false, window)
-        }
-
         /// The bench's hover (`hit … hover`): the pointer put at `point` over
         /// every strip under it, whether the window is movable then, and the
         /// pointer taken away again. A hidden probe's window has no pointer.
-        static func hover(_ window: NSWindow, at point: NSPoint) -> Bool {
+        static func hover(_ window: NSWindow, at point: NSPoint) -> (movable: Bool, title: Bool?) {
             var under: [Strip] = []
             func walk(_ view: NSView) {
                 if let strip = view as? Strip, !strip.isHiddenOrHasHiddenAncestor,
@@ -1506,12 +1386,12 @@ struct DragStrip: NSViewRepresentable {
             }
             if let frame = window.contentView?.superview { walk(frame); pagesUnder(frame) }
             for strip in under { strip.aim(point) }
-            for page in pages { holdForPage(page, at: point) }
+            for page in pages { window.titleBarDrag.holdForPage(page, at: point) }
             let movable = window.isMovable
-            titleDrag = appKitDrags(window, at: point)
+            let title = appKitDrags(window, at: point)
             for strip in under { strip.hold(false); strip.aimed = nil }
-            releaseForPage(window)
-            return movable
+            for page in pages { window.titleBarDrag.releaseForPage(page) }
+            return (movable, title)
         }
 
         /// A title bar's pointer is the arrow. The strip had no say in it,
@@ -1559,7 +1439,7 @@ struct DragStrip: NSViewRepresentable {
             moved = true
             window.isMovable = true
             window.performDrag(with: pressed)
-            window.isMovable = Strip.movable(window)
+            window.isMovable = window.titleBarDrag.movable
         }
 
         /// A double-click does what a title bar's does, unless this strip

@@ -2834,17 +2834,19 @@ final class Bench {
                 }
                 return
             }
+            let wasMovable = window.isMovable
+            let hover = DragStrip.hover(window, at: point)
             answer([
                 "view": hit.map { String("\(type(of: $0))".prefix(60)) } ?? "",
                 "canMoveWindow": hit?.mouseDownCanMoveWindow ?? false,
-                "windowMovable": window.isMovable,
+                "windowMovable": wasMovable,
                 "titleBar": y <= Double(window.frame.height - window.contentLayoutRect.height),
                 // Whether the window is movable with the pointer resting
                 // there, as window managers find it (idea 744).
-                "movableHovered": DragStrip.hover(window, at: point),
+                "movableHovered": hover.movable,
                 // And whether AppKit would then carry it off on a single
                 // press there, by its own rule (idea 935).
-                "titleDragHovered": DragStrip.Strip.titleDrag ?? NSNull(),
+                "titleDragHovered": hover.title ?? NSNull(),
             ])
 
         case "field":

@@ -294,6 +294,27 @@ final class TopEdgeTests: WindowTestCase {
         }
     }
 
+    func testStripHoldsBelongToOneNativeWindowAndExpireWithIt() {
+        _ = NSApplication.shared
+        weak var released: TitleBarDrag?
+        autoreleasepool {
+            let a = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+            let b = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+            released = a.titleBarDrag
+            XCTAssertTrue(a.titleBarDrag === released)
+            XCTAssertFalse(a.titleBarDrag === b.titleBarDrag)
+            a.titleBarDrag.holdStrip(true)
+            a.titleBarDrag.holdStrip(true)
+            a.titleBarDrag.holdStrip(false)
+            XCTAssertFalse(a.isMovable)
+            XCTAssertTrue(b.isMovable)
+            a.titleBarDrag.holdStrip(false)
+            XCTAssertTrue(a.isMovable)
+            a.titleBarDrag.holdStrip(true)
+        }
+        XCTAssertNil(released)
+    }
+
     // MARK: DragStrip over a page
 
     private func band() -> (NSView, DragStrip.Strip) {
