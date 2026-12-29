@@ -50,7 +50,7 @@ final class PairingTimingTests: XCTestCase {
         var results = [Sample]()
         for iteration in -1..<12 {
             let stub = Stub()
-            let connection = ApplePasswords(makeLink: { stub }, entitled: false)
+            let connection = ApplePasswords(helper: TestAppleHelper { stub }, entitled: false)
             let gap = Gap()
             let watch = Task { @MainActor in
                 while !Task.isCancelled {

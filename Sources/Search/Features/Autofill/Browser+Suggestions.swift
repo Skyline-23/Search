@@ -138,8 +138,7 @@ extension Browser {
                 for: .init(page: tab.pageAddress, privateTab: tab.shy, frameHost: tab.fieldFrameHost,
                            passwords: passwords, kept: known.count),
                 .init(appleOn: prefs.applePasswords, fills: prefs.fillsPasswords,
-                      helper: ApplePasswordsOffer.benchHelper ?? ApplePasswordsOffer.helperHere,
-                      testRun: Store.testing, benchAsks: ApplePasswordsOffer.benchAsks))
+                      helper: applePasswords.helper.canOffer))
         }()
         credentials.appleAsk += 1
         // Asked only for the tab in front of you, in the window you are in.

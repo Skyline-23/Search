@@ -191,7 +191,7 @@ final class ApplePasswords: ObservableObject {
     private var heard = false
     private var startingSince = 0
 
-    private let makeLink: () throws -> AppleLink
+    let helper: any ApplePasswordHelper
     private var link: AppleLink?
     private var linkEvents: AnyCancellable?
 
@@ -211,8 +211,6 @@ final class ApplePasswords: ObservableObject {
     /// lasts as long as this Search.
     private let pairings: PairingStore?
     private let findKept: (() async -> KeptLink?)?
-    /// Why no keeper was found, asked only when a kept pairing is lost.
-    private let silence: () -> String
     /// Why the last kept pairing couldn't be picked up (tests).
     private(set) var lostKept: String?
     /// A kept pairing being picked up as Search starts; Connect waits for it.
@@ -232,9 +230,6 @@ final class ApplePasswords: ObservableObject {
     /// This pairing is kept for the next Search: it stays with the keeper
     /// when Search quits.
     @Published private(set) var kept = false
-    /// The bench's stand-in for the helper, kept to be asked how often it
-    /// was started (Bench `appleoffer`).
-    var standIn: AppleLink?
     private let preparation: any PairingPreparing
     private var client: SRPClient?
     private var numbers: (serverKey: [UInt8], salt: [UInt8])?
@@ -277,13 +272,12 @@ final class ApplePasswords: ObservableObject {
         let errorDescription: String?
     }
 
-    init(makeLink: (() throws -> AppleLink)? = nil, prefs: Preferences? = nil,
+    init(helper: any ApplePasswordHelper, prefs: Preferences? = nil,
          pairings: PairingStore? = nil, findKept: (() async -> KeptLink?)? = nil,
-         silence: @escaping () -> String = { "no keeper runs" },
          keeps: (() -> Bool)? = nil, pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
-         entitled: Bool = ApplePasswords.holdsBrowserEntitlement,
+         entitled: Bool = false,
          preparation: any PairingPreparing = PairingWorker()) {
         self.preparation = preparation
         self.keepAliveEvery = keepAliveEvery
@@ -292,24 +286,13 @@ final class ApplePasswords: ObservableObject {
         self.entitled = entitled
         self.pairings = pairings
         self.findKept = findKept
-        self.silence = silence
+        self.helper = helper
         self.pickUpRetryFor = pickUpRetryFor
         self.identifyWithin = identifyWithin
         // Only with Apple Passwords itself on: a keeper found with it off
         // is let go at the next launch (pickUp).
         let keeps = keeps ?? { prefs.map { $0.applePasswords && $0.appleStaysConnected } ?? false }
         self.keeps = keeps
-        self.makeLink = makeLink ?? {
-            // A test run never runs Apple's helper: it would put its window
-            // on the screen of whoever is working beside it, and ask their
-            // real Passwords app. Tests hand in a helper of their own.
-            guard !Store.testing else { throw Unavailable(errorDescription: "Apple's Passwords helper isn't run in a test") }
-            guard #available(macOS 15.4, *) else { throw Unavailable(errorDescription: "Needs macOS 15.4 or later") }
-            guard let program = AppleHelper.program() else {
-                throw Unavailable(errorDescription: "Apple's Passwords helper isn't on this Mac")
-            }
-            return ApplePasswords.link(to: program, kept: keeps())
-        }
         // Turned off: the helper is told goodbye and stopped, and the key
         // goes with it.
         prefs?.$applePasswords.dropFirst()
@@ -357,7 +340,7 @@ final class ApplePasswords: ObservableObject {
             let started = try await exclusive {
                 guard pairing == dropped else { return false }
                 if link == nil {
-                    let link = try makeLink()
+                    let link = try helper.makeLink(kept: keeps())
                     observe(link)
                     try await link.start()
                     linkStarted = Date()
@@ -593,7 +576,7 @@ final class ApplePasswords: ObservableObject {
         // The same helper, held by the keeper the pairing Search started:
         // known by the secret it was given, as its program may be gone.
         guard let found, holds == saved.helper, found.proves(saved.keeper) else {
-            let why = Self.lost(found: found != nil, holds: holds, helper: saved.helper, silence: silence)
+            let why = Self.lost(found: found != nil, holds: holds, helper: saved.helper, silence: helper.silence)
             lostKept = why
             Self.log.notice("The kept pairing can't be picked up, \(why, privacy: .public): Connect asks for a code")
             found?.stop()
@@ -875,7 +858,7 @@ final class ApplePasswords: ObservableObject {
         connecting = false
         if state == .starting {
             let mine = startingSince
-            Task { [weak self] in
+            Task { [weak self, connectingAfter] in
                 try? await Task.sleep(nanoseconds: UInt64(connectingAfter * 1_000_000_000))
                 guard let self, self.startingSince == mine, self.state == .starting else { return }
                 self.connecting = true

@@ -18,14 +18,12 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        suite = "bld-ai-offer-store-\(getpid())"
+        suite = "bld-ai-offer-store-\(UUID().uuidString)"
         store = UserDefaults(suiteName: suite)
     }
 
     override func tearDown() {
         store.removePersistentDomain(forName: suite)
-        ApplePasswordsOffer.benchAsks = false
-        ApplePasswordsOffer.benchHelper = nil
     }
 
     private let page = URL(string: "https://accounts.example.com/login")!
@@ -67,13 +65,27 @@ final class ApplePasswordsOfferTests: XCTestCase {
         XCTAssertTrue(offer.offered.isEmpty, "asking writes nothing down")
     }
 
-    func testNeverInATestRunUnlessTheBenchAsks() {
+    func testNeverInATestRunUnlessTheBenchAsks() throws {
+        let a = ProbeAppleConnections()
+        let b = ProbeAppleConnections()
+        let first = try XCTUnwrap(a.forWindow().helper as? StandInLink)
+        let peer = try XCTUnwrap(a.forWindow().helper as? StandInLink)
+        let other = try XCTUnwrap(b.forWindow().helper as? StandInLink)
         let offer = ApplePasswordsOffer(store: store)
-        var settings = person
-        settings.testRun = true
-        XCTAssertNil(offer.site(for: field(), settings))
-        settings.benchAsks = true
-        XCTAssertEqual(offer.site(for: field(), settings), "example.com")
+        func site(_ helper: StandInLink) -> String? {
+            offer.site(for: field(), .init(helper: helper.canOffer))
+        }
+        XCTAssertNil(site(first))
+        XCTAssertThrowsError(try first.makeLink(kept: false))
+        first.offers.asks = true
+        XCTAssertEqual(site(first), "example.com")
+        XCTAssertEqual(site(peer), "example.com")
+        XCTAssertNil(site(other))
+        XCTAssertFalse(first === peer)
+        XCTAssertEqual(first.starts, 0)
+        XCTAssertEqual(peer.starts, 0)
+        peer.offers.available = false
+        XCTAssertNil(site(first))
     }
 
     // MARK: - how often
@@ -108,7 +120,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
     func testTheHelperIsNeverRunFromATest() async {
         // The default connection, in a test run, refuses before running
         // anything: Apple's helper would show its window on a real screen.
-        let apple = ApplePasswords()
+        let apple = ProbeAppleConnections().forWindow()
         await apple.connect()
         XCTAssertEqual(apple.state, .idle)
         XCTAssertEqual(apple.trouble, "Apple's Passwords helper isn't run in a test")
@@ -118,9 +130,12 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     private func browser() -> Browser {
         let link = StandInLink()
-        let browser = appleWindow(link: link)
+        link.offers.asks = true
+        let windows = isolatedWindows { app in
+            app.signIn.apple = ApplePasswords(helper: link, prefs: app.preferences)
+        }
+        let browser = windows.makeWindow(record: WindowRecord())
         browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
-        browser.applePasswords.standIn = link
         return browser
     }
 
@@ -136,7 +151,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
         XCTAssertNil(browser.suggesting)
         XCTAssertTrue(browser.prefs.applePasswords, "the switch is on")
         XCTAssertEqual(browser.applePairing?.tab, tab, "the pairing card where the list was")
-        try await settle { (browser.applePasswords.standIn as? StandInLink)?.starts == 1 }
+        try await settle { (browser.applePasswords.helper as? StandInLink)?.starts == 1 }
         // Taken, not ignored.
         XCTAssertEqual(store.integer(forKey: ApplePasswordsOffer.unansweredKey), 0)
         XCTAssertFalse(browser.credentials.appleOffer.retired)

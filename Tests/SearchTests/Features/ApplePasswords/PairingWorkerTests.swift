@@ -51,7 +51,7 @@ final class PairingWorkerTests: XCTestCase {
         let gate = Gate()
         var entered = gate.entered.stream.makeAsyncIterator()
         let first = Link(), next = Link()
-        let apple = ApplePasswords(makeLink: { first.started == 0 ? first : next }, preparation: gate)
+        let apple = ApplePasswords(helper: TestAppleHelper { first.started == 0 ? first : next }, preparation: gate)
         let old = Task { await apple.connect() }
         _ = await entered.next()
         XCTAssertEqual(apple.state, .starting)
@@ -78,7 +78,7 @@ final class PairingWorkerTests: XCTestCase {
         let gate = Gate()
         var entered = gate.entered.stream.makeAsyncIterator()
         let link = Link()
-        let apple = ApplePasswords(makeLink: { link }, preparation: gate)
+        let apple = ApplePasswords(helper: TestAppleHelper { link }, preparation: gate)
         let attempt = Task { await apple.connect() }
         _ = await entered.next()
         attempt.cancel()

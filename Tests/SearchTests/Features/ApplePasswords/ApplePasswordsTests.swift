@@ -450,7 +450,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testPairAskAndFill() async throws {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         XCTAssertEqual(apple.state, .code)
         XCTAssertEqual(fake.handshakes, 1)
@@ -483,7 +483,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testCodesListedFirstAndAskedForOnlyWhenPicked() async throws {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         let early = await apple.codes(for: "example.test", tab: UUID())
         XCTAssertEqual(early, [])
         await apple.connect()
@@ -509,7 +509,7 @@ final class ApplePasswordsTests: XCTestCase {
     /// goes. Not before pairing, as the extension never offers it then.
     func testOpenPasswordsAppAsksTheHelperForTheHostAlone() async {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         XCTAssertFalse(apple.openApp(searching: "auth.example.test"), "nothing to tell before pairing")
         await apple.connect()
         XCTAssertFalse(apple.openApp(searching: "auth.example.test"))
@@ -634,7 +634,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testSaveDoesNotStartPairingOrWriteAfterCancellation() async throws {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         let origin = "https://example.test", tab = UUID()
         await apple.connect()
         apple.disconnect() // Cancel from the pairing card.
@@ -667,7 +667,7 @@ final class ApplePasswordsTests: XCTestCase {
     func testAHelperThatDoesntFillCodesIsNotAskedForThem() async {
         let fake = FakeHelper(code: "246810")
         fake.fillsCodes = false
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         await apple.enter("246810")
         XCTAssertEqual(apple.state, .paired)
@@ -680,7 +680,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testWrongCodeNeedsANewPairing() async {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         await apple.enter("135791")
         XCTAssertEqual(apple.state, .idle)
@@ -699,7 +699,7 @@ final class ApplePasswordsTests: XCTestCase {
     @MainActor
     func testCodeFromAPairingGoneLeavesTheNextOneAlone() async {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         let stale = Task { await apple.enter("246810") }
         while apple.state != .checking { await Task.yield() }
@@ -718,7 +718,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testNotACodeIsNotSent() async {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         await apple.enter("12345")
         await apple.enter("abcdef")
@@ -729,7 +729,7 @@ final class ApplePasswordsTests: XCTestCase {
     func testImpostorHelperIsRefused() async {
         let fake = FakeHelper(code: "246810")
         fake.lieAboutProof = true
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         await apple.enter("246810")
         XCTAssertEqual(apple.state, .idle)
@@ -738,7 +738,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testSignedOutOrHelperGoneDropsThePairing() async {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         await apple.enter("246810")
         XCTAssertEqual(apple.state, .paired)
@@ -746,7 +746,7 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertEqual(apple.state, .idle)
 
         let again = FakeHelper(code: "111222")
-        let other = ApplePasswords(makeLink: { again })
+        let other = ApplePasswords(helper: TestAppleHelper { again })
         await other.connect()
         await other.enter("111222")
         XCTAssertEqual(other.state, .paired)
@@ -759,7 +759,7 @@ final class ApplePasswordsTests: XCTestCase {
     // MARK: - keeping the helper running (#1122)
 
     private func paired(_ fake: FakeHelper, keepAliveEvery: TimeInterval = 3600, made: (() -> Void)? = nil) async -> ApplePasswords {
-        let apple = ApplePasswords(makeLink: { made?(); return fake }, keepAliveEvery: keepAliveEvery)
+        let apple = ApplePasswords(helper: TestAppleHelper { made?(); return fake }, keepAliveEvery: keepAliveEvery)
         await apple.connect()
         await apple.enter(fake.code)
         XCTAssertEqual(apple.state, .paired)
@@ -779,7 +779,7 @@ final class ApplePasswordsTests: XCTestCase {
     /// as Apple's extension tells it; before pairing and after, nothing.
     func testKeepAliveOnlyWhilePaired() async {
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { fake }, keepAliveEvery: 0.02)
+        let apple = ApplePasswords(helper: TestAppleHelper { fake }, keepAliveEvery: 0.02)
         await apple.connect()
         XCTAssertEqual(apple.state, .code)
         try? await Task.sleep(nanoseconds: 150_000_000)
@@ -799,7 +799,7 @@ final class ApplePasswordsTests: XCTestCase {
 
     func testWakeChecksAPairedHelperOnly() async {
         let fake = FakeHelper(code: "246810")
-        let idle = ApplePasswords(makeLink: { fake })
+        let idle = ApplePasswords(helper: TestAppleHelper { fake })
         idle.woke()
         XCTAssertEqual(fake.tabEvents.count, 0)
         let apple = await paired(fake)
@@ -891,7 +891,7 @@ final class ApplePasswordsTests: XCTestCase {
 
         // Only a pairing that was made counts: a code given up on is not one.
         let fourth = FakeHelper(code: "445566")
-        let unpaired = ApplePasswords(makeLink: { fourth })
+        let unpaired = ApplePasswords(helper: TestAppleHelper { fourth })
         await unpaired.connect()
         unpaired.disconnect()
         XCTAssertNil(unpaired.lastEnd)
@@ -954,7 +954,7 @@ final class ApplePasswordsTests: XCTestCase {
 
         /// `keeps`: Stay connected after Search quits, on unless said.
         func apple(_ pairings: Pairings, keeps: @escaping () -> Bool = { true }) -> ApplePasswords {
-            ApplePasswords(makeLink: { self.link() }, pairings: pairings, findKept: { await self.found() }, keeps: keeps)
+            ApplePasswords(helper: TestAppleHelper { self.link() }, pairings: pairings, findKept: { await self.found() }, keeps: keeps)
         }
 
         deinit { try? FileManager.default.removeItem(at: folder) }
@@ -1036,8 +1036,8 @@ final class ApplePasswordsTests: XCTestCase {
         await first.connect()
         await first.enter("246810")
         first.quitting()
-        let next = ApplePasswords(makeLink: { kept.link() }, pairings: pairings, findKept: { nil },
-                                  silence: { "no keeper runs, killed" }, keeps: { true })
+        let next = ApplePasswords(helper: TestAppleHelper(reason: "no keeper runs, killed") { kept.link() },
+                                  pairings: pairings, findKept: { nil }, keeps: { true })
         await next.resume()
         XCTAssertEqual(next.lostKept, "no keeper runs, killed")
         XCTAssertEqual(next.state, .idle)
@@ -1265,7 +1265,7 @@ final class ApplePasswordsTests: XCTestCase {
         _ = await settle { kept.keeper.keeping }
         first.quitting()
 
-        let updated = ApplePasswords(makeLink: { kept.link() }, pairings: pairings,
+        let updated = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings,
                                      findKept: { await kept.found(signed: false) }, keeps: { true })
         await updated.resume()
         XCTAssertEqual(updated.state, .paired, "no code asked for after an update")
@@ -1293,7 +1293,7 @@ final class ApplePasswordsTests: XCTestCase {
         pairings.kept = KeptPairing(helper: saved.helper, tid: saved.tid, base64: saved.base64, secret: saved.secret,
                                     fillsCodes: saved.fillsCodes, keeper: Data(repeating: 7, count: 32))
 
-        let next = ApplePasswords(makeLink: { kept.link() }, pairings: pairings,
+        let next = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings,
                                   findKept: { await kept.found(signed: false) }, keeps: { true })
         await next.resume()
         XCTAssertEqual(next.state, .idle)
@@ -1347,7 +1347,7 @@ final class ApplePasswordsTests: XCTestCase {
             Task { @MainActor in _ = await keeper.start() }
             return { true }
         })
-        let apple = ApplePasswords(makeLink: { link })
+        let apple = ApplePasswords(helper: TestAppleHelper { link })
         await apple.connect()
         XCTAssertTrue(stale.ended, "the keeper it couldn't vouch for ended")
         XCTAssertNotNil(started, "a new one started")
@@ -1363,7 +1363,7 @@ final class ApplePasswordsTests: XCTestCase {
         let pairings = Pairings()
         pairings.kept = KeptPairing(helper: "h", tid: "0x80", base64: false, secret: Data(repeating: 1, count: 32), fillsCodes: false,
                                   keeper: Data(repeating: 2, count: 32))
-        let idle = ApplePasswords(makeLink: { throw ApplePasswordsError.gone }, pairings: pairings, findKept: { nil })
+        let idle = ApplePasswords(helper: TestAppleHelper { throw ApplePasswordsError.gone }, pairings: pairings, findKept: { nil })
         idle.quitting()
         XCTAssertNotNil(pairings.kept)
     }
@@ -1378,7 +1378,7 @@ final class ApplePasswordsTests: XCTestCase {
                                   keeper: Data(repeating: 2, count: 32))
         let pairings = Pairings()
         pairings.kept = lost
-        let nobody = ApplePasswords(makeLink: { throw ApplePasswordsError.gone }, pairings: pairings, findKept: { nil })
+        let nobody = ApplePasswords(helper: TestAppleHelper { throw ApplePasswordsError.gone }, pairings: pairings, findKept: { nil })
         await nobody.resume()
         XCTAssertEqual(nobody.state, .idle)
         XCTAssertNil(pairings.kept)
@@ -1573,7 +1573,7 @@ final class ApplePasswordsTests: XCTestCase {
         var chosen = false
         // As ApplePasswords.link(to:kept:) chooses: a keeper only with the switch on.
         func make() -> ApplePasswords {
-            ApplePasswords(makeLink: { chosen ? kept.link() as AppleLink : own }, pairings: pairings,
+            ApplePasswords(helper: TestAppleHelper { chosen ? kept.link() as AppleLink : own }, pairings: pairings,
                            findKept: { await kept.found() }, keeps: { chosen })
         }
         let apple = make()
@@ -1670,7 +1670,7 @@ final class ApplePasswordsTests: XCTestCase {
             _ = await settle { kept.keeper.keeping }
             first.quitting()
 
-            let second = ApplePasswords(makeLink: { kept.link() }, prefs: prefs, pairings: pairings, findKept: {
+            let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, prefs: prefs, pairings: pairings, findKept: {
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 return await kept.found()
             })
@@ -1727,7 +1727,7 @@ final class ApplePasswordsTests: XCTestCase {
         defer { accepting.cancel(); reading?.cancel(); if taken >= 0 { close(taken) } }
 
         var asked = 0
-        let second = ApplePasswords(makeLink: { kept.link() }, pairings: pairings, findKept: {
+        let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings, findKept: {
             asked += 1
             if asked == 1 {
                 let link = KeeperLink(socket: silent, admits: { _ in true }, launch: nil)
@@ -1753,7 +1753,7 @@ final class ApplePasswordsTests: XCTestCase {
         pairings.kept = KeptPairing(helper: "h", tid: "0x80", base64: false, secret: Data(repeating: 1, count: 32),
                                     fillsCodes: false, keeper: Data(repeating: 2, count: 32))
         var made = 0
-        let apple = ApplePasswords(makeLink: { made += 1; return FakeHelper(code: "246810") }, pairings: pairings, findKept: {
+        let apple = ApplePasswords(helper: TestAppleHelper { made += 1; return FakeHelper(code: "246810") }, pairings: pairings, findKept: {
             try? await Task.sleep(nanoseconds: 300_000_000)
             return nil
         }, keeps: { true })
@@ -1788,7 +1788,7 @@ final class ApplePasswordsTests: XCTestCase {
         first.quitting()
 
         // A pick-up that takes a moment, as finding the keeper can.
-        let second = ApplePasswords(makeLink: { kept.link() }, pairings: pairings, findKept: {
+        let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings, findKept: {
             try? await Task.sleep(nanoseconds: 300_000_000)
             return await kept.found()
         }, keeps: { true })
@@ -1830,7 +1830,7 @@ final class ApplePasswordsTests: XCTestCase {
     }
 
     func testHelperThatWontRunSaysSo() async {
-        let apple = ApplePasswords(makeLink: { throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't on this Mac") })
+        let apple = ApplePasswords(helper: TestAppleHelper { throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't on this Mac") })
         await apple.connect()
         XCTAssertEqual(apple.state, .idle)
         XCTAssertEqual(apple.trouble, "Apple's Passwords helper isn't on this Mac")
@@ -1839,7 +1839,7 @@ final class ApplePasswordsTests: XCTestCase {
     func testOldHelperIsRefused() async {
         let fake = FakeHelper(code: "246810")
         fake.sessionVersion = 0
-        let apple = ApplePasswords(makeLink: { fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { fake })
         await apple.connect()
         XCTAssertEqual(apple.state, .idle)
         XCTAssertEqual(fake.handshakes, 0)
@@ -1863,7 +1863,7 @@ final class ApplePasswordsTests: XCTestCase {
 
         for base64 in [false, true] {
             setenv("APW_FAKE_BASE64", base64 ? "1" : "0", 1)
-            let apple = ApplePasswords(makeLink: { HelperLink(program: launcher) })
+            let apple = ApplePasswords(helper: TestAppleHelper { HelperLink(program: launcher) })
             await apple.connect()
             XCTAssertEqual(apple.state, .code, "base64 \(base64): \(apple.trouble ?? "")")
             await apple.enter("314159")
@@ -1900,7 +1900,7 @@ final class ApplePairingTests: XCTestCase {
     func testNothingRunsUntilAsked() async {
         var made = 0
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { made += 1; return fake })
+        let apple = ApplePasswords(helper: TestAppleHelper { made += 1; return fake })
         // Asking for names unpaired, or a password, never starts a pairing.
         let names = await apple.logins(for: "example.test", tab: UUID())
         let found = await apple.password(for: "ada@example.test", host: "example.test", tab: UUID())

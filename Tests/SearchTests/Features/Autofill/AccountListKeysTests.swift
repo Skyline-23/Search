@@ -28,7 +28,6 @@ final class AccountListKeysTests: WindowTestCase {
         let link = StandInLink()
         let browser = appleWindow(link: link)
         browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
-        browser.applePasswords.standIn = link
         return browser
     }
 

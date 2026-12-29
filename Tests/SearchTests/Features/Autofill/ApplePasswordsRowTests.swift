@@ -26,7 +26,7 @@ final class ApplePasswordsRowTests: XCTestCase {
     }
 
     func testRepeatedConnectOnAHelperKilledAtLaunchKeepsTheRowStill() async {
-        let apple = ApplePasswords(makeLink: { KilledHelper() }, entitled: false)
+        let apple = ApplePasswords(helper: TestAppleHelper { KilledHelper() }, entitled: false)
         await apple.connect()
         let first = apple.trouble
         XCTAssertEqual(first, "Apple's Passwords helper wouldn't run for this copy of Search")
@@ -40,7 +40,7 @@ final class ApplePasswordsRowTests: XCTestCase {
 
     func testAnEntitledCopyStoppedAtLaunchSaysSoAndIsNotRetried() async {
         var made = 0
-        let apple = ApplePasswords(makeLink: { made += 1; return KilledHelper() }, entitled: true)
+        let apple = ApplePasswords(helper: TestAppleHelper { made += 1; return KilledHelper() }, entitled: true)
         await apple.connect()
         XCTAssertTrue(apple.refused)
         XCTAssertEqual(apple.state, .idle)
@@ -51,7 +51,7 @@ final class ApplePasswordsRowTests: XCTestCase {
 
     func testASlowStartSaysConnectingAndAWorkingHelperIsNotRefused() async {
         let slow = SlowHelper()
-        let apple = ApplePasswords(makeLink: { slow }, entitled: true)
+        let apple = ApplePasswords(helper: TestAppleHelper { slow }, entitled: true)
         let (watch, seen) = titles(of: apple)
         Task { await apple.connect() }
         try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -75,7 +75,7 @@ final class ApplePasswordsRowTests: XCTestCase {
         let program = folder.appendingPathComponent("helper")
         try "#!/bin/sh\nkill -9 $$\n".write(to: program, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let apple = ApplePasswords(makeLink: { HelperLink(program: program) }, connectingAfter: 60, goneAtOnce: 60, entitled: true)
+        let apple = ApplePasswords(helper: TestAppleHelper { HelperLink(program: program) }, connectingAfter: 60, goneAtOnce: 60, entitled: true)
         let (watch, seen) = titles(of: apple)
         await apple.connect()
         watch.cancel()

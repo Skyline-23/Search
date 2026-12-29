@@ -29,7 +29,7 @@ extension XCTestCase {
                                         temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
-        let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
+        let apple = ApplePasswords(helper: StandInLink(), prefs: prefs)
         addTeardownBlock { @MainActor in
             extensions.clear()
             for id in ["lite", "full"] { store.removePersistentDomain(forName: packages.suite(id)) }
@@ -301,4 +301,12 @@ struct TestDefaultApplications: DefaultApplications {
     func request(_ scheme: LinkScheme) -> AnyPublisher<Bool, Never> {
         Just(false).eraseToAnyPublisher()
     }
+}
+
+struct TestAppleHelper: ApplePasswordHelper {
+    var reason = "no keeper runs"
+    let build: () throws -> AppleLink
+    var canOffer: Bool { false }
+    func makeLink(kept: Bool) throws -> AppleLink { try build() }
+    func silence() -> String { reason }
 }

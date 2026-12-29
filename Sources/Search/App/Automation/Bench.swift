@@ -4438,10 +4438,12 @@ final class Bench {
             // up under the tab in front, or the list taken down. "use",
             // "never": its row or its ✕ clicked. "forget": never offered.
             guard Store.testing else { answer(["error": "appleoffer only works on a --test run"]); return }
-            if let on = request["asks"] as? Bool {
-                ApplePasswordsOffer.benchAsks = on
+            guard let helper = browser.applePasswords.helper as? StandInLink else {
+                answer(["error": "no simulated helper"])
+                return
             }
-            if let on = request["helper"] as? Bool { ApplePasswordsOffer.benchHelper = on }
+            if let on = request["asks"] as? Bool { helper.offers.asks = on }
+            if let on = request["helper"] as? Bool { helper.offers.available = on }
             if request["forget"] as? Bool == true { browser.credentials.appleOffer.forget(); browser.prefs.applePasswords = false }
             if let site = request["show"] as? String, let tab = browser.activeID {
                 browser.testOffer(on: tab, site: site, age: request["age"] as? Double ?? 1)
@@ -4469,7 +4471,7 @@ final class Bench {
             let offer = browser.credentials.appleOffer
             answer([
                 "open": browser.suggesting?.appleOpen ?? false,
-                "asks": ApplePasswordsOffer.benchAsks,
+                "asks": helper.offers.asks,
                 "offered": offer.offered.sorted(),
                 "unanswered": offer.store.integer(forKey: ApplePasswordsOffer.unansweredKey),
                 "never": offer.store.bool(forKey: ApplePasswordsOffer.neverKey),
@@ -4479,7 +4481,7 @@ final class Bench {
                 "on": browser.prefs.applePasswords,
                 "pairing": browser.applePairing != nil,
                 "state": "\(browser.applePasswords.state)",
-                "standInStarts": (browser.applePasswords.standIn as? StandInLink)?.starts ?? 0,
+                "standInStarts": helper.starts,
             ])
 
         case "fill":
@@ -8936,16 +8938,14 @@ final class LoopClock: @unchecked Sendable {
 /// counts that it did, and never answers, so a pairing begun from the offer
 /// waits for a code that never comes. Apple's own is never run from a test.
 final class StandInLink: AppleLink {
-    @MainActor static func connection() -> ApplePasswords {
-        let link = StandInLink()
-        let apple = ApplePasswords(makeLink: {
-            guard ApplePasswordsOffer.benchAsks else {
-                throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't run in a test")
-            }
-            return link
-        })
-        apple.standIn = link
-        return apple
+    final class Offers {
+        var asks = false
+        var available = true
+    }
+    let offers: Offers
+
+    init(offers: Offers = Offers()) {
+        self.offers = offers
     }
 
     let events = AppleLinkEvents()
@@ -8953,4 +8953,29 @@ final class StandInLink: AppleLink {
     func start() throws { starts += 1 }
     func send(_ message: [String: Any]) throws {}
     func stop() {}
+}
+
+extension StandInLink: ApplePasswordHelper {
+    var canOffer: Bool { offers.asks && offers.available }
+
+    func makeLink(kept: Bool) throws -> AppleLink {
+        guard canOffer else {
+            throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't run in a test")
+        }
+        return self
+    }
+
+    func silence() -> String {
+        guard #available(macOS 15.4, *), Store.testing, Store.world != nil else { return "no keeper runs" }
+        return UnixSocket.silence(AppleKeeper.socket)
+    }
+}
+
+/// A simulated installation shares its switches but never a pairing
+/// operation, connection, or real helper between windows.
+@MainActor
+final class ProbeAppleConnections {
+    private let offers = StandInLink.Offers()
+
+    func forWindow() -> ApplePasswords { ApplePasswords(helper: StandInLink(offers: offers)) }
 }

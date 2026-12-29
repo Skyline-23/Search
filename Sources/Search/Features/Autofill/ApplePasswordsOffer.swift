@@ -26,21 +26,6 @@ struct ApplePasswordsOffer {
     /// Gone unanswered this many times, and it isn't offered again.
     static let patience = 2
 
-    /// The bench's word, in a test run only: offer as a person would see it.
-    /// The helper is then a stand-in (see Bench's `appleoffer`); Apple's own
-    /// is never run from a test.
-    @MainActor static var benchAsks = false
-    /// The bench's stand-in for "this Mac has the helper", for the rule that
-    /// takes it away.
-    @MainActor static var benchHelper: Bool?
-
-    /// Whether this Mac can reach Apple's helper: worked out once, since it
-    /// reads a signature from disk.
-    static let helperHere: Bool = {
-        guard #available(macOS 15.4, *) else { return false }
-        return AppleHelper.program() != nil
-    }()
-
     /// What the decision is made from, gathered by the browser for the box
     /// the caret is in.
     struct Field: Equatable {
@@ -62,15 +47,12 @@ struct ApplePasswordsOffer {
         /// Filling turned off: the list of accounts doesn't come up at all.
         var fills = true
         var helper = true
-        var testRun = false
-        var benchAsks = false
     }
 
     /// The site the offer is counted against, if it may be offered under
     /// this box. Nil: not here, not now.
     func site(for field: Field, _ settings: Settings) -> String? {
         guard !settings.appleOn, settings.fills, settings.helper,
-              !settings.testRun || settings.benchAsks,
               field.passwords, field.kept == 0,
               let host = ApplePasswords.offers(on: field.page, privateTab: field.privateTab)
         else { return nil }

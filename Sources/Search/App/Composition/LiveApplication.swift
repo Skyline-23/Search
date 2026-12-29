@@ -137,7 +137,8 @@ final class LiveApplication: ApplicationSource {
         let permission = PasskeyPermission(source: !Store.testing && preferences.passkeysPossible ? MacPasskeyPermission() : nil)
         let signIn = SignInProviders(
             protection: protection, cards: cards, passwords: passwords, library: passwords, importer: PasswordImport(),
-            apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings()),
+            apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings(),
+                                               probe: Store.testing ? ProbeAppleConnections() : nil),
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
         return AppDependencies(
@@ -249,24 +250,25 @@ private struct ApplicationNews: OptIn.Site {
 private final class ApplicationAppleConnections: AppleConnections {
     private let preferences: Preferences
     private let pairings: any PairingStore
+    private let probe: ProbeAppleConnections?
 
-    init(preferences: Preferences, pairings: any PairingStore) {
+    init(preferences: Preferences, pairings: any PairingStore, probe: ProbeAppleConnections?) {
         self.preferences = preferences
         self.pairings = pairings
+        self.probe = probe
     }
 
-    private(set) lazy var keeper = ApplePasswords(prefs: preferences, pairings: pairings, findKept: {
+    // A debug process may resume its own made-up pairing across launches.
+    // The helper for an individual window must never perform that recovery.
+    private lazy var helper: any ApplePasswordHelper = probe == nil ? InstalledPasswordHelper() : StandInLink()
+    private(set) lazy var keeper = ApplePasswords(helper: helper,
+                                                 prefs: preferences, pairings: pairings, findKept: {
         guard #available(macOS 15.4, *) else { return nil }
         let link = KeeperLink(launch: nil)
         return (try? await link.start()) == nil ? nil : link
-    }, silence: {
-        guard #available(macOS 15.4, *) else { return "no keeper runs" }
-        return UnixSocket.silence(AppleKeeper.socket)
-    })
+    }, entitled: ApplePasswords.holdsBrowserEntitlement)
 
-    func forWindow() -> ApplePasswords {
-        Store.testing ? StandInLink.connection() : keeper
-    }
+    func forWindow() -> ApplePasswords { probe?.forWindow() ?? keeper }
 }
 
 private struct SubscriptionDownloads: FilterDownloads {
