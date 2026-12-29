@@ -76,6 +76,9 @@ final class DevToolsTests: XCTestCase {
         packages.prefersWebInspector = true
         let host = DevToolsHostBridge(id: "full", packages: packages)
         let another = DevToolsHostBridge(id: "full", packages: second)
+        XCTAssertEqual(host.temporaryFolder, packages.temporaryFolder("full"))
+        XCTAssertEqual(another.temporaryFolder, second.temporaryFolder("full"))
+        XCTAssertNotEqual(host.temporaryFolder, another.temporaryFolder)
         host.setSetting("left", forKey: "dock")
         another.setSetting("right", forKey: "dock")
         let revision = second.revision

@@ -117,3 +117,10 @@ public protocol SearchDevToolsPlugin: NSObjectProtocol {
     func perform(_ command: String, arguments: [String: Any], webView: WKWebView?,
                  completion: @escaping ([String: Any]) -> Void)
 }
+
+/// Optional capability for hosts with separate package sandboxes. This is
+/// additive: an existing v1 host or package still speaks the original API.
+@objc(SearchDevToolsTemporaryFiles) @MainActor
+public protocol SearchDevToolsTemporaryFiles: SearchDevToolsHost {
+    var temporaryFolder: URL { get }
+}

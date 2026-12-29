@@ -700,7 +700,8 @@ final class DevToolsPackages: ObservableObject {
 
 /// Search, as one package sees it.
 @MainActor
-final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
+final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDevToolsTemporaryFiles {
+    let temporaryFolder: URL
     let id: String
     let isolatedWorld: WKContentWorld
     var awake = Set<ObjectIdentifier>()
@@ -715,6 +716,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
         self.id = id
         self.packages = packages
         self.suite = packages.suite(id)
+        temporaryFolder = packages.temporaryFolder(id)
         sessions = packages.sessions
         isolatedWorld = WKContentWorld.world(name: "Search Developer \(id)")
     }
