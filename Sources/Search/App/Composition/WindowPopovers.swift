@@ -10,6 +10,14 @@ final class WindowPopovers {
     private(set) lazy var pinPreview = PinPreview(input: input)
     private(set) lazy var spaceTip = SpaceTip(input: input, motion: motion)
 
+    private var look: SpaceLookPopover?
+    var spaceLook: SpaceLookPopover {
+        if let look { return look }
+        let presenter = SpaceLookPopover(input: input)
+        look = presenter
+        return presenter
+    }
+
     private var cards: SiteCardPanel?
     var siteCard: SiteCardPanel {
         if let cards { return cards }
@@ -36,6 +44,7 @@ final class WindowPopovers {
 
     func close(in browser: Browser) {
         browser.tabEditor.retire()
+        look?.hide(for: browser)
         cards?.hide(for: browser)
         offers?.hide(for: browser)
         presentedDownloads?.hide(for: browser)

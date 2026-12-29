@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 // A space's gradient: two or three colours instead of one, the way Arc and
 // Ardia theme a space. Only for whoever wants one (the space's menu ›
@@ -911,27 +912,50 @@ private struct PickerGlassTint: View {
 
 /// The picker, shown by the space's icon where its menu was opened.
 @MainActor
-enum SpaceLookPopover {
-    private final class Watch: NSObject, NSPopoverDelegate {
-        var keys: Any?
-        func popoverDidClose(_ notification: Notification) {
-            if let keys { NSEvent.removeMonitor(keys) }
-            keys = nil
-            SpaceLookPopover.shown = nil
-        }
+final class SpaceLookPopover: NSObject, NSPopoverDelegate {
+    private let input: WindowInput?
+    private var waiting: AnyCancellable?
+    private var keys: AnyCancellable?
+    private var shown: NSPopover?
+    private(set) weak var owner: Browser?
+
+    init(input: WindowInput?) { self.input = input }
+
+    func show(for browser: Browser, at anchor: NSPoint?) {
+        dismiss()
+        owner = browser
+        // A popover shown while the menu is tracking closes with it.
+        // A second command or window teardown cancels this request.
+        waiting = Just(anchor).receive(on: DispatchQueue.main).sink { [weak self] in self?.present(at: $0) }
     }
 
-    fileprivate static var shown: NSPopover?
-    private static let watch = Watch()
-    /// Where the space's menu was last opened, on screen: the icon.
-    static var anchor: NSPoint?
+    func hide(for browser: Browser) {
+        if owner === browser { dismiss() }
+    }
 
-    static func show(for browser: Browser) {
-        // A probe's window is never shown (Tests/space_gradient.py chooses
-        // through the bench), and a popover is a window.
+    private func dismiss() {
+        waiting = nil
+        keys = nil
+        owner = nil
+        let popover = shown
+        shown = nil
+        popover?.delegate = nil
+        popover?.close()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        guard let popover = notification.object as? NSPopover, shown === popover else { return }
+        shown = nil
+        keys = nil
+        owner = nil
+    }
+
+    private func present(at anchor: NSPoint?) {
+        waiting = nil
+        // A probe's window is never shown (Tests/space_gradient.py).
         guard ProcessInfo.processInfo.environment["SEARCH_PROBE"] == nil,
-              let window = browser.window, window.isVisible, let content = window.contentView else { return }
-        shown?.close()
+              let browser = owner, let window = browser.window, window.isVisible,
+              let content = window.contentView else { owner = nil; return }
         let space = browser.space
         let before = (colour: space.colour, gradient: space.gradient, strength: space.strength)
         let host = NSHostingController(rootView: SpaceLookPicker(browser: browser, id: space.id).environment(\.searchMotion, browser.prefs.motion))
@@ -940,14 +964,16 @@ enum SpaceLookPopover {
         popover.contentViewController = host
         popover.behavior = .transient
         popover.animates = !browser.prefs.motion.instant
-        popover.delegate = watch
+        popover.delegate = self
         shown = popover
         // Escape puts back what the space had; a click elsewhere keeps it.
-        watch.keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak browser, weak popover] event in
-            guard event.keyCode == 53, let popover, event.window === popover.contentViewController?.view.window else { return event }
-            browser?.restoreLook(space.id, colour: before.colour, gradient: before.gradient, strength: before.strength)
+        keys = input?.publisher(matching: .keyDown).sink { [weak browser, weak popover, id = space.id] key in
+            guard !key.consumed, key.value.keyCode == 53, let popover,
+                  let window = popover.contentViewController?.view.window,
+                  key.value.window === window else { return }
+            key.consume()
+            browser?.restoreLook(id, colour: before.colour, gradient: before.gradient, strength: before.strength)
             popover.close()
-            return nil
         }
 
         let flipped = content.isFlipped

@@ -13,6 +13,33 @@ final class SpaceGradientTests: WindowTestCase {
         super.setUp()
     }
 
+    func testPendingColourMenuBelongsToItsApplicationAndOriginatingWindow() throws {
+        _ = NSApplication.shared
+        let one = testWindows.makeWindow(record: WindowRecord())
+        let two = testWindows.makeWindow(record: WindowRecord())
+        let other = isolatedWindows().makeWindow(record: WindowRecord())
+        defer { one.closeAll(); two.closeAll(); other.closeAll() }
+        let presenter = one.popovers.spaceLook
+        XCTAssertTrue(presenter === two.popovers.spaceLook)
+        XCTAssertFalse(presenter === other.popovers.spaceLook)
+
+        let menu = SpaceMenu.menu(for: one, at: NSPoint(x: 2, y: 7))
+        let index = try XCTUnwrap(menu.items.firstIndex { $0.title == "Colour…" })
+        menu.performActionForItem(at: index)
+        XCTAssertTrue(presenter.owner === one)
+        XCTAssertNil(other.popovers.spaceLook.owner)
+
+        presenter.show(for: two, at: nil)
+        one.popovers.close(in: one)
+        XCTAssertTrue(presenter.owner === two)
+        other.popovers.spaceLook.show(for: other, at: nil)
+        two.popovers.close(in: two)
+        XCTAssertNil(presenter.owner)
+        XCTAssertTrue(other.popovers.spaceLook.owner === other)
+        other.popovers.close(in: other)
+        XCTAssertNil(other.popovers.spaceLook.owner)
+    }
+
     private let blue = "#4285F5", orange = "#F59E33", violet = "#9E66E6"
 
     // MARK: - stored

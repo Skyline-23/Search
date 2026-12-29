@@ -1825,8 +1825,7 @@ private struct SpaceButton: View {
         // others the right click found nothing.
         .overlay {
             RightClick(menu: {
-                SpaceLookPopover.anchor = NSEvent.mouseLocation
-                return SpaceMenu.menu(for: browser)
+                SpaceMenu.menu(for: browser, at: NSEvent.mouseLocation)
             })
         }
     }

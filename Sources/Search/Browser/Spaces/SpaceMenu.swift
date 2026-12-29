@@ -9,7 +9,7 @@ enum SpaceMenu {
         case visit(UUID)
         case create
         case rename(UUID, name: String)
-        case colour
+        case colour(NSPoint?)
         case signIns(UUID, shared: Bool)
         case move(UUID, to: Int)
         case moveProfile(by: Int)
@@ -35,11 +35,8 @@ enum SpaceMenu {
                 questions.replies.observe(choice) { answer in
                     answer.sink { browser.renameSpace(id, to: $0) }
                 }
-            case .colour:
-                // While the menu is tracking, a popover would close with it.
-                DispatchQueue.main.async { [weak browser] in
-                    if let browser { SpaceLookPopover.show(for: browser) }
-                }
+            case .colour(let anchor):
+                browser.popovers.spaceLook.show(for: browser, at: anchor)
             case .signIns(let id, let shared):
                 browser.askSpaceSignIns(id, to: shared)
             case .move(let id, let index):
@@ -122,12 +119,12 @@ enum SpaceMenu {
     }
 
     static func show(for browser: Browser) {
-        SpaceLookPopover.anchor = NSEvent.mouseLocation
-        menu(for: browser).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        let spot = NSEvent.mouseLocation
+        menu(for: browser, at: spot).popUp(positioning: nil, at: spot, in: nil)
     }
 
     /// The menu itself, for show() to pop up, and for the bench to read.
-    static func menu(for browser: Browser) -> NSMenu {
+    static func menu(for browser: Browser, at anchor: NSPoint? = nil) -> NSMenu {
         let menu = NSMenu()
         // With profiles in one window, every profile's spaces under its name,
         // ⌃1–⌃9 counting through them all (see OneWindow.swift).
@@ -169,7 +166,7 @@ enum SpaceMenu {
         icon.submenu = icons(for: here, in: browser)
         menu.addItem(icon)
         // Everything the space can wear, in one popover (see SpaceLookPicker).
-        menu.addItem(Command.colour.item("Colour…", in: browser))
+        menu.addItem(Command.colour(anchor).item("Colour…", in: browser))
         // Whether its tabs share the other spaces' cookies or keep their
         // own. Chosen when it is made; changed here, with the tabs reopened
         // in the other store (see Browser.setSpaceSignIns).
