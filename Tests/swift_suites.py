@@ -53,6 +53,11 @@ CONSUMERS = {
 }
 
 
+# SwiftPM test inputs must be disjoint, even when the feature itself
+# lives under another one. The longest matching app folder owns a source.
+ADAPTERS = {Path("Features/ApplePasswords"): Path("Features/Autofill/Providers/ApplePasswords")}
+
+
 class TestPlan:
     def __init__(self, app, core):
         self.targets = {t["name"]: t for t in app if t["type"] == "test"}
@@ -69,13 +74,15 @@ class TestPlan:
                     if path in self.folders:
                         raise ValueError(f"Test folder appears in more than one suite: {path}")
                     self.folders[path] = name
+        self.adapters = {ADAPTERS.get(folder, folder): name for folder, name in self.folders.items()}
 
     @classmethod
     def read(cls):
         return cls(manifest("."), manifest(CORE))
 
-    def owner(self, relative):
-        return next((self.folders[p] for p in relative.parents if p in self.folders), None)
+    def owner(self, relative, root):
+        folders = self.folders if root == TESTS else self.adapters
+        return next((folders[p] for p in relative.parents if p in folders), None)
 
     def audit(self):
         # A newly added directory must not silently fall through an explicit
@@ -84,8 +91,7 @@ class TestPlan:
             relative = file.relative_to(ROOT / TESTS)
             if relative.parts[0] == "Fixtures":
                 continue
-            owners = [n for f, n in self.folders.items()
-                      if f in relative.parents and not any(Path(p) in relative.parents for p in self.targets[n]["exclude"])]
+            owners = [n for f, n in self.folders.items() if f in relative.parents]
             if len(owners) != 1:
                 raise ValueError(f"Expected one suite for {relative}, got {owners}. Update Package.swift.")
         for name, target in self.targets.items():
@@ -110,9 +116,9 @@ class TestPlan:
                 modules = set().union(*(dependencies(self.core[m]) for m in modules))
                 modules = (modules & self.core.keys()) - reachable
                 reachable.update(modules)
-            for root in (APP, TESTS):
-                for source in (ROOT / root / relative).rglob("*.swift"):
-                    if self.owner(source.relative_to(ROOT / root)) != suite:
+            for root, folder in ((APP, ADAPTERS.get(relative, relative)), (TESTS, relative)):
+                for source in (ROOT / root / folder).rglob("*.swift"):
+                    if self.owner(source.relative_to(ROOT / root), root) != suite:
                         continue
                     imported = self.core.keys() & IMPORT.findall(source.read_text())
                     if imported - reachable:
@@ -150,7 +156,7 @@ class TestPlan:
             if TESTS in file.parents or APP in file.parents:
                 test = TESTS in file.parents
                 relative = file.relative_to(TESTS if test else APP)
-                name = self.owner(relative)
+                name = self.owner(relative, TESTS if test else APP)
                 if not name:
                     return self.all
                 if test:

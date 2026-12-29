@@ -47,9 +47,13 @@ class SwiftSuitesTests(unittest.TestCase):
         ui = TESTS / path / "SignInServicesTests.swift"
         apple = path / "Providers/ApplePasswords"
         self.assertEqual(self.plan.select([ui]), {"SearchSignInTests"})
-        self.assertEqual(self.plan.select([TESTS / apple / "ApplePasswordsTests.swift"]), {"SearchApplePasswordsTests"})
+        self.assertEqual(self.plan.select([TESTS / "Features/ApplePasswords/ApplePasswordsTests.swift"]), {"SearchApplePasswordsTests"})
         changed = self.plan.select([APP / apple / "ApplePasswords.swift"])
-        self.assertTrue({"SearchApplePasswordsTests", "SearchSignInTests"} <= changed)
+        self.assertEqual(changed, {"SearchApplePasswordsTests", "SearchSignInTests", "SearchSettingsTests", "SearchWindowTests"})
+
+    def test_suites_own_disjoint_subtrees(self):
+        for folder in self.plan.folders:
+            self.assertFalse(set(folder.parents) & self.plan.folders.keys(), folder)
 
     def test_feature_changes_include_consumers(self):
         chosen = self.plan.select([APP / "Features/Bookmarks/Bookmark.swift"])

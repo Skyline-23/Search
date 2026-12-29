@@ -26,7 +26,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "SyncModels", package: "SearchCore"), .product(name: "BookmarkFormat", package: "SearchCore")]),
     ("SearchSignInTests", ["Features/Autofill"],
      [.product(name: "URLRules", package: "SearchCore"), .product(name: "AutofillRules", package: "SearchCore")]),
-    ("SearchApplePasswordsTests", ["Features/Autofill/Providers/ApplePasswords"],
+    ("SearchApplePasswordsTests", ["Features/ApplePasswords"],
      [.product(name: "AutofillRules", package: "SearchCore"), .product(name: "URLRules", package: "SearchCore")]),
     ("SearchAgentTests", ["Features/Agents"], []),
     ("SearchExtensionTests", ["Features/Extensions"], []),
@@ -42,11 +42,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
 
 let appTests: [Target] = suites.map { suite in
     let others = suites.filter { $0.name != suite.name }
-    // A more specific suite owns its subtree. Leave its ancestors
-    // traversable so SwiftPM can still reach the selected sources.
-    let excluded = others.flatMap { $0.folders + ["Fixtures/" + $0.name] }.filter { other in
-        !suite.folders.contains { $0.hasPrefix(other + "/") }
-    }
+    let excluded = others.flatMap { $0.folders + ["Fixtures/" + $0.name] }
     return .testTarget(
         name: suite.name,
         dependencies: ["Search", "NoWindows"] + suite.imports,
