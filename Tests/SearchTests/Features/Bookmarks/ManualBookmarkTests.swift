@@ -10,18 +10,19 @@ final class ManualBookmarkTests: XCTestCase {
 
     func testSavesTheTypedAddressAndName() throws {
         let file = "manual-bookmark-create.json"
-        let bookmarks = Bookmarks(file: file)
+        let library = isolatedLibrary()
+        let bookmarks = library.bookmarks(file)
         let original = "http://example.com/go?next=%2Fkeep#section"
         let saved = try XCTUnwrap(bookmarks.add(address: " \(original)\n", title: " Original address "))
 
         XCTAssertEqual(saved.title, "Original address")
         XCTAssertEqual(saved.url, original)
-        Disk.drain()
-        XCTAssertEqual(Bookmarks(file: file).roots, [saved])
+        library.writer.drain()
+        XCTAssertEqual(library.bookmarks(file).roots, [saved])
     }
 
     func testAnUnnamedBookmarkUsesItsAddressAndAnExistingBookmarkKeepsItsPlace() throws {
-        let bookmarks = Bookmarks(file: "manual-bookmark-duplicate.json")
+        let bookmarks = isolatedLibrary().bookmarks("manual-bookmark-duplicate.json")
         let address = "example.com/reference"
         let saved = try XCTUnwrap(bookmarks.add(address: address, title: " \n"))
         XCTAssertEqual(saved.url, "https://\(address)")
@@ -35,7 +36,7 @@ final class ManualBookmarkTests: XCTestCase {
     }
 
     func testInvalidAddressesAreNotSaved() {
-        let bookmarks = Bookmarks(file: "manual-bookmark-invalid.json")
+        let bookmarks = isolatedLibrary().bookmarks("manual-bookmark-invalid.json")
         for address in ["", "two words", "https://", "http:///missing-host", "javascript:void(0)"] {
             XCTAssertNil(bookmarks.add(address: address, title: "Example"), address)
         }

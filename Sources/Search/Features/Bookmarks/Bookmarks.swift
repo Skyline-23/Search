@@ -33,7 +33,9 @@ final class Bookmarks {
 
     /// Its file: bookmarks.json for Personal, one of its own for each other
     /// profile (see Profiles.swift).
-    private let fileName: String
+    private let file: URL
+    private let writer: FileWriter
+    private var fileName: String { file.lastPathComponent }
     private let settings: UserDefaults
     private let changes: NotificationCenter
     private let prepare: any BookmarkMerging
@@ -45,9 +47,10 @@ final class Bookmarks {
     private(set) var sideOpen: Set<Bookmark.ID> = []
     private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
 
-    init(file: String = "bookmarks.json", settings: UserDefaults = Store.settings,
-         changes: NotificationCenter = .default, prepare: any BookmarkMerging = BookmarkMergeWorker()) {
-        fileName = file
+    init(file: URL, writer: FileWriter, settings: UserDefaults,
+         changes: NotificationCenter, prepare: any BookmarkMerging = BookmarkMergeWorker()) {
+        self.file = file
+        self.writer = writer
         self.settings = settings
         self.changes = changes
         self.prepare = prepare
@@ -64,7 +67,7 @@ final class Bookmarks {
     /// Its profile deleted: its file removed, and nothing written again.
     func retire() {
         retired = true
-        Disk.remove(file)
+        writer.remove(file)
         Backups.forgetBookmarks(of: fileName)
         settings.removeObject(forKey: sideOpenKey)
     }
@@ -438,7 +441,6 @@ final class Bookmarks {
 
     // MARK: - the file
 
-    private var file: URL { Store.file(fileName) }
 
     // MARK: - for extensions
 
@@ -492,9 +494,7 @@ final class Bookmarks {
 
     private func save() {
         guard !retired else { return }
-        let snapshot = roots
-        // One after another, the newest last (see Disk).
-        Disk.write(file) { try? JSONEncoder().encode(snapshot) }
+        writer.writeJSON(roots, to: file)
         changes.post(name: Bookmarks.saved, object: self)
     }
 

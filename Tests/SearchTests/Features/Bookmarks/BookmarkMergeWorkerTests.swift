@@ -43,8 +43,7 @@ final class BookmarkMergeWorkerTests: XCTestCase {
         let worker = DuringMerge {
             records.note(name, bookmarks: [b.id], bookmarks: 1, replacing: true)
         }
-        let list = Bookmarks(file: "replace-\(UUID()).json", settings: try domain(),
-                             changes: NotificationCenter(), prepare: worker)
+        let list = isolatedLibrary().bookmarks(prepare: worker)
         defer { list.retire() }
         list.adopt([a, b])
         let outcome = try await list.takeNoting([], from: name) { records.of(name)?.bookmarkIDs ?? [] }
@@ -60,8 +59,7 @@ final class BookmarkMergeWorkerTests: XCTestCase {
         @MainActor final class Holder { weak var store: Bookmarks? }
         let holder = Holder()
         let worker = DuringMerge { holder.store?.retire() }
-        let list = Bookmarks(file: "closed-\(UUID()).json", settings: try domain(),
-                             changes: NotificationCenter(), prepare: worker)
+        let list = isolatedLibrary().bookmarks(prepare: worker)
         holder.store = list
         let file = ImportFile.Control()
         let mark = Bookmark.site("Site", URL(string: "https://site.example")!)
@@ -75,8 +73,8 @@ final class BookmarkMergeWorkerTests: XCTestCase {
 
     func testTopLevelAndSourceRecordsUseTheSuppliedDomain() async throws {
         let a = try domain(), b = try domain()
-        let left = Bookmarks(file: "left-\(UUID()).json", settings: a, changes: NotificationCenter())
-        let right = Bookmarks(file: "right-\(UUID()).json", settings: b, changes: NotificationCenter())
+        let left = isolatedLibrary(settings: a).bookmarks()
+        let right = isolatedLibrary(settings: b).bookmarks()
         defer { left.retire(); right.retire() }
         let mark = Bookmark.site("First", URL(string: "https://first.example/")!)
         let data = try await left.takeNoting([mark], from: "Desk")

@@ -110,13 +110,14 @@ final class SideBookmarksTests: XCTestCase {
         TestWorld.enter()
         let store = isolatedSettings()
         let file = "side-folders-\(UUID().uuidString).json"
-        let bookmarks = Bookmarks(file: file, settings: store)
+        let library = isolatedLibrary(settings: store)
+        let bookmarks = library.bookmarks(file)
         defer { bookmarks.retire() }
         XCTAssertNotNil(SideBookmarks.open(bookmarks, compact: false))
         XCTAssertNil(SideBookmarks.open(bookmarks, compact: true), "the column icons only keeps the menus")
         bookmarks.toggleSideOpen(work.id)
         XCTAssertEqual(bookmarks.sideOpen, [work.id])
-        XCTAssertEqual(Bookmarks(file: file, settings: store).sideOpen, [work.id], "kept between launches")
+        XCTAssertEqual(library.bookmarks(file).sideOpen, [work.id], "kept between launches")
         bookmarks.toggleSideOpen(work.id)
         XCTAssertTrue(bookmarks.sideOpen.isEmpty)
     }

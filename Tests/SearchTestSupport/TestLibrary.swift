@@ -27,6 +27,13 @@ enum TestHistoryInput: HistoryReading {
 struct TestLibrary {
     let folder: URL
     let writer: FileWriter
+    let settings: UserDefaults
+    let changes = NotificationCenter()
+
+    func bookmarks(_ file: String = "bookmarks.json", prepare: any BookmarkMerging = BookmarkMergeWorker()) -> Bookmarks {
+        Bookmarks(file: folder.appendingPathComponent(file), writer: writer, settings: settings,
+                  changes: changes, prepare: prepare)
+    }
 
     var historyFile: URL { folder.appendingPathComponent("history.json") }
 
@@ -37,7 +44,7 @@ struct TestLibrary {
 
 extension XCTestCase {
     @MainActor
-    func isolatedLibrary() -> TestLibrary {
+    func isolatedLibrary(settings: UserDefaults? = nil) -> TestLibrary {
         TestWorld.enter()
         let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let writer = FileWriter(backups: nil)
@@ -45,6 +52,6 @@ extension XCTestCase {
             writer.drain()
             try? FileManager.default.removeItem(at: folder)
         }
-        return TestLibrary(folder: folder, writer: writer)
+        return TestLibrary(folder: folder, writer: writer, settings: settings ?? isolatedSettings())
     }
 }

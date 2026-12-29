@@ -105,7 +105,8 @@ final class HomeTilesTests: WindowTestCase {
     func testTilesAreKeptInTheHomeFolderAndComeBack() {
         _ = NSApplication.shared
         let file = "home-tiles-test.json"
-        let list = Bookmarks(file: file)
+        let library = isolatedLibrary()
+        let list = library.bookmarks(file)
         list.adopt([.site("Elsewhere", url("https://elsewhere.example/"))])
         XCTAssertTrue(list.tiles.isEmpty)
 
@@ -114,9 +115,9 @@ final class HomeTilesTests: WindowTestCase {
         XCTAssertEqual(list.tiles.map(\.title), ["News"])
         guard case .success = list.addTile(name: "", url: url("https://www.mail.example/")) else { return XCTFail() }
         XCTAssertEqual(list.tiles.last?.title, "mail.example", "no name, the site's")
-        Disk.drain()
+        library.writer.drain()
 
-        let again = Bookmarks(file: file)
+        let again = library.bookmarks(file)
         XCTAssertEqual(again.tiles.map(\.url), ["https://news.example/", "https://www.mail.example/"], "written and read back")
         XCTAssertEqual(again.roots.first?.title, "Elsewhere", "nothing else moved")
         again.retire()
@@ -125,13 +126,14 @@ final class HomeTilesTests: WindowTestCase {
     func testBadFilesAndBadEntriesDoNoHarm() throws {
         _ = NSApplication.shared
         let file = "home-tiles-bad.json"
-        try FileManager.default.createDirectory(at: Store.folder, withIntermediateDirectories: true)
-        try Data("{not json".utf8).write(to: Store.file(file))
-        let broken = Bookmarks(file: file)
+        let library = isolatedLibrary()
+        try FileManager.default.createDirectory(at: library.folder, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: library.folder.appendingPathComponent(file))
+        let broken = library.bookmarks(file)
         XCTAssertTrue(broken.tiles.isEmpty, "a file that doesn't read is no tiles")
         broken.retire()
 
-        let list = Bookmarks(file: "home-tiles-mixed.json")
+        let list = isolatedLibrary().bookmarks("home-tiles-mixed.json")
         defer { list.retire() }
         // As a synced or imported list could have it.
         list.adopt([.folder("home", [
@@ -148,7 +150,7 @@ final class HomeTilesTests: WindowTestCase {
 
     func testAddingIsCappedAndKeepsNoTwins() {
         _ = NSApplication.shared
-        let list = Bookmarks(file: "home-tiles-cap.json")
+        let list = isolatedLibrary().bookmarks("home-tiles-cap.json")
         defer { list.retire() }
         for n in 0..<HomeTiles.most {
             guard case .success = list.addTile(name: "S\(n)", url: url("https://s\(n).example/")) else { return XCTFail("\(n)") }
@@ -166,7 +168,7 @@ final class HomeTilesTests: WindowTestCase {
 
     func testEditingChecksTheAddressAndTheName() {
         _ = NSApplication.shared
-        let list = Bookmarks(file: "home-tiles-edit.json")
+        let list = isolatedLibrary().bookmarks("home-tiles-edit.json")
         defer { list.retire() }
         list.addTile(name: "A", url: url("https://a.example/"))
         list.addTile(name: "B", url: url("https://b.example/"))
@@ -181,7 +183,7 @@ final class HomeTilesTests: WindowTestCase {
 
     func testMovingKeepsWhatElseTheFolderHolds() {
         _ = NSApplication.shared
-        let list = Bookmarks(file: "home-tiles-move.json")
+        let list = isolatedLibrary().bookmarks("home-tiles-move.json")
         defer { list.retire() }
         list.adopt([.folder("Home", [
             .site("A", url("https://a.example/")),

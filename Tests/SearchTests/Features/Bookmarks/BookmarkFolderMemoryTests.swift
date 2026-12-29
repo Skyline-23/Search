@@ -145,9 +145,9 @@ final class BookmarkFolderMemoryTests: WindowTestCase {
 
     /// Each profile's bookmarks remember their own folder.
     func testEachProfileRemembersItsOwn() {
-        let tag = UUID().uuidString
-        let a = Bookmarks(file: "bookmarks-a-\(tag).json")
-        let b = Bookmarks(file: "bookmarks-b-\(tag).json")
+        let library = isolatedLibrary()
+        let a = library.bookmarks("bookmarks-a.json")
+        let b = library.bookmarks("bookmarks-b.json")
         defer {
             a.lastFolder = nil
             b.lastFolder = nil
@@ -162,8 +162,8 @@ final class BookmarkFolderMemoryTests: WindowTestCase {
         b.lastFolder = home.id
         // Read back from its file, once the write of it on the Disk queue
         // has landed: behind a slow write of another file, it hadn't yet.
-        Disk.drain()
-        XCTAssertEqual(Bookmarks(file: "bookmarks-a-\(tag).json").lastFolder, work.id, "kept across launches")
+        library.writer.drain()
+        XCTAssertEqual(library.bookmarks("bookmarks-a.json").lastFolder, work.id, "kept across launches")
         XCTAssertEqual(b.lastFolder, home.id)
         // A folder of another profile's is no folder here.
         b.lastFolder = work.id

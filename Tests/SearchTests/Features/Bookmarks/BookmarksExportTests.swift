@@ -65,7 +65,7 @@ final class BookmarksExportTests: XCTestCase {
 
     func testReplacingPutsTheFilesInPlaceOfEveryOneHere() {
         _ = NSApplication.shared
-        let list = Bookmarks(file: "bookmarks-export-replace.json")
+        let list = isolatedLibrary().bookmarks("bookmarks-export-replace.json")
         defer { list.retire() }
         list.adopt([site("Old", "https://old.example/"), .folder("Gone", [site("Also old", "https://also.example/")])])
 
@@ -81,7 +81,7 @@ final class BookmarksExportTests: XCTestCase {
 
     func testMergingStillAddsWithoutDoubles() async throws {
         _ = NSApplication.shared
-        let list = Bookmarks(file: "bookmarks-export-merge.json")
+        let list = isolatedLibrary().bookmarks("bookmarks-export-merge.json")
         defer { list.retire() }
         list.adopt(sample())
         let again = BookmarksFile.parse(BookmarksFile.html(sample()))
@@ -102,7 +102,8 @@ final class BookmarksExportTests: XCTestCase {
     func testReplacingKeepsTheLastFiveCopiesFirst() throws {
         _ = NSApplication.shared
         let name = "bookmarks-export-backup.json"
-        let list = Bookmarks(file: name)
+        let library = isolatedLibrary()
+        let list = library.bookmarks(name)
         Backups.forgetBookmarks(of: name)
         list.adopt([site("Before", "https://before.example/")])
         list.replace(with: [site("First", "https://first.example/")], from: "Search Bookmarks")
@@ -128,7 +129,8 @@ final class BookmarksExportTests: XCTestCase {
     func testReplacingNothingKeepsNoCopy() {
         _ = NSApplication.shared
         let name = "bookmarks-export-empty.json"
-        let list = Bookmarks(file: name)
+        let library = isolatedLibrary()
+        let list = library.bookmarks(name)
         defer { list.retire() }
         Backups.forgetBookmarks(of: name)
         list.replace(with: [site("New", "https://new.example/")], from: "Search Bookmarks")

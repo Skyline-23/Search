@@ -36,7 +36,7 @@ final class BookmarkOutlineNamesTests: XCTestCase {
     func testShowingTheListKeepsEveryName() {
         _ = NSApplication.shared
         for editable in [false, true] {
-            let list = Bookmarks(file: "bookmark-outline-names.json")
+            let list = isolatedLibrary().bookmarks("bookmark-outline-names.json")
             defer { list.retire() }
             list.adopt([site("Alpha"), .folder("Reading", [site("Beta")]), site("Gamma")])
 

@@ -34,8 +34,9 @@ enum TestProfiles {
         case .files:
             precondition(Store.testing)
             let fixture = ProfileFixture([.first()], settings: settings)
+            let libraries = DiskLibraries(folder: folder, writer: writer, settings: settings, changes: NotificationCenter())
             return ProfileDirectory(websites: WebsiteStores(data: fixture),
-                                    libraries: ProfileLibraries(files: DiskLibraries(folder: folder, writer: writer)),
+                                    libraries: ProfileLibraries(files: libraries),
                                     storage: DiskProfiles(files: ProfileFiles(folder: Store.folder, backups: ProfileArchives()),
                                                           settings: settings),
                                     deletion: deletion ?? fixture)
@@ -48,6 +49,7 @@ enum TestProfiles {
 final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
     let prefix = UUID().uuidString
     private let writer = FileWriter(backups: nil)
+    private let bookmarkChanges = NotificationCenter()
     private lazy var folder = TestWorld.home.appendingPathComponent(prefix, isDirectory: true)
     private let stores: TestWebsiteStores?
     let personal: WKWebsiteDataStore
@@ -78,7 +80,10 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
         History(file: folder.appendingPathComponent(file), writer: writer, reader: TestHistoryInput.bytes(nil),
                 removedPages: removedPages)
     }
-    func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, settings: settings, changes: NotificationCenter()) }
+    func openBookmarks(_ file: String) -> Bookmarks {
+        Bookmarks(file: folder.appendingPathComponent(file), writer: writer,
+                  settings: settings, changes: bookmarkChanges)
+    }
     func remove(_ file: String) { removed.append(file) }
 
     private var receipt: AnyCancellable?

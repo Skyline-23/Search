@@ -2602,16 +2602,17 @@ final class ICloudSyncTests: XCTestCase {
     /// into a Personal list post the saved notification, and what that
     /// leaves goes up as a record.
     func testAnImportIntoPersonalPostsTheSavedNotificationAndGoesUp() async throws {
-        let store = Bookmarks(file: "idea1423-\(UUID().uuidString).json")
+        let library = isolatedLibrary()
+        let store = library.bookmarks()
         defer { store.retire() }
         let mac = FakeMac(), engine = FakeEngine()
         let sync = await joined(mac, engine)
         engine.saved = []
         var posted = 0
-        let token = NotificationCenter.default.addObserver(forName: Bookmarks.saved, object: store, queue: nil) { _ in
+        let token = library.changes.addObserver(forName: Bookmarks.saved, object: store, queue: nil) { _ in
             MainActor.assumeIsolated { posted += 1; mac.marks = store.roots }
         }
-        defer { NotificationCenter.default.removeObserver(token) }
+        defer { library.changes.removeObserver(token) }
 
         let zen = bigImport(6000)[0].children ?? []
         let imported = try await store.takeNoting(zen, from: "Zen")

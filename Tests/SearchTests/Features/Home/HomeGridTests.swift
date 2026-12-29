@@ -15,7 +15,7 @@ final class HomeGridTests: WindowTestCase {
     private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
 
     func testHomeStopsAfterEnoughAcceptedSites() {
-        let list = Bookmarks(file: "home-grid-limit.json")
+        let list = isolatedLibrary().bookmarks("home-grid-limit.json")
         defer { list.retire() }
         let entries = [site("A"), Bookmark.folder("Nested", [site("Hidden")]), site("B"), site("C"), site("D")]
         list.adopt([.folder("Home", entries)])
@@ -30,7 +30,7 @@ final class HomeGridTests: WindowTestCase {
 
     func testHomeSitesAreTheTopLevelHomeFoldersPages() {
         _ = NSApplication.shared
-        let list = Bookmarks(file: "home-grid-test.json")
+        let list = isolatedLibrary().bookmarks("home-grid-test.json")
         defer { list.retire() }
 
         list.adopt([site("Elsewhere")])
