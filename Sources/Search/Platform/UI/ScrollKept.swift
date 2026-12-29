@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Where a scroll view was read to, said as it moves and given back when
@@ -11,17 +12,17 @@ struct ScrollKept: NSViewRepresentable {
     /// How far down it was, to go back to as it appears.
     let offset: CGFloat?
     /// Each move, with how far down it is now.
-    let moved: (CGFloat) -> Void
+    let positions: PassthroughSubject<CGFloat, Never>
 
     func makeNSView(context: Context) -> ScrollKeeper {
         let keeper = ScrollKeeper()
         keeper.pending = offset
-        keeper.moved = moved
+        keeper.positions = positions
         return keeper
     }
 
     func updateNSView(_ keeper: ScrollKeeper, context: Context) {
-        keeper.moved = moved
+        keeper.positions = positions
     }
 
     static func dismantleNSView(_ keeper: ScrollKeeper, coordinator: ()) {
@@ -32,9 +33,11 @@ struct ScrollKept: NSViewRepresentable {
 final class ScrollKeeper: NSView {
     /// The place to go back to, until it has been gone to.
     var pending: CGFloat?
-    var moved: ((CGFloat) -> Void)?
+    var positions: PassthroughSubject<CGFloat, Never>?
     private weak var clip: NSClipView?
-    private var watching: NSObjectProtocol?
+    private var watching: AnyCancellable?
+    private var layoutPass: AnyCancellable?
+    private var deadline: AnyCancellable?
     /// Set while the place is given back, so the scroll view's own moves
     /// on the way (laid out at its top first) aren't kept over it.
     private var restoring = false
@@ -61,10 +64,12 @@ final class ScrollKeeper: NSView {
         }
         // A turn later, once SwiftUI has laid the content out: before that
         // the document has no height to go down into.
-        DispatchQueue.main.async { [weak self] in self?.restore() }
+        layoutPass = Just(()).receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.restore() }
         // A place the content no longer reaches (a folded Advanced) is
         // given up soon, as far as it went, so the reader's scrolling counts.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.settle() }
+        deadline = Just(()).delay(for: .milliseconds(500), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.settle() }
     }
 
     override func layout() {
@@ -79,16 +84,15 @@ final class ScrollKeeper: NSView {
         stop()
         self.clip = clip
         clip.postsBoundsChangedNotifications = true
-        watching = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.clipMoved() }
-        }
+        watching = NotificationCenter.default.publisher(for: NSView.boundsDidChangeNotification)
+            .sink { [weak self, weak clip] note in
+                if let clip, note.object as? NSClipView === clip { self?.clipMoved() }
+            }
     }
 
     private func clipMoved() {
         guard !restoring, pending == nil, let clip else { return }
-        moved?(max(0, clip.bounds.origin.y))
+        positions?.send(max(0, clip.bounds.origin.y))
     }
 
     /// Back to the place kept, as far as the content now reaches.
@@ -110,19 +114,12 @@ final class ScrollKeeper: NSView {
     func settle() { pending = nil }
 
     func stop() {
-        if let watching { NotificationCenter.default.removeObserver(watching) }
+        layoutPass = nil
+        deadline = nil
         watching = nil
         if let wheel { NSEvent.removeMonitor(wheel) }
         wheel = nil
         glider.stop()
         clip = nil
-    }
-}
-
-extension View {
-    /// Keeps how far down this scroll view's content was read, for the
-    /// same view drawn again to open there (see ScrollKept).
-    func scrollKept(_ offset: CGFloat?, moved: @escaping (CGFloat) -> Void) -> some View {
-        background(ScrollKept(offset: offset, moved: moved))
     }
 }

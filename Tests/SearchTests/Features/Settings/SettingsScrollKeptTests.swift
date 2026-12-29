@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -27,13 +28,16 @@ final class SettingsScrollKeptTests: WindowTestCase {
     func testTheKeeperSaysWhereItWasAndGoesBackThere() async throws {
         _ = NSApplication.shared
         var said: CGFloat?
+        let positions = PassthroughSubject<CGFloat, Never>()
+        let listener = positions.sink { said = $0 }
+        defer { listener.cancel() }
         func host(_ offset: CGFloat?) -> NSWindow {
             let content = ScrollView {
                 VStack(spacing: 0) {
                     ForEach(0..<80) { Text("row \($0)").frame(height: 30) }
                 }
                 .frame(maxWidth: .infinity)
-                .scrollKept(offset) { said = $0 }
+                .background(ScrollKept(offset: offset, positions: positions))
             }
             .frame(width: 300, height: 400)
             let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 300, height: 400),
@@ -58,6 +62,25 @@ final class SettingsScrollKeptTests: WindowTestCase {
         try await Task.sleep(for: .milliseconds(300))
         let again = try XCTUnwrap(sectionScroll(in: try XCTUnwrap(second.contentView)))
         XCTAssertEqual(again.contentView.bounds.origin.y, 500, accuracy: 1)
+    }
+
+    func testDetachingTheKeeperCancelsItsOldRestorationDeadline() async throws {
+        _ = NSApplication.shared
+        let frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = NSScrollView(frame: frame)
+        view.documentView = NSView(frame: frame)
+        window.contentView = view
+        let keeper = ScrollKeeper()
+        keeper.pending = 400
+        view.documentView?.addSubview(keeper)
+        XCTAssertNotNil(keeper.enclosingScrollView)
+        keeper.removeFromSuperview()
+        keeper.pending = 220
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(keeper.pending, 220)
     }
 
     func testClosingSettingsForgetsOnlyThatTabsState() throws {

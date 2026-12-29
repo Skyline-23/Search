@@ -2692,6 +2692,7 @@ struct LabelledSwitch: View {
 /// A Settings tab's scroll view, kept where it was read to under `key`;
 /// not taken back there when it opens on a row gone to (`goingTo`).
 private struct SettingsScrollKept: ViewModifier {
+    @State private var positions = PassthroughSubject<CGFloat, Never>()
     let browser: Browser
     let key: String?
     var goingTo = false
@@ -2699,9 +2700,12 @@ private struct SettingsScrollKept: ViewModifier {
     func body(content: Content) -> some View {
         // Always there, so a key coming or going never makes the section
         // a new view (it would lose its place, and its state, itself).
-        content.scrollKept(goingTo ? nil : key.flatMap { browser.tabSettings.scrolls[$0] }) { offset in
-            if let key { browser.tabSettings.scrolls[key] = offset }
-        }
+        let offset = goingTo ? nil : key.flatMap { browser.tabSettings.scrolls[$0] }
+        content
+            .background(ScrollKept(offset: offset, positions: positions))
+            .onReceive(positions) { position in
+                if let key { browser.tabSettings.scrolls[key] = position }
+            }
     }
 }
 
