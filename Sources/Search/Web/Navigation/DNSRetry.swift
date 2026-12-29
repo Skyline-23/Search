@@ -1,5 +1,6 @@
 import AppKit
 import Network
+import TabPolicy
 import WebKit
 
 // A site whose name couldn't be looked up is, as often as not, a site that
@@ -21,19 +22,9 @@ import WebKit
 // reload that worked at once. With no network, the page goes on waiting once
 // the tries are used up, and is asked for again when the network is back.
 
-/// What decides, with nothing of a tab or WebKit in it, for the tests.
-enum DNSRetryPolicy {
-    /// Why a page didn't come, of the reasons worth asking again for.
-    enum Reason { case lookup, lost, offline }
+typealias DNSRetryPolicy = TabPolicy.DNSRetryPolicy
 
-    static func reason(_ code: Int) -> Reason? {
-        switch code {
-        case NSURLErrorNetworkConnectionLost: return .lost
-        case NSURLErrorNotConnectedToInternet: return .offline
-        default: return isLookupFailure(code) ? .lookup : nil
-        }
-    }
-
+extension DNSRetryPolicy {
     static func trying(_ reason: Reason) -> String {
         switch reason {
         case .lookup: return trying
@@ -55,43 +46,10 @@ enum DNSRetryPolicy {
     static let offline = "No connection."
     static let offlineWaiting = "No connection. Waiting for it to come back…"
 
-    /// The waits before each try, the first after one second.
-    static let delays: [TimeInterval] = [1, 3, 8]
-
     /// What the page says while it is trying again, and once it has stopped.
     /// The second line is a hint, drawn smaller (see Trouble).
     static let trying = "Couldn't find this site. Trying again…"
     static let gaveUp = "Couldn't find this site.\nCheck the address or your connection."
-
-    /// The site's name couldn't be looked up: WebKit's -1003 and -1006.
-    static func isLookupFailure(_ code: Int) -> Bool {
-        code == NSURLErrorCannotFindHost || code == NSURLErrorDNSLookupFailed
-    }
-
-    /// The wait before the next try, when `done` have been made; nil once
-    /// they are used up.
-    static func delay(after done: Int) -> TimeInterval? {
-        delays.indices.contains(done) ? delays[done] : nil
-    }
-
-    /// Whether a page that failed on its lookup may be asked for again by
-    /// itself. Only a plain GET of a web address, never a form sent or sent
-    /// again, whatever its method: asking again would send it again. Not a
-    /// name with no dot in it, which the field never takes for a site
-    /// (Address.looksLikeHost) and only reaches as a link to a machine on
-    /// some network. And not an address typed without a scheme that you
-    /// didn't pick from the list or have finished for you (`guessed`), to a
-    /// site you have never been to (`known`): "gogle.cmo" is a typo, not a
-    /// site that is down.
-    static func mayRetry(_ url: URL, method: String?, form: Bool, guessed: Bool, known: Bool) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
-        guard let host = url.host()?.lowercased(),
-              host.split(separator: ".", omittingEmptySubsequences: false).filter({ !$0.isEmpty }).count >= 2
-        else { return false }
-        let method = (method ?? "GET").uppercased()
-        guard method == "GET" || method == "HEAD", !form else { return false }
-        return !guessed || known
-    }
 }
 
 /// A tab's tries at a page that failed on its lookup. One per tab, made
