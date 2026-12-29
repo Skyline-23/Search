@@ -1377,13 +1377,8 @@ struct Fold: View {
         window?.standardWindowButton(.closeButton)?.superview
     }
 
-    /// Bumped by every slide, so one that was overtaken doesn't hide the
-    /// lights on its way out.
-    private static var slides = 0
-
     /// Drop an overtaken slide when the column changes sides.
     static func reset(_ bar: NSView, hidden: Bool) {
-        slides += 1
         bar.layer?.removeAnimation(forKey: "fold")
         LightsRide.place(bar, offset: 0, hidden: hidden)
     }
@@ -1397,8 +1392,6 @@ struct Fold: View {
     /// the strip's lights off the top edge.
     static func slide(_ bar: NSView, off: Bool, by width: CGFloat, up: Bool = false,
                       right: Bool = false, inset: CGSize = .zero) {
-        slides += 1
-        let turn = slides
         guard let layer = bar.layer else {
             bar.isHidden = off
             return
@@ -1412,19 +1405,7 @@ struct Fold: View {
             fade.toValue = off ? 0 : 1
             fade.duration = Motion.fade
             fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            fade.fillMode = .forwards
-            fade.isRemovedOnCompletion = false
-            bar.isHidden = false
-            CATransaction.begin()
-            CATransaction.setCompletionBlock {
-                MainActor.assumeIsolated {
-                    guard turn == slides else { return }
-                    layer.removeAnimation(forKey: "fold")
-                    bar.isHidden = off
-                }
-            }
-            layer.add(fade, forKey: "fold")
-            CATransaction.commit()
+            run(fade, on: layer, bar: bar, off: off)
             return
         }
         // With Reduce Motion on, the column comes and goes at once, and the
@@ -1472,18 +1453,27 @@ struct Fold: View {
         }
         spring.fromValue = from
         spring.toValue = to
-        spring.fillMode = .forwards
-        spring.isRemovedOnCompletion = false
+        run(spring, on: layer, bar: bar, off: off)
+    }
+
+    /// AppKit may rehost the same browser in a different window during the
+    /// slide. Only a replacement or reset on this bar can supersede it.
+    private static func run(_ animation: CAAnimation, on layer: CALayer, bar: NSView, off: Bool) {
+        let turn = UUID()
+        animation.setValue(turn, forKey: "searchSlide")
+        animation.fillMode = .forwards
+        animation.isRemovedOnCompletion = false
         bar.isHidden = false
         CATransaction.begin()
-        CATransaction.setCompletionBlock {
+        CATransaction.setCompletionBlock { [weak bar, weak layer] in
             MainActor.assumeIsolated {
-                guard turn == slides else { return }
+                guard let bar, let layer, bar.layer === layer,
+                      layer.animation(forKey: "fold")?.value(forKey: "searchSlide") as? UUID == turn else { return }
                 layer.removeAnimation(forKey: "fold")
                 bar.isHidden = off
             }
         }
-        layer.add(spring, forKey: "fold")
+        layer.add(animation, forKey: "fold")
         CATransaction.commit()
     }
 }

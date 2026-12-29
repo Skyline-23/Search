@@ -38,6 +38,22 @@ final class LightsTests: XCTestCase {
         XCTAssertTrue(bar.hitTest(NSPoint(x: 26, y: 26)) === button)
     }
 
+    func testResetInAnotherWindowDoesNotCancelTheFirstSlide() async throws {
+        let first = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 52))
+        let second = NSView(frame: first.frame)
+        first.wantsLayer = true
+        second.wantsLayer = true
+        Fold.slide(first, off: true, by: 200)
+        Fold.reset(second, hidden: false)
+        CATransaction.flush()
+        for _ in 0..<80 where !first.isHidden {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        XCTAssertTrue(first.isHidden)
+        XCTAssertNil(first.layer?.animation(forKey: "fold"))
+        XCTAssertFalse(second.isHidden)
+    }
+
     func testFloatingStackKeepsRoomBelowZoom() throws {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
