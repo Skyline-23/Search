@@ -1,0 +1,69 @@
+import AutofillRules
+import WebKit
+
+/// The page's own sign-in steps. Only the identifier crosses a delayed
+/// callback. A newer submission or closing the view invalidates that callback.
+@MainActor
+final class PageFormSession {
+    struct Offer {
+        let login: Login
+        let appleOrigin: String?
+        let updateOnly: Bool
+        let asksName: Bool
+    }
+
+    private struct Submission {
+        let id = UUID()
+        let date: Date
+        let offer: Offer
+    }
+
+    private var previous: PreviousName?
+    private var pending: Submission?
+    private let siteOf: (String) -> String
+
+    init(siteOf: @escaping (String) -> String) { self.siteOf = siteOf }
+
+    func remember(_ user: String, on page: URL?, at now: Date = Date()) {
+        if let step = PreviousName(user, on: page, at: now, siteOf: siteOf) { previous = step }
+    }
+
+    func name(on page: URL?, at now: Date = Date()) -> String? {
+        previous?.value(on: page, at: now, siteOf: siteOf)
+    }
+
+    func submit(on page: URL?, user: String, password: String, updateOnly: Bool,
+                newPassword: Bool, at now: Date = Date()) {
+        // Keep the origin at submission. The browser may already have
+        // redirected to a different site when the callback arrives.
+        guard let identity = SubmissionIdentity(page: page, user: user, previous: previous,
+                                                updateOnly: updateOnly, newPassword: newPassword,
+                                                at: now, siteOf: siteOf) else { return }
+        let login = Login(host: identity.host, user: identity.name, password: password, used: nil,
+                          clear: identity.cleartext)
+        let offer = Offer(login: login, appleOrigin: identity.appleOrigin,
+                          updateOnly: updateOnly, asksName: identity.asksName)
+        pending = Submission(date: now, offer: offer)
+    }
+
+    func current(at now: Date = Date()) -> UUID? {
+        guard let pending else { return nil }
+        guard now.timeIntervalSince(pending.date) < 45 else {
+            self.pending = nil
+            return nil
+        }
+        return pending.id
+    }
+
+    /// A visible password box can still be the next step of a login.
+    /// Only a confirmed absence permits a save through Apple Passwords.
+    func result(for id: UUID, hasPassword: Bool?, at now: Date = Date()) -> Offer? {
+        guard current(at: now) == id, hasPassword != true, let offer = pending?.offer else { return nil }
+        pending = nil
+        previous = nil
+        if hasPassword == false { return offer }
+        return Offer(login: offer.login, appleOrigin: nil, updateOnly: offer.updateOnly, asksName: offer.asksName)
+    }
+
+    func discard() { pending = nil }
+}
