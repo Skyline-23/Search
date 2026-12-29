@@ -35,30 +35,34 @@ extension Browser {
         guard !shown.isEmpty, !passwordList.forgetting else { return }
         let count = shown.count
         let many = count == 1 ? "1 password" : "\(count) passwords"
-        Ask.sure(
+        let questions = windows.questions
+        let choice = questions.sure(
             count == 1 ? "Remove 1 Password?" : "Remove \(count) Passwords?",
             detail: "They're taken out of your keychain. Only the passwords Search keeps are removed: password managers, other apps and other browsers keep theirs. This can't be undone.",
             confirm: "Remove",
             returnCancels: true
-        ) { [weak self] in
-            guard let self else { return }
-            let library = self.signIn.library
-            self.credentials.removing = library.prove("remove \(many)").first().sink { [weak self] ok in
-                guard ok, let self, !self.passwordList.forgetting else { return }
-                // A keychain delete is a few milliseconds, a few hundred of
-                // them a second: off the main thread, as imports are (#380).
-                self.passwordList.forgetting = true
-                DispatchQueue.global(qos: .userInitiated).async {
-                    // Counted as the keychain answers, not as asked: one
-                    // it kept is not reported gone.
-                    let gone = shown.filter { library.forget($0) }.count
-                    DispatchQueue.main.async {
-                        self.passwordList.forgetting = false
-                        self.passwordList.changed()
-                        let removed = gone == 1 ? "1 password" : "\(gone) passwords"
-                        self.announce(gone == count ? "Removed \(removed)"
-                            : gone == 0 ? "The keychain refused them"
-                            : "Removed \(gone) of \(many)")
+        )
+        questions.replies.observe(choice) { answer in
+            answer.sink { [weak self] in
+                guard let self else { return }
+                let library = self.signIn.library
+                self.credentials.removing = library.prove("remove \(many)").first().sink { [weak self] ok in
+                    guard ok, let self, !self.passwordList.forgetting else { return }
+                    // A keychain delete is a few milliseconds, a few hundred of
+                    // them a second: off the main thread, as imports are (#380).
+                    self.passwordList.forgetting = true
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        // Counted as the keychain answers, not as asked: one
+                        // it kept is not reported gone.
+                        let gone = shown.filter { library.forget($0) }.count
+                        DispatchQueue.main.async {
+                            self.passwordList.forgetting = false
+                            self.passwordList.changed()
+                            let removed = gone == 1 ? "1 password" : "\(gone) passwords"
+                            self.announce(gone == count ? "Removed \(removed)"
+                                : gone == 0 ? "The keychain refused them"
+                                : "Removed \(gone) of \(many)")
+                        }
                     }
                 }
             }

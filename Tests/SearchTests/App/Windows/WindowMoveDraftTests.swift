@@ -7,7 +7,6 @@ import XCTest
 final class WindowMoveDraftTests: WindowTestCase {
     private var source: Browser!
     private var destination: Browser!
-    private var answer: Bool?
 
     override class func setUp() {
         TestWorld.enter()
@@ -16,14 +15,12 @@ final class WindowMoveDraftTests: WindowTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        answer = Ask.testing
-        Ask.testing = false
+        testWindows.questions.testing = false
         source = testWindows.makeWindow(record: WindowRecord())
         destination = testWindows.makeWindow(record: WindowRecord(space: source.spaceID))
     }
 
     override func tearDown() {
-        Ask.testing = answer
         if !source.retired { source.closeAll() }
         if !destination.retired { destination.closeAll() }
         source = nil
@@ -32,6 +29,26 @@ final class WindowMoveDraftTests: WindowTestCase {
 
     // PageDraftTests covers detecting edits inside WebKit. Here we control
     // when the answers arrive, including after a window has gone away.
+    func testASecondApplicationCannotAnswerMoveOrRenameSheets() {
+        let other = isolatedWindows()
+        let mine = testWindows.questions
+        other.questions.testing = true
+        other.questions.testingName = "Second"
+        mine.testingName = "First"
+
+        var answers: [Bool] = []
+        var names: [String] = []
+        for questions in [mine, other.questions] {
+            let answer = questions.confirmation("Move?", detail: "", confirm: "Move")
+            questions.replies.observe(answer) { $0.sink { answers.append($0) } }
+            let name = questions.name("Rename", placeholder: "", confirm: "Rename")
+            questions.replies.observe(name) { $0.sink { names.append($0) } }
+            XCTAssertEqual(questions.replies.count, 0)
+        }
+        XCTAssertEqual(answers, [false, true])
+        XCTAssertEqual(names, ["First", "Second"])
+    }
+
     private func page(shared: Bool = false, shy: Bool = false) throws -> Tab {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = shared ? testWindows.directory.store(for: destination.spaceID) : .nonPersistent()
@@ -65,7 +82,7 @@ final class WindowMoveDraftTests: WindowTestCase {
         XCTAssertEqual(destination.tabs.map(\.id), other)
         XCTAssertTrue(draft.built === original)
 
-        Ask.testing = true
+        testWindows.questions.testing = true
         source.moveToWindow([clean, draft], destination) { Just($0 === draft).eraseToAnyPublisher() }
         XCTAssertTrue(destination.tabs.contains { $0 === clean })
         XCTAssertTrue(destination.tabs.contains { $0 === draft })
@@ -75,7 +92,7 @@ final class WindowMoveDraftTests: WindowTestCase {
 
     func testDestinationClosedWhileThePageAnswersKeepsTheDraftHere() throws {
         let tab = try page()
-        Ask.testing = true
+        testWindows.questions.testing = true
         let answer = PassthroughSubject<Bool, Never>()
         source.moveToWindow([tab], destination) { _ in answer.eraseToAnyPublisher() }
         destination.closeAll()

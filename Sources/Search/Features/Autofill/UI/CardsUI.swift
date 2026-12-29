@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import SwiftUI
 
@@ -141,9 +142,13 @@ struct SavedCardsSettings: View {
     }
 
     private func remove(_ card: SavedCard) {
-        Ask.sure("Remove \(card.title)?", detail: "It's taken out of this Mac's keychain.", confirm: "Remove") {
-            CardKeeper.shelf.remove(card: card.id)
-            browser.cardsChanged &+= 1
+        let questions = browser.windows.questions
+        let choice = questions.sure("Remove \(card.title)?", detail: "It's taken out of this Mac's keychain.", confirm: "Remove")
+        questions.replies.observe(choice) { answer in
+            answer.sink {
+                CardKeeper.shelf.remove(card: card.id)
+                browser.cardsChanged &+= 1
+            }
         }
     }
 
@@ -162,9 +167,13 @@ struct SavedCardsSettings: View {
     }
 
     private func remove(_ place: SavedAddress) {
-        Ask.sure("Remove this address?", detail: place.oneLine, confirm: "Remove") {
-            CardKeeper.shelf.remove(address: place.id)
-            browser.cardsChanged &+= 1
+        let questions = browser.windows.questions
+        let choice = questions.sure("Remove this address?", detail: place.oneLine, confirm: "Remove")
+        questions.replies.observe(choice) { answer in
+            answer.sink {
+                CardKeeper.shelf.remove(address: place.id)
+                browser.cardsChanged &+= 1
+            }
         }
     }
 }

@@ -744,11 +744,13 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
         guard !tab.shy, tab.store !== tab.services.directory.store(for: space) else { return go() }
         let name = tab.services.directory.known[space]?.name ?? "that Space"
-        keeping = tab.unsaved().sink { unsaved in
+        keeping = tab.unsaved().sink { [weak self] unsaved in
             guard unsaved else { return go() }
-            Ask.sure("Open in “\(name)”?",
+            guard let questions = self?.tab.services.windows?.questions else { return }
+            let choice = questions.sure("Open in “\(name)”?",
                      detail: "This page has unsaved form entries. It will reopen in “\(name)” with that Space’s sign-ins, so the entries may be lost.",
-                     confirm: "Open", then: go)
+                     confirm: "Open")
+            questions.replies.observe(choice) { $0.sink(receiveValue: go) }
         }
     }
 

@@ -84,19 +84,23 @@ final class LiveFolders {
     /// folder made with its name and posts. Nothing is made for an address
     /// with no feed; it says so.
     static func ask(for browser: Browser, in parent: UUID?) {
-        Ask.name("New Live Folder",
-                 detail: "A feed’s address, or a site’s that has one. Its latest posts fill the folder, kept fresh every half hour.",
-                 placeholder: "https://example.com/feed.xml", confirm: "Add") { text in
-            guard let url = Feed.address(text) else {
-                Ask.tell("That isn’t a web address", detail: "A feed’s address starts with https:// or http://.")
-                return
-            }
-            Task {
-                switch await Feed.load(url) {
-                case .success(let read):
-                    browser.newLiveFolder(read, in: parent)
-                case .failure(let problem):
-                    Ask.tell("No feed found", detail: problem.said(url))
+        let questions = browser.windows.questions
+        let choice = questions.name("New Live Folder",
+                                    detail: "A feed’s address, or a site’s that has one. Its latest posts fill the folder, kept fresh every half hour.",
+                                    placeholder: "https://example.com/feed.xml", confirm: "Add")
+        questions.replies.observe(choice) { answer in
+            answer.sink { text in
+                guard let url = Feed.address(text) else {
+                    questions.tell("That isn’t a web address", detail: "A feed’s address starts with https:// or http://.")
+                    return
+                }
+                Task {
+                    switch await Feed.load(url) {
+                    case .success(let read):
+                        browser.newLiveFolder(read, in: parent)
+                    case .failure(let problem):
+                        questions.tell("No feed found", detail: problem.said(url))
+                    }
                 }
             }
         }

@@ -330,7 +330,7 @@ extension Browser {
         let decision = tab.unsaved().flatMap { [weak self, weak tab] typed -> AnyPublisher<Bool, Never> in
             guard let self, let tab, self.active === tab else { return Just(false).eraseToAnyPublisher() }
             // Leave the front tab selected until its owner confirms (#1654).
-            if typed, !self.savesByItself(tab) { return Browser.askSleepTyped().eraseToAnyPublisher() }
+            if typed, !self.savesByItself(tab) { return self.askSleepTyped().eraseToAnyPublisher() }
             return Just(true).eraseToAnyPublisher()
         }
         pageReads.observe(decision) { answer in
@@ -353,7 +353,8 @@ extension Browser {
         let request = sleep(tab, byHand: true)
             .flatMap { [weak self, weak tab] outcome -> AnyPublisher<String, Never> in
                 guard outcome == Browser.typedReason else { return Just(outcome).eraseToAnyPublisher() }
-                return Browser.askSleepTyped().flatMap { [weak self, weak tab] yes -> AnyPublisher<String, Never> in
+                guard let self else { return Just("gone").eraseToAnyPublisher() }
+                return self.askSleepTyped().flatMap { [weak self, weak tab] yes -> AnyPublisher<String, Never> in
                     guard yes else { return Just("cancelled").eraseToAnyPublisher() }
                     guard let self, let tab else { return Just("gone").eraseToAnyPublisher() }
                     return self.sleep(tab, byHand: true, typedOK: true).eraseToAnyPublisher()
@@ -388,12 +389,10 @@ extension Browser {
 
     /// The question Put to Sleep asks of a page holding something typed,
     /// as a sheet on the window in front.
-    static func askSleepTyped() -> Future<Bool, Never> {
-        Future { resolve in
-            Ask.sure("Put Tab to Sleep?",
+    private func askSleepTyped() -> Future<Bool, Never> {
+        windows.questions.confirmation("Put Tab to Sleep?",
                      detail: "This page may have text that isn\u{2019}t saved yet. Put it to sleep anyway?",
-                     confirm: "Put to Sleep", then: { resolve(.success(true)) }, cancelled: { resolve(.success(false)) })
-        }
+                                       confirm: "Put to Sleep")
     }
 
     /// Pages that save what is typed in them by themselves, as you type:

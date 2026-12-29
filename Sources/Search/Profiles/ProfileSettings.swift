@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // MARK: - Settings
@@ -113,16 +114,24 @@ struct ProfilesSettings: View {
                     }
                     if !current { Pill("Open") { windows.open(profile: profile.id) } }
                     Pill("Rename…") {
-                        Ask.name("Rename Profile", placeholder: profile.name, initial: profile.name, confirm: "Rename") {
-                            profiles.rename(profile.id, to: $0)
+                        let questions = windows.questions
+                        let choice = questions.name("Rename Profile", placeholder: profile.name, initial: profile.name, confirm: "Rename")
+                        questions.replies.observe(choice) { answer in
+                            answer.sink {
+                                profiles.rename(profile.id, to: $0)
+                            }
                         }
                     }
                     if !profile.isPersonal {
                         Pill("Delete…", tint: .red) {
-                            Ask.sure("Delete “\(profile.name)”?",
-                                     detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
-                                     confirm: "Delete", returnCancels: true) {
-                                profiles.delete(profile.id)
+                            let questions = windows.questions
+                            let choice = questions.sure("Delete “\(profile.name)”?",
+                                                        detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
+                                                        confirm: "Delete", returnCancels: true)
+                            questions.replies.observe(choice) { answer in
+                                answer.sink {
+                                    profiles.delete(profile.id)
+                                }
                             }
                         }
                     }

@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 
@@ -116,13 +117,17 @@ extension Browser {
         guard renamesInPlace(tab) else {
             cancelTabEdit()
             let shown = tab.label
-            Ask.name("Rename Tab", detail: "Without a name, the tab shows its page's title.",
-                     placeholder: tab.title, initial: shown, confirm: "Rename", empty: true) { [weak self, weak tab] typed in
-                guard let self, let tab else { return }
-                // Rename pressed on the title as it came: still no name (see commitTabEdit).
-                if tab.name == nil, typed == shown.trimmingCharacters(in: .whitespacesAndNewlines) { return }
-                tab.name = typed.isEmpty ? nil : typed
-                self.writeSession(now: true)
+            let questions = windows.questions
+            let choice = questions.name("Rename Tab", detail: "Without a name, the tab shows its page's title.",
+                                        placeholder: tab.title, initial: shown, confirm: "Rename", empty: true)
+            questions.replies.observe(choice) { answer in
+                answer.sink { [weak self, weak tab] typed in
+                    guard let self, let tab else { return }
+                    // Rename pressed on the title as it came: still no name (see commitTabEdit).
+                    if tab.name == nil, typed == shown.trimmingCharacters(in: .whitespacesAndNewlines) { return }
+                    tab.name = typed.isEmpty ? nil : typed
+                    self.writeSession(now: true)
+                }
             }
             return
         }

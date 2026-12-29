@@ -307,7 +307,7 @@ struct SharedSignInsSettings: View {
             // what happens to the cookies; put away, the row comes back.
             settleOff(site)
             Task { @MainActor [profile = browser.profileID, space = browser.spaceID] in
-                let outcome = await SharedSignInQuestion.ask(sharing, site.name, of: profile, preferring: space)
+                let outcome = await SharedSignInQuestion.ask(sharing, site.name, of: profile, preferring: space, questions: browser.windows.questions)
                 asking = nil
                 guard browser.profileID == profile else { return }
                 switch outcome {
@@ -398,13 +398,17 @@ struct SharedSignInsSettings: View {
         Task { @MainActor in
             guard let keeper = await sharing.keeperName(for: site.name, of: browser.profileID,
                                                               preferring: browser.spaceID) else {
-                Ask.tell("No Sign-In to Keep", detail: "No space has cookies for \(site.name). Stop sharing it instead.")
+                browser.windows.questions.tell("No Sign-In to Keep", detail: "No space has cookies for \(site.name). Stop sharing it instead.")
                 return
             }
-            Ask.sure("Separate \(site.name)?",
-                     detail: "Keep this sign-in in \(keeper) and sign out the other spaces. They'll need to sign in again to have their own sessions.",
-                     confirm: "Separate", returnCancels: true) {
-                separate(site)
+            let questions = browser.windows.questions
+            let choice = questions.sure("Separate \(site.name)?",
+                                        detail: "Keep this sign-in in \(keeper) and sign out the other spaces. They'll need to sign in again to have their own sessions.",
+                                        confirm: "Separate", returnCancels: true)
+            questions.replies.observe(choice) { answer in
+                answer.sink {
+                    separate(site)
+                }
             }
         }
     }

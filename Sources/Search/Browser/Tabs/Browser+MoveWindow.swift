@@ -62,11 +62,13 @@ extension Browser {
             answer.sink { unsaved in
                 guard unsaved else { return go() }
                 guard stillHere() else { return }
-                Ask.sure(
+                let questions = self.windows.questions
+                let choice = questions.sure(
                     moving.count == 1 ? "Move Tab?" : "Move Tabs?",
                     detail: "A page with unsaved form entries will reopen in “\(target.space.name)” with that Space’s sign-ins. The entries may be lost.",
-                    confirm: "Move", then: go
+                    confirm: "Move"
                 )
+                questions.replies.observe(choice) { $0.sink(receiveValue: go) }
             }
         }
     }

@@ -7,12 +7,12 @@ import Foundation
 enum SharedSignInQuestion {
     enum Outcome { case cancelled, stopped, separated }
 
-    static func ask(_ sharing: SharedSignIns, _ site: String, of profile: UUID, preferring space: UUID?) async -> Outcome {
+    static func ask(_ sharing: SharedSignIns, _ site: String, of profile: UUID, preferring space: UUID?, questions: WindowQuestions) async -> Outcome {
         let keeper = await sharing.keeperName(for: site, of: profile, preferring: space)
         var options = ["Stop Sharing"]
         if keeper != nil { options.append("Separate Spaces") }
         options.append("Cancel")
-        let choice = await Ask.choose("Stop sharing \(site)?", detail: unshareDetail(keeper), options: options,
+        let choice = await questions.choose("Stop sharing \(site)?", detail: unshareDetail(keeper), options: options,
                                       destructive: keeper != nil ? 1 : nil).value
         switch choice {
         case 0:

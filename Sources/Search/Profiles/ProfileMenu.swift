@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // MARK: - the switcher
@@ -95,12 +96,16 @@ enum ProfileMenu {
 
     /// Its name, then a window of its own.
     static func askNew(in windows: Browsers) {
-        Ask.name("New Profile", detail: windows.mergesProfiles
-                    ? "A separate set of spaces with its own sign-ins, history and bookmarks."
-                    : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
-                 placeholder: "Work", confirm: "Create") { name in
-            let made = windows.directory.profiles.add(named: name)
-            windows.open(profile: made.id)
+        let questions = windows.questions
+        let choice = questions.name("New Profile", detail: windows.mergesProfiles
+                                       ? "A separate set of spaces with its own sign-ins, history and bookmarks."
+                                       : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
+                                    placeholder: "Work", confirm: "Create")
+        questions.replies.observe(choice) { answer in
+            answer.sink { name in
+                let made = windows.directory.profiles.add(named: name)
+                windows.open(profile: made.id)
+            }
         }
     }
 }

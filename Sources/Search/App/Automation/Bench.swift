@@ -1413,9 +1413,8 @@ final class Bench {
                 }
             }
             // "name": what a Rename… sheet the pick asks for is answered with.
-            Ask.testingName = request["name"] as? String
             browser.windows.questions.testingName = request["name"] as? String
-            defer { Ask.testingName = nil; browser.windows.questions.testingName = nil }
+            defer { browser.windows.questions.testingName = nil }
             // "pick": an item, or one in a submenu as "Parent › Item".
             if let pick = request["pick"] as? String, var at = menu {
                 let path = pick.components(separatedBy: " › ")

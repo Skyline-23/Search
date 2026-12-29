@@ -50,12 +50,13 @@ extension Browser {
                       let destination = self.spaces.first(where: { $0.id == id })
                 else { return }
                 if unsaved {
-                    Ask.sure(
+                    let questions = self.windows.questions
+                    let choice = questions.sure(
                         "Move Tab?",
                         detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                        confirm: "Move",
-                        then: complete
+                        confirm: "Move"
                     )
+                    questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
                 } else {
                     complete()
                 }
@@ -87,12 +88,13 @@ extension Browser {
         pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
             answer.sink { unsaved in
                 guard unsaved else { return complete() }
-                Ask.sure(
+                let questions = self.windows.questions
+                let choice = questions.sure(
                     "Move Group?",
                     detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move",
-                    then: complete
+                    confirm: "Move"
                 )
+                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
             }
         }
     }
@@ -164,12 +166,13 @@ extension Browser {
         pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
             answer.sink { unsaved in
                 guard unsaved else { return complete() }
-                Ask.sure(
+                let questions = self.windows.questions
+                let choice = questions.sure(
                     "Move Folder?",
                     detail: "A page in this folder has unsaved form entries. The folder will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move",
-                    then: complete
+                    confirm: "Move"
                 )
+                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
             }
         }
     }
@@ -212,12 +215,13 @@ extension Browser {
         pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
             answer.sink { unsaved in
                 guard unsaved else { return complete() }
-                Ask.sure(
+                let questions = self.windows.questions
+                let choice = questions.sure(
                     "Move Tabs?",
                     detail: "A page among these tabs has unsaved form entries. They will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move",
-                    then: complete
+                    confirm: "Move"
                 )
+                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
             }
         }
     }
@@ -245,12 +249,13 @@ extension Browser {
         pageReads.observe(tab.unsaved()) { answer in
             answer.sink { unsaved in
                 guard unsaved else { return complete() }
-                Ask.sure(
+                let questions = self.windows.questions
+                let choice = questions.sure(
                     "Move Tab?",
                     detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move",
-                    then: complete
+                    confirm: "Move"
                 )
+                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
             }
         }
     }
@@ -366,12 +371,13 @@ extension Browser {
         pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
             answer.sink { unsaved in
                 guard unsaved else { return complete() }
-                Ask.sure(
+                let questions = self.windows.questions
+                let choice = questions.sure(
                     "Move Group?",
                     detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move",
-                    then: complete
+                    confirm: "Move"
                 )
+                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
             }
         }
     }

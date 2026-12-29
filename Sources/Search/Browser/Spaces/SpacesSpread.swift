@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // Every space's column at once, side by side beside the column, from a button
@@ -353,19 +354,23 @@ extension Browser {
     func renameTabFromSpread(_ id: UUID, in space: UUID) {
         guard let tab = spreadTab(id, in: space) else { return }
         let shown = tab.label
-        Ask.name("Rename Tab", detail: "Without a name, the tab shows its page's title.",
-                 placeholder: tab.title, initial: shown, confirm: "Rename", empty: true) { [weak self, weak tab] typed in
-            guard let self else { return }
-            // Rename pressed on the title as it came: still no name.
-            if tab?.name == nil, typed == shown.trimmingCharacters(in: .whitespacesAndNewlines) { return }
-            let name: String? = typed.isEmpty ? nil : typed
-            if space == self.spaceID {
-                guard let live = self.tabs.first(where: { $0.id == id }) else { return }
-                live.name = name
-                self.writeSession(now: true)
-            } else {
-                self.changeParked(space) { row, _ in
-                    row.tabs.first { $0.id == id }?.name = name
+        let questions = windows.questions
+        let choice = questions.name("Rename Tab", detail: "Without a name, the tab shows its page's title.",
+                                    placeholder: tab.title, initial: shown, confirm: "Rename", empty: true)
+        questions.replies.observe(choice) { answer in
+            answer.sink { [weak self, weak tab] typed in
+                guard let self else { return }
+                // Rename pressed on the title as it came: still no name.
+                if tab?.name == nil, typed == shown.trimmingCharacters(in: .whitespacesAndNewlines) { return }
+                let name: String? = typed.isEmpty ? nil : typed
+                if space == self.spaceID {
+                    guard let live = self.tabs.first(where: { $0.id == id }) else { return }
+                    live.name = name
+                    self.writeSession(now: true)
+                } else {
+                    self.changeParked(space) { row, _ in
+                        row.tabs.first { $0.id == id }?.name = name
+                    }
                 }
             }
         }

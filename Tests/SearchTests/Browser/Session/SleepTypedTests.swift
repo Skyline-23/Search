@@ -10,7 +10,6 @@ import XCTest
 @MainActor
 final class SleepTypedTests: WindowTestCase {
     private var browser: Browser!
-    private var answer: Bool?
 
     override class func setUp() {
         TestWorld.enter()
@@ -20,7 +19,6 @@ final class SleepTypedTests: WindowTestCase {
     override func setUp() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        answer = Ask.testing
         browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.keepsSitesAwake = false
         browser.prefs.sleepsSelfSaving = false
@@ -30,7 +28,6 @@ final class SleepTypedTests: WindowTestCase {
         browser.closeAll()
         browser.prefs.sleepsSelfSaving = false
         browser = nil
-        Ask.testing = answer
     }
 
     func testOnlyGoogleDocsSheetsAndSlidesSaveByThemselves() {
@@ -80,13 +77,13 @@ final class SleepTypedTests: WindowTestCase {
     /// The right-click Put to Sleep asks, and Cancel leaves it awake.
     func testPutToSleepByHandAsksAndCancelKeepsItAwake() async throws {
         let tab = try await typed("https://notes.example/edit")
-        Ask.testing = false
+        testWindows.questions.testing = false
         let no = await browser.sleepByHand(tab).value
         XCTAssertEqual(no, "cancelled")
         XCTAssertNotNil(tab.built)
         XCTAssertFalse(tab.asleep)
 
-        Ask.testing = true
+        testWindows.questions.testing = true
         let yes = await browser.sleepByHand(tab).value
         XCTAssertEqual(yes, "asleep", "asked rather than refused, and put to sleep on yes")
         XCTAssertNil(tab.built)
@@ -104,13 +101,13 @@ final class SleepTypedTests: WindowTestCase {
         try await load(front)
         try await type(in: front)
 
-        Ask.testing = false
+        testWindows.questions.testing = false
         Command.named("tabs.sleep")?.run(browser)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertFalse(front.asleep)
         XCTAssertTrue(browser.active === front, "Cancel: nothing moves")
 
-        Ask.testing = true
+        testWindows.questions.testing = true
         Command.named("tabs.sleep")?.run(browser)
         for _ in 0..<50 where !front.asleep { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertTrue(front.asleep, "put to sleep once answered yes")

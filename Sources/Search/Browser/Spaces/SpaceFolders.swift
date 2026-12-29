@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 // A bookmarks folder made into a space, and a space made into a bookmarks
@@ -25,14 +26,18 @@ extension Browser {
         guard folder.isFolder, convertsFolders else { return }
         let links = Browser.links(in: folder.children ?? [])
         let count = links.count == 1 ? "Its link becomes a row" : "Its \(links.count) links become rows"
-        Ask.sure("Convert “\(folder.title)” to a Space?",
-                 detail: links.isEmpty
-                     ? "A new space is made in its place, and the empty folder is removed from your bookmarks."
-                     : "\(count) pinned in a new space, and the folder is removed from your bookmarks.",
-                 confirm: "Continue") { [weak self] in
-            guard let self else { return }
-            self.spaceFromFolder = folder
-            self.askForSpace(.bookmarks(folder.id, links: links))
+        let questions = windows.questions
+        let choice = questions.sure("Convert “\(folder.title)” to a Space?",
+                                    detail: links.isEmpty
+                                        ? "A new space is made in its place, and the empty folder is removed from your bookmarks."
+                                        : "\(count) pinned in a new space, and the folder is removed from your bookmarks.",
+                                    confirm: "Continue")
+        questions.replies.observe(choice) { answer in
+            answer.sink { [weak self] in
+                guard let self else { return }
+                self.spaceFromFolder = folder
+                self.askForSpace(.bookmarks(folder.id, links: links))
+            }
         }
     }
 
@@ -55,12 +60,16 @@ extension Browser {
         let after = stays ? " It is your only space, so it stays as it is."
             : directory.ownsStore(id) ? " Then the space is deleted: its tabs close, and its cookies and sign-ins are erased from this Mac."
             : " Then the space is deleted, and its tabs and pins close."
-        Ask.sure("Convert “\(space.name)” to a Folder?", detail: what + "." + after,
-                 confirm: "Convert", returnCancels: !stays) { [weak self] in
-            guard let self else { return }
-            _ = self.bookmarks.insert(.folder(space.name, pages), into: nil)
-            if !stays { self.deleteSpace(id) }
-            self.announce("“\(space.name)” is in your bookmarks")
+        let questions = windows.questions
+        let choice = questions.sure("Convert “\(space.name)” to a Folder?", detail: what + "." + after,
+                                    confirm: "Convert", returnCancels: !stays)
+        questions.replies.observe(choice) { answer in
+            answer.sink { [weak self] in
+                guard let self else { return }
+                _ = self.bookmarks.insert(.folder(space.name, pages), into: nil)
+                if !stays { self.deleteSpace(id) }
+                self.announce("“\(space.name)” is in your bookmarks")
+            }
         }
     }
 

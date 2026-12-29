@@ -876,7 +876,7 @@ extension Browser {
             windows.swipes.start(for: self)
             windows.swipes.slide(self, to: spaces.count, from: here)
         } else {
-            request.display = Ask.newSpace(folder: spaceFromFolder?.title)
+            request.display = windows.questions.newSpace(folder: spaceFromFolder?.title)
                 .sink { [weak self, weak request] choice in
                     guard let self, let request, self.spaceMotion.creation === request else { return }
                     guard let choice else { return self.cancelSpaceCreation() }
@@ -985,20 +985,24 @@ extension Browser {
     func askSpaceSignIns(_ id: UUID, to shared: Bool) {
         guard let space = spaces.first(where: { $0.id == id }) else { return }
         if id == Space.firstID, !shared {
-            Ask.tell("“\(space.name)” Stays Signed In",
+            windows.questions.tell("“\(space.name)” Stays Signed In",
                      detail: "It is the first space, where Search keeps the sign-ins it had before spaces. Make a space of its own to start signed out, with its own cookies.")
             return
         }
         guard directory.ownsStore(id) != !shared else { return }
-        Ask.sure(
+        let questions = windows.questions
+        let choice = questions.sure(
             shared ? "Sign “\(space.name)” In?" : "Sign “\(space.name)” Out?",
             detail: shared
                 ? "Its tabs reopen signed in where your other spaces are. The cookies, sign-ins and history it kept alone are erased from this Mac, and pages with text typed and not sent may lose it."
                 : "Its tabs reopen signed out, with no cookies or sign-ins of their own and a history of its own. Your other spaces keep their sign-ins, and pages with text typed and not sent may lose it.",
             confirm: shared ? "Sign In" : "Sign Out",
             returnCancels: shared
-        ) {
-            self.setSpaceSignIns(id, to: shared)
+        )
+        questions.replies.observe(choice) { answer in
+            answer.sink {
+                self.setSpaceSignIns(id, to: shared)
+            }
         }
     }
 
@@ -2200,7 +2204,11 @@ enum SpaceMenu {
         menu.addItem(.separator())
         let here = browser.space
         menu.addItem(item("Rename “\(here.name)”…") {
-            Ask.name("Rename Space", placeholder: here.name, initial: here.name, confirm: "Rename") { browser.renameSpace(here.id, to: $0) }
+            let questions = browser.windows.questions
+            let choice = questions.name("Rename Space", placeholder: here.name, initial: here.name, confirm: "Rename")
+            questions.replies.observe(choice) { answer in
+                answer.sink { browser.renameSpace(here.id, to: $0) }
+            }
         })
         let icon = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")
         icon.submenu = icons(for: here, in: browser)
@@ -2258,7 +2266,12 @@ enum SpaceMenu {
             places.addItem(item("“\(folder)”", checked: true) {})
         }
         places.addItem(.separator())
-        places.addItem(item("Choose Folder…") { Ask.folder { browser.setSpaceDownloads(here.id, to: $0) } })
+        places.addItem(item("Choose Folder…") {
+            let questions = browser.windows.questions
+            questions.replies.observe(questions.folder()) { folder in
+                folder.sink { browser.setSpaceDownloads(here.id, to: $0) }
+            }
+        })
         let downloads = NSMenuItem(title: "Downloads", action: nil, keyEquivalent: "")
         downloads.submenu = places
         menu.addItem(downloads)
@@ -2270,11 +2283,15 @@ enum SpaceMenu {
             // Signed in with the others, it has no cookies of its own to erase.
             let own = browser.directory.ownsStore(here.id)
             menu.addItem(item("Delete “\(here.name)”…") {
-                Ask.sure("Delete “\(here.name)”?",
-                         detail: own ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
-                                     : "Its tabs and pins close. Your sign-ins, history and bookmarks stay.",
-                         confirm: "Delete") {
-                    browser.deleteSpace(here.id)
+                let questions = browser.windows.questions
+                let choice = questions.sure("Delete “\(here.name)”?",
+                                            detail: own ? "Its tabs close, and its cookies and sign-ins are erased from this Mac. History and bookmarks stay."
+                                                        : "Its tabs and pins close. Your sign-ins, history and bookmarks stay.",
+                                            confirm: "Delete")
+                questions.replies.observe(choice) { answer in
+                    answer.sink {
+                        browser.deleteSpace(here.id)
+                    }
                 }
             })
         } else if browser.spaces.count == 1, browser.profileID != Profile.personalID {
@@ -2282,10 +2299,14 @@ enum SpaceMenu {
             let profile = browser.profileStores.profiles.profile(browser.profileID)
             menu.addItem(.separator())
             menu.addItem(item("Delete Profile “\(profile.name)”…") {
-                Ask.sure("Delete “\(profile.name)”?",
-                         detail: "“\(here.name)” is its last space. The profile's windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
-                         confirm: "Delete", returnCancels: true) {
-                    browser.profileStores.profiles.delete(profile.id)
+                let questions = browser.windows.questions
+                let choice = questions.sure("Delete “\(profile.name)”?",
+                                            detail: "“\(here.name)” is its last space. The profile's windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
+                                            confirm: "Delete", returnCancels: true)
+                questions.replies.observe(choice) { answer in
+                    answer.sink {
+                        browser.profileStores.profiles.delete(profile.id)
+                    }
                 }
             })
         }
@@ -2293,234 +2314,11 @@ enum SpaceMenu {
     }
 }
 
-/// The few questions a space's menu asks, as sheets on the window. The
-/// bookmarks list borrows `name` for Rename….
 @MainActor
 enum Ask {
-    /// A test run's answer to `sure`, in place of a sheet that a probe
-    /// started hidden can't show (`ui confirm on|off`). Never set otherwise.
-    @MainActor static var testing: Bool?
-    /// A test run's answer to `name`, typed in place of its sheet; nil asks.
-    /// Never set otherwise.
-    @MainActor static var testingName: String?
-
-    /// `empty`: an empty name is an answer too (a bookmark's, see
-    /// Bookmarks.askRename); otherwise it is taken as no answer.
-    static func name(_ title: String, detail: String? = nil, placeholder: String, initial: String = "", confirm: String, empty: Bool = false, then: @escaping (String) -> Void) {
-        if let typed = testingName, Store.testing {
-            let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            if empty || !name.isEmpty { then(name) }
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = title
-        if let detail { alert.informativeText = detail }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        field.placeholderString = placeholder
-        field.stringValue = initial
-        alert.accessoryView = field
-        alert.addButton(withTitle: confirm)
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        show(alert) { ok in
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if ok, empty || !name.isEmpty { then(name) }
-        }
-    }
-
-    static func bookmarkTabs(_ count: Int, _ roots: [Bookmark], _ then: @escaping (String, Bookmark.ID?) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "Bookmark All Tabs"
-        alert.informativeText = count == 1 ? "Save 1 tab in a new folder." : "Save \(count) tabs in a new folder."
-
-        let field = NSTextField(frame: NSRect(x: 0, y: 34, width: 260, height: 24))
-        field.placeholderString = "Folder name"
-        field.stringValue = "Open Tabs"
-        field.setAccessibilityLabel("Folder name")
-
-        let destination = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
-        destination.setAccessibilityLabel("Save in")
-        destination.addItem(withTitle: "Top Level")
-        for (node, depth) in Bookmarks.folders(roots) {
-            let item = NSMenuItem(title: node.title, action: nil, keyEquivalent: "")
-            item.indentationLevel = min(depth + 1, 15)
-            item.representedObject = node.id
-            destination.menu?.addItem(item)
-        }
-        destination.selectItem(at: 0)
-
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 58))
-        box.addSubview(field)
-        box.addSubview(destination)
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        show(alert) { ok in
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard ok, !name.isEmpty else { return }
-            then(name, destination.selectedItem?.representedObject as? Bookmark.ID)
-        }
-    }
-
-    /// A new space's name, and whether it keeps the sign-ins the others
-    /// have — for when the column isn't there to hold the card.
-    /// `folder`: the bookmarks folder it is made from (SpaceFolders.swift),
-    /// its name typed in already and the folder shown under the choices.
-    static func newSpace(folder: String?) -> Future<(name: String, shared: Bool)?, Never> {
-        let alert = NSAlert()
-        alert.messageText = "New Space"
-        alert.informativeText = "Its own tabs. Signed in where your other spaces are, unless it starts afresh."
-        let below: CGFloat = folder == nil ? 0 : 28
-        let field = NSTextField(frame: NSRect(x: 0, y: 30 + below, width: 260, height: 24))
-        field.placeholderString = "Work"
-        if let folder { field.stringValue = folder }
-        let fresh = NSButton(checkboxWithTitle: "Start signed out, with its own cookies", target: nil, action: nil)
-        fresh.frame = NSRect(x: 0, y: below, width: 260, height: 22)
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56 + below))
-        box.addSubview(field)
-        box.addSubview(fresh)
-        if let folder {
-            let from = NSButton(title: folder, image: NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder") ?? NSImage(),
-                                target: nil, action: nil)
-            from.isBordered = false
-            from.imagePosition = .imageLeading
-            from.isEnabled = false
-            from.contentTintColor = .secondaryLabelColor
-            from.frame = NSRect(x: 0, y: 0, width: 260, height: 20)
-            from.alignment = .left
-            from.toolTip = "Its links become pinned rows"
-            box.addSubview(from)
-        }
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Create")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        return Future { answer in
-            show(alert) { ok in
-                let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                answer(.success(ok && !name.isEmpty ? (name, fresh.state != .on) : nil))
-            }
-        }
-    }
-
-    static func newBookmark(title: String, address: String, invalid: Bool, then: @escaping (String, String) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "New Bookmark"
-        if invalid { alert.informativeText = "Enter an address Search can open, such as https://example.com." }
-
-        let nameField = NSTextField(frame: NSRect(x: 0, y: 32, width: 260, height: 24))
-        nameField.placeholderString = "Name (optional)"
-        nameField.stringValue = title
-        nameField.setAccessibilityLabel("Name")
-
-        let addressField = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        addressField.placeholderString = "Address"
-        addressField.stringValue = address
-        addressField.setAccessibilityLabel("Address")
-
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56))
-        box.addSubview(nameField)
-        box.addSubview(addressField)
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = invalid ? addressField : nameField
-        show(alert) { ok in
-            if ok { then(nameField.stringValue, addressField.stringValue) }
-        }
-    }
-
-    /// Something to say, with nothing to answer but OK.
-    static func tell(_ title: String, detail: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        alert.addButton(withTitle: "OK")
-        show(alert) { _ in }
-    }
-
-    /// A question with more than two answers, as a sheet on the window.
-    /// Publishes the button's position (0 for the first), or nil on dismissal.
-    /// `destructive`: the position of the button drawn as destructive, when
-    /// one is.
-    static func choose(_ title: String, detail: String, options: [String], destructive: Int? = nil) -> Future<Int?, Never> {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        for option in options { alert.addButton(withTitle: option) }
-        if options.last == "Cancel" { alert.buttons.last?.keyEquivalent = "\u{1b}" }
-        if let destructive, alert.buttons.indices.contains(destructive) {
-            alert.buttons[destructive].hasDestructiveAction = true
-        }
-        func answer(_ response: NSApplication.ModalResponse) -> Int? {
-            switch response {
-            case .alertFirstButtonReturn: return 0
-            case .alertSecondButtonReturn: return 1
-            case .alertThirdButtonReturn: return 2
-            default: return nil
-            }
-        }
-        return Future { resolve in
-            guard let window = Links.window else {
-                resolve(.success(answer(alert.runModal())))
-                return
-            }
-            alert.beginSheetModal(for: window) { resolve(.success(answer($0))) }
-        }
-    }
-
-    /// `returnCancels`: Return is Cancel's, for a yes that can't be undone.
-    static func sure(_ title: String, detail: String, confirm: String, returnCancels: Bool = false, then: @escaping () -> Void, cancelled: (() -> Void)? = nil) {
-        if Store.testing, let yes = testing {
-            if yes { then() } else { cancelled?() }
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        let yes = alert.addButton(withTitle: confirm)
-        yes.hasDestructiveAction = true
-        let no = alert.addButton(withTitle: "Cancel")
-        guard returnCancels else {
-            show(alert) { ok in if ok { then() } else { cancelled?() } }
-            return
-        }
-        yes.keyEquivalent = ""
-        no.keyEquivalent = "\r"
-        // A button holds one key, and Cancel gave up Esc for Return: Esc is
-        // caught here for it while the question is up.
-        let escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window === alert.window, event.keyCode == 53 else { return event }
-            no.performClick(nil)
-            return nil
-        }
-        show(alert) { ok in
-            if let escape { NSEvent.removeMonitor(escape) }
-            if ok { then() } else { cancelled?() }
-        }
-    }
-
-    static func folder(then: @escaping (URL?) -> Void) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Use for This Space"
-        panel.message = "Downloads in this space go here. Cancel keeps the folder it has."
-        guard let window = Links.window else { return }
-        panel.beginSheetModal(for: window) { answer in
-            if answer == .OK, let url = panel.url { then(url) }
-        }
-    }
-
-    private static func show(_ alert: NSAlert, _ done: @escaping (Bool) -> Void) {
-        guard let window = Links.window else {
-            done(alert.runModal() == .alertFirstButtonReturn)
-            return
-        }
-        alert.beginSheetModal(for: window) { done($0 == .alertFirstButtonReturn) }
-    }
+    // Authentication overrides for probes. Sheet answers live with the
+    // presenting registry and cannot confirm an operation in another one.
+    static var testing: Bool?
 }
 
 extension Browser {

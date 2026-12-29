@@ -610,7 +610,7 @@ struct SiteCard: View {
                             sharing.share(site, from: tab.store, profile: browser.profileID)
                         } else {
                             Task { @MainActor [profile = browser.profileID, space = browser.spaceID] in
-                                _ = await SharedSignInQuestion.ask(sharing, site, of: profile, preferring: space)
+                                _ = await SharedSignInQuestion.ask(sharing, site, of: profile, preferring: space, questions: browser.windows.questions)
                             }
                         }
                     }
