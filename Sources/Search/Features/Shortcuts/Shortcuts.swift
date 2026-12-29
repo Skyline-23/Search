@@ -438,12 +438,20 @@ struct Command: Identifiable {
     }
 }
 
+/// A settings edit can only affect commands already loaded by this app.
+@MainActor
+protocol ExtensionCommandSource: AnyObject {
+    @available(macOS 15.4, *)
+    func extensionCommands() -> [ShortcutStore.ExtensionCommand]
+}
+
 /// What you've changed, on top of the defaults: a new key, or none. One for
 /// the app, whichever window the key is pressed in. Only Settings › Shortcuts
 /// changes it: no page and no extension can.
 @MainActor
 final class ShortcutStore: ObservableObject {
     static let shared = ShortcutStore(settings: Store.settings)
+    weak var commandSource: (any ExtensionCommandSource)?
 
     private struct Override: Codable, Equatable { var key: KeyCombo? }
 
@@ -645,13 +653,12 @@ final class ShortcutStore: ObservableObject {
     /// change to one of Search's can free or take an extension's.
     private func applyExtensions() {
         guard #available(macOS 15.4, *) else { return }
-        for command in extensionCommands() { applied(command.id) }
+        for item in extensionCommands() { apply(item.id, to: item.command) }
     }
 
     /// An extension command's key, handed to WebKit, which matches it.
-    private func applied(_ id: String) {
-        guard id.hasPrefix("ext:"), #available(macOS 15.4, *),
-              let command = extensionCommands().first(where: { $0.id == id })?.command else { return }
+    @available(macOS 15.4, *)
+    private func apply(_ id: String, to command: WKWebExtension.Command) {
         // A key WebKit refuses it throws on, and with the key kept Search
         // quit at every launch: such a key is never handed to it.
         let combo = key(for: id), given = combo?.webKitKey
@@ -682,12 +689,7 @@ extension ShortcutStore {
 
     /// The commands of every extension loaded, with a name to show.
     func extensionCommands() -> [ExtensionCommand] {
-        let names = Dictionary(Extensions.front.installed.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        return Extensions.front.contexts.sorted { $0.key < $1.key }.flatMap { ext, context in
-            context.commands.map {
-                ExtensionCommand(id: "ext:\(ext):\($0.id)", extensionName: names[ext] ?? ext, command: $0)
-            }
-        }
+        commandSource?.extensionCommands() ?? []
     }
 
     /// An extension just loaded: the keys it came with noted, and yours
@@ -703,7 +705,7 @@ extension ShortcutStore {
             // update's; once applied here, it is ours, and not taken again.
             let current = KeyCombo(activation: command.activationKey, flags: command.modifierFlags)
             if manifest[id] == nil || current != key(for: id) { manifest[id] = Override(key: current) }
-            applied(id)
+            apply(id, to: command)
         }
     }
 }

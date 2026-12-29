@@ -26,7 +26,9 @@ struct AppDependencies: ApplicationSource {
     func makeDependencies() -> AppDependencies { self }
 
     func makePages(in windows: Browsers) -> PageServices {
-        PageServices(windows: windows, prefs: preferences, directory: directory,
-                     inputs: pages, passkeys: signIn.passkeys)
+        let services = PageServices(windows: windows, prefs: preferences, directory: directory,
+                                    inputs: pages, passkeys: signIn.passkeys)
+        tools.shortcuts.commandSource = services.extensions
+        return services
     }
 }

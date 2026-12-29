@@ -28,7 +28,7 @@ protocol ExtensionStorage: AnyObject {
 /// Read the sharing policy once, even if the switch changes before the
 /// next window opens. Profiles that share Personal never retire its owner.
 @MainActor
-final class ExtensionDirectory {
+final class ExtensionDirectory: ExtensionCommandSource {
     private weak var windows: Browsers?
     private let profiles: ProfileDirectory
     private let storage: any ExtensionStorage
@@ -55,6 +55,20 @@ final class ExtensionDirectory {
                                storage: storage, separate: separate, watch: watch)
         owners[id] = owner
         return owner
+    }
+
+    /// Keyboard settings follow the front profile. Looking up a shortcut
+    /// must not create an extension owner, scan disk or start its watchers.
+    @available(macOS 15.4, *)
+    func extensionCommands() -> [ShortcutStore.ExtensionCommand] {
+        let profile = separate ? windows?.front?.profileID ?? Profile.personalID : Profile.personalID
+        guard let owner = owners[profile] as? Extensions else { return [] }
+        let names = Dictionary(owner.installed.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return owner.contexts.sorted { $0.key < $1.key }.flatMap { ext, context in
+            context.commands.map {
+                ShortcutStore.ExtensionCommand(id: "ext:\(ext):\($0.id)", extensionName: names[ext] ?? ext, command: $0)
+            }
+        }
     }
 
     /// The import sheet can outlive its selected profile. A missing

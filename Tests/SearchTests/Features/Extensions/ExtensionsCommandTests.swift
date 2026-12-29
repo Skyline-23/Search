@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import WebKit
 import XCTest
 @testable import Search
 
@@ -13,6 +14,47 @@ final class ExtensionsCommandTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    private final class Commands: ExtensionCommandSource {
+        var items: [ShortcutStore.ExtensionCommand] = []
+        var reads = 0
+
+        func extensionCommands() -> [ShortcutStore.ExtensionCommand] {
+            reads += 1
+            return items
+        }
+    }
+
+    func testChangingAKeyReadsOneSnapshotAndNeverWritesAnotherApplicationsCommands() async throws {
+        _ = NSApplication.shared
+        let keys = testWindows.shortcuts
+        let folder = testFolder.appendingPathComponent("commands", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let manifest: [String: Any] = [
+            "manifest_version": 3, "name": "Commands", "version": "1",
+            "commands": ["one": ["description": "One"], "two": ["description": "Two"]]
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
+        let ext = try await WKWebExtension(resourceBaseURL: folder)
+        let first = WKWebExtensionContext(for: ext), second = WKWebExtensionContext(for: ext)
+        let source = Commands()
+        source.items = first.commands.map {
+            .init(id: "ext:test:\($0.id)", extensionName: "Commands", command: $0)
+        }
+        XCTAssertEqual(source.items.count, 2)
+        keys.commandSource = source
+        let other = try XCTUnwrap(second.commands.first { $0.id == "one" })
+        let target = try XCTUnwrap(first.commands.first { $0.id == "one" })
+        let assigned = KeyCombo("9", shift: true, option: true)
+        keys.assign(assigned, to: "ext:test:one")
+        XCTAssertEqual(target.activationKey, assigned.webKitKey)
+        XCTAssertNil(other.activationKey)
+        source.reads = 0
+        keys.clear("ext:test:one")
+        XCTAssertEqual(source.reads, 1)
+        XCTAssertNil(target.activationKey)
+        XCTAssertNil(other.activationKey)
     }
 
     func testDismissingAHiddenOrStaleCopyDoesNotInvalidateTheWindow() {

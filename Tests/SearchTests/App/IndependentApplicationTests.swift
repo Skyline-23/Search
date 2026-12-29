@@ -42,6 +42,8 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertTrue(two.fileTransfers.imports.isTerminating)
         XCTAssertFalse(other.fileTransfers.imports.isTerminating)
         XCTAssertFalse(one.fileTransfers.exports === other.fileTransfers.exports)
+        XCTAssertTrue(one.windowTools.shortcuts.commandSource === a.pageServices.extensions)
+        XCTAssertTrue(other.windowTools.shortcuts.commandSource === b.pageServices.extensions)
         one.windowTools.shortcuts.clear("file.newTab")
         XCTAssertNil(two.windowTools.shortcuts.key(for: "file.newTab"))
         XCTAssertNotNil(other.windowTools.shortcuts.key(for: "file.newTab"))
