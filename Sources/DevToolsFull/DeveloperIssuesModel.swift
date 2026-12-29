@@ -554,7 +554,7 @@ final class DeveloperIssuesModel: ObservableObject {
         expanded = expanded.filter { !$0.hasPrefix("section:") }
         expanded.insert(group)
         revealed = group
-        Self.show()
+        show()
     }
 
     /// An element row hovered: drawn on the page; nil hides it.
@@ -591,7 +591,7 @@ final class DeveloperIssuesModel: ObservableObject {
     }
 
     /// The Issues drawer tab, opened.
-    static func show() {
-        DeveloperToolsShell.shared.showDrawer(.tool(.issues))
+    func show() {
+        session?.shell.showDrawer(.tool(.issues))
     }
 }

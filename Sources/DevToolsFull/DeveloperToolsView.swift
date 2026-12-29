@@ -51,7 +51,7 @@ struct DeveloperToolsView: View {
     @ObservedObject var tools: DeveloperTools
     @ObservedObject var extensionPanels: DeveloperExtensionPanelState
     let retry: () -> Void
-    @ObservedObject var shell = DeveloperToolsShell.shared
+    @ObservedObject var shell: DeveloperToolsShell
     @State private var filter = ""
     @State private var networkOptions = DeveloperNetworkView.Options()
     /// Each tab's width, measured, for what fits before the » menu.

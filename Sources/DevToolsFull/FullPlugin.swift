@@ -165,7 +165,7 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     public func dockView(webView: WKWebView) -> NSView? {
         let tools = DeveloperTools.shared
         guard let session = tools.session, session.web === webView else { return nil }
-        let context = DeveloperToolsContext(session: session, tools: tools, shell: DeveloperToolsShell.shared)
+        let context = DeveloperToolsContext(session: session, tools: tools, shell: tools.shell)
         let root = AnyView(DeveloperToolsRoot(session: session, tools: tools).id(ObjectIdentifier(session)))
         if tools.dockPosition == .window {
             // Keep a host-owned extension view in only one view tree.
@@ -179,7 +179,7 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         if let dock, dock.session == ObjectIdentifier(session) {
             view = dock.view
         } else {
-            view = DeveloperToolsHostView()
+            view = DeveloperToolsHostView(shell: tools.shell, theme: tools.theme)
             dock = (ObjectIdentifier(session), view)
         }
         view.context = context
@@ -246,8 +246,12 @@ struct DeveloperToolsRoot: View {
     var body: some View {
         DeveloperToolsView(session: session, tools: tools, extensionPanels: session.extensionPanels, retry: {
             if let web = session.web { tools.close(); tools.open(web: web, panel: session.panel) }
-        })
-        .overlay { DeveloperSheetLayer() }
-        .defaultAppStorage(DevDefaults.store)
+        }, shell: tools.shell)
+        .overlay { DeveloperSheetLayer(sheets: tools.sheets, tools: tools) }
+        .environmentObject(tools.sheets)
+        .environmentObject(tools.theme)
+        .environmentObject(tools.shortcuts)
+        .environmentObject(tools.recorder)
+        .defaultAppStorage(tools.defaults)
     }
 }

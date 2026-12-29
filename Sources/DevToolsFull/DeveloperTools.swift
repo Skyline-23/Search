@@ -45,6 +45,7 @@ final class DeveloperToolsSession: ObservableObject {
     private var disconnectTask: Task<Void, Never>?
     /// Disconnected (or disconnecting): nothing new starts for it.
     let models = DeveloperSessionModels()
+    let shell: DeveloperToolsShell
     var isClosed: Bool { disconnectTask != nil }
     private(set) var domRevision = 0
     private(set) var domTargetID: String?
@@ -180,8 +181,9 @@ final class DeveloperToolsSession: ObservableObject {
     var address: URL? { web?.url }
     var nativeInspectorVisible: Bool { inspector?.visible ?? false }
 
-    init(web: WKWebView, after closing: Task<Void, Never>?) {
+    init(web: WKWebView, shell: DeveloperToolsShell, after closing: Task<Void, Never>?) {
         self.web = web
+        self.shell = shell
         consoleStore.keepsHistory = !DevHost.isPrivate(web)
         debugger.session = self
         pump = Task { [weak self] in
@@ -447,7 +449,7 @@ final class DeveloperToolsSession: ObservableObject {
     func select(_ panel: DeveloperPanel) {
         // As in Chrome DevTools: drawer tools (Rendering, Sensors) and panels
         // moved to the drawer open there, under the panel already shown.
-        if DeveloperToolsShell.shared.openInDrawer(panel) { return }
+        if shell.openInDrawer(panel) { return }
         extensionPanels.select(nil)
         guard self.panel != panel else { return }
         idleDrains = 0

@@ -133,12 +133,24 @@ enum DeveloperDockPosition: String, CaseIterable, Identifiable {
 /// dock shows it (FullPlugin.dockView).
 @MainActor
 final class DeveloperTools: ObservableObject {
-    static let shared = DeveloperTools()
+    static let shared = DeveloperTools(defaults: DevDefaults.store)
+    let defaults: UserDefaults
+    lazy var shell = DeveloperToolsShell(defaults: defaults)
+    lazy var theme = DeveloperToolsThemeStore(defaults: defaults)
+    lazy var shortcuts = DeveloperShortcutStore(defaults: defaults)
+    lazy var recorder = DeveloperShortcutRecorder()
+    lazy var sheets = DeveloperSheets()
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        dockPosition = defaults.string(forKey: Self.dockKey).flatMap(DeveloperDockPosition.init) ?? .bottom
+    }
+
     private static let dockKey = "developerTools.dock"
     @Published private(set) var session: DeveloperToolsSession?
-    @Published var dockPosition = DevDefaults.store.string(forKey: dockKey).flatMap(DeveloperDockPosition.init) ?? .bottom {
+    @Published var dockPosition: DeveloperDockPosition {
         didSet {
-            DevDefaults.store.set(dockPosition.rawValue, forKey: Self.dockKey)
+            defaults.set(dockPosition.rawValue, forKey: Self.dockKey)
             FullPlugin.current?.host?.invalidate()
         }
     }
@@ -147,12 +159,12 @@ final class DeveloperTools: ObservableObject {
     /// The panel's size along the window, kept apart for the bottom and
     /// the sides, as Chrome keeps them.
     func dockSize(vertical: Bool) -> Double {
-        let kept = DevDefaults.store.double(forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
+        let kept = defaults.double(forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
         return kept > 0 ? kept : (vertical ? 338 : 485)
     }
 
     func setDockSize(_ size: Double, vertical: Bool) {
-        DevDefaults.store.set(max(vertical ? 182 : 270, size), forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
+        defaults.set(max(vertical ? 182 : 270, size), forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
         FullPlugin.current?.host?.invalidate()
     }
 
@@ -160,7 +172,7 @@ final class DeveloperTools: ObservableObject {
     func open(web: WKWebView, panel: DeveloperPanel, point: NSPoint? = nil) -> DeveloperToolsSession {
         if session?.web !== web || session?.connectionFailed == true {
             close()
-            let opened = DeveloperToolsSession(web: web, after: closing)
+            let opened = DeveloperToolsSession(web: web, shell: shell, after: closing)
             session = opened
             DeveloperToolsKeys.install()
             if let host = FullPlugin.current?.host {

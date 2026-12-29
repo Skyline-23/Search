@@ -221,7 +221,7 @@ struct DeveloperCommandMenuState: Equatable {
 /// The shell's state, shared by every session and kept across launches.
 @MainActor
 final class DeveloperToolsShell: ObservableObject {
-    static let shared = DeveloperToolsShell()
+    private let defaults: UserDefaults
 
     private static let drawerOpenKey = "developerTools.drawer.open"
     private static let drawerTabsKey = "developerTools.drawer.tabs"
@@ -233,49 +233,56 @@ final class DeveloperToolsShell: ObservableObject {
     private static let inDrawerKey = "developerTools.panels.inDrawer"
     private static let numberKeysKey = "developerTools.numberKeysSwitchPanels"
 
-    @Published var drawerOpen = DevDefaults.store.bool(forKey: DeveloperToolsShell.drawerOpenKey) {
-        didSet { DevDefaults.store.set(drawerOpen, forKey: Self.drawerOpenKey) }
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        drawerOpen = defaults.bool(forKey: Self.drawerOpenKey)
+        let saved = (defaults.stringArray(forKey: Self.drawerTabsKey) ?? []).compactMap(DeveloperDrawerItem.init(id:))
+        drawerTabs = saved.contains(.tool(.console)) ? saved : [.tool(.console)] + saved
+        drawerSelection = defaults.string(forKey: Self.drawerSelectionKey)
+            .flatMap(DeveloperDrawerItem.init(id:)) ?? .tool(.console)
+        let height = defaults.double(forKey: Self.drawerHeightKey)
+        drawerHeight = height > 0 ? CGFloat(height) : 180
+        let zoom = defaults.double(forKey: Self.scaleKey)
+        scale = zoom > 0 ? CGFloat(zoom) : 1
+        func panels(for key: String) -> Set<DeveloperPanel> {
+            Set((defaults.stringArray(forKey: key) ?? []).compactMap(DeveloperPanel.init).filter(\.closeable))
+        }
+        self.panels = DeveloperPanelLayout(
+            order: DeveloperPanelLayout.normalized(defaults.stringArray(forKey: Self.orderKey) ?? []),
+            closed: panels(for: Self.closedKey),
+            inDrawer: panels(for: Self.inDrawerKey)
+        )
+        numberKeysSwitchPanels = defaults.bool(forKey: Self.numberKeysKey)
     }
-    /// The drawer's tabs, Console first, as Chrome opens it.
-    @Published private(set) var drawerTabs: [DeveloperDrawerItem] = {
-        let saved = (DevDefaults.store.stringArray(forKey: DeveloperToolsShell.drawerTabsKey) ?? []).compactMap(DeveloperDrawerItem.init(id:))
-        return saved.contains(.tool(.console)) ? saved : [.tool(.console)] + saved
-    }() {
-        didSet { DevDefaults.store.set(drawerTabs.map(\.id), forKey: Self.drawerTabsKey) }
+
+    @Published var drawerOpen: Bool {
+        didSet { defaults.set(drawerOpen, forKey: Self.drawerOpenKey) }
     }
-    @Published var drawerSelection: DeveloperDrawerItem = DevDefaults.store.string(forKey: DeveloperToolsShell.drawerSelectionKey)
-        .flatMap(DeveloperDrawerItem.init(id:)) ?? .tool(.console) {
-        didSet { DevDefaults.store.set(drawerSelection.id, forKey: Self.drawerSelectionKey) }
+    @Published private(set) var drawerTabs: [DeveloperDrawerItem] {
+        didSet { defaults.set(drawerTabs.map(\.id), forKey: Self.drawerTabsKey) }
     }
-    @Published var drawerHeight: CGFloat = {
-        let saved = DevDefaults.store.double(forKey: DeveloperToolsShell.drawerHeightKey)
-        return saved > 0 ? CGFloat(saved) : 180
-    }() {
-        didSet { DevDefaults.store.set(Double(drawerHeight), forKey: Self.drawerHeightKey) }
+    @Published var drawerSelection: DeveloperDrawerItem {
+        didSet { defaults.set(drawerSelection.id, forKey: Self.drawerSelectionKey) }
     }
-    @Published var scale: CGFloat = {
-        let saved = DevDefaults.store.double(forKey: DeveloperToolsShell.scaleKey)
-        return saved > 0 ? CGFloat(saved) : 1
-    }() {
-        didSet { DevDefaults.store.set(Double(scale), forKey: Self.scaleKey) }
+    @Published var drawerHeight: CGFloat {
+        didSet { defaults.set(Double(drawerHeight), forKey: Self.drawerHeightKey) }
     }
-    @Published var panels = DeveloperPanelLayout(
-        order: DeveloperPanelLayout.normalized(DevDefaults.store.stringArray(forKey: DeveloperToolsShell.orderKey) ?? []),
-        closed: Set((DevDefaults.store.stringArray(forKey: DeveloperToolsShell.closedKey) ?? []).compactMap(DeveloperPanel.init).filter(\.closeable)),
-        inDrawer: Set((DevDefaults.store.stringArray(forKey: DeveloperToolsShell.inDrawerKey) ?? []).compactMap(DeveloperPanel.init).filter(\.closeable))
-    ) {
+    @Published var scale: CGFloat {
+        didSet { defaults.set(Double(scale), forKey: Self.scaleKey) }
+    }
+    @Published var panels: DeveloperPanelLayout {
         didSet {
-            DevDefaults.store.set(panels.order.map(\.rawValue), forKey: Self.orderKey)
-            DevDefaults.store.set(panels.closed.map(\.rawValue).sorted(), forKey: Self.closedKey)
-            DevDefaults.store.set(panels.inDrawer.map(\.rawValue).sorted(), forKey: Self.inDrawerKey)
+            defaults.set(panels.order.map(\.rawValue), forKey: Self.orderKey)
+            defaults.set(panels.closed.map(\.rawValue).sorted(), forKey: Self.closedKey)
+            defaults.set(panels.inDrawer.map(\.rawValue).sorted(), forKey: Self.inDrawerKey)
         }
     }
-    /// Chrome's "Enable Ctrl/⌘ + 1-9 shortcut to switch panels", off at
-    /// first as in Chrome: ⌘1–⌘9 stay the browser's tab keys until it's on.
-    @Published var numberKeysSwitchPanels = DevDefaults.store.bool(forKey: DeveloperToolsShell.numberKeysKey) {
-        didSet { DevDefaults.store.set(numberKeysSwitchPanels, forKey: Self.numberKeysKey) }
+
+    /// Whether pressing a number key switches to the corresponding panel.
+    @Published var numberKeysSwitchPanels: Bool {
+        didSet { defaults.set(numberKeysSwitchPanels, forKey: Self.numberKeysKey) }
     }
-    /// Sources' navigator (⇧⌘Y) and debugger sidebar (⇧⌘H), put away.
+
     @Published var sourcesNavigatorHidden = false
     @Published var sourcesDebuggerHidden = false
     /// The command menu (⇧⌘P, ⌘P), when open.

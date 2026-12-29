@@ -41,21 +41,22 @@ enum DeveloperToolsTheme: String, CaseIterable, Identifiable {
 /// The theme chosen, published for the host views and Settings.
 @MainActor
 final class DeveloperToolsThemeStore: ObservableObject {
-    static let shared = DeveloperToolsThemeStore()
+    private let defaults: UserDefaults
     static let key = "search.devtools.theme"
 
     @Published var theme: DeveloperToolsTheme {
-        didSet { DevDefaults.store.set(theme.rawValue, forKey: Self.key) }
+        didSet { defaults.set(theme.rawValue, forKey: Self.key) }
     }
 
-    private init() {
-        theme = DeveloperToolsTheme(rawValue: DevDefaults.store.string(forKey: Self.key) ?? "") ?? .system
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        theme = DeveloperToolsTheme(rawValue: defaults.string(forKey: Self.key) ?? "") ?? .system
     }
 }
 
 /// A view in DevTools' chosen theme, for one drawn outside the host views.
 private struct DeveloperToolsThemed<Content: View>: View {
-    @ObservedObject private var store = DeveloperToolsThemeStore.shared
+    @EnvironmentObject private var store: DeveloperToolsThemeStore
     @Environment(\.colorScheme) private var scheme
     let content: Content
 

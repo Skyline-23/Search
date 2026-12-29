@@ -271,8 +271,8 @@ struct DeveloperSettingsView: View {
 /// and the preset they match. Drawn as the browser's own Settings ›
 /// Shortcuts is: a card a group, a line an action, its keys in a box.
 private struct DeveloperShortcutsSettings: View {
-    @ObservedObject private var store = DeveloperShortcutStore.shared
-    @StateObject private var recorder = DeveloperShortcutRecorder()
+    @EnvironmentObject private var store: DeveloperShortcutStore
+    @EnvironmentObject private var recorder: DeveloperShortcutRecorder
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -399,7 +399,7 @@ private struct DeveloperPreferencesSettings: View {
     @AppStorage(DeveloperNetworkTypeColors.key, store: DevDefaults.store) private var colorCodeTypes = true
     @AppStorage(DeveloperFlameChartNavigation.key, store: DevDefaults.store)
     private var flameNavigation = DeveloperFlameChartNavigation.modern
-    @ObservedObject private var theme = DeveloperToolsThemeStore.shared
+    @EnvironmentObject private var theme: DeveloperToolsThemeStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

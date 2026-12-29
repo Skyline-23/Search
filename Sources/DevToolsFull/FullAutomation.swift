@@ -45,14 +45,14 @@ enum FullAutomation {
             }
             let size = NSSize(width: arguments["width"] as? Double ?? 485, height: arguments["height"] as? Double ?? 700)
             host.frame = NSRect(origin: .zero, size: size)
-            DeveloperSheets.shared.drawn = nil
-            DeveloperToolsShell.shared.settingsShown = true
+            tools.sheets.drawn = nil
+            tools.shell.settingsShown = true
             let laid = await wait(5) {
                 host.layoutSubtreeIfNeeded()
-                return DeveloperSheets.shared.drawn?.room == size
+                return tools.sheets.drawn?.room == size
             }
-            let drawn = DeveloperSheets.shared.drawn
-            DeveloperToolsShell.shared.settingsShown = false
+            let drawn = tools.sheets.drawn
+            tools.shell.settingsShown = false
             guard laid, let drawn else { return ["error": "not laid out"] }
             return ["card": [Double(drawn.card.width), Double(drawn.card.height)],
                     "room": [Double(drawn.room.width), Double(drawn.room.height)]]

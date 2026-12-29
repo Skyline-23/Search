@@ -9,7 +9,7 @@ final class DeveloperToolsWindow: NSObject, NSWindowDelegate {
     static let shared = DeveloperToolsWindow()
 
     private var window: NSWindow?
-    private let host = DeveloperToolsHostView()
+    private let host = DeveloperToolsHostView(shell: DeveloperTools.shared.shell, theme: DeveloperTools.shared.theme)
     /// Set while Search closes the window itself, so DevTools stays open
     /// when it is docked again.
     private var dismissing = false

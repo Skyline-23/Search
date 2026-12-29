@@ -407,7 +407,7 @@ struct DeveloperIssuesCounter: View {
         let kinds = DeveloperIssueKind.allCases.filter { (counts[$0] ?? 0) > 0 }
         if !kinds.isEmpty {
             Button {
-                if let action { action() } else { DeveloperIssuesModel.show() }
+                if let action { action() } else { model.show() }
             } label: {
                 HStack(spacing: 5) {
                     ForEach(kinds) { kind in
@@ -446,7 +446,7 @@ struct DeveloperIssuesBadge: View {
         if total > 0 {
             HStack(spacing: 4) {
                 if labelled {
-                    Button { DeveloperIssuesModel.show() } label: {
+                    Button { model.show() } label: {
                         Text(total == 1 ? "1 Issue:" : "\(DeveloperIssuesCounter.number(total)) Issues:")
                             .foregroundStyle(.secondary)
                     }

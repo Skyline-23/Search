@@ -344,13 +344,12 @@ struct DeveloperShortcutBindings: Codable, Equatable {
 /// The user's shortcuts, kept in UserDefaults as JSON.
 @MainActor
 final class DeveloperShortcutStore: ObservableObject {
-    static let shared = DeveloperShortcutStore()
     static let key = "DeveloperToolsShortcutBindings"
     private let defaults: UserDefaults
 
     @Published private(set) var bindings: DeveloperShortcutBindings
 
-    init(defaults: UserDefaults = DevDefaults.store) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
         bindings = defaults.data(forKey: Self.key)
             .flatMap { try? JSONDecoder().decode(DeveloperShortcutBindings.self, from: $0) } ?? DeveloperShortcutBindings()
@@ -384,11 +383,8 @@ final class DeveloperShortcutStore: ObservableObject {
 /// action's shortcut; Esc stops without changing it.
 @MainActor
 final class DeveloperShortcutRecorder: ObservableObject {
-    @Published private(set) var action: DeveloperShortcutAction? {
-        didSet { Self.recording = action != nil }
-    }
-    /// A key is being recorded somewhere: Esc is the recorder's.
-    private(set) static var recording = false
+    @Published private(set) var action: DeveloperShortcutAction?
+    var recording: Bool { action != nil }
     private var monitor: Any?
 
     func toggle(_ action: DeveloperShortcutAction, store: DeveloperShortcutStore) {

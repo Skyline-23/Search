@@ -282,11 +282,11 @@ enum DeveloperToolsKeys {
     @MainActor static func takeFirst(_ event: NSEvent) -> Bool {
         // A sheet up (DeveloperSheets) has the keyboard: Esc closes it,
         // unless a shortcut is being recorded, and DevTools' own keys wait.
-        if DeveloperSheets.shared.front != nil {
+        if DeveloperTools.shared.sheets.front != nil {
             guard event.type == .keyDown else { return false }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if event.keyCode == DeveloperToolsKeyRouting.escape, flags.isEmpty, !DeveloperShortcutRecorder.recording {
-                DeveloperSheets.shared.closeFront()
+            if event.keyCode == DeveloperToolsKeyRouting.escape, flags.isEmpty, !DeveloperTools.shared.recorder.recording {
+                DeveloperTools.shared.sheets.closeFront()
                 return true
             }
             return false
@@ -315,7 +315,7 @@ enum DeveloperToolsKeys {
             ?? (event.window?.firstResponder === event.window ? DeveloperToolsWindow.shared.host(in: event.window) : nil),
             let context = host.context else { return false }
         let session = context.session
-        let shell = DeveloperToolsShell.shared
+        let shell = context.shell
         let panel: DeveloperPanel? = session.extensionPanels.selection == nil ? session.panel : nil
         let search = session.sourceSearch
         let state = DeveloperToolsKeyState(
@@ -332,7 +332,7 @@ enum DeveloperToolsKeys {
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         // With the user's keys from Settings › Shortcuts (DeveloperShortcutBindings).
         if let action = DeveloperToolsKeyRouting.action(keyCode: event.keyCode, key: key, flags: flags, state: state,
-                                                        shortcuts: DeveloperShortcutStore.shared.bindings) {
+                                                        shortcuts: context.tools.shortcuts.bindings) {
             if event.isARepeat, !action.repeats { return true }
             context.perform(action)
             return true
@@ -547,16 +547,16 @@ final class DeveloperToolsHostView: NSView {
     private var zoom: AnyCancellable?
     private var theme: AnyCancellable?
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(shell: DeveloperToolsShell, theme store: DeveloperToolsThemeStore) {
+        super.init(frame: .zero)
         hosting.sizingOptions = []
         hosting.autoresizingMask = []
         addSubview(hosting)
         // DevTools' zoom (⌘+, ⌘−, ⌘0), watched here rather than by the dock,
         // so typing in DevTools never lays the page out again.
-        zoom = DeveloperToolsShell.shared.$scale.sink { [weak self] scale in self?.scale = scale }
+        zoom = shell.$scale.sink { [weak self] scale in self?.scale = scale }
         // Settings › Appearance › Theme: DevTools alone, the page left as it is.
-        theme = DeveloperToolsThemeStore.shared.$theme.sink { [weak self] theme in self?.appearance = theme.appearance }
+        theme = store.$theme.sink { [weak self] theme in self?.appearance = theme.appearance }
     }
 
     required init?(coder: NSCoder) { fatalError() }

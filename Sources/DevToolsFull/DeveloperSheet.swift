@@ -12,7 +12,6 @@ import SwiftUI
 /// `@Environment(\.developerDismiss)`, as with `\.dismiss`.
 @MainActor
 final class DeveloperSheets: ObservableObject {
-    static let shared = DeveloperSheets()
 
     struct Front {
         let id: UUID
@@ -73,12 +72,12 @@ private struct DeveloperSheetModifier<Sheet: View>: ViewModifier {
     @Binding var isPresented: Bool
     let onDismiss: (() -> Void)?
     let sheet: () -> Sheet
+    @EnvironmentObject private var sheets: DeveloperSheets
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
             .onChange(of: isPresented, initial: true) { was, shown in
-                let sheets = DeveloperSheets.shared
                 if shown {
                     sheets.present(id: id, content: AnyView(sheet())) { isPresented = false }
                 } else {
@@ -86,26 +85,26 @@ private struct DeveloperSheetModifier<Sheet: View>: ViewModifier {
                     if was { onDismiss?() }
                 }
             }
-            .onDisappear { DeveloperSheets.shared.withdraw(id) }
+            .onDisappear { sheets.withdraw(id) }
     }
 }
 
 private struct DeveloperItemSheetModifier<Item: Identifiable, Sheet: View>: ViewModifier {
     @Binding var item: Item?
     let sheet: (Item) -> Sheet
+    @EnvironmentObject private var sheets: DeveloperSheets
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
             .onChange(of: item?.id, initial: true) { _, _ in
-                let sheets = DeveloperSheets.shared
                 if let item {
                     sheets.present(id: id, content: AnyView(sheet(item))) { self.item = nil }
                 } else {
                     sheets.withdraw(id)
                 }
             }
-            .onDisappear { DeveloperSheets.shared.withdraw(id) }
+            .onDisappear { sheets.withdraw(id) }
     }
 }
 
@@ -115,8 +114,8 @@ private struct DeveloperItemSheetModifier<Item: Identifiable, Sheet: View>: View
 /// panel docked down a side is 485 points wide to start with, and Settings
 /// was its own 720 × 520 whatever the room, cut off on both sides (idea 1257).
 struct DeveloperSheetLayer: View {
-    @ObservedObject private var sheets = DeveloperSheets.shared
-    @ObservedObject private var tools = DeveloperTools.shared
+    @ObservedObject var sheets: DeveloperSheets
+    @ObservedObject var tools: DeveloperTools
 
     private var here: Bool { tools.session != nil }
 

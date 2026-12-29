@@ -550,7 +550,7 @@ struct DeveloperSourcePane: View {
         actions.togglePretty = { document.togglePretty() }
         if !isSnippet {
             actions.revealInSidebar = {
-                let shell = DeveloperToolsShell.shared
+                let shell = session.shell
                 let hidden = shell.sourcesNavigatorHidden
                 shell.sourcesNavigatorHidden = false
                 // Once a navigator put back has appeared to hear it.
