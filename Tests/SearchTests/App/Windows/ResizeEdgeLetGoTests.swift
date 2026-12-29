@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -14,7 +15,7 @@ final class ResizeEdgeLetGoTests: XCTestCase {
         let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
         window.contentView?.addSubview(view)
         var states: [Bool] = []
-        view.hover = { states.append($0) }
+        view.hover = Binding(get: { states.last ?? false }, set: { states.append($0) })
 
         view.resync(pointer: NSPoint(x: 105, y: 50))
         XCTAssertTrue(view.inside, "on the edge")
@@ -38,7 +39,7 @@ final class ResizeEdgeMovedAwayTests: XCTestCase {
         let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
         window.contentView?.addSubview(view)
         var states: [Bool] = []
-        view.hover = { states.append($0) }
+        view.hover = Binding(get: { states.last ?? false }, set: { states.append($0) })
         view.resync(pointer: NSPoint(x: 105, y: 50))
         XCTAssertTrue(view.inside)
         view.isHidden = true
@@ -64,7 +65,6 @@ final class ResizeEdgeMovedAwayTests: XCTestCase {
 @MainActor
 final class ResizeEdgeCursorLetGoTests: XCTestCase {
     override func tearDown() {
-        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { NSEvent.pressedMouseButtons != 0 }
         NSCursor.arrow.set()
         super.tearDown()
     }
@@ -79,29 +79,26 @@ final class ResizeEdgeCursorLetGoTests: XCTestCase {
     }
 
     func testLeavingTheEdgeGivesTheArrowBack() {
-        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { false }
         let view = edge()
         view.resync(pointer: NSPoint(x: 105, y: 50))
         NSCursor.resizeLeftRight.set()
-        view.resync(pointer: NSPoint(x: 40, y: 50))
+        view.resync(pointer: NSPoint(x: 40, y: 50), holding: false)
         XCTAssertEqual(NSCursor.current, NSCursor.arrow, "off the edge, the arrow")
     }
 
     func testAHeldPullKeepsTheCursor() {
-        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { true }
         let view = edge()
         view.resync(pointer: NSPoint(x: 105, y: 50))
         NSCursor.resizeLeftRight.set()
-        view.resync(pointer: NSPoint(x: 40, y: 50))
+        view.resync(pointer: NSPoint(x: 40, y: 50), holding: true)
         XCTAssertEqual(NSCursor.current, NSCursor.resizeLeftRight, "a pull still held keeps it")
     }
 
     func testAPageCursorIsLeftAlone() {
-        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { false }
         let view = edge()
         view.resync(pointer: NSPoint(x: 105, y: 50))
         NSCursor.iBeam.set()
-        view.resync(pointer: NSPoint(x: 40, y: 50))
+        view.resync(pointer: NSPoint(x: 40, y: 50), holding: false)
         XCTAssertEqual(NSCursor.current, NSCursor.iBeam, "not ours to change")
     }
 }

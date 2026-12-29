@@ -835,7 +835,7 @@ struct SideBar: View {
             // over the page's own edge. 9 wide, it was easy to miss.
             .frame(width: 12)
             .contentShape(Rectangle())
-            .resizeEdge(release: letGo) { over in onEdge = over }
+            .resizeEdge(release: letGo, hover: $onEdge)
             .offset(x: onFrame ? 0 : onRight ? -Metrics.cardGap : Metrics.cardGap)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)

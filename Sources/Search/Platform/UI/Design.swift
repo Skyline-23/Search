@@ -500,7 +500,7 @@ final class CursorGroundView: NSView {
 /// the pointer is over the edge, as the split divider does (PaneStage.swift).
 /// The view lets clicks through to the SwiftUI drag under it.
 struct ResizeEdgeCursor: NSViewRepresentable {
-    let hover: (Bool) -> Void
+    let hover: Binding<Bool>
     /// Changes each time the edge is let go: a pull is a drag, and AppKit
     /// sends no exit for a pointer that leaves while a button is down, so
     /// the pill stayed lit after a resize until the pointer came back and
@@ -523,22 +523,19 @@ struct ResizeEdgeCursor: NSViewRepresentable {
     }
 
     final class EdgeCursorView: NSView {
-        var hover: ((Bool) -> Void)?
+        var hover: Binding<Bool>?
         var released = 0
         private(set) var inside = false
 
         /// Whether the pointer is on the edge, from where it really is
         /// (`pointer`, in the window's own space, is for tests).
-        func resync(pointer: NSPoint? = nil) {
+        func resync(pointer: NSPoint? = nil, holding: Bool = NSEvent.pressedMouseButtons != 0) {
             guard let window else { return set(false) }
             let spot = convert(pointer ?? window.mouseLocationOutsideOfEventStream, from: nil)
             let on = bounds.contains(spot)
             set(on)
-            if !on { letCursorGo() }
+            if !on { letCursorGo(holding: holding) }
         }
-
-        /// Whether a mouse button is down (a hook for tests).
-        static var buttonsDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
 
         /// Off the edge, the left-right cursor goes back to the arrow. AppKit
         /// sends the exit, but the column under the pointer is SwiftUI with
@@ -547,8 +544,8 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         /// The same after a pull let go away from the edge. Not while a
         /// button is down, as the pull holds the cursor itself; and only
         /// over our own cursor, so a page's cursor is left alone.
-        func letCursorGo() {
-            guard !Self.buttonsDown(), NSCursor.current == NSCursor.resizeLeftRight else { return }
+        private func letCursorGo(holding: Bool = NSEvent.pressedMouseButtons != 0) {
+            guard !holding, NSCursor.current == NSCursor.resizeLeftRight else { return }
             NSCursor.arrow.set()
         }
 
@@ -587,7 +584,7 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         /// already lit (and, folded, stayed out). While the pointer counts as
         /// on the edge, the edge asks where it really is a few times a
         /// second, and again whenever it is hidden or changes window.
-        private var watch: Timer?
+        private var watch: AnyCancellable?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -603,25 +600,19 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         private func set(_ on: Bool) {
             guard on != inside else { return }
             inside = on
-            watch?.invalidate()
             watch = nil
             if on {
-                let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.resync() }
-                }
-                RunLoop.main.add(timer, forMode: .common)
-                watch = timer
+                watch = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+                    .sink { [weak self] _ in self?.resync() }
             }
-            hover?(on)
+            hover?.wrappedValue = on
         }
-
-        deinit { watch?.invalidate() }
     }
 }
 
 extension View {
     /// The left-right cursor over this view, and whether the pointer is on it.
-    func resizeEdge(release: Int = 0, hover: @escaping (Bool) -> Void) -> some View {
+    func resizeEdge(release: Int = 0, hover: Binding<Bool>) -> some View {
         overlay(ResizeEdgeCursor(hover: hover, release: release))
     }
 }
