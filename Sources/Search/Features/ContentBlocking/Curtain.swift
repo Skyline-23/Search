@@ -95,7 +95,7 @@ final class Curtain: ObservableObject {
 
     private let file: URL
 
-    init(file: URL = Store.file("hidden.json")) {
+    init(file: URL) {
         self.file = file
         load()
     }

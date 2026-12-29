@@ -16,7 +16,7 @@ final class Links: NSObject, NSApplicationDelegate {
     let windows: Browsers
 
     override init() {
-        windows = LiveApplication(settings: Store.settings, folder: Store.folder).makeWindows()
+        windows = LiveApplication(storage: LaunchStorage()).makeWindows()
         super.init()
     }
 

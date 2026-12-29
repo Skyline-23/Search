@@ -6,7 +6,7 @@ import NoWindows
 /// The unit tests' world: one for the whole run, in a temporary folder, and
 /// gone when the run ends.
 ///
-/// Store.world and Store.folder are read once, so every test of a run lives
+/// The test world is selected at launch, so every test of a run lives
 /// in whichever world was asked for first — the run is one world however
 /// many test classes name their own. The temporary folder is for the
 /// remaining file integrations. Window fixtures create their own graph,

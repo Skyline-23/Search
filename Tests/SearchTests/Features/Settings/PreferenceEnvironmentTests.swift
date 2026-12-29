@@ -36,6 +36,49 @@ final class PreferenceEnvironmentTests: XCTestCase {
         XCTAssertTrue(restored.pinFolders)
     }
 
+    func testMigrationRespectsExistingChoicesAndOnlyCarriesTheFirstLaunch() {
+        let old = isolatedSettings()
+        let fresh = isolatedSettings()
+        old.set(true, forKey: "pins.list")
+        old.set("older", forKey: "private-choice")
+        old.set("ignore", forKey: "NSLegacyKey")
+        old.set("ignore", forKey: "AppleLegacyKey")
+        old.set("frame", forKey: "NSWindow Frame office-browser")
+        fresh.set("newer", forKey: "private-choice")
+        LaunchStorage.carryOver(from: old, into: fresh)
+        XCTAssertTrue(fresh.bool(forKey: "pins.list"))
+        XCTAssertEqual(fresh.string(forKey: "private-choice"), "newer")
+        XCTAssertNil(fresh.object(forKey: "NSLegacyKey"))
+        XCTAssertNil(fresh.object(forKey: "AppleLegacyKey"))
+        XCTAssertEqual(fresh.string(forKey: "NSWindow Frame search"), "frame")
+        fresh.removeObject(forKey: "pins.list")
+        LaunchStorage.carryOver(from: old, into: fresh)
+        XCTAssertNil(fresh.object(forKey: "pins.list"))
+    }
+
+    func testMigrationLeavesExistingHomesAndProbeDataAlone() throws {
+        let files = FileManager.default
+        let support = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: support) }
+        let old = support.appendingPathComponent("Office Browser")
+        let regular = Store.directory(in: support, world: nil)
+        let probe = Store.directory(in: support, world: "red")
+        XCTAssertEqual(LaunchStorage.suite(for: "test"), "com.officecommun.search.test")
+        XCTAssertEqual(LaunchStorage.suite(for: "red"), "com.officecommun.search.test.red")
+        XCTAssertNotEqual(regular, probe)
+        for folder in [old, probe] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data([1]).write(to: old.appendingPathComponent("pins"))
+        try Data([2]).write(to: probe.appendingPathComponent("pins"))
+        LaunchStorage.migrateFolder(to: regular)
+        XCTAssertEqual(try Data(contentsOf: regular.appendingPathComponent("pins")), Data([1]))
+        try files.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data([3]).write(to: old.appendingPathComponent("pins"))
+        LaunchStorage.migrateFolder(to: regular)
+        for (folder, value) in [(regular, 1), (probe, 2), (old, 3)] {
+            XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("pins")), Data([UInt8(value)]))
+        }
+    }
+
     func testReadingAndChangingSettingsUsesOneApplicationDomain() throws {
         let first = try domain(), second = try domain()
         first.set(PageLimit.half.rawValue, forKey: PageLimit.key)

@@ -71,23 +71,16 @@ enum Store {
         return UUID(uuidString: text)!
     }
 
-    /// The app was called Office Browser until September 2026. Everything it
-    /// kept — the session, the pins, the history, what is hidden on each site
-    /// — moves to the new name the first time the new name runs, and the
-    /// settings are copied across. Nothing is left to be lost.
-    static let folder: URL = {
-        let support = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
-        if !testing {
-            let old = support.appendingPathComponent("Office Browser", isDirectory: true)
-            let files = FileManager.default
-            if !files.fileExists(atPath: home.path), files.fileExists(atPath: old.path) {
-                try? files.moveItem(at: old, to: home)
-            }
-        }
-        return home
-    }()
+    /// A path only. The keeper's entry point and the C exception handler
+    /// can run without a window registry. Neither should migrate files.
+    static var folder: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return directory(in: support, world: world)
+    }
+
+    static func directory(in support: URL, world: String?) -> URL {
+        support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
+    }
 
     static func file(_ name: String) -> URL {
         folder.appendingPathComponent(name)
@@ -105,35 +98,5 @@ enum Store {
         let aside = file.deletingLastPathComponent()
             .appendingPathComponent("\(file.deletingPathExtension().lastPathComponent).unreadable-\(stamp).json")
         try? FileManager.default.moveItem(at: file, to: aside)
-    }
-}
-
-extension Store {
-
-    /// Settings live apart too: a test that changes what the tabs wear or
-    /// where the tabs go must not change yours.
-    static let settings: UserDefaults = {
-        guard testing else {
-            carryOver(into: .standard)
-            return .standard
-        }
-        let suite = world == "test" ? "com.officecommun.search.test" : "com.officecommun.search.test.\(world ?? "")"
-        return UserDefaults(suiteName: suite) ?? .standard
-    }()
-
-    /// The old bundle's defaults, read once and written under the new one.
-    private static func carryOver(into fresh: UserDefaults) {
-        guard !fresh.bool(forKey: "carried"),
-              let old = UserDefaults(suiteName: "com.driceroland.officebrowser")
-        else { return }
-        for (key, value) in old.dictionaryRepresentation()
-        where fresh.object(forKey: key) == nil && !key.hasPrefix("NS") && !key.hasPrefix("Apple") {
-            fresh.set(value, forKey: key)
-        }
-        // The window comes back where it was, under its new name.
-        if let frame = old.string(forKey: "NSWindow Frame office-browser") {
-            fresh.set(frame, forKey: "NSWindow Frame search")
-        }
-        fresh.set(true, forKey: "carried")
     }
 }

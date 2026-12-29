@@ -79,9 +79,9 @@ final class LiveApplication: ApplicationSource {
         return preferences
     }()
 
-    init(settings: UserDefaults, folder: URL) {
-        self.settings = settings
-        self.folder = folder
+    init(storage: LaunchStorage) {
+        settings = storage.settings
+        folder = storage.folder
         let backups = Backups(root: folder)
         self.backups = backups
         writer = FileWriter(backups: backups)
@@ -180,7 +180,8 @@ final class LiveApplication: ApplicationSource {
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
-            tools: WindowTools(curtain: Curtain(), floater: Float(settings: settings, motion: preferences.motion,
+            tools: WindowTools(curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
+                               floater: Float(settings: settings, motion: preferences.motion,
                 flicks: preferences.$floatFlicks, minimizes: preferences.$floatMinimizes), fetches: fetches,
                                assistance: assistance, screenshots: screenshots,
                                shortcuts: shortcuts, defaults: WorkspaceApplications(workspace: .shared),
