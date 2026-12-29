@@ -642,15 +642,51 @@ extension View {
 // One spring for anything that moves between two places, one for anything that
 // arrives or leaves. Using the same two everywhere is most of why a thing feels
 // like a single piece of software rather than a pile of views.
+/// The decisions shared by AppKit and SwiftUI. Each one asks only for
+/// inputs it uses. Hundreds of tab rows can request a quick fade without
+/// consulting the battery, thermal state or the settings domain.
+struct TransitionPolicy {
+    var instant: Bool
+    var reduceMotion: Bool
+    var reduced: Bool { instant || reduceMotion }
+
+    func seconds(_ value: TimeInterval) -> TimeInterval { instant ? 0 : value }
+    func timed(_ animation: Animation) -> Animation? { instant ? nil : animation }
+
+    func glide(light: @autoclosure () -> Bool) -> Animation? {
+        let spring = Motion.glideSpring
+        return reduced ? nil : light() ? .easeOut(duration: 0.16)
+            : .spring(response: spring.response, dampingFraction: spring.damping)
+    }
+
+    func settle(light: @autoclosure () -> Bool) -> Animation? {
+        reduced ? nil : light() ? .easeOut(duration: 0.16) : .spring(response: 0.30, dampingFraction: 0.86)
+    }
+
+    var quick: Animation? { reduced ? nil : .easeOut(duration: 0.14) }
+
+    func folding(out: Bool, slide: @autoclosure () -> TimeInterval?) -> Animation? {
+        guard !reduced else { return nil }
+        if let slide = slide() {
+            return out ? .easeOut(duration: slide) : .easeIn(duration: slide)
+        }
+        let spring = Motion.fold(out: out)
+        return .spring(response: spring.response, dampingFraction: spring.damping)
+    }
+}
+
 // When macOS Reduce Motion is on in System Settings, or Reduce animations in
 // Search's own, transitions become immediate so the interface does not jump
 // or slide.
 enum Motion {
     /// Whether interface transitions should be immediate, following the
     /// Mac's own accessibility setting or Search's Reduce animations.
-    static var reduced: Bool {
-        instant || (testReduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    private static var transitions: TransitionPolicy {
+        TransitionPolicy(instant: instant, reduceMotion: !instant &&
+                         (testReduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
     }
+
+    static var reduced: Bool { transitions.reduced }
 
     /// A test run's stand-in for the Mac's Reduce Motion, so what Reduce
     /// animations does alone can be seen on a Mac that has it on.
@@ -669,12 +705,12 @@ enum Motion {
     /// `seconds`, or none with Reduce animations on: for the fades that run
     /// on a length of their own rather than on the animations below.
     static func seconds(_ seconds: TimeInterval) -> TimeInterval {
-        instant ? 0 : seconds
+        TransitionPolicy(instant: instant, reduceMotion: false).seconds(seconds)
     }
 
     /// `animation`, or none with Reduce animations on, the same way.
     static func timed(_ animation: Animation) -> Animation? {
-        instant ? nil : animation
+        TransitionPolicy(instant: instant, reduceMotion: false).timed(animation)
     }
 
     /// Whether the Mac is short of power: Low Power Mode is on, or it is hot
@@ -688,15 +724,7 @@ enum Motion {
     /// Unless it is turned off in Settings › General (Preferences.lightMotion).
     static var light: Bool {
         guard lightOn else { return false }
-        return lowPowerMode || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-    }
-
-    /// The same switch, with Low Power Mode on and nothing else: idle tabs
-    /// sleep sooner then (see Browser.sleepAfter). Heat alone doesn't count,
-    /// since what a sleeping tab gives back is mostly memory, and a hot Mac
-    /// has enough of that.
-    static var savingPower: Bool {
-        lightOn && lowPowerMode
+        return ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     }
 
     /// The switch itself: on for everyone who never touched it (Drice, 25
@@ -707,28 +735,12 @@ enum Motion {
 
     nonisolated static let lightKey = "motion.light"
 
-    /// Low Power Mode, from Battery in System Settings, or a test run's stand-in
-    /// for it: only an admin can turn the real one on.
-    nonisolated(unsafe) static var testLowPower: Bool?
-
-    private static var lowPowerMode: Bool {
-        testLowPower ?? ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
-
     /// Glide's spring, for Core Animation to run it too (PaneStage).
     static let glideSpring = (response: 0.34, damping: 0.82)
 
-    static var glide: Animation? {
-        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: glideSpring.response, dampingFraction: glideSpring.damping)
-    }
-
-    static var settle: Animation? {
-        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: 0.30, dampingFraction: 0.86)
-    }
-
-    static var quick: Animation? {
-        reduced ? nil : .easeOut(duration: 0.14)
-    }
+    static var glide: Animation? { transitions.glide(light: light) }
+    static var settle: Animation? { transitions.settle(light: light) }
+    static var quick: Animation? { transitions.quick }
 
     /// The column's turn between titles and icons only (⌘S). Glide's spring
     /// took half a second, sixty frames of the window laid out again on the
@@ -736,9 +748,7 @@ enum Motion {
     /// 120 Hz, and a press cost 570 ms of it. 0.14 s turns in 345 ms and
     /// stalls for half as long, in the time Arc slides its sidebar 90% of
     /// the way.
-    static var turn: Animation? {
-        reduced ? nil : .easeOut(duration: 0.14)
-    }
+    static var turn: Animation? { transitions.quick }
 
     /// How far a tab gives while it is pressed (see Give): enough to feel
     /// under the pointer, about 3 points on a pill and 7 on a column row.
@@ -765,12 +775,7 @@ enum Motion {
     }
 
     static func folding(out: Bool) -> Animation? {
-        if reduced { return nil }
-        if let slide = slide(out: out) {
-            return out ? .easeOut(duration: slide) : .easeIn(duration: slide)
-        }
-        let spring = fold(out: out)
-        return .spring(response: spring.response, dampingFraction: spring.damping)
+        transitions.folding(out: out, slide: slide(out: out))
     }
 
     /// Settings › Appearance › Slide the column in and out: the column comes

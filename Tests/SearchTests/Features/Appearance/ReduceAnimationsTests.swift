@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -7,83 +8,65 @@ import XCTest
 /// turned on, kept, and with it on nothing in Search's interface moves.
 @MainActor
 final class ReduceAnimationsTests: XCTestCase {
-    private var saved: Any?
-
-    override class func setUp() {
-        TestWorld.enter()
-        super.setUp()
-    }
-
-    override func setUp() {
-        super.setUp()
-        saved = Store.settings.object(forKey: Motion.instantKey)
-        Store.settings.removeObject(forKey: Motion.instantKey)
-        Motion.instant = false
-        // Whatever the Mac running the tests has chosen.
-        Motion.testReduceMotion = false
-    }
-
-    override func tearDown() {
-        Store.settings.set(saved, forKey: Motion.instantKey)
-        Motion.instant = false
-        Motion.testReduceMotion = nil
-        Motion.testLowPower = nil
-        super.tearDown()
-    }
-
     func testOffUnlessTurnedOn() {
-        XCTAssertFalse(Preferences().instantMotion)
-        XCTAssertFalse(Motion.instant)
+        let prefs = isolatedPreferences()
+        XCTAssertFalse(prefs.instantMotion)
+        XCTAssertNil(prefs.store.object(forKey: Motion.instantKey))
     }
 
     func testTheSwitchIsKeptAndReadAgainAtLaunch() {
-        Preferences().instantMotion = true
-        XCTAssertTrue(Motion.instant)
-        XCTAssertTrue(Store.settings.bool(forKey: Motion.instantKey))
-        Motion.instant = false
-        XCTAssertTrue(Preferences().instantMotion)
-        XCTAssertTrue(Motion.instant)
-        Preferences().instantMotion = false
-        XCTAssertFalse(Motion.instant)
+        let store = isolatedSettings()
+        var effects = [Bool]()
+        var environment = PreferenceEnvironment.isolated
+        environment.delivery = environment.effects.sink { effect in
+            if case .instant(let value) = effect { effects.append(value) }
+        }
+        let first = isolatedPreferences(store: store, environment: environment)
+        first.instantMotion = true
+        XCTAssertTrue(store.bool(forKey: Motion.instantKey))
+        let next = isolatedPreferences(store: store, environment: environment)
+        XCTAssertTrue(next.instantMotion)
+        next.instantMotion = false
+        XCTAssertEqual(effects, [false, true, true, false])
+        XCTAssertFalse(store.bool(forKey: Motion.instantKey))
+        XCTAssertTrue(first.instantMotion)
     }
 
     /// ⌘1–⌘9's highlight moves on glide and quick, a space on its own
-    /// ease-out behind Motion.reduced, a page's first frame on seconds.
+    /// ease-out behind transitions.reduced, a page's first frame on seconds.
     func testOnEveryTransitionIsImmediate() {
-        Motion.instant = true
-        XCTAssertTrue(Motion.reduced)
-        XCTAssertNil(Motion.glide)
-        XCTAssertNil(Motion.settle)
-        XCTAssertNil(Motion.quick)
-        XCTAssertNil(Motion.folding(out: true))
-        XCTAssertNil(Motion.folding(out: false))
-        XCTAssertNil(Motion.timed(.easeOut(duration: 0.2)))
-        XCTAssertEqual(Motion.seconds(0.12), 0)
+        let transitions = TransitionPolicy(instant: true, reduceMotion: false)
+        XCTAssertTrue(transitions.reduced)
+        XCTAssertNil(transitions.glide(light: false))
+        XCTAssertNil(transitions.settle(light: false))
+        XCTAssertNil(transitions.quick)
+        XCTAssertNil(transitions.folding(out: true, slide: nil))
+        XCTAssertNil(transitions.folding(out: false, slide: nil))
+        XCTAssertNil(transitions.timed(.easeOut(duration: 0.2)))
+        XCTAssertEqual(transitions.seconds(0.12), 0)
         // Low Power Mode's short ease-out is still a movement.
-        Motion.testLowPower = true
-        Store.settings.set(true, forKey: Motion.lightKey)
-        defer { Store.settings.removeObject(forKey: Motion.lightKey) }
-        XCTAssertNil(Motion.glide)
-        XCTAssertNil(Motion.settle)
+        XCTAssertNil(transitions.glide(light: true))
+        XCTAssertNil(transitions.settle(light: true))
     }
 
     func testOffEverythingMovesAsBefore() {
-        XCTAssertFalse(Motion.reduced)
-        XCTAssertNotNil(Motion.glide)
-        XCTAssertNotNil(Motion.settle)
-        XCTAssertNotNil(Motion.quick)
-        XCTAssertNotNil(Motion.folding(out: true))
-        XCTAssertNotNil(Motion.timed(.easeOut(duration: 0.2)))
-        XCTAssertEqual(Motion.seconds(0.12), 0.12)
+        let transitions = TransitionPolicy(instant: false, reduceMotion: false)
+        XCTAssertFalse(transitions.reduced)
+        XCTAssertNotNil(transitions.glide(light: false))
+        XCTAssertNotNil(transitions.settle(light: false))
+        XCTAssertNotNil(transitions.quick)
+        XCTAssertNotNil(transitions.folding(out: true, slide: nil))
+        XCTAssertNotNil(transitions.timed(.easeOut(duration: 0.2)))
+        XCTAssertEqual(transitions.seconds(0.12), 0.12)
     }
 
     /// Reduce Motion alone keeps its fades; Reduce animations takes those too.
     func testReduceMotionAloneKeepsItsFades() {
-        Motion.testReduceMotion = true
-        XCTAssertTrue(Motion.reduced)
-        XCTAssertNil(Motion.glide)
-        XCTAssertEqual(Motion.seconds(0.12), 0.12)
-        Motion.instant = true
-        XCTAssertEqual(Motion.seconds(0.12), 0)
+        var transitions = TransitionPolicy(instant: false, reduceMotion: true)
+        XCTAssertTrue(transitions.reduced)
+        XCTAssertNil(transitions.glide(light: false))
+        XCTAssertEqual(transitions.seconds(0.12), 0.12)
+        transitions.instant = true
+        XCTAssertEqual(transitions.seconds(0.12), 0)
     }
 }
