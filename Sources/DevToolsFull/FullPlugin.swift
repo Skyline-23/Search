@@ -253,6 +253,8 @@ struct DeveloperToolsRoot: View {
         .environmentObject(tools.theme)
         .environmentObject(tools.shortcuts)
         .environmentObject(tools.recorder)
+        // Includes sheets drawn in this overlay. AppStorage in the
+        // package must never pick up Search's own settings domain.
         .defaultAppStorage(tools.defaults)
     }
 }

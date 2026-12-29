@@ -326,9 +326,9 @@ struct DeveloperSourcePane: View {
     @State private var position = SourceTextView.Position()
     @State private var inlineAnnotations: (key: InlineKey, lines: [Int: String])?
     /// Settings › Preferences › Sources › Code folding.
-    @AppStorage(DeveloperSourcesPreferences.codeFoldingKey, store: DevDefaults.store) private var codeFolding = false
-    @AppStorage(DeveloperSourcesPreferences.scrollPastEndKey, store: DevDefaults.store) private var scrollPastEnd = true
-    @AppStorage(DeveloperSourcesPreferences.inlineValuesKey, store: DevDefaults.store) private var inlineValuesOn = true
+    @AppStorage(DeveloperSourcesPreferences.codeFoldingKey) private var codeFolding = false
+    @AppStorage(DeveloperSourcesPreferences.scrollPastEndKey) private var scrollPastEnd = true
+    @AppStorage(DeveloperSourcesPreferences.inlineValuesKey) private var inlineValuesOn = true
 
     init(session: DeveloperToolsSession, document: SourceDocument) {
         self.session = session

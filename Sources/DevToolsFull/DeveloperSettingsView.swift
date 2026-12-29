@@ -379,25 +379,25 @@ private struct DeveloperPreferencesSettings: View {
     @ObservedObject var tools: DeveloperTools
     @ObservedObject var shell: DeveloperToolsShell
     /// Chrome's Sources preferences; DeveloperSourceMaps reads them.
-    @AppStorage(DeveloperSourceMaps.javaScriptKey, store: DevDefaults.store) private var javaScriptSourceMaps = true
-    @AppStorage(DeveloperSourceMaps.cssKey, store: DevDefaults.store) private var cssSourceMaps = true
-    @AppStorage(DeveloperElementsSettings.userAgentShadowDOMKey, store: DevDefaults.store) private var userAgentShadowDOM = false
-    @AppStorage(DeveloperElementsSettings.wordWrapKey, store: DevDefaults.store) private var wordWrap = false
-    @AppStorage(DeveloperElementsSettings.commentsKey, store: DevDefaults.store) private var comments = true
-    @AppStorage(DeveloperElementsSettings.rulersKey, store: DevDefaults.store) private var rulers = true
-    @AppStorage(DeveloperElementsSettings.detailedTooltipKey, store: DevDefaults.store) private var detailedTooltip = true
-    @AppStorage(DeveloperSourcesPreferences.codeFoldingKey, store: DevDefaults.store) private var codeFolding = false
-    @AppStorage(DeveloperSourcesPreferences.searchContentScriptsKey, store: DevDefaults.store) private var searchContentScripts = false
-    @AppStorage(DeveloperSourcesPreferences.autoRevealKey, store: DevDefaults.store) private var autoReveal = true
-    @AppStorage(DeveloperSourcesPreferences.inlineValuesKey, store: DevDefaults.store) private var inlineValues = true
-    @AppStorage(DeveloperSourcesPreferences.tabMovesFocusKey, store: DevDefaults.store) private var tabMovesFocus = false
-    @AppStorage(DeveloperSourcesPreferences.detectIndentationKey, store: DevDefaults.store) private var detectIndentation = true
-    @AppStorage(DeveloperSourcesPreferences.defaultIndentationKey, store: DevDefaults.store) private var defaultIndentation = DeveloperSourcesPreferences.defaultIndentation
-    @AppStorage(DeveloperSourcesPreferences.scrollPastEndKey, store: DevDefaults.store) private var scrollPastEnd = true
+    @AppStorage(DeveloperSourceMaps.javaScriptKey) private var javaScriptSourceMaps = true
+    @AppStorage(DeveloperSourceMaps.cssKey) private var cssSourceMaps = true
+    @AppStorage(DeveloperElementsSettings.userAgentShadowDOMKey) private var userAgentShadowDOM = false
+    @AppStorage(DeveloperElementsSettings.wordWrapKey) private var wordWrap = false
+    @AppStorage(DeveloperElementsSettings.commentsKey) private var comments = true
+    @AppStorage(DeveloperElementsSettings.rulersKey) private var rulers = true
+    @AppStorage(DeveloperElementsSettings.detailedTooltipKey) private var detailedTooltip = true
+    @AppStorage(DeveloperSourcesPreferences.codeFoldingKey) private var codeFolding = false
+    @AppStorage(DeveloperSourcesPreferences.searchContentScriptsKey) private var searchContentScripts = false
+    @AppStorage(DeveloperSourcesPreferences.autoRevealKey) private var autoReveal = true
+    @AppStorage(DeveloperSourcesPreferences.inlineValuesKey) private var inlineValues = true
+    @AppStorage(DeveloperSourcesPreferences.tabMovesFocusKey) private var tabMovesFocus = false
+    @AppStorage(DeveloperSourcesPreferences.detectIndentationKey) private var detectIndentation = true
+    @AppStorage(DeveloperSourcesPreferences.defaultIndentationKey) private var defaultIndentation = DeveloperSourcesPreferences.defaultIndentation
+    @AppStorage(DeveloperSourcesPreferences.scrollPastEndKey) private var scrollPastEnd = true
     /// Chrome's AI assistance, answered here by the on-device model.
-    @AppStorage(DeveloperDebugger.asyncStackTracesDisabledKey, store: DevDefaults.store) private var asyncStacksDisabled = false
-    @AppStorage(DeveloperNetworkTypeColors.key, store: DevDefaults.store) private var colorCodeTypes = true
-    @AppStorage(DeveloperFlameChartNavigation.key, store: DevDefaults.store)
+    @AppStorage(DeveloperDebugger.asyncStackTracesDisabledKey) private var asyncStacksDisabled = false
+    @AppStorage(DeveloperNetworkTypeColors.key) private var colorCodeTypes = true
+    @AppStorage(DeveloperFlameChartNavigation.key)
     private var flameNavigation = DeveloperFlameChartNavigation.modern
     @EnvironmentObject private var theme: DeveloperToolsThemeStore
 
@@ -559,7 +559,7 @@ private struct DeveloperWorkspaceSettings: View {
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var workspace: DeveloperWorkspace
     @State private var pattern = ""
-    @AppStorage(DeveloperWorkspace.automaticFoldersKey, store: DevDefaults.store) private var automaticFolders = true
+    @AppStorage(DeveloperWorkspace.automaticFoldersKey) private var automaticFolders = true
 
     private var page: String? { session.address?.absoluteString }
 

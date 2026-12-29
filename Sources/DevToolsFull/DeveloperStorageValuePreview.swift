@@ -43,7 +43,7 @@ struct DeveloperStorageValueDetails: View {
     let section: DeveloperApplicationSection
     let fields: [(String, String)]
     let valueIndex: Int?
-    @AppStorage("DeveloperStorageShowURLDecoded", store: DevDefaults.store) private var urlDecoded = false
+    @AppStorage("DeveloperStorageShowURLDecoded") private var urlDecoded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

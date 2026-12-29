@@ -1388,7 +1388,7 @@ struct DeveloperEventListenersView: View {
         _session = ObservedObject(wrappedValue: session)
         _elements = ObservedObject(wrappedValue: session.elements)
     }
-    @AppStorage("developerTools.listenerCategory", store: DevDefaults.store) private var category = "All"
+    @AppStorage("developerTools.listenerCategory") private var category = "All"
 
     var body: some View {
         let shown = session.listeners.filter {

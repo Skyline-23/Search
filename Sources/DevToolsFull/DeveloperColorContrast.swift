@@ -172,7 +172,7 @@ struct DeveloperContrastDetails: View {
     let foreground: DeveloperCSSColor
     let contrast: DeveloperStyleContrast
     let apply: ((DeveloperCSSColor) -> Void)?
-    @AppStorage(DeveloperContrastFix.apcaKey, store: DevDefaults.store) private var apca = false
+    @AppStorage(DeveloperContrastFix.apcaKey) private var apca = false
 
     var body: some View {
         let ratio = DeveloperCSSColor.contrast(foreground, contrast.background)

@@ -112,18 +112,18 @@ struct DeveloperDOMTreeView: View {
     @State private var accessibilityTree = false
     /// Long nodes wrap onto more lines, or stay on one, as DevTools'
     /// "Word wrap" setting. Off by default, as in Chrome.
-    @AppStorage("developerTools.elements.wrapLines", store: DevDefaults.store) private var wrapLines = false
+    @AppStorage("developerTools.elements.wrapLines") private var wrapLines = false
     /// Chrome's Badge settings: which badges the tree shows.
-    @AppStorage("developerTools.elements.badges.grid", store: DevDefaults.store) private var gridBadges = true
-    @AppStorage("developerTools.elements.badges.flex", store: DevDefaults.store) private var flexBadges = true
-    @AppStorage("developerTools.elements.badges.scroll", store: DevDefaults.store) private var scrollBadges = true
-    @AppStorage("developerTools.elements.badges.event", store: DevDefaults.store) private var eventBadges = true
-    @AppStorage("developerTools.elements.badges.subgrid", store: DevDefaults.store) private var subgridBadges = true
-    @AppStorage("developerTools.elements.badges.container", store: DevDefaults.store) private var containerBadges = true
-    @AppStorage("developerTools.elements.badges.scrollSnap", store: DevDefaults.store) private var scrollSnapBadges = true
-    @AppStorage("developerTools.elements.badges.topLayer", store: DevDefaults.store) private var topLayerBadges = true
-    @AppStorage("developerTools.elements.badges.slot", store: DevDefaults.store) private var slotBadges = true
-    @AppStorage("developerTools.elements.badges.anchor", store: DevDefaults.store) private var anchorBadges = true
+    @AppStorage("developerTools.elements.badges.grid") private var gridBadges = true
+    @AppStorage("developerTools.elements.badges.flex") private var flexBadges = true
+    @AppStorage("developerTools.elements.badges.scroll") private var scrollBadges = true
+    @AppStorage("developerTools.elements.badges.event") private var eventBadges = true
+    @AppStorage("developerTools.elements.badges.subgrid") private var subgridBadges = true
+    @AppStorage("developerTools.elements.badges.container") private var containerBadges = true
+    @AppStorage("developerTools.elements.badges.scrollSnap") private var scrollSnapBadges = true
+    @AppStorage("developerTools.elements.badges.topLayer") private var topLayerBadges = true
+    @AppStorage("developerTools.elements.badges.slot") private var slotBadges = true
+    @AppStorage("developerTools.elements.badges.anchor") private var anchorBadges = true
     @FocusState private var focus: Focus?
     /// The visible rows, flattened once per tree change (not per render).
     @StateObject private var tree: DeveloperDOMTreeModel

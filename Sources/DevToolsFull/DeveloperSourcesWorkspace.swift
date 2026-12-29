@@ -599,7 +599,7 @@ struct DeveloperWorkspaceNavigator: View {
     @FocusState private var nameFocused: Bool
     @State private var deleting: PendingDelete?
     /// Settings › Workspace › Automatic workspace folders.
-    @AppStorage(DeveloperWorkspace.automaticFoldersKey, store: DevDefaults.store) private var automaticFoldersOn = true
+    @AppStorage(DeveloperWorkspace.automaticFoldersKey) private var automaticFoldersOn = true
 
     private struct PendingDelete {
         let folder: DeveloperWorkspace.Folder

@@ -50,12 +50,12 @@ struct DeveloperPerformanceView: View {
     @State private var sawLoading = false
     @State private var input = DeveloperPerformanceInput()
     @State private var captureSettingsShown = false
-    @AppStorage(DeveloperPerformanceCapture.samplesKey, store: DevDefaults.store) private var jsSamplesDisabled = false
+    @AppStorage(DeveloperPerformanceCapture.samplesKey) private var jsSamplesDisabled = false
     @State private var screenshots = DeveloperPerformanceScreenshots.enabled
     @State private var addingAnnotation = false
     @State private var annotationLabel = ""
     @State private var annotationRange: ClosedRange<Double>?
-    @AppStorage(DeveloperPerformanceMemory.key, store: DevDefaults.store) private var memory = false
+    @AppStorage(DeveloperPerformanceMemory.key) private var memory = false
     /// Where the pointer is over the overview, for its screenshot.
     @State private var overviewHover: CGPoint?
     /// The sidebar's Insights, worked out when the recording changes, and
@@ -63,9 +63,9 @@ struct DeveloperPerformanceView: View {
     @State private var insights: [DeveloperPerformanceInsight] = []
     @State private var openInsight: String?
     @State private var hoveredInsight: String?
-    @AppStorage("developerTools.performance.sidebar", store: DevDefaults.store) private var showSidebar = true
+    @AppStorage("developerTools.performance.sidebar") private var showSidebar = true
     /// Dim 3rd parties, and the Main track's entries it greys.
-    @AppStorage(DeveloperPerformanceThirdParties.key, store: DevDefaults.store) private var dimThirdParties = false
+    @AppStorage(DeveloperPerformanceThirdParties.key) private var dimThirdParties = false
     @State private var thirdParty: Set<Int> = []
     /// The ranges zoomed into from the overview, above it.
     @State private var breadcrumbs = DeveloperPerformanceBreadcrumbs()

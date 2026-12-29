@@ -572,7 +572,7 @@ struct DeveloperDOMBreakpointsPane: View {
 struct DeveloperPropertiesPane: View {
     @ObservedObject var session: DeveloperToolsSession
     let node: Int
-    @AppStorage("developerTools.propertiesShowAll", store: DevDefaults.store) private var showAll = false
+    @AppStorage("developerTools.propertiesShowAll") private var showAll = false
     @State private var filter = ""
     @State private var items: [DeveloperToolsSession.PropertyItem] = []
 

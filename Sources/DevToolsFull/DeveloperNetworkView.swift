@@ -177,7 +177,7 @@ private struct DeveloperNetworkPanel: View {
     /// The filtered rows and the ruler, rebuilt only when what they read changes.
     @State private var cache = DeveloperNetworkRowsCache()
     /// Settings › Preferences › Network › Color-code resource types.
-    @AppStorage(DeveloperNetworkTypeColors.key, store: DevDefaults.store) private var colorCodeTypes = true
+    @AppStorage(DeveloperNetworkTypeColors.key) private var colorCodeTypes = true
 
     /// A column edge being dragged, with the width it started at.
     private struct Resize: Equatable {

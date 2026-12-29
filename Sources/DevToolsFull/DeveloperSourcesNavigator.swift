@@ -356,7 +356,7 @@ struct DeveloperSourcesNavigator: View {
     @ObservedObject var workspace: DeveloperWorkspace
     let filter: String
     @State private var tab = SourcesNavigatorTab.page
-    @AppStorage(DeveloperSourcesPreferences.autoRevealKey, store: DevDefaults.store) private var autoReveal = true
+    @AppStorage(DeveloperSourcesPreferences.autoRevealKey) private var autoReveal = true
     @State private var collapsed = Set<String>()
     /// The keyboard's row in the tree, and whether the tree has the keys.
     @State private var selection: String?
@@ -426,11 +426,11 @@ struct DeveloperSourcesNavigator: View {
     }
 
     /// The ⋮ menu's Group by Authored/Deployed (DeveloperSourcesGrouping.swift).
-    @AppStorage(SourceTree.groupByAuthoredKey, store: DevDefaults.store) private var groupByAuthored = false
+    @AppStorage(SourceTree.groupByAuthoredKey) private var groupByAuthored = false
 
     /// Settings › Sources › source maps; the navigator redraws as they change.
-    @AppStorage(DeveloperSourceMaps.javaScriptKey, store: DevDefaults.store) private var javaScriptSourceMaps = true
-    @AppStorage(DeveloperSourceMaps.cssKey, store: DevDefaults.store) private var cssSourceMaps = true
+    @AppStorage(DeveloperSourceMaps.javaScriptKey) private var javaScriptSourceMaps = true
+    @AppStorage(DeveloperSourceMaps.cssKey) private var cssSourceMaps = true
     private var sourceMapsOn: Bool { javaScriptSourceMaps || cssSourceMaps }
 
     private var contentScriptNodes: [SourceTreeNode] {

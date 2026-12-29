@@ -231,8 +231,8 @@ struct DeveloperComputedPane: View {
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var elements: DeveloperElementsState
     let node: Int
-    @AppStorage("developerTools.computedShowAll", store: DevDefaults.store) private var showAll = false
-    @AppStorage("developerTools.computedGroup", store: DevDefaults.store) private var group = false
+    @AppStorage("developerTools.computedShowAll") private var showAll = false
+    @AppStorage("developerTools.computedGroup") private var group = false
     @State private var closedGroups = Set<String>()
     @State private var filter = ""
     /// View computed value's filter: that property alone, until the
@@ -759,7 +759,7 @@ struct DeveloperColorSwatch: View {
     var onChange: ((String) -> Void)? = nil
     @State private var colorEdit: AnyCancellable?
     @State private var contrastShown = false
-    @AppStorage(DeveloperContrastFix.apcaKey, store: DevDefaults.store) private var apca = false
+    @AppStorage(DeveloperContrastFix.apcaKey) private var apca = false
 
     var body: some View {
         if let token = DeveloperColor.tokens(in: value).first, let color = DeveloperColor.nsColor(token) {
