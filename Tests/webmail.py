@@ -53,6 +53,21 @@ def gmail_ok(url):
             and q.get("su") == ["Hi & bye"] and q.get("body") == ["line 1\nline 2 é"])
 
 
+def gmail_destination(existing=()):
+    """Remember the tab opened by Search before the provider can redirect it.
+    Check its position and selection again after navigation settles."""
+    deadline = time.monotonic() + 1.5
+    opened = None
+    while time.monotonic() < deadline:
+        front = next((x for x in tabs() if x["active"] and x["id"] not in existing), None)
+        if front and urlsplit(front["url"]).hostname in ("mail.google.com", "accounts.google.com"):
+            opened = front["id"]
+            break
+        time.sleep(0.025)
+    time.sleep(max(0, deadline - time.monotonic()))
+    return opened
+
+
 def unregister():
     # Declaring mailto makes any copy of the app LaunchServices knows of a
     # candidate email app: the probe's build is forgotten again.
@@ -65,29 +80,31 @@ try:
     # in a tab.
     sv.setup(**{"links.little": False}); webmail("gmail"); sv.launch()
     before = len(tabs())
-    windows(action="link", url=LINK); time.sleep(1.5)
+    windows(action="link", url=LINK)
+    destination = gmail_destination()
     seen = mail()["seen"]
     t.ok("a mailto from another app becomes Gmail's compose page", len(seen) == 1 and seen[0].startswith("app: ")
          and gmail_ok(seen[0][5:]), seen)
     t.ok("in a tab (the blank one, here)", len(tabs()) in (before, before + 1), tabs())
     front = next(x for x in tabs() if x["active"])
     t.ok("in front, Gmail's (or Google's sign-in on the way to it)",
-         urlsplit(front["url"]).hostname in ("mail.google.com", "accounts.google.com"), front["url"])
+         front["id"] == destination, front["url"])
 
     # Clicked in a private tab's page: compose in an ordinary tab, beside it.
     # The page clicked in is the tab you're on, as it is for a real click.
     page = sv.cmd({"do": "open", "url": PAGE, "private": True}); time.sleep(2)
     sv.cmd({"do": "select", "id": page["id"]})
     t.ok("the page is a private tab", page["shy"], page)
-    count = len(tabs())
-    sv.cmd({"do": "tap", "id": page["id"], "selector": "#m"}); time.sleep(1.5)
+    existing = {x["id"] for x in tabs()}
+    sv.cmd({"do": "tap", "id": page["id"], "selector": "#m"})
+    destination = gmail_destination(existing)
     seen = mail()["seen"]
     now = tabs()
     t.ok("a mailto clicked in a page opens compose", seen[-1].startswith("page: ") and gmail_ok(seen[-1][6:]), seen)
-    t.ok("in a new tab", len(now) == count + 1, now)
+    t.ok("in a new tab", len(now) == len(existing) + 1 and destination is not None, now)
     at = [x["id"] for x in now].index(page["id"])
     beside = now[at + 1] if at + 1 < len(now) else {}
-    t.ok("next to the page", beside.get("active") and urlsplit(beside.get("url", "")).hostname in ("mail.google.com", "accounts.google.com"), now)
+    t.ok("next to the page", beside.get("active") and beside["id"] == destination, now)
     t.ok("an ordinary tab, not a private one", beside.get("shy") is False, beside)
     t.ok("the page stays where it was", next(x for x in now if x["id"] == page["id"])["url"] == PAGE, now)
 
