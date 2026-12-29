@@ -71,7 +71,6 @@ extension PreferenceEnvironment {
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
         case .followCookies: Shared.directory.websites.all.forEach(Store.followCookies)
-        case .portal(let value): CaptivePortal.shared.setEnabled(value)
         case .forgetPasswords: Vault.FillProof.forget()
         case .forgetCards: CardProof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value)

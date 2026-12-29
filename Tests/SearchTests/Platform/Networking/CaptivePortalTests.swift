@@ -19,7 +19,7 @@ final class CaptivePortalTests: XCTestCase {
     }
 
     func testOnlyPublicNamesAreAskedAbout() {
-        let portal = CaptivePortal.shared
+        let portal = CaptivePortal()
         XCTAssertTrue(portal.mayBeIntercepted("google.com"))
         XCTAssertTrue(portal.mayBeIntercepted("Gemini.com"))
         XCTAssertFalse(portal.mayBeIntercepted("router"))
@@ -29,7 +29,7 @@ final class CaptivePortalTests: XCTestCase {
     }
 
     func testTheFallbackPagesOwnNameStillGetsTheQuestion() {
-        let portal = CaptivePortal.shared
+        let portal = CaptivePortal()
         XCTAssertTrue(portal.isPortalHost("captive.apple.com"))
         XCTAssertFalse(portal.mayBeIntercepted("captive.apple.com"))
     }

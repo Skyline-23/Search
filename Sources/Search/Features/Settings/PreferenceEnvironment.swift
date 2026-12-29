@@ -50,7 +50,6 @@ struct PreferenceEnvironment {
         case flicks(Bool)
         case minimizes(Bool)
         case followCookies
-        case portal(Bool)
         case forgetPasswords
         case forgetCards
         case autocorrect(Bool)

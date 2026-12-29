@@ -62,7 +62,7 @@ struct LiveApplication: ApplicationSource {
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
-                                        portal: .shared, notifications: notifications),
+                                        portal: CaptivePortal(), notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
                                shortcuts: .shared, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
@@ -80,7 +80,7 @@ struct LiveApplication: ApplicationSource {
         window.directory.seedHistories(settings: window.defaults)
         window.pageServices.loading.shield.enabled = prefs.shielded
         window.pageServices.loading.shield.compile()
-        window.webPermissions.portal.setEnabled(prefs.detectsCaptivePortals)
+        window.webPermissions.portal.follow(prefs.$detectsCaptivePortals.eraseToAnyPublisher())
         window.pageServices.loading.filters.start()
         if #available(macOS 15.4, *) { window.extensionOwner.start(for: window) }
         if prefs.bench {

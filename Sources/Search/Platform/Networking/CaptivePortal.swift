@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import Network
 import Security
@@ -27,7 +28,7 @@ import os
 
 @MainActor
 final class CaptivePortal: ObservableObject {
-    static let shared = CaptivePortal()
+    private var preference: AnyCancellable?
 
     /// Where to sign in, while a sign-in is wanted and the bar has not been
     /// put away. Nil otherwise: that is what hides the bar.
@@ -62,7 +63,16 @@ final class CaptivePortal: ObservableObject {
     /// Tabs opened from the bar.
     private var openedFromBar: Set<UUID> = []
 
-    init() {}
+    deinit {
+        monitor?.cancel()
+        running?.cancel()
+    }
+
+    /// Subscribe on the first window, after session migration. No probe
+    /// or network monitor is needed for a disabled preference.
+    func follow(_ enabled: AnyPublisher<Bool, Never>) {
+        preference = enabled.removeDuplicates().sink { [weak self] on in self?.setEnabled(on) }
+    }
 
     // MARK: Lifecycle
 

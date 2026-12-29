@@ -1361,10 +1361,7 @@ final class Preferences: ObservableObject {
     /// the foot of the window offers the login page. Off unless turned on;
     /// while off nothing runs and nothing is sent.
     @Published var detectsCaptivePortals: Bool {
-        didSet {
-            store.set(detectsCaptivePortals, forKey: "network.captivePortal")
-            environment.effects.send(.portal(detectsCaptivePortals))
-        }
+        didSet { store.set(detectsCaptivePortals, forKey: "network.captivePortal") }
     }
     /// Ad-click IDs taken off links before the page loads (see
     /// Privacy.swift). On unless turned off.

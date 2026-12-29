@@ -1315,7 +1315,7 @@ struct ContentView: View {
             // it is answered (AgentBanner).
             AgentBar(browser: browser, agents: browser.automation.agents)
             // Wi-Fi that wants a sign-in; never in the way of the page.
-            CaptivePortalBar(browser: browser)
+            CaptivePortalBar(browser: browser, portal: browser.webPermissions.portal)
             if let ask = browser.asking {
                 Group {
                     if ask.screen { ScreenQuestion(browser: browser, ask: ask) }

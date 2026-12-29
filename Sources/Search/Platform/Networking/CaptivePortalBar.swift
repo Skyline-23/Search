@@ -5,7 +5,7 @@ import SwiftUI
 /// gets through (CaptivePortal), or with ✕ until the next sign-in network.
 struct CaptivePortalBar: View {
     @ObservedObject var browser: Browser
-    @ObservedObject private var portal = CaptivePortal.shared
+    @ObservedObject var portal: CaptivePortal
 
     var body: some View {
         Group {
