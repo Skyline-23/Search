@@ -293,13 +293,15 @@ private struct DeveloperNetworkPanel: View {
         .developerSheet(isPresented: $managingHeaders) {
             DeveloperNetworkHeaderColumnsSheet(options: $options)
         }
-        .onAppear {
-            shift.start()
-            lendKeys()
-        }
-        .onDisappear {
-            shift.stop()
-            DeveloperPanelKeys.network = nil
+        .onAppear { shift.start() }
+        .onDisappear { shift.stop() }
+        .onReceive(session.panelKeys.network.events) { request in
+            switch request.command {
+            case .find: openSearch()
+            case .detailsOpen: request.handled = options.selection != nil; return
+            case .closeDetails: options.selection = nil
+            }
+            request.handled = true
         }
         .onChange(of: options.selection) { _, id in
             if let id { lastSelection = id }
@@ -452,16 +454,6 @@ private struct DeveloperNetworkPanel: View {
     private func openSearch() {
         options.searchShown = true
         searchFocus += 1
-    }
-
-    /// ⌘F and Esc from DevTools' keys, which hear them before this view's
-    /// own shortcuts and the browser's (DeveloperToolsKeys).
-    private func lendKeys() {
-        let binding = $options
-        DeveloperPanelKeys.network = DeveloperPanelKeys.Network(
-            find: { openSearch() },
-            detailsOpen: { binding.wrappedValue.selection != nil },
-            closeDetails: { binding.wrappedValue.selection = nil })
     }
 
     /// Chrome's Network settings pane, under the toolbar while the gear is on.

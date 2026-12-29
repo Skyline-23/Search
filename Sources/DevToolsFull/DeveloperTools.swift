@@ -55,6 +55,7 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     let models = DeveloperSessionModels()
+    let panelKeys = DeveloperPanelKeys()
     let defaults: UserDefaults
     let shell: DeveloperToolsShell
     let files: DeveloperSourceFiles

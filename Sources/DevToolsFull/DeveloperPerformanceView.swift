@@ -211,16 +211,25 @@ struct DeveloperPerformanceView: View {
         }
         .onAppear {
             rebuild()
-            input.scroll = { scrolled($0) }
-            input.key = { pressed($0) }
             input.start()
-            lendKeys()
             session.liveMetrics.attach()
         }
         .onDisappear {
             input.stop()
-            DeveloperPanelKeys.performance = nil
             session.liveMetrics.detach()
+        }
+        .onReceive(input.events) { request in
+            let event = request.command
+            guard session.owns(event.window) else { return }
+            request.handled = event.type == .keyDown ? pressed(event) : scrolled(event)
+        }
+        .onReceive(session.panelKeys.performance.events) { request in
+            switch request.command {
+            case .save: saveProfile()
+            case .load: loadProfile()
+            case .find: openFind()
+            }
+            request.handled = true
         }
         .onChange(of: timelineKey) { _, _ in if !session.recordingTimeline { rebuild() } }
         .onChange(of: session.recordingTimeline) { _, recording in
@@ -1637,15 +1646,6 @@ struct DeveloperPerformanceView: View {
         DeveloperPerformanceFiles.load(into: session)
     }
 
-    /// ⌘S and ⌘O from DevTools' keys, which hear them before the browser's
-    /// Save Page and Open File (DeveloperToolsKeys).
-    private func lendKeys() {
-        DeveloperPanelKeys.performance = DeveloperPanelKeys.Performance(
-            save: { saveProfile() },
-            load: { loadProfile() },
-            find: { openFind() })
-    }
-
     private func rebuild() {
         guard timelineKey != cleared else { return }
         let fresh = DeveloperPerformanceProfile(session.timeline)
@@ -2328,29 +2328,20 @@ private struct DeveloperPerformanceDetails: View, Equatable {
 /// event stream while the panel is shown.
 @MainActor
 final class DeveloperPerformanceInput {
-    /// Returns true when it handled the event.
-    var scroll: (@MainActor (NSEvent) -> Bool)?
-    var key: (@MainActor (NSEvent) -> Bool)?
-    private var monitors: [Any] = []
+    private let input = DeveloperPanelInput<NSEvent>()
+    var events: AnyPublisher<DeveloperPanelInput<NSEvent>.Request, Never> { input.events }
+    private var monitor: Any?
 
     func start() {
-        guard monitors.isEmpty else { return }
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify], handler: { [weak self] event in
-            let handled = MainActor.assumeIsolated { self?.scroll?(event) ?? false }
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify, .keyDown]) { [weak input] event in
+            let handled = MainActor.assumeIsolated { input?.send(event) == true }
             return handled ? nil : event
-        }) {
-            monitors.append(monitor)
-        }
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
-            let handled = MainActor.assumeIsolated { self?.key?(event) ?? false }
-            return handled ? nil : event
-        }) {
-            monitors.append(monitor)
         }
     }
 
     func stop() {
-        for monitor in monitors { NSEvent.removeMonitor(monitor) }
-        monitors = []
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }

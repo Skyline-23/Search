@@ -328,7 +328,7 @@ final class DeveloperToolsKeys {
             picking: session.picking,
             panel: panel,
             numberKeysSwitchPanels: shell.numberKeysSwitchPanels,
-            detailsOpen: panel == .network && DeveloperPanelKeys.network?.detailsOpen() == true,
+            detailsOpen: panel == .network && session.panelKeys.network.send(.detailsOpen),
             searchResultsShown: !search.results.isEmpty
                 && (session.sourceTabs.searchShown
                     || (shell.drawerOpen && shell.drawerSelection == .tool(.search))))
@@ -473,9 +473,9 @@ struct DeveloperToolsContext {
         case .findInConsole:
             session.consoleStore.findShown = true
             session.consoleStore.findFocus += 1
-        case .findInNetwork: DeveloperPanelKeys.network?.find()
-        case .findInPerformance: DeveloperPanelKeys.performance?.find()
-        case .closeDetails: DeveloperPanelKeys.network?.closeDetails()
+        case .findInNetwork: session.panelKeys.network.send(.find)
+        case .findInPerformance: session.panelKeys.performance.send(.find)
+        case .closeDetails: session.panelKeys.network.send(.closeDetails)
         case .recordNetwork: session.recordNetwork.toggle()
         case .recordPerformance(let reload):
             if reload {
@@ -485,9 +485,8 @@ struct DeveloperToolsContext {
                 session.toggleTimeline()
             }
         case .performanceProfile(let save):
-            if let keys = DeveloperPanelKeys.performance {
-                if save { keys.save() } else { keys.load() }
-            } else if save {
+            if session.panelKeys.performance.send(save ? .save : .load) { return }
+            if save {
                 DeveloperPerformanceFiles.save(session)
             } else {
                 DeveloperPerformanceFiles.load(into: session)
@@ -507,30 +506,35 @@ struct DeveloperToolsContext {
     }
 }
 
-/// What a panel lends DevTools' keys while it is on screen, for the keys
-/// that act on its own view state (DeveloperToolsKeys).
+/// An AppKit monitor has to return the original event immediately if no
+/// visible panel handled it. Keep delivery synchronous on the UI actor.
+/// SwiftUI owns the subscription, so the inspection never retains its views.
 @MainActor
-enum DeveloperPanelKeys {
-    struct Network {
-        /// ⌘F: the Search pane, its field focused.
-        var find: @MainActor () -> Void
-        /// Whether a request's details are open, which Esc closes.
-        var detailsOpen: @MainActor () -> Bool
-        var closeDetails: @MainActor () -> Void
+final class DeveloperPanelInput<Command> {
+    @MainActor
+    final class Request {
+        let command: Command
+        var handled = false
+        init(_ command: Command) { self.command = command }
     }
 
-    static var network: Network?
+    private let requests = PassthroughSubject<Request, Never>()
+    private(set) lazy var events = requests.eraseToAnyPublisher()
 
-    struct Performance {
-        /// ⌘S: Save profile.
-        var save: @MainActor () -> Void
-        /// ⌘O: Load profile.
-        var load: @MainActor () -> Void
-        /// ⌘F: find in the timeline.
-        var find: @MainActor () -> Void
+    @discardableResult
+    func send(_ command: Command) -> Bool {
+        let request = Request(command)
+        requests.send(request)
+        return request.handled
     }
+}
 
-    static var performance: Performance?
+@MainActor
+final class DeveloperPanelKeys {
+    enum Network { case find, detailsOpen, closeDetails }
+    enum Performance { case save, load, find }
+    let network = DeveloperPanelInput<Network>()
+    let performance = DeveloperPanelInput<Performance>()
 }
 
 /// Hosts DevTools in a view of its own, so the key monitor can tell when
