@@ -33,11 +33,15 @@ final class BenchClientGoneTests: XCTestCase {
         }
         XCTAssertTrue(one.running)
         XCTAssertTrue(two.running)
+        XCTAssertTrue(one.screens.isWatching)
+        XCTAssertTrue(two.screens.isWatching)
         a.automation.bench.approval.grant()
         XCTAssertTrue(a.automation.bench.approval.given)
         XCTAssertFalse(b.automation.bench.approval.given)
         XCTAssertNotNil(try answer(from: one.socket)["tabs"])
         one.stop()
+        XCTAssertFalse(one.screens.isWatching)
+        XCTAssertTrue(two.screens.isWatching)
         XCTAssertFalse(FileManager.default.fileExists(atPath: one.socket.path))
         XCTAssertNotNil(try answer(from: two.socket)["tabs"])
         XCTAssertTrue(two.running)
@@ -77,7 +81,7 @@ final class BenchClientGoneTests: XCTestCase {
         defer { close(peer) }
         var room = Int32(4096)
         XCTAssertEqual(setsockopt(pair[0], SOL_SOCKET, SO_SNDBUF, &room, socklen_t(MemoryLayout<Int32>.size)), 0)
-        let client = try XCTUnwrap(BenchClient(fd: pair[0]))
+        let client = try XCTUnwrap(BenchClient(fd: pair[0], screens: BenchScreens()))
         defer { client.drop() }
         var closed = 0
         let watch = client.requests.sink(receiveCompletion: { _ in closed += 1 }, receiveValue: { _ in })

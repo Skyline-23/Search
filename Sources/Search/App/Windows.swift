@@ -609,7 +609,7 @@ final class Browsers {
         }
         browser.shut = false
         if let window = browser.window {
-            Bench.keepOff(window)
+            if Store.testing { automation.bench.screens.keepOff() }
             // A hidden probe stays hidden: ordered front, its window shows
             // the app again (an extension's windows.update focused, which
             // Claude's panel asks for whenever its window isn't key).
@@ -728,7 +728,7 @@ final class Browsers {
             .first
             ?? browserWindows(in: NSApp.windows).first { !isAway($0) && !$0.isMiniaturized }
         guard let window = candidate else { return false }
-        Bench.keepOff(window)
+        if Store.testing { automation.bench.screens.keepOff() }
         window.makeKeyAndOrderFront(nil)
         comeForward()
         return true
@@ -911,7 +911,7 @@ final class Browsers {
         // to report: told first, a popup's windows.update and getCurrent met
         // a window with no frame and no NSWindow behind it (#408, lulkebit).
         register(browser)
-        Bench.keepOff(window)
+        if Store.testing { automation.bench.screens.keepOff() }
         // One of a merged window: never animated in or out, and one tucked
         // behind another profile's stays out of sight (see OneWindow.swift).
         if browser.mergeID != nil { window.animationBehavior = .none }
@@ -1008,7 +1008,7 @@ final class Browsers {
         let windows = away
         away = []
         for window in windows {
-            Bench.keepOff(window)
+            if Store.testing { automation.bench.screens.keepOff() }
             window.orderFront(nil)
         }
         restoreOnce()

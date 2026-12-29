@@ -7,6 +7,7 @@ import Foundation
 final class BenchClient {
     let reply = AutomationReply()
     private let fd: Int32
+    private let screens: BenchScreens
     private let input = PassthroughSubject<[String: Any], Never>()
     var requests: AnyPublisher<[String: Any], Never> { input.eraseToAnyPublisher() }
 
@@ -19,7 +20,8 @@ final class BenchClient {
     private var closed = false
 
     /// Takes ownership of the descriptor, including on failure.
-    init?(fd: Int32) {
+    init?(fd: Int32, screens: BenchScreens) {
+        self.screens = screens
         let flags = fcntl(fd, F_GETFL)
         guard flags != -1, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else {
             close(fd)
@@ -64,7 +66,7 @@ final class BenchClient {
         answered = true
         reader.cancel()
         var answer = answer
-        if !Bench.caught.isEmpty { answer["onScreen"] = Bench.caught }
+        if !screens.caught.isEmpty { answer["onScreen"] = screens.caught }
         bytes = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data("{\"error\":\"unwritable answer\"}".utf8)
         bytes.append(0x0A)
         flush()
