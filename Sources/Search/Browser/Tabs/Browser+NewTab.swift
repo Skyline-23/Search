@@ -61,7 +61,7 @@ extension Browser {
             return blank
         }
         keepDraft()
-        let tab = Tab(configuration: Web.configuration(space: spaceID))
+        let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
         prepare(tab)
         tabs.insert(tab, at: placeForNewTab())
         leaving()
@@ -231,7 +231,7 @@ extension Browser {
             // unless that page focused a box of its own last time.
             editing = coverExtensionNewTab(tab)
         } else {
-            tab = Tab(configuration: Web.configuration(space: spaceID))
+            tab = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
             prepare(tab)
             tab.groupID = id
             tabs.insert(tab, at: endOfGroup(id, in: tabs))
@@ -259,7 +259,7 @@ extension Browser {
         guard !privateWindow else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let url = Browser.page(url)
-        let page = Tab(configuration: Browser.extensionConfiguration(for: url, profileID: profileID) ?? Web.configuration(space: spaceID))
+        let page = Tab(services: pageServices, configuration: Browser.extensionConfiguration(for: url, profileID: profileID) ?? pageServices.configuration(space: spaceID))
         prepare(page)
         page.groupID = tab.groupID
         replaceSplitMember(tab.id, with: page.id)

@@ -21,12 +21,14 @@ import WebKit
 
 @MainActor
 final class LoadTurns {
-    static let shared = LoadTurns()
+    private let settings: UserDefaults
+
+    init(settings: UserDefaults) { self.settings = settings }
 
     /// How many pages out of sight load at once: half the Mac's processors,
     /// from two to eight; or `load.turns`, for the bench and the measurements.
-    static var at: Int {
-        let set = Store.settings.integer(forKey: "load.turns")
+    var at: Int {
+        let set = settings.integer(forKey: "load.turns")
         return set > 0 ? set : min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
     }
 
@@ -49,6 +51,7 @@ final class LoadTurns {
 
     private var turns: [ObjectIdentifier: Turn] = [:]
     private var waiting: [Waiting] = []
+    private var draining = false
 
     /// How many pages out of sight are loading in their turn, and waiting
     /// for one, for the bench.
@@ -71,7 +74,7 @@ final class LoadTurns {
         finish(ObjectIdentifier(view), next: false)
         if Self.inSight(view) {
             _ = load()
-        } else if turns.count < Self.at {
+        } else if turns.count < at {
             run(view, load)
         } else {
             waiting.append(Waiting(view: view, load: load))
@@ -86,6 +89,12 @@ final class LoadTurns {
         guard let index = waiting.firstIndex(where: { $0.view === view }) else { return }
         let load = waiting.remove(at: index).load
         _ = load()
+    }
+
+    /// A page that leaves this application must not start an old queued load.
+    func remove(_ view: PageView) {
+        waiting.removeAll { $0.view == nil || $0.view === view }
+        finish(ObjectIdentifier(view))
     }
 
     private func run(_ view: PageView, _ load: Load) {
@@ -122,9 +131,14 @@ final class LoadTurns {
     }
 
     private func next() {
+        // A stale load can finish synchronously. Drain it in this loop
+        // instead of recursively entering the next waiting page.
+        guard !draining else { return }
+        draining = true
+        defer { draining = false }
         // Views gone since they took their turn give it back.
         for (id, turn) in turns where turn.view == nil { finish(id, next: false) }
-        while turns.count < Self.at, !waiting.isEmpty {
+        while turns.count < at, !waiting.isEmpty {
             let first = waiting.removeFirst()
             guard let view = first.view else { continue }
             if Self.inSight(view) {

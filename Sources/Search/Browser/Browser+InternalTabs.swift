@@ -39,7 +39,7 @@ extension Browser {
                blank.draft.isEmpty, typed.isEmpty {
                 tab = blank
             } else {
-                tab = Tab(configuration: Web.configuration(space: spaceID))
+                tab = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
                 prepare(tab)
                 if let ghost {
                     let group = regroup(ghost)

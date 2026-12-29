@@ -56,7 +56,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// `front: false` makes it without showing it — for the bench, which
     /// must never put a window on screen.
     static func show(_ url: URL, for browser: Browser, front: Bool = true, space: UUID? = nil) {
-        let tab = Tab(configuration: Web.configuration(space: space ?? browser.spaceID))
+        let tab = Tab(services: browser.pageServices, configuration: browser.pageServices.configuration(space: space ?? browser.spaceID))
         browser.prepare(tab)
         tab.go(to: url)
         show(tab, for: browser, front: front, space: space)

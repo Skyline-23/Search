@@ -6,12 +6,19 @@ import WebKit
 struct WebServices {
     let shield: Shield
     let portal: CaptivePortal
-    let icons: Favicons
+    var icons: Favicons
     let appearance: Dusk
     let styles: SiteStyles
     let scripts: UserScripts
     let panels: () -> SidePanelPages
     let notifications: () -> SiteNotifications
+    var dev: () -> DevMode
+    var mediaKeys: () -> MediaKeysKeeper
+    let drafts: PageDrafts
+    let ambient: YouTubeAmbient
+    let proxy: () -> BrowserProxy
+    let servers: () -> LocalServers
+    let watchScreen: (WKWebView) -> Void
     let contacts: () -> MeCard
     let shortcuts: () -> ShortcutStore
     let watchCapture: (WKWebView, WKFrameInfo) -> Void

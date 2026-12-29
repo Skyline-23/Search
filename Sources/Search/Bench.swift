@@ -600,7 +600,7 @@ final class Bench {
         case "turns":
             // Pages out of sight loading in their turn, and waiting for one
             // (LoadTurns), beside the tabs whose pages say they are loading.
-            answer(["at": LoadTurns.at, "inTurn": LoadTurns.shared.loadingCount, "waiting": LoadTurns.shared.waitingCount,
+            answer(["at": browser.pageServices.turns.at, "inTurn": browser.pageServices.turns.loadingCount, "waiting": browser.pageServices.turns.waitingCount,
                     "loading": browser.tabs.filter(\.loading).count,
                     "webLoading": browser.tabs.filter { $0.built?.isLoading == true }.count])
 
@@ -662,7 +662,7 @@ final class Bench {
                 for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
                 watching.removeAll()
                 answer(["passes": passes, "browserTold": told, "tabsTold": tabsTold,
-                        "loading": browser.tabs.filter(\.loading).count, "turns": LoadTurns.at])
+                        "loading": browser.tabs.filter(\.loading).count, "turns": browser.pageServices.turns.at])
             }
 
         case "tiles":
@@ -5136,7 +5136,7 @@ final class Bench {
                 let fresh = request["fresh"] as? Bool == true
                 let home = live.superview
                 let homeFrame = live.frame
-                let page = fresh ? WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: Web.configuration()) : live
+                let page = fresh ? WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: browser.pageServices.configuration()) : live
                 if !fresh {
                     live.removeFromSuperview()
                     live.frame = NSRect(origin: .zero, size: rect.size)
@@ -7929,7 +7929,7 @@ final class Bench {
                   let index = request["index"] as? Int
             else { answer(["error": "split insert needs URL and index"]); return }
             // Its window's store, not the space last in front's (#2276).
-            let page = Tab(shy: browser.privateWindow, configuration: Web.configuration(shy: browser.privateWindow, space: browser.spaceID))
+            let page = Tab(services: browser.pageServices, shy: browser.privateWindow, configuration: browser.pageServices.configuration(shy: browser.privateWindow, space: browser.spaceID))
             browser.prepare(page)
             browser.insert(page, at: index)
             page.go(to: url)

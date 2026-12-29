@@ -427,7 +427,7 @@ extension Browser {
         }
         tabs.remove(at: index)
         removeEmptyGroup(tab.groupID)
-        if tabs.isEmpty { adopt(Tab(configuration: Web.configuration(space: spaceID))) }
+        if tabs.isEmpty { adopt(Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))) }
 
         tab.rehome(in: id)
         // Its group stays behind: the space it goes to has groups of its own

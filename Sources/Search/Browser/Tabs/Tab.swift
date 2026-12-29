@@ -100,89 +100,14 @@ enum Web {
         return pool
     }()
 
-    /// `space`: the space the tab belongs to, when it is not the one on
-    /// screen — a parked row made ahead of time (see Spaces.swift).
-    /// `store`: a shy tab's own, for one opened from it — a link followed
-    /// out of a private page is still signed in to whatever that page was.
     static func configuration(shy: Bool = false, space: UUID? = nil, store: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
-        let config = WKWebViewConfiguration()
-        // The real store, not the ephemeral one: staying signed in between
-        // launches is the difference between a browser and a preview pane. A
-        // shy tab gets its own store, which exists only while it does — its own
-        // cookies, its own sign-ins, and nothing left behind when it closes.
-        // With spaces on, each space's tabs share a store of that space's.
-        config.websiteDataStore = store ?? (shy ? .nonPersistent() : MainActor.assumeIsolated { Spaces.store(for: space ?? Spaces.current) })
-        // A private tab's store is made right here and is in no list, so the
-        // proxy is put on it here too, or a private tab alone would go direct.
-        if shy {
-            let own = config.websiteDataStore
-            MainActor.assumeIsolated { BrowserProxy.shared.attach(own, profile: Spaces.profile(of: space ?? Spaces.current), private: true) }
-        }
-        // Web notifications go through the store (see Notifications.swift);
-        // a private tab's is left without, and a page there is refused.
-        if !shy { let kept = config.websiteDataStore; MainActor.assumeIsolated { SiteNotifications.shared.attach(kept) } }
-        config.processPool = Web.pool
-        // A test run's pretend camera and microphone (see ExtensionCapture).
-        if #available(macOS 15.4, *), Store.testing { ExtensionCapture.mockDevices(config.preferences) }
-        // Chrome extensions see every page but a private one, unless Settings
-        // › Extensions lets one in, and WebKit then lets in only that one.
-        // The controller has to be there when the view is made; it can't be
-        // added after.
-        if #available(macOS 15.4, *) {
-            MainActor.assumeIsolated {
-                let id = space.map(Spaces.profile(of:))
-                    ?? store.flatMap(Profiles.profile(of:))
-                    ?? store?.identifier.map(Spaces.profile(of:))
-                    ?? Spaces.profile(of: Spaces.current)
-                let owner = Extensions.of(id)
-                if !shy || owner.contexts.values.contains(where: \.hasAccessToPrivateData) { owner.attach(config) }
-            }
-        }
-        // Left alone, WKWebView says only "AppleWebKit … (KHTML, like Gecko)" —
-        // no browser, no version. Google reads that as something it doesn't
-        // recognise and serves the stripped-back page from a decade ago:
-        // no side panel, no dark mode, none of the modern tabs. Naming a
-        // version turns it into the same string Safari sends, and the modern
-        // page comes back.
-        config.applicationNameForUserAgent = Web.userAgentName
-        config.allowsAirPlayForMediaPlayback = true
-        // Off by default on macOS, which is why a full-screen button on a video
-        // did nothing at all: the page asks, and WebKit refuses without a word.
-        config.preferences.isElementFullscreenEnabled = true
-        // WebKit's synchronous popup check rejects async POST sign-ins.
-        // The UI delegate instead consumes a recent trusted interaction
-        // recorded in Search's isolated world (see PopupGesture.swift).
-        config.preferences.javaScriptCanOpenWindowsAutomatically = true
-        // Sound waits for a click, as everywhere; video too when Settings
-        // says videos wait (Never Auto-Play, in Safari's words).
-        config.mediaTypesRequiringUserActionForPlayback = Web.playback
-        MainActor.assumeIsolated {
-            PrivacySignal.apply(to: config, shy: shy)
-            ClickIDs.apply(to: config.preferences, shy: shy)
-        }
-        HTTPSFirst.apply(to: config)
-        // Answers nothing but a site let reach this Mac's servers; it can't
-        // be added once the view is made.
-        MainActor.assumeIsolated { config.setURLSchemeHandler(LocalServers.shared, forURLScheme: LocalServers.scheme) }
-        if Store.testing, !Store.measuring { config.preferences.inactiveSchedulingPolicy = .none }
-        systemAndWebFonts(config.preferences)
-        inspector(config.preferences)
-        backspaceStays(config.preferences)
-        tabLinks(config.preferences)
-        NativePiP.allow(config.preferences)
-        return config
+        MainActor.assumeIsolated { PageServices.live.configuration(shy: shy, space: space, store: store) }
     }
 
-    /// What a page may not play until it is clicked or a key pressed, as
-    /// Settings › Auto-play says: sound (Stop Media with Sound), video as
-    /// well (Never Auto-Play), or nothing (Allow All Auto-Play).
-    static var playback: WKAudiovisualMediaTypes {
-        if Store.settings.bool(forKey: Preferences.waitsKey) { return .all }
-        return Store.settings.bool(forKey: Preferences.soundKey) ? [] : .audio
-    }
+    static var playback: WKAudiovisualMediaTypes { MainActor.assumeIsolated { PageServices.live.playback } }
 
     /// Every live page view, for preferences that apply across windows and for the bench.
-    @MainActor static let pages = NSHashTable<PageView>.weakObjects()
+    @MainActor static var pages: NSHashTable<PageView> { PageServices.live.views }
 
     /// Closes a view's page now, as freeing the view would. The name is
     /// outside the public framework, so it is asked first.
@@ -272,8 +197,8 @@ enum Web {
     /// Backspace goes back turns it on (idea 1120): WebKit then goes back
     /// only for a ⌫ nothing in the page took — not in a field or editable
     /// text, not one the page stopped — with no ⌘, ⌥ or ⌃ held.
-    static func backspaceStays(_ preferences: WKPreferences) {
-        backspace(preferences, goesBack: Store.settings.bool(forKey: Preferences.backspaceKey))
+    static func backspaceStays(_ preferences: WKPreferences, settings: UserDefaults = Store.settings) {
+        backspace(preferences, goesBack: settings.bool(forKey: Preferences.backspaceKey))
     }
 
     static func backspace(_ preferences: WKPreferences, goesBack: Bool) {
@@ -295,8 +220,8 @@ enum Web {
     /// off there as here (#2107). ⌥Tab does the other one either way, which
     /// WebKit decides. Buttons and other controls also follow the Mac's own
     /// System Settings › Keyboard › Keyboard navigation, as in Safari.
-    static func tabLinks(_ preferences: WKPreferences) {
-        preferences.tabFocusesLinks = Store.settings.bool(forKey: Preferences.tabLinksKey)
+    static func tabLinks(_ preferences: WKPreferences, settings: UserDefaults = Store.settings) {
+        preferences.tabFocusesLinks = settings.bool(forKey: Preferences.tabLinksKey)
     }
 
     /// The switch turned: every page open now follows it, without a reload.
@@ -323,62 +248,6 @@ enum Muter {
         typealias Write = @convention(c) (AnyObject, Selector, UInt) -> Void
         let state = unsafeBitCast(web.method(for: get), to: Read.self)(web, get)
         unsafeBitCast(web.method(for: set), to: Write.self)(web, set, muted ? state | 1 : state & ~UInt(1))
-    }
-}
-
-/// Sites you let play sound by themselves, from the site card: Safari's
-/// per-site Allow All Auto-Play (#223). Every other site follows Settings ›
-/// Auto-play: Stop Media with Sound, the default, keeps sound waiting for a
-/// click; Allow All Auto-Play lets every site play with its sound; Never
-/// Auto-Play lets no site play by itself, whatever its card says. A site's
-/// switch is remembered, as its zoom is, and never from a private tab.
-///
-/// WebKit takes it for each page as it loads, through the page's own
-/// preferences, under a name outside the public framework — asked for
-/// first, as `Muter` asks, so a WebKit without it only leaves the site
-/// waiting for a click. Its values, checked on macOS 26: 0 the default,
-/// 1 allow, 2 allow without sound, 3 deny.
-enum Autoplay {
-    private static func key(_ host: String) -> String { "autoplay." + host }
-
-    static func allowed(_ host: String) -> Bool {
-        Store.settings.bool(forKey: key(host))
-    }
-
-    /// Off keeps nothing, as a site at the usual zoom keeps nothing.
-    static func set(_ on: Bool, for host: String) {
-        if on {
-            Store.settings.set(true, forKey: key(host))
-        } else {
-            Store.settings.removeObject(forKey: key(host))
-        }
-    }
-
-    /// For a page about to load at `url`, in a view made with `made`:
-    /// allowed to play, held to what Settings › Auto-play says now, or left
-    /// alone. WebKit fixes `made` when the view is made, so a tab open
-    /// before the choice moved — and a link opened from it, with a copy of
-    /// its configuration — kept the old answer until it slept. The page's
-    /// own policy says what the choice says instead, from its next load.
-    static func apply(to preferences: WKWebpagePreferences, for url: URL, shy: Bool,
-                      made: WKAudiovisualMediaTypes) {
-        let waits = Store.settings.bool(forKey: Preferences.waitsKey)
-        let all = !waits && Store.settings.bool(forKey: Preferences.soundKey)
-        let policy: Int
-        if all || (!waits && !shy && url.host().map(allowed) == true) {
-            policy = 1
-        } else if waits, !made.contains(.video) {
-            policy = 3
-        } else if !waits, made != .audio {
-            // Made under Never or Allow All: sound waits again.
-            policy = 2
-        } else {
-            return
-        }
-        let set = NSSelectorFromString("_setAutoplayPolicy:")
-        guard preferences.responds(to: set) else { return }
-        typealias Setter = @convention(c) (AnyObject, Selector, Int) -> Void
-        unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, policy)
     }
 }
 
@@ -421,6 +290,7 @@ struct ReadingFill: View {
 
 @MainActor
 final class Tab: ObservableObject, Identifiable, HandsKeysBack {
+    private(set) var services: PageServices
     let id = UUID()
 
     /// The page. Built the first time anyone asks for it, not when the tab
@@ -451,7 +321,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private var configuration: WKWebViewConfiguration {
         get {
             if let made { return made }
-            let config = Web.configuration(shy: shy, store: store)
+            let config = services.configuration(shy: shy, store: store)
             made = config
             return config
         }
@@ -495,6 +365,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     weak var delegate: (WKNavigationDelegate & WKUIDelegate)? {
         didSet {
             if let window = delegate as? Browser {
+                if services !== window.pageServices {
+                    services = window.pageServices
+                    if let built {
+                        built.attach(to: services)
+                        followPullRequests()
+                    }
+                }
                 passkeyRelay.bind(window.signIn.passkeys, page: built)
             }
             built?.navigationDelegate = delegate
@@ -636,7 +513,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             if let url = built.url { committed = url }
             PrintSheet.didCommit(self)
             let site = SiteStyles.host(of: built.url)
-            SiteFonts.hand(SiteStyles.shared.css(on: site), of: site, to: built)
+            SiteFonts.hand(services.web.styles.css(on: site), of: site, to: built)
             DevToolsPackages.documentChanged(built)
         }
         // A link followed out of an article is a page, not an article: ⇧⌘R
@@ -740,7 +617,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return
         }
         guard !seekingTwin else { return }
-        guard Shared.prefs.readsTwins else {
+        guard services.prefs.readsTwins else {
             guess(done)
             return
         }
@@ -819,7 +696,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Set only when it is another picture: each setting draws this tab's
         // row again, and an icon arriving for a site sets it on every tab of
         // that site in every window.
-        let new = page.map(\.glyph) ?? Favicons.shared.cached(for: address, shy: shy)
+        let new = page.map(\.glyph) ?? services.web.icons.cached(for: address, shy: shy)
         if icon !== new { icon = new }
     }
 
@@ -986,8 +863,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// What a site opens at until you zoom it yourself: Settings › General ›
     /// Page zoom. Read from the file, not from the one object the window holds.
-    static var defaultZoom: CGFloat {
-        CGFloat(Store.settings.object(forKey: "pageZoom") as? Double ?? 1)
+    var defaultZoom: CGFloat {
+        CGFloat(services.settings.object(forKey: "pageZoom") as? Double ?? 1)
     }
 
     /// Remembered for the site, not for the tab: setting a paper's type to
@@ -995,17 +872,17 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// size every site starts at keeps nothing, and follows that size.
     func rememberZoom() {
         guard let host = address?.host(), !shy else { return }
-        if abs(zoom - Tab.defaultZoom) < 0.01 {
-            Store.settings.removeObject(forKey: "zoom." + host)
+        if abs(zoom - defaultZoom) < 0.01 {
+            services.settings.removeObject(forKey: "zoom." + host)
         } else {
-            Store.settings.set(Double(zoom), forKey: "zoom." + host)
+            services.settings.set(Double(zoom), forKey: "zoom." + host)
         }
     }
 
     func applyRememberedZoom() {
         guard let host = address?.host() else { return }
-        let kept = (Store.settings.object(forKey: "zoom." + host) as? Double).map { CGFloat($0) }
-            ?? Tab.defaultZoom
+        let kept = (services.settings.object(forKey: "zoom." + host) as? Double).map { CGFloat($0) }
+            ?? defaultZoom
         guard abs(kept - web.pageZoom) > 0.004 else { return }
         web.pageZoom = kept
         zoom = kept
@@ -1333,7 +1210,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published var tidy: Tidied?
 
     var worn: String? {
-        guard let tidy, Shared.prefs.tidiesTitles, tidy.of == TidyTitles.plain(title) else { return nil }
+        guard let tidy, services.prefs.tidiesTitles, tidy.of == TidyTitles.plain(title) else { return nil }
         return tidy.text
     }
 
@@ -1370,7 +1247,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var leftByLastClose = false
 
     var isFloatingPlaceholder: Bool {
-        leftByLastClose && Shared.prefs.floatingNewTab && isBlank && pending == nil
+        leftByLastClose && services.prefs.floatingNewTab && isBlank && pending == nil
             && draft.isEmpty && pin == nil && groupID == nil && name == nil && !shy && !bench
     }
 
@@ -1417,7 +1294,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// pin woken, or closed with ⌘W, says so, and only while that switch
     /// is on.
     private func keptInViewChanged() {
-        guard pin != nil, Shared.prefs.folderKeepsOpen else { return }
+        guard pin != nil, services.prefs.folderKeepsOpen else { return }
         (delegate as? Browser)?.objectWillChange.send()
     }
 
@@ -1429,7 +1306,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// looks it.
     /// Settings › Tabs › Dim pins not opened since launch, off unless
     /// chosen, has those look it too (#2140).
-    var looksAsleep: Bool { Tab.looksAsleep(asleep: asleep, pinned: pin != nil, restored: restored, dimsWaitingPins: Shared.prefs.dimsWaitingPins) }
+    var looksAsleep: Bool { Tab.looksAsleep(asleep: asleep, pinned: pin != nil, restored: restored, dimsWaitingPins: services.prefs.dimsWaitingPins) }
 
     nonisolated static func looksAsleep(asleep: Bool, pinned: Bool, restored: Bool, dimsWaitingPins: Bool) -> Bool {
         asleep && (dimsWaitingPins || !(pinned && restored))
@@ -1485,7 +1362,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func refreshPageColor() {
         // WebKit can report white before it presents even a dark page.
         guard needsTopColor, let web = built, !web.unpainted, !web.isLoading, web.url != nil else { return }
-        guard Shared.prefs.tintsAddress, Shared.prefs.toolbar else {
+        guard services.prefs.tintsAddress, services.prefs.toolbar else {
             // A little window also uses the page background under its line.
             let color: NSColor? = web.underPageBackgroundColor ?? web.themeColor
             if color != pageColor { pageColor = color }
@@ -1709,10 +1586,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         return "New Tab"
     }
 
-    init(shy: Bool = false, bench: Bool = false, configuration: WKWebViewConfiguration? = nil) {
+    init(services: PageServices, shy: Bool = false, bench: Bool = false, configuration: WKWebViewConfiguration? = nil) {
+        self.services = services
         self.shy = shy
         self.bench = bench
-        let configuration = configuration ?? Web.configuration(shy: shy)
+        let configuration = configuration ?? services.configuration(shy: shy)
         made = configuration
         store = configuration.websiteDataStore
         if Store.testing { Tab.live.add(self) }
@@ -1721,7 +1599,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A tab of space `space` whose configuration is made only when its
     /// page is: one brought back from the last session, most of which are
     /// never opened before the next quit.
-    init(space: UUID) {
+    init(services: PageServices, space: UUID) {
+        self.services = services
         shy = false
         bench = false
         store = Spaces.store(for: space)
@@ -1733,7 +1612,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// profile's store, with its cookies, for a picture: it has an empty
     /// one of no profile's, so that even a load by mistake would carry
     /// nothing of either profile.
-    init(drawing: Void) {
+    init(services: PageServices, drawing: Void) {
+        self.services = services
         shy = false
         bench = false
         store = Tab.drawingStore
@@ -1748,6 +1628,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// (Tests/memory_close.py): a tab closed and still counted here is
     /// held by something, and so may be its page.
     static let live = NSHashTable<Tab>.weakObjects()
+
+    private func followPullRequests() {
+        pullRequestPreference = services.prefs.$showsPullRequestStatus.dropFirst().sink { [weak self] on in
+            if on {
+                self?.readPullRequestStatus(enabled: true)
+            } else {
+                self?.clearPullRequestStatus()
+            }
+        }
+    }
 
     private func build() -> PageView {
         // Here rather than in Web.configuration: a tab's configuration is
@@ -1830,12 +1720,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Safari's Develop menu can reach it, and so can the page's own
         // Inspect Element — a configuration handed over by an opener included.
         Web.inspectable(web)
-        Web.pages.add(web)
+        web.attach(to: services)
         InWindowFullScreen.update(web)
         NativePiP.allow(web.configuration.preferences)
         web.navigationDelegate = delegate
         web.uiDelegate = uiDelegate(delegate)
-        if #available(macOS 15.4, *) { ExtensionCapture.shared.watchScreen(web) }
+        services.web.watchScreen(web)
         callWatch?.stop()
         callWatch = CallWatch(web) { [weak self, weak web] in
             guard let self, let web, web === self.built else { return }
@@ -1863,8 +1753,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(iconChanges, contentWorld: Web.world, name: IconRelay.name)
         controller.add(forms, contentWorld: Web.world, name: FormRelay.name)
         controller.add(cardRelay, contentWorld: Web.world, name: CardRelay.name)
-        controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
-        controller.add(YouTubeAmbient.shared, contentWorld: Web.world, name: YouTubeAmbient.name)
+        controller.add(services.web.drafts, contentWorld: Web.world, name: PageDrafts.name)
+        controller.add(services.web.ambient, contentWorld: Web.world, name: YouTubeAmbient.name)
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
         hovered.tab = self
         controller.add(hovered, contentWorld: .defaultClient, name: HoveredLink.name)
@@ -1874,15 +1764,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         meetPiP.tab = self
         controller.add(meetPiP, contentWorld: Web.world, name: MeetPiPRelay.name)
         PopupGestureRelay.install(on: controller)
-        Shield.shared.protect(controller)
+        services.web.shield.protect(controller)
         built = web
-        pullRequestPreference = Shared.prefs.$showsPullRequestStatus.dropFirst().sink { [weak self] on in
-            if on {
-                self?.readPullRequestStatus(enabled: true)
-            } else {
-                self?.clearPullRequestStatus()
-            }
-        }
+        followPullRequests()
         // Set before loadAndVerify gives this view a page: a tab restored or
         // woken muted must not make its first sound while that page boots.
         if muted { Muter.set(true, on: web) }
@@ -1929,7 +1813,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                         self.committed = fresh
                     }
                     if moved { self.adoptIcon() }
-                    if Shared.prefs.showsPullRequestStatus, self.built?.isLoading == false {
+                    if self.services.prefs.showsPullRequestStatus, self.built?.isLoading == false {
                         self.readPullRequestStatus(enabled: true)
                     }
                     // A darkened page that moved to another address of its
@@ -1992,7 +1876,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                         page.leavesInWindowFullScreenOnEntry = false
                         InWindowFullScreen.ended(page)
                         page.superview?.needsLayout = true
-                        if page.usesInWindowFullScreen != Store.settings.bool(forKey: InWindowFullScreen.key) {
+                        if page.usesInWindowFullScreen != page.pageServices.settings.bool(forKey: InWindowFullScreen.key) {
                             DispatchQueue.main.async { [weak page] in
                                 if let page { InWindowFullScreen.update(page) }
                             }
@@ -2068,7 +1952,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         web.stopSmartZoom()
         // A PDF back to its actual size, as the PDF's own Actual Size does.
-        magnify(to: showsPDF ? 1 : Tab.defaultZoom)
+        magnify(to: showsPDF ? 1 : defaultZoom)
         guard web.magnification != 1 else { return }
         web.magnification = 1
         onZoom?(self, 1)
@@ -2226,7 +2110,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see Dusk.swift). Before the document, so a site known to be light
         // is never seen white. Every frame: a frame darkens its own document,
         // led by its page.
-        if let dusk = Dusk.shared.script(for: Dusk.host(of: url ?? pageAddress)) {
+        if let dusk = services.web.appearance.script(for: Dusk.host(of: url ?? pageAddress)) {
             add(dusk, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         }
         // A picture opened on its own sits on grey, not white (ImageBackdrop.swift).
@@ -2247,7 +2131,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // have none of their own (YouTubeAmbient). Shield on or off. The
         // cookie is site-wide, so only the main frame asks for it.
         add(YouTubeAmbient.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
-        if let built, let script = Shield.shared.responseScript(for: url ?? pageAddress, in: built) {
+        if let built, let script = services.web.shield.responseScript(for: url ?? pageAddress, in: built) {
             scripts.append(script)
         }
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
@@ -2258,14 +2142,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Your own style for this site, the same way and in the same place:
         // only with the setting on, and only a site you wrote one for (see
         // SiteStyles.swift).
-        if let style = SiteStyles.shared.css(on: SiteStyles.host(of: url ?? pageAddress)) {
+        if let style = services.web.styles.css(on: SiteStyles.host(of: url ?? pageAddress)) {
             add(SiteStyles.script(style), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
         // Your own page scripts from Store.folder/Scripts (UserScripts.swift):
         // off by default, never in private tabs or an agent's tab, isolated
         // from Web.world.
         if !agent {
-            scripts += UserScripts.shared.scripts(for: url ?? pageAddress, shy: shy)
+            scripts += services.web.scripts.scripts(for: url ?? pageAddress, shy: shy)
         }
         // A woken page's sessionStorage, back before its scripts (KeptSession).
         // Made here rather than through Armed, whose cache held the
@@ -2882,7 +2766,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 }
             }
             SharedSignIns.beforeLoad(in: tab.store) { ready() }
-            Shield.shared.whenReady { ready() }
+            tab.services.web.shield.whenReady { ready() }
         }
     }
 
@@ -3047,7 +2931,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             pending = address ?? built.url
             discard()
         }
-        configuration = Web.configuration(space: space)
+        configuration = services.configuration(space: space)
     }
 
     /// Settings › Videos wait for a click, changed: the page's next view
@@ -3217,7 +3101,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let view = web
         let load: (Tab) -> Void = { [weak view] tab in
             // Not before Shield's list is ready, at launch (see Shield.whenReady).
-            Shield.shared.whenReady { [weak tab] in
+            tab.services.web.shield.whenReady { [weak tab] in
                 guard let view else { return }
                 tab?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
             }
@@ -3439,7 +3323,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return
         }
         // Developer Mode's cache turned off for the site (DevMode.swift).
-        let fromOrigin = fromOrigin || DevMode.shared.skipsCache(pageAddress)
+        let fromOrigin = fromOrigin || services.web.dev().skipsCache(pageAddress)
         (delegate as? Browser)?.prompts.certificateDeclined.remove(id)
         // Search's own pages are drawn from what is there now, always.
         guard page == nil else { return }
@@ -3636,8 +3520,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // The last private tab gone, in every window: what its pages wore
         // goes with it.
         guard shy else { return }
-        let others = Shared.windows.all.flatMap { $0.tabs + $0.parkedTabs }
-        if !others.contains(where: { $0.shy && $0 !== self }) { Favicons.shared.forgetShy() }
+        services.forgetPrivateIcons(after: self)
     }
 
     /// The page's sound started or stopped. Stopped, after it had played,
@@ -3657,11 +3540,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         quiet?.invalidate()
         quiet = nil
-        if on { MediaKeysKeeper.shared.played(self); fullPace(true) }
+        if on { services.web.mediaKeys().played(self); fullPace(true) }
         guard was, !on else { return }
         // The tab that kept the keys while Search was in front gives them
         // up: this one is paused last now (see MediaKeys.swift).
-        MediaKeysKeeper.shared.paused(self)?.handBack()
+        services.web.mediaKeys().paused(self)?.handBack()
         quiet = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.hush() }
         }
@@ -3810,7 +3693,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if !noisy { fullPace(false) }
         guard !noisy, !floating, !inPictureInPicture, built != nil else { return }
         // Paused last, with Search in front: it keeps the keys (idea 1350).
-        guard MediaKeysKeeper.shared.handsBack(self) else { return }
+        guard services.web.mediaKeys().handsBack(self) else { return }
         handBack()
     }
 
@@ -3892,6 +3775,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             pausedOcclusion = false
             return
         }
+        services.turns.remove(web)
         InWindowFullScreen.ended(web)
         web.inPictureInPicture = false
         if pausedOcclusion {
@@ -3918,7 +3802,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if #available(macOS 15.4, *), Extensions.ownsPages(controller) {
             PopupGestureRelay.install(on: controller)
             controller.addUserScript(PopupGestureRelay.userScript)
-            controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
+            controller.add(services.web.drafts, contentWorld: Web.world, name: PageDrafts.name)
             controller.addUserScript(Armed.script(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
         }
         web.onMenuClosed = nil
@@ -4166,6 +4050,17 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
 
 /// A web view that reads the two-finger swipe for itself.
 final class PageView: WKWebView, NSTextContent {
+    private var owner: PageServices?
+    var pageServices: PageServices { owner ?? .live }
+
+    func attach(to services: PageServices) {
+        guard services !== owner else { return }
+        owner?.turns.remove(self)
+        owner?.views.remove(self)
+        owner = services
+        services.views.add(self)
+    }
+
     // WKWebView is itself the AppKit text-input client while a DOM input is
     // focused. Annotate that responder; never move the caret to a second field.
     private var requestedContentType: NSTextContentType?
@@ -4379,7 +4274,7 @@ final class PageView: WKWebView, NSTextContent {
             // With Split View on, the link beside this page instead, the two
             // as a pair. A copy of WebKit's item, for what WebKit reads off
             // it when the action reaches it.
-            if Shared.prefs.splitView, let beside = item.copy() as? NSMenuItem {
+            if pageServices.prefs.splitView, let beside = item.copy() as? NSMenuItem {
                 beside.title = "Open Link in Split View"
                 beside.identifier = NSUserInterfaceItemIdentifier("SearchOpenLinkInSplitView")
                 beside.keyEquivalentModifierMask = []
@@ -4404,7 +4299,7 @@ final class PageView: WKWebView, NSTextContent {
             }
             if let link, Date().timeIntervalSince(link.at) < 1,
                let browsers = OtherBrowsers(link.url, from: PopupGestureRelay.tab(for: self),
-                                            enabled: Shared.prefs.offersOtherBrowsers) {
+                                            enabled: pageServices.prefs.offersOtherBrowsers) {
                 menu.insertItem(browsers.linkItem, at: at)
             }
             openLink = (item.target, item.action)
@@ -4439,7 +4334,7 @@ final class PageView: WKWebView, NSTextContent {
         // if that is there. Not over a link or a picture, whose menus are
         // theirs; a private page can be bookmarked from the Bookmarks menu
         // too, so it is here as well.
-        if Shared.prefs.bookmarksFromMenu, onBookmark != nil,
+        if pageServices.prefs.bookmarksFromMenu, onBookmark != nil,
            let reload = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierReload" }) {
             var at = reload + 1
             if at < menu.items.count, menu.items[at].identifier?.rawValue == "SearchCopyCleanLink" { at += 1 }
@@ -4470,7 +4365,7 @@ final class PageView: WKWebView, NSTextContent {
         // after Copy Link on a link (#2532), when
         // the words selected where the right-click was are an address, or
         // have one in them. Told by the page just before this menu.
-        if Shared.prefs.goToSelection, onGoTo != nil,
+        if pageServices.prefs.goToSelection, onGoTo != nil,
            let kept = selected, Date().timeIntervalSince(kept.at) < SelectedAddress.fresh,
            let target = SelectedAddress.url(in: kept.text),
            let at = SelectedAddress.place(in: menu.items.map { $0.identifier?.rawValue ?? "" }) {
@@ -4852,7 +4747,7 @@ final class PageView: WKWebView, NSTextContent {
         guard let window else { return nil }
         // A page may still be attached to the old window during a move.
         // Panels without a tab delegate use the window they are hosted in.
-        guard let owner = navigationDelegate as? Browser else { return Shared.windows.browser(for: window) }
+        guard let owner = navigationDelegate as? Browser else { return pageServices.windows?.browser(for: window) }
         if owner.window === window { return owner }
         return owner.windows.browser(for: window)
     }
@@ -4912,7 +4807,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// `load` now, or in its turn while the page is out of sight (LoadTurns).
-    func inTurn(_ load: @escaping LoadTurns.Load) { LoadTurns.shared.start(self, load) }
+    func inTurn(_ load: @escaping LoadTurns.Load) { pageServices.turns.start(self, load) }
 
     /// WebKit draws the page in a view of its own, sized with this one, and
     /// AppKit rounds a view it sizes to the screen's pixels as it is seen at
@@ -4963,7 +4858,7 @@ final class PageView: WKWebView, NSTextContent {
         // In sight now: a load waiting its turn starts (LoadTurns), and so
         // does a try at a site that couldn't be found (DNSRetry).
         if LoadTurns.inSight(self) {
-            LoadTurns.shared.shown(self)
+            pageServices.turns.shown(self)
             DNSRetry.shown(self)
         }
         guard window != nil, onWindow != nil || onAttached != nil else { return }
@@ -5089,7 +4984,7 @@ final class PageView: WKWebView, NSTextContent {
         let now = event.timestamp
         handed.removeAll { now - $0.timestamp > 2 }
         if handed.count > 32 { handed.removeFirst(handed.count - 32) }
-        let mode: ModernKeys.Mode = Shared.prefs.singleKeyNavigation
+        let mode: ModernKeys.Mode = pageServices.prefs.singleKeyNavigation
             ? ModernKeys.browser(for: self).map(ModernKeys.Mode.init) ?? .off : .off
         if mode != navigationMode {
             navigationMode = mode
@@ -5470,7 +5365,7 @@ final class PageView: WKWebView, NSTextContent {
     override func scrollWheel(with event: NSEvent) {
         stopSmartZoom()
         onTouch?()
-        if let zoom = onWheelZoom, let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) {
+        if let zoom = onWheelZoom, let factor = WheelZoom.factor(event.wheel, on: pageServices.prefs.wheelZoom) {
             zoom(factor)
             return
         }
@@ -6044,15 +5939,6 @@ final class PointerGate: NSResponder {
 final class ScrollRelay: NSObject, WKScriptMessageHandler {
     static let name = "officeScroll"
 
-    // Installed when the first page reports. Little windows and peeks
-    // have their own views, so follow the shared setting across all pages.
-    @MainActor private static let readingChanges = Shared.prefs.$showsReading
-        .removeDuplicates()
-        .dropFirst()
-        .sink { on in
-            for page in Web.pages.allObjects { page.evaluateInSearch(setReading(on)) }
-        }
-
     weak var tab: Tab?
 
     func userContentController(
@@ -6074,8 +5960,9 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
             return
         }
         MainActor.assumeIsolated {
-            _ = ScrollRelay.readingChanges
-            let reading = Shared.prefs.showsReading
+            guard let services = tab?.services else { return }
+            services.followReadingChanges()
+            let reading = services.prefs.showsReading
             let screens = body["screens"] as? Double
             if reading, let y = body["y"] as? Double, let ceiling = body["max"] as? Double {
                 tab?.scrolled(to: y, of: ceiling, screens: screens)
@@ -6090,7 +5977,7 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
         }
     }
 
-    private static func setReading(_ on: Bool) -> String {
+    static func setReading(_ on: Bool) -> String {
         "window.__officeScrollReading?.(\(on));"
     }
 

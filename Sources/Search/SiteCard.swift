@@ -636,7 +636,7 @@ struct SiteCard: View {
            !Store.settings.bool(forKey: Preferences.soundKey),
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
            let host = url.host() {
-            Sound(host: host)
+            Sound(host: host, policy: Autoplay(settings: browser.defaults))
         }
     }
 
@@ -674,9 +674,12 @@ struct SiteCard: View {
         private let was: Bool
         @State private var on: Bool
 
-        init(host: String) {
+        let policy: Autoplay
+
+        init(host: String, policy: Autoplay) {
             self.host = host
-            was = Autoplay.allowed(host)
+            self.policy = policy
+            was = policy.allowed(host)
             _on = State(initialValue: was)
         }
 
@@ -699,7 +702,7 @@ struct SiteCard: View {
             .padding(.leading, MenuMetrics.text)
             .padding(.trailing, MenuMetrics.trailing)
             .frame(height: MenuMetrics.row)
-            .onChange(of: on) { _, value in Autoplay.set(value, for: host) }
+            .onChange(of: on) { _, value in policy.set(value, for: host) }
         }
     }
 

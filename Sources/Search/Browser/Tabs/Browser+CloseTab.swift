@@ -39,7 +39,7 @@ extension Browser {
 
     /// The window or space that held an unsaved file was removed indirectly.
     func keepMarkdown(_ document: MarkdownDocument, editor: MarkdownEditor?, shy: Bool) {
-        let tab = Tab(shy: shy, configuration: Web.configuration(shy: shy, space: spaceID))
+        let tab = Tab(services: pageServices, shy: shy, configuration: pageServices.configuration(shy: shy, space: spaceID))
         prepare(tab)
         tab.takeMarkdown(document, editor: editor)
         tabs.append(tab)
@@ -254,7 +254,7 @@ extension Browser {
                 // any window closed is.
                 window?.performClose(nil)
             } else {
-                let fresh = Tab(configuration: Web.configuration(space: spaceID))
+                let fresh = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
                 fresh.leftByLastClose = prefs.floatingNewTab
                 remember(tab, at: 0)
                 tab.close()
@@ -313,7 +313,7 @@ extension Browser {
                 window?.performClose(nil)
                 return
             }
-            let fresh = Tab(configuration: Web.configuration(space: spaceID))
+            let fresh = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
             fresh.leftByLastClose = prefs.floatingNewTab
             prepare(fresh)
             remember(tab, at: index, partner: partner?.id, onLeft: pair?.isBefore(tab.id, partner?.id) ?? false)

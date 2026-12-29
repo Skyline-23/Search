@@ -10,7 +10,7 @@ struct AppDependencies {
     let curtain: Curtain
     let floater: Float
     let fetches: Fetches
-    let web: WebServices
+    var web: WebServices
     let automation: AutomationServices
     var importRecords: ImportRecords
     var historyImport: HistoryImport
@@ -28,6 +28,10 @@ struct AppDependencies {
         curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
         web: WebServices(shield: .shared, portal: .shared, icons: .shared, appearance: .shared,
                          styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
+                         dev: { .shared }, mediaKeys: { .shared }, drafts: .shared, ambient: .shared,
+                         proxy: { .shared }, servers: { .shared }, watchScreen: { web in
+                             if #available(macOS 15.4, *) { ExtensionCapture.shared.watchScreen(web) }
+                         },
                          contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),

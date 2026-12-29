@@ -261,7 +261,7 @@ extension Browser {
             return id
         }
         tabs += new.map { page in
-            let tab = Tab(configuration: Web.configuration(space: spaceID))
+            let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
             prepare(tab)
             tab.restore(url: page.url, title: page.title)
             tab.groupID = group(page.group)
@@ -348,7 +348,7 @@ extension Browser {
     /// straight into the profile's session file.
     private func takeAsleep(_ items: [(item: ArcSidebar.Item, folder: String?)], into space: UUID, files: Bool = false) -> Int {
         func asleep(_ item: ArcSidebar.Item) -> Tab {
-            let tab = Tab(configuration: Web.configuration(space: space))
+            let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: space))
             prepare(tab)
             tab.restore(url: item.url, title: item.title, name: item.name)
             return tab

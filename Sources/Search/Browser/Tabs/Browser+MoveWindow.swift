@@ -246,7 +246,7 @@ extension Browser {
         tabs.remove(at: index)
         removeEmptyGroup(tab.groupID)
         tab.groupID = nil
-        if tabs.isEmpty { adopt(Tab(configuration: Web.configuration(space: spaceID))) }
+        if tabs.isEmpty { adopt(Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))) }
         writeSession(now: true)
     }
 

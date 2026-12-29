@@ -12,6 +12,7 @@ extension Browser: WKNavigationDelegate {
         preferences: WKWebpagePreferences,
         decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
+        let autoplay = Autoplay(settings: defaults)
         decide(webView, action) { [weak self] policy in
             if policy == .allow, action.targetFrame?.isMainFrame == true, let page = webView as? PageView {
                 page.startsNewPage = action.navigationType != .backForward && action.navigationType != .reload
@@ -48,7 +49,7 @@ extension Browser: WKNavigationDelegate {
             }
             if policy == .allow, action.targetFrame?.isMainFrame ?? true, let url = action.request.url {
                 let shy = self?.tab(for: webView)?.shy == true || !webView.configuration.websiteDataStore.isPersistent
-                Autoplay.apply(to: preferences, for: url, shy: shy,
+                autoplay.apply(to: preferences, for: url, shy: shy,
                                made: webView.configuration.mediaTypesRequiringUserActionForPlayback)
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)

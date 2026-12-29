@@ -231,7 +231,7 @@ extension Browser {
         guard tab.pin != nil, let pinIndex = tabs.firstIndex(where: { $0.id == tab.id }) else { return nil }
         objectWillChange.send()
         if editingPin == tab.id { editingPin = nil }
-        let newPin = Tab(configuration: Web.configuration(space: spaceID))
+        let newPin = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
         prepare(newPin)
         newPin.pin = tab.pin
         newPin.home = home

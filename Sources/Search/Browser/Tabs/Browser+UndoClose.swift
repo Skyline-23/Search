@@ -139,7 +139,7 @@ extension Browser {
         for ghost in members.reversed() {
             // One of Search's own pages opened again since: it stays the one.
             if let own = InternalPage(url: ghost.url), pageTab(own.kind) != nil { continue }
-            let tab = Tab(configuration: Web.configuration(space: spaceID))
+            let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
             prepare(tab)
             let group = regroup(ghost)
             tab.groupID = group.id
@@ -195,7 +195,7 @@ extension Browser {
             }
             return
         }
-        let tab = Tab(configuration: Web.configuration(space: spaceID))
+        let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
         prepare(tab)
         let group = regroup(ghost)
         tab.groupID = group.id

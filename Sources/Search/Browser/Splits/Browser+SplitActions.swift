@@ -207,9 +207,9 @@ extension Browser {
         }
         if floating == shown.id { land() }
         let current = splittable(shown)
-        let right = Tab(shy: current.shy,
-                        configuration: current.shy ? Web.configuration(shy: true, space: spaceID, store: current.store)
-                            : Web.configuration(space: spaceID))
+        let right = Tab(services: pageServices, shy: current.shy,
+                        configuration: current.shy ? pageServices.configuration(shy: true, space: spaceID, store: current.store)
+                            : pageServices.configuration(space: spaceID))
         prepare(right)
         right.groupID = current.groupID
         guard let index = tabs.firstIndex(where: { $0.id == current.id }) else { return }
@@ -227,9 +227,9 @@ extension Browser {
     /// ⌥⌘N puts one beside a page alone.
     func addPaneToSplit() {
         guard prefs.splitView, let pair = activeSplit, !pair.isFull, let shown = active, !shown.bench else { return }
-        let right = Tab(shy: shown.shy,
-                        configuration: shown.shy ? Web.configuration(shy: true, space: spaceID, store: shown.store)
-                            : Web.configuration(space: spaceID))
+        let right = Tab(services: pageServices, shy: shown.shy,
+                        configuration: shown.shy ? pageServices.configuration(shy: true, space: spaceID, store: shown.store)
+                            : pageServices.configuration(space: spaceID))
         prepare(right)
         right.groupID = shown.groupID
         guard let index = tabs.firstIndex(where: { $0.id == shown.id }),

@@ -99,8 +99,8 @@ extension Browser {
         // On the window's space, as the other new tabs are, so a peek has the
         // same sign-ins as the tab it came from rather than the front
         // window's; a private tab's peek is private, with a store of its own.
-        let page = Tab(shy: tab.shy,
-                       configuration: Web.configuration(shy: tab.shy, space: spaceID))
+        let page = Tab(services: pageServices, shy: tab.shy,
+                       configuration: pageServices.configuration(shy: tab.shy, space: spaceID))
         prepare(page)
         page.go(to: url)
         showPeek(page, over: tab)
@@ -186,7 +186,7 @@ extension Browser {
     /// first opened from (see showPeek).
     func peekWindow(_ configuration: WKWebViewConfiguration, from tab: Tab, going url: URL) -> Tab {
         if !isFrontPeek(tab) { prepareForNewPeek(from: tab) }
-        let page = Tab(shy: tab.shy, configuration: configuration)
+        let page = Tab(services: pageServices, shy: tab.shy, configuration: configuration)
         prepare(page)
         page.opener = tab.id
         page.setAddressOptimistically(url)

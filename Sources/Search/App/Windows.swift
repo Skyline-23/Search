@@ -307,6 +307,7 @@ final class Browsers {
     let sessions: SessionRows
     private let build: @MainActor () -> AppDependencies
     private(set) lazy var application = build()
+    private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 

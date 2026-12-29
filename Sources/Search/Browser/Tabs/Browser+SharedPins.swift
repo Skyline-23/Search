@@ -123,7 +123,7 @@ extension Browser {
                 pinned.removeAll { $0 === found }
                 tab = found
             } else {
-                tab = Tab(configuration: Web.configuration(space: space))
+                tab = Tab(services: pageServices, configuration: pageServices.configuration(space: space))
                 prepare(tab)
                 tab.restore(url: URL(string: def.home) ?? URL(string: "about:blank")!, title: def.title, name: def.name)
             }

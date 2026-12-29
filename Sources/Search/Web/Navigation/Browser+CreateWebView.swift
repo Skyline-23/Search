@@ -97,12 +97,12 @@ extension Browser: WKUIDelegate {
         configuration.userContentController = WKUserContentController()
         // The opener's copy is what its view was made with, maybe before
         // Settings › Videos wait for a click last moved.
-        configuration.mediaTypesRequiringUserActionForPlayback = Web.playback
+        configuration.mediaTypesRequiringUserActionForPlayback = pageServices.playback
         // A coding agent's page opening another: a tab of the agent's own,
         // at the end of the row and behind, never one of yours or a window
         // in front of what you are looking at.
         if opener.agent {
-            let tab = Tab(bench: true, configuration: configuration)
+            let tab = Tab(services: pageServices, bench: true, configuration: configuration)
             tab.agent = true
             tab.opener = from
             if clicked { opener.popupGesture.opened(tab.id) }
@@ -165,7 +165,7 @@ extension Browser: WKUIDelegate {
             DispatchQueue.main.async { opener.go(to: url) }
             return nil
         }
-        let tab = Tab(shy: opener.shy, configuration: configuration)
+        let tab = Tab(services: pageServices, shy: opener.shy, configuration: configuration)
         tab.popup = popup
         tab.opener = from
         if clicked { opener.popupGesture.opened(tab.id) }

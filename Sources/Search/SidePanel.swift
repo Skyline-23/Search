@@ -606,7 +606,7 @@ final class SidePanelPages: NSObject {
         // The window's profile's store for that space: signed in where
         // this window's tabs are, never another profile's.
         Store.network()
-        let configuration = Web.configuration(space: space, store: browser.panelStore(space))
+        let configuration = browser.pageServices.configuration(space: space, store: browser.panelStore(space))
         FrameRate.apply(to: configuration.preferences)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let make = { WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration) }

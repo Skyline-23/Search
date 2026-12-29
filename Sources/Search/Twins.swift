@@ -385,7 +385,7 @@ extension Browser {
 
     /// This window's tab for a twin, made asleep at its page.
     private func makeTwin(_ def: TwinDef, space: UUID) -> Tab {
-        let tab = Tab(configuration: Web.configuration(space: space))
+        let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: space))
         prepare(tab)
         tab.restore(url: URL(string: def.url) ?? URL(string: "about:blank")!, title: def.title, name: def.name)
         tab.twinID = def.id

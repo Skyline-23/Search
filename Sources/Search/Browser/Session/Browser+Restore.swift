@@ -49,7 +49,7 @@ extension Browser {
         // not a moment after launch. Made then, it started WebKit's GPU
         // process at once, 4.5 MB and a process more for a browser at rest
         // that may never be given an address.
-        let tab = spaceMotion.blanksAhead.removeValue(forKey: spaceID) ?? Tab(configuration: Web.configuration(space: spaceID))
+        let tab = spaceMotion.blanksAhead.removeValue(forKey: spaceID) ?? Tab(services: pageServices, configuration: pageServices.configuration(space: spaceID))
         adopt(tab)
         activeID = tab.id
     }
@@ -125,7 +125,7 @@ extension Browser {
             // wherever it had been taken since.
             let home = Browser.home(of: entry, at: saved)
             let url = prefs.pinsGoHome ? home ?? saved : saved
-            let tab = Tab(space: space)
+            let tab = Tab(services: pageServices, space: space)
             prepare(tab)
             tab.restore(url: url, title: url == saved ? entry.title : url.host ?? "", name: entry.name,
                         state: url == saved ? entry.keepsake?.state : nil)

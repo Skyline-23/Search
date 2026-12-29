@@ -42,11 +42,11 @@ extension Browser {
         // A new tab is in this window's space, with its sign-ins — not the
         // space of whichever window is in front, when this one is behind it.
         let tab = if let source, source.shy, page == nil {
-            Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID, store: source.store))
+            Tab(services: pageServices, shy: true, configuration: pageServices.configuration(shy: true, space: spaceID, store: source.store))
         } else if privateWindow {
-            Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID))
+            Tab(services: pageServices, shy: true, configuration: pageServices.configuration(shy: true, space: spaceID))
         } else {
-            Tab(configuration: page ?? Web.configuration(space: spaceID))
+            Tab(services: pageServices, configuration: page ?? pageServices.configuration(space: spaceID))
         }
         prepare(tab)
         tab.forLink = link
@@ -104,7 +104,7 @@ extension Browser {
             windows.regularWindow(profile: profileID, foreground: true).open(url, foreground: true)
             return
         }
-        let fresh = Tab(shy: tab.shy, bench: tab.bench, configuration: page ?? websiteConfiguration(for: tab))
+        let fresh = Tab(services: pageServices, shy: tab.shy, bench: tab.bench, configuration: page ?? websiteConfiguration(for: tab))
         // Preserve the sign-in popup's link to the page that opened it —
         // and, since a website can now start the swap, what you made of the
         // tab: a pinned one stays pinned, a named one keeps its name.
@@ -143,8 +143,8 @@ extension Browser {
     /// had them; an extension's page it showed was in that extension's
     /// store, so going back to the web takes a new private one.
     func websiteConfiguration(for tab: Tab) -> WKWebViewConfiguration {
-        tab.shy ? Web.configuration(shy: true, space: spaceID, store: tab.store.isPersistent ? nil : tab.store)
-            : Web.configuration(space: spaceID)
+        tab.shy ? pageServices.configuration(shy: true, space: spaceID, store: tab.store.isPersistent ? nil : tab.store)
+            : pageServices.configuration(space: spaceID)
     }
 
     /// An address from before extensions moved to chrome-extension://, as
@@ -183,8 +183,8 @@ extension Browser {
         // Its own window's store, as every tab made for a window: left to
         // Tab, it would be the space last in front's, and the bench opens
         // into a window without bringing it forward (another profile's).
-        let tab = Tab(shy: shy, bench: true,
-                      configuration: shy ? Web.configuration(shy: true, space: spaceID) : Browser.extensionConfiguration(for: url, profileID: profileID) ?? Web.configuration(space: spaceID))
+        let tab = Tab(services: pageServices, shy: shy, bench: true,
+                      configuration: shy ? pageServices.configuration(shy: true, space: spaceID) : Browser.extensionConfiguration(for: url, profileID: profileID) ?? pageServices.configuration(space: spaceID))
         tab.agent = agent
         prepare(tab)
         tabs.append(tab)
@@ -341,7 +341,7 @@ extension Browser {
     }
 
     private func addPrivateTab(at url: URL) {
-        let tab = Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID))
+        let tab = Tab(services: pageServices, shy: true, configuration: pageServices.configuration(shy: true, space: spaceID))
         adopt(tab)
         tab.go(to: url)
         leaving()
@@ -427,7 +427,7 @@ extension Browser {
             return blank
         }
         keepDraft()
-        let tab = Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID))
+        let tab = Tab(services: pageServices, shy: true, configuration: pageServices.configuration(shy: true, space: spaceID))
         prepare(tab)
         tabs.insert(tab, at: placeForNewTab())
         leaving()

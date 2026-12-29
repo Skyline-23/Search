@@ -1012,7 +1012,7 @@ extension Browser {
     /// Space `id`'s blank tab, the same one each time it is drawn.
     func blankAhead(_ id: UUID) -> Tab {
         if let tab = spaceMotion.blanksAhead[id] { return tab }
-        let tab = Tab(configuration: Web.configuration(space: id))
+        let tab = Tab(services: pageServices, configuration: pageServices.configuration(space: id))
         spaceMotion.blanksAhead[id] = tab
         return tab
     }
