@@ -5,106 +5,113 @@ import WebKit
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WKWebExtensionTab {
-    private static var documents: [String: ExtensionOffscreen] = [:]
+    /// One directory per extension profile. A document never outlives the
+    /// controller whose scripts, permissions and website data it uses.
+    @MainActor final class Documents {
+        fileprivate var documents: [String: ExtensionOffscreen] = [:]
 
-    static func create(_ path: String, reasons: [String] = [], for context: WKWebExtensionContext) async throws {
-        let id = Extensions.owner(of: context)?.scoped(context.uniqueIdentifier) ?? context.uniqueIdentifier
-        guard documents[id] == nil else {
-            throw ExtensionShims.Unsupported(what: "Only a single offscreen document may be created.")
+        func create(_ path: String, reasons: [String] = [], for context: WKWebExtensionContext) async throws {
+            let id = Extensions.owner(of: context)?.scoped(context.uniqueIdentifier) ?? context.uniqueIdentifier
+            guard documents[id] == nil else {
+                throw ExtensionShims.Unsupported(what: "Only a single offscreen document may be created.")
+            }
+            guard let url = ExtensionShims.page(path, in: context), url.user == nil, url.password == nil,
+                  let configuration = context.webViewConfiguration,
+                  let preferences = configuration.preferences.copy() as? WKPreferences
+            else { throw ExtensionShims.Unsupported(what: "The offscreen document must belong to this extension.") }
+
+            // This page has no window by design. Let its DOM and message replies
+            // keep working, with WebKit's background CPU throttling still in place.
+            preferences.inactiveSchedulingPolicy = .throttle
+            // One made to record from the microphone may start while nobody sees
+            // it, as in Chrome: WebKit would otherwise hold the request until the
+            // page is on screen, which this one never is. Search still asks first,
+            // and the pill says it is listening.
+            if reasons.contains("USER_MEDIA") { ExtensionCapture.set("_setGetUserMediaRequiresFocus:", false, in: preferences) }
+            configuration.preferences = preferences
+            ExtensionSandbox.attach(configuration, for: context)
+            let document = ExtensionOffscreen(context: context, url: url, reasons: Set(reasons),
+                                              configuration: configuration, owner: self)
+            // Reserve the slot before yielding, so simultaneous creates cannot
+            // leave two pages alive for one extension.
+            documents[id] = document
+            // WebKit needs a tab adapter to identify content scripts in this
+            // page's iframes. Only its owner knows it, and it is never inserted
+            // into Browser.tabs or the window's list of visible tabs.
+            context.didOpenTab(document)
+            try await document.load()
         }
-        guard let url = ExtensionShims.page(path, in: context), url.user == nil, url.password == nil,
-              let configuration = context.webViewConfiguration,
-              let preferences = configuration.preferences.copy() as? WKPreferences
-        else { throw ExtensionShims.Unsupported(what: "The offscreen document must belong to this extension.") }
 
-        // This page has no window by design. Let its DOM and message replies
-        // keep working, with WebKit's background CPU throttling still in place.
-        preferences.inactiveSchedulingPolicy = .throttle
-        // One made to record from the microphone may start while nobody sees
-        // it, as in Chrome: WebKit would otherwise hold the request until the
-        // page is on screen, which this one never is. Search still asks first,
-        // and the pill says it is listening.
-        if reasons.contains("USER_MEDIA") { ExtensionCapture.set("_setGetUserMediaRequiresFocus:", false, in: preferences) }
-        configuration.preferences = preferences
-        ExtensionSandbox.attach(configuration, for: context)
-        let document = ExtensionOffscreen(context: context, url: url, reasons: Set(reasons), configuration: configuration)
-        // Reserve the slot before yielding, so simultaneous creates cannot
-        // leave two pages alive for one extension.
-        documents[id] = document
-        // WebKit needs a tab adapter to identify content scripts in this
-        // page's iframes. Only its owner knows it, and it is never inserted
-        // into Browser.tabs or the window's list of visible tabs.
-        context.didOpenTab(document)
-        try await document.load()
+        func close(for id: String) {
+            documents[id]?.close(error: ExtensionShims.Unsupported(what: "The offscreen document was closed."))
+        }
+
+        func hasDocument(for id: String) -> Bool { documents[id] != nil }
+        /// Where it is now, for the extension's list of its own pages.
+        func url(for id: String) -> URL? { documents[id].flatMap { $0.ready ? $0.web.url : nil } }
+
+        func send(_ message: Any, sender: [String: Any], token: String, for id: String) async throws -> Any {
+            guard let document = documents[id], !token.isEmpty, token.count <= 128 else { return ["handled": false] }
+            // Its own frames load with it, and speak before it has finished:
+            // they wait for it, as they would in Chrome, rather than go unheard.
+            guard (try? await document.whenReady()) != nil, documents[id] === document,
+                  let frame = sender["frameId"] as? Int, frame > 0,
+                  let tab = sender["tab"] as? [String: Any],
+                  let tabID = document.tabID, tab["id"] as? Int == tabID,
+                  // Where the document is now: a hash or a move inside the
+                  // extension doesn't make its frames anyone else's.
+                  let at = document.web.url, at.scheme == document.url.scheme, at.host == document.url.host,
+                  tab["url"] as? String == at.absoluteString else { return ["handled": false] }
+            // A worker and several extension pages may hear the same relay.
+            // They share one delivery and one reply, never repeat its side effects.
+            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any, Error>) in
+                if var existing = document.deliveries[token] {
+                    if let reply = existing.reply { continuation.resume(with: reply) }
+                    else {
+                        existing.waiters.append(continuation)
+                        document.deliveries[token] = existing
+                    }
+                    return
+                }
+                document.deliveries[token] = Delivery(waiters: [continuation])
+                // A callback with a weak owner lets close release the view and
+                // reject all callers immediately, even if page code never replies.
+                document.web.callAsyncJavaScript(
+                    "return await globalThis.__searchOffscreenDispatch(message, sender);",
+                    arguments: ["message": message, "sender": sender], in: nil, in: .page
+                ) { [weak document] result in
+                    MainActor.assumeIsolated { document?.replied(to: token, with: result) }
+                }
+            }
+        }
+
+        func contexts(for id: String, matching filter: [String: Any]) -> [[String: Any]] {
+            guard let document = documents[id], document.ready else { return [] }
+            let value = document.context
+            let fields = ["contextIds": "contextId", "contextTypes": "contextType",
+                          "documentIds": "documentId", "documentOrigins": "documentOrigin",
+                          "documentUrls": "documentUrl", "frameIds": "frameId",
+                          "tabIds": "tabId", "windowIds": "windowId"]
+            for (plural, singular) in fields {
+                guard let asked = filter[plural] else { continue }
+                guard let choices = asked as? NSArray, let actual = value[singular], choices.contains(actual) else { return [] }
+            }
+            if let incognito = filter["incognito"] as? Bool, incognito { return [] }
+            return [value]
+        }
     }
 
-    static func close(for id: String) {
-        documents[id]?.close(error: ExtensionShims.Unsupported(what: "The offscreen document was closed."))
-    }
-
-    static func hasDocument(for id: String) -> Bool { documents[id] != nil }
+    private weak var owner: Documents?
 
     /// Why the document showing in this view was made — nil for any other
     /// view — for ExtensionCapture, which lends a recording one to the pill.
     static func reasons(of web: WKWebView) -> Set<String>? {
-        documents.values.first { $0.web === web }?.reasons
+        guard let page = web.uiDelegate as? ExtensionOffscreen, page.web === web, !page.closed else { return nil }
+        return page.reasons
     }
 
     /// Made to record: the microphone, the camera or the screen.
     private var records: Bool { !reasons.isDisjoint(with: ["USER_MEDIA", "DISPLAY_MEDIA"]) }
-
-    /// Where it is now, for the extension's list of its own pages.
-    static func url(for id: String) -> URL? { documents[id].flatMap { $0.ready ? $0.web.url : nil } }
-
-    static func send(_ message: Any, sender: [String: Any], token: String, for id: String) async throws -> Any {
-        guard let document = documents[id], !token.isEmpty, token.count <= 128 else { return ["handled": false] }
-        // Its own frames load with it, and speak before it has finished:
-        // they wait for it, as they would in Chrome, rather than go unheard.
-        guard (try? await document.whenReady()) != nil, documents[id] === document,
-              let frame = sender["frameId"] as? Int, frame > 0,
-              let tab = sender["tab"] as? [String: Any],
-              let tabID = document.tabID, tab["id"] as? Int == tabID,
-              // Where the document is now: a hash or a move inside the
-              // extension doesn't make its frames anyone else's.
-              let at = document.web.url, at.scheme == document.url.scheme, at.host == document.url.host,
-              tab["url"] as? String == at.absoluteString else { return ["handled": false] }
-        // A worker and several extension pages may hear the same relay.
-        // They share one delivery and one reply, never repeat its side effects.
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any, Error>) in
-            if var existing = document.deliveries[token] {
-                if let reply = existing.reply { continuation.resume(with: reply) }
-                else {
-                    existing.waiters.append(continuation)
-                    document.deliveries[token] = existing
-                }
-                return
-            }
-            document.deliveries[token] = Delivery(waiters: [continuation])
-            // A callback with a weak owner lets close release the view and
-            // reject all callers immediately, even if page code never replies.
-            document.web.callAsyncJavaScript(
-                "return await globalThis.__searchOffscreenDispatch(message, sender);",
-                arguments: ["message": message, "sender": sender], in: nil, in: .page
-            ) { [weak document] result in
-                MainActor.assumeIsolated { document?.replied(to: token, with: result) }
-            }
-        }
-    }
-
-    static func contexts(for id: String, matching filter: [String: Any]) -> [[String: Any]] {
-        guard let document = documents[id], document.ready else { return [] }
-        let value = document.context
-        let fields = ["contextIds": "contextId", "contextTypes": "contextType",
-                      "documentIds": "documentId", "documentOrigins": "documentOrigin",
-                      "documentUrls": "documentUrl", "frameIds": "frameId",
-                      "tabIds": "tabId", "windowIds": "windowId"]
-        for (plural, singular) in fields {
-            guard let asked = filter[plural] else { continue }
-            guard let choices = asked as? NSArray, let actual = value[singular], choices.contains(actual) else { return [] }
-        }
-        if let incognito = filter["incognito"] as? Bool, incognito { return [] }
-        return [value]
-    }
 
     private let extensionID: String
     private let extensionContext: WKWebExtensionContext
@@ -189,7 +196,9 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         }
     }
 
-    private init(context: WKWebExtensionContext, url: URL, reasons: Set<String>, configuration: WKWebViewConfiguration) {
+    private init(context: WKWebExtensionContext, url: URL, reasons: Set<String>,
+                 configuration: WKWebViewConfiguration, owner: Documents) {
+        self.owner = owner
         extensionContext = context
         extensionID = Extensions.owner(of: context)?.scoped(context.uniqueIdentifier) ?? context.uniqueIdentifier
         self.url = url
@@ -227,7 +236,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         closed = true
         awake?.cancel()
         awake = nil
-        if Self.documents[extensionID] === self { Self.documents[extensionID] = nil }
+        if owner?.documents[extensionID] === self { owner?.documents[extensionID] = nil }
         extensionContext.didCloseTab(self, windowIsClosing: false)
         web.navigationDelegate = nil
         web.uiDelegate = nil
@@ -319,7 +328,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
                         decisionHandler: @escaping (Int) -> Void) {
-        decisionHandler(Extensions.owner(of: web)?.capture.displayDecision(for: web) ?? 0)
+        decisionHandler(Extensions.owner(of: extensionContext)?.capture.displayDecision(for: web) ?? 0)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -333,5 +342,8 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     func url(for context: WKWebExtensionContext) -> URL? { web.url }
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool { !web.isLoading }
     func isSelected(for context: WKWebExtensionContext) -> Bool { false }
-    func close(for context: WKWebExtensionContext) async throws { Self.close(for: extensionID) }
+    func close(for context: WKWebExtensionContext) async throws {
+        guard context === extensionContext else { return }
+        close(error: ExtensionShims.Unsupported(what: "The offscreen document was closed."))
+    }
 }

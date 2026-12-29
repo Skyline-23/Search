@@ -123,6 +123,7 @@ final class Extensions: NSObject, ObservableObject {
 
     let recovery = ExtensionWorkerRecovery()
     let proxyAuth = ExtensionProxyAuth()
+    let offscreen = ExtensionOffscreen.Documents()
     let takenBack = ExtensionTakenBack()
     let watch: ExtensionWatch
     // A group change should only wake workers that can see that group.
@@ -1058,7 +1059,7 @@ final class Extensions: NSObject, ObservableObject {
         registry?.closePopups(of: id, in: browsers)
         // What it kept going outside WebKit goes with it: its offscreen
         // page, and a Mac kept awake on its behalf.
-        ExtensionOffscreen.close(for: scoped(id))
+        offscreen.close(for: scoped(id))
         capture.purge(scoped(id))
         // Its side panel, and what it said about it.
         registry?.pageServices.panels.forget(id, in: browsers)

@@ -8122,17 +8122,17 @@ enum ExtensionShims {
             guard let path = (first as? [String: Any])?["url"] as? String
             else { throw Unsupported(what: "No page for the offscreen document") }
             let reasons = (first as? [String: Any])?["reasons"] as? [String] ?? []
-            try await ExtensionOffscreen.create(path, reasons: reasons, for: context)
+            try await owner.offscreen.create(path, reasons: reasons, for: context)
             return nil
         case "offscreen.closeDocument":
-            ExtensionOffscreen.close(for: scope)
+            owner.offscreen.close(for: scope)
             return nil
         case "offscreen.hasDocument":
-            return ExtensionOffscreen.hasDocument(for: scope)
+            return owner.offscreen.hasDocument(for: scope)
         case "offscreen.sendMessage":
             guard args.count == 3, let token = first as? String,
                   let sender = args[2] as? [String: Any] else { return ["handled": false] }
-            return try await ExtensionOffscreen.send(args[1], sender: sender, token: token, for: scope)
+            return try await owner.offscreen.send(args[1], sender: sender, token: token, for: scope)
 
         // MARK: fonts — what the Mac has; the page's own fonts stay the page's
         case "fontSettings.getFontList":
@@ -8211,7 +8211,7 @@ enum ExtensionShims {
                       let url = browser.pageServices.panels.web(in: browser)?.url else { continue }
                 add("SIDE_PANEL", url)
             }
-            found += ExtensionOffscreen.contexts(for: scope, matching: filter)
+            found += owner.offscreen.contexts(for: scope, matching: filter)
             return found
 
         // MARK: notifications — the Mac's own
@@ -8349,7 +8349,7 @@ enum ExtensionShims {
                 pages.append(["id": tab.id.uuidString, "url": url.absoluteString, "visible": shown, "focused": shown && web.window?.isKeyWindow == true])
             }
             // Its offscreen document too, as Chrome lists it.
-            if let url = ExtensionOffscreen.url(for: scope) { pages.append(["id": "offscreen", "url": url.absoluteString, "visible": false, "focused": false]) }
+            if let url = owner.offscreen.url(for: scope) { pages.append(["id": "offscreen", "url": url.absoluteString, "visible": false, "focused": false]) }
             return pages
 
         // MARK: the button's popup
