@@ -40,6 +40,14 @@ extension XCTestCase {
         return browser
     }
 
+    func appleWindow(link: AppleLink) -> Browser {
+        let windows = isolatedWindows { app in
+            let apple = ApplePasswords(makeLink: { link })
+            app.signIn.apple = { apple }
+        }
+        return windows.makeWindow(record: WindowRecord())
+    }
+
     /// A test of a process-wide adapter needs the real window list.
     /// Closing only its tabs would leave the browser in that list.
     func registerForTest(_ browser: Browser) {

@@ -37,6 +37,7 @@ def changed_files(base):
 # always take the full regression path.
 CONSUMERS = {
     "Address": {"Library", "SignIn", "Window"},
+    "ApplePasswords": {"SignIn", "Settings", "Window"},
     "Agent": {"Window", "Web", "SignIn"},
     "Developer": {"Extension", "Web"},
     "Document": {"Web", "Tab"},
@@ -46,7 +47,7 @@ CONSUMERS = {
     "Library": {"Address", "Transfer", "Sync", "Tab", "Window"},
     "Media": {"Window", "Tab", "Web"},
     "Session": {"Tab", "Window", "Transfer", "Sync"},
-    "SignIn": {"Transfer", "Web", "Agent", "Settings"},
+    "SignIn": {"Transfer", "Web", "Agent", "Settings", "ApplePasswords"},
     "Sync": {"Library", "Session", "Window"},
     "Transfer": {"Library", "SignIn", "Session", "Download"},
 }
@@ -83,7 +84,8 @@ class TestPlan:
             relative = file.relative_to(ROOT / TESTS)
             if relative.parts[0] == "Fixtures":
                 continue
-            owners = [n for f, n in self.folders.items() if f in relative.parents]
+            owners = [n for f, n in self.folders.items()
+                      if f in relative.parents and not any(Path(p) in relative.parents for p in self.targets[n]["exclude"])]
             if len(owners) != 1:
                 raise ValueError(f"Expected one suite for {relative}, got {owners}. Update Package.swift.")
         for name, target in self.targets.items():
@@ -110,6 +112,8 @@ class TestPlan:
                 reachable.update(modules)
             for root in (APP, TESTS):
                 for source in (ROOT / root / relative).rglob("*.swift"):
+                    if self.owner(source.relative_to(ROOT / root)) != suite:
+                        continue
                     imported = self.core.keys() & IMPORT.findall(source.read_text())
                     if imported - reachable:
                         missing = sorted(imported - reachable)

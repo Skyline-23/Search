@@ -27,7 +27,17 @@ class SwiftSuitesTests(unittest.TestCase):
         chosen = self.plan.select([CORE / "Sources/AutofillRules/AccountPolicy.swift"])
         self.assertEqual(chosen & self.plan.pure, {"AutofillRulesTests"})
         self.assertIn("SearchSignInTests", chosen)
+        self.assertIn("SearchApplePasswordsTests", chosen)
         self.assertIn("SearchWebTests", chosen)
+
+    def test_pairing_journeys_are_independent_of_a_ui_test_edit(self):
+        path = Path("Features/Autofill")
+        ui = TESTS / path / "SignInServicesTests.swift"
+        apple = path / "Providers/ApplePasswords"
+        self.assertEqual(self.plan.select([ui]), {"SearchSignInTests"})
+        self.assertEqual(self.plan.select([TESTS / apple / "ApplePasswordsTests.swift"]), {"SearchApplePasswordsTests"})
+        changed = self.plan.select([APP / apple / "ApplePasswords.swift"])
+        self.assertTrue({"SearchApplePasswordsTests", "SearchSignInTests"} <= changed)
 
     def test_feature_changes_include_consumers(self):
         chosen = self.plan.select([APP / "Features/Bookmarks/Bookmark.swift"])

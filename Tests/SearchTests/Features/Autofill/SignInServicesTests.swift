@@ -5,17 +5,6 @@ import XCTest
 @testable import Search
 
 @MainActor
-extension XCTestCase {
-    func appleWindow(link: AppleLink) -> Browser {
-        let windows = isolatedWindows { app in
-            let apple = ApplePasswords(makeLink: { link })
-            app.signIn.apple = { apple }
-        }
-        return windows.makeWindow(record: WindowRecord())
-    }
-}
-
-@MainActor
 final class SignInServicesTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
