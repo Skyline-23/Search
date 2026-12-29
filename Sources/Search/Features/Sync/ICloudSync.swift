@@ -354,7 +354,7 @@ enum ICloudMerge {
     /// and whether it has sign-ins of its own, kept from here — a Mac's
     /// sign-ins are its own, and a space signed out or in here stays that
     /// way on this Mac; the first space never taken away.
-    static func adopt(spaces theirs: [Space], local: [Space], home: UUID = Spaces.home(of: Profile.personalID)) -> [Space] {
+    static func adopt(spaces theirs: [Space], local: [Space], home: UUID) -> [Space] {
         var out = theirs.map { space -> Space in
             var space = forCloud(space)
             if let mine = local.first(where: { $0.id == space.id }) {
@@ -1712,9 +1712,9 @@ final class ICloudSync: ObservableObject {
 /// and every ordinary window's open tabs.
 @MainActor
 final class MacSide: ICloudLocal {
-    private let registry: Browsers
+    private let registry: SyncLibrary
 
-    init(windows: Browsers) { registry = windows }
+    init(windows: Browsers) { registry = SyncLibrary(windows: windows) }
 
     var deviceName: String { Sync.macName }
 
@@ -1746,33 +1746,18 @@ final class MacSide: ICloudLocal {
         return ICloudMerge.groups(all, for: pages)
     }
 
-    func spaces() -> [Space] { Spaces.read(profile: Profile.personalID) }
+    func spaces() -> [Space] { registry.directory.spaces(of: Profile.personalID) }
 
     func adopt(spaces list: [Space], removing: Bool) {
         let before = spaces()
         if removing {
             for gone in before where !gone.isFirst && !list.contains(where: { $0.id == gone.id }) {
-                remove(gone)
+                registry.remove(gone, from: Profile.personalID)
             }
         }
         // The order is iCloud's, wherever the home is in it.
-        Store.settings.set(true, forKey: "spaces.orderKept")
-        Spaces.write(list, profile: Profile.personalID)
-    }
-
-    /// A space deleted on another Mac: as Delete Space does here (and as
-    /// the folder sync does, Sync.removeSpace).
-    private func remove(_ space: Space) {
-        let profile = Profile.personalID
-        if let window = registry.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
-            window.deleteSpace(space.id, bySync: true)
-            return
-        }
-        Spaces.write(Spaces.read(profile: profile).filter { $0.id != space.id }, profile: profile)
-        registry.sessions.erase(space.id, .bySync)
-        registry.pins.forget(space.id)
-        registry.twins.forget(space.id)
-        if space.sharesSignIns != true { Spaces.erase(space.id) }
+        registry.preferences.store.set(true, forKey: "spaces.orderKept")
+        registry.directory.save(list, profile: Profile.personalID)
     }
 
     func pins(_ space: UUID) -> [PinDef] { registry.pins.defs(space) }
@@ -1789,7 +1774,7 @@ final class MacSide: ICloudLocal {
     /// Only where the switch was never touched: a choice made here stands.
     func showRows() {
         let prefs = registry.preferences
-        guard !prefs.listsPins, Store.settings.object(forKey: "pins.list") == nil else { return }
+        guard !prefs.listsPins, prefs.store.object(forKey: "pins.list") == nil else { return }
         prefs.listsPins = true
     }
 
@@ -1798,11 +1783,11 @@ final class MacSide: ICloudLocal {
     /// Only where the switch was never touched: a choice made here stands.
     func showSpaces() {
         let prefs = registry.preferences
-        guard !prefs.usesSpaces, Store.settings.object(forKey: "spaces") == nil else { return }
+        guard !prefs.usesSpaces, prefs.store.object(forKey: "spaces") == nil else { return }
         prefs.usesSpaces = true
     }
 
-    func bookmarks() -> [Bookmark] { Profiles.bookmarks(Profile.personalID).roots }
+    func bookmarks() -> [Bookmark] { registry.directory.libraries.bookmarks(Profile.personalID).roots }
 
     /// One copy a day for bookmarks deleted one by one elsewhere, and one
     /// each time several go at once: with a copy for each, five deletions
@@ -1815,7 +1800,7 @@ final class MacSide: ICloudLocal {
         guard Backups.keepBookmarks(data, list: "bookmarks.json") != nil else { throw BookmarkSync.Failure.backup }
     }
 
-    func adopt(bookmarks roots: [Bookmark]) { Profiles.bookmarks(Profile.personalID).adopt(roots) }
+    func adopt(bookmarks roots: [Bookmark]) { registry.directory.libraries.bookmarks(Profile.personalID).adopt(roots) }
 
     func settings() -> SharedSettings { ICloudMerge.settings(registry.preferences) }
 
@@ -1823,13 +1808,13 @@ final class MacSide: ICloudLocal {
 
     var spacesOn: Bool { registry.preferences.usesSpaces }
 
-    func home() -> UUID { Spaces.home(of: Profile.personalID) }
+    func home() -> UUID { registry.directory.profiles.profile(Profile.personalID).home }
 
     func take(home space: UUID) {
         let profile = Profile.personalID
         let old = home()
         guard old != space, spaces().contains(where: { $0.id == space }) else { return }
-        Profiles.shared.rehome(profile, to: space)
+        registry.directory.profiles.rehome(profile, to: space)
         let windows = registry.all.filter { $0.profileID == profile && !$0.isPopup }
         for window in windows { window.followHome(from: old) }
         // The old home, its tabs gone with the windows: as an import leaves

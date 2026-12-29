@@ -50,20 +50,23 @@ final class ProfileDirectory {
 
     /// Restore, import and synchronization have a full list. A window
     /// editing its own profile must preserve all sibling profiles.
-    func replace(_ spaces: [Space]) {
-        guard storage.saveSpaces(spaces) else { return }
+    @discardableResult
+    func replace(_ spaces: [Space]) -> Bool {
+        guard storage.saveSpaces(spaces) else { return false }
         known = index(spaces)
         rows.invalidate()
         updates.send(spaces)
+        return true
     }
 
-    func save(_ spaces: [Space], profile: UUID) {
+    @discardableResult
+    func save(_ spaces: [Space], profile: UUID) -> Bool {
         let mine = spaces.map { original in
             var space = original
             space.profile = profile == Profile.personalID ? nil : profile
             return space
         }
-        replace(storage.loadLayout().all.filter { $0.profileID != profile } + mine)
+        return replace(storage.loadLayout().all.filter { $0.profileID != profile } + mine)
     }
 
     func profile(of space: UUID) -> UUID { known[space]?.profileID ?? Profile.personalID }
