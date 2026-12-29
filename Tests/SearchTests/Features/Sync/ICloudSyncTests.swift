@@ -49,6 +49,8 @@ final class ICloudSyncTests: XCTestCase {
         var saved: [String] = []
         var deleted: [String] = []
         var fetches = 0
+        enum DuringFetch { case turnOff, signOut }
+        var duringFetch: DuringFetch?
         var failing = false
         var erased = false
         var state: ICloudSync.Account = .signedIn
@@ -64,6 +66,11 @@ final class ICloudSyncTests: XCTestCase {
         func fetch() async throws {
             check("fetch")
             fetches += 1
+            switch duringFetch {
+            case .turnOff: sync?.turnOff()
+            case .signOut: sync?.accountChanged(.signedOut)
+            case nil: break
+            }
             if failing { throw URLError(.notConnectedToInternet) }
             let incoming = cloud
             cloud = []
@@ -2312,6 +2319,46 @@ final class ICloudSyncTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(engine.accountAsks, asks, "no more tries once joined")
         sync.turnOff()
+    }
+
+    func testFailedFirstFetchCannotRestoreAnErrorAfterTurnOff() async {
+        let engine = FakeEngine()
+        let sync = make(FakeMac(), engine)
+        engine.duringFetch = .turnOff
+        engine.failing = true
+        sync.turnOn()
+        await sync.join()
+        XCTAssertEqual(engine.fetches, 1)
+        XCTAssertFalse(sync.on)
+        XCTAssertNil(sync.problem)
+        XCTAssertNil(sync.lastSynced)
+        XCTAssertFalse(sync.joined)
+    }
+
+    func testFirstFetchDoesNotJoinAfterItsAccountSignsOut() async {
+        let engine = FakeEngine()
+        let sync = make(FakeMac(), engine)
+        engine.duringFetch = .signOut
+        sync.turnOn()
+        await sync.join()
+        defer { sync.turnOff() }
+        XCTAssertEqual(engine.fetches, 1)
+        XCTAssertEqual(sync.account, .signedOut)
+        XCTAssertFalse(sync.joined)
+        XCTAssertTrue(engine.saved.isEmpty)
+        XCTAssertNil(sync.lastSynced)
+    }
+
+    func testARefreshCannotMarkAnInactiveSessionSynced() async {
+        let engine = FakeEngine()
+        let sync = await joined(FakeMac(), engine)
+        let before = engine.fetches
+        engine.duringFetch = .turnOff
+        await sync.refresh()?.value
+        XCTAssertEqual(engine.fetches, before + 1)
+        XCTAssertFalse(sync.on)
+        XCTAssertNil(sync.lastSynced)
+        XCTAssertNil(sync.problem)
     }
 
     func testPeriodicFetchesStayInTheSessionThatObservedTheClock() async {

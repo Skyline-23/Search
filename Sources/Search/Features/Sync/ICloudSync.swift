@@ -636,17 +636,44 @@ final class ICloudSync: ObservableObject {
     // one, whoever calls; what it changes here is changed on the main
     // actor, after.
 
-    /// Work that awaits the engine, in a task of its own.
-    private func detach(_ work: @escaping @MainActor (ICloudSync) async -> Void) {
-        Task.detached { [weak self] in
-            guard let self else { return }
-            await work(self)
+    /// A sign-out can invalidate a fetch without replacing the engine.
+    /// A test engine can also serve two successive sessions.
+    private var session: UInt64 = 0
+    private enum Request: Sendable { case resume, recheck, join, refresh }
+
+    @discardableResult
+    private func request(_ action: Request) -> Task<Void, Never>? {
+        guard engine != nil else { return nil }
+        return Task.detached { [weak self, session] in
+            await self?.perform(action, session: session)
         }
     }
 
-    /// One awaited call into the engine, in a task of its own.
-    private static func outside<T>(_ call: @escaping @Sendable () async throws -> T) async throws -> T {
-        try await Task.detached { try await call() }.value
+    private func perform(_ action: Request, session: UInt64) async {
+        guard self.session == session, let engine else { return }
+        guard ledger.joined else { await join(); return }
+        switch action {
+        case .join:
+            return
+        case .resume, .recheck:
+            let now = await engine.account()
+            guard self.session == session else { return }
+            noted(now)
+            guard now == .signedIn else { return }
+            refresh()
+            if action == .resume { requestPublication() }
+        case .refresh:
+            do {
+                try await engine.fetch()
+                guard self.session == session else { return }
+                settleBookmarks()
+                resend()
+                synced()
+            } catch {
+                guard self.session == session else { return }
+                problem = ICloudSync.say(error)
+            }
+        }
     }
 
     /// The running process's own signature, as for passkeys
@@ -736,7 +763,10 @@ final class ICloudSync: ObservableObject {
         stop()
         if let engine, ledger.joined {
             engine.delete([ledger.deviceKey])
-            Task.detached { _ = try? await ICloudSync.outside { try await engine.send() }; await engine.close() }
+            Task.detached {
+                try? await engine.send()
+                await engine.close()
+            }
         } else {
             engine?.close()
         }
@@ -754,9 +784,11 @@ final class ICloudSync: ObservableObject {
         stop()
         on = false
         defaults.removeObject(forKey: ICloudSync.onKey)
-        detach { sync in
-            do { try await ICloudSync.outside { try await engine.eraseZone() } } catch { sync.problem = ICloudSync.say(error) }
-            engine.close()
+        Task.detached { [weak self, session] in
+            do { try await engine.eraseZone() } catch {
+                await self?.erasureFailed(error, session: session)
+            }
+            await engine.close()
         }
         ledger = ledger.fresh()
         save()
@@ -764,13 +796,19 @@ final class ICloudSync: ObservableObject {
         lastSynced = nil
     }
 
+    private func erasureFailed(_ error: Error, session: UInt64) {
+        if self.session == session { problem = ICloudSync.say(error) }
+    }
+
     private func begin() {
+        session &+= 1
         engine = engines.makeEngine(for: self, state: ledger.state)
         observation = activity.events.sink { [weak self] event in
             guard let self else { return }
             switch event {
             case .edit: schedule()
-            case .active: account == .signedIn ? refresh() : recheck()
+            case .active:
+                if account == .signedIn { refresh() } else { recheck() }
             case .account: recheck()
             case .tick:
                 // Look at the tabs twice a minute. Check iCloud every five.
@@ -780,22 +818,11 @@ final class ICloudSync: ObservableObject {
         }
         // Joined before (a relaunch): what changed meanwhile, both ways.
         // Otherwise the first fetch, then the merge.
-        detach { sync in
-            if sync.ledger.joined {
-                guard let engine = sync.engine else { return }
-                let now = (try? await ICloudSync.outside { await engine.account() }) ?? .unreachable
-                guard sync.engine === engine else { return }
-                sync.noted(now)
-                guard now == .signedIn else { return }
-                sync.refresh()
-                sync.requestPublication()
-            } else {
-                await sync.join()
-            }
-        }
+        request(.resume)
     }
 
     private func stop() {
+        session &+= 1
         cancelPublication()
         observation = nil
         ticks = 0
@@ -856,16 +883,10 @@ final class ICloudSync: ObservableObject {
     /// front while not signed in, and after a wait when it couldn't be
     /// reached. Joins when it can.
     func recheck() {
-        guard let engine else { return }
+        guard engine != nil else { return }
         retry?.cancel()
         retry = nil
-        guard ledger.joined else { detach { await $0.join() }; return }
-        detach { sync in
-            let now = (try? await ICloudSync.outside { await engine.account() }) ?? .unreachable
-            guard sync.engine === engine else { return }
-            sync.noted(now)
-            if now == .signedIn { sync.refresh() }
-        }
+        request(.recheck)
     }
 
     private func schedule(after delay: TimeInterval = 2) {
@@ -882,19 +903,9 @@ final class ICloudSync: ObservableObject {
     }
 
     /// Back in front, or now and then: anything new from the other devices.
-    func refresh() {
-        guard let engine else { return }
-        guard ledger.joined else { detach { await $0.join() }; return }
-        detach { sync in
-            do {
-                try await ICloudSync.outside { try await engine.fetch() }
-                sync.settleBookmarks()
-                sync.resend()
-                sync.synced()
-            } catch {
-                sync.problem = ICloudSync.say(error)
-            }
-        }
+    @discardableResult
+    func refresh() -> Task<Void, Never>? {
+        request(.refresh)
     }
 
     /// Records to go up, kept as unsent until iCloud has them.
@@ -938,23 +949,26 @@ final class ICloudSync: ObservableObject {
     /// before iCloud has been read.
     func join() async {
         guard let engine, !ledger.joined, !joining else { return }
+        let session = self.session
         joining = true
-        defer { joining = false }
+        defer { if self.session == session { joining = false } }
         retry?.cancel()
         retry = nil
-        let now = (try? await ICloudSync.outside { await engine.account() }) ?? .unreachable
-        guard self.engine === engine else { return }
+        // Tests and the local stand-in can also call join() directly.
+        let now = await Task.detached { await engine.account() }.value
+        guard self.session == session else { return }
         // Every answer but "signed in" says why under the switch, and
         // "couldn't reach" tries again (idea 1330): never a quiet stop.
         noted(now)
         guard now == .signedIn else { return }
         do {
-            try await ICloudSync.outside { try await engine.fetch() }
+            try await Task.detached { try await engine.fetch() }.value
         } catch {
+            guard self.session == session else { return }
             problem = ICloudSync.say(error)
             return
         }
-        guard self.engine === engine else { return }
+        guard self.session == session else { return }
         // What came, merged with what is here: spaces first, so pins have
         // their space.
         let keys = ledger.values.keys.sorted { order($0) < order($1) }
@@ -1534,9 +1548,11 @@ final class ICloudSync: ObservableObject {
             noted(now)
             problem = nil
             // Arrives as a CloudKit callback: joining awaits a fetch, so
-            // it starts detached (see `detach`).
-            detach { await $0.join() }
+            // it starts detached (see `request`).
+            request(.join)
         case .signedOut, .restricted, .offForSearch:
+            session &+= 1
+            joining = false
             bookmarkProblem = nil
             // Another person's iCloud, or none: nothing of the last one stays.
             noted(now)
