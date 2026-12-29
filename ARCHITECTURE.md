@@ -2,25 +2,73 @@
 
 > [!IMPORTANT]
 > **In progress · downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
-> The measurements below cover the initial pilot. The expanded branch still needs a full test run and a fresh Release comparison.
+> [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Remaining work](#remaining-work) · [Pilot measurements](#pilot-measurements)
+>
+> The target describes the proposed end state for this fork. Implementation and validation are ongoing. The performance tables cover the initial pilot.
+
+## Target architecture
+
+Search uses **PureDI by feature** in this proposal. The app creates long-lived services once and passes each feature only the capabilities it needs through Swift initializers. The same feature can run with a test provider. The app owns the wiring, and the feature owns its behavior.
+
+### Who owns what
+
+```mermaid
+flowchart TD
+    Root["App composition root"] --> App["Application services and window registry"]
+    Root --> Profiles["Profile stores"]
+    Root --> Window["Window UI and feature sessions"]
+    Window --> Tab["Tab and document requests"]
+    App -. "selected providers" .-> Feature["Feature action"]
+    Profiles -. "active profile store" .-> Feature
+    Window --> Feature
+    Tab --> Feature
+    Feature --> Rules["Portable rules in SearchCore"]
+    Feature --> Worker["Worker for expensive operations"]
+    Worker --> Rules
+```
+
+| Lifetime | Owns | When ownership changes |
+| --- | --- | --- |
+| Application | Window registry, shared connections and WebAuthn coordination | Closing a window leaves connections used by other windows available. |
+| Profile | History, bookmarks, downloads and profile-specific storage | Windows on the same profile reuse its stores. Switching profiles rebinds the affected features and invalidates stale replies. |
+| Window | Observable browser state, prompts, selections and feature sessions | Closing the window ends its subscriptions and pending presentations. |
+| Tab or document | Navigation, page requests and form interactions | Navigation invalidates document callbacks. Moving a tab routes future UI through its new window. |
+
+### How a feature receives dependencies
+
+`App/Composition` assembles production services and creates windows. Split `AppDependencies` and `WebServices` into feature-specific inputs at that boundary. A feature cannot look up arbitrary services through a global registry or a general-purpose container.
+
+For example, the autofill session receives account and authorization providers for Vault, Apple Passwords and passkeys. It owns the current selection. Before applying a delayed reply it checks the request and document identity. Its tests construct separate providers and stores directly, without copying `AppDependencies.live`.
+
+### Where work runs
+
+- **MainActor** owns AppKit, WebKit, visible state and applying validated results. Browser actions coordinate these steps.
+- **Feature workers** handle expensive operations such as ranking history or preparing bookmark records. They receive snapshots. The owner checks cancellation, identity and revision before applying a result.
+- **SearchCore** contains portable rules, formats and models in SwiftPM targets. Platform adapters and account policy stay in each app. Search-iOS adoption remains a separate decision.
+
+### Completion criteria
+
+The migration is complete when feature callers receive narrow inputs, remaining shared access has a documented owner, and isolated tests pass in different orders without production state. Verification also covers late replies after navigation or profile changes, full app and package test results, and a Release comparison of main-loop delays, operation time and memory at 118 and 418 tabs. Report regressions and skipped checks alongside improvements.
+
+## Background
 
 This branch is a working example for [Search #2917](https://github.com/driceroland/Search/issues/2917). It starts at [92ae8dfb](https://github.com/driceroland/Search/commit/92ae8dfb). The changes are separate commits so we can discuss service ownership, file layout, shared code and execution independently.
 
 **The question is how soon the window can handle another input while work is in progress.** Moving work can cost extra time overall. PureDI makes the dependencies explicit. The scheduling change comes from passing immutable inputs to a separate actor and awaiting its result.
 
-## Why start here?
+### Why start here?
 
 A window used to reach into several sign-in sources directly. Some tests replaced the Apple connection after creating the window. That made it hard to tell which connection would answer a delayed prompt. Meanwhile the History panel built every row before returning to the event loop, and scheduled sync could encode and split a large bookmark tree in the same turn.
 
 These are different problems. A shared service can be safe when one owner serializes its state. Creating a second service per window could even break a pending WebAuthn request. The useful distinction is between state that must be coordinated and work that can run on a snapshot.
 
-## How maintenance changes
+### How maintenance changes
 
 A new provider can be wired at the window initializer. A test can then supply a different provider without replacing a reference in a live window. Required initializer arguments make missing dependencies visible during compilation. The app keeps a shared instance where the connection must survive a window closing. Prompts and temporary selections belong to the window.
 
 The same separation helps diagnose slow work. A test can feed the same bookmark tree to two execution policies, pause either one and switch accounts before the reply arrives. The tests exercise cancellation and revalidation without a production account. For a feature that only needs an immutable value, passing that value directly is enough.
 
-## What changed after the pilot
+## Current implementation
 
 [The first pilot at 55546947](https://github.com/Skyline-23/Search/tree/55546947) covered sign-in providers, History presentation and scheduled bookmark publication. The [subsequent changes](https://github.com/Skyline-23/Search/compare/55546947...feat/2917-search-architecture) extend that approach to profiles, tabs and WebKit navigation. For example, the requesting window owns autofill authorization, and a queued navigation owns its loading turn. Unloaded tabs share window observation.
 
@@ -83,7 +131,7 @@ flowchart LR
 
 The workers use Swift concurrency. They can run independently of the main actor. They do not reserve dedicated threads. Cancelling a job prevents applying obsolete output, although an encoding operation that has already started may still finish. Copy-on-write can also allocate when the source changes during a read. View updates, WebKit access and applying prepared records still take time on the main actor.
 
-## Finding code
+## Current directory layout
 
 ```text
 Sources/Search/
@@ -218,6 +266,6 @@ python3 Tests/perf_responsiveness.py 100 --controls
 python3 Tests/perf_responsiveness.py 400 --controls
 ```
 
-## Where to go next
+## Follow-up experiments
 
 Keep the service boundary independently reviewable. Run the compatibility fixtures inside Search-iOS before making a shared package a release dependency. The unchanged case still spends about 64 ms on a worker. A future test could examine whether an unchanged local revision and identical remote parts allow skipping preparation safely. For UI work, profile the expensive main-loop passes in a visible window with Instruments, including rapid queries, profile switches and a real account syncing. The worker experiment alone cannot establish a frame rate or explain every hitch in Search.
