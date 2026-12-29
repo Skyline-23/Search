@@ -1,49 +1,46 @@
 import WebKit
 
+/// A synchronous operation on the platform store. Keeping these together
+/// ensures a store is created, configured and erased in the same domain.
+@MainActor
+protocol WebsiteDataAccess {
+    var personal: WKWebsiteDataStore { get }
+    func create(_ id: UUID) -> WKWebsiteDataStore
+    func attach(_ store: WKWebsiteDataStore, profile: UUID)
+    func isPersonal(_ id: UUID) -> Bool
+    func wipe(_ store: WKWebsiteDataStore, id: UUID)
+    func erase(_ store: WKWebsiteDataStore?, id: UUID)
+}
+
 /// WebKit's data stores are identity-sensitive. A parked tab and a fresh
 /// window need the same object. Private browsing stores never enter this map.
 @MainActor
 final class WebsiteStores {
-    private let personal: () -> WKWebsiteDataStore
-    private let create: (UUID) -> WKWebsiteDataStore
-    private let attach: (WKWebsiteDataStore, UUID) -> Void
-    private let isPersonal: (UUID) -> Bool
-    private let wipe: (WKWebsiteDataStore, UUID) -> Void
-    private let erase: (WKWebsiteDataStore?, UUID) -> Void
+    private let data: any WebsiteDataAccess
     private var profiles = [UUID: WKWebsiteDataStore]()
     private var spaces = [UUID: WKWebsiteDataStore]()
 
-    init(personal: @escaping () -> WKWebsiteDataStore, create: @escaping (UUID) -> WKWebsiteDataStore,
-         attach: @escaping (WKWebsiteDataStore, UUID) -> Void,
-         isPersonal: @escaping (UUID) -> Bool, wipe: @escaping (WKWebsiteDataStore, UUID) -> Void,
-         erase: @escaping (WKWebsiteDataStore?, UUID) -> Void) {
-        self.personal = personal
-        self.create = create
-        self.attach = attach
-        self.isPersonal = isPersonal
-        self.wipe = wipe
-        self.erase = erase
-    }
+    init(data: any WebsiteDataAccess) { self.data = data }
 
-    var all: [WKWebsiteDataStore] { [personal()] + profiles.values + spaces.values }
+    var all: [WKWebsiteDataStore] { [data.personal] + profiles.values + spaces.values }
 
     func profile(_ id: UUID) -> WKWebsiteDataStore {
         if id == Profile.personalID {
-            let store = personal()
-            attach(store, id)
+            let store = data.personal
+            data.attach(store, profile: id)
             return store
         }
         if let made = profiles[id] { return made }
-        let store = create(id)
-        attach(store, id)
+        let store = data.create(id)
+        data.attach(store, profile: id)
         profiles[id] = store
         return store
     }
 
     func own(_ id: UUID, profile: UUID) -> WKWebsiteDataStore {
         if let made = spaces[id] { return made }
-        let store = create(id)
-        attach(store, profile)
+        let store = data.create(id)
+        data.attach(store, profile: profile)
         spaces[id] = store
         return store
     }
@@ -52,7 +49,7 @@ final class WebsiteStores {
     func profile(of store: WKWebsiteDataStore, known: () -> [Profile]) -> UUID? {
         guard store.isPersistent else { return nil }
         guard let id = store.identifier else { return Profile.personalID }
-        if isPersonal(id) { return Profile.personalID }
+        if data.isPersonal(id) { return Profile.personalID }
         if let found = profiles.first(where: { $0.value === store }) { return found.key }
         return known().first { $0.id == id }?.id
     }
@@ -69,18 +66,18 @@ final class WebsiteStores {
     /// for a future sign-out. Deletion also schedules its removal on disk.
     func clearSpace(_ id: UUID, profile: UUID) {
         guard id != Space.firstID else { return }
-        wipe(own(id, profile: profile), id)
+        data.wipe(own(id, profile: profile), id: id)
     }
 
     func eraseSpace(_ id: UUID, profile: UUID) {
         guard id != Space.firstID else { return }
         let store = own(id, profile: profile)
         spaces[id] = nil
-        erase(store, id)
+        data.erase(store, id: id)
     }
 
     func eraseProfile(_ id: UUID) {
         guard id != Profile.personalID else { return }
-        erase(profiles.removeValue(forKey: id), id)
+        data.erase(profiles.removeValue(forKey: id), id: id)
     }
 }

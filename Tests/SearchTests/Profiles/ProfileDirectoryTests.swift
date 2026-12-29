@@ -11,7 +11,8 @@ final class ProfileDirectoryTests: XCTestCase {
 
     /// Use real WebKit identities without opening the user's persistent stores.
     @MainActor
-    private final class Fixture {
+    private final class Fixture: WebsiteDataAccess, LibraryFiles {
+        let prefix = UUID().uuidString
         let personal = WKWebsiteDataStore.nonPersistent()
         var saved: [Space]
         var profiles: [Profile] = [.personal]
@@ -23,19 +24,18 @@ final class ProfileDirectoryTests: XCTestCase {
 
         init(_ spaces: [Space]) { saved = spaces }
 
+        func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
+        func attach(_ store: WKWebsiteDataStore, profile: UUID) {}
+        func isPersonal(_ id: UUID) -> Bool { false }
+        func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
+        func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
+        func openHistory(_ file: String) -> History { History(file: prefix + file, read: { _ in nil }) }
+        func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, changes: NotificationCenter()) }
+        func remove(_ file: String) { removed.append(file) }
+
         func make() -> ProfileDirectory {
-            let prefix = UUID().uuidString
-            let websites = WebsiteStores(
-                personal: { self.personal }, create: { _ in .nonPersistent() },
-                attach: { _, _ in }, isPersonal: { _ in false },
-                wipe: { _, id in self.wiped.append(id) },
-                erase: { _, id in self.erased.append(id) }
-            )
-            let libraries = ProfileLibraries(
-                history: { History(file: prefix + $0, read: { _ in nil }) },
-                bookmarks: { Bookmarks(file: prefix + $0, changes: NotificationCenter()) },
-                remove: { self.removed.append($0) }
-            )
+            let websites = WebsiteStores(data: self)
+            let libraries = ProfileLibraries(files: self)
             return ProfileDirectory(
                 websites: websites, libraries: libraries, profiles: { _ in
                     Profiles(initial: self.profiles, persist: { self.profiles = $0 }, insertHome: { _ in }, erase: { _ in })

@@ -19,33 +19,33 @@ enum LibraryOwner: Hashable {
     }
 }
 
+@MainActor
+protocol LibraryFiles {
+    func openHistory(_ file: String) -> History
+    func openBookmarks(_ file: String) -> Bookmarks
+    func remove(_ file: String)
+}
+
 /// Histories belong to sign-in domains. All spaces of a profile share
 /// bookmarks. Removing a space must never retire the profile's files.
 @MainActor
 final class ProfileLibraries {
-    private let makeHistory: (String) -> History
-    private let makeBookmarks: (String) -> Bookmarks
-    private let remove: (String) -> Void
+    private let files: any LibraryFiles
     private var histories = [LibraryOwner: History]()
     private var collections = [UUID: Bookmarks]()
 
-    init(history: @escaping (String) -> History, bookmarks: @escaping (String) -> Bookmarks,
-         remove: @escaping (String) -> Void) {
-        makeHistory = history
-        makeBookmarks = bookmarks
-        self.remove = remove
-    }
+    init(files: any LibraryFiles) { self.files = files }
 
     func history(_ owner: LibraryOwner) -> History {
         if let found = histories[owner] { return found }
-        let history = makeHistory(owner.historyFile)
+        let history = files.openHistory(owner.historyFile)
         histories[owner] = history
         return history
     }
 
     func bookmarks(_ profile: UUID) -> Bookmarks {
         if let found = collections[profile] { return found }
-        let list = makeBookmarks(LibraryOwner.bookmarks(profile))
+        let list = files.openBookmarks(LibraryOwner.bookmarks(profile))
         collections[profile] = list
         return list
     }
@@ -53,14 +53,14 @@ final class ProfileLibraries {
     func forgetHistory(of owner: LibraryOwner) {
         guard owner != .profile(Profile.personalID) else { return }
         if let history = histories.removeValue(forKey: owner) { history.retire() }
-        else { remove(owner.historyFile) }
+        else { files.remove(owner.historyFile) }
     }
 
     func retire(profile id: UUID) {
         guard id != Profile.personalID else { return }
         forgetHistory(of: .profile(id))
         if let list = collections.removeValue(forKey: id) { list.retire() }
-        else { remove(LibraryOwner.bookmarks(id)) }
+        else { files.remove(LibraryOwner.bookmarks(id)) }
     }
 
     func flush() {
