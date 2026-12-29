@@ -1,4 +1,5 @@
 import AppKit
+import TabPolicy
 
 /// A row carried near the top or bottom of a list longer than its room (or
 /// the ends of the run across the top) scrolls the list that way, faster
@@ -44,19 +45,21 @@ final class EdgeScroll: NSObject {
     /// What is left of a step smaller than a pixel, kept for the next.
     private var remainder: CGFloat = 0
     /// Off the list for now: over the page, or over the pins.
-    private var paused = false
+    var paused = false
+    private var motion: TabDragMotion?
     /// How far the rows have gone by under the hand since it picked one up,
     /// along the list: for a carry that counts in a space outside the
     /// scroll (the run across the top), which the hand's travel misses.
-    private(set) var shift: CGFloat = 0
+    var shift: CGFloat { motion?.shift ?? 0 }
 
     /// Picked up: the list under the hand, if it scrolls that way.
-    func begin(vertical: Bool) {
+    func begin(vertical: Bool, translation: CGSize) {
         stop()
         guard let (window, point) = drag(), let content = window.contentView else { return }
         guard let scroll = Self.scrollView(at: point, in: content, vertical: vertical) else { return }
         self.window = window
         hand = point
+        motion = TabDragMotion(vertical: vertical, handY: point.y, translation: translation)
         self.scroll = scroll
         self.vertical = vertical
         if window.screen != nil {
@@ -77,10 +80,14 @@ final class EdgeScroll: NSObject {
 
     /// The hand moved, by the drag's own event; `paused` while it is off
     /// the list, over the page or the pins.
-    func follow(paused: Bool) {
-        guard scroll != nil else { return }
-        self.paused = paused
+    /// A drag sent synchronously after scrolling can still be expressed in
+    /// SwiftUI's previous row coordinates. Use the actual clip displacement
+    /// once, together with movement in the stationary window. Across the
+    /// top the gesture is already outside the scroll view.
+    func track(_ reported: CGSize) -> CGSize {
+        guard scroll != nil else { return reported }
         if let (window, point) = drag(), window === self.window { hand = point }
+        return motion?.translation(reported, handY: hand.y) ?? reported
     }
 
     /// A test's drag, sent straight to its window, is no event of the
@@ -107,7 +114,7 @@ final class EdgeScroll: NSObject {
         held = 0
         edge = 0
         remainder = 0
-        shift = 0
+        motion = nil
         paused = false
     }
 
@@ -157,8 +164,9 @@ final class EdgeScroll: NSObject {
         }
         clip.scroll(to: origin)
         scroll.reflectScrolledClipView(clip)
-        let moved = vertical ? origin.y - before.y : origin.x - before.x
-        shift += moved * upright
+        let after = clip.bounds.origin
+        let moved = vertical ? after.y - before.y : after.x - before.x
+        motion?.scroll(by: moved * upright)
         // The hand still, the rows gone by under it: the drag told again.
         if let event = NSEvent.mouseEvent(with: .leftMouseDragged, location: hand,
                                           modifierFlags: NSEvent.modifierFlags,

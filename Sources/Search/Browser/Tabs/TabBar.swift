@@ -1773,20 +1773,22 @@ struct Carried: ViewModifier {
                                 callOff()
                                 if reason == .escape { escaped = true }
                             }
-                            drag.scroll.begin(vertical: vertical)
+                            drag.scroll.begin(vertical: vertical, translation: value.translation)
                         }
+                        let translation = drag.scroll.track(value.translation)
+                        let location = CGPoint(x: value.location.x, y: value.startLocation.y + translation.height)
                         // A loose row's carry pauses while the hand is over
                         // the page (#1733), not for the rest of the gesture.
                         // Returning to the column resumes the same drag.
                         if overPage, !guided, vertical, place != nil, let browser,
-                           value.location.x >= -10, value.location.x <= browser.prefs.columnWidth - 10 {
+                           location.x >= -10, location.x <= browser.prefs.columnWidth - 10 {
                             overPage = false
                         }
-                        if !overPage || guided { travel = vertical ? value.translation.height : value.translation.width }
+                        if !overPage || guided { travel = vertical ? translation.height : translation.width }
                         // Asked every move, so the block it left lets go
                         // of it as soon as it is elsewhere.
-                        let crossed = (!overPage || guided) && cross?(value.location) == true
-                        if !guided, !overPage, vertical, let browser, value.location.x < -10 || value.location.x > browser.prefs.columnWidth - 10 {
+                        let crossed = (!overPage || guided) && cross?(location) == true
+                        if !guided, !overPage, vertical, let browser, location.x < -10 || location.x > browser.prefs.columnWidth - 10 {
                             overPage = true
                             travel = Carried.leading(of: index, in: steps) - start
                             // The loose-row ghost is not a landing place on
@@ -1796,15 +1798,15 @@ struct Carried: ViewModifier {
                         var splitting = false
                         if let browser, let tab, browser.prefs.splitView {
                             splitting = drag.update(browser: browser, tab: tab,
-                                                              translation: value.translation,
+                                                              translation: translation,
                                                               column: vertical && browser.prefs.dropsOntoTabs)
                         }
                         // After the update, which works out the half of a
                         // pair that was picked up.
-                        lift(at: value.location)
-                        drag.scroll.follow(paused: crossed || overPage || lifted)
+                        lift(at: location)
+                        drag.scroll.paused = crossed || overPage || lifted
                         if guided {
-                            placement?.preview(crossed || lifted || (splitting && drag.merge.shown != nil) ? nil : value.location)
+                            placement?.preview(crossed || lifted || (splitting && drag.merge.shown != nil) ? nil : location)
                             return
                         }
                         // Over another tab's middle, the split it would make
@@ -1827,7 +1829,7 @@ struct Carried: ViewModifier {
                         // it is let go (see GroupDropFrames.resolve) rather
                         // than moving along the row as it goes.
                         if let browser, let tab, browser.prefs.usesTabGroups, tab.pin == nil,
-                           browser.group(of: tab) != nil || groupDestination?(tab, value.location) != nil { return }
+                           browser.group(of: tab) != nil || groupDestination?(tab, location) != nil { return }
                         // Down the column with drops onto tabs on, the hand
                         // goes through a tab's middle, where letting go pairs
                         // the two (TabMerge), before passing it. Off, the
