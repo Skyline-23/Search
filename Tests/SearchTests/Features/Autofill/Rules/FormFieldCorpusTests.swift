@@ -9,7 +9,7 @@ import XCTest
 /// a tab runs it, on each fixture at the address it was taken from. No
 /// keychain, no window.
 @MainActor
-final class FormFieldCorpusTests: XCTestCase {
+final class FormFieldCorpusTests: WindowTestCase {
     private static let fixtures = RepositoryFiles.tests.appendingPathComponent("FieldFixtures")
 
     private struct Fixture {
@@ -574,7 +574,7 @@ final class FormFieldCorpusTests: XCTestCase {
         configuration.userContentController.addUserScript(
             WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 900)
-        let web = inline ? PageView(frame: frame, configuration: configuration) : WKWebView(frame: frame, configuration: configuration)
+        let web = inline ? PageView(services: testWindows.pageServices, frame: frame, configuration: configuration) : WKWebView(frame: frame, configuration: configuration)
         let loaded = Loaded()
         holding += [loaded, quiet, web]
         web.navigationDelegate = loaded

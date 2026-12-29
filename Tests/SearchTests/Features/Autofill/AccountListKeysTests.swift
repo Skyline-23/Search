@@ -7,7 +7,7 @@ import XCTest
 /// Return takes it as a click would. Until a row is lit, Return and ↑ stay the
 /// page's.
 @MainActor
-final class AccountListKeysTests: XCTestCase {
+final class AccountListKeysTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -443,7 +443,7 @@ final class AccountListKeysTests: XCTestCase {
         let (browser, _, _, window) = page()
         defer { browser.closeAll(); window.close() }
         XCTAssertNil(WindowKeys.accountKeys(press(53, in: window, flags: .command), in: browser))
-        let other = PageView(frame: .zero, configuration: WKWebViewConfiguration())
+        let other = PageView(services: testWindows.pageServices, frame: .zero, configuration: WKWebViewConfiguration())
         window.contentView?.addSubview(other)
         window.makeFirstResponder(other)
         XCTAssertNil(WindowKeys.accountKeys(press(53, in: window), in: browser))
