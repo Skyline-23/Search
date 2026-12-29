@@ -42,7 +42,7 @@ final class AddressWorkerTests: XCTestCase {
     private func withWindow(worker: any AddressSearching = AddressWorker(),
                             run: (Browser) async throws -> Void) async rethrows {
         _ = NSApplication.shared
-        let windows = isolatedWindows { $0.search.address = { worker } }
+        let windows = isolatedWindows { $0.search = TestSearch(worker: worker) }
         let browser = windows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs

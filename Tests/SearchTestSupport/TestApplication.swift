@@ -62,7 +62,7 @@ extension XCTestCase {
                                         portal: CaptivePortal(), notifications: notifications),
             tools: tools,
             fileTransfers: TransferServices(store: store, imports: FileImports(), exports: FileExports()),
-            search: SearchProviders(address: { AddressWorker() }, find: { PageFind() }, otherDevices: { _ in [] }),
+            search: TestSearch(),
             launch: .init()
         )
     }
@@ -176,4 +176,10 @@ final class TestDownloadPicker: DownloadPicking {
             return file
         }
     }
+}
+
+struct TestSearch: SearchProviders {
+    var worker: (any AddressSearching)?
+    func address() -> any AddressSearching { worker ?? AddressWorker() }
+    func offers(for typed: String) -> [Suggestion] { [] }
 }

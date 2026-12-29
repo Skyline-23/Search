@@ -29,7 +29,7 @@ struct WindowDependencies {
     let signIn: SignInServices
     let addressWorker: any AddressSearching
     let pageFind: any PageFinding
-    let otherDevices: (String) -> [Suggestion]
+    let otherDevices: any DeviceSuggestions
     let launch: FirstWindow
 }
 
@@ -42,7 +42,7 @@ extension AppDependencies {
                                   pages: windows.pageServices, permissions: permissions, tools: tools,
                                   fileTransfers: fileTransfers, automation: windows.automation,
                                   signIn: signIn.window(), addressWorker: search.address(),
-                                  pageFind: search.find(), otherDevices: search.otherDevices, launch: launch)
+                                  pageFind: search.find(), otherDevices: search, launch: launch)
     }
 }
 

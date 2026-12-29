@@ -107,7 +107,7 @@ final class Browser: NSObject, ObservableObject {
     let windowTools: WindowTools
     let fileTransfers: TransferServices
     let automation: AutomationServices
-    let otherDevices: (String) -> [Suggestion]
+    let otherDevices: any DeviceSuggestions
     let linkStatus = LinkStatus()
 
     /// The first-launch walk-through, over everything. Also from the menu.

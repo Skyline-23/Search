@@ -19,7 +19,7 @@ struct AppDependencies: ApplicationSource {
     var permissions: WebPermissions
     var tools: WindowTools
     let fileTransfers: TransferServices
-    var search: SearchProviders
+    var search: any SearchProviders
     let launch: FirstWindow
 
     var defaults: UserDefaults { preferences.store }

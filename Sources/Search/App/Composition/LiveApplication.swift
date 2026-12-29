@@ -44,8 +44,7 @@ struct LiveApplication: ApplicationSource {
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
                                shortcuts: .shared, contacts: { MeCard.shared }),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
-            search: SearchProviders(address: { AddressWorker() }, find: { PageFind() },
-                                    otherDevices: { ICloudSync.shared.offers(for: $0) }),
+            search: ApplicationSearch(),
             launch: FirstWindow.production()
         )
     }
@@ -119,4 +118,9 @@ private extension MediaKeysKeeper {
         return MediaKeysKeeper(activity: activity.eraseToAnyPublisher(),
                                preference: preferences.$keepsMediaKeys.eraseToAnyPublisher())
     }
+}
+
+/// Do not start reading the cloud ledger when an empty window is created.
+private struct ApplicationSearch: SearchProviders {
+    func offers(for typed: String) -> [Suggestion] { ICloudSync.shared.offers(for: typed) }
 }
