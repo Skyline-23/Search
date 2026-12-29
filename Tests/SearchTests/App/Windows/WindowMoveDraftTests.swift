@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -23,7 +24,7 @@ final class WindowMoveDraftTests: XCTestCase {
 
     override func tearDown() {
         Ask.testing = answer
-        source.closeAll()
+        if !source.retired { source.closeAll() }
         if !destination.retired { destination.closeAll() }
         source = nil
         destination = nil
@@ -47,18 +48,25 @@ final class WindowMoveDraftTests: XCTestCase {
         let original = draft.built
         let before = source.tabs.map(\.id)
         let other = destination.tabs.map(\.id)
-        var answers: [(Bool) -> Void] = []
-        source.moveToWindow([clean, draft], destination) { _, reply in answers.append(reply) }
+        var answers: [PassthroughSubject<Bool, Never>] = []
+        source.moveToWindow([clean, draft], destination) { _ in
+            let answer = PassthroughSubject<Bool, Never>()
+            answers.append(answer)
+            return answer.eraseToAnyPublisher()
+        }
         XCTAssertEqual(answers.count, 2)
-        answers.last?(true)
+        answers.last?.send(true)
+        answers.last?.send(false)
+        XCTAssertEqual(source.pageReads.count, 1)
         XCTAssertEqual(source.tabs.map(\.id), before)
-        answers.first?(false)
+        answers.first?.send(false)
+        XCTAssertEqual(source.pageReads.count, 0)
         XCTAssertEqual(source.tabs.map(\.id), before)
         XCTAssertEqual(destination.tabs.map(\.id), other)
         XCTAssertTrue(draft.built === original)
 
         Ask.testing = true
-        source.moveToWindow([clean, draft], destination) { tab, reply in reply(tab === draft) }
+        source.moveToWindow([clean, draft], destination) { Just($0 === draft).eraseToAnyPublisher() }
         XCTAssertTrue(destination.tabs.contains { $0 === clean })
         XCTAssertTrue(destination.tabs.contains { $0 === draft })
         XCTAssertTrue(draft.store === Spaces.store(for: destination.spaceID))
@@ -68,12 +76,32 @@ final class WindowMoveDraftTests: XCTestCase {
     func testDestinationClosedWhileThePageAnswersKeepsTheDraftHere() throws {
         let tab = try page()
         Ask.testing = true
-        var answer: ((Bool) -> Void)?
-        source.moveToWindow([tab], destination) { _, reply in answer = reply }
+        let answer = PassthroughSubject<Bool, Never>()
+        source.moveToWindow([tab], destination) { _ in answer.eraseToAnyPublisher() }
         destination.closeAll()
-        try XCTUnwrap(answer)(true)
+        answer.send(true)
         XCTAssertTrue(source.tabs.contains { $0 === tab })
         XCTAssertNotNil(tab.built)
+    }
+
+    func testClosingTheSourceCancelsItsOutstandingMove() throws {
+        let tab = try page()
+        let answer = PassthroughSubject<Bool, Never>()
+        let before = destination.tabs.map(\.id)
+        source.moveToWindow([tab], destination) { _ in answer.eraseToAnyPublisher() }
+        XCTAssertEqual(source.pageReads.count, 1)
+        source.closeAll()
+        XCTAssertEqual(source.pageReads.count, 0)
+        answer.send(false)
+        XCTAssertEqual(destination.tabs.map(\.id), before)
+    }
+
+    func testAnEmptyAnswerCannotAuthorizeAMove() throws {
+        let tab = try page()
+        source.moveToWindow([tab], destination) { _ in Empty().eraseToAnyPublisher() }
+        XCTAssertTrue(source.tabs.contains { $0 === tab })
+        XCTAssertNotNil(tab.built)
+        XCTAssertEqual(source.pageReads.count, 0)
     }
 
     func testPageWithoutEditsMovesWithoutAsking() throws {
@@ -85,7 +113,10 @@ final class WindowMoveDraftTests: XCTestCase {
     func testMovingToItsOwnWindowDoesNothing() throws {
         let tab = try page()
         let before = source.tabs.map(\.id)
-        source.moveToWindow([tab], source) { _, _ in XCTFail("Nothing to ask: it stays") }
+        source.moveToWindow([tab], source) { _ in
+            XCTFail("Nothing to ask: it stays")
+            return Empty().eraseToAnyPublisher()
+        }
         XCTAssertEqual(source.tabs.map(\.id), before)
         XCTAssertNotNil(tab.built)
     }
@@ -94,7 +125,10 @@ final class WindowMoveDraftTests: XCTestCase {
         let shared = try page(shared: true)
         let shy = try page(shy: true)
         let first = shared.built, second = shy.built
-        source.moveToWindow([shared, shy], destination) { _, _ in XCTFail("No page is being rebuilt") }
+        source.moveToWindow([shared, shy], destination) { _ in
+            XCTFail("No page is being rebuilt")
+            return Empty().eraseToAnyPublisher()
+        }
         XCTAssertTrue(destination.tabs.contains { $0 === shared })
         XCTAssertTrue(destination.tabs.contains { $0 === shy })
         XCTAssertTrue(shared.built === first)

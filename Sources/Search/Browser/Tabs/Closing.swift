@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 // Tabs that close themselves, as in Arc.
@@ -74,9 +75,11 @@ extension Browser {
     /// looks again: you may have gone back to one while they answered.
     private func retire(_ together: [Tab], since: Date, asked: Int = 0) {
         guard asked == together.count else {
-            together[asked].unsaved { [weak self] typed in
-                guard let self, !typed else { return }
-                self.retire(together, since: since, asked: asked + 1)
+            pageReads.observe(together[asked].unsaved()) { answer in
+                answer.sink { [weak self] typed in
+                    guard let self, !typed else { return }
+                    self.retire(together, since: since, asked: asked + 1)
+                }
             }
             return
         }

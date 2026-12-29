@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// Only a frame with a hand-edited field registers. WebKit supplies its identity;
@@ -12,35 +13,53 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
         web.draftFrames.append(message.frameInfo)
     }
 
-    static func unsaved(in web: PageView?, _ done: @escaping (Bool) -> Void) {
-        guard let web, !web.draftFrames.isEmpty else { return done(false) }
-        let asked = DispatchGroup()
-        let check = "globalThis.__officeDrafts ? globalThis.__officeDrafts() : false"
-        var detached = Set<ObjectIdentifier>()
-        for frame in web.draftFrames {
-            asked.enter()
-            web.evaluateJavaScript(check, in: frame, in: Web.world) { result in
-                defer { asked.leave() }
-                switch result {
-                case .success(let answer):
-                    // A page can put the same editor back without another input event.
-                    // Keep it registered on null, but ignore it for this check.
-                    if answer is NSNull {
-                        detached.insert(ObjectIdentifier(frame))
-                        return
+    /// WebKit supplies a single answer per frame. Retain the frame identity
+    /// until every reply is in, including edits registered during the read.
+    static func unsaved(in web: PageView?) -> Future<Bool, Never> {
+        Future { answer in
+            guard let web, !web.draftFrames.isEmpty else { return answer(.success(false)) }
+            let asked = DispatchGroup()
+            let check = "globalThis.__officeDrafts ? globalThis.__officeDrafts() : false"
+            var detached = Set<ObjectIdentifier>()
+            for frame in web.draftFrames {
+                asked.enter()
+                web.evaluateJavaScript(check, in: frame, in: Web.world) { result in
+                    defer { asked.leave() }
+                    switch result {
+                    case .success(let answer):
+                        // A page can put the same editor back without another input event.
+                        // Keep it registered on null, but ignore it for this check.
+                        if answer is NSNull {
+                            detached.insert(ObjectIdentifier(frame))
+                            return
+                        }
+                        guard answer as? Bool == false else { return }
+                    case .failure(let error as WKError):
+                        guard [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated].contains(error.code) else { return }
+                    case .failure: return
                     }
-                    guard answer as? Bool == false else { return }
-                case .failure(let error as WKError):
-                    guard [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated].contains(error.code) else { return }
-                case .failure: return
+                    web.draftFrames.removeAll { $0 === frame }
                 }
-                web.draftFrames.removeAll { $0 === frame }
+            }
+            // A frame first edited while the others answered counts too.
+            asked.notify(queue: .main) {
+                let edited = web.draftFrames.contains { !detached.contains(ObjectIdentifier($0)) }
+                answer(.success(edited))
             }
         }
-        // A frame first edited while the others answered counts too.
-        asked.notify(queue: .main) {
-            done(web.draftFrames.contains { !detached.contains(ObjectIdentifier($0)) })
-        }
+    }
+
+    /// A selection only moves after every candidate has answered. Repeated
+    /// answers from one document cannot stand in for a different document.
+    static func any(in tabs: [Tab],
+                    read: @MainActor (Tab) -> AnyPublisher<Bool, Never> = { $0.unsaved().eraseToAnyPublisher() })
+        -> AnyPublisher<Bool, Never> {
+        let count = tabs.count
+        return Publishers.MergeMany(tabs.map { read($0).first() })
+            .collect()
+            .filter { $0.count == count }
+            .map { $0.contains(true) }
+            .eraseToAnyPublisher()
     }
 
     static let script = """

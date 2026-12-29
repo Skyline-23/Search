@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 
@@ -153,14 +154,8 @@ extension Browser {
             // Looked at since the list was made, while the ones before it
             // slept: not idle any more.
             guard leftLongEnough(tab, wait, pressed: given != nil, now: Date()) else { return next() }
-            var moved = false
-            let onward = {
-                guard !moved else { return }
-                moved = true
-                next()
-            }
-            sleep(tab) { _ in onward() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { onward() }
+            let advance = sleep(tab).map { _ in () }.firstSignal(within: 3)
+            pageReads.observe(advance) { $0.sink { next() } }
         }
         next()
     }
@@ -234,14 +229,8 @@ extension Browser {
             return
         }
         shutting?.removeFirst()
-        var moved = false
-        let onward = { [weak self] in
-            guard !moved else { return }
-            moved = true
-            self?.sleepNextShut()
-        }
-        sleep(tab) { _ in onward() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { onward() }
+        let advance = sleep(tab).map { _ in () }.firstSignal(within: 3)
+        pageReads.observe(advance) { $0.sink { [weak self] in self?.sleepNextShut() } }
     }
 
     /// The window back after `sleepShut`: the tabs it shows wake, the others
@@ -350,38 +339,42 @@ extension Browser {
             announce("Stays awake: \(reason)")
             return
         }
-        tab.unsaved { [weak self, weak tab] typed in
-            guard let self, let tab, self.active === tab else { return }
-            let go = { [weak self, weak tab] in
-                guard let self, let tab, self.active === tab else { return }
+        let decision = tab.unsaved().flatMap { [weak self, weak tab] typed -> AnyPublisher<Bool, Never> in
+            guard let self, let tab, self.active === tab else { return Just(false).eraseToAnyPublisher() }
+            // Leave the front tab selected until its owner confirms (#1654).
+            if typed, !self.savesByItself(tab) { return Browser.askSleepTyped().eraseToAnyPublisher() }
+            return Just(true).eraseToAnyPublisher()
+        }
+        pageReads.observe(decision) { answer in
+            answer.sink { [weak self, weak tab] yes in
+                guard yes, let self, let tab, self.active === tab else { return }
                 self.leave(tab)
-                self.sleep(tab, byHand: true, typedOK: true) { outcome in
-                    if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
+                self.pageReads.observe(self.sleep(tab, byHand: true, typedOK: true)) { result in
+                    result.sink { [weak self] outcome in
+                        if outcome != "asleep" { self?.announce("Stays awake: \(outcome)") }
+                    }
                 }
             }
-            // Asked for by name: something typed asks first rather than
-            // refusing (idea 1654), and the tab stays in front on Cancel.
-            if typed, !self.savesByItself(tab) { Browser.askSleepTyped(then: go) } else { go() }
         }
     }
 
-    /// The tab's right-click Put to Sleep: as `sleep` by hand, and a page
-    /// holding something typed asks first rather than staying awake
-    /// (idea 1654). `done` gets what `sleep` said, "cancelled" on Cancel.
-    func sleepByHand(_ tab: Tab, done: ((String) -> Void)? = nil) {
-        sleep(tab, byHand: true) { [weak self, weak tab] outcome in
-            guard outcome == Browser.typedReason, let self, let tab else {
-                if outcome != "asleep" { self?.announce("Stays awake: \(outcome)") }
-                done?(outcome)
-                return
+    /// A hand request can confirm a draft. Cancelling the sheet leaves
+    /// the page untouched and does not announce a failed sleep.
+    @discardableResult
+    func sleepByHand(_ tab: Tab) -> Future<String, Never> {
+        let request = sleep(tab, byHand: true)
+            .flatMap { [weak self, weak tab] outcome -> AnyPublisher<String, Never> in
+                guard outcome == Browser.typedReason else { return Just(outcome).eraseToAnyPublisher() }
+                return Browser.askSleepTyped().flatMap { [weak self, weak tab] yes -> AnyPublisher<String, Never> in
+                    guard yes else { return Just("cancelled").eraseToAnyPublisher() }
+                    guard let self, let tab else { return Just("gone").eraseToAnyPublisher() }
+                    return self.sleep(tab, byHand: true, typedOK: true).eraseToAnyPublisher()
+                }.eraseToAnyPublisher()
             }
-            Browser.askSleepTyped(then: {
-                self.sleep(tab, byHand: true, typedOK: true) { outcome in
-                    if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
-                    done?(outcome)
-                }
-            }, cancelled: { done?("cancelled") })
-        }
+            .handleEvents(receiveOutput: { [weak self] outcome in
+                if outcome != "asleep", outcome != "cancelled" { self?.announce("Stays awake: \(outcome)") }
+            })
+        return pageReads.start(request, cancelled: "gone")
     }
 
     /// A click on a picked tab takes the selection, like the tab's menu.
@@ -392,10 +385,12 @@ extension Browser {
         }
         var announced = false
         for each in pickedTabs {
-            sleep(each, byHand: true) { [weak self] outcome in
-                guard !announced, outcome != "asleep", outcome != "already asleep" else { return }
-                announced = true
-                self?.announce("Stays awake: \(outcome)")
+            pageReads.observe(sleep(each, byHand: true)) { result in
+                result.sink { [weak self] outcome in
+                    guard !announced, outcome != "asleep", outcome != "already asleep" else { return }
+                    announced = true
+                    self?.announce("Stays awake: \(outcome)")
+                }
             }
         }
     }
@@ -405,10 +400,12 @@ extension Browser {
 
     /// The question Put to Sleep asks of a page holding something typed,
     /// as a sheet on the window in front.
-    static func askSleepTyped(then: @escaping () -> Void, cancelled: (() -> Void)? = nil) {
-        Ask.sure("Put Tab to Sleep?",
-                 detail: "This page may have text that isn\u{2019}t saved yet. Put it to sleep anyway?",
-                 confirm: "Put to Sleep", then: then, cancelled: cancelled)
+    static func askSleepTyped() -> Future<Bool, Never> {
+        Future { resolve in
+            Ask.sure("Put Tab to Sleep?",
+                     detail: "This page may have text that isn\u{2019}t saved yet. Put it to sleep anyway?",
+                     confirm: "Put to Sleep", then: { resolve(.success(true)) }, cancelled: { resolve(.success(false)) })
+        }
     }
 
     /// Pages that save what is typed in them by themselves, as you type:
@@ -436,45 +433,10 @@ extension Browser {
     /// itself with the switch for those on (`savesByItself`).
     /// `quiet`: by hand's rule for pins without the moon that says it's done,
     /// for the memory limit, which nobody pressed (PageLimit.swift).
-    func sleep(_ tab: Tab, byHand: Bool = false, typedOK: Bool = false, quiet: Bool = false, done: ((String) -> Void)? = nil) {
-        if let reason = awake(because: tab, byHand: byHand) {
-            done?(reason)
-            return
-        }
-        let web = tab.built, document = tab.documentGeneration, touched = tab.touched
-        let keepsTyped = { [weak self] (tab: Tab) in !typedOK && self?.savesByItself(tab) != true }
-        tab.unsaved { [weak self, weak tab] typed in
-            guard let self, let tab else { done?("gone"); return }
-            if typed, keepsTyped(tab) {
-                done?(Browser.typedReason)
-                return
-            }
-            if let reason = self.awake(because: tab, byHand: byHand) {
-                done?(reason)
-                return
-            }
-            tab.snapshot { [weak self, weak tab] picture in
-                guard let self, let tab else { done?("gone"); return }
-                if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
-                KeptSession.capture(tab) { storage in
-                  KeptPlace.capture(tab) { place in
-                    // A draft may have appeared while WebKit took the picture or read storage.
-                    tab.unsaved { typed in
-                        if tab.built !== web || tab.documentGeneration != document || tab.touched != touched {
-                            done?("page changed")
-                            return
-                        }
-                        if typed, keepsTyped(tab) { done?(Browser.typedReason); return }
-                        if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
-                        tab.sleepingSession = storage
-                        tab.sleepingPlace = place
-                        tab.sleep(picture: picture, showingConfirmation: byHand && !quiet)
-                        done?("asleep")
-                    }
-                  }
-                }
-            }
-        }
+    @discardableResult
+    func sleep(_ tab: Tab, byHand: Bool = false, typedOK: Bool = false, quiet: Bool = false) -> Future<String, Never> {
+        let request = SleepRequest(browser: self, tab: tab, byHand: byHand, typedOK: typedOK, quiet: quiet)
+        return pageReads.start(request.result(), cancelled: "gone")
     }
 }
 
@@ -578,11 +540,13 @@ enum KeptSession {
         """
 
     /// Read the current page before its view goes. A page that doesn't answer keeps nothing.
-    static func capture(_ tab: Tab, then: @escaping (String?) -> Void) {
-        guard !tab.shy, let web = tab.built else { return then(nil) }
-        web.evaluateJavaScript(read, in: nil, in: Web.world) { result in
-            let json = (try? result.get()) as? String
-            then(json.flatMap { $0.utf8.count <= cap ? $0 : nil })
+    static func capture(_ tab: Tab) -> Future<String?, Never> {
+        Future { resolve in
+            guard !tab.shy, let web = tab.built else { return resolve(.success(nil)) }
+            web.evaluateJavaScript(read, in: nil, in: Web.world) { result in
+                let json = (try? result.get()) as? String
+                resolve(.success(json.flatMap { $0.utf8.count <= cap ? $0 : nil }))
+            }
         }
     }
 
@@ -674,11 +638,13 @@ enum KeptPlace {
         """
 
     /// Read the page before its view goes. A page that doesn't answer keeps nothing.
-    static func capture(_ tab: Tab, then: @escaping (String?) -> Void) {
-        guard let web = tab.built else { return then(nil) }
-        web.evaluateJavaScript(read, in: nil, in: Web.world) { result in
-            let json = (try? result.get()) as? String
-            then(json.flatMap { $0.utf8.count <= 16 * 1024 ? $0 : nil })
+    static func capture(_ tab: Tab) -> Future<String?, Never> {
+        Future { resolve in
+            guard let web = tab.built else { return resolve(.success(nil)) }
+            web.evaluateJavaScript(read, in: nil, in: Web.world) { result in
+                let json = (try? result.get()) as? String
+                resolve(.success(json.flatMap { $0.utf8.count <= 16 * 1024 ? $0 : nil }))
+            }
         }
     }
 

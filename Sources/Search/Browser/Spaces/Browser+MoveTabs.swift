@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 extension Browser {
@@ -42,20 +43,22 @@ extension Browser {
             return
         }
         let from = spaceID
-        tab.unsaved { [weak self, weak tab] unsaved in
-            guard let self, let tab, self.spaceID == from,
-                  self.tabs.contains(where: { $0.id == tab.id }),
-                  let destination = self.spaces.first(where: { $0.id == id })
-            else { return }
-            if unsaved {
-                Ask.sure(
-                    "Move Tab?",
-                    detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move",
-                    then: complete
-                )
-            } else {
-                complete()
+        pageReads.observe(tab.unsaved()) { answer in
+            answer.sink { [weak self, weak tab] unsaved in
+                guard let self, let tab, self.spaceID == from,
+                      self.tabs.contains(where: { $0.id == tab.id }),
+                      let destination = self.spaces.first(where: { $0.id == id })
+                else { return }
+                if unsaved {
+                    Ask.sure(
+                        "Move Tab?",
+                        detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                        confirm: "Move",
+                        then: complete
+                    )
+                } else {
+                    complete()
+                }
             }
         }
     }
@@ -79,22 +82,18 @@ extension Browser {
             self.finishGroupMove(group, members.filter { tab in self.tabs.contains { $0.id == tab.id } }, to: destination)
         }
         let store = directory.store(for: target)
-        guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
-        // Any page with something typed and not sent, asked once.
-        var unsaved = false
-        let asked = DispatchGroup()
-        for tab in members where !tab.shy && tab.store !== store {
-            asked.enter()
-            tab.unsaved { if $0 { unsaved = true }; asked.leave() }
-        }
-        asked.notify(queue: .main) {
-            guard unsaved else { return complete() }
-            Ask.sure(
-                "Move Group?",
-                detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                confirm: "Move",
-                then: complete
-            )
+        let checking = members.filter { !$0.shy && $0.store !== store }
+        guard !checking.isEmpty else { return complete() }
+        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
+            answer.sink { unsaved in
+                guard unsaved else { return complete() }
+                Ask.sure(
+                    "Move Group?",
+                    detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                    confirm: "Move",
+                    then: complete
+                )
+            }
         }
     }
 
@@ -160,21 +159,18 @@ extension Browser {
             if show { self.switchSpace(to: target) }
         }
         let store = directory.store(for: target)
-        guard movable.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
-        var unsaved = false
-        let asked = DispatchGroup()
-        for tab in movable where !tab.shy && tab.store !== store {
-            asked.enter()
-            tab.unsaved { if $0 { unsaved = true }; asked.leave() }
-        }
-        asked.notify(queue: .main) {
-            guard unsaved else { return complete() }
-            Ask.sure(
-                "Move Folder?",
-                detail: "A page in this folder has unsaved form entries. The folder will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                confirm: "Move",
-                then: complete
-            )
+        let checking = movable.filter { !$0.shy && $0.store !== store }
+        guard !checking.isEmpty else { return complete() }
+        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
+            answer.sink { unsaved in
+                guard unsaved else { return complete() }
+                Ask.sure(
+                    "Move Folder?",
+                    detail: "A page in this folder has unsaved form entries. The folder will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                    confirm: "Move",
+                    then: complete
+                )
+            }
         }
     }
 
@@ -211,21 +207,18 @@ extension Browser {
             if show { self.switchSpace(to: id) }
         }
         let store = directory.store(for: id)
-        guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
-        var unsaved = false
-        let asked = DispatchGroup()
-        for tab in members where !tab.shy && tab.store !== store {
-            asked.enter()
-            tab.unsaved { if $0 { unsaved = true }; asked.leave() }
-        }
-        asked.notify(queue: .main) {
-            guard unsaved else { return complete() }
-            Ask.sure(
-                "Move Tabs?",
-                detail: "A page among these tabs has unsaved form entries. They will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                confirm: "Move",
-                then: complete
-            )
+        let checking = members.filter { !$0.shy && $0.store !== store }
+        guard !checking.isEmpty else { return complete() }
+        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
+            answer.sink { unsaved in
+                guard unsaved else { return complete() }
+                Ask.sure(
+                    "Move Tabs?",
+                    detail: "A page among these tabs has unsaved form entries. They will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                    confirm: "Move",
+                    then: complete
+                )
+            }
         }
     }
 
@@ -249,14 +242,16 @@ extension Browser {
             then?()
         }
         guard !tab.shy, tab.store !== directory.store(for: target) else { return complete() }
-        tab.unsaved { unsaved in
-            guard unsaved else { return complete() }
-            Ask.sure(
-                "Move Tab?",
-                detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                confirm: "Move",
-                then: complete
-            )
+        pageReads.observe(tab.unsaved()) { answer in
+            answer.sink { unsaved in
+                guard unsaved else { return complete() }
+                Ask.sure(
+                    "Move Tab?",
+                    detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                    confirm: "Move",
+                    then: complete
+                )
+            }
         }
     }
 
@@ -366,21 +361,18 @@ extension Browser {
             self.announce("Moved \(group.name) to \(destination.name)")
         }
         let store = directory.store(for: target)
-        guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
-        var unsaved = false
-        let asked = DispatchGroup()
-        for tab in members where !tab.shy && tab.store !== store {
-            asked.enter()
-            tab.unsaved { if $0 { unsaved = true }; asked.leave() }
-        }
-        asked.notify(queue: .main) {
-            guard unsaved else { return complete() }
-            Ask.sure(
-                "Move Group?",
-                detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                confirm: "Move",
-                then: complete
-            )
+        let checking = members.filter { !$0.shy && $0.store !== store }
+        guard !checking.isEmpty else { return complete() }
+        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
+            answer.sink { unsaved in
+                guard unsaved else { return complete() }
+                Ask.sure(
+                    "Move Group?",
+                    detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                    confirm: "Move",
+                    then: complete
+                )
+            }
         }
     }
 

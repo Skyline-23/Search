@@ -50,6 +50,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private let note = LittleNote()
     private let feedback = PassthroughSubject<TabNotice, Never>()
     private var readout: AnyCancellable?
+    private var keeping: AnyCancellable?
     /// The list of other spaces under Open in's chevron.
     let spaces = LittleSpaces()
     /// No smaller than this, by hand or from a kept place.
@@ -742,7 +743,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
         guard !tab.shy, tab.store !== Spaces.store(for: space) else { return go() }
         let name = Spaces.known[space]?.name ?? "that Space"
-        tab.unsaved { unsaved in
+        keeping = tab.unsaved().sink { unsaved in
             guard unsaved else { return go() }
             Ask.sure("Open in “\(name)”?",
                      detail: "This page has unsaved form entries. It will reopen in “\(name)” with that Space’s sign-ins, so the entries may be lost.",
@@ -852,6 +853,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        keeping = nil
         if !cascaded { rememberFrame() }
         // Quitting writes a lifted page back into the row (see
         // Browser.writeSession). Taking it off the list here would forget it.

@@ -26,7 +26,7 @@ final class PageDraftTests: XCTestCase {
 
         func check(_ js: String, unsaved expected: Bool, line: UInt = #line) async throws {
             _ = try await web.evaluateJavaScript(js)
-            let draft = await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
+            let draft = await tab.unsaved().value
             XCTAssertEqual(draft, expected, line: line)
         }
 
@@ -66,7 +66,7 @@ final class PageDraftTests: XCTestCase {
 
         func check(_ js: String, unsaved expected: Bool, line: UInt = #line) async throws {
             _ = try await web.evaluateJavaScript(js)
-            let draft = await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
+            let draft = await tab.unsaved().value
             XCTAssertEqual(draft, expected, line: line)
         }
 
@@ -100,7 +100,7 @@ final class PageDraftTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         func unsaved() async -> Bool {
-            await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
+            await tab.unsaved().value
         }
         for html in ["<textarea></textarea>", "<input>", "<div contenteditable></div>"] {
             let edited = try await web.callAsyncJavaScript("""
@@ -169,7 +169,7 @@ final class PageDraftTests: XCTestCase {
             return try XCTUnwrap(result as? [Any])
         }
         func unsaved() async -> Bool {
-            await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
+            await tab.unsaved().value
         }
 
         let clean = await unsaved()
@@ -180,7 +180,7 @@ final class PageDraftTests: XCTestCase {
         XCTAssertEqual(cross.first as? String, "null", "The sandboxed sibling has an opaque origin")
         XCTAssertEqual(cross.last as? Bool, true)
         _ = try await edit(0, "reset")
-        let reason = await withCheckedContinuation { c in browser.sleep(tab) { c.resume(returning: $0) } }
+        let reason = await browser.sleep(tab).value
         XCTAssertEqual(reason, "holding something typed")
         XCTAssertNotNil(tab.built)
         _ = try await edit(1, "reset")
@@ -193,7 +193,7 @@ final class PageDraftTests: XCTestCase {
         let afterRemoval = await unsaved()
         XCTAssertFalse(afterRemoval)
         _ = try await web.evaluateJavaScript("sessionStorage.setItem('step', 'review')", contentWorld: .page)
-        let afterDraft = await withCheckedContinuation { c in browser.sleep(tab) { c.resume(returning: $0) } }
+        let afterDraft = await browser.sleep(tab).value
         XCTAssertEqual(afterDraft, "asleep")
         XCTAssertNil(tab.built)
         XCTAssertTrue(try XCTUnwrap(KeptSession.script(for: tab)).contains("review"))

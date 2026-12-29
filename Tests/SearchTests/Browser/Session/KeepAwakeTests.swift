@@ -87,10 +87,9 @@ final class KeepAwakeTests: XCTestCase {
         let page = tab("https://example.com")
         browser.insert(page, at: browser.tabs.count)
         _ = page.web
-        let reason = await withCheckedContinuation { continuation in
-            browser.sleep(page) { continuation.resume(returning: $0) }
-            browser.keepAwake(true, for: page)
-        }
+        let request = browser.sleep(page)
+        browser.keepAwake(true, for: page)
+        let reason = await request.value
         XCTAssertEqual(reason, "kept awake for this site")
         XCTAssertNotNil(page.built)
     }

@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 
 // Same tabs in every window: Settings › Tabs › Windows, off unless asked for.
@@ -501,9 +502,11 @@ extension Browser {
         // On screen there, that window goes on showing the page as it was,
         // under a word saying where it went (Stage.swift).
         if found.browser.visibleTabIDs.contains(live.id) {
-            live.snapshot { [weak tab] data in
-                guard let tab, tab.away, let data, let image = NSImage(data: data) else { return }
-                tab.cover(with: image)
+            found.browser.pageReads.observe(live.snapshot()) { picture in
+                picture.sink { [weak tab] data in
+                    guard let tab, tab.away, let data, let image = NSImage(data: data) else { return }
+                    tab.cover(with: image)
+                }
             }
         }
         found.browser.swap(live, for: tab)

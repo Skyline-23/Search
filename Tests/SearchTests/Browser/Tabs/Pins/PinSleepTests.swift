@@ -108,9 +108,7 @@ final class PinSleepTests: XCTestCase {
         let away = pin(site)
         _ = away.web
         park([away])
-        let said = await withCheckedContinuation { continuation in
-            browser.sleep(away) { continuation.resume(returning: $0) }
-        }
+        let said = await browser.sleep(away).value
         XCTAssertEqual(said, "asleep")
         XCTAssertTrue(away.asleep)
     }

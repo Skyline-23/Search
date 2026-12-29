@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 
@@ -24,7 +25,7 @@ extension Browser {
     /// Several tabs carried together: receive all of them before opening the
     /// new window, so one drag makes one destination and keeps their order.
     func moveToWindow(_ moving: [Tab], _ target: Browser?, at point: NSPoint? = nil,
-                      checkDraft: @MainActor (Tab, @escaping (Bool) -> Void) -> Void = { $0.unsaved($1) }) {
+                      checkDraft: @MainActor (Tab) -> AnyPublisher<Bool, Never> = { $0.unsaved().eraseToAnyPublisher() }) {
         func canMove() -> Bool {
             guard !retired, !shut, !moving.isEmpty, moving.allSatisfy({ tab in
                 tab.pin == nil && !tab.bench && tabs.contains { $0 === tab }
@@ -57,13 +58,8 @@ extension Browser {
             guard stillHere() else { return }
             finishWindowMove(moving, target, at: point)
         }
-        var unsaved = false
-        var left = checking.count
-        for tab in checking {
-            checkDraft(tab) { typed in
-                if typed { unsaved = true }
-                left -= 1
-                guard left == 0 else { return }
+        pageReads.observe(PageDrafts.any(in: checking, read: checkDraft)) { answer in
+            answer.sink { unsaved in
                 guard unsaved else { return go() }
                 guard stillHere() else { return }
                 Ask.sure(

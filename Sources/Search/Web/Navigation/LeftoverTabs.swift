@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 
@@ -60,9 +61,11 @@ extension Browser {
                 return
             }
             guard LeftoverTabs.closes(tab) else { return }
-            tab.unsaved { [weak self, weak tab] unsaved in
-                guard !unsaved, let self, let tab, self.tabs.contains(where: { $0 === tab }) else { return }
-                self.dropLeftover(tab)
+            self.pageReads.observe(tab.unsaved()) { answer in
+                answer.sink { [weak self, weak tab] unsaved in
+                    guard !unsaved, let self, let tab, self.tabs.contains(where: { $0 === tab }) else { return }
+                    self.dropLeftover(tab)
+                }
             }
         }
     }

@@ -384,7 +384,7 @@ final class PageLimitTests: XCTestCase {
             "const box = document.querySelector('textarea'); box.focus(); document.execCommand('insertText', false, 'draft'); box.value",
             contentWorld: .page)
         for _ in 0..<20 {
-            let held = await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
+            let held = await tab.unsaved().value
             if held { return }
             try await Task.sleep(for: .milliseconds(100))
         }

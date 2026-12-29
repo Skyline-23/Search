@@ -38,7 +38,7 @@ final class SleepingWindowTests: XCTestCase {
                     document.querySelector('#panel').scrollTop = 410;
                     """)
             }
-            let reason = await withCheckedContinuation { c in browser.sleep(tab) { c.resume(returning: $0) } }
+            let reason = await browser.sleep(tab).value
             XCTAssertEqual(reason, "asleep")
             return tab
         }

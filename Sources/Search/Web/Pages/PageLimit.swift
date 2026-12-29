@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -179,7 +180,7 @@ extension PageLimit {
         // first goes: asleep beside it, the others would have freed nothing.
         if going.count > 1 {
             for (browser, tab) in going where !browser.savesByItself(tab) {
-                guard await answer({ tab.unsaved($0) }) == false else { return false }
+                guard await answer(tab.unsaved()) == false else { return false }
             }
         }
         for (browser, tab) in going {
@@ -187,7 +188,7 @@ extension PageLimit {
             guard Date().timeIntervalSince(tab.touched) >= recent else { return false }
             // Longer than for a question: given up on too soon, a slow page
             // still slept once it answered, and by then the next one had too.
-            _ = await answer(within: 15) { browser.sleep(tab, byHand: true, quiet: true, done: $0) }
+            _ = await answer(browser.sleep(tab, byHand: true, quiet: true), within: 15)
             // The tab rather than the answer: the clock may have been putting
             // it to sleep already, and then the answer says something else.
             guard tab.asleep else { return false }
@@ -195,18 +196,13 @@ extension PageLimit {
         return true
     }
 
-    /// What `ask` is answered, nil once a page has said nothing for `seconds`,
+    /// Take the first result, or nil if the page exceeds its deadline,
     /// so one that never answers doesn't hold up the rest for good.
-    private static func answer<T>(within seconds: TimeInterval = 3, _ ask: (@escaping (T) -> Void) -> Void) async -> T? {
-        await withCheckedContinuation { done in
-            var said = false
-            let once: (T?) -> Void = { answer in
-                guard !said else { return }
-                said = true
-                done.resume(returning: answer)
-            }
-            ask { once($0) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { once(nil) }
+    private static func answer<P: Publisher>(_ result: P, within seconds: TimeInterval = 3) async -> P.Output?
+        where P.Failure == Never {
+        for await value in result.timeout(.seconds(seconds), scheduler: DispatchQueue.main).values {
+            return value
         }
+        return nil
     }
 }

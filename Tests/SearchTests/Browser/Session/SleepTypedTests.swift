@@ -81,13 +81,13 @@ final class SleepTypedTests: XCTestCase {
     func testPutToSleepByHandAsksAndCancelKeepsItAwake() async throws {
         let tab = try await typed("https://notes.example/edit")
         Ask.testing = false
-        let no = await withCheckedContinuation { c in browser.sleepByHand(tab) { c.resume(returning: $0) } }
+        let no = await browser.sleepByHand(tab).value
         XCTAssertEqual(no, "cancelled")
         XCTAssertNotNil(tab.built)
         XCTAssertFalse(tab.asleep)
 
         Ask.testing = true
-        let yes = await withCheckedContinuation { c in browser.sleepByHand(tab) { c.resume(returning: $0) } }
+        let yes = await browser.sleepByHand(tab).value
         XCTAssertEqual(yes, "asleep", "asked rather than refused, and put to sleep on yes")
         XCTAssertNil(tab.built)
     }
@@ -120,7 +120,7 @@ final class SleepTypedTests: XCTestCase {
     // MARK: -
 
     private func sleep(_ tab: Tab) async -> String {
-        await withCheckedContinuation { c in browser.sleep(tab) { c.resume(returning: $0) } }
+        await browser.sleep(tab).value
     }
 
     /// A tab off screen, loaded, with something typed in its box.
@@ -154,7 +154,7 @@ final class SleepTypedTests: XCTestCase {
             "const box = document.querySelector('textarea'); box.focus(); document.execCommand('insertText', false, 'draft'); box.value",
             contentWorld: .page)
         for _ in 0..<20 {
-            let held = await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
+            let held = await tab.unsaved().value
             if held { return }
             try await Task.sleep(for: .milliseconds(100))
         }

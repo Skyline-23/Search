@@ -90,15 +90,11 @@ final class PopupOpenerSleepTests: XCTestCase {
         let opener = page()
         behind(opener)
         let popup = window(of: page(from: opener))
-        let held = await withCheckedContinuation { continuation in
-            browser.sleep(opener) { continuation.resume(returning: $0) }
-        }
+        let held = await browser.sleep(opener).value
         XCTAssertEqual(held, reason)
         XCTAssertFalse(opener.asleep, "the pop-up still needs its page")
         try close(popup)
-        let slept = await withCheckedContinuation { continuation in
-            browser.sleep(opener) { continuation.resume(returning: $0) }
-        }
+        let slept = await browser.sleep(opener).value
         XCTAssertEqual(slept, "asleep")
     }
 

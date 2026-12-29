@@ -431,6 +431,7 @@ final class Browser: NSObject, ObservableObject {
 
     var closedTabs = ClosedTabHistory()
 
+    let pageReads = PageReads()
     var bag = Set<AnyCancellable>()
 
     /// The minute-by-minute look for tabs to put to sleep, and the ear for

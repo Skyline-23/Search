@@ -2162,8 +2162,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     /// A document without hand-edited fields (including a PDF or image) has nothing to ask.
-    func unsaved(_ done: @escaping (Bool) -> Void) {
-        if let markdown { done(markdown.isDirty) } else { PageDrafts.unsaved(in: built, done) }
+    func unsaved() -> Future<Bool, Never> {
+        if let markdown { return Future { $0(.success(markdown.isDirty)) } }
+        return PageDrafts.unsaved(in: built)
     }
 
     /// The page as it looks right now, compressed. Drawn by the page's own
@@ -2174,17 +2175,19 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Retina screen. A JPEG that didn't was read back as twice the page in
     /// points, and a layout that asked the picture for its own size drew it
     /// at twice the page, cropped to its top left, while the tab woke (#781).
-    func snapshot(_ done: @escaping (Data?) -> Void) {
-        guard let built else { return done(nil) }
-        built.takeSnapshot(with: nil) { image, _ in
-            guard let image, image.size.width > 0,
-                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                return done(nil)
-            }
-            let scale = CGFloat(cg.width) / image.size.width
-            DispatchQueue.global(qos: .utility).async {
-                let data = Tab.jpeg(cg, scale: scale)
-                DispatchQueue.main.async { done(data) }
+    func snapshot() -> Future<Data?, Never> {
+        Future { resolve in
+            guard let built = self.built else { return resolve(.success(nil)) }
+            built.takeSnapshot(with: nil) { image, _ in
+                guard let image, image.size.width > 0,
+                      let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    return resolve(.success(nil))
+                }
+                let scale = CGFloat(cg.width) / image.size.width
+                DispatchQueue.global(qos: .utility).async {
+                    let data = Tab.jpeg(cg, scale: scale)
+                    DispatchQueue.main.async { resolve(.success(data)) }
+                }
             }
         }
     }

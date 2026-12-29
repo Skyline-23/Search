@@ -507,7 +507,9 @@ final class Bench {
             // a tab has to clear — the answer says which one kept it awake.
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             // With "hand", as Put to Sleep asks: a pin on screen's space too (#1900).
-            browser.sleep(tab, byHand: request["hand"] as? Bool == true) { said in answer(["said": said, "asleep": tab.asleep]) }
+            channel.keep(browser.sleep(tab, byHand: request["hand"] as? Bool == true).sink { said in
+                answer(["said": said, "asleep": tab.asleep])
+            })
 
         case "reload":
             // Every tab the bench opened, reloaded at once, as a run of ⌘R
@@ -7897,7 +7899,7 @@ final class Bench {
 
         case "sleep":
             guard let page = tab() else { answer(["error": "split sleep needs id"]); return }
-            browser.sleep(page) { result in reply(["sleepResult": result]) }
+            channel.keep(browser.sleep(page).sink { result in reply(["sleepResult": result]) })
 
         case "age":
             // As if the tab had been left `seconds` ago (see Closing.swift).
