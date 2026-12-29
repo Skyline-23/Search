@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class PageReadsTests: XCTestCase {
     func testImmediateAnswersDoNotAccumulateOrLoseTheirValue() async {
-        let reads = PageReads()
+        let reads = OneShotSubscriptions()
         for index in 0..<100 {
             let answer = reads.start(Just(index), cancelled: -1)
             XCTAssertEqual(reads.count, 0)
@@ -15,7 +15,7 @@ final class PageReadsTests: XCTestCase {
     }
 
     func testOutOfOrderRepliesRetireOnlyTheirOwnSubscription() async {
-        let reads = PageReads()
+        let reads = OneShotSubscriptions()
         let a = PassthroughSubject<String, Never>()
         let b = PassthroughSubject<String, Never>()
         let first = reads.start(a, cancelled: "gone")
@@ -33,7 +33,7 @@ final class PageReadsTests: XCTestCase {
     }
 
     func testAnEmptyReadCannotLeaveAWaiterSuspended() async {
-        let reads = PageReads()
+        let reads = OneShotSubscriptions()
         let answer = reads.start(Empty<Int, Never>(), cancelled: -1)
         let value = await answer.value
         XCTAssertEqual(value, -1)
@@ -41,7 +41,7 @@ final class PageReadsTests: XCTestCase {
     }
 
     func testCancellationResolvesWaitersAndDoesNotDeliverLateResults() async {
-        let reads = PageReads()
+        let reads = OneShotSubscriptions()
         let messages = PassthroughSubject<Int, Never>()
         var seen = [Int]()
         let result = reads.start(messages, cancelled: -1)

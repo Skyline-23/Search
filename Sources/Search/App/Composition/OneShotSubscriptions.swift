@@ -1,9 +1,9 @@
 import Combine
 
-/// A window can have several page requests in flight. Keep one subscription
-/// per request, only until its first answer or the window's retirement.
+/// Keep a subscription until the first reply or cancellation. Several
+/// page reads or requests for a sheet can overlap in the same window.
 @MainActor
-final class PageReads {
+final class OneShotSubscriptions {
     private final class Reading {
         var token: AnyCancellable?
     }
