@@ -640,7 +640,7 @@ final class PageView: WKWebView, NSTextContent {
     /// in once WebKit says there is something on it worth seeing.
     var unpainted: Bool { firstFrame != .shown }
 
-    private enum FirstFrame { case shown, held, looking, presenting }
+    private enum FirstFrame { case shown, held, presenting }
     private var firstFrame = FirstFrame.shown
 
     /// WebKit says when the first frame is only through names outside the
@@ -655,39 +655,24 @@ final class PageView: WKWebView, NSTextContent {
         alphaValue = 0
     }
 
-    /// The first frame, shown once `look` has had it: dark pages (Dusk.swift)
-    /// look at a page on a site not measured yet before it comes in, so a
-    /// light one comes in already dark rather than white and then turned.
-    /// Never more than a moment: a page isn't kept from you for a measure.
-    /// A view not held still has `look` run, for what it does besides.
-    func showFirstFrame(after look: (@escaping () -> Void) -> Void) {
-        guard firstFrame == .held else { return look {} }
-        firstFrame = .looking
-        var done = false
-        let show = { [weak self] in
-            guard !done, let self, self.firstFrame == .looking else { return }
-            done = true
-            self.present()
-        }
-        look(show)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: show)
-    }
+    /// An independent subscription lets a late measurement finish its
+    /// work without ever delaying the page more than 300 ms. A second
+    /// rendering event or didFinish cannot start the fade twice.
+    private var firstPresentation: AnyCancellable?
 
-    /// In, quickly: the page is there, and the fade only covers the frame
-    /// between WebKit laying it out and putting it on screen.
-    ///
-    /// It waits until that frame has reached the window. WebKit reports it a
-    /// few frames earlier, and fading in then showed the view's blank white.
-    /// A view still being looked at (above) waits for that instead.
-    func showFirstFrame() {
+    func showFirstFrame(after look: Future<Void, Never>? = nil) {
         guard firstFrame == .held else { return }
-        present()
-    }
-
-    private func present() {
         firstFrame = .presenting
-        afterNextPresentation { [weak self] in
-            guard let self else { return }
+        let ready = look.map {
+            $0.timeout(.milliseconds(300), scheduler: DispatchQueue.main)
+                .replaceEmpty(with: ()).eraseToAnyPublisher()
+        } ?? Just(()).eraseToAnyPublisher()
+
+        firstPresentation = ready.flatMap { [weak self] in
+            self?.nextPresentation() ?? Just(()).eraseToAnyPublisher()
+        }.sink { [weak self] in
+            guard let self, self.firstFrame == .presenting else { return }
+            self.firstPresentation = nil
             self.firstFrame = .shown
             self.emit(.firstFrame)
             NSAnimationContext.runAnimationGroup { context in
@@ -697,16 +682,20 @@ final class PageView: WKWebView, NSTextContent {
         }
     }
 
-    /// A web process that dies before it presents never answers, so the
-    /// page comes in after a second regardless, rather than staying unseen.
-    private func afterNextPresentation(_ then: @escaping () -> Void) {
+    /// A layout notification can precede the contents reaching the
+    /// window. A web process that dies before presenting never answers.
+    private func nextPresentation() -> AnyPublisher<Void, Never> {
         let presented = NSSelectorFromString("_doAfterNextPresentationUpdate:")
-        guard responds(to: presented) else { return then() }
-        var done = false
-        let once = { if !done { done = true; then() } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { once() }
+        guard responds(to: presented) else { return Just(()).eraseToAnyPublisher() }
         typealias After = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
-        unsafeBitCast(method(for: presented), to: After.self)(self, presented) { DispatchQueue.main.async { once() } }
+        return Future<Void, Never> { resolve in
+            unsafeBitCast(self.method(for: presented), to: After.self)(self, presented) {
+                DispatchQueue.main.async { resolve(.success(())) }
+            }
+        }
+        .timeout(.seconds(1), scheduler: DispatchQueue.main)
+        .replaceEmpty(with: ())
+        .eraseToAnyPublisher()
     }
 
     /// How long the page takes to fade in, and so how long a picture over it

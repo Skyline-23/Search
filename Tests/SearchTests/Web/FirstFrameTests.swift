@@ -28,6 +28,49 @@ final class FirstFrameTests: WindowTestCase {
         XCTAssertEqual(reports, [true])
     }
 
+    func testLateMeasurementDoesNotLeaveThePageHiddenOrPublishTwice() async throws {
+        let tab = Tab(services: testWindows.pageServices, space: Space.firstID)
+        defer { tab.close() }
+        let view = tab.web
+        try XCTSkipUnless(view.unpainted, "This WebKit does not expose first frame notifications")
+        let queries = OneShotSubscriptions()
+        let measurement = PassthroughSubject<Void, Never>()
+        let result = queries.start(measurement, cancelled: ())
+        let shown = expectation(description: "bounded first presentation")
+        var frames = 0
+        let watch = view.events.sink { event in
+            if case .firstFrame = event {
+                frames += 1
+                shown.fulfill()
+            }
+        }
+        defer { watch.cancel() }
+        view.showFirstFrame(after: result)
+        view.showFirstFrame()
+        XCTAssertTrue(view.unpainted)
+        await fulfillment(of: [shown], timeout: 5)
+        XCTAssertFalse(view.unpainted)
+        XCTAssertEqual(queries.count, 1, "showing the first frame cannot cancel the look")
+        measurement.send(())
+        XCTAssertEqual(queries.count, 0)
+        view.showFirstFrame(after: result)
+        XCTAssertEqual(frames, 1)
+    }
+
+    func testACompletedLookCanPresentWithoutWaitingForAnotherRenderingEvent() async throws {
+        let tab = Tab(services: testWindows.pageServices, space: Space.firstID)
+        defer { tab.close() }
+        let view = tab.web
+        try XCTSkipUnless(view.unpainted, "This WebKit does not expose first frame notifications")
+        let shown = expectation(description: "painted after the completed first look")
+        let watch = tab.$painted.filter { $0 }.sink { _ in shown.fulfill() }
+        defer { watch.cancel() }
+        view.showFirstFrame(after: Future { $0(.success(())) })
+        await fulfillment(of: [shown], timeout: 5)
+        XCTAssertFalse(view.unpainted)
+        XCTAssertTrue(tab.painted)
+    }
+
     func testAFrameFromASleepingPageCannotRevealItsReplacement() throws {
         let tab = Tab(services: testWindows.pageServices, space: Space.firstID)
         defer { tab.close() }

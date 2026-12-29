@@ -13,7 +13,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore")]),
     ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
                            "Features/Icons", "Features/SidePanel", "Features/Home"],
-     [.product(name: "URLRules", package: "SearchCore")]),
+     [.product(name: "URLRules", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
     ("SearchSessionTests", ["Browser/Session"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchAddressTests", ["Features/Address", "Features/Find"],

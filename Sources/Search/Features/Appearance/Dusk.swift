@@ -1,6 +1,7 @@
 import AppKit
 import WebKit
 import Combine
+import ContentRules
 
 // Dark pages for sites that have no dark look of their own.
 //
@@ -181,33 +182,36 @@ final class Dusk: ObservableObject {
     /// page to find out, so a dark page, or one already dark by itself, gets
     /// no script, observer or sheet at all. Nil when there is no picture to
     /// be had.
-    static func look(at web: WKWebView, _ answer: @escaping (Bool?) -> Void) {
-        let config = WKSnapshotConfiguration()
-        config.snapshotWidth = 48
-        web.takeSnapshot(with: config) { image, _ in
-            guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return answer(nil) }
-            let w = cg.width, h = cg.height
-            var pixels = [UInt8](repeating: 0, count: w * h * 4)
-            let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
-                guard let context = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
-                                              bytesPerRow: w * 4, space: srgb,
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-                context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-                return true
+    static func look(at web: WKWebView) -> Future<Bool?, Never> {
+        Future { resolve in
+            let config = WKSnapshotConfiguration()
+            config.snapshotWidth = 48
+            web.takeSnapshot(with: config) { image, _ in
+                guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    return resolve(.success(nil))
+                }
+                // Only the immutable image crosses the AppKit boundary.
+                Task { @MainActor in
+                    let answer = await measure(cg)
+                    resolve(.success(answer))
+                }
             }
-            guard drawn, w * h > 0 else { return answer(nil) }
-            func linear(_ c: UInt8) -> Double {
-                let v = Double(c) / 255
-                return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
-            }
-            var lit = 0
-            for i in stride(from: 0, to: pixels.count, by: 4)
-            where 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]) > 0.35 {
-                lit += 1
-            }
-            answer(lit * 2 < w * h)
         }
+    }
+
+    nonisolated private static func measure(_ image: CGImage) async -> Bool? {
+        let w = image.width, h = image.height
+        guard w > 0, h > 0, w <= Int.max / 4 / h,
+              let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: srgb,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return drawn ? PageLuminance.isDark(rgba: pixels) : nil
     }
 
     private static func page(_ config: String, onGlass: Bool) -> String {

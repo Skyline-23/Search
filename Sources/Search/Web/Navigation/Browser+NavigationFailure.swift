@@ -11,12 +11,8 @@ extension Browser {
         // Dark pages: a page's first frame is what it looks like, and it is
         // shown once it has been looked at (PageView.showFirstFrame(after:)).
         // The peek's and a small window's too, which are no tab of the row's.
-        let tab = popupTab(for: webView)
-        let look: (@escaping () -> Void) -> Void = { [weak self] done in
-            guard let self, let tab else { return done() }
-            self.duskLook(tab, then: done)
-        }
-        if let page = webView as? PageView { page.showFirstFrame(after: look) } else { look {} }
+        let look = popupTab(for: webView).flatMap { duskLook($0) }
+        (webView as? PageView)?.showFirstFrame(after: look)
     }
 
     /// The document is in, DOMContentLoaded (PageView.documentIn). WebKit

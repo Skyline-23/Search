@@ -41,9 +41,10 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertEqual(chosen, {"WebFeedsTests", "SearchTabTests"})
         self.assertEqual(self.plan.select([CORE / "Tests/WebFeedsTests/FeedTests.swift"]), {"WebFeedsTests"})
 
-    def test_content_rules_run_the_pure_filters_and_webkit_integration(self):
+    def test_content_rules_run_filters_webkit_and_page_appearance_consumers(self):
         chosen = self.plan.select([CORE / "Sources/ContentRules/BuiltInRules.swift"])
-        self.assertEqual(chosen, {"ContentRulesTests", "SearchWebTests"})
+        self.assertEqual(chosen, {"ContentRulesTests", "SearchWebTests", "SearchLayoutTests",
+                                  "SearchTabTests", "SearchWindowTests", "SearchSettingsTests"})
         self.assertEqual(self.plan.select([CORE / "Tests/ContentRulesTests/BuiltInRulesTests.swift"]),
                          {"ContentRulesTests"})
 

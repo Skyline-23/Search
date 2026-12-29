@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 extension Browser {
@@ -76,24 +77,29 @@ extension Browser {
     /// is drawn (see Dusk.look). Light, and it is darkened now, and every
     /// page of the site after it from its first frame; dark, and it is left
     /// with nothing in it.
-    /// `then` once it has its answer, and the page is darkened if it is going
-    /// to be; at once if there is nothing to look at.
-    func duskLook(_ tab: Tab, then: (() -> Void)? = nil) {
+    /// The result arrives after any page script has run. A page that
+    /// already has an answer needs no wait or subscription.
+    @discardableResult
+    func duskLook(_ tab: Tab) -> Future<Void, Never>? {
+        let appearance = pageServices.display.appearance
         guard let web = tab.built, let url = web.url, let host = Dusk.host(of: url),
-              pageServices.display.appearance.unsure(host), !tab.dusked else { then?(); return }
-        Dusk.look(at: web) { [weak self, weak tab] dark in
-            MainActor.assumeIsolated {
-                guard let self, let tab, let dark, tab.built === web, web.url == url, self.pageServices.display.appearance.unsure(host) else {
-                    then?()
-                    return
-                }
-                tab.duskNative = dark
-                // A private tab remembers nothing, not even this.
-                if !tab.shy { self.pageServices.display.appearance.saw(host, dark: dark) }
-                guard !dark, let script = self.pageServices.display.appearance.script(for: host, light: true, onGlass: tab.pageOnGlass) else { then?(); return }
-                web.evaluateInSearch(script) { _ in then?() }
-                tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
+              appearance.unsure(host), !tab.dusked else { return nil }
+        let look = Dusk.look(at: web).flatMap { [weak self, weak tab, weak web] dark -> AnyPublisher<Void, Never> in
+            guard let self, let tab, let web, let dark, web.navigationDelegate === self,
+                  tab.built === web, web.url == url, appearance.unsure(host) else {
+                return Just(()).eraseToAnyPublisher()
             }
+            tab.duskNative = dark
+            if !tab.shy { appearance.saw(host, dark: dark) }
+            guard !dark, let script = appearance.script(for: host, light: true, onGlass: tab.pageOnGlass) else {
+                return Just(()).eraseToAnyPublisher()
+            }
+            let applied = web.evaluation(script)
+            tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
+            return applied.map { _ in () }.eraseToAnyPublisher()
         }
+        // Finishing the fade must not cancel a slow measurement. Closing
+        // the window, on the other hand, retires its outstanding requests.
+        return pageReads.start(look, cancelled: ())
     }
 }
