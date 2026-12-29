@@ -496,10 +496,7 @@ extension Browser {
                     // WebKit still needs an answer if the window closes during
                     // the proof. The destination is checked again in fill.
                     let approval = self.signIn.passwords.ask(challenge.protectionSpace.host, false)
-                    Task { @MainActor in
-                        for await allowed in approval.values { return fill(allowed) }
-                        reply.answer(.cancelAuthenticationChallenge)
-                    }
+                    self.pageReads.observe(approval) { $0.sink(receiveValue: fill) }
                 } else {
                     fill(true)
                 }

@@ -126,8 +126,13 @@ final class LiveApplication: ApplicationSource {
                 ? .markers : .system,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences))
         )
+        let locks = ScreenLock.events(workspace: NSWorkspace.shared.notificationCenter,
+                                      distributed: DistributedNotificationCenter.default())
+        let owner: any DeviceOwner = Store.testing ? ProbeOwner() : SystemOwner()
+        let protection = PasswordProtection(settings: settings, owner: owner, locks: locks)
+        let passwords = KeychainPasswords(protection: protection)
         let signIn = SignInProviders(
-            passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),
+            protection: protection, passwords: passwords, library: passwords, importer: PasswordImport(),
             apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings()),
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )

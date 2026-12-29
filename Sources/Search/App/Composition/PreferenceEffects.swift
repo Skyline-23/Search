@@ -68,7 +68,7 @@ extension PreferenceEnvironment {
         case .hover(let value): HoveredLink.on = value
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
-        case .forgetPasswords: Vault.FillProof.forget()
+        case .forgetPasswords: windows?.passwordProtection.forget()
         case .forgetCards: CardProof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)

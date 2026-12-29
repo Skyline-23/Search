@@ -10,7 +10,7 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         // These integration tests seed Vault in TestWorld's temporary
         // namespace and verify the exact same records through the UI.
         precondition(Store.testing && Store.world != nil)
-        let passwords = KeychainPasswords()
+        let passwords = KeychainPasswords(protection: app.signIn.protection)
         app.signIn.library = passwords
         app.signIn.passwords = passwords
     }
@@ -170,19 +170,17 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         defer { Vault.forgetHTTP(key) }
         XCTAssertTrue(saveHTTP(credential, for: key))
         let prefs = testWindows.preferences
-        let fills = prefs.fillsPasswords, proves = prefs.asksBeforeFilling, answer = Ask.testing
+        let fills = prefs.fillsPasswords, proves = prefs.asksBeforeFilling
         defer {
             prefs.fillsPasswords = fills
             prefs.asksBeforeFilling = proves
-            Ask.testing = answer
-            Vault.FillProof.forget()
             HTTPAuthPrompt.answerInTest = nil
         }
         prefs.fillsPasswords = false
         prefs.asksBeforeFilling = true
-        Ask.testing = false
-        Vault.FillProof.forget()
-        let asked = Vault.FillProof.asked
+        testWindows.passwordProtection.probe?.answer = false
+        testWindows.passwordProtection.forget()
+        let asked = testWindows.passwordProtection.asked
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         var prompts = 0
@@ -201,20 +199,20 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         let denied = page(in: browser, store: .default())
         denied.load(URLRequest(url: server.url("/")))
         try await wait { prompts == 1 }
-        XCTAssertEqual(Vault.FillProof.asked, asked + 1)
-        Ask.testing = true
+        XCTAssertEqual(testWindows.passwordProtection.asked, asked + 1)
+        testWindows.passwordProtection.probe?.answer = true
         expectFilled = true
         signIn = true
         let allowed = page(in: browser)
         allowed.load(URLRequest(url: server.url("/")))
         try await wait { allowed.title == "Authenticated" && !allowed.isLoading }
         XCTAssertEqual(prompts, 2)
-        XCTAssertEqual(Vault.FillProof.asked, asked + 2)
+        XCTAssertEqual(testWindows.passwordProtection.asked, asked + 2)
         signIn = false
         let grace = page(in: browser)
         grace.load(URLRequest(url: server.url("/")))
         try await wait { prompts == 3 }
-        XCTAssertEqual(Vault.FillProof.asked, asked + 2)
+        XCTAssertEqual(testWindows.passwordProtection.asked, asked + 2)
     }
 
     func testRememberedHTTPPasswordCanBeUpdated() throws {

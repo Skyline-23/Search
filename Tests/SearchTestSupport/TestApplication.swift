@@ -62,6 +62,7 @@ extension XCTestCase {
             translation: .markers,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media)
         )
+        let protection = PasswordProtection(settings: store, owner: ProbeOwner(), locks: Empty().eraseToAnyPublisher())
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: processes),
@@ -76,7 +77,7 @@ extension XCTestCase {
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
             pages: pages,
-            signIn: SignInProviders(passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
+            signIn: SignInProviders(protection: protection, passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
                                     apple: apple, passkeys: TestPasskeys()),
             permissions: WebPermissions(choices: CaptureChoices(settings: store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),

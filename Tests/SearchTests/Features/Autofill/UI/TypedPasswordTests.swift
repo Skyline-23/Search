@@ -69,7 +69,6 @@ final class TypedPasswordTests: XCTestCase {
     /// on in clear. (The press itself is a SwiftUI button, which an offscreen
     /// window of an inactive test never delivers a click to.)
     func testTheEyeShowsWhatIsTypedWithoutAskingTouchID() async throws {
-        let before = Vault.proofsAsked
         let typed = Typed()
         typed.password = "Mo\u{308}tley-\u{E9}"
         let host = try await render(typed, shown: true)
@@ -82,7 +81,15 @@ final class TypedPasswordTests: XCTestCase {
         editor.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(Array(typed.password.unicodeScalars), Array("Mo\u{308}tley-\u{E9}!".unicodeScalars))
-        XCTAssertEqual(Vault.proofsAsked, before, "showing your own typing asks no one")
+        XCTAssertNil(window?.attachedSheet)
+        // This editor is deliberately independent of both the stored
+        // password service and LocalAuthentication. A test-only counter
+        // in a different application could not observe a prompt here.
+        let path = RepositoryFiles.root.appendingPathComponent("Sources/Search/Features/Autofill/UI/TypedPassword.swift")
+        let source = try String(contentsOf: path, encoding: .utf8)
+        for access in ["LAContext", "LocalAuthentication", "PasswordProtection", ".prove("] {
+            XCTAssertFalse(source.contains(access), "Typing cannot request verification through \(access)")
+        }
     }
 
     func testNothingRewritesAPasswordTypedInClear() async throws {

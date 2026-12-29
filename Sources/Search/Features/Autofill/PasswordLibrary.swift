@@ -9,7 +9,7 @@ protocol PasswordLibrary: PasswordInventory, PasswordSaving {
     func touch(_ login: Login)
     func forget(_ login: Kept) -> Bool
     func secret(of login: Kept) -> String?
-    func isNever(_ host: String) -> Bool
+    @MainActor func isNever(_ host: String) -> Bool
     @MainActor func exclude(_ hosts: Set<String>)
     @MainActor func prove(_ reason: String) -> AnyPublisher<Bool, Never>
     func take(csv: String, control: ImportFile.Control) -> (kept: Int, skipped: Int)

@@ -1630,12 +1630,12 @@ struct SettingsPanel: View {
                     }
                 }
             }
-            if !searched, !Vault.never.isEmpty {
+            if !searched, !browser.windows.passwordProtection.never.isEmpty {
                 Rule()
                 SettingRow(icon: "hand.raised.slash", title: "Sites never asked",
-                           detail: "\(Vault.never.count) sites told to stop offering") {
+                           detail: "\(browser.windows.passwordProtection.never.count) sites told to stop offering") {
                     Pill("Forget") {
-                        Vault.never = []
+                        browser.windows.passwordProtection.never = []
                         browser.announce("Every site can ask again")
                     }
                 }

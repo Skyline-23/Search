@@ -1,4 +1,5 @@
 import Combine
+import LocalAuthentication
 import AppKit
 import WebKit
 import XCTest
@@ -80,6 +81,87 @@ final class SignInServicesTests: XCTestCase {
         list.shown = Date().addingTimeInterval(-1)
         browser.testSuggest(list)
         return tab
+    }
+
+    func testApprovalIsScopedToTheApplicationSiteAndBrowsingMode() throws {
+        let first = isolatedWindows()
+        let second = isolatedWindows()
+        let protection = first.passwordProtection
+        let probe = try XCTUnwrap(protection.probe)
+        probe.answer = true
+        var results: [Bool] = []
+        var subscriptions = Set<AnyCancellable>()
+        func read(_ value: AnyPublisher<Bool, Never>) {
+            value.sink { results.append($0) }.store(in: &subscriptions)
+        }
+        read(protection.ask("login.example.com", shy: false))
+        probe.answer = false
+        read(protection.ask("accounts.example.com", shy: false))
+        read(protection.prove("show"))
+        read(protection.ask("login.example.com", shy: true))
+        read(protection.ask("different.example.org", shy: false))
+        read(second.passwordProtection.ask("login.example.com", shy: false))
+        XCTAssertEqual(results, [true, true, false, false, false, false])
+        XCTAssertTrue(protection.fresh("example.com"))
+        XCTAssertFalse(second.passwordProtection.fresh())
+        protection.age(60)
+        XCTAssertFalse(protection.fresh("example.com"))
+        protection.never.insert("example.com")
+        XCTAssertTrue(protection.isNever("accounts.example.com"))
+        XCTAssertFalse(second.passwordProtection.isNever("accounts.example.com"))
+    }
+
+    func testLockWhileAskingRefusesTheFillAndDropsLateReplies() {
+        final class Delayed: DeviceOwner {
+            let response = PassthroughSubject<OwnerProof, Never>()
+            var cancellations = 0
+            func evaluate(_ reason: String) -> AnyPublisher<OwnerProof, Never> {
+                response.handleEvents(receiveCancel: { [weak self] in self?.cancellations += 1 }).eraseToAnyPublisher()
+            }
+        }
+        let workspace = NotificationCenter()
+        let distributed = NotificationCenter()
+        let owner = Delayed()
+        let protection = PasswordProtection(settings: isolatedWindows().preferences.store, owner: owner,
+            locks: ScreenLock.events(workspace: workspace, distributed: distributed))
+        var results: [Bool] = []
+        let request = protection.ask("example.com", shy: false)
+        let pending = request.sink { results.append($0) }
+        XCTAssertTrue(protection.asking)
+        let overlapping = request.sink { results.append($0) }
+        XCTAssertEqual(results, [false])
+        distributed.post(name: .init("com.apple.screenIsLocked"), object: nil)
+        XCTAssertEqual(results, [false, false])
+        XCTAssertEqual(owner.cancellations, 1)
+        XCTAssertFalse(protection.asking)
+        owner.response.send(.approved(LAContext()))
+        XCTAssertFalse(protection.fresh())
+        let next = request.sink { results.append($0) }
+        owner.response.send(.approved(LAContext()))
+        XCTAssertTrue(protection.fresh())
+        owner.response.send(.refused)
+        XCTAssertTrue(protection.fresh())
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        XCTAssertFalse(protection.fresh())
+        XCTAssertEqual(results, [false, false, true])
+        let cancelled = request.sink { _ in XCTFail("Cancelled question received an answer") }
+        cancelled.cancel()
+        XCTAssertFalse(protection.asking)
+        let empty = request.sink { results.append($0) }
+        owner.response.send(completion: .finished)
+        XCTAssertEqual(results, [false, false, true, false])
+        XCTAssertFalse(protection.asking)
+        withExtendedLifetime((pending, overlapping, next, empty)) {}
+    }
+
+    func testOnlyAPasswordWithoutAPasscodeCanSkipTheSystemQuestion() {
+        func error(_ code: LAError.Code, domain: String = LAErrorDomain) -> NSError {
+            NSError(domain: domain, code: code.rawValue)
+        }
+        XCTAssertTrue(OwnerProof.unavailable(error(.passcodeNotSet)).allowsPassword)
+        XCTAssertFalse(OwnerProof.unavailable(error(.passcodeNotSet, domain: "test")).allowsPassword)
+        XCTAssertFalse(OwnerProof.unavailable(error(.invalidContext)).allowsPassword)
+        XCTAssertFalse(OwnerProof.unavailable(nil).allowsPassword)
     }
 
     func testTwoWindowsCanAnswerInReverseOrderWithoutSharingAccounts() throws {

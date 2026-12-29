@@ -16,6 +16,7 @@ extension ApplePasswords: AppleConnections {
 /// connections can still be supplied per window by the automation harness.
 @MainActor
 struct SignInProviders {
+    let protection: PasswordProtection
     var passwords: any PasswordAccess
     var library: any PasswordLibrary
     let importer: PasswordImport

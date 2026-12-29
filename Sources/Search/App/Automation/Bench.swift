@@ -4256,11 +4256,11 @@ final class Bench {
             // says, never by the Mac's own question.
             guard Store.testing else { answer(["error": "accounts only works on a --test run"]); return }
             if let on = request["prove"] as? Bool { browser.prefs.asksBeforeFilling = on }
-            if let age = request["proofAge"] as? Double { age == 0 ? Vault.FillProof.forget() : Vault.FillProof.age(age) }
+            if let age = request["proofAge"] as? Double { age == 0 ? browser.windows.passwordProtection.forget() : browser.windows.passwordProtection.age(age) }
             // "proveError": the Mac says it can't ask, for this reason
             // ("passcodeNotSet", "invalidContext"; "" for the real answer).
             if let reason = request["proveError"] as? String {
-                Vault.cannotAsk = ["passcodeNotSet": .passcodeNotSet, "invalidContext": .invalidContext][reason]
+                browser.windows.passwordProtection.probe?.unavailable = ["passcodeNotSet": .passcodeNotSet, "invalidContext": .invalidContext][reason]
             }
             if request["keep"] as? Bool == true { browser.keepOffer() }
             // "fillOn": a made-up password ("fillWith") into the tab in front,
@@ -4282,8 +4282,8 @@ final class Bench {
             let offer: [String: Any] = browser.offering.map { ["user": $0.login.user, "host": $0.login.host, "changed": $0.changed] } ?? [:]
             // Every account this world keeps, by name, without a secret.
             let users = Vault.all().map(\.user)
-            let proofs: [String: Any] = ["proofs": Vault.FillProof.asked, "asking": Vault.FillProof.asking,
-                                         "fresh": Vault.FillProof.fresh(), "prove": browser.prefs.asksBeforeFilling]
+            let proofs: [String: Any] = ["proofs": browser.windows.passwordProtection.asked, "asking": browser.windows.passwordProtection.asking,
+                                         "fresh": browser.windows.passwordProtection.fresh(), "prove": browser.prefs.asksBeforeFilling]
             guard let list = browser.suggesting else {
                 answer(["shown": false, "offer": offer, "kept": users.count, "users": users].merging(proofs) { a, _ in a }); return
             }
@@ -7389,11 +7389,13 @@ final class Bench {
             // from now on, until "ask".
             if let yes = request["confirm"] as? Bool, Store.testing {
                 browser.windows.questions.testing = yes
+                browser.windows.passwordProtection.probe?.answer = yes
                 Ask.testing = yes
             }
             // "ask": the real question again, as a person gets it.
             if request["confirm"] as? String == "ask" {
                 browser.windows.questions.testing = nil
+                browser.windows.passwordProtection.probe?.answer = nil
                 Ask.testing = nil
             }
             if let on = request["spaces"] as? Bool { browser.prefs.usesSpaces = on }
