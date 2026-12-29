@@ -100,14 +100,19 @@ final class Favicons {
     /// Declared icons tried for one page, best first; favicon.ico makes six.
     private static let tried = 5
 
-    private static var folder: URL { Store.folder.appendingPathComponent("icons", isDirectory: true) }
-    private static var index: URL { folder.appendingPathComponent("pages.json") }
+    private let folder: URL
+
+    init(folder: URL = Store.folder.appendingPathComponent("icons", isDirectory: true)) {
+        self.folder = folder
+    }
+
+    private var index: URL { folder.appendingPathComponent("pages.json") }
     private static let disk = DispatchQueue(label: "Favicons.disk", qos: .utility)
 
     /// Clear History: every icon kept on disk goes. The tabs open now keep
     /// theirs until they are closed.
     func forgetAll() {
-        try? FileManager.default.removeItem(at: Favicons.folder)
+        try? FileManager.default.removeItem(at: folder)
         pages.removeAll()
         shyPages.removeAll()
         memory.removeAllObjects()
@@ -145,9 +150,9 @@ final class Favicons {
         shyImages.removeAll()
         save()
     }
-    private static func file(_ ident: String) -> URL { folder.appendingPathComponent(ident + ".png") }
+    private func file(_ ident: String) -> URL { folder.appendingPathComponent(ident + ".png") }
     /// The SVG a drawing was made from, kept beside it until it goes.
-    private static func svg(_ ident: String) -> URL { folder.appendingPathComponent(ident + ".svg") }
+    private func svg(_ ident: String) -> URL { folder.appendingPathComponent(ident + ".svg") }
 
     /// Whether the chrome is dark right now. A site that declares an icon
     /// for `prefers-color-scheme: dark` is asked for that one, and it is
@@ -188,7 +193,7 @@ final class Favicons {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        if let data = try? Data(contentsOf: Favicons.index),
+        if let data = try? Data(contentsOf: index),
            let kept = try? JSONDecoder().decode([String: [String: Page]].self, from: data) {
             pages = kept
             // An index with queries in its keys: each folded into its path.
@@ -208,7 +213,7 @@ final class Favicons {
         }
         // Icons kept site by site, from before pages were: each stands for
         // its whole site until a page of it says otherwise.
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: Favicons.folder.path)) ?? []
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names where name.hasSuffix(".png") {
             let ident = String(name.dropLast(4))
             guard !(ident.count == 32 && ident.allSatisfy(\.isHexDigit)) else { continue }
@@ -237,9 +242,9 @@ final class Favicons {
     private func write(now: Bool) {
         guard saving else { return }
         saving = false
-        let gone = prune().flatMap { [Favicons.file($0), Favicons.svg($0)] }
+        let gone = prune().flatMap { [self.file($0), self.svg($0)] }
         guard let data = try? JSONEncoder().encode(pages) else { return }
-        let folder = Favicons.folder, index = Favicons.index
+        let folder = self.folder, index = self.index
         let put: @Sendable () -> Void = {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: index, options: .atomic)
@@ -375,7 +380,7 @@ final class Favicons {
         // thousand of them each time it drew. One that arrives later goes
         // into `memory`, which is asked first.
         if absent.contains(ident) { return nil }
-        guard let image = NSImage(contentsOf: Favicons.file(ident)) else {
+        guard let image = NSImage(contentsOf: self.file(ident)) else {
             absent.insert(ident)
             return nil
         }
@@ -391,7 +396,7 @@ final class Favicons {
         memory.setObject(image, forKey: ident as NSString, cost: cost)
     }
 
-    private static func fresh(_ ident: String) -> Bool {
+    private func fresh(_ ident: String) -> Bool {
         guard let stamp = try? file(ident).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         else { return false }
         return Date().timeIntervalSince(stamp) < 7 * 86_400
@@ -463,7 +468,7 @@ final class Favicons {
         if !changed, tab.keepsLiveIcon() { return }
         // Fresh and right for this look: nothing to do.
         if !changed, let kept = (tab.shy ? shyPages[site]?[page] : nil) ?? pages[site]?[page], kept.seen > 0,
-           let ident = dark ? kept.dark : kept.light, Favicons.fresh(ident), let known = known(ident) {
+           let ident = dark ? kept.dark : kept.light, fresh(ident), let known = known(ident) {
             tab.icon = known
             return
         }
@@ -560,14 +565,14 @@ final class Favicons {
             let drawn = Favicons.ident(candidate.absoluteString + (dark ? " dark" : " light"))
             let other = Favicons.ident(candidate.absoluteString + (dark ? " light" : " dark"))
             // Another page of the site wears the same file, and it is fresh.
-            if !shy, let ident = [drawn, plain].first(where: Favicons.fresh), let image = known(ident) {
+            if !shy, let ident = [drawn, plain].first(where: fresh), let image = known(ident) {
                 wear(ident, image, site: site, page: page, dark: dark, shy: shy, live: live)
                 return
             }
             // The other look was drawn from an SVG kept beside it, and is
             // fresh: this look is drawn from the same, not asked for again.
             var kept: Data?
-            if !shy, Favicons.fresh(other) { kept = try? Data(contentsOf: Favicons.svg(other)) }
+            if !shy, fresh(other) { kept = try? Data(contentsOf: self.svg(other)) }
             var answer = kept.map { ($0, URLResponse(url: candidate, mimeType: "image/svg+xml", expectedContentLength: $0.count, textEncodingName: nil)) }
             asked = true
             if answer == nil { answer = try? await Favicons.readIcon(candidate, session: session) }
@@ -733,8 +738,8 @@ final class Favicons {
               let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:])
         else { return }
-        let file = Favicons.file(ident), source = Favicons.svg(ident)
-        let dir = Favicons.folder
+        let file = self.file(ident), source = self.svg(ident)
+        let dir = folder
         pendingImages[ident] = png
         Favicons.disk.async { [weak self] in
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -919,7 +924,7 @@ final class IconRelay: NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame else { return }
         MainActor.assumeIsolated {
             guard let tab, tab.built === message.webView else { return }
-            Favicons.shared.fetch(for: tab, changed: true)
+            tab.services.web.icons.fetch(for: tab, changed: true)
         }
     }
 
