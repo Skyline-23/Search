@@ -1512,10 +1512,10 @@ struct WhatsNewCard: View {
     /// on one card only (OptIn.cardOffers), and kept after an email is
     /// given, for its thanks.
     @State private var offering: Bool?
-    @ObservedObject var reach: OptIn.Reach
+    @ObservedObject var enrollment: OptIn.Enrollment
 
     /// Left off while the Mac is offline, where a press could only fail.
-    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers(prefs.store)) && (optInForced != nil || reach.online) }
+    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers(enrollment.store)) && (optInForced != nil || enrollment.online) }
 
     var body: some View {
         Plate(Self.title, width: 420, close: close) {
@@ -1529,7 +1529,7 @@ struct WhatsNewCard: View {
                     }
                 }
                 if showsOptIn {
-                    OptInBlock(store: prefs.store, source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
+                    OptInBlock(enrollment: enrollment, source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
                 }
             }
         } foot: {
@@ -1563,9 +1563,9 @@ struct WhatsNewCard: View {
         }
         .onExitCommand(perform: close)
         .onAppear {
-            if offering == nil { offering = OptIn.cardOffers(prefs.store) }
+            if offering == nil { offering = OptIn.cardOffers(enrollment.store) }
             // Seen once is enough: the next version's card leaves it out.
-            if optInForced == nil, showsOptIn { OptIn.markShown(prefs.store) }
+            if optInForced == nil, showsOptIn { OptIn.markShown(enrollment.store) }
         }
     }
 }

@@ -1,21 +1,23 @@
+import Combine
+import SwiftUI
 import XCTest
 @testable import Search
 
 /// News by email (OptIn.swift): what is remembered, when the card offers the
 /// field, and that a press sends the email, the source and the build, and
-/// nothing else. No window, no network: a settings suite of its own, and
+/// nothing else. A settings suite of its own, offscreen views, and
 /// requests answered by a stand-in for the site.
 @MainActor
 final class OptInTests: XCTestCase {
     private var store: UserDefaults!
-    private let suite = "com.officecommun.search.optin-tests-\(getpid())"
+    private var seen = [Site.Seen]()
+    private let suite = "com.officecommun.search.optin-tests-\(UUID().uuidString)"
 
     override func setUp() {
         super.setUp()
         TestWorld.enter()
         store = UserDefaults(suiteName: suite)
         store.removePersistentDomain(forName: suite)
-        Site.reset()
     }
 
     override func tearDown() {
@@ -70,12 +72,57 @@ final class OptInTests: XCTestCase {
         XCTAssertTrue(OptIn.cardOffers(store))
     }
 
-    func testCardAndWelcomeMarkItShown() throws {
-        let card = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/App/Onboarding/WhatsNew.swift"), encoding: .utf8)
-        XCTAssertTrue(card.contains("offering = OptIn.cardOffers()"))
-        XCTAssertTrue(card.contains("OptIn.markShown()"))
-        let page = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/App/Onboarding/OptIn.swift"), encoding: .utf8)
-        XCTAssertTrue(page.contains(".onAppear { if !forceOnline, start == .idle { OptIn.markShown() } }"))
+    func testCardAndWelcomeMarkItShown() async throws {
+        _ = NSApplication.shared
+        let card = isolatedWindows()
+        let welcome = isolatedWindows()
+        let untouched = isolatedWindows()
+        let release = try XCTUnwrap(WhatsNew.releases.first)
+        XCTAssertTrue(OptIn.cardOffers(card.preferences.store))
+        XCTAssertTrue(OptIn.cardOffers(welcome.preferences.store))
+        await appear(WhatsNewCard(release: release, close: {}, settings: {},
+                                  prefs: card.preferences, enrollment: card.enrollment))
+        XCTAssertFalse(OptIn.cardOffers(card.preferences.store))
+        XCTAssertTrue(OptIn.cardOffers(welcome.preferences.store))
+        await appear(OptInWelcomePage(enrollment: welcome.enrollment, open: { _ in }))
+        XCTAssertFalse(OptIn.cardOffers(welcome.preferences.store))
+        XCTAssertTrue(OptIn.cardOffers(untouched.preferences.store))
+
+        // Rendering the probe's forced states is never a real impression.
+        await appear(WhatsNewCard(release: release, close: {}, settings: {}, optInForced: true,
+                                  prefs: untouched.preferences, enrollment: untouched.enrollment))
+        await appear(OptInWelcomePage(forceOnline: true, enrollment: untouched.enrollment, open: { _ in }))
+        XCTAssertTrue(OptIn.cardOffers(untouched.preferences.store))
+    }
+
+    private func appear<V: View>(_ view: V) async {
+        let appeared = expectation(description: "The onboarding surface appeared")
+        let host = NSHostingView(rootView: view.onAppear { appeared.fulfill() })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 650, height: 680),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        await fulfillment(of: [appeared], timeout: 3)
+    }
+
+    func testOnlySuccessfulSubmissionsChangeThePresentingApplication() async {
+        let left = isolatedWindows()
+        let right = isolatedWindows()
+        let site = TestNews()
+        let service = OptIn.Enrollment(store: left.preferences.store, site: site)
+        let failed = await service.submit(email: "test@example.test", list: .iPhoneBeta, source: .welcome)
+        XCTAssertEqual(Self.failure(failed), .unreachable)
+        XCTAssertFalse(OptIn.askedBeta(left.preferences.store))
+        site.response = .success(())
+        _ = await service.submit(email: "test@example.test", list: .iPhoneBeta, source: .help)
+        XCTAssertEqual(site.attempts, 2)
+        XCTAssertTrue(OptIn.askedBeta(left.preferences.store))
+        XCTAssertFalse(OptIn.askedBeta(right.preferences.store))
+        XCTAssertFalse(OptIn.joined(left.preferences.store))
     }
 
     func testGivenHidesItOnLaterCards() {
@@ -161,17 +208,25 @@ final class OptInTests: XCTestCase {
     // MARK: - sending, against a stand-in
 
     private func send(_ email: String, _ list: OptIn.List, status: Int) -> Result<Void, OptIn.Failure> {
-        Site.status = status
+        let token = UUID().uuidString
+        let log = NotificationCenter.default.publisher(for: Notification.Name(token))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notification in
+                if let item = notification.object as? Site.Seen { self?.seen.append(item) }
+            }
         let config = URLSessionConfiguration.ephemeral
+        config.httpAdditionalHeaders = ["X-Test-Response": String(status), "X-Test-Observer": token]
         config.protocolClasses = [Site.self]
         let session = URLSession(configuration: config)
         let done = expectation(description: "answered")
         var outcome: Result<Void, OptIn.Failure>?
-        OptIn.send(email: email, list: list, source: .whatsNew, base: URL(string: "https://optin.test/api/")!, session: session) {
+        defer { session.invalidateAndCancel() }
+        let reply = OptIn.send(email: email, list: list, source: .whatsNew,
+                               base: URL(string: "https://optin.test/api/")!, session: session).sink {
             outcome = $0
             done.fulfill()
         }
-        wait(for: [done], timeout: 5)
+        withExtendedLifetime((log, reply)) { wait(for: [done], timeout: 5) }
         return outcome ?? .failure(.unreachable)
     }
 
@@ -182,8 +237,8 @@ final class OptInTests: XCTestCase {
     func testOneRequestPerPressWithTheBodyOnly() throws {
         let outcome = send("test+f@example.com", .news(iPhoneBeta: true), status: 200)
         XCTAssertNoThrow(try outcome.get())
-        XCTAssertEqual(Site.seen.count, 1, "one press, one request")
-        let seen = try XCTUnwrap(Site.seen.first)
+        XCTAssertEqual(seen.count, 1, "one press, one request")
+        let seen = try XCTUnwrap(self.seen.first)
         XCTAssertEqual(seen.url, "https://optin.test/api/mac-list")
         XCTAssertEqual(Set(seen.body.keys), ["email", "source", "arch", "ios_beta"])
         XCTAssertNil(seen.headers["Cookie"])
@@ -191,15 +246,15 @@ final class OptInTests: XCTestCase {
 
     func testFailuresAreNotRetried() {
         XCTAssertEqual(Self.failure(send("test+g@example.com", .news(iPhoneBeta: false), status: 500)), .unreachable)
-        XCTAssertEqual(Site.seen.count, 1, "no retry")
+        XCTAssertEqual(seen.count, 1, "no retry")
         XCTAssertEqual(Self.failure(send("test+g@example.com", .news(iPhoneBeta: false), status: 400)), .notAnEmail)
         XCTAssertEqual(Self.failure(send("test+g@example.com", .news(iPhoneBeta: false), status: 429)), .tooMany)
-        XCTAssertEqual(Site.seen.count, 3)
+        XCTAssertEqual(seen.count, 3)
     }
 
     func testABadAddressSendsNothing() {
         XCTAssertEqual(Self.failure(send("nope", .news(iPhoneBeta: false), status: 200)), .notAnEmail)
-        XCTAssertTrue(Site.seen.isEmpty)
+        XCTAssertTrue(seen.isEmpty)
     }
 
     func testFailureLeavesNothingRemembered() {
@@ -212,9 +267,6 @@ final class OptInTests: XCTestCase {
 /// the status it is given.
 private final class Site: URLProtocol {
     struct Seen { let url: String; let body: [String: Any]; let headers: [String: String] }
-    nonisolated(unsafe) static var status = 200
-    nonisolated(unsafe) static var seen: [Seen] = []
-    static func reset() { status = 200; seen = [] }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -232,8 +284,11 @@ private final class Site: URLProtocol {
             stream.close()
         }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        Site.seen.append(Seen(url: request.url?.absoluteString ?? "", body: body, headers: request.allHTTPHeaderFields ?? [:]))
-        let response = HTTPURLResponse(url: request.url!, statusCode: Site.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        let token = request.value(forHTTPHeaderField: "X-Test-Observer") ?? ""
+        let status = Int(request.value(forHTTPHeaderField: "X-Test-Response") ?? "") ?? 500
+        let item = Seen(url: request.url?.absoluteString ?? "", body: body, headers: request.allHTTPHeaderFields ?? [:])
+        NotificationCenter.default.post(name: Notification.Name(token), object: item)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(#"{"ok":true}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)

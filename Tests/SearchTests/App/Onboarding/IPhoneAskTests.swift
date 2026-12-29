@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -7,7 +8,7 @@ import XCTest
 @MainActor
 final class IPhoneAskTests: XCTestCase {
     private var store: UserDefaults!
-    private let suite = "com.officecommun.search.iphoneask-tests-\(getpid())"
+    private let suite = "com.officecommun.search.iphoneask-tests-\(UUID().uuidString)"
 
     override func setUp() {
         super.setUp()
@@ -25,6 +26,25 @@ final class IPhoneAskTests: XCTestCase {
         IPhoneAsk.dismiss(store)
         XCTAssertFalse(IPhoneAsk.open(store))
         XCTAssertFalse(IPhoneAsk.onNewTab(store))
+    }
+
+    func testWatchesOnlyFollowTheirOwnEnrollment() async {
+        let other = isolatedSettings()
+        let first = IPhoneAskWatch(store: store, notifications: .default)
+        let second = IPhoneAskWatch(store: other, notifications: .default)
+        let closed = expectation(description: "The first account joined the beta")
+        var secondEvents = [Bool]()
+        let firstChanges = first.$open.dropFirst().sink { open in
+            XCTAssertFalse(open)
+            closed.fulfill()
+        }
+        let secondChanges = second.$open.sink { secondEvents.append($0) }
+        OptIn.remember(.iPhoneBeta, in: store)
+        await fulfillment(of: [closed], timeout: 2)
+        XCTAssertFalse(first.open)
+        XCTAssertEqual(secondEvents, [true])
+        firstChanges.cancel()
+        secondChanges.cancel()
     }
 
     func testOnlyTheIPhoneBetaEndsIt() {

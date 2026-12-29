@@ -88,9 +88,10 @@ final class WhatsNewTests: XCTestCase {
     /// Inspect the actual mounted control before any interaction.
     func testCardShowsTheEmailForm() throws {
         _ = NSApplication.shared
+        let app = isolatedWindows()
         let host = NSHostingView(rootView: WhatsNewCard(
             release: WhatsNew.releases[0], close: {}, settings: {}, optInForced: true,
-            prefs: isolatedPreferences(), reach: OptIn.Reach(monitor: nil)
+            prefs: app.preferences, enrollment: app.enrollment
         ))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()

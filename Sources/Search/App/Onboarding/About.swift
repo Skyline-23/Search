@@ -18,7 +18,7 @@ enum AboutWindow {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let host = NSHostingView(rootView: AboutView(whatsNew: {
+        let host = NSHostingView(rootView: AboutView(enrollment: Shared.windows.enrollment, whatsNew: {
             AboutWindow.close()
             let browser = Shared.windows.frontBrowser
             browser.window?.makeKeyAndOrderFront(nil)
@@ -45,6 +45,7 @@ enum AboutWindow {
 
 /// What the About window holds. Its own view, so the bench can draw it.
 struct AboutView: View {
+    let enrollment: OptIn.Enrollment
     let whatsNew: () -> Void
 
     var body: some View {
@@ -77,7 +78,7 @@ struct AboutView: View {
                     .padding(.top, 12)
             }
             // For now: the iPhone beta's waitlist (IPhoneAsk.swift).
-            IPhoneAskLine(spot: .about, centred: true)
+            IPhoneAskLine(spot: .about, enrollment: enrollment, centred: true)
                 .padding(.top, 16)
             Text(verbatim: AboutView.copyright)
                 .font(.system(size: 10.5))

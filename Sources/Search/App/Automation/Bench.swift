@@ -1095,7 +1095,7 @@ final class Bench {
             // "reset": as on a new install. "path" (+ "spot", "opened"): the
             // line or the card drawn off screen to a PNG.
             guard Store.testing else { answer(["error": "iphoneask only works on a --test run"]); return }
-            let store = Store.settings
+            let store = browser.defaults
             func state() -> [String: Any] {
                 let help = NSApp.mainMenu?.items.first { $0.title == "Help" }?.submenu
                 if let help { help.delegate?.menuNeedsUpdate?(help) }
@@ -1125,8 +1125,8 @@ final class Bench {
                 // "news": the card's press instead, the Mac list ("ticked": with the iPhone box).
                 let list: OptIn.List = request["news"] as? Bool == true
                     ? .news(iPhoneBeta: request["ticked"] as? Bool == true) : .iPhoneBeta
-                OptIn.send(email: email, list: list, source: spot.source) { outcome in
-                    if case .success = outcome { OptIn.remember(list, in: store) }
+                Task { @MainActor in
+                    let outcome = await browser.windows.enrollment.submit(email: email, list: list, source: spot.source)
                     // A turn later, once the menus have been drawn again.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         var now = state()
@@ -1151,9 +1151,9 @@ final class Bench {
                 let opened = request["opened"] as? Bool == true
                 let root: AnyView
                 switch spot {
-                case .about: root = AnyView(AboutView(whatsNew: {}))
-                case .help: root = AnyView(IPhoneAskCard(close: {}).padding(40).background(Palette.ground))
-                case .newTab: root = AnyView(IPhoneAskLine(spot: .newTab, centred: true, opened: opened)
+                case .about: root = AnyView(AboutView(enrollment: browser.windows.enrollment, whatsNew: {}))
+                case .help: root = AnyView(IPhoneAskCard(enrollment: browser.windows.enrollment, close: {}).padding(40).background(Palette.ground))
+                case .newTab: root = AnyView(IPhoneAskLine(spot: .newTab, enrollment: browser.windows.enrollment, centred: true, opened: opened)
                     .frame(width: Metrics.fieldWidth).padding(30).background(Palette.ground))
                 }
                 let host = NSHostingView(rootView: root)
@@ -1212,10 +1212,10 @@ final class Bench {
             }
             guard let path = request["path"] as? String else { answer(["error": "news needs a path"]); return }
             let root: AnyView = request["about"] as? Bool == true
-                ? AnyView(AboutView(whatsNew: {}))
+                ? AnyView(AboutView(enrollment: browser.windows.enrollment, whatsNew: {}))
                 : request["notes"] as? Bool == true
                 ? AnyView(ReleaseNotesPanel {}.padding(40).background(Palette.ground))
-                : AnyView(WhatsNewCard(release: release, close: {}, settings: {}, prefs: browser.prefs, reach: .shared).padding(40).background(Palette.ground))
+                : AnyView(WhatsNewCard(release: release, close: {}, settings: {}, prefs: browser.prefs, enrollment: browser.windows.enrollment).padding(40).background(Palette.ground))
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: host.fittingSize)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)

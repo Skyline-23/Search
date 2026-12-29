@@ -1,4 +1,5 @@
 import Combine
+import Network
 import WebKit
 import XCTest
 @testable import Search
@@ -53,7 +54,7 @@ extension XCTestCase {
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
-            shortcuts: shortcuts, contacts: EmptyContacts()
+            shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews()
         )
         return AppDependencies(
             preferences: prefs, directory: directory,
@@ -216,5 +217,18 @@ extension SyncEnvironment {
         Self(root: root, computer: TestComputer(), copies: TestBookmarkCopies(),
              notifications: NotificationCenter(), ticks: Empty().eraseToAnyPublisher(),
              cloudAvailable: false, engines: OfflineCloud())
+    }
+}
+
+@MainActor
+final class TestNews: OptIn.Site {
+    var response: Result<Void, OptIn.Failure> = .failure(.unreachable)
+    private(set) var attempts = 0
+
+    func makeMonitor() -> NWPathMonitor? { nil }
+
+    func post(email: String, list: OptIn.List, source: OptIn.Source) -> Future<Result<Void, OptIn.Failure>, Never> {
+        attempts += 1
+        return Future { [response] in $0(.success(response)) }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // "Want Search on your iPhone?" — the iPhone beta's waitlist, offered in a
@@ -55,32 +56,32 @@ enum IPhoneAsk {
 
     /// Whether any place offers it: until the iPhone beta was asked for
     /// from any place, or "Not now" was pressed in one.
-    static func open(_ store: UserDefaults = Store.settings) -> Bool {
+    static func open(_ store: UserDefaults) -> Bool {
         on && !OptIn.askedBeta(store) && !store.bool(forKey: dismissedKey)
     }
 
-    static func dismiss(_ store: UserDefaults = Store.settings) {
+    static func dismiss(_ store: UserDefaults) {
         store.set(true, forKey: dismissedKey)
     }
 
     /// Whether a blank tab offers it now: while open, and for the first
     /// `newTabDays` days after a blank tab first showed it.
-    static func onNewTab(_ store: UserDefaults = Store.settings, now: Date = Date()) -> Bool {
+    static func onNewTab(_ store: UserDefaults, now: Date = Date()) -> Bool {
         guard open(store) else { return false }
         guard let since = store.object(forKey: newTabSinceKey) as? Date else { return true }
         return now.timeIntervalSince(since) < TimeInterval(newTabDays) * 86_400
     }
 
     /// The first time a blank tab shows it: the days count from here.
-    static func seenOnNewTab(_ store: UserDefaults = Store.settings, now: Date = Date()) {
+    static func seenOnNewTab(_ store: UserDefaults, now: Date = Date()) {
         if store.object(forKey: newTabSinceKey) == nil { store.set(now, forKey: newTabSinceKey) }
     }
 
     /// Whether this window's blank tab draws the line: the tab in front is
     /// blank, nothing is typed, and no list stands where it would go.
-    @MainActor static func newTabShows(in browser: Browser, store: UserDefaults = Store.settings) -> Bool {
+    @MainActor static func newTabShows(in browser: Browser) -> Bool {
         on && browser.active?.isBlank == true && browser.typing.typed.isEmpty
-            && !browser.prefs.recentInNewTab && onNewTab(store)
+            && !browser.prefs.recentInNewTab && onNewTab(browser.defaults)
     }
 }
 
@@ -96,15 +97,24 @@ struct IPhoneAskLine: View {
     /// For pictures: start opened.
     var opened = false
 
-    @AppStorage(OptIn.betaKey, store: Store.settings) private var beta = false
-    @AppStorage(IPhoneAsk.dismissedKey, store: Store.settings) private var dismissed = false
+    @AppStorage private var beta: Bool
+    @AppStorage private var dismissed: Bool
     @State private var asking = false
     /// Kept up after the press, for its thanks.
     @State private var thanked = false
-    @ObservedObject private var reach = OptIn.Reach.shared
+    @ObservedObject private var enrollment: OptIn.Enrollment
+
+    init(spot: IPhoneAsk.Spot, enrollment: OptIn.Enrollment, centred: Bool = false, opened: Bool = false) {
+        self.spot = spot
+        self.enrollment = enrollment
+        self.centred = centred
+        self.opened = opened
+        _beta = AppStorage(wrappedValue: false, OptIn.betaKey, store: enrollment.store)
+        _dismissed = AppStorage(wrappedValue: false, IPhoneAsk.dismissedKey, store: enrollment.store)
+    }
 
     var body: some View {
-        if IPhoneAsk.on && ((!beta && !dismissed && reach.online) || thanked) {
+        if IPhoneAsk.on && ((!beta && !dismissed && enrollment.online) || thanked) {
             Group {
                 if asking || opened || thanked {
                     VStack(alignment: centred ? .center : .leading, spacing: 6) {
@@ -115,9 +125,8 @@ struct IPhoneAskLine: View {
                                 .multilineTextAlignment(centred ? .center : .leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        OptInForm(source: spot.source, betaOnly: true, button: "Join", offersBeta: false, compact: true) { _ in
-                            thanked = true
-                        }
+                        OptInForm(source: spot.source, betaOnly: true, button: "Join", offersBeta: false,
+                                  enrollment: enrollment, compact: true, joined: $thanked)
                     }
                 } else if spot == .about {
                     // The About window is narrow: the question, then the two.
@@ -153,7 +162,7 @@ struct IPhoneAskLine: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(Palette.ink)
                         Text(verbatim: "·").font(.system(size: 11.5)).foregroundStyle(Palette.faint)
-                        Button { IPhoneAsk.dismiss() } label: {
+                        Button { IPhoneAsk.dismiss(enrollment.store) } label: {
                             Text(IPhoneAsk.notNow)
                         }
                         .buttonStyle(.plain)
@@ -171,10 +180,11 @@ struct IPhoneAskNewTab: View {
     let browser: Browser
     @ObservedObject private var typing: FieldState
     @ObservedObject private var prefs: Preferences
-    @AppStorage(IPhoneAsk.dismissedKey, store: Store.settings) private var dismissed = false
+    @AppStorage private var dismissed: Bool
 
     init(browser: Browser) {
         self.browser = browser
+        _dismissed = AppStorage(wrappedValue: false, IPhoneAsk.dismissedKey, store: browser.defaults)
         typing = browser.typing
         prefs = browser.prefs
     }
@@ -183,32 +193,33 @@ struct IPhoneAskNewTab: View {
         if !dismissed, IPhoneAsk.newTabShows(in: browser) {
             GeometryReader { page in
                 let grid = HomeGrid.height(browser)
-                IPhoneAskLine(spot: .newTab, centred: true)
+                IPhoneAskLine(spot: .newTab, enrollment: browser.windows.enrollment, centred: true)
                     .frame(width: min(Metrics.fieldWidth, max(0, page.size.width - 28)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, page.size.height / 2 - 30 + 25 + 16 + (grid > 0 ? grid + 14 : 0))
             }
-            .onAppear { IPhoneAsk.seenOnNewTab() }
+            .onAppear { IPhoneAsk.seenOnNewTab(browser.defaults) }
         }
     }
 }
 
 /// Help › Search for iPhone…: the line, opened, on a small card.
 struct IPhoneAskCard: View {
+    let enrollment: OptIn.Enrollment
     let close: () -> Void
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var body: some View {
         Plate(IPhoneAsk.cardTitle, width: 400, close: close) {
             VStack(alignment: .leading, spacing: 10) {
-                IPhoneAskLine(spot: .help, opened: true)
+                IPhoneAskLine(spot: .help, enrollment: enrollment, opened: true)
                 OptInFinePrint(open: open)
             }
         } foot: {
             HStack {
                 Spacer()
                 Quick(IPhoneAsk.notNow, tint: Palette.muted) {
-                    IPhoneAsk.dismiss()
+                    IPhoneAsk.dismiss(enrollment.store)
                     close()
                 }
             }
@@ -220,16 +231,14 @@ struct IPhoneAskCard: View {
 /// (App.swift): the menus are drawn again only when something the app
 /// watches changes, so this watches the settings for it.
 @MainActor final class IPhoneAskWatch: ObservableObject {
-    static let shared = IPhoneAskWatch()
-    @Published private(set) var open = IPhoneAsk.open()
-    private var watching: NSObjectProtocol?
+    @Published private(set) var open: Bool
 
-    private init() {
-        watching = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                let now = IPhoneAsk.open()
-                if IPhoneAskWatch.shared.open != now { IPhoneAskWatch.shared.open = now }
-            }
-        }
+    init(store: UserDefaults, notifications: NotificationCenter) {
+        open = IPhoneAsk.open(store)
+        notifications.publisher(for: UserDefaults.didChangeNotification, object: store)
+            .receive(on: DispatchQueue.main)
+            .map { _ in IPhoneAsk.open(store) }
+            .removeDuplicates()
+            .assign(to: &$open)
     }
 }

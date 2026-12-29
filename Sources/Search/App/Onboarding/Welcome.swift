@@ -40,7 +40,7 @@ struct WelcomePanel: View {
 
     /// Read once: the email page stays to the end once it is there, for
     /// its thanks.
-    @State private var offersEmail = OptIn.offered()
+    @State private var offersEmail: Bool
     /// For pictures: the page to open at, and the email page's state.
     var startPage = 0
     var optInStart: OptInForm.Phase = .idle
@@ -73,6 +73,7 @@ struct WelcomePanel: View {
         self.optInStart = optInStart
         self.optInEmail = optInEmail
         let starts = SyncDefault.startsNow(prefs: prefs, cloud: browser.windows.synchronization.cloud)
+        _offersEmail = State(initialValue: OptIn.offered(prefs.store))
         _syncs = State(initialValue: starts.sync)
         _handsOff = State(initialValue: starts.handoff)
     }
@@ -481,7 +482,7 @@ struct WelcomePanel: View {
     /// Light, and skippable like every page: Start browsing goes on
     /// without it (OptIn.swift).
     private var early: some View {
-        OptInWelcomePage(start: optInStart, startEmail: optInEmail) { url in
+        OptInWelcomePage(start: optInStart, startEmail: optInEmail, enrollment: browser.windows.enrollment) { url in
             finish()
             _ = browser.open(url, foreground: true)
         }

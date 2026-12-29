@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Network
 import SwiftUI
@@ -68,13 +69,13 @@ enum OptIn {
     // MARK: - what is remembered
 
     /// Whether an email was given for the updates list, on this Mac.
-    static func joined(_ store: UserDefaults = Store.settings) -> Bool { store.bool(forKey: joinedKey) }
+    static func joined(_ store: UserDefaults) -> Bool { store.bool(forKey: joinedKey) }
     /// Whether the iPhone beta was asked for, on this Mac.
-    static func askedBeta(_ store: UserDefaults = Store.settings) -> Bool { store.bool(forKey: betaKey) }
+    static func askedBeta(_ store: UserDefaults) -> Bool { store.bool(forKey: betaKey) }
 
     /// Whether the card and the welcome offer the field: until an email has
     /// been given once.
-    static func offered(_ store: UserDefaults = Store.settings) -> Bool { !joined(store) }
+    static func offered(_ store: UserDefaults) -> Bool { !joined(store) }
 
     /// The What's New card's "Get Search for iPhone early" block, or the
     /// welcome's page with it, was put in front of this person once.
@@ -86,18 +87,18 @@ enum OptIn {
     /// once per version. Never again after it was shown once (on a card or
     /// the welcome), after an email was given, after the iPhone beta was
     /// asked for anywhere, or after "Not now" on any iPhone line.
-    static func cardOffers(_ store: UserDefaults = Store.settings) -> Bool {
+    static func cardOffers(_ store: UserDefaults) -> Bool {
         offered(store) && !askedBeta(store) && !store.bool(forKey: IPhoneAsk.dismissedKey) && !store.bool(forKey: shownKey)
     }
 
     /// The block (or the welcome's page) was on screen: not offered again
     /// on a later card.
-    static func markShown(_ store: UserDefaults = Store.settings) {
+    static func markShown(_ store: UserDefaults) {
         if !store.bool(forKey: shownKey) { store.set(true, forKey: shownKey) }
     }
 
     /// After a press the site said yes to: the booleans, and nothing else.
-    static func remember(_ list: List, in store: UserDefaults = Store.settings) {
+    static func remember(_ list: List, in store: UserDefaults) {
         switch list {
         case .news(let beta):
             store.set(true, forKey: joinedKey)
@@ -182,32 +183,43 @@ enum OptIn {
 
     /// One POST, once, answered on the main queue. Never retried here: a
     /// failure waits for the person to press again.
-    static func send(email: String, list: List, source: Source, base: URL = OptIn.base, session: URLSession = OptIn.session,
-                     done: @escaping (Result<Void, Failure>) -> Void) {
-        guard let email = cleaned(email) else { done(.failure(.notAnEmail)); return }
-        let request = request(email: email, list: list, source: source, base: base)
-        session.dataTask(with: request) { _, response, error in
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let outcome: Result<Void, Failure>
-            if error == nil, status == 200 { outcome = .success(()) }
-            else if status == 400 { outcome = .failure(.notAnEmail) }
-            else if status == 429 { outcome = .failure(.tooMany) }
-            else { outcome = .failure(.unreachable) }
-            DispatchQueue.main.async { done(outcome) }
-        }.resume()
+    static func send(email: String, list: List, source: Source, base: URL, session: URLSession)
+        -> Future<Result<Void, Failure>, Never> {
+        Future { answer in
+            guard let email = cleaned(email) else { answer(.success(.failure(.notAnEmail))); return }
+            let request = request(email: email, list: list, source: source, base: base)
+            session.dataTask(with: request) { _, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let outcome: Result<Void, Failure>
+                if error == nil, status == 200 { outcome = .success(()) }
+                else if status == 400 { outcome = .failure(.notAnEmail) }
+                else if status == 429 { outcome = .failure(.tooMany) }
+                else { outcome = .failure(.unreachable) }
+                DispatchQueue.main.async { answer(.success(outcome)) }
+            }.resume()
+        }
+    }
+
+    @MainActor
+    protocol Site {
+        func makeMonitor() -> NWPathMonitor?
+        func post(email: String, list: List, source: Source) -> Future<Result<Void, Failure>, Never>
     }
 
     // MARK: - online or not
 
     /// Whether the Mac has a way out. The card leaves the field off while it
     /// hasn't, so a press can't fail for a reason the card doesn't show.
-    @MainActor final class Reach: ObservableObject {
-        static let shared = Reach(monitor: NWPathMonitor())
+    @MainActor final class Enrollment: ObservableObject {
+        let store: UserDefaults
+        private let site: any Site
         @Published private(set) var online = true
         private let monitor: NWPathMonitor?
 
-        init(monitor: NWPathMonitor?) {
-            self.monitor = monitor
+        init(store: UserDefaults, site: any Site) {
+            self.store = store
+            self.site = site
+            monitor = site.makeMonitor()
             guard let monitor else { return }
             monitor.pathUpdateHandler = { [weak self] path in
                 let online = path.status == .satisfied
@@ -217,6 +229,14 @@ enum OptIn {
         }
 
         deinit { monitor?.cancel() }
+
+        /// Once submitted the result still belongs to this store if the
+        /// sheet or the window closes while waiting for the site.
+        func submit(email: String, list: List, source: Source) async -> Result<Void, Failure> {
+            let outcome = await site.post(email: email, list: list, source: source).value
+            if case .success = outcome { OptIn.remember(list, in: store) }
+            return outcome
+        }
     }
 }
 
@@ -234,10 +254,10 @@ struct OptInForm: View {
     let button: String
     /// The tick for the iPhone beta, offered beside the updates list.
     let offersBeta: Bool
-    let store: UserDefaults
+    let enrollment: OptIn.Enrollment
     let compact: Bool
     /// When the site said yes.
-    let joined: (Bool) -> Void
+    @Binding var joined: Bool
 
     // The address lives here, in memory, and nowhere else.
     @State private var email: String
@@ -251,16 +271,16 @@ struct OptInForm: View {
 
     /// `start` and `email`: where the form starts, for pictures.
     init(source: OptIn.Source, betaOnly: Bool = false, button: String = "Join", offersBeta: Bool = true,
-         store: UserDefaults = Store.settings, compact: Bool = false,
+         enrollment: OptIn.Enrollment, compact: Bool = false,
          start: Phase = .idle, email: String = "", beta: Bool = true,
-         joined: @escaping (Bool) -> Void = { _ in }) {
+         joined: Binding<Bool> = .constant(false)) {
         self.source = source
         self.betaOnly = betaOnly
         self.button = button
         self.offersBeta = offersBeta
-        self.store = store
+        self.enrollment = enrollment
         self.compact = compact
-        self.joined = joined
+        _joined = joined
         _email = State(initialValue: email)
         _beta = State(initialValue: beta)
         _phase = State(initialValue: start)
@@ -370,14 +390,12 @@ struct OptInForm: View {
         suggestion = nil
         let list: OptIn.List = betaOnly ? .iPhoneBeta : .news(iPhoneBeta: offersBeta && beta)
         phase = .sending
-        let store = store
-        OptIn.send(email: email, list: list, source: source) { outcome in
-            switch outcome {
+        Task { @MainActor [email] in
+            switch await enrollment.submit(email: email, list: list, source: source) {
             case .success:
-                OptIn.remember(list, in: store)
                 if case .news(let b) = list { betaSent = b }
                 phase = .done
-                joined(betaSent || betaOnly)
+                joined = true
             case .failure(let failure):
                 phase = .failed(failure)
             }
@@ -436,7 +454,7 @@ struct OptInFinePrint: View {
 
 /// The block pinned at the foot of the What's New card.
 struct OptInBlock: View {
-    let store: UserDefaults
+    let enrollment: OptIn.Enrollment
     let source: OptIn.Source
     var open: (URL) -> Void
     var start: OptInForm.Phase = .idle
@@ -453,7 +471,7 @@ struct OptInBlock: View {
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            OptInForm(source: source, store: store, start: start, email: startEmail)
+            OptInForm(source: source, enrollment: enrollment, start: start, email: startEmail)
             OptInFinePrint(open: open)
         }
         .padding(14)
@@ -469,8 +487,8 @@ struct OptInWelcomePage: View {
     var startEmail = ""
     /// For pictures: drawn as online whatever the Mac is.
     var forceOnline = false
+    @ObservedObject var enrollment: OptIn.Enrollment
     var open: (URL) -> Void
-    @ObservedObject private var reach = OptIn.Reach.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -484,9 +502,9 @@ struct OptInWelcomePage: View {
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if reach.online || forceOnline || start != .idle {
+            if enrollment.online || forceOnline || start != .idle {
                 VStack(alignment: .leading, spacing: 10) {
-                    OptInForm(source: .welcome, start: start, email: startEmail)
+                    OptInForm(source: .welcome, enrollment: enrollment, start: start, email: startEmail)
                         .frame(maxWidth: 420, alignment: .leading)
                     OptInFinePrint(open: open)
                 }
@@ -497,7 +515,7 @@ struct OptInWelcomePage: View {
             }
         }
         // Offered here once: the first What's New card leaves it out.
-        .onAppear { if !forceOnline, start == .idle { OptIn.markShown() } }
+        .onAppear { if !forceOnline, start == .idle { OptIn.markShown(enrollment.store) } }
     }
 }
 
@@ -505,12 +523,13 @@ struct OptInWelcomePage: View {
 /// once this Mac has given an address, with a way to add another.
 struct OptInSettingsField: View {
     let betaOnly: Bool
+    let enrollment: OptIn.Enrollment
     @State private var another = false
     @State private var given = false
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var body: some View {
-        let remembered = betaOnly ? OptIn.askedBeta() : OptIn.joined()
+        let remembered = betaOnly ? OptIn.askedBeta(enrollment.store) : OptIn.joined(enrollment.store)
         VStack(alignment: .leading, spacing: 8) {
             if remembered && !another && !given {
                 HStack(spacing: 10) {
@@ -523,9 +542,8 @@ struct OptInSettingsField: View {
                     Quick(betaOnly ? "Ask for another address" : "Add another address") { another = true }
                 }
             } else {
-                OptInForm(source: .settings, betaOnly: betaOnly, button: betaOnly ? "Ask" : "Join", offersBeta: false, compact: true) { _ in
-                    given = true
-                }
+                OptInForm(source: .settings, betaOnly: betaOnly, button: betaOnly ? "Ask" : "Join",
+                          offersBeta: false, enrollment: enrollment, compact: true, joined: $given)
                 if !betaOnly { OptInFinePrint(open: open) }
             }
         }

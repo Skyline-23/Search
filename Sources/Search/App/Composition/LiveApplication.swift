@@ -1,4 +1,5 @@
 import Combine
+import Network
 import WebKit
 
 struct LiveCookiePolicy: PageLoadPrerequisite {
@@ -57,7 +58,7 @@ struct LiveApplication: ApplicationSource {
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: .shared, notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-                               shortcuts: .shared, contacts: SystemContacts()),
+                               shortcuts: .shared, contacts: SystemContacts(), news: ApplicationNews()),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
             search: ApplicationSearch(devices: Shared.windows.synchronization),
             sync: sync,
@@ -140,4 +141,12 @@ private extension MediaKeysKeeper {
 private struct ApplicationSearch: SearchProviders {
     let devices: any DeviceSuggestions
     func offers(for typed: String) -> [Suggestion] { devices.offers(for: typed) }
+}
+
+private struct ApplicationNews: OptIn.Site {
+    func makeMonitor() -> NWPathMonitor? { NWPathMonitor() }
+
+    func post(email: String, list: OptIn.List, source: OptIn.Source) -> Future<Result<Void, OptIn.Failure>, Never> {
+        OptIn.send(email: email, list: list, source: source, base: OptIn.base, session: OptIn.session)
+    }
 }

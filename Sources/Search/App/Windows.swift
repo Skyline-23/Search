@@ -356,6 +356,7 @@ final class Browsers {
     private(set) lazy var synchronization = source.makeSync(in: self)
     var preferences: Preferences { application.preferences }
     var fetches: Fetches { application.tools.fetches }
+    private(set) lazy var enrollment = OptIn.Enrollment(store: preferences.store, site: application.tools.news)
     private(set) lazy var quitConfirmation = QuitConfirmation(settings: preferences.store)
     var shortcuts: ShortcutStore { application.tools.shortcuts }
 

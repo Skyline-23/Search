@@ -27,7 +27,7 @@ struct SearchApp: App {
     /// Only for History's tabs on your other devices (Sync with iCloud).
     @ObservedObject private var icloud = Shared.windows.synchronization.cloud
     /// Only for Help › Search for iPhone…, for now (IPhoneAsk.swift).
-    @ObservedObject private var iphoneAsk = IPhoneAskWatch.shared
+    @StateObject private var iphoneAsk = IPhoneAskWatch(store: Shared.prefs.store, notifications: .default)
     /// Links from other apps, and the Dock icon.
     @NSApplicationDelegateAdaptor(Links.self) private var links
 
@@ -1428,13 +1428,13 @@ struct ContentView: View {
                 }, open: { url in
                     browser.newsShowing = false
                     _ = browser.open(url, foreground: true)
-                }, prefs: browser.prefs, reach: .shared)
+                }, prefs: browser.prefs, enrollment: browser.windows.enrollment)
             } close: { browser.newsShowing = false }
         }
         // Help › Search for iPhone… (see IPhoneAsk.swift).
         if browser.iphoneAsking {
             sheet {
-                IPhoneAskCard(close: { browser.iphoneAsking = false }, open: { url in
+                IPhoneAskCard(enrollment: browser.windows.enrollment, close: { browser.iphoneAsking = false }, open: { url in
                     browser.iphoneAsking = false
                     _ = browser.open(url, foreground: true)
                 })

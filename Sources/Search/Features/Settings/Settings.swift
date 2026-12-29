@@ -1565,8 +1565,8 @@ struct SettingsPanel: View {
         case "bench": Switch(on: $prefs.bench)
         case "scripting.setURL": Switch(on: $prefs.scriptsSetAddress)
         case "agents": Switch(on: $prefs.agents)
-        case "news.updates": OptInSettingsField(betaOnly: false) { _ = browser.open($0, foreground: true) }
-        case "news.iphone": OptInSettingsField(betaOnly: true) { _ = browser.open($0, foreground: true) }
+        case "news.updates": OptInSettingsField(betaOnly: false, enrollment: browser.windows.enrollment) { _ = browser.open($0, foreground: true) }
+        case "news.iphone": OptInSettingsField(betaOnly: true, enrollment: browser.windows.enrollment) { _ = browser.open($0, foreground: true) }
         default: EmptyView()
         }
     }

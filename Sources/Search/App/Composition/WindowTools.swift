@@ -19,4 +19,5 @@ struct WindowTools {
     var fetches: Fetches
     let shortcuts: ShortcutStore
     let contacts: any ContactOffering
+    let news: any OptIn.Site
 }
