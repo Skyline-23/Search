@@ -11,8 +11,7 @@ final class NewTabRowTopTests: XCTestCase {
     }
 
     func testOffByDefaultAndALineOfNewTabPosition() {
-        Store.settings.removeObject(forKey: "column.newTab.top")
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertFalse(prefs.newTabRowOnTop)
         let item = SettingsIndex.item("tabs.newRowTop")
         XCTAssertEqual(item?.within, "tabs.newPlace", "a line of New tab position, not a row of its own")
@@ -20,9 +19,7 @@ final class NewTabRowTopTests: XCTestCase {
     }
 
     func testOnlyWithTheColumn() throws {
-        let prefs = Shared.prefs
-        let sidebar = prefs.sidebar
-        defer { prefs.sidebar = sidebar }
+        let prefs = isolatedPreferences()
         let item = try XCTUnwrap(SettingsIndex.item("tabs.newRowTop"))
         prefs.sidebar = true
         XCTAssertTrue(SettingsIndex.applies(item, prefs))

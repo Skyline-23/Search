@@ -50,22 +50,6 @@ final class SpotifyTests: XCTestCase {
         }
     }
 
-    private func withPrefs(_ body: (Preferences) throws -> Void) rethrows {
-        let keys = ["sidebar", "sidebar.icons", "sidebar.player", SpotifyPlayer.settingKey, SpotifyRowStyle.key,
-                    "sidebar.narrowIcons", "sidebar.narrowed", "sidebar.foldIcons", "sidebar.foldTurned"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        let wasEnabled = Shared.prefs.showsSpotifyPlayer
-        defer {
-            Shared.prefs.showsSpotifyPlayer = wasEnabled
-            for (key, value) in saved {
-                if let value { Store.settings.set(value, forKey: key) }
-                else { Store.settings.removeObject(forKey: key) }
-            }
-            SpotifyPlayer.shared.setEnabled(false)
-        }
-        try body(Preferences())
-    }
-
     func testPlayingSongShowsTheRowOnlyWithRoom() async {
         let fake = FakeSpotify()
         let player = SpotifyPlayer(source: fake.source())
@@ -83,25 +67,24 @@ final class SpotifyTests: XCTestCase {
         XCTAssertEqual(fake.asked, [true], "Allowed since, so no second question")
         XCTAssertEqual(fake.queries, 2)
 
-        withPrefs { prefs in
-            prefs.showsPlayer = true
-            prefs.showsSpotifyPlayer = true
-            prefs.sidebar = true
-            prefs.sideIcons = false
-            prefs.iconsOpened = false
-            XCTAssertTrue(player.shows(in: prefs))
-            prefs.showsSpotifyPlayer = false
-            XCTAssertFalse(player.shows(in: prefs), "The setting off")
-            prefs.showsSpotifyPlayer = true
-            prefs.showsPlayer = false
-            XCTAssertFalse(player.shows(in: prefs), "What's playing in other tabs off")
-            prefs.showsPlayer = true
-            prefs.sidebar = false
-            XCTAssertFalse(player.shows(in: prefs), "Tabs across the top")
-            prefs.sidebar = true
-            prefs.sideIcons = true
-            XCTAssertFalse(player.shows(in: prefs), "Icons only")
-        }
+        let prefs = isolatedPreferences()
+        prefs.showsPlayer = true
+        prefs.showsSpotifyPlayer = true
+        prefs.sidebar = true
+        prefs.sideIcons = false
+        prefs.iconsOpened = false
+        XCTAssertTrue(player.shows(in: prefs))
+        prefs.showsSpotifyPlayer = false
+        XCTAssertFalse(player.shows(in: prefs), "The setting off")
+        prefs.showsSpotifyPlayer = true
+        prefs.showsPlayer = false
+        XCTAssertFalse(player.shows(in: prefs), "What's playing in other tabs off")
+        prefs.showsPlayer = true
+        prefs.sidebar = false
+        XCTAssertFalse(player.shows(in: prefs), "Tabs across the top")
+        prefs.sidebar = true
+        prefs.sideIcons = true
+        XCTAssertFalse(player.shows(in: prefs), "Icons only")
     }
 
     func testLabelKeepsJustASongWithNoArtist() {
@@ -360,18 +343,6 @@ final class SpotifyTests: XCTestCase {
     }
 
     func testSpotifyRowStyleIsThinByDefaultFindableAndPersisted() throws {
-        let keys = [SpotifyRowStyle.key, SpotifyPlayer.settingKey, "sidebar", "sidebar.icons"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        let wasEnabled = Shared.prefs.showsSpotifyPlayer
-        defer {
-            Shared.prefs.showsSpotifyPlayer = wasEnabled
-            for (key, value) in saved {
-                if let value { Store.settings.set(value, forKey: key) }
-                else { Store.settings.removeObject(forKey: key) }
-            }
-        }
-        keys.forEach(Store.settings.removeObject(forKey:))
-
         let row = try XCTUnwrap(SettingsIndex.item(SpotifyRowStyle.key))
         XCTAssertEqual(row.page, .appearance)
         XCTAssertEqual(row.group, "window")
@@ -380,9 +351,9 @@ final class SpotifyTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.find("album art").contains { $0.id == SpotifyRowStyle.key })
         XCTAssertEqual(SettingsIndex.needs(row), "Only with titles in the sidebar")
 
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertEqual(prefs.spotifyRowStyle, .thin, "Thin until chosen")
-        XCTAssertNil(Store.settings.object(forKey: SpotifyRowStyle.key), "Nothing written just by reading it")
+        XCTAssertNil(prefs.store.object(forKey: SpotifyRowStyle.key), "Nothing written just by reading it")
         prefs.sidebar = true
         prefs.sideIcons = false
         prefs.showsSpotifyPlayer = false
@@ -398,28 +369,12 @@ final class SpotifyTests: XCTestCase {
         XCTAssertEqual(thin, prefs.sideRow)
         prefs.spotifyRowStyle = .artwork
         XCTAssertGreaterThan(SpotifyRow.height(prefs: prefs), thin)
-        XCTAssertEqual(Preferences().spotifyRowStyle, .artwork)
-        XCTAssertEqual(Store.settings.string(forKey: SpotifyRowStyle.key), "artwork")
+        XCTAssertEqual(isolatedPreferences(store: prefs.store).spotifyRowStyle, .artwork)
+        XCTAssertEqual(prefs.store.string(forKey: SpotifyRowStyle.key), "artwork")
     }
 
     func testSettingIsOffByDefaultFindableAndOnlyWithSidebarTitles() throws {
         let key = SpotifyPlayer.settingKey
-        let saved = Store.settings.object(forKey: key)
-        let sidebar = Store.settings.object(forKey: "sidebar")
-        let icons = Store.settings.object(forKey: "sidebar.icons")
-        let wasEnabled = Shared.prefs.showsSpotifyPlayer
-        defer {
-            Shared.prefs.showsSpotifyPlayer = wasEnabled
-            SpotifyPlayer.shared.setEnabled(false)
-            for (name, value) in [(key, saved), ("sidebar", sidebar), ("sidebar.icons", icons)] {
-                if let value { Store.settings.set(value, forKey: name) }
-                else { Store.settings.removeObject(forKey: name) }
-            }
-        }
-        Store.settings.removeObject(forKey: key)
-        Store.settings.removeObject(forKey: "sidebar")
-        Store.settings.removeObject(forKey: "sidebar.icons")
-
         let row = try XCTUnwrap(SettingsIndex.item(key))
         XCTAssertEqual(row.page, .appearance)
         XCTAssertEqual(row.group, "window")
@@ -428,9 +383,9 @@ final class SpotifyTests: XCTestCase {
         XCTAssertFalse(row.findOnly)
         XCTAssertTrue(SettingsIndex.find("spotify").contains { $0.id == key })
 
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertFalse(prefs.showsSpotifyPlayer, "Off until turned on")
-        XCTAssertNil(Store.settings.object(forKey: key), "Nothing written just by reading it")
+        XCTAssertNil(prefs.store.object(forKey: key), "Nothing written just by reading it")
         prefs.sidebar = false
         XCTAssertFalse(SettingsIndex.applies(row, prefs))
         XCTAssertEqual(SettingsIndex.needs(row), "Only with titles in the sidebar")
@@ -439,7 +394,7 @@ final class SpotifyTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.applies(row, prefs))
 
         prefs.showsSpotifyPlayer = true
-        XCTAssertTrue(Preferences().showsSpotifyPlayer)
-        XCTAssertEqual(Store.settings.object(forKey: key) as? Bool, true)
+        XCTAssertTrue(isolatedPreferences(store: prefs.store).showsSpotifyPlayer)
+        XCTAssertEqual(prefs.store.object(forKey: key) as? Bool, true)
     }
 }
