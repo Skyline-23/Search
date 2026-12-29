@@ -557,17 +557,6 @@ enum Reader {
     return 'read';
     """
 
-    /// Light, dark, or as the window is: chosen on an article, and kept for
-    /// the next one. Light whenever reading mode doesn't follow the window.
-    static var look: Look {
-        get {
-            // On unless turned off (Drice, 25 Nov 2026), as Preferences reads it.
-            guard Retired.on("reader.follows") else { return .light }
-            return Store.settings.string(forKey: "reader.look").flatMap(Look.init) ?? .system
-        }
-        set { Store.settings.set(newValue.rawValue, forKey: "reader.look") }
-    }
-
     /// Puts a look on the page. It is on <html>, which the reader keeps, so
     /// it holds for the article and goes when the page does.
     static func apply(_ look: Look) -> String {
@@ -577,12 +566,35 @@ enum Reader {
     }
 }
 
+@MainActor
+protocol ReaderAppearance {
+    var readerLook: Look { get }
+}
+
+extension Preferences: ReaderAppearance {
+    /// An article keeps its choice for the next one in this application.
+    /// Turning off the older "follows" switch leaves that choice intact.
+    var readerLook: Look {
+        get {
+            guard readerFollowsLook else { return .light }
+            return store.string(forKey: "reader.look").flatMap(Look.init) ?? .system
+        }
+        set { store.set(newValue.rawValue, forKey: "reader.look") }
+    }
+}
+
 /// The article's own light and dark, in its corner while it is up, with
 /// reading mode following the window (Settings › General). Quiet until the
 /// pointer comes to it.
 struct ReaderLook: View {
     let tab: Tab
-    @State private var look = Reader.look
+    @State private var look: Look
+
+    init(tab: Tab) {
+        self.tab = tab
+        _look = State(initialValue: tab.services.prefs.readerLook)
+    }
+
     @State private var hovering = false
     @Environment(\.colorScheme) private var window
 
@@ -591,7 +603,7 @@ struct ReaderLook: View {
             ForEach(Look.allCases) { each in
                 Button {
                     look = each
-                    Reader.look = each
+                    tab.services.prefs.readerLook = each
                     tab.built?.evaluateJavaScript(Reader.apply(each))
                 } label: {
                     Image(systemName: each == .light ? "sun.max" : each == .dark ? "moon" : "circle.lefthalf.filled")

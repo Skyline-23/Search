@@ -22,7 +22,10 @@ struct ReaderRequest {
     private let page: URL?
     private let renderer: (any ArticleRendering)?
 
-    init(view: WKWebView, renderer: (any ArticleRendering)?) {
+    private let appearance: any ReaderAppearance
+
+    init(view: WKWebView, renderer: (any ArticleRendering)?, appearance: any ReaderAppearance) {
+        self.appearance = appearance
         self.view = view
         page = view.url
         self.renderer = renderer
@@ -53,7 +56,7 @@ struct ReaderRequest {
         let twin = await article()
         guard current else { return .superseded }
 
-        var arguments: [String: Any] = ["sheet": Reader.sheet, "readerLook": Reader.look.rawValue]
+        var arguments: [String: Any] = ["sheet": Reader.sheet, "readerLook": appearance.readerLook.rawValue]
         let answer: Any?
         if let twin {
             arguments["title"] = twin.title

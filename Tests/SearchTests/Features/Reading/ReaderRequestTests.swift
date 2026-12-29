@@ -52,6 +52,26 @@ final class ReaderRequestTests: XCTestCase {
         return tab
     }
 
+    func testReadingAppearanceBelongsToTheOwnerOfThePage() async throws {
+        let one = isolatedWindows()
+        let other = isolatedWindows()
+        one.preferences.readerLook = .dark
+        XCTAssertEqual(other.preferences.readerLook, .system)
+        let pages = [one, other].map { $0.makeWindow(record: WindowRecord()) }
+        defer { pages.forEach { $0.closeAll() } }
+        for (browser, expected) in zip(pages, ["dark", "system"]) {
+            let tab = try await open(in: browser)
+            tab.toggleReader()
+            try await wait("reading mode") { tab.reader }
+            let value = try await tab.web.evaluateJavaScript("document.documentElement.getAttribute('data-office-look') || 'system'")
+            XCTAssertEqual(value as? String, expected)
+        }
+        one.preferences.readerFollowsLook = false
+        XCTAssertEqual(one.preferences.readerLook, .light)
+        one.preferences.readerFollowsLook = true
+        XCTAssertEqual(one.preferences.readerLook, .dark)
+    }
+
     func testArticleUsesTheDeclaredBaseThenRestoresTheLivePage() async throws {
         let windows = isolatedWindows { $0.preferences.readsTwins = true }
         let browser = windows.makeWindow(record: WindowRecord())

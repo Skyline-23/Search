@@ -360,7 +360,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         guard readerRequest == nil else { return }
         let renderer = services.prefs.readsTwins ? services.display.articles : nil
-        let request = ReaderRequest(view: web, renderer: renderer)
+        let request = ReaderRequest(view: web, renderer: renderer, appearance: services.prefs)
         readerRequest = request.result.sink { [weak self] result in
             guard let self else { return }
             readerRequest = nil

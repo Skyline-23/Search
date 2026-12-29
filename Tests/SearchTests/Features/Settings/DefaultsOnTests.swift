@@ -79,7 +79,7 @@ final class DefaultsOnTests: XCTestCase {
         Motion.testLowPower = true
         XCTAssertTrue(Motion.savingPower, "Save power in Low Power Mode, on")
         store.set("dark", forKey: "reader.look")
-        XCTAssertEqual(Reader.look, .dark, "reading mode follows the look chosen")
+        XCTAssertEqual(fresh.readerLook, .dark, "reading mode follows the look chosen")
         store.removeObject(forKey: "reader.look")
         // Nothing is written for a default.
         XCTAssertTrue(Self.keys.allSatisfy { store.object(forKey: $0) == nil })
@@ -88,7 +88,7 @@ final class DefaultsOnTests: XCTestCase {
         let off = Preferences()
         XCTAssertEqual(read(off), Dictionary(uniqueKeysWithValues: Self.keys.map { ($0, false) }))
         XCTAssertFalse(Motion.savingPower, "turned off, it stays off")
-        XCTAssertEqual(Reader.look, .light, "turned off, the article is light")
+        XCTAssertEqual(off.readerLook, .light, "turned off, the article is light")
 
         // Turned on by hand (while it was on for everyone, or since): it stays on.
         store.set(true, forKey: "wheel.smooth")
@@ -151,7 +151,7 @@ final class DefaultsOnTests: XCTestCase {
             Motion.testLowPower = true
             XCTAssertTrue(Motion.savingPower, said)
             store.set("dark", forKey: "reader.look")
-            XCTAssertEqual(Reader.look, .dark, said)
+            XCTAssertEqual(prefs.readerLook, .dark, said)
             store.removeObject(forKey: "reader.look")
         }
 
@@ -279,7 +279,7 @@ final class DefaultsOnTests: XCTestCase {
         Motion.testLowPower = true
         XCTAssertFalse(Motion.savingPower, "Low Power motion turned off stays off")
         store.set("dark", forKey: "reader.look")
-        XCTAssertEqual(Reader.look, .light, "reading mode that didn't follow the look still doesn't")
+        XCTAssertEqual(prefs.readerLook, .light, "reading mode that didn't follow the look still doesn't")
         store.removeObject(forKey: "reader.look")
         XCTAssertEqual(Set(Retired.earlier().map(\.key)), Set(Retired.switches.map(\.key)))
 
