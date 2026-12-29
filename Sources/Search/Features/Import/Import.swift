@@ -23,6 +23,7 @@ enum Chromium {
 
     struct Source: Identifiable, Hashable {
         let locations: ImportLocations
+        let authorizations: Authorizations
         let name: String
         /// Under ~/Library/Application Support.
         let folder: String
@@ -142,40 +143,46 @@ enum Chromium {
     }
 
     static func known(in locations: ImportLocations) -> [Source] {
-        [
-            Source(locations: locations, name: "Dia", folder: "Dia/User Data", service: "Dia Safe Storage", account: "Dia", app: "Dia.app"),
-            Source(locations: locations, name: "Chrome", folder: "Google/Chrome", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome.app"),
-            Source(locations: locations, name: "ego lite", folder: "Citro Labs/ego lite", service: "", account: "", app: "ego lite.app", importsPasswords: false),
-            Source(locations: locations, name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"),
-            Source(locations: locations, name: "Brave", folder: "BraveSoftware/Brave-Browser", service: "Brave Safe Storage", account: "Brave", app: "Brave Browser.app"),
-            Source(locations: locations, name: "Edge", folder: "Microsoft Edge", service: "Microsoft Edge Safe Storage", account: "Microsoft Edge", app: "Microsoft Edge.app"),
-            Source(locations: locations, name: "Vivaldi", folder: "Vivaldi", service: "Vivaldi Safe Storage", account: "Vivaldi", app: "Vivaldi.app"),
-            Source(locations: locations, name: "Chromium", folder: "Chromium", service: "Chromium Safe Storage", account: "Chromium", app: "Chromium.app"),
+        let authorizations = Authorizations()
+        func browser(name: String, folder: String, service: String, account: String,
+                     app: String, importsPasswords: Bool = true) -> Source {
+            Source(locations: locations, authorizations: authorizations, name: name, folder: folder,
+                   service: service, account: account, app: app, importsPasswords: importsPasswords)
+        }
+        return [
+            browser(name: "Dia", folder: "Dia/User Data", service: "Dia Safe Storage", account: "Dia", app: "Dia.app"),
+            browser(name: "Chrome", folder: "Google/Chrome", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome.app"),
+            browser(name: "ego lite", folder: "Citro Labs/ego lite", service: "", account: "", app: "ego lite.app", importsPasswords: false),
+            browser(name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"),
+            browser(name: "Brave", folder: "BraveSoftware/Brave-Browser", service: "Brave Safe Storage", account: "Brave", app: "Brave Browser.app"),
+            browser(name: "Edge", folder: "Microsoft Edge", service: "Microsoft Edge Safe Storage", account: "Microsoft Edge", app: "Microsoft Edge.app"),
+            browser(name: "Vivaldi", folder: "Vivaldi", service: "Vivaldi Safe Storage", account: "Vivaldi", app: "Vivaldi.app"),
+            browser(name: "Chromium", folder: "Chromium", service: "Chromium Safe Storage", account: "Chromium", app: "Chromium.app"),
             // Chrome's other channels keep their own data, and share Chrome's key.
-            Source(locations: locations, name: "Chrome Beta", folder: "Google/Chrome Beta", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Beta.app"),
-            Source(locations: locations, name: "Chrome Dev", folder: "Google/Chrome Dev", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Dev.app"),
-            Source(locations: locations, name: "Chrome Canary", folder: "Google/Chrome Canary", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Canary.app"),
+            browser(name: "Chrome Beta", folder: "Google/Chrome Beta", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Beta.app"),
+            browser(name: "Chrome Dev", folder: "Google/Chrome Dev", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Dev.app"),
+            browser(name: "Chrome Canary", folder: "Google/Chrome Canary", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Canary.app"),
             // Opera keeps its one profile in its own folder, not in one inside it.
-            Source(locations: locations, name: "Opera", folder: "com.operasoftware.Opera", service: "Opera Safe Storage", account: "Opera", app: "Opera.app"),
-            Source(locations: locations, name: "Opera GX", folder: "com.operasoftware.OperaGX", service: "Opera Safe Storage", account: "Opera", app: "Opera GX.app"),
-            Source(locations: locations, name: "Helium", folder: "net.imput.helium", service: "Helium Storage Key", account: "Helium", app: "Helium.app"),
-            Source(locations: locations, name: "Comet", folder: "Comet", service: "Comet Safe Storage", account: "Comet", app: "Comet.app"),
-            Source(locations: locations, name: "Thorium", folder: "Thorium", service: "Thorium Safe Storage", account: "Thorium", app: "Thorium.app"),
-            Source(locations: locations, name: "Naver Whale", folder: "Naver/Whale", service: "Whale Safe Storage", account: "Whale", app: "Whale.app"),
-            Source(locations: locations, name: "Island", folder: "Island", service: "Island Safe Storage", account: "Island", app: "Island.app"),
-            Source(locations: locations, name: "Sidekick", folder: "Sidekick", service: "Sidekick Safe Storage", account: "Sidekick", app: "Sidekick.app"),
+            browser(name: "Opera", folder: "com.operasoftware.Opera", service: "Opera Safe Storage", account: "Opera", app: "Opera.app"),
+            browser(name: "Opera GX", folder: "com.operasoftware.OperaGX", service: "Opera Safe Storage", account: "Opera", app: "Opera GX.app"),
+            browser(name: "Helium", folder: "net.imput.helium", service: "Helium Storage Key", account: "Helium", app: "Helium.app"),
+            browser(name: "Comet", folder: "Comet", service: "Comet Safe Storage", account: "Comet", app: "Comet.app"),
+            browser(name: "Thorium", folder: "Thorium", service: "Thorium Safe Storage", account: "Thorium", app: "Thorium.app"),
+            browser(name: "Naver Whale", folder: "Naver/Whale", service: "Whale Safe Storage", account: "Whale", app: "Whale.app"),
+            browser(name: "Island", folder: "Island", service: "Island Safe Storage", account: "Island", app: "Island.app"),
+            browser(name: "Sidekick", folder: "Sidekick", service: "Sidekick Safe Storage", account: "Sidekick", app: "Sidekick.app"),
             // Yandex keeps its passwords in a store of its own ("Ya Passman
             // Data", behind a second key), and ChatGPT Atlas keeps its key where
             // only OpenAI's apps may read it: their bookmarks, history and open
             // tabs still come. Atlas's profiles are "user-…" folders.
-            Source(locations: locations, name: "Yandex", folder: "Yandex/YandexBrowser", service: "", account: "", app: "Yandex.app", importsPasswords: false),
-            Source(locations: locations, name: "ChatGPT Atlas", folder: "com.openai.atlas/browser-data/host", service: "", account: "", app: "ChatGPT Atlas.app",
+            browser(name: "Yandex", folder: "Yandex/YandexBrowser", service: "", account: "", app: "Yandex.app", importsPasswords: false),
+            browser(name: "ChatGPT Atlas", folder: "com.openai.atlas/browser-data/host", service: "", account: "", app: "ChatGPT Atlas.app",
                    importsPasswords: false),
             // Arc-like browsers on Chromium, each with its spaces in files of
             // its own beside its Chromium folder (ImportSidebars.swift). Yab
             // keeps its passwords in keychain items of its own, not Chromium's.
-            Source(locations: locations, name: "Ardia", folder: "com.ardia.browser/Chromium", service: "Ardia Safe Storage", account: "Ardia", app: "Ardia.app"),
-            Source(locations: locations, name: "Yab", folder: "Yab/Chromium", service: "", account: "", app: "Yab.app", importsPasswords: false),
+            browser(name: "Ardia", folder: "com.ardia.browser/Chromium", service: "Ardia Safe Storage", account: "Ardia", app: "Ardia.app"),
+            browser(name: "Yab", folder: "Yab/Chromium", service: "", account: "", app: "Yab.app", importsPasswords: false),
         ]
     }
 

@@ -35,6 +35,37 @@ final class ImportLocationTests: XCTestCase {
         XCTAssertEqual(counter.count, 1)
     }
 
+    func testSeparateImportSessionsDoNotReuseEachOthersAuthorization() async throws {
+        let files = isolatedImportLocations()
+        let root = files.support.appendingPathComponent("Google/Chrome", isDirectory: true)
+        let profile = root.appendingPathComponent("Default", isDirectory: true)
+        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try Data().write(to: profile.appendingPathComponent("Bookmarks"))
+        let fixture = root.appendingPathComponent("Safe Storage")
+        try "synthetic".write(to: fixture, atomically: true, encoding: .utf8)
+
+        func chrome(_ session: BrowserImports) async throws -> Chromium.Source {
+            let list = await session.discover()
+            guard case .chromium(let found) = try XCTUnwrap(list.sources.first) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return found
+        }
+
+        let first = BrowserImports(locations: files)
+        let second = BrowserImports(locations: files)
+        let requests = try XCTUnwrap(files.requests)
+        let original = try await chrome(first)
+        XCTAssertNotNil(Chromium.storageKey(original))
+        try FileManager.default.removeItem(at: fixture)
+        let again = try await chrome(first)
+        XCTAssertNotNil(Chromium.storageKey(again))
+        XCTAssertEqual(requests.count, 1)
+        let other = try await chrome(second)
+        XCTAssertTrue(Chromium.storageKey(other) == nil)
+        XCTAssertEqual(requests.count, 2)
+    }
+
     func testSelectingAnotherFolderOnlyAffectsTheNextReadInThisSession() async throws {
         let files = isolatedImportLocations()
         // Exercise the normal picker policy against two synthetic trees.

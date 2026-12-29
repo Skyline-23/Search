@@ -16,7 +16,7 @@ final class ImportFileTests: WindowTestCase {
         let root = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let profile = try makeProfile("Default", under: root)
-        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: UUID().uuidString,
+        let source = Chromium.Source(locations: locations, authorizations: .init(), name: "Fixture", folder: "", service: UUID().uuidString,
                                      account: "Fixture", app: "", rootOverride: root)
         try "bookmark-fixture".write(to: root.appendingPathComponent("Safe Storage"), atomically: true, encoding: .utf8)
         let plainFile = profile.appendingPathComponent("Bookmarks")
@@ -409,7 +409,7 @@ final class ImportFileTests: WindowTestCase {
         }
 
         let source = ImportSource.chromium(Chromium.Source(
-            locations: locations, name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"))
+            locations: locations, authorizations: .init(), name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"))
         let sidebar = try makeArcSidebarFixture(workName: workName, personalName: personalName)
         try sidebar.write(to: locations.arc, options: .atomic)
         browser.prefs.usesSpaces = false
@@ -533,7 +533,7 @@ private func makeChromiumSource(in locations: ImportLocations, name: String) thr
     let folder = "SearchTests/\(UUID().uuidString)"
     let root = locations.support.appendingPathComponent(folder, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return (Chromium.Source(locations: locations, name: name, folder: folder, service: "Test Safe Storage", account: "Test", app: "Test.app"), root)
+    return (Chromium.Source(locations: locations, authorizations: .init(), name: name, folder: folder, service: "Test Safe Storage", account: "Test", app: "Test.app"), root)
 }
 
 private func makeProfile(_ name: String, under root: URL) throws -> URL {

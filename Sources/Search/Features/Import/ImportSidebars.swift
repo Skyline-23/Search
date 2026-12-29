@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SQLite3
 import CommonCrypto
 import CryptoKit
@@ -581,25 +582,38 @@ enum DiaTabs {
 }
 
 extension Chromium {
-    /// The browser's Safe Storage key, stretched as Chromium stretches it,
-    /// for reading what else it keeps behind it (Dia's sidebar). Asks
-    /// macOS, as the passwords do; kept a minute, so one Bring them in that
-    /// takes both passwords and spaces asks once.
-    static func storageKey(_ source: Source) -> [UInt8]? {
-        // Held while macOS asks, so a second read waiting on the first
-        // takes its answer rather than asking again.
-        keyLock.lock()
-        defer { keyLock.unlock() }
-        let name = source.service + "\u{0}" + source.account
-        if let kept = keptKeys[name], Date().timeIntervalSince(kept.at) < 60 { return kept.key }
-        guard let passphrase = safeStoragePassphrase(source) else { return nil }
-        let key = stretchedKey(passphrase)
-        keptKeys[name] = (key, Date())
-        return key
+    /// The channels in one catalogue use the same authorization for a
+    /// minute. One import can include both passwords and Dia spaces. Keep
+    /// the system prompt inside the critical section so racing reads ask once.
+    final class Authorizations: Hashable, Sendable {
+        private struct Account: Hashable {
+            let service: String
+            let account: String
+        }
+
+        private let entries = OSAllocatedUnfairLock(
+            initialState: [Account: (key: [UInt8], until: ContinuousClock.Instant)]()
+        )
+
+        fileprivate func read(_ source: Source) -> [UInt8]? {
+            let name = Account(service: source.service, account: source.account)
+            return entries.withLock { keys in
+                if let cached = keys[name], .now < cached.until { return cached.key }
+                keys[name] = nil
+                guard let passphrase = safeStoragePassphrase(source) else { return nil }
+                let key = stretchedKey(passphrase)
+                keys[name] = (key, .now + .seconds(60))
+                return key
+            }
+        }
+
+        static func == (lhs: Authorizations, rhs: Authorizations) -> Bool { lhs === rhs }
+        func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
     }
 
-    nonisolated(unsafe) private static var keptKeys: [String: (key: [UInt8], at: Date)] = [:]
-    private static let keyLock = NSLock()
+    static func storageKey(_ source: Source) -> [UInt8]? {
+        source.authorizations.read(source)
+    }
 }
 
 extension ImportSource {

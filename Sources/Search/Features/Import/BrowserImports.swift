@@ -55,6 +55,7 @@ final class ImportRequests: Sendable, Hashable {
 /// root when another window makes a different choice.
 actor BrowserImports {
     nonisolated let locations: ImportLocations
+    private lazy var chromium = Chromium.known(in: locations)
     private var selected = [String: URL]()
 
     init(locations: ImportLocations) {
@@ -75,7 +76,7 @@ actor BrowserImports {
 
     func discover() -> ImportCatalog {
         var result = ImportCatalog()
-        for var source in Chromium.known(in: locations) {
+        for var source in chromium {
             if Task.isCancelled { return result }
             source.rootOverride = selected[source.name]
             let discovery = source.discovery
