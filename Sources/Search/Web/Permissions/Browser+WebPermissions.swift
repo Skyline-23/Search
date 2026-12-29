@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 extension Browser {
@@ -11,7 +12,8 @@ extension Browser {
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
+        let reply = PageReply<WKPermissionDecision>(dismissed: .deny) { $0.sink(receiveValue: decisionHandler) }
+        askedForCapture(webView, origin: origin, frame: frame, type: type, reply: reply)
     }
 
     /// The camera or microphone, for a tab's page or an extension's popup.
@@ -22,17 +24,22 @@ extension Browser {
     /// frame of its own inside a website (a recorder's camera bubble) — is
     /// named as the extension and remembered for it, never for the site it
     /// sits in: allowing the bubble must not give the site the camera.
-    func askedForCapture(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, type: WKMediaCaptureType,
-                         decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        // A coding agent's tab never sees or hears you, whatever a site was
-        // allowed before: a grant you gave the site was given to you.
-        if tab(for: webView)?.agent == true { return decisionHandler(.deny) }
-        // Asked while the tab has the camera or the microphone paused: it
-        // waits until they are resumed there, then is asked as now.
-        if let tab = tab(for: webView), tab.holdWhilePaused(again: { [weak self, weak webView] in
-            guard let self, let webView else { return decisionHandler(.deny) }
-            self.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
-        }, drop: { decisionHandler(.deny) }) { return }
+    private func askedForCapture(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
+                                 type: WKMediaCaptureType, reply: PageReply<WKPermissionDecision>) {
+        // A site's remembered grant never applies to an agent.
+        if tab(for: webView)?.agent == true { return reply.answer(.deny) }
+        if let tab = tab(for: webView), tab.capturePaused {
+            let hold = PageReply<Tab.CaptureAction>(dismissed: .deny) { actions in
+                actions.sink { [weak self, weak tab, weak webView] action in
+                    guard action == .retry, let self, let tab, let webView, self.tab(for: webView) === tab else {
+                        return reply.answer(.deny)
+                    }
+                    self.askedForCapture(webView, origin: origin, frame: frame, type: type, reply: reply)
+                }
+            }
+            tab.holdCapture(hold)
+            return
+        }
         // An extension capturing, however it went about it: the pill says so.
         webServices.watchCapture(webView, frame)
         let asker = frame.securityOrigin
@@ -49,11 +56,11 @@ extension Browser {
         let shy = !webView.configuration.websiteDataStore.isPersistent || (popupTab(for: webView)?.shy ?? false)
 
         if !shy, type == .cameraAndMicrophone {
-            if CaptureChoices.combinedBlocked(origin: site) { return decisionHandler(.deny) }
-            if CaptureChoices.combinedAllowed(origin: site) { return decisionHandler(.grant) }
+            if CaptureChoices.combinedBlocked(origin: site) { return reply.answer(.deny) }
+            if CaptureChoices.combinedAllowed(origin: site) { return reply.answer(.grant) }
         } else if !shy, let kind = type == .camera ? CaptureChoices.Kind.camera : type == .microphone ? .microphone : nil,
                   let remembered = CaptureChoices.mediaDecision(kind, origin: site) {
-            return decisionHandler(remembered ? .grant : .deny)
+            return reply.answer(remembered ? .grant : .deny)
         }
         // Asked over its own page only, as a page's other questions are (see
         // ask): a tab behind, or the other page of a pair, waits until you go
@@ -67,24 +74,28 @@ extension Browser {
         // Once answered, pages of the site asking navigator.permissions hear
         // of it (a 'change' event), as in Chrome: Meet's camera and
         // microphone buttons go by that.
-        let decisionHandler: (WKPermissionDecision) -> Void = { decision in
-            decisionHandler(decision)
-            if !shy, !Browser.extensionScheme(asker.protocol) { Browser.capturePermissionChanged(type, origin: origin) }
+        let decision = PageReply<WKPermissionDecision>(dismissed: .deny) { answers in
+            answers.sink { value in
+                reply.answer(value)
+                if !shy, !Browser.extensionScheme(asker.protocol) {
+                    Browser.capturePermissionChanged(type, origin: origin)
+                }
+            }
         }
         ask(from: webView, show: { [weak self] in
-            guard let self else { return decisionHandler(.deny) }
-            guard shy || revision == CaptureChoices.revision(for: "capture." + key) else { return decisionHandler(.deny) }
+            guard let self else { return decision.answer(.deny) }
+            guard shy || revision == CaptureChoices.revision(for: "capture." + key) else { return decision.answer(.deny) }
             // One question at a time. A second page asking while the first is
             // still waiting is refused rather than queued behind it.
-            guard !permissionBusy else { return decisionHandler(.deny) }
-            prompts.decide = decisionHandler
+            guard !permissionBusy else { return decision.answer(.deny) }
+            prompts.decide = decision
             // A peek's own page, which isn't in the row: its question goes
             // when it does, or when it is hidden (see followPeek).
             prompts.decideTab = tab(for: webView) ?? peekPage(of: webView)
             prompts.askedAbout = shy ? "" : key
             prompts.askedRevision = shy ? nil : revision
             asking = CaptureAsk(host: host, wants: wants)
-        }, drop: { decisionHandler(.deny) })
+        }, drop: { decision.answer(.deny) })
     }
 
     /// navigator.permissions.query({name: 'camera' | 'microphone'}): denied
@@ -185,7 +196,7 @@ extension Browser {
         let request = UUID()
         prompts.displayRequest = request
         prompts.displayTab = tab
-        prompts.decideDisplay = decisionHandler
+        prompts.decideDisplay = PageReply(dismissed: 0) { $0.sink(receiveValue: decisionHandler) }
         let asker = frame.securityOrigin
         let host = origin.host.isEmpty ? (tab.address?.host() ?? "This page") : origin.host
         let named = Browser.extensionScheme(asker.protocol) ? Browser.extensionName(asker.host) : host
@@ -231,10 +242,12 @@ extension Browser {
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
         if tab(for: webView)?.agent == true { return decisionHandler(.deny) }
-        let give: (WKPermissionDecision) -> Void = { decision in
-            guard Store.testing else { return decisionHandler(decision) }
-            Browser.locationAnswered = decision == .grant ? "granted" : "denied"
-            decisionHandler(.deny)
+        let give = PageReply<WKPermissionDecision>(dismissed: .deny) { answers in
+            answers.sink { decision in
+                guard Store.testing else { return decisionHandler(decision) }
+                Browser.locationAnswered = decision == .grant ? "granted" : "denied"
+                decisionHandler(.deny)
+            }
         }
         // WebKit names the page's origin for a frame it let in, whoever the
         // frame is: the frame's own is what counts.
@@ -244,13 +257,13 @@ extension Browser {
               let page = webView.url, let scheme = page.scheme, let host = page.host(),
               site == Browser.origin(scheme, host, page.port ?? 0),
               Browser.origin(asker.protocol, asker.host, asker.port) == site
-        else { return give(.deny) }
+        else { return give.answer(.deny) }
         let key = "\(site)|location"
         if !tab.shy, let remembered = defaults.object(forKey: "capture." + key) as? Bool {
-            return give(remembered ? .grant : .deny)
+            return give.answer(remembered ? .grant : .deny)
         }
         // One question at a time, as for the camera.
-        guard !permissionBusy else { return give(.deny) }
+        guard !permissionBusy else { return give.answer(.deny) }
         prompts.decide = give
         prompts.decideTab = tab
         prompts.askedAbout = tab.shy ? "" : key
@@ -278,9 +291,11 @@ extension Browser {
             guard let self else { return decisionHandler(false) }
             guard revision == CaptureChoices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
             guard !permissionBusy else { return decisionHandler(false) }
-            prompts.decide = { [webServices] decision in
-                if decision == .grant { webServices.notifications().authorize() }
-                decisionHandler(decision == .grant)
+            prompts.decide = PageReply(dismissed: .deny) { answers in
+                answers.sink { [webServices = self.webServices] decision in
+                    if decision == .grant { webServices.notifications().authorize() }
+                    decisionHandler(decision == .grant)
+                }
             }
             prompts.decideTab = tab
             prompts.askedAbout = "\(site)|notifications"
@@ -320,7 +335,9 @@ extension Browser {
                   let host = webView.url?.host()?.lowercased(),
                   host == current.lowercased() || host.hasSuffix("." + current.lowercased())
             else { return completionHandler(false) }
-            prompts.decide = { completionHandler($0 == .grant) }
+            prompts.decide = PageReply(dismissed: .deny) { answers in
+                answers.map { $0 == .grant }.sink(receiveValue: completionHandler)
+            }
             prompts.decideTab = tab
             prompts.askedAbout = ""
             prompts.askedRevision = nil

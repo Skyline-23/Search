@@ -41,7 +41,8 @@ final class ScreenPermissionTests: XCTestCase {
         ask(browser, tab, frame) { screen.append($0) }
         for type: WKMediaCaptureType in [.camera, .microphone, .cameraAndMicrophone] {
             var reply: WKPermissionDecision?
-            browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: type) { reply = $0 }
+            browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                            initiatedByFrame: frame, type: type) { reply = $0 }
             XCTAssertEqual(reply, .deny)
             XCTAssertEqual(browser.asking?.wants, "screen")
         }
@@ -64,7 +65,8 @@ final class ScreenPermissionTests: XCTestCase {
     func testCameraCardRefusesScreenRequest() async throws {
         let (browser, tab, frame) = try await fixture()
         defer { browser.closeAll() }
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .microphone) { _ in }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .microphone) { _ in }
         var replies: [Int] = []
         ask(browser, tab, frame) { replies.append($0) }
         XCTAssertEqual(replies, [0])
@@ -131,7 +133,8 @@ final class ScreenPermissionTests: XCTestCase {
         for event in ["switch", "navigate", "close"] {
             let (browser, tab, frame) = try await fixture()
             var replies: [WKPermissionDecision] = []
-            browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .camera) { replies.append($0) }
+            browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                            initiatedByFrame: frame, type: .camera) { replies.append($0) }
             XCTAssertEqual(browser.asking?.wants, "camera", event)
             switch event {
             case "switch": browser.newTab()
@@ -159,7 +162,8 @@ final class ScreenPermissionTests: XCTestCase {
         ask(browser, tab, frame) { screen.append($0) }
         XCTAssertNil(browser.asking)
         var camera: [WKPermissionDecision] = []
-        browser.askedForCapture(other.web, origin: frame.securityOrigin, frame: frame, type: .camera) { camera.append($0) }
+        browser.webView(other.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .camera) { camera.append($0) }
         XCTAssertEqual(browser.asking?.wants, "camera")
         XCTAssertTrue(camera.isEmpty)
         browser.select(tab)
@@ -247,7 +251,8 @@ final class ScreenPermissionTests: XCTestCase {
         CaptureChoices.set(true, for: .cameraAndMicrophone, origin: origin)
         CaptureChoices.set(false, for: .camera, origin: origin)
         var reply: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { reply = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { reply = $0 }
         XCTAssertEqual(reply, .deny)
         XCTAssertNil(browser.asking)
         XCTAssertTrue(CaptureChoices.combinedBlocked(origin: origin))
@@ -263,7 +268,8 @@ final class ScreenPermissionTests: XCTestCase {
         CaptureChoices.set(true, for: .camera, origin: origin)
         CaptureChoices.set(true, for: .microphone, origin: origin)
         var answer: WKPermissionDecision?
-        browser.askedForCapture(peek.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(peek.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertNil(answer)
         XCTAssertEqual(browser.asking?.wants, "camera and microphone")
         try await Task.sleep(for: .milliseconds(550))
@@ -310,7 +316,8 @@ final class ScreenPermissionTests: XCTestCase {
         let origin = "https://screen.example"
         for type: WKMediaCaptureType in [.camera, .microphone] {
             var answer: WKPermissionDecision?
-            browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: type) { answer = $0 }
+            browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                            initiatedByFrame: frame, type: type) { answer = $0 }
             XCTAssertNil(answer)
             try await Task.sleep(for: .milliseconds(550))
             browser.allowCapture()
@@ -320,7 +327,8 @@ final class ScreenPermissionTests: XCTestCase {
         XCTAssertEqual(CaptureChoices.choice(.microphone, origin: origin), .allow)
         XCTAssertTrue(CaptureChoices.combinedAllowed(origin: origin))
         var answer: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertEqual(answer, .grant)
     }
 
@@ -332,7 +340,8 @@ final class ScreenPermissionTests: XCTestCase {
         CaptureChoices.set(true, for: .camera, origin: origin)
         CaptureChoices.set(true, for: .microphone, origin: origin)
         var answer: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertEqual(answer, .grant)
         XCTAssertTrue(CaptureChoices.combinedAllowed(origin: origin))
     }
@@ -342,7 +351,8 @@ final class ScreenPermissionTests: XCTestCase {
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         let origin = "https://screen.example"
         var answer: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertEqual(browser.asking?.wants, "camera and microphone")
         try await Task.sleep(for: .milliseconds(550))
         browser.allowCapture()
@@ -358,7 +368,8 @@ final class ScreenPermissionTests: XCTestCase {
         CaptureChoices.set(true, for: .camera, origin: origin)
         for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { Store.settings.set(true, forKey: key) }
         var answer: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertNil(answer)
         XCTAssertEqual(browser.asking?.wants, "microphone")
         browser.cancelCapture()
@@ -370,7 +381,8 @@ final class ScreenPermissionTests: XCTestCase {
         let origin = "https://screen.example"
         CaptureChoices.set(true, for: .camera, origin: origin)
         var answer: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertEqual(browser.asking?.wants, "microphone")
         try await Task.sleep(for: .milliseconds(550))
         browser.denyCapture()
@@ -385,7 +397,8 @@ final class ScreenPermissionTests: XCTestCase {
         let origin = "https://screen.example"
         for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { Store.settings.set(false, forKey: key) }
         var answer: WKPermissionDecision?
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { answer = $0 }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertNil(answer)
         XCTAssertEqual(browser.asking?.wants, "camera and microphone")
         try await Task.sleep(for: .milliseconds(550))
@@ -402,7 +415,8 @@ final class ScreenPermissionTests: XCTestCase {
         registerForTest(second)
         defer { first.forgetCaptureChoices(); first.closeAll(); second.closeAll() }
         var replies: [WKPermissionDecision] = []
-        second.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .camera) { replies.append($0) }
+        second.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                       initiatedByFrame: frame, type: .camera) { replies.append($0) }
         XCTAssertNotNil(second.asking)
         let changed = CaptureChoices.set(false, for: .camera, origin: "https://screen.example")
         Browser.cancelSiteQuestions(keys: changed, including: first)
@@ -418,8 +432,10 @@ final class ScreenPermissionTests: XCTestCase {
         defer { first.forgetCaptureChoices(); first.closeAll(); second.closeAll() }
         var combined: [WKPermissionDecision] = []
         var camera: [WKPermissionDecision] = []
-        first.askedForCapture(firstTab.web, origin: firstFrame.securityOrigin, frame: firstFrame, type: .cameraAndMicrophone) { combined.append($0) }
-        second.askedForCapture(secondTab.web, origin: secondFrame.securityOrigin, frame: secondFrame, type: .camera) { camera.append($0) }
+        first.webView(firstTab.web, requestMediaCapturePermissionFor: firstFrame.securityOrigin,
+                      initiatedByFrame: firstFrame, type: .cameraAndMicrophone) { combined.append($0) }
+        second.webView(secondTab.web, requestMediaCapturePermissionFor: secondFrame.securityOrigin,
+                       initiatedByFrame: secondFrame, type: .camera) { camera.append($0) }
         try await Task.sleep(for: .milliseconds(550))
         second.denyCapture()
         first.allowCapture()
@@ -434,7 +450,8 @@ final class ScreenPermissionTests: XCTestCase {
         let (browser, tab, frame) = try await fixture()
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         var replies: [WKPermissionDecision] = []
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) { replies.append($0) }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .cameraAndMicrophone) { replies.append($0) }
         CaptureChoices.set(false, for: .camera, origin: "https://screen.example")
         try await Task.sleep(for: .milliseconds(550))
         browser.allowCapture()
@@ -487,7 +504,8 @@ final class ScreenPermissionTests: XCTestCase {
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         browser.newTab()
         var replies: [WKPermissionDecision] = []
-        browser.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .camera) { replies.append($0) }
+        browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
+                        initiatedByFrame: frame, type: .camera) { replies.append($0) }
         XCTAssertTrue(replies.isEmpty)
         let changed = CaptureChoices.set(false, for: .camera, origin: "https://screen.example")
         Browser.cancelSiteQuestions(keys: changed, including: browser)

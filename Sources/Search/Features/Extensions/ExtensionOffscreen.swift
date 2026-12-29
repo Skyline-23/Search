@@ -301,7 +301,8 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         guard records, let browser = Extensions.owner(of: extensionContext)?.browser else { return decisionHandler(.deny) }
-        browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
+        browser.webView(webView, requestMediaCapturePermissionFor: origin,
+                        initiatedByFrame: frame, type: type, decisionHandler: decisionHandler)
     }
 
     /// navigator.permissions for the camera or microphone: what was answered

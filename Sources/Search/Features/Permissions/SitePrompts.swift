@@ -4,13 +4,13 @@ import WebKit
 /// Only this window may settle its pending page questions and capture callbacks.
 @MainActor
 final class SitePrompts {
-    var decide: ((WKPermissionDecision) -> Void)?
+    var decide: PageReply<WKPermissionDecision>?
     /// The tab whose card `decide` answers. Leaving it, or it going away,
     /// refuses the card, as the screen's does: Allow must never reach a page
     /// you are no longer looking at.
     weak var decideTab: Tab?
     /// WebKit's screen-sharing answers: deny (0), screen (1), window (2).
-    var decideDisplay: ((Int) -> Void)?
+    var decideDisplay: PageReply<Int>?
     weak var displayTab: Tab?
     var displayHeld: HeldQuestion?
     var displayRequest: UUID?

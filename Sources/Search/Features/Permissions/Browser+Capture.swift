@@ -64,7 +64,7 @@ extension Browser {
         if asking?.screen == true { asking = nil }
         // A test records the choice without ever opening the system picker.
         if Store.testing { Browser.displayAnswered = decision }
-        reply(Store.testing ? 0 : decision)
+        reply.answer(Store.testing ? 0 : decision)
     }
 
     /// A page or popup going away must settle its permission callback too,
@@ -87,7 +87,7 @@ extension Browser {
         prompts.askedAbout = ""
         prompts.askedRevision = nil
         asking = nil
-        pending?(.deny)
+        pending?.answer(.deny)
     }
 
     /// A setting changed while another window was showing this question.
@@ -157,7 +157,7 @@ extension Browser {
         self.asking = nil
         Browser.cancelSiteQuestions(keys: invalidated, including: self)
         if !invalidated.isEmpty { webServices.notifications().objectWillChange.send() }
-        decide(decision)
+        decide.answer(decision)
     }
 
     /// Everything a site has been allowed or refused, for the day you want to

@@ -51,7 +51,8 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         guard let browser = owner?.browser else { return decisionHandler(.deny) }
-        browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
+        browser.webView(webView, requestMediaCapturePermissionFor: origin,
+                        initiatedByFrame: frame, type: type, decisionHandler: decisionHandler)
     }
 
     /// navigator.permissions for the camera or microphone: what was answered

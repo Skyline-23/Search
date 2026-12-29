@@ -117,7 +117,7 @@ private final class CaptureRelay: NSObject, WKScriptMessageHandler {
         } else if message.body as? String == "notifications" {
             browser?.askedForNotifications(web, origin: origin) { [weak self] in self?.decisions.append($0 ? .grant : .deny) }
         } else {
-            browser?.askedForCapture(web, origin: origin, frame: message.frameInfo,
+            browser?.webView(web, requestMediaCapturePermissionFor: origin, initiatedByFrame: message.frameInfo,
                                      type: .microphone) { [weak self] in self?.decisions.append($0) }
         }
     }

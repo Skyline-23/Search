@@ -994,7 +994,8 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         guard let browser else { return decisionHandler(.deny) }
-        browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
+        browser.webView(webView, requestMediaCapturePermissionFor: origin,
+                        initiatedByFrame: frame, type: type, decisionHandler: decisionHandler)
     }
 
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)

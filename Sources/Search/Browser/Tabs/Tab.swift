@@ -246,7 +246,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let built { passkeyRelay.forget(built) }
         // What was paused from the tab went with the old page's tracks, and
         // what it waited for with the old page.
-        dropWaiting()
+        finishWaiting(.deny)
         cameraPaused = false
         microphonePaused = false
         // Its videos too: the new one says when one of its own plays.
@@ -469,7 +469,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// the tab shows.
     ///
     /// A pause holds until it is undone from the tab: the page asking for
-    /// the camera or the microphone again waits meanwhile (holdWhilePaused),
+    /// the camera or the microphone again waits meanwhile (holdCapture),
     /// and never has a live frame or sound. It goes with the document, as
     /// the page's tracks do.
     func pauseCamera(_ paused: Bool) {
@@ -492,33 +492,27 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private var microphonePaused = false
     /// What the page asked for meanwhile: asked again once nothing is
     /// paused, or refused when the page goes.
-    private var waiting: [(again: () -> Void, drop: () -> Void)] = []
+    enum CaptureAction { case retry, deny }
+    private var waiting: [PageReply<CaptureAction>] = []
 
-    /// The page asking for the camera or the microphone (the same again, or
-    /// either after stopping what it had) while either is paused from the
-    /// tab: held until both are resumed there. WebKit's yes makes every
-    /// device of the page live again at once, the paused ones included, so
-    /// muting them after would let the page have them live meanwhile.
-    func holdWhilePaused(again: @escaping () -> Void, drop: @escaping () -> Void) -> Bool {
-        guard cameraPaused || microphonePaused else { return false }
-        waiting.append((again, drop))
+    /// WebKit's yes makes every device live at once, including those muted
+    /// by the user. Recheck requests only after both devices are resumed.
+    var capturePaused: Bool { cameraPaused || microphonePaused }
+
+    func holdCapture(_ request: PageReply<CaptureAction>) {
+        waiting.append(request)
         showCapture()
-        return true
     }
 
     private func resumed() {
-        if !cameraPaused, !microphonePaused, !waiting.isEmpty {
-            let asked = waiting
-            waiting = []
-            asked.forEach { $0.again() }
-        }
+        if !capturePaused { finishWaiting(.retry) }
         showCapture()
     }
 
-    private func dropWaiting() {
+    private func finishWaiting(_ action: CaptureAction) {
         let asked = waiting
         waiting = []
-        asked.forEach { $0.drop() }
+        for question in asked { question.answer(action) }
     }
 
     private func showCapture() {
@@ -3033,7 +3027,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         callWatch = nil
         if onCall { onCall = false }
         if capture.any { capture = Capture() }
-        dropWaiting()
+        finishWaiting(.deny)
         cameraPaused = false
         microphonePaused = false
         NativePiP.keepAwake(for: self, active: false)
