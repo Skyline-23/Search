@@ -96,10 +96,10 @@ enum SpacesExport {
         for browser in windows {
             for (space, row) in browser.allRows() { rows[space, default: []].append(row) }
         }
-        let profiles = Profiles.shared.list.map { profile in
+        let profiles = registry.directory.profiles.list.map { profile in
             Profile(name: profile.name,
                     everySpace: registry.pins.shared(profile.id).map(pin),
-                    spaces: Spaces.read(profile: profile.id).map { space in
+                    spaces: registry.directory.spaces(of: profile.id).map { space in
                         gather(space, rows: rows[space.id.uuidString] ?? [registry.sessions.read(space.id)], library: registry.pins)
                     })
         }

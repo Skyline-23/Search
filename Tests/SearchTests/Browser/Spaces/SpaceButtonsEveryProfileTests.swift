@@ -3,7 +3,7 @@ import XCTest
 
 /// One button per space › Spaces of every profile (#2737).
 @MainActor
-final class SpaceButtonsEveryProfileTests: XCTestCase {
+final class SpaceButtonsEveryProfileTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -18,7 +18,7 @@ final class SpaceButtonsEveryProfileTests: XCTestCase {
     }
 
     func testOffOrWithOneProfileTheRowIsThisProfiles() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let was = browser.prefs.spaceButtonsEveryProfile
         defer { browser.prefs.spaceButtonsEveryProfile = was; browser.closeAll() }
         for on in [false, true] {
@@ -32,21 +32,21 @@ final class SpaceButtonsEveryProfileTests: XCTestCase {
     /// stale one, and the private window's is empty. A press on the other
     /// profile's goes to that profile's window, with its sign-ins.
     func testEveryProfilesSpacesAsTheMenuHasThem() throws {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let was = (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, Motion.testReduceMotion)
-        let made = Profiles.shared.add(named: "Row")
-        let browser = Browser(record: WindowRecord(space: Space.firstID))
-        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        let made = testWindows.directory.profiles.add(named: "Row")
+        let browser = testWindows.makeWindow(record: WindowRecord(space: Space.firstID))
+        let secret = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
         var opened = [browser, secret]
         defer {
-            for one in opened where Shared.windows.all.contains(where: { $0 === one }) { Shared.windows.discard(one) }
+            for one in opened where testWindows.all.contains(where: { $0 === one }) { testWindows.discard(one) }
             (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, Motion.testReduceMotion) = was
-            Profiles.shared.delete(made.id)
+            testWindows.directory.profiles.delete(made.id)
         }
         (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons) = (true, true, true, true)
         Motion.testReduceMotion = true
         browser.tucked = true
-        Shared.windows.open(browser, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        testWindows.open(browser, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 
         XCTAssertGreaterThan(browser.buttonSpaces.count, browser.spaces.count)
         XCTAssertEqual(browser.buttonSpaces, browser.everySpace)
@@ -54,21 +54,21 @@ final class SpaceButtonsEveryProfileTests: XCTestCase {
         XCTAssertEqual(secret.buttonSpaces.map(\.id), secret.spaces.map(\.id), "no other profile's in the private window")
 
         // Renamed, one added, another home: what was read before isn't kept.
-        var theirs = Spaces.read(profile: made.id)
+        var theirs = testWindows.directory.spaces(of: made.id)
         theirs[0].name = "Renamed"
         let added = Space(id: UUID(), name: "Added", colour: 0, sharesSignIns: true, profile: made.id)
-        Spaces.write(theirs + [added], profile: made.id)
+        testWindows.directory.save(theirs + [added], profile: made.id)
         XCTAssertEqual(browser.buttonSpaces, browser.everySpace)
         XCTAssertTrue(browser.buttonSpaces.contains { $0.name == "Renamed" })
-        Profiles.shared.rehome(made.id, to: added.id)
+        testWindows.directory.profiles.rehome(made.id, to: added.id)
         XCTAssertEqual(browser.buttonSpaces, browser.everySpace)
-        Profiles.shared.rehome(made.id, to: made.home)
+        testWindows.directory.profiles.rehome(made.id, to: made.home)
 
         browser.goToSpace(made.home)
         let next = try XCTUnwrap(OneWindow.head(of: browser))
         opened.append(next)
         XCTAssertEqual(next.profileID, made.id)
-        XCTAssertTrue(next.panelStore(next.spaceID) === Spaces.store(for: made.home))
+        XCTAssertTrue(next.panelStore(next.spaceID) === testWindows.directory.store(for: made.home))
         XCTAssertFalse(next.panelStore(next.spaceID) === browser.panelStore(browser.spaceID))
     }
 }

@@ -5,7 +5,7 @@ import XCTest
 /// File › Export Spaces…: the bookmarks page any browser imports, and
 /// Search's own spaces file read back into the shape every spaces import
 /// takes (see SpacesExport.swift). Made-up spaces only.
-final class SpacesExportTests: XCTestCase {
+final class SpacesExportTests: WindowTestCase {
     override class func setUp() {
         super.setUp()
         TestWorld.enter()
@@ -15,18 +15,18 @@ final class SpacesExportTests: XCTestCase {
     func testExportIncludesBothWindowsInOneSpace() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let mirrored = Shared.prefs.mirrorsTabs
-        Shared.prefs.mirrorsTabs = false
-        let profile = Profiles.shared.add(named: "Multi Window")
-        let one = Browser(record: WindowRecord(space: profile.home))
-        Shared.windows.register(one)
-        let two = Browser(record: WindowRecord(space: profile.home))
-        Shared.windows.register(two)
+        let mirrored = testWindows.preferences.mirrorsTabs
+        testWindows.preferences.mirrorsTabs = false
+        let profile = testWindows.directory.profiles.add(named: "Multi Window")
+        let one = testWindows.makeWindow(record: WindowRecord(space: profile.home))
+        testWindows.register(one)
+        let two = testWindows.makeWindow(record: WindowRecord(space: profile.home))
+        testWindows.register(two)
         defer {
-            Shared.windows.discard(two)
-            Shared.windows.discard(one)
-            Profiles.shared.delete(profile.id)
-            Shared.prefs.mirrorsTabs = mirrored
+            testWindows.discard(two)
+            testWindows.discard(one)
+            testWindows.directory.profiles.delete(profile.id)
+            testWindows.preferences.mirrorsTabs = mirrored
         }
         let first = "https://example.org/first"
         let second = "https://example.org/second"
@@ -39,7 +39,7 @@ final class SpacesExportTests: XCTestCase {
         XCTAssertEqual(one.allRows()[profile.home.uuidString]?.tabs.map(\.url), [first])
         XCTAssertEqual(two.allRows()[profile.home.uuidString]?.tabs.map(\.url), [second])
 
-        let result = SpacesExport.gather(in: Shared.windows)
+        let result = SpacesExport.gather(in: testWindows)
         let roots = BookmarksFile.parse(SpacesExport.html(result))
         let home = try XCTUnwrap(roots.first { $0.title == profile.name }?.children)
         let open = try XCTUnwrap(home.first { $0.title == "Open Tabs" }?.children)
@@ -61,7 +61,7 @@ final class SpacesExportTests: XCTestCase {
         let pin = Session.Entry(url: "https://mail.example.org/", title: "Mail", pin: "M")
         let one = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "First")], active: 1, groups: [group])
         let two = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "Second")], active: 1, groups: [group])
-        let exported = SpacesExport.gather(space, rows: [one, two], library: Shared.windows.pins)
+        let exported = SpacesExport.gather(space, rows: [one, two], library: testWindows.pins)
         XCTAssertEqual(exported.tabs.map(\.title), ["Shared", "First", "Second"])
         XCTAssertEqual(exported.groups.map(\.id), [group.id.uuidString])
     }
@@ -70,19 +70,19 @@ final class SpacesExportTests: XCTestCase {
     func testPrivateWindowsAndPopupsDoNotHideASpacesSavedTabs() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let profile = Profiles.shared.add(named: "Saved")
+        let profile = testWindows.directory.profiles.add(named: "Saved")
         let page = Session.Entry(url: "https://example.org/saved", title: "Saved")
-        Session.write(now: true, space: profile.home, .init(tabs: [page], active: 0))
-        let secret = Browser(record: WindowRecord(space: profile.home), privateWindow: true)
-        let popup = Browser(record: WindowRecord(space: profile.home), websitePopup: true)
-        Shared.windows.register(secret)
-        Shared.windows.register(popup)
+        testWindows.sessions.write(profile.home, .init(tabs: [page], active: 0), true)
+        let secret = testWindows.makeWindow(record: WindowRecord(space: profile.home), privateWindow: true)
+        let popup = testWindows.makeWindow(record: WindowRecord(space: profile.home), websitePopup: true)
+        testWindows.register(secret)
+        testWindows.register(popup)
         defer {
-            Shared.windows.discard(popup)
-            Shared.windows.discard(secret)
-            Profiles.shared.delete(profile.id)
+            testWindows.discard(popup)
+            testWindows.discard(secret)
+            testWindows.directory.profiles.delete(profile.id)
         }
-        let saved = SpacesExport.gather(in: Shared.windows).profiles.first { $0.name == profile.name }
+        let saved = SpacesExport.gather(in: testWindows).profiles.first { $0.name == profile.name }
         XCTAssertEqual(saved?.spaces.first?.tabs.map(\.url), [page.url])
     }
 
