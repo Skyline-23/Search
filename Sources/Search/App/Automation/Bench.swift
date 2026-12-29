@@ -3317,28 +3317,29 @@ final class Bench {
             // a SEARCH_PROBE run, which reads made-up profiles from its own
             // folder's Import/, never a real browser.
             guard Store.testing else { answer(["error": "import only works on a --test run"]); return }
-            let found = ImportSource.installed(in: browser.fileTransfers.locations)
-            guard let source = found.first(where: { $0.name == request["from"] as? String }) else {
-                answer(["found": found.map(\.name)])
-                return
-            }
-            // The profile used most recently unless another is named, by its
-            // folder or the name the browser gives it; "all" for every one.
-            let profile: String?
-            switch request["profile"] as? String {
-            case nil: profile = source.usual
-            case "all": profile = nil
-            case let name?:
-                guard let match = source.profiles.first(where: { $0.id == name || $0.name == name }) else {
-                    answer(["error": "no profile “\(name)” in \(source.name)", "profiles": source.profiles.map(\.id)])
+            Task { @MainActor in
+                let catalog = await browser.fileTransfers.browsers.discover()
+                let found = catalog.sources
+                guard let source = found.first(where: { $0.name == request["from"] as? String }) else {
+                    answer(["found": found.map(\.name)])
                     return
                 }
-                profile = match.id
-            }
-            let what = request["what"] as? [String] ?? []
-            var out: [String: Any] = ["found": found.map(\.name), "profiles": source.profiles.map(\.id),
-                                      "profile": profile ?? "all"]
-            Task { @MainActor in
+                // The profile used most recently unless another is named, by its
+                // folder or the name the browser gives it; "all" for every one.
+                let profile: String?
+                switch request["profile"] as? String {
+                case nil: profile = catalog.usual[source.id]
+                case "all": profile = nil
+                case let name?:
+                    guard let match = (catalog.profiles[source.id] ?? []).first(where: { $0.id == name || $0.name == name }) else {
+                        answer(["error": "no profile “\(name)” in \(source.name)", "profiles": (catalog.profiles[source.id] ?? []).map(\.id)])
+                        return
+                    }
+                    profile = match.id
+                }
+                let what = request["what"] as? [String] ?? []
+                var out: [String: Any] = ["found": found.map(\.name), "profiles": (catalog.profiles[source.id] ?? []).map(\.id),
+                                          "profile": profile ?? "all"]
                 if what.contains("bookmarks") {
                     let (added, already, kept) = await browser.takeBookmarks(from: source, profile: profile, replacing: request["replace"] as? Bool == true)
                     out["bookmarks"] = ["added": added, "already": already, "kept": kept, "total": browser.bookmarks.count,
@@ -3348,7 +3349,7 @@ final class Bench {
                     out["places"] = await browser.takePlaces(from: source, profile: profile)
                 }
                 if what.contains("spaces") {
-                    if let sidebar = source.arcSidebar(profile: profile) {
+                    if let sidebar = await browser.fileTransfers.browsers.sidebar(source, profile: profile) {
                         let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
                         browser.importRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
                         out["arc"] = ["spaces": spaces, "pins": pins, "tabs": tabs,
@@ -3362,7 +3363,7 @@ final class Bench {
                 if what.contains("tabs") {
                     // Its open tabs and groups, read as the sheet counts them,
                     // then brought in as Bring them in does.
-                    let session = source.preview(profile: profile).session
+                    let session = await browser.fileTransfers.browsers.count(source, profile: profile).preview.session
                     let got = browser.takeSession(session, from: source, profile: profile)
                     out["tabs"] = ["found": session.found, "read": session.tabs, "groups": session.groups.count,
                                    "added": got.tabs, "pins": got.pins, "newGroups": got.groups,
@@ -3397,23 +3398,27 @@ final class Bench {
             // and all of them hold — through the same call the sheet makes,
             // which never asks for a key. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "import-preview only works on a --test run"]); return }
-            let asked = (browser.fileTransfers.locations.requests?.count ?? 0)
-            func counts(_ preview: ImportSource.Preview) -> [String: Any] {
-                ["bookmarks": preview.bookmarks, "places": preview.places, "passwords": preview.passwords,
-                 "extensions": preview.extensions]
+            let imports = browser.fileTransfers.browsers
+            Task { @MainActor in
+                let asked = imports.locations.requests?.count ?? 0
+                func counts(_ preview: ImportSource.Preview) -> [String: Any] {
+                    ["bookmarks": preview.bookmarks, "places": preview.places, "passwords": preview.passwords,
+                     "extensions": preview.extensions]
+                }
+                let catalog = await imports.discover()
+                var found = [[String: Any]]()
+                for source in catalog.sources {
+                    let usual = catalog.usual[source.id]
+                    let current = await imports.count(source, profile: usual).preview
+                    let all = await imports.count(source, profile: nil).preview
+                    found.append(["name": source.name, "can": source.canBring,
+                                  "profiles": (catalog.profiles[source.id] ?? []).map { ["id": $0.id, "name": $0.name] },
+                                  "default": usual ?? "", "counts": counts(current), "all": counts(all)])
+                }
+                let total = imports.locations.requests?.count ?? 0
+                answer(["browsers": found, "safari": catalog.safari,
+                        "keyAsked": total - asked, "keyAskedEver": total])
             }
-            let found = ImportSource.installed(in: browser.fileTransfers.locations).map { source -> [String: Any] in
-                let usual = source.usual
-                return ["name": source.name, "can": source.canBring,
-                        "profiles": source.profiles.map { ["id": $0.id, "name": $0.name] },
-                        "default": usual ?? "",
-                        "counts": counts(source.preview(profile: usual)),
-                        "all": counts(source.preview(profile: nil))]
-            }
-            // keyAsked: by this count; keyAskedEver: by anything since launch,
-            // the sheet opening included.
-            answer(["browsers": found, "safari": ImportSource.safari(in: browser.fileTransfers.locations), "keyAsked": (browser.fileTransfers.locations.requests?.count ?? 0) - asked,
-                    "keyAskedEver": (browser.fileTransfers.locations.requests?.count ?? 0)])
 
         case "import-file":
             // A file another browser exported, through the same call the

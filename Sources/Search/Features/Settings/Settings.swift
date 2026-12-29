@@ -198,6 +198,10 @@ struct SettingsPanel: View {
         .onChange(of: advancedOpen) { _, open in
             if let tabID { browser.tabSettings.advanced[tabID] = open.isEmpty ? nil : open }
         }
+        .task {
+            let available = await browser.fileTransfers.browsers.arcAvailable()
+            if !Task.isCancelled { arcHere = available }
+        }
         .onAppear { if page == .whatsNew { sawNews() } }
         .onChange(of: page) { _, page in if page == .whatsNew { sawNews() } }
     }
@@ -911,7 +915,7 @@ struct SettingsPanel: View {
         }
     }
 
-    private var arcHere: Bool { FileManager.default.fileExists(atPath: browser.fileTransfers.locations.arc.path) }
+    @State private var arcHere = false
 
     // MARK: - controls
 

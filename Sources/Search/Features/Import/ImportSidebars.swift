@@ -235,7 +235,7 @@ struct Yab {
 
     init(locations: ImportLocations) {
         folder = locations.support.appendingPathComponent("Yab", isDirectory: true)
-        fixture = locations.requests != nil
+        fixture = locations.isFixture || Store.testing
     }
 
     static let firstID = "00000000-0000-0000-0000-000000000001"

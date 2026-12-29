@@ -38,7 +38,7 @@ final class BrowserDiscoveryTests: XCTestCase {
 
     /// The browsers added for coming from anywhere, found where they keep
     /// their data, and a Gecko profile found once however its folder is spelled.
-    func testMoreBrowsersAreFoundOnceEach() throws {
+    func testMoreBrowsersAreFoundOnceEach() async throws {
         let base = locations.support
         let made = ["Naver/Whale/Default", "Thorium/Default", "Yandex/YandexBrowser/Default",
                     "com.openai.atlas/browser-data/host/user-abc123", "Island/Default"]
@@ -57,33 +57,40 @@ final class BrowserDiscoveryTests: XCTestCase {
             try FileManager.default.createDirectory(at: at, withIntermediateDirectories: true)
             try Data().write(to: at.appendingPathComponent("places.sqlite"))
         }
-        let names = Set(ImportSource.installed(in: locations).map(\.name))
+        let catalog = await BrowserImports(locations: locations).discover()
+        let names = Set(catalog.sources.map(\.name))
         for name in ["Naver Whale", "Thorium", "Yandex", "ChatGPT Atlas", "Island", "Zen", "LibreWolf", "Floorp", "Waterfox", "Mullvad Browser"] {
             XCTAssertTrue(names.contains(name), name)
         }
-        XCTAssertFalse(ImportSource.installed(in: locations).first { $0.name == "Yandex" }?.importsPasswords ?? true)
-        XCTAssertEqual(ImportSource.installed(in: locations).first { $0.name == "ChatGPT Atlas" }?.profiles.map(\.id), ["user-abc123"])
-        let found = Dictionary(uniqueKeysWithValues: ImportSource.installed(in: locations).map { ($0.name, $0.canBring) })
+        XCTAssertFalse(catalog.sources.first { $0.name == "Yandex" }?.importsPasswords ?? true)
+        XCTAssertEqual(catalog.sources.first { $0.name == "ChatGPT Atlas" }?.profiles.map(\.id), ["user-abc123"])
+        let found = Dictionary(uniqueKeysWithValues: catalog.sources.map { ($0.name, $0.canBring) })
         XCTAssertEqual(found["Zen"], ["bookmarks", "history", "passwords", "spaces & pins", "open tabs"])
         XCTAssertEqual(found["LibreWolf"], ["bookmarks", "history", "passwords", "open tabs"])
         XCTAssertEqual(found["Yandex"], ["bookmarks", "history", "open tabs"])
         XCTAssertEqual(found["Thorium"], ["bookmarks", "history", "passwords", "open tabs"])
-        XCTAssertEqual(ImportSource.installed(in: locations).first { $0.name == "Zen" }?.canBringLine.hasPrefix("Bookmarks, history"), true)
+        XCTAssertEqual(catalog.sources.first { $0.name == "Zen" }?.canBringLine.hasPrefix("Bookmarks, history"), true)
         XCTAssertNil(found["Vivaldi"], "a browser that isn't here isn't listed")
         let zen = try XCTUnwrap(Mozilla.known(in: locations).first { $0.name == "Zen" })
         XCTAssertEqual(zen.files.count, 1, "\"zen\" and \"Zen\" are one folder here, and its profile is read once")
     }
 
-    func testChosenFolderIsIgnoredByTestRunsAndNeverPersisted() {
-        let source = Chromium.Source(locations: locations, name: "Fixture-\(UUID().uuidString)", folder: "Fixture", service: "", account: "", app: "")
-        let selected = FileManager.default.temporaryDirectory.appendingPathComponent("other-browser")
+    @MainActor
+    func testChosenFolderIsIgnoredByTestRunsAndNeverPersisted() async throws {
+        let application = isolatedApplication()
+        let imports = application.fileTransfers.browsers
+        let locations = imports.locations
+        let source = try XCTUnwrap(Chromium.known(in: locations).first { $0.name == "Chrome" })
+        let selected = locations.support.appendingPathComponent("other-browser", isDirectory: true)
+        try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: selected.appendingPathComponent("Bookmarks"))
 
-        Chromium.useForSession(selected, for: source)
-
-        XCTAssertTrue(Store.testing)
-        XCTAssertNil(Chromium.chosenRoot(for: source.name))
+        let accepted = await imports.choose(selected, for: source)
+        let found = await imports.discover()
+        XCTAssertFalse(accepted)
+        XCTAssertFalse(found.sources.contains { $0.name == source.name })
         XCTAssertEqual(source.root, locations.support.appendingPathComponent(source.folder, isDirectory: true))
-        XCTAssertNil(Store.settings.string(forKey: "import.folder.\(source.name)"))
+        XCTAssertNil(application.defaults.string(forKey: "import.folder.\(source.name)"))
     }
 
     func testReadableEmptyAndMissingFoldersKeepDifferentResults() throws {

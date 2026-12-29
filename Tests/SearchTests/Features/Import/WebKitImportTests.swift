@@ -58,7 +58,7 @@ final class WebKitImportTests: XCTestCase {
         XCTAssertEqual(tree[1].children?.map(\.url), ["https://two.example/"])
     }
 
-    func testOrionProfileIsFoundAndRead() throws {
+    func testOrionProfileIsFoundAndRead() async throws {
         let defaults = orion.appendingPathComponent("Defaults", isDirectory: true)
         let other = orion.appendingPathComponent("A1B2-PROFILE", isDirectory: true)
         try FileManager.default.createDirectory(at: defaults, withIntermediateDirectories: true)
@@ -82,7 +82,8 @@ final class WebKitImportTests: XCTestCase {
         """, nil, nil, nil), SQLITE_OK)
         sqlite3_close(db)
 
-        let source = try XCTUnwrap(ImportSource.installed(in: locations).first { $0.name == "Orion" })
+        let catalog = await BrowserImports(locations: locations).discover()
+        let source = try XCTUnwrap(catalog.sources.first { $0.name == "Orion" })
         XCTAssertEqual(source.profiles.map(\.id), ["Defaults", "A1B2-PROFILE"])
         XCTAssertEqual(source.profiles.map(\.name), ["Personal", "Work"])
         XCTAssertFalse(source.importsPasswords)
@@ -124,9 +125,10 @@ final class WebKitImportTests: XCTestCase {
         ],
     ]
 
-    func testSafariIsReadDirectlyWhenItsFilesOpen() throws {
+    func testSafariIsReadDirectlyWhenItsFilesOpen() async throws {
         try FileManager.default.createDirectory(at: safari, withIntermediateDirectories: true)
-        XCTAssertNil(ImportSource.installed(in: locations).first { $0.name == "Safari" }, "no files, no Safari in the list")
+        let before = await BrowserImports(locations: locations).discover()
+        XCTAssertNil(before.sources.first { $0.name == "Safari" }, "no files, no Safari in the list")
         try PropertyListSerialization.data(fromPropertyList: Self.safariBookmarks, format: .binary, options: 0)
             .write(to: safari.appendingPathComponent("Bookmarks.plist"))
         var db: OpaquePointer?
@@ -139,7 +141,8 @@ final class WebKitImportTests: XCTestCase {
         """, nil, nil, nil), SQLITE_OK)
         sqlite3_close(db)
 
-        let source = try XCTUnwrap(ImportSource.installed(in: locations).first { $0.name == "Safari" })
+        let catalog = await BrowserImports(locations: locations).discover()
+        let source = try XCTUnwrap(catalog.sources.first { $0.name == "Safari" })
         let marks = source.bookmarks()
         XCTAssertEqual(marks.map(\.title), ["Apple", "Work", "Bookmarks Menu", "Reading List"])
         XCTAssertEqual(marks[1].children?.first?.url, "https://work.example/", "the password in it is left behind")
@@ -149,16 +152,17 @@ final class WebKitImportTests: XCTestCase {
         XCTAssertEqual(places[0].title, "New title")
         XCTAssertEqual(places[0].count, 7)
         XCTAssertEqual(places[0].last, Date(timeIntervalSince1970: 790_000_000 + WebKitBrowser.appleEpoch))
-        XCTAssertFalse(ImportSource.safari(in: locations), "read directly, so no export note")
+        XCTAssertFalse(catalog.safari, "read directly, so no export note")
         XCTAssertEqual(source.canBring, ["bookmarks", "history"])
     }
 
-    func testSafariFilesThatDoNotOpenLeaveItOut() throws {
+    func testSafariFilesThatDoNotOpenLeaveItOut() async throws {
         try FileManager.default.createDirectory(at: safari, withIntermediateDirectories: true)
         let marks = safari.appendingPathComponent("Bookmarks.plist")
         try Data().write(to: marks)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: marks.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: marks.path) }
-        XCTAssertNil(ImportSource.installed(in: locations).first { $0.name == "Safari" })
+        let before = await BrowserImports(locations: locations).discover()
+        XCTAssertNil(before.sources.first { $0.name == "Safari" })
     }
 }

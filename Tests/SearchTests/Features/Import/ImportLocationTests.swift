@@ -16,7 +16,7 @@ final class ImportLocationTests: XCTestCase {
         super.setUp()
     }
 
-    func testTwoApplicationsCannotDiscoverEachOthersProfilesOrReadCounts() throws {
+    func testTwoApplicationsCannotDiscoverEachOthersProfilesOrReadCounts() async throws {
         let first = isolatedImportLocations()
         let other = isolatedImportLocations()
         for path in ["Google/Chrome/Default/Bookmarks", "Firefox/Profiles/a/places.sqlite", "Orion/Defaults/favourites.plist"] {
@@ -24,13 +24,48 @@ final class ImportLocationTests: XCTestCase {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: file)
         }
-        let found = ImportSource.installed(in: first)
+        let found = await BrowserImports(locations: first).discover().sources
         XCTAssertEqual(Set(found.map(\.name)), ["Chrome", "Firefox", "Orion"])
-        XCTAssertTrue(ImportSource.installed(in: other).isEmpty)
+        let separate = await BrowserImports(locations: other).discover()
+        XCTAssertTrue(separate.sources.isEmpty)
         let counter = try XCTUnwrap(first.requests)
         XCTAssertEqual(counter.count, 0)
         counter.record()
         XCTAssertEqual(other.requests?.count, 0)
         XCTAssertEqual(counter.count, 1)
+    }
+
+    func testSelectingAnotherFolderOnlyAffectsTheNextReadInThisSession() async throws {
+        let files = isolatedImportLocations()
+        // Exercise the normal picker policy against two synthetic trees.
+        let roots = ImportLocations(support: files.support, safari: files.safari, applications: [])
+        let first = BrowserImports(locations: roots)
+        let second = BrowserImports(locations: roots)
+        let source = try XCTUnwrap(Chromium.known(in: roots).first { $0.name == "Chrome" })
+        func folder(_ name: String) throws -> URL {
+            let root = files.support.appendingPathComponent(name, isDirectory: true)
+            let dir = root.appendingPathComponent("Default", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: dir.appendingPathComponent("Bookmarks"))
+            return root.resolvingSymlinksInPath()
+        }
+
+        let a = try folder("A")
+        let b = try folder("B")
+        let chosen = await first.choose(a, for: source)
+        XCTAssertTrue(chosen)
+        let original = await first.discover()
+        guard case .chromium(let captured) = try XCTUnwrap(original.sources.first) else { return XCTFail("No profile") }
+        let switched = await first.choose(b, for: source)
+        XCTAssertTrue(switched)
+        let missing = await first.choose(files.support.appendingPathComponent("missing"), for: source)
+        XCTAssertFalse(missing)
+        let next = await first.discover()
+        guard case .chromium(let current) = try XCTUnwrap(next.sources.first) else { return XCTFail("No profile") }
+        XCTAssertEqual(captured.root, a)
+        XCTAssertEqual(current.root, b)
+        XCTAssertEqual(next.profiles[ImportSource.chromium(current).id]?.map(\.id), ["Default"])
+        let untouched = await second.discover()
+        XCTAssertTrue(untouched.sources.isEmpty)
     }
 }

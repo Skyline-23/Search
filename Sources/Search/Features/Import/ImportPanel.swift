@@ -14,14 +14,16 @@ struct ImportPanel: View {
     private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
 
-    @State private var sources: [ImportSource] = []
-    @State private var unreadable: [Chromium.Unavailable] = []
+    @State private var catalog = ImportCatalog()
+    @State private var selection: Selection?
+    private var sources: [ImportSource] { catalog.sources }
+    private var unreadable: [Chromium.Unavailable] { catalog.unreadable }
     @State private var folderError: String?
     @State private var looking = true
     @State private var pick: ImportSource?
     /// Each browser's profiles, and the one used most recently.
-    @State private var profiles: [String: [ImportSource.Profile]] = [:]
-    @State private var usual: [String: String] = [:]
+    private var profiles: [String: [ImportSource.Profile]] { catalog.profiles }
+    private var usual: [String: String] { catalog.usual }
     /// The profile chosen for a browser, where it isn't the usual one:
     /// a folder's name, or "" for all of them.
     @State private var chosen: [String: String] = [:]
@@ -193,8 +195,9 @@ struct ImportPanel: View {
                 wantsBookmarks = false
                 wantsHistory = false
             }
-            look()
         }
+        .task(id: selection) { await look() }
+        .task(id: pendingCounts) { await count(pendingCounts) }
         .onChange(of: previews) { _, _ in
             guard forExtensions, let pick, fresh(pick).isEmpty,
                   let other = sources.first(where: { !fresh($0).isEmpty }) else { return }
@@ -257,9 +260,9 @@ struct ImportPanel: View {
     /// be: said by name rather than left out.
     @ViewBuilder
     private var notes: some View {
-        if ImportSource.safari(in: browser.fileTransfers.locations) || !unreadable.isEmpty || folderError != nil {
+        if catalog.safari || !unreadable.isEmpty || folderError != nil {
             VStack(alignment: .leading, spacing: 4) {
-                if ImportSource.safari(in: browser.fileTransfers.locations) {
+                if catalog.safari {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Safari — macOS keeps its files from other apps, so it comes over from a file it exports.")
                         Spacer(minLength: 4)
@@ -304,25 +307,7 @@ struct ImportPanel: View {
         panel.prompt = "Use Folder"
         panel.begin { answer in
             guard answer == .OK, let folder = panel.url else { return }
-            looking = true
-            DispatchQueue.global(qos: .userInitiated).async {
-                var selected = source
-                selected.rootOverride = folder.resolvingSymlinksInPath()
-                let found = !selected.profiles.isEmpty
-                DispatchQueue.main.async {
-                    guard found else {
-                        looking = false
-                        folderError = "No browser profile was found in \(folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")). Choose the folder that contains Default or Profile 1."
-                        return
-                    }
-                    Chromium.useForSession(folder, for: source)
-                    folderError = nil
-                    previews = [:]
-                    profiles = [:]
-                    usual = [:]
-                    look()
-                }
-            }
+            selection = Selection(source: source, folder: folder)
         }
     }
 
@@ -331,7 +316,7 @@ struct ImportPanel: View {
         let extensions = fresh(source)
         return Card {
             if case .chromium(let chromium) = source,
-               let root = Chromium.chosenRoot(for: chromium.name), !Store.testing {
+               let root = chromium.rootOverride {
                 Text("From \(root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
@@ -349,7 +334,6 @@ struct ImportPanel: View {
                         set: { value in
                             chosen[source.id] = value
                             brought = nil
-                            count(source)
                         }
                     )) {
                         ForEach(choices) { profile in
@@ -514,44 +498,56 @@ struct ImportPanel: View {
 
     /// Every browser on this Mac, its profiles and what each holds, found
     /// off the main thread.
-    private func look() {
-        let wanted = browser.bringingIn ?? ""
-        let locations = browser.fileTransfers.locations
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = ImportSource.installed(in: locations)
-            let missing = Chromium.unreadable(in: locations)
-            let lists = found.map { ($0.id, $0.profiles, $0.usual) }
-            DispatchQueue.main.async {
-                sources = found
-                unreadable = missing
-                for (id, list, most) in lists {
-                    profiles[id] = list
-                    usual[id] = most
-                }
-                pick = found.first { $0.name == wanted } ?? found.first
+    private struct Selection: Equatable {
+        let source: Chromium.Source
+        let folder: URL
+        // Choosing the same folder again after permission is granted retries.
+        let id = UUID()
+    }
+
+    private func look() async {
+        let imports = browser.fileTransfers.browsers
+        looking = true
+        if let selection {
+            let accepted = await imports.choose(selection.folder, for: selection.source)
+            guard !Task.isCancelled else { return }
+            guard accepted else {
                 looking = false
-                found.forEach(count)
+                let path = selection.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                folderError = "No browser profile was found in \(path). Choose the folder that contains Default or Profile 1."
+                return
             }
         }
+        let found = await imports.discover()
+        guard !Task.isCancelled else { return }
+        folderError = nil
+        previews.removeAll()
+        arcCounts.removeAll()
+        catalog = found
+        pick = found.sources.first { $0.name == browser.bringingIn } ?? found.sources.first
+        looking = false
     }
 
-    /// What a browser holds in the profile chosen for it, unless counted
-    /// already.
-    private func count(_ source: ImportSource) {
-        let profile = profile(of: source)
-        let key = key(source, profile)
-        guard previews[key] == nil else { return }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let preview = source.preview(profile: profile)
-            let arc = source.arcCounts(profile: profile)
-            DispatchQueue.main.async {
-                if let arc { arcCounts[key] = arc }
-                previews[key] = preview
-            }
+    private struct Request: Equatable {
+        let source: ImportSource
+        let profile: String?
+    }
+
+    private var pendingCounts: [Request] {
+        looking ? [] : sources.map { Request(source: $0, profile: profile(of: $0)) }
+    }
+
+    private func count(_ requests: [Request]) async {
+        for request in requests {
+            let key = key(request.source, request.profile)
+            guard !Task.isCancelled else { return }
+            guard previews[key] == nil else { continue }
+            let counts = await browser.fileTransfers.browsers.count(request.source, profile: request.profile)
+            guard !Task.isCancelled else { return }
+            arcCounts[key] = counts.spaces
+            previews[key] = counts.preview
         }
     }
-
-    // MARK: - bringing
 
     private func bring(from source: ImportSource) {
         // This import's own answer, not the one before it in the same sheet.
@@ -630,21 +626,15 @@ struct ImportPanel: View {
                            : "\(count(spaces, "new space")), \(count(pins, "pin")), \(count(tabs, "pinned tab"))")
         }
         if wantsArc, arcCounts[key(source, profile)] != nil {
-            if source.sidebarAsksKey {
-                // Dia's spaces are behind its key: read off the main thread,
-                // where macOS asks for it (once, with the passwords).
-                group.enter()
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let sidebar = source.arcSidebar(profile: profile)
-                    DispatchQueue.main.async {
-                        if let sidebar { land(sidebar) } else {
-                            said[4] = Said(ok: false, text: "\(source.name)'s spaces couldn't be read — allow macOS to hand over its key and try again")
-                        }
-                        group.leave()
-                    }
+            group.enter()
+            Task { @MainActor in
+                defer { group.leave() }
+                let sidebar = await browser.fileTransfers.browsers.sidebar(source, profile: profile)
+                if let sidebar {
+                    land(sidebar)
+                } else if source.sidebarAsksKey {
+                    said[4] = Said(ok: false, text: "\(source.name)'s spaces couldn't be read — allow macOS to hand over its key and try again")
                 }
-            } else if let sidebar = source.arcSidebar(profile: profile) {
-                land(sidebar)
             }
         }
         // From what was read when the sheet counted, not read again here.

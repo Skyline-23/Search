@@ -39,7 +39,8 @@ struct WelcomePanel: View {
     @State private var webRequest: AnyCancellable?
     @State private var asked = false
 
-    private var importsPasswords: Bool { (source ?? ImportSource.installed(in: browser.fileTransfers.locations).first)?.importsPasswords ?? false }
+    @State private var catalog: ImportCatalog?
+    private var importsPasswords: Bool { (source ?? catalog?.sources.first)?.importsPasswords ?? false }
 
     /// Read once: the email page stays to the end once it is there, for
     /// its thanks.
@@ -107,6 +108,13 @@ struct WelcomePanel: View {
             .padding(40)
         }
         .animation(pageMotion, value: page)
+        .task(id: page) {
+            guard page == 1 else { return }
+            let found = await browser.fileTransfers.browsers.discover()
+            guard !Task.isCancelled else { return }
+            if let source { self.source = found.sources.first { $0.id == source.id } }
+            catalog = found
+        }
         .transition(.opacity)
         .onAppear {
             guard !began else { return }
@@ -196,9 +204,14 @@ struct WelcomePanel: View {
         VStack(alignment: .leading, spacing: 22) {
             heading("Bring things over.", "Passwords go into your keychain, bookmarks into the menu, and history means the address field already knows where you go. Nothing in the other browser changes.")
 
-            let sources = ImportSource.installed(in: browser.fileTransfers.locations)
-            let unreadable = Chromium.unreadable(in: browser.fileTransfers.locations)
-            if sources.isEmpty {
+            let sources = catalog?.sources ?? []
+            let unreadable = catalog?.unreadable ?? []
+            if catalog == nil {
+                HStack(spacing: 8) {
+                    Ring(size: 10)
+                    Text("Looking on this Mac…").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                }
+            } else if sources.isEmpty {
                 if unreadable.isEmpty {
                     Text("No other browser found on this Mac — nothing to bring.")
                         .font(.system(size: 13))
@@ -559,10 +572,10 @@ struct WelcomePanel: View {
     // MARK: - doing
 
     private func bringAll() {
-        guard let source = source ?? ImportSource.installed(in: browser.fileTransfers.locations).first else { return }
+        guard let catalog, let source = source ?? catalog.sources.first else { return }
         // The profile used most recently, without asking: the sheet in
         // Settings › Passwords is where another is chosen.
-        let profile = source.usual
+        let profile = catalog.usual[source.id]
         bringing = true
         got = [:]
         var lines: [String] = []

@@ -41,9 +41,6 @@ enum Chromium {
 
         var root: URL {
             if let rootOverride { return rootOverride }
-            if !Store.testing, let selected = Chromium.chosenRoot(for: name) {
-                return selected
-            }
             return locations.support.appendingPathComponent(folder, isDirectory: true)
         }
 
@@ -182,29 +179,6 @@ enum Chromium {
         ]
     }
 
-    /// Only the browsers actually on this Mac, with something to read.
-    static func installed(in locations: ImportLocations) -> [Source] {
-        known(in: locations).filter { !$0.profiles.isEmpty }
-    }
-
-    /// A picked folder is trusted only while this process is running. A saved
-    /// path could be changed by another process and silently redirect imports.
-    private static let selectionLock = NSLock()
-    private static var selectedRoots: [String: URL] = [:]
-
-    static func chosenRoot(for name: String) -> URL? {
-        selectionLock.lock()
-        defer { selectionLock.unlock() }
-        return selectedRoots[name]
-    }
-
-    static func useForSession(_ folder: URL, for source: Source) {
-        guard !Store.testing else { return }
-        selectionLock.lock()
-        defer { selectionLock.unlock() }
-        selectedRoots[source.name] = folder.resolvingSymlinksInPath()
-    }
-
     struct Unavailable {
         let source: Source
         let error: Error?
@@ -238,16 +212,6 @@ enum Chromium {
                 return permissionDenied(underlying)
             }
             return false
-        }
-    }
-
-    /// Keep read failures visible even when another profile can be imported.
-    static func unreadable(in locations: ImportLocations) -> [Unavailable] {
-        guard !Store.testing else { return [] }
-        return known(in: locations).filter(\.appInstalled).compactMap { source in
-            let discovery = source.discovery
-            guard discovery.profiles.isEmpty || discovery.error != nil else { return nil }
-            return Unavailable(source: source, error: discovery.error, partial: !discovery.profiles.isEmpty)
         }
     }
 
@@ -597,7 +561,7 @@ enum Chromium {
         source.locations.requests?.record()
         // A test run's made-up browser keeps its key beside its profiles,
         // not in the keychain.
-        if source.locations.requests != nil || Store.testing {
+        if source.locations.isFixture || Store.testing {
             let file = source.root.appendingPathComponent("Safe Storage")
             return (try? String(contentsOf: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -1528,7 +1492,9 @@ enum ImportSource: Identifiable, Hashable, PasswordReading {
     /// The profile used most recently, which is the one brought in unless
     /// another is chosen: what the browser itself says it used last, or
     /// else the profile whose files changed last.
-    var usual: String? {
+    var usual: String? { usual(in: profiles) }
+
+    func usual(in profiles: [Profile]) -> String? {
         let ids = profiles.map(\.id)
         switch self {
         case .chromium(let s):
@@ -1574,18 +1540,6 @@ enum ImportSource: Identifiable, Hashable, PasswordReading {
         }
     }
 
-    static func installed(in locations: ImportLocations) -> [ImportSource] {
-        Chromium.installed(in: locations).map(ImportSource.chromium) + Mozilla.installed(in: locations).map(ImportSource.mozilla)
-            + WebKitBrowser.installed(in: locations).map(ImportSource.webkit)
-    }
-
-    /// Whether Safari is on this Mac and its files can't be read here (no
-    /// Full Disk Access, which Search never asks for): then the sheet says
-    /// how to export from it. When they can, it is in the list like any other.
-    static func safari(in locations: ImportLocations) -> Bool {
-        FileManager.default.fileExists(atPath: "/Applications/Safari.app")
-            && !WebKitBrowser.installed(in: locations).contains { $0.kind == .safari }
-    }
 }
 
 /// Import reads validate the opened descriptor, not just a path checked earlier.
