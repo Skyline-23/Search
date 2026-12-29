@@ -10,6 +10,9 @@ extension MeCard: ContactOffering {}
 /// window does not need a connection to the address book.
 @MainActor
 struct WindowTools {
+    let curtain: Curtain
+    let floater: Float
+    var fetches: Fetches
     let panels: () -> SidePanelPages
     let shortcuts: () -> ShortcutStore
     let contacts: () -> any ContactOffering

@@ -269,7 +269,7 @@ final class ProfileDirectoryTests: XCTestCase {
         let directory = fixture.make()
         let windows = isolatedWindows {
             $0.directory = directory
-            $0.fetches = Fetches(lists: .transient())
+            $0.tools.fetches = Fetches(lists: .transient())
         }
         let downloads = windows.fetches.lists
         let kept = downloads.list(for: other), leaving = downloads.list(for: id)

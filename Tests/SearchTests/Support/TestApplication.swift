@@ -27,11 +27,7 @@ extension XCTestCase {
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
         }
-        return AppDependencies(
-            preferences: prefs,
-            curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
-            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder)),
-            agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
+        let pages = PageDependencies(
             connections: connections,
             loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: { dev }),
             display: PageDisplay(appearance: Dusk(settings: store),
@@ -39,16 +35,25 @@ extension XCTestCase {
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
                                  articles: ArticleRenderer()),
-            permissions: WebPermissions(trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),
-                                        portal: CaptivePortal(), notifications: { notifications }),
-            tools: WindowTools(panels: { panels }, shortcuts: { shortcuts }, contacts: { EmptyContacts() }),
             capture: WebCaptureEvents(),
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media }),
-            fileTransfers: TransferServices(store: store, imports: FileImports(), exports: FileExports()),
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media })
+        )
+        let tools = WindowTools(
+            curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
+            floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder)),
+            panels: { panels }, shortcuts: { shortcuts }, contacts: { EmptyContacts() }
+        )
+        return AppDependencies(
+            preferences: prefs, directory: directory,
+            agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
+            pages: pages,
             signIn: SignInProviders(passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
                                     apple: { apple }, passkeys: TestPasskeys()),
+            permissions: WebPermissions(trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),
+                                        portal: CaptivePortal(), notifications: { notifications }),
+            tools: tools,
+            fileTransfers: TransferServices(store: store, imports: FileImports(), exports: FileExports()),
             search: SearchProviders(address: { AddressWorker() }, find: { PageFind() }, otherDevices: { _ in [] }),
-            directory: directory,
             launch: .init()
         )
     }

@@ -30,7 +30,7 @@ struct WindowDependencies {
     let addressWorker: any AddressSearching
     let pageFind: any PageFinding
     let otherDevices: (String) -> [Suggestion]
-    let launch: AppDependencies.FirstWindow
+    let launch: FirstWindow
 }
 
 extension AppDependencies {
@@ -38,7 +38,7 @@ extension AppDependencies {
         let shown = record?.space ?? defaults.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID
         return WindowDependencies(windows: windows, shown: shown, profile: directory.dependencies(for: shown),
                                   preferences: preferences,
-                                  defaults: defaults, curtain: curtain, floater: floater, fetches: fetches,
+                                  defaults: defaults, curtain: tools.curtain, floater: tools.floater, fetches: tools.fetches,
                                   pages: windows.pageServices, permissions: permissions, tools: tools,
                                   fileTransfers: fileTransfers, automation: windows.automation,
                                   signIn: signIn.window(), addressWorker: search.address(),

@@ -31,7 +31,7 @@ final class TabIconsTests: XCTestCase {
     }
 
     func testOnlyASitesOwnRowsAreUpdatedIncludingParkedAndWWW() throws {
-        let windows = isolatedWindows { $0.display.icons = Favicons() }
+        let windows = isolatedWindows { $0.pages.display.icons = Favicons() }
         let browser = windows.makeWindow(record: WindowRecord())
         windows.register(browser)
         let site = UUID().uuidString.lowercased() + ".example.test"

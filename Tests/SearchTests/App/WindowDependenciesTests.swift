@@ -30,8 +30,8 @@ final class WindowDependenciesTests: XCTestCase {
         let window = isolatedWindows().makeWindow(record: WindowRecord())
         defer { window.closeAll() }
         var starts = [String]()
-        let one = AppDependencies.FirstWindow()
-        let two = AppDependencies.FirstWindow()
+        let one = FirstWindow()
+        let two = FirstWindow()
         var subscriptions = Set<AnyCancellable>()
         one.first.sink { browser in
             starts.append("one")

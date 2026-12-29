@@ -106,7 +106,7 @@ final class ReaderRequestTests: XCTestCase {
         let pause = Paused()
         let windows = isolatedWindows {
             $0.preferences.readsTwins = true
-            $0.display.articles = pause
+            $0.pages.display.articles = pause
         }
         let browser = windows.makeWindow(record: WindowRecord())
         defer { browser.closeAll(); Task { await pause.finish() } }
@@ -132,7 +132,7 @@ final class ReaderRequestTests: XCTestCase {
         let pause = Paused()
         let windows = isolatedWindows {
             $0.preferences.readsTwins = true
-            $0.display.articles = pause
+            $0.pages.display.articles = pause
         }
         let browser = windows.makeWindow(record: WindowRecord())
         defer { browser.closeAll(); Task { await pause.finish() } }

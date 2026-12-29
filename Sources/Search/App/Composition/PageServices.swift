@@ -8,6 +8,15 @@ struct PageHandlers {
     let mediaKeys: () -> MediaKeysKeeper
 }
 
+@MainActor
+struct PageDependencies {
+    let connections: any PageConnections
+    var loading: PageLoading
+    var display: PageDisplay
+    let capture: WebCaptureEvents
+    let handlers: PageHandlers
+}
+
 /// A window can lend its tab to another window. The settings, load budget
 /// and page registry must follow it, even while it has no window.
 @MainActor
@@ -28,18 +37,16 @@ final class PageServices {
     private var reading: AnyCancellable?
 
     init(windows: Browsers, prefs: Preferences, directory: ProfileDirectory,
-         display: PageDisplay, loading: PageLoading, connections: any PageConnections,
-         passkeys: any PasskeyHandling,
-         capture: WebCaptureEvents, handlers: PageHandlers) {
+         inputs: PageDependencies, passkeys: any PasskeyHandling) {
         self.windows = windows
         self.directory = directory
         self.prefs = prefs
-        self.display = display
-        self.loading = loading
-        self.connections = connections
         self.passkeys = passkeys
-        self.capture = capture
-        self.handlers = handlers
+        display = inputs.display
+        loading = inputs.loading
+        connections = inputs.connections
+        capture = inputs.capture
+        handlers = inputs.handlers
         turns = LoadTurns(settings: prefs.store)
     }
 
