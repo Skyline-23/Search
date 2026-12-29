@@ -15,6 +15,7 @@ protocol ExtensionStorage: AnyObject {
     var separateProfiles: Bool { get }
     var activity: any IdleSource { get }
     var requests: any ExtensionRequests { get }
+    var nativeHostFolders: [URL] { get }
     func directory(for profile: UUID) -> URL
     func preferences(for profile: UUID) -> UserDefaults
     @available(macOS 15.4, *)
@@ -56,8 +57,8 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
         let popup: ExtensionPopup
         let ports: ExtensionNative
         let fetch: ExtensionFetch
-        init(settings: UserDefaults, hosts: NativeHosts) {
-            ports = ExtensionNative(hosts: hosts)
+        init(settings: UserDefaults, hosts: NativeHosts, folders: [URL]) {
+            ports = ExtensionNative(hosts: hosts, folders: folders)
             fetch = ExtensionFetch(settings: settings)
             popup = ExtensionPopup(settings: settings)
         }
@@ -75,7 +76,8 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     @available(macOS 15.4, *)
     private var surfaces: Surfaces {
         if let surface = surface as? Surfaces { return surface }
-        let surface = Surfaces(settings: storage.preferences(for: Profile.personalID), hosts: processes.hosts)
+        let surface = Surfaces(settings: storage.preferences(for: Profile.personalID), hosts: processes.hosts,
+                               folders: storage.nativeHostFolders)
         self.surface = surface
         return surface
     }

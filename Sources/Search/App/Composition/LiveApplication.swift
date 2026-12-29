@@ -119,7 +119,7 @@ final class LiveApplication: ApplicationSource {
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),
-            extensionStorage: InstalledExtensions(settings: preferences.store, proxy: proxy),
+            extensionStorage: InstalledExtensions(folder: folder, settings: preferences.store, proxy: proxy),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),

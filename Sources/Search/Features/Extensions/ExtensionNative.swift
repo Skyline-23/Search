@@ -19,7 +19,12 @@ import WebKit
 @available(macOS 15.4, *)
 final class ExtensionNative {
     private let hosts: NativeHosts
-    init(hosts: NativeHosts) { self.hosts = hosts }
+    private let folders: [URL]
+
+    init(hosts: NativeHosts, folders: [URL]) {
+        self.hosts = hosts
+        self.folders = folders
+    }
 
     static let log = HostPipe.log
 
@@ -57,30 +62,8 @@ final class ExtensionNative {
 
     typealias Refused = HostPipe.Refused
 
-    /// Where Chromium browsers look, per user and for the whole Mac.
-    private static var folders: [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let support = home.appendingPathComponent("Library/Application Support")
-        // A probe's world reads its own folder first, so a test can run a
-        // host of its own without leaving a file in a browser's folder.
-        let probe = Store.testing ? [Store.folder.appendingPathComponent("NativeMessagingHosts")] : []
-        return probe + [
-            support.appendingPathComponent("Google/Chrome/NativeMessagingHosts"),
-            support.appendingPathComponent("Chromium/NativeMessagingHosts"),
-            support.appendingPathComponent("Microsoft Edge/NativeMessagingHosts"),
-            support.appendingPathComponent("BraveSoftware/Brave-Browser/NativeMessagingHosts"),
-            support.appendingPathComponent("Arc/User Data/NativeMessagingHosts"),
-            URL(fileURLWithPath: "/Library/Google/Chrome/NativeMessagingHosts"),
-            URL(fileURLWithPath: "/Library/Application Support/Chromium/NativeMessagingHosts"),
-            URL(fileURLWithPath: "/Library/Microsoft/Edge/NativeMessagingHosts"),
-            // Read last: a host of the same name that Chrome or the system knows comes first.
-            support.appendingPathComponent("Vivaldi/NativeMessagingHosts"),
-            support.appendingPathComponent("com.operasoftware.Opera/NativeMessagingHosts"),
-        ]
-    }
-
     /// The program for `name`, if one is registered and lets this extension in.
-    private static func host(_ name: String, for extensionID: String) throws -> URL {
+    private func host(_ name: String, for extensionID: String) throws -> URL {
         guard name.range(of: #"^[a-z0-9_]+(\.[a-z0-9_]+)*$"#, options: .regularExpression) != nil else {
             throw Refused(why: "Invalid native messaging host name")
         }
@@ -106,7 +89,7 @@ final class ExtensionNative {
 
     /// `runtime.sendNativeMessage`: run, send one, read one, stop.
     func send(_ message: Any, to name: String, from extensionID: String) async throws -> Any? {
-        let program = try Self.host(name, for: extensionID)
+        let program = try host(name, for: extensionID)
         // By its pid only, as in Chrome: a one-shot host is often there to
         // start a program for the user (a player, an editor), which must
         // outlive the answer.
@@ -128,7 +111,7 @@ final class ExtensionNative {
     func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, scope: String,
                         recovery: ExtensionWorkerRecovery) throws {
         guard let name = port.applicationIdentifier else { throw Refused(why: "No host named") }
-        let program = try Self.host(name, for: extensionID)
+        let program = try host(name, for: extensionID)
         // A new port is often a worker starting over; the one before may
         // have left its host behind.
         stopOrphans()

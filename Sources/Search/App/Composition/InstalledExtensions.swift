@@ -8,17 +8,41 @@ final class InstalledExtensions: ExtensionStorage {
     var separateProfiles: Bool { proxy.separateProfiles }
     let activity: any IdleSource = SystemIdleSource()
     let requests: any ExtensionRequests
+    private let folder: URL
     private let settings: UserDefaults
 
-    init(settings: UserDefaults, proxy: BrowserProxy) {
+    init(folder: URL, settings: UserDefaults, proxy: BrowserProxy) {
+        self.folder = folder
         self.settings = settings
         self.proxy = proxy
         requests = StoreRequests(sessions: proxy.sessions)
     }
 
+    /// Where Chromium browsers look, per user and for the whole Mac.
+    var nativeHostFolders: [URL] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let support = home.appendingPathComponent("Library/Application Support")
+        // A probe's world reads its own folder first, so a test can run a
+        // host of its own without leaving a file in a browser's folder.
+        let probe = Store.testing ? [folder.appendingPathComponent("NativeMessagingHosts")] : []
+        return probe + [
+            support.appendingPathComponent("Google/Chrome/NativeMessagingHosts"),
+            support.appendingPathComponent("Chromium/NativeMessagingHosts"),
+            support.appendingPathComponent("Microsoft Edge/NativeMessagingHosts"),
+            support.appendingPathComponent("BraveSoftware/Brave-Browser/NativeMessagingHosts"),
+            support.appendingPathComponent("Arc/User Data/NativeMessagingHosts"),
+            URL(fileURLWithPath: "/Library/Google/Chrome/NativeMessagingHosts"),
+            URL(fileURLWithPath: "/Library/Application Support/Chromium/NativeMessagingHosts"),
+            URL(fileURLWithPath: "/Library/Microsoft/Edge/NativeMessagingHosts"),
+            // Read last: a host of the same name that Chrome or the system knows comes first.
+            support.appendingPathComponent("Vivaldi/NativeMessagingHosts"),
+            support.appendingPathComponent("com.operasoftware.Opera/NativeMessagingHosts"),
+        ]
+    }
+
     func directory(for profile: UUID) -> URL {
-        if profile == Profile.personalID { return Store.folder.appendingPathComponent("Extensions", isDirectory: true) }
-        return Store.folder.appendingPathComponent("ProfileExtensions", isDirectory: true)
+        if profile == Profile.personalID { return folder.appendingPathComponent("Extensions", isDirectory: true) }
+        return folder.appendingPathComponent("ProfileExtensions", isDirectory: true)
             .appendingPathComponent(profile.uuidString, isDirectory: true)
     }
 
@@ -49,7 +73,7 @@ final class InstalledExtensions: ExtensionStorage {
         proxy.forget(profile: profile)
         let root = directory(for: profile)
         guard controller != nil || FileManager.default.fileExists(atPath: root.path) else { return }
-        UserDefaults.standard.removePersistentDomain(forName: suite(profile))
+        settings.removePersistentDomain(forName: suite(profile))
         try? FileManager.default.removeItem(at: root)
         // The profile's website store is erased by Profiles.delete. WebKit
         // keeps extension local storage in a separate, identified store.
