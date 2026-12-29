@@ -5,8 +5,7 @@ import Foundation
 /// The directory must never retain that list or recreate its file (#2118).
 @MainActor
 final class DownloadDirectory {
-    private let file: (UUID) -> URL
-    private let remove: (URL) -> Void
+    private let folder: URL
     private var active = [UUID: Loot]()
     private var deleted = [UUID: LateArrival]()
 
@@ -14,9 +13,10 @@ final class DownloadDirectory {
         weak var list: Loot?
     }
 
-    init(file: @escaping (UUID) -> URL, remove: @escaping (URL) -> Void = Disk.remove) {
-        self.file = file
-        self.remove = remove
+    init(folder: URL) { self.folder = folder }
+
+    private func file(_ id: UUID) -> URL {
+        folder.appendingPathComponent(id == Profile.personalID ? "downloads.json" : "downloads-\(id.uuidString).json")
     }
 
     func wasDeleted(_ id: UUID) -> Bool { deleted[id] != nil }
@@ -38,7 +38,7 @@ final class DownloadDirectory {
         guard id != Profile.personalID, deleted[id] == nil else { return }
         deleted[id] = LateArrival()
         active.removeValue(forKey: id)?.retire()
-        remove(file(id))
+        Disk.remove(file(id))
     }
 }
 

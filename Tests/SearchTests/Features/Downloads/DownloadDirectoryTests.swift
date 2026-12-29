@@ -5,7 +5,7 @@ import XCTest
 extension DownloadDirectory {
     static func transient() -> DownloadDirectory {
         let base = TestWorld.home.appendingPathComponent(UUID().uuidString)
-        return DownloadDirectory(file: { base.appendingPathComponent($0.uuidString + ".json") })
+        return DownloadDirectory(folder: base)
     }
 }
 

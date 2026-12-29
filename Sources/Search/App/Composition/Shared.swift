@@ -14,7 +14,5 @@ enum Shared {
     static let prefs = Preferences()
     static let curtain = Curtain()
     static let floater = Float()
-    static let fetches = Fetches(lists: DownloadDirectory(file: { id in
-        Store.file(id == Profile.personalID ? "downloads.json" : "downloads-\(id.uuidString).json")
-    }))
+    static let fetches = Fetches(lists: DownloadDirectory(folder: Store.folder))
 }
