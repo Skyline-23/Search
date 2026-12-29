@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 import XCTest
@@ -22,6 +23,57 @@ final class AgentControlTests: XCTestCase {
     }
 
     // MARK: - consent
+
+    func testFirstReplyCancelsDeadlineAndReleasesRequest() {
+        let reply = AgentReply()
+        var values = [Int]()
+        weak var retained: NSObject?
+        do {
+            let request = NSObject()
+            retained = request
+            reply.keep(reply.messages.sink { message in
+                _ = request
+                if let value = message["value"] as? Int { values.append(value) }
+                reply.send(["value": 2])
+            })
+        }
+        reply.expire(after: 35)
+        XCTAssertNotNil(retained)
+        reply.send(["value": 1])
+        reply.send(["value": 3])
+        XCTAssertEqual(values, [1])
+        XCTAssertNil(retained)
+        XCTAssertFalse(reply.pending)
+    }
+
+    func testStoppingCancelsPendingAndLatePageSubscriptions() {
+        let reply = AgentReply()
+        let page = PassthroughSubject<Int, Never>()
+        var received = [Int]()
+        var cancelled = 0
+        let source = page.handleEvents(receiveCancel: { cancelled += 1 })
+        reply.keep(source.sink { received.append($0) })
+        reply.cancel()
+        reply.keep(source.sink { received.append($0) })
+        page.send(1)
+        XCTAssertTrue(received.isEmpty)
+        XCTAssertEqual(cancelled, 2)
+    }
+
+    func testDeadlineIsOneAnswerEvenWhenThePageRepliesLater() async {
+        let reply = AgentReply()
+        let expired = expectation(description: "Agent deadline")
+        var replies = [[String: Any]]()
+        reply.keep(reply.messages.sink { value in
+            replies.append(value)
+            expired.fulfill()
+        })
+        reply.expire(after: 0)
+        await fulfillment(of: [expired], timeout: 3)
+        reply.send(["value": 2])
+        XCTAssertEqual(replies.count, 1)
+        XCTAssertEqual((replies.first?["error"] as? [String: Any])?["code"] as? String, "no_answer")
+    }
 
     func testNothingBeforeHelloAndNothingWhileAsking() {
         var consent = AgentConsent()

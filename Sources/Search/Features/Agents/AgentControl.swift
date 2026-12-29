@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import OSLog
 import WebKit
 
@@ -454,6 +455,49 @@ struct AgentRefusal: Error {
     }
 }
 
+/// One in-flight request owns its delivery, deadline and page subscriptions.
+/// An answer may arrive synchronously. Always subscribe before starting work.
+/// Stopping a session drops the whole request, even if WebKit never replies.
+@MainActor
+final class AgentReply {
+    typealias Message = [String: Any]
+
+    private let output = PassthroughSubject<Message, Never>()
+    var messages: AnyPublisher<Message, Never> { output.eraseToAnyPublisher() }
+    private(set) var pending = true
+    private var work = Set<AnyCancellable>()
+
+    func keep(_ subscription: AnyCancellable) {
+        guard pending else { return subscription.cancel() }
+        work.insert(subscription)
+    }
+
+    func expire(after seconds: TimeInterval) {
+        keep(Just(()).delay(for: .seconds(seconds), scheduler: DispatchQueue.main)
+            .sink { [weak self] in
+                self?.send(AgentRefusal(code: "no_answer", message: "No answer within \(Int(seconds)) s").said)
+            })
+    }
+
+    func send(_ message: Message) {
+        guard pending else { return }
+        pending = false
+        output.send(message)
+        finish()
+    }
+
+    func cancel() {
+        guard pending else { return }
+        pending = false
+        finish()
+    }
+
+    private func finish() {
+        output.send(completion: .finished)
+        work.removeAll()
+    }
+}
+
 // MARK: - one connection
 
 @MainActor
@@ -557,11 +601,12 @@ final class AgentSession: ObservableObject, Identifiable {
     fileprivate var outbox = Data()
     fileprivate var writer: DispatchSourceWrite?
     /// Its window closing ends it, asked or allowed.
-    fileprivate var closing: NSObjectProtocol?
+    fileprivate var closing: AnyCancellable?
     fileprivate var bytes = Data()
     fileprivate var inbox: [[String: Any]] = []
-    fileprivate var working = false
-    fileprivate var hello: (([String: Any]) -> Void)?
+    fileprivate var current: AgentReply?
+    fileprivate var working: Bool { current != nil }
+    fileprivate weak var hello: AgentReply?
     fileprivate var pace = AgentPace()
 
     /// p1 → the tab it names. Its own tabs, and yours once listed.
@@ -904,36 +949,32 @@ final class AgentControl: ObservableObject {
             break
         }
         session.inbox.removeFirst()
-        session.working = true
+        let answer = AgentReply()
+        session.current = answer
         if verb != "hello" {
             session.stirred = Date()
             if !session.busy { session.busy = true }
         }
         let delay = verb == "hello" ? 0 : session.pace.delay(at: ProcessInfo.processInfo.systemUptime)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak session] in
-            guard let self, let session, self.has(session) else { return }
-            var answered = false
-            let answer: ([String: Any]) -> Void = { [weak self, weak session] out in
-                guard !answered, let self, let session else { return }
-                answered = true
-                let code = ((out["error"] as? [String: Any])?["code"] as? String) ?? "ok"
-                Self.log.notice("\(verb, privacy: .public) \(request["page"] as? String ?? request["element"] as? String ?? "", privacy: .public) \(code, privacy: .public)")
-                self.say(self.reply(out, to: request), to: session)
-                session.working = false
-                session.stirred = Date()
-                self.pump(session)
-            }
-            // One answer, always: a page that never replies doesn't hold the
-            // agent, or the next request, for ever. You, answering the
-            // question, are not on a clock.
-            if verb != "hello" {
-                let patience = min(60, (request["timeout"] as? Double ?? 20) + 15)
-                DispatchQueue.main.asyncAfter(deadline: .now() + patience) {
-                    answer(AgentRefusal(code: "no_answer", message: "No answer within \(Int(patience)) s").said)
+        answer.keep(answer.messages.sink { [weak self, weak session] out in
+            guard let self, let session else { return }
+            let code = ((out["error"] as? [String: Any])?["code"] as? String) ?? "ok"
+            Self.log.notice("\(verb, privacy: .public) \(request["page"] as? String ?? request["element"] as? String ?? "", privacy: .public) \(code, privacy: .public)")
+            self.say(self.reply(out, to: request), to: session)
+            session.current = nil
+            session.stirred = Date()
+            self.pump(session)
+        })
+        answer.keep(Just(()).delay(for: .seconds(delay), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak session, weak answer] in
+                guard let self, let session, let answer, self.has(session), answer.pending else { return }
+                // Asking the user has no deadline. All other work must leave
+                // room for a later request even if a page stops answering.
+                if verb != "hello" {
+                    answer.expire(after: min(60, max(0, (request["timeout"] as? Double ?? 20) + 15)))
                 }
-            }
-            self.run(verb, request, in: session, answer)
-        }
+                self.run(verb, request, in: session, answer)
+            })
     }
 
     private func reply(_ out: [String: Any], to request: [String: Any]) -> [String: Any] {
@@ -970,12 +1011,13 @@ final class AgentControl: ObservableObject {
             trust.suspend(client: session.client, also: session.admittedBy)
             Self.log.notice("stopped: \(session.client, privacy: .public) is asked about again from now on")
         }
-        session.hello?(AgentRefusal(code: "stopped", message: "Stopped in Search").said)
+        session.hello?.send(AgentRefusal(code: "stopped", message: "Stopped in Search").said)
         session.hello = nil
+        session.current?.cancel()
+        session.current = nil
         session.consent.end()
         // What was said last goes if the socket takes it now; nothing waits.
         flush(session)
-        if let closing = session.closing { NotificationCenter.default.removeObserver(closing) }
         session.closing = nil
         session.writer?.cancel()
         session.writer = nil
@@ -1134,13 +1176,13 @@ final class AgentControl: ObservableObject {
         let hello = session.hello
         session.hello = nil
         if allow, arrive(session) {
-            hello?(["allowed": true, "seesTabs": session.consent.seesTabs, "profile": Self.profileName(session),
+            hello?.send(["allowed": true, "seesTabs": session.consent.seesTabs, "profile": Self.profileName(session),
                     "space": Self.spaceName(session)])
             began(session)
             pump(session)
             askNext()
         } else {
-            hello?(AgentRefusal(code: "not_allowed", message: "You were not allowed to use Search").said)
+            hello?.send(AgentRefusal(code: "not_allowed", message: "You were not allowed to use Search").said)
             // Nobody new for a few seconds, so the same program can't put
             // the question straight back up. Don't Allow All: every one
             // waiting its turn refused too, none of them asked on the way
@@ -1150,7 +1192,7 @@ final class AgentControl: ObservableObject {
                 let rest = sessions.filter { $0 !== session && $0.consent.state == .connected }
                 for other in rest { other.waiting = false }
                 for other in rest {
-                    other.hello?(AgentRefusal(code: "not_allowed", message: "You were not allowed to use Search").said)
+                    other.hello?.send(AgentRefusal(code: "not_allowed", message: "You were not allowed to use Search").said)
                     other.hello = nil
                     end(other, "not allowed, with the rest")
                 }
@@ -1189,12 +1231,12 @@ final class AgentControl: ObservableObject {
 
     /// Its window closing ends it.
     private func watchClosing(_ session: AgentSession) {
-        if let closing = session.closing { NotificationCenter.default.removeObserver(closing) }
-        session.closing = NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification, object: session.browser?.window, queue: .main
-        ) { [weak self, weak session] _ in
-            MainActor.assumeIsolated { if let self, let session { self.end(session, "the window closed") } }
-        }
+        session.closing = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification,
+                                                                object: session.browser?.window)
+            .sink { [weak self, weak session] _ in
+                guard let self, let session else { return }
+                self.end(session, "the window closed")
+            }
     }
 
     /// No space asked for, or the one asked for still there.
@@ -1252,7 +1294,7 @@ final class AgentControl: ObservableObject {
         admitted(session)
         let hello = session.hello
         session.hello = nil
-        hello?(["allowed": true, "seesTabs": session.consent.seesTabs, "remembered": true, "profile": Self.profileName(session),
+        hello?.send(["allowed": true, "seesTabs": session.consent.seesTabs, "remembered": true, "profile": Self.profileName(session),
                 "space": Self.spaceName(session)])
         began(session)
         pump(session)
@@ -1387,8 +1429,8 @@ final class AgentControl: ObservableObject {
 
     // MARK: - the verbs
 
-    private func run(_ verb: String, _ request: [String: Any], in session: AgentSession, _ answer: @escaping ([String: Any]) -> Void) {
-        func refuse(_ refusal: AgentRefusal) { answer(refusal.said) }
+    private func run(_ verb: String, _ request: [String: Any], in session: AgentSession, _ answer: AgentReply) {
+        func refuse(_ refusal: AgentRefusal) { answer.send(refusal.said) }
         guard let registry else {
             refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
             end(session, "no window")
@@ -1447,9 +1489,9 @@ final class AgentControl: ObservableObject {
         do {
             switch verb {
             case "status":
-                answer(["allowed": true, "seesTabs": session.consent.seesTabs, "client": session.client])
+                answer.send(["allowed": true, "seesTabs": session.consent.seesTabs, "client": session.client])
             case "tabs":
-                tabs(session, browser, answer)
+                tabs(session, browser, answer.send)
             case "open":
                 guard let url = AgentRules.address(request["url"] as? String ?? "") else { throw Self.badAddress }
                 let since = Date()
@@ -1457,41 +1499,41 @@ final class AgentControl: ObservableObject {
                 session.own.insert(tab.id)
                 work(on: tab, session)
                 PageRoom.shared.house(tab)
-                settled(tab, session, since: since, from: nil, going: true, timeout: request["timeout"] as? Double ?? 20, answer)
+                settled(tab, session, since: since, from: nil, going: true, timeout: request["timeout"] as? Double ?? 20, answer.send)
             case "go":
                 let tab = try self.tab(request, session, browser, .drive)
                 guard let url = AgentRules.address(request["url"] as? String ?? "") else { throw Self.badAddress }
                 let since = Date(), before = tab.address
                 tab.go(to: url)
-                settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20, answer)
+                settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20, answer.send)
             case "back", "forward":
                 let tab = try self.tab(request, session, browser, .drive)
                 PageRoom.shared.house(tab)
                 let since = Date(), before = tab.address
                 guard verb == "back" ? tab.web.canGoBack : tab.web.canGoForward else {
-                    return answer(describe(tab, session).merging(["moved": false]) { a, _ in a })
+                    return answer.send(describe(tab, session).merging(["moved": false]) { a, _ in a })
                 }
                 if verb == "back" { tab.web.goBack() } else { tab.web.goForward() }
-                settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20, answer)
+                settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20, answer.send)
             case "close":
                 let tab = try self.tab(request, session, browser, .drive)
                 let handle = request["page"] as? String ?? ""
                 browser.close(tab)
                 session.own.remove(tab.id)
                 session.forget(handle)
-                answer(["closed": handle])
+                answer.send(["closed": handle])
             case "read":
-                try read(request, session, browser, answer)
+                try read(request, session, browser, answer.send)
             case "outline":
-                try outline(request, session, browser, answer)
+                try outline(request, session, browser, answer.send)
             case "check":
-                try located(request, session, browser, answer) { try self.check($0, session, browser, answer) }
+                try located(request, session, browser, answer.send) { try self.check($0, session, browser, answer.send) }
             case "click":
-                try located(request, session, browser, answer) { try self.click($0, session, browser, answer) }
+                try located(request, session, browser, answer.send) { try self.click($0, session, browser, answer.send) }
             case "type":
-                try located(request, session, browser, answer) { try self.type($0, session, browser, answer) }
+                try located(request, session, browser, answer.send) { try self.type($0, session, browser, answer.send) }
             case "text":
-                try text(request, session, browser, answer)
+                try text(request, session, browser, answer.send)
             case "press":
                 let tab = try self.tab(request, session, browser, .drive)
                 guard let key = AgentRules.key(request["key"] as? String ?? "") else {
@@ -1502,15 +1544,15 @@ final class AgentControl: ObservableObject {
                 PageRoom.shared.house(tab)
                 let since = Date(), before = tab.address
                 PageHands.key(tab.web, code: key.code, characters: key.characters, flags: key.flags)
-                settled(tab, session, since: since, from: before, timeout: 10, answer)
+                settled(tab, session, since: since, from: before, timeout: 10, answer.send)
             case "scroll":
-                try located(request, session, browser, answer) { try self.scroll($0, session, browser, answer) }
+                try located(request, session, browser, answer.send) { try self.scroll($0, session, browser, answer.send) }
             case "wait_for":
-                try waitFor(request, session, browser, answer)
+                try waitFor(request, session, browser, answer.send)
             case "shot":
-                try shot(request, session, browser, answer)
+                try shot(request, session, browser, answer.send)
             case "bye":
-                answer(["bye": true])
+                answer.send(["bye": true])
                 DispatchQueue.main.async { [weak self] in self?.end(session, "it said goodbye") }
             default:
                 throw AgentRefusal(code: "no_verb", message: "Search doesn't do “\(verb)” for an agent")
