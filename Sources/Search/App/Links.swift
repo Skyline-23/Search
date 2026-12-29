@@ -81,9 +81,9 @@ final class Links: NSObject, NSApplicationDelegate {
             return .terminateCancel
         }
         let waiting = MainActor.assumeIsolated {
-            let app = Shared.windows.application
-            app.imports.beginTermination()
-            return !finishedWaitingForFiles && (app.imports.isBusy || (!Links.systemQuit && app.exports.isSaving))
+            let files = Shared.windows.fileTransfers
+            files.imports.beginTermination()
+            return !finishedWaitingForFiles && (files.imports.isBusy || (!Links.systemQuit && files.exports.isSaving))
         }
         guard waiting else {
             terminationPending = false
@@ -111,8 +111,8 @@ final class Links: NSObject, NSApplicationDelegate {
                 // Five seconds at most: an import or export on a slow disk
                 // doesn't keep Search from quitting.
                 let until = Date().addingTimeInterval(5)
-                let app = Shared.windows.application
-                while app.imports.isBusy || app.exports.isSaving, Date() < until {
+                let files = Shared.windows.fileTransfers
+                while files.imports.isBusy || files.exports.isSaving, Date() < until {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
                 self.finishedWaitingForFiles = true

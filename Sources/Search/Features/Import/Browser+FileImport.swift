@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 extension Browser {
-    var importRecords: ImportRecords { windows.application.importRecords }
+    var importRecords: ImportRecords { fileTransfers.records }
 
     /// Another browser's bookmarks, folders and all — one profile's, or
     /// every profile's when nil — and, behind them, the icons it had for
@@ -116,7 +116,7 @@ extension Browser {
     /// redirect an import to a different store.
     func takePlaces(from source: ImportSource, profile: String? = nil) async -> Int {
         let history = profileStores.mainHistory()
-        let importer = windows.application.historyImport
+        let importer = fileTransfers.history
         let places = await withCheckedContinuation { reply in
             DispatchQueue.global(qos: .userInitiated).async {
                 reply.resume(returning: source.places(profile: profile))
@@ -204,7 +204,7 @@ extension Browser {
     /// there are some here to lose); a no brings nothing in.
     @discardableResult
     func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int, _ dropped: Int) -> Bool)? = nil) async -> FileTake {
-        let imports = windows.application.imports
+        let imports = fileTransfers.imports
         let id = UUID()
         let control = ImportFile.Control { [weak self] progress in
             DispatchQueue.main.async { [weak self] in
@@ -260,7 +260,7 @@ extension Browser {
                 let history = profileStores.mainHistory()
                 fileImport?.completed = 0
                 fileImport?.total = found.places.count
-                places = await windows.application.historyImport.apply(found.places, to: history, control: control) { count in
+                places = await fileTransfers.history.apply(found.places, to: history, control: control) { count in
                     fileImport?.completed = count
                 }
                 if history.retired { control.cancel() }

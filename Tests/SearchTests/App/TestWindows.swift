@@ -29,9 +29,7 @@ extension XCTestCase {
         app.agentAccess = AgentAccess(folder: agentFolder, vault: MemoryVault())
         app.web.trust = TrustAnswers()
         app.web.certificates = ClientCertificates(source: KeychainCertificates())
-        app.exports = FileExports()
-        app.imports = FileImports()
-        app.importRecords = ImportRecords(store: store)
+        app.fileTransfers = TransferServices(store: store, imports: FileImports(), exports: FileExports())
         configure(&app)
         let registry = Browsers.isolated(input: input, application: app)
         addTeardownBlock { @MainActor in

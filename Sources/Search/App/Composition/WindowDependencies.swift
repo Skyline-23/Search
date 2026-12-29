@@ -51,6 +51,7 @@ struct WindowDependencies {
     let floater: Float
     let fetches: Fetches
     let web: WebServices
+    let fileTransfers: TransferServices
     let automation: AutomationServices
     let signIn: SignInServices
     let addressWorker: any AddressSearching
@@ -65,7 +66,8 @@ extension AppDependencies {
         return WindowDependencies(windows: windows, shown: shown, profile: directory.dependencies(for: shown),
                                   preferences: preferences,
                                   defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
-                                  automation: windows.automation, signIn: signIn(), addressWorker: makeAddressWorker(),
+                                  fileTransfers: fileTransfers, automation: windows.automation,
+                                  signIn: signIn(), addressWorker: makeAddressWorker(),
                                   pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)
     }
 }

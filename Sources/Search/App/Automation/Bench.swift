@@ -3440,7 +3440,7 @@ final class Bench {
                 answer(out)
             }
             if let path = request["path"] as? String {
-                let saved = browser.windows.application.exports.save(.spaces(bundle), to: URL(fileURLWithPath: path))
+                let saved = browser.fileTransfers.exports.save(.spaces(bundle), to: URL(fileURLWithPath: path))
                 Task { @MainActor in respond(await saved.value) }
             } else {
                 respond()

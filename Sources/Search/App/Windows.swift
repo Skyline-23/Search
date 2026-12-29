@@ -356,6 +356,7 @@ final class Browsers {
     private(set) lazy var automation = AutomationServices(windows: self)
     private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
     var directory: ProfileDirectory { application.directory }
+    var fileTransfers: TransferServices { application.fileTransfers }
     private let input: WindowInput?
     private var iconSites: AnyCancellable?
 

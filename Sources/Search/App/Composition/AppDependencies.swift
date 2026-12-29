@@ -30,10 +30,7 @@ struct AppDependencies: ApplicationSource {
     var fetches: Fetches
     var agentAccess: AgentAccess
     var web: WebServices
-    var importRecords: ImportRecords
-    var historyImport: HistoryImport
-    var imports: FileImports
-    var exports: FileExports
+    var fileTransfers: TransferServices
     var signIn: () -> SignInServices
     var makeAddressWorker: () -> any AddressSearching
     var makePageFind: () -> any PageFinding
@@ -57,9 +54,7 @@ struct AppDependencies: ApplicationSource {
                          contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),
-        importRecords: ImportRecords(store: Shared.prefs.store),
-        historyImport: HistoryImport(worker: HistoryMergeWorker()),
-        imports: FileImports(), exports: FileExports(),
+        fileTransfers: TransferServices(store: Shared.prefs.store, imports: FileImports(), exports: FileExports()),
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
         directory: Shared.directory,
         otherDevices: { ICloudSync.shared.offers(for: $0) },

@@ -81,7 +81,7 @@ final class FileExports {
 
 extension Browser {
     func export(_ source: FileExports.Source, to file: URL) {
-        windows.application.exports.save(source, to: file, reportingTo: exportReports)
+        fileTransfers.exports.save(source, to: file, reportingTo: exportReports)
     }
 
     /// Constructed only once, on this window's first confirmed export.

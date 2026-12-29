@@ -103,6 +103,7 @@ final class Browser: NSObject, ObservableObject {
     let defaults: UserDefaults
     let profileStores: ProfileDependencies
     let webServices: WebServices
+    let fileTransfers: TransferServices
     let automation: AutomationServices
     let otherDevices: (String) -> [Suggestion]
     let linkStatus = LinkStatus()
@@ -613,6 +614,7 @@ final class Browser: NSObject, ObservableObject {
         curtain = dependencies.curtain
         floater = dependencies.floater
         webServices = dependencies.web
+        fileTransfers = dependencies.fileTransfers
         automation = dependencies.automation
         findSession = FindSession(page: dependencies.pageFind)
         typing = FieldState(worker: dependencies.addressWorker)
