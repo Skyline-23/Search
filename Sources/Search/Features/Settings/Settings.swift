@@ -27,7 +27,7 @@ struct SettingsPanel: View {
 
     @ObservedObject private var updater: Updater
     @State private var updateCheck: AnyCancellable?
-    @ObservedObject private var spotify = SpotifyPlayer.shared
+    @ObservedObject private var spotify: SpotifyPlayer
     @ObservedObject private var shield: Shield
     @ObservedObject private var sync: Sync
     @ObservedObject private var icloud: ICloudSync
@@ -80,6 +80,7 @@ struct SettingsPanel: View {
         icloud = browser.windows.synchronization.cloud
         profiles = browser.profileStores.profiles
         shortcuts = browser.windows.shortcuts
+        spotify = browser.windows.spotify
         updater = browser.windows.updater
         shield = browser.pageServices.loading.shield
         _page = State(initialValue: Page.named(prefs.store.string(forKey: "settings.page") ?? "") ?? .general)

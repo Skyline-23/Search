@@ -90,19 +90,6 @@ struct SpotifySource {
     var timeline: () async -> MediaTimeline? = { nil }
     var seek: (Double) -> Void = { _ in }
 
-    static let live = SpotifySource(
-        running: { SpotifyBridge.running?.processIdentifier },
-        permission: { pid, ask in await SpotifyBridge.shared.permission(pid: pid, ask: ask) },
-        query: { await SpotifyBridge.shared.query() },
-        send: { command in
-            guard SpotifyBridge.running != nil else { return }
-            SpotifyBridge.shared.send(command)
-        },
-        activate: { SpotifyBridge.running?.activate(options: []) },
-        timeline: { await SpotifyBridge.shared.timeline() },
-        seek: { SpotifyBridge.shared.seek($0) }
-    )
-
     static let quiet = SpotifySource(
         running: { nil },
         permission: { _, _ in .notRunning },
@@ -117,7 +104,6 @@ struct SpotifySource {
 /// unanswered Spotify never holds the window and only one ask is in flight.
 final class SpotifyBridge: @unchecked Sendable {
     static let bundleID = "com.spotify.client"
-    static let shared = SpotifyBridge()
 
     private let queue = DispatchQueue(label: "com.officecommun.search.spotify", qos: .utility)
 
@@ -272,7 +258,6 @@ final class SpotifyBridge: @unchecked Sendable {
 /// the sidebar has room for titles and the setting is on (see Player.swift).
 @MainActor
 final class SpotifyPlayer: ObservableObject {
-    static let shared = SpotifyPlayer(source: Store.testing ? .quiet : .live)
     nonisolated static let settingKey = "sidebar.spotify"
     /// How often the open app is asked what it plays.
     static let interval: Duration = .milliseconds(1500)
@@ -307,7 +292,11 @@ final class SpotifyPlayer: ObservableObject {
     /// can't put back the state it was asked to leave.
     private var look = 0
 
-    init(source: SpotifySource) {
+    private let sessions: ProxySessions?
+    private(set) lazy var artwork = sessions.map(SpotifyArtwork.init)
+
+    init(source: SpotifySource, sessions: ProxySessions?) {
+        self.sessions = sessions
         self.source = source
     }
 
@@ -355,7 +344,7 @@ final class SpotifyPlayer: ObservableObject {
     private func start() {
         guard task == nil else { return }
         task = Task { [weak self] in
-            while !Task.isCancelled {
+            while !Task.isCancelled, self != nil {
                 await self?.refresh()
                 if Task.isCancelled { break }
                 do { try await Task.sleep(for: Self.interval) } catch { break }
@@ -588,7 +577,7 @@ struct SpotifyRow: View {
 
     private var artworkLine: some View {
         HStack(spacing: 8) {
-            SpotifyArtworkView(urlString: player.track?.artworkURL, side: coverSide)
+            SpotifyArtworkView(provider: player.artwork, urlString: player.track?.artworkURL, side: coverSide)
             VStack(alignment: .leading, spacing: 2) {
                 MarqueeText(text: player.track?.title ?? player.label, size: prefs.sideTitle,
                             weight: .medium, colour: titleColour, hovering: hoveringTitle)
@@ -717,6 +706,7 @@ private struct SpotifyPressStyle: ButtonStyle {
 /// it arrives or when Spotify gives no usable address. Kept in memory by
 /// address, so the every-interval look at Spotify never fetches it again.
 struct SpotifyArtworkView: View {
+    let provider: SpotifyArtwork?
     let urlString: String?
     let side: CGFloat
     @State private var image: NSImage?
@@ -740,7 +730,7 @@ struct SpotifyArtworkView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .task(id: urlString) {
             image = nil
-            let loaded = await SpotifyArtwork.shared.image(for: urlString)
+            let loaded = await provider?.image(for: urlString)
             guard !Task.isCancelled else { return }
             image = loaded
         }
@@ -752,7 +742,9 @@ struct SpotifyArtworkView: View {
 /// a missing, failed or non-web address simply leaves the placeholder.
 @MainActor
 final class SpotifyArtwork {
-    static let shared = SpotifyArtwork()
+    private let sessions: ProxySessions
+
+    init(sessions: ProxySessions) { self.sessions = sessions }
 
     private let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
@@ -778,10 +770,10 @@ final class SpotifyArtwork {
         let key = url.absoluteString
         if let hit = cache.object(forKey: key as NSString) { return hit }
         if let running = tasks[key] { return await running.value }
-        let session = ProxyNetwork.kept("spotify-artwork") {
+        let session = sessions.kept("spotify-artwork") {
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = 8
-            ProxyNetwork.stamp(config)
+            sessions.stamp(config)
             return URLSession(configuration: config)
         }
         let task = Task<NSImage?, Never> {

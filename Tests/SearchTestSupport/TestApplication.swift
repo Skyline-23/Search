@@ -68,6 +68,7 @@ extension XCTestCase {
                                    workspace: NotificationCenter(), preferences: prefs)
         )
         return AppDependencies(
+            spotify: SpotifyPlayer(source: .quiet, sessions: nil),
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
             pages: pages,

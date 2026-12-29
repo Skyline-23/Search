@@ -21,7 +21,7 @@ struct SideBar: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject private var agents: AgentControl
     @ObservedObject private var updater: Updater
-    @ObservedObject private var spotify = SpotifyPlayer.shared
+    @ObservedObject private var spotify: SpotifyPlayer
     @Environment(\.colorScheme) private var colourScheme
     /// On the window's ground, beside the page's card (see CardEdge): the
     /// ground's colour and no edge of its own, the card's edge being the line.
@@ -71,6 +71,7 @@ struct SideBar: View {
          edges: HeldEdges? = nil, pointer: ColumnPointer? = nil) {
         self.browser = browser
         self.prefs = prefs
+        spotify = browser.windows.spotify
         updater = browser.windows.updater
         self.onFrame = onFrame
         self.corner = corner

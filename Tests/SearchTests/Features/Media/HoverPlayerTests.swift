@@ -27,7 +27,7 @@ import XCTest
         source.query = { .playing(SpotifyTrack(title: "Track", artist: "Artist")) }
         source.timeline = { MediaTimeline(15, 180) }
         source.seek = { seeks.append($0) }
-        let player = SpotifyPlayer(source: source)
+        let player = SpotifyPlayer(source: source, sessions: nil)
         player.seekFromRow(1)
         await player.refresh()
         let timing = await player.timingFromRow()

@@ -318,6 +318,7 @@ final class WindowScopeTests: XCTestCase {
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
             var proxy: BrowserProxy { fallback.proxy }
+            var spotify: SpotifyPlayer { fallback.spotify }
             var updater: Updater { fallback.updater }
             var shortcuts: ShortcutStore { fallback.shortcuts }
             var directory: ProfileDirectory { fallback.directory }

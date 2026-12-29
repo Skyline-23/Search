@@ -57,7 +57,7 @@ extension PreferenceEnvironment {
         case .iCloudSync(let enabled):
             guard let cloud = windows?.synchronization.cloud else { return }
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
-        case .spotify(let value): SpotifyPlayer.shared.setEnabled(value)
+        case .spotify(let value): windows?.spotify.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
         case .https(let value): HTTPSFirst.on = value
         case .clickIDs(let value): ClickIDs.on = value

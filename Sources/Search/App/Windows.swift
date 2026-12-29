@@ -362,6 +362,7 @@ final class Browsers {
     private(set) lazy var quitConfirmation = QuitConfirmation(settings: preferences.store)
     var appleKeeper: ApplePasswords { application.signIn.apple.keeper }
     var proxy: BrowserProxy { source.proxy }
+    var spotify: SpotifyPlayer { source.spotify }
     var updater: Updater { source.updater }
     var shortcuts: ShortcutStore { source.shortcuts }
 

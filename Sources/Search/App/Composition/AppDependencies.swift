@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 protocol ApplicationSource {
     var proxy: BrowserProxy { get }
+    var spotify: SpotifyPlayer { get }
     var updater: Updater { get }
     var shortcuts: ShortcutStore { get }
     var preferences: Preferences { get }
@@ -19,6 +20,7 @@ protocol ApplicationSource {
 /// feature receives its own inputs when the owner of its state is made.
 @MainActor
 struct AppDependencies: ApplicationSource {
+    let spotify: SpotifyPlayer
     let updater: Updater
     let preferences: Preferences
     var directory: ProfileDirectory

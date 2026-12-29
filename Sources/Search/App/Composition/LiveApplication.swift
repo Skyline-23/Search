@@ -22,6 +22,9 @@ final class LiveApplication: ApplicationSource {
         temporary: FileManager.default.temporaryDirectory)
     private lazy var assistance = PageAssistance(settings: settings, folder: folder, temporaryKeys: Store.testing)
     private var addOns: AnyCancellable?
+    private(set) lazy var spotify = SpotifyPlayer(
+        source: Store.testing ? .quiet : .application(SpotifyBridge()),
+        sessions: Store.testing ? nil : proxy.sessions)
     private(set) lazy var updater: Updater = {
         let updater = Updater(settings: settings, source: SignedUpdates())
         addOns = updater.bulletins.sink { [weak self] bulletin in
@@ -119,7 +122,7 @@ final class LiveApplication: ApplicationSource {
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )
         return AppDependencies(
-            updater: updater, preferences: preferences, directory: directory, agentAccess: agentAccess,
+            spotify: spotify, updater: updater, preferences: preferences, directory: directory, agentAccess: agentAccess,
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
@@ -248,4 +251,21 @@ private final class ApplicationAppleConnections: AppleConnections {
 
 private struct SubscriptionDownloads: FilterDownloads {
     func fetch(_ url: URL) async throws -> Data { try await CustomFilters.download(url) }
+}
+
+private extension SpotifySource {
+    static func application(_ bridge: SpotifyBridge) -> SpotifySource {
+        SpotifySource(
+            running: { SpotifyBridge.running?.processIdentifier },
+            permission: { pid, ask in await bridge.permission(pid: pid, ask: ask) },
+            query: { await bridge.query() },
+            send: { command in
+                guard SpotifyBridge.running != nil else { return }
+                bridge.send(command)
+            },
+            activate: { SpotifyBridge.running?.activate(options: []) },
+            timeline: { await bridge.timeline() },
+            seek: { bridge.seek($0) }
+        )
+    }
 }
