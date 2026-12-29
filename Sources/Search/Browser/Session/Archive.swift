@@ -43,15 +43,18 @@ final class Archive: ObservableObject {
     /// Its profile deleted: nothing more is written.
     private var retired = false
 
-    init(file name: String) {
-        file = Store.file(name)
-        let saved = (try? Data(contentsOf: file)).flatMap { try? Archive.decoder.decode([Archived].self, from: $0) }
+    private let writer: FileWriter
+
+    init(file: URL, writer: FileWriter) {
+        self.file = file
+        self.writer = writer
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let saved = (try? Data(contentsOf: file)).flatMap { try? decoder.decode([Archived].self, from: $0) }
         tabs = Archive.trimmed(saved ?? [], now: Date())
     }
 
     // MARK: - each profile's
-
-    private static var made: [UUID: Archive] = [:]
 
     /// archive.json for Personal, one of its own for each other profile, as
     /// history is (see ProfileLibraries.history).
@@ -59,18 +62,9 @@ final class Archive: ObservableObject {
         profile == Profile.personalID ? "archive.json" : "archive-\(profile.uuidString).json"
     }
 
-    static func of(_ profile: UUID) -> Archive {
-        if let archive = made[profile] { return archive }
-        let archive = Archive(file: fileName(of: profile))
-        made[profile] = archive
-        return archive
-    }
-
-    /// A profile deleted: its archive emptied and its file gone, opened
-    /// this run or not.
-    static func forget(profile: UUID) {
-        made.removeValue(forKey: profile)?.retired = true
-        Disk.remove(Store.file(fileName(of: profile)))
+    func retire() {
+        retired = true
+        tabs = []
     }
 
     // MARK: - changing it
@@ -133,26 +127,13 @@ final class Archive: ObservableObject {
 
     private func save() {
         guard !retired else { return }
-        let snapshot = tabs
-        Disk.write(file) { try? Archive.encoder.encode(snapshot) }
+        writer.writeJSON(tabs, to: file, iso8601: true)
     }
-
-    nonisolated private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }()
-
-    nonisolated private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
 }
 
 extension Browser {
     /// This window's profile's.
-    var archive: Archive { Archive.of(profileID) }
+    var archive: Archive { windows.journals.archive(for: profileID) }
 
     /// Closing one by itself (Closing.swift): into the archive first. Its
     /// address as the tab knows it, asleep or not; Search's own pages are

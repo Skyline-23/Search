@@ -10,6 +10,8 @@ import WebKit
 final class LiveApplication: ApplicationSource {
     private let settings: UserDefaults
     private let folder: URL
+    private let writer = FileWriter(backups: ProfileArchives())
+    private(set) lazy var journals = WindowJournals(folder: folder, writer: writer)
     private let deletion = AppProfileDeletion()
     private let sync = SyncEnvironment.application
     private weak var registry: Browsers?
@@ -143,6 +145,7 @@ final class LiveApplication: ApplicationSource {
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
         return AppDependencies(
+            journals: journals,
             spotify: spotify, updater: updater, preferences: preferences, directory: directory, agentAccess: agentAccess,
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),

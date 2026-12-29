@@ -12,19 +12,18 @@ final class ArchiveTests: XCTestCase {
         super.setUp()
     }
 
-    private var files: [String] = []
+    private let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private let writer = FileWriter(backups: nil)
+    private lazy var journals = WindowJournals(folder: folder, writer: writer)
 
     override func tearDown() {
-        for name in files { try? FileManager.default.removeItem(at: Store.file(name)) }
-        files = []
+        writer.drain()
+        try? FileManager.default.removeItem(at: folder)
         super.tearDown()
     }
 
-    /// An archive on a file of its own, removed with the test.
     private func fresh() -> Archive {
-        let name = "archive-test-\(UUID().uuidString).json"
-        files.append(name)
-        return Archive(file: name)
+        Archive(file: folder.appendingPathComponent(UUID().uuidString + ".json"), writer: writer)
     }
 
     private func site(_ i: Int) -> URL { URL(string: "https://site\(i).example/page")! }
@@ -105,43 +104,62 @@ final class ArchiveTests: XCTestCase {
         let closed = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 600).rounded())
         archive.add(site(1), title: "One", at: closed.addingTimeInterval(-1))
         archive.add(site(2), title: "Two", at: closed)
-        Disk.drain()
-        let again = Archive(file: archive.file.lastPathComponent)
+        writer.drain()
+        let again = Archive(file: archive.file, writer: writer)
         XCTAssertEqual(again.tabs, archive.tabs)
         XCTAssertEqual(again.tabs.first?.closed, closed)
 
         again.clear()
-        Disk.drain()
-        XCTAssertTrue(Archive(file: archive.file.lastPathComponent).tabs.isEmpty)
+        writer.drain()
+        XCTAssertTrue(Archive(file: archive.file, writer: writer).tabs.isEmpty)
+    }
+
+    func testReusingAProfileIDCannotShareOrReviveAnArchive() {
+        let otherWriter = FileWriter(backups: nil)
+        let other = WindowJournals(folder: folder.appendingPathComponent("other"), writer: otherWriter)
+        let id = Profile.personalID
+        let deleted = journals.archive(for: id)
+        let kept = other.archive(for: id)
+        XCTAssertFalse(deleted === kept)
+        deleted.add(site(1), title: "First")
+        kept.add(site(2), title: "Second")
+        journals.forgetArchive(profile: id)
+        deleted.add(site(3), title: "Late")
+        writer.drain()
+        otherWriter.drain()
+        XCTAssertTrue(deleted.tabs.isEmpty)
+        XCTAssertTrue(journals.archive(for: id).tabs.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: deleted.file.path))
+        XCTAssertEqual(kept.tabs.map(\.url), [site(2)])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.file.path))
     }
 
     func testEachProfileKeepsItsOwn() {
         let mine = UUID(), theirs = UUID()
-        files += [Archive.fileName(of: mine), Archive.fileName(of: theirs)]
         defer {
-            Archive.forget(profile: mine)
-            Archive.forget(profile: theirs)
-            Disk.drain()
+            journals.forgetArchive(profile: mine)
+            journals.forgetArchive(profile: theirs)
+            writer.drain()
         }
         XCTAssertEqual(Archive.fileName(of: Profile.personalID), "archive.json")
         XCTAssertNotEqual(Archive.fileName(of: mine), Archive.fileName(of: theirs))
-        XCTAssertTrue(Archive.of(mine) === Archive.of(mine), "one per profile")
+        XCTAssertTrue(journals.archive(for: mine) === journals.archive(for: mine), "one per profile")
 
-        Archive.of(mine).add(site(1), title: "Mine")
-        Archive.of(theirs).add(site(2), title: "Theirs")
-        XCTAssertEqual(Archive.of(mine).tabs.map(\.title), ["Mine"])
-        XCTAssertEqual(Archive.of(theirs).tabs.map(\.title), ["Theirs"])
+        journals.archive(for: mine).add(site(1), title: "Mine")
+        journals.archive(for: theirs).add(site(2), title: "Theirs")
+        XCTAssertEqual(journals.archive(for: mine).tabs.map(\.title), ["Mine"])
+        XCTAssertEqual(journals.archive(for: theirs).tabs.map(\.title), ["Theirs"])
 
         // Cleared in one, the other keeps its own.
-        Archive.of(theirs).clear()
-        XCTAssertEqual(Archive.of(mine).tabs.map(\.title), ["Mine"])
+        journals.archive(for: theirs).clear()
+        XCTAssertEqual(journals.archive(for: mine).tabs.map(\.title), ["Mine"])
 
         // A profile deleted: its file gone, and nothing of it comes back.
-        Disk.drain()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: Store.file(Archive.fileName(of: mine)).path))
-        Archive.forget(profile: mine)
-        Disk.drain()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file(Archive.fileName(of: mine)).path))
-        XCTAssertTrue(Archive.of(mine).tabs.isEmpty)
+        writer.drain()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(Archive.fileName(of: mine)).path))
+        journals.forgetArchive(profile: mine)
+        writer.drain()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(Archive.fileName(of: mine)).path))
+        XCTAssertTrue(journals.archive(for: mine).tabs.isEmpty)
     }
 }

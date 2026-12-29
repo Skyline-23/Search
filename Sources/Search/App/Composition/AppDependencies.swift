@@ -4,6 +4,7 @@ import Foundation
 /// resolves this input only once, on first use.
 @MainActor
 protocol ApplicationSource {
+    var journals: WindowJournals { get }
     var proxy: BrowserProxy { get }
     var spotify: SpotifyPlayer { get }
     var updater: Updater { get }
@@ -20,6 +21,7 @@ protocol ApplicationSource {
 /// feature receives its own inputs when the owner of its state is made.
 @MainActor
 struct AppDependencies: ApplicationSource {
+    let journals: WindowJournals
     let spotify: SpotifyPlayer
     let updater: Updater
     let preferences: Preferences

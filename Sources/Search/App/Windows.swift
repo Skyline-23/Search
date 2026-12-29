@@ -349,6 +349,7 @@ final class Browsers {
     let twins = Twins()
     let pins: PinLibrary
     private(set) lazy var liveFolders = LiveFolders(library: pins, preferences: application.preferences)
+    var journals: WindowJournals { source.journals }
     let records: WindowRecords
     let sessions: any SessionRows
     private let source: any ApplicationSource

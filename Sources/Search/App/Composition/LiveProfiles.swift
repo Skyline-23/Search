@@ -32,7 +32,7 @@ private struct LiveProfileCleanup: ProfileCleanup {
     func forgetSignIns(_ profile: UUID) { windows.pageServices.sessions.sharing.forget(profile: profile) }
 
     func eraseClosedTabs(_ profile: UUID) {
-        Archive.forget(profile: profile)
+        windows.journals.forgetArchive(profile: profile)
         ClosedWindows.forget(profileID: profile)
     }
 }

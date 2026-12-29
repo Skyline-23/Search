@@ -102,6 +102,7 @@ final class Links: NSObject, NSApplicationDelegate {
         windows.flush()
         // And the bookmarks or downloads list saved a moment ago, still on
         // their way to the disk.
+        windows.journals.writer.drain()
         Disk.drain()
         // No app an extension started stays running once Search has gone,
         // as with Chrome (idea 1549).

@@ -22,6 +22,7 @@ extension XCTestCase {
         let connections = TestPageConnections()
         let transports = ProxySessions()
         let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests, sessions: transports)
+        let writer = FileWriter(backups: nil)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(preferences: prefs)
@@ -31,6 +32,7 @@ extension XCTestCase {
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
         let apple = ApplePasswords(helper: StandInLink(), prefs: prefs)
         addTeardownBlock { @MainActor in
+            writer.drain()
             extensions.clear()
             for id in ["lite", "full"] { store.removePersistentDomain(forName: packages.suite(id)) }
             store.removePersistentDomain(forName: domain)
@@ -77,6 +79,7 @@ extension XCTestCase {
                                    workspace: NotificationCenter(), preferences: prefs)
         )
         return AppDependencies(
+            journals: WindowJournals(folder: folder, writer: writer),
             spotify: SpotifyPlayer(source: .quiet, sessions: nil),
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
