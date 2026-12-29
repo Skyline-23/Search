@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 /// A reset for the site in front, in the store that page uses.
@@ -41,14 +42,17 @@ final class SiteDataReload {
         }
     }
 
+    /// Recheck both before and after clearing. A delayed answer must not
+    /// reset a page that replaced the one that asked.
     func run(site: String, in store: WKWebsiteDataStore, over web: WKWebView,
-                    stillThere: @escaping @MainActor () -> Bool,
-                    reload: @escaping @MainActor () -> Void,
-                    present: @MainActor (NSAlert, WKWebView, @escaping (NSApplication.ModalResponse) -> Void) -> Void = {
-                        Dialogs.show($0, over: $1, then: $2)
-                    }) {
+             stillThere: @MainActor () -> Bool,
+             present: @MainActor (NSAlert, WKWebView) -> Future<NSApplication.ModalResponse, Never> = {
+                 Dialogs.response($0, over: $1)
+             }) async -> Bool {
         let key: StoreKey = store.isPersistent ? .persistent(store.identifier) : .ephemeral(ObjectIdentifier(store))
-        guard web.window?.attachedSheet == nil, clearing.insert(key).inserted else { return }
+        guard !Task.isCancelled, stillThere(), web.window?.attachedSheet == nil,
+              clearing.insert(key).inserted else { return false }
+        defer { clearing.remove(key) }
         let alert = NSAlert()
         alert.messageText = "Clear data for \(site) and reload?"
         alert.informativeText = "This clears cookies, storage and cached files. You may lose unsaved work or have to sign in again, even in other tabs."
@@ -56,14 +60,9 @@ final class SiteDataReload {
         alert.addButton(withTitle: "Clear and Reload").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.buttons.first?.keyEquivalent = ""
-        present(alert, web) { [self] answer in
-            guard answer == .alertFirstButtonReturn else { clearing.remove(key); return }
-            Task { @MainActor in
-                defer { clearing.remove(key) }
-                guard stillThere() else { return }
-                await clear(site, in: store)
-                if stillThere() { reload() }
-            }
-        }
+        let answer = await present(alert, web).value
+        guard answer == .alertFirstButtonReturn, !Task.isCancelled, stillThere() else { return false }
+        await clear(site, in: store)
+        return !Task.isCancelled && stillThere()
     }
 }

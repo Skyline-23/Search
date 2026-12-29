@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -30,21 +31,40 @@ final class SiteDataReloadTests: WindowTestCase {
         XCTAssertNil(SiteDataReload.site(at: URL(string: "search://settings")))
     }
 
-    func testAsksAgainAfterCancel() {
+    func testAsksAgainAfterCancel() async {
         _ = NSApplication.shared
         let web = view(in: .nonPersistent())
         var prompts = 0
         for _ in 0..<2 {
-            sessions.resets.run(site: "example.com", in: web.configuration.websiteDataStore, over: web,
-                               stillThere: { true }, reload: { XCTFail("A cancelled reset reloaded the page") },
-                               present: { alert, _, reply in
+            let shouldReload = await sessions.resets.run(site: "example.com", in: web.configuration.websiteDataStore,
+                                                  over: web, stillThere: { true }) { alert, _ in
                 prompts += 1
                 XCTAssertEqual(alert.messageText, "Clear data for example.com and reload?")
                 XCTAssertFalse(alert.showsSuppressionButton)
-                reply(.alertSecondButtonReturn)
-            })
+                return Future { $0(.success(.alertSecondButtonReturn)) }
+            }
+            XCTAssertFalse(shouldReload, "A cancelled reset reloaded the page")
         }
         XCTAssertEqual(prompts, 2)
+    }
+
+    func testLeavingThePageWhileTheSheetIsOpenKeepsItsData() async throws {
+        _ = NSApplication.shared
+        let store = WKWebsiteDataStore.nonPersistent()
+        let page = view(in: store)
+        let marker = try XCTUnwrap(HTTPCookie(properties: [
+            .name: "marker", .value: "kept", .domain: "example.com", .path: "/",
+        ]))
+        await store.httpCookieStore.setCookie(marker)
+        var current = true
+        let reload = await sessions.resets.run(site: "example.com", in: store, over: page,
+                                              stillThere: { current }) { _, _ in
+            current = false
+            return Future { $0(.success(.alertFirstButtonReturn)) }
+        }
+        XCTAssertFalse(reload)
+        let left = await store.httpCookieStore.allCookies()
+        XCTAssertEqual(left.map(\.value), ["kept"])
     }
 
     func testClearsBeforeReloadAndKeepsOtherSitesAndStores() async throws {
@@ -74,10 +94,11 @@ final class SiteDataReloadTests: WindowTestCase {
         let delegate = Navigation { loaded.fulfill() }
         target.navigationDelegate = delegate
         let site = try XCTUnwrap(SiteDataReload.site(at: address))
-        sessions.resets.run(site: site, in: store, over: target, stillThere: { true },
-                           reload: { target.reloadFromOrigin() }, present: { _, _, reply in
-            reply(.alertFirstButtonReturn)
-        })
+        let shouldReload = await sessions.resets.run(site: site, in: store, over: target, stillThere: { true }) { _, _ in
+            Future { $0(.success(.alertFirstButtonReturn)) }
+        }
+        XCTAssertTrue(shouldReload)
+        if shouldReload { target.reloadFromOrigin() }
         await fulfillment(of: [loaded], timeout: 10)
         withExtendedLifetime(delegate) {}
         let reset = try await data(in: target)

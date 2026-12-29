@@ -2636,12 +2636,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let address = siteDataReloadAddress, let site = SiteDataReload.site(at: address), let web = built else { return }
         let token = loadGeneration
         let store = web.configuration.websiteDataStore
-        services.sessions.resets.run(site: site, in: store, over: web, stillThere: { [weak self, weak web] in
-            guard let self, let web else { return false }
-            return self.built === web && self.loadGeneration == token && self.siteDataReloadAddress == address
-        }, reload: { [weak self] in
-            self?.reload(fromOrigin: true)
-        })
+        let resets = services.sessions.resets
+        Task { @MainActor [weak self, weak web] in
+            guard let web else { return }
+            let reload = await resets.run(site: site, in: store, over: web) { [weak self] in
+                guard let self else { return false }
+                return built === web && loadGeneration == token && siteDataReloadAddress == address
+            }
+            if reload { self?.reload(fromOrigin: true) }
+        }
     }
 
     func stop() {

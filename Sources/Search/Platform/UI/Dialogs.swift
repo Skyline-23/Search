@@ -653,6 +653,10 @@ enum Dialogs {
     /// For tests: "Stop this page from asking" ticked wherever it is offered.
     static var stopsInTest = false
 
+    static func response(_ alert: NSAlert, over web: WKWebView) -> Future<NSApplication.ModalResponse, Never> {
+        Future { resolve in show(alert, over: web) { resolve(.success($0)) } }
+    }
+
     static func show(
         _ alert: NSAlert,
         over webView: WKWebView,
