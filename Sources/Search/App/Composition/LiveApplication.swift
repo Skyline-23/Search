@@ -71,7 +71,8 @@ final class LiveApplication: ApplicationSource {
         precondition(registry == nil)
         let rows = DiskSessionRows()
         let pins = PinLibrary(files: .disk(sessions: rows, directory: directory), changes: .default)
-        let windows = Browsers(pins: pins, records: .disk, sessions: rows, input: .application, application: self)
+        let records = DiskWindowRecords(file: folder.appendingPathComponent("windows.json"), writer: writer)
+        let windows = Browsers(pins: pins, records: records, sessions: rows, input: .application, application: self)
         registry = windows
         deletion.windows = windows
         return windows

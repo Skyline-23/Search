@@ -229,25 +229,34 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertTrue(two.all.isEmpty)
     }
 
+    func testTwoJournalsCanReopenTheSameFileNameIndependently() {
+        let first = isolatedLibrary(), second = isolatedLibrary()
+        func disk(_ library: TestLibrary) -> DiskWindowRecords {
+            DiskWindowRecords(file: library.folder.appendingPathComponent("windows.json"), writer: library.writer)
+        }
+        let a = WindowRecord(), b = WindowRecord()
+        disk(first).write([a], false)
+        disk(second).write([b], true)
+        first.writer.drain()
+        XCTAssertEqual(disk(first).read().map(\.id), [a.id])
+        XCTAssertEqual(disk(second).read().map(\.id), [b.id])
+    }
+
     func testFirstWindowReadsTheJournalOnlyOnceAndNewWindowsDoNotReadIt() {
-        var reads = 0
         var opening = WindowRecord()
         opening.folded = true
         opening.pinless = true
-        let journal = WindowRecords(read: {
-            reads += 1
-            return [opening]
-        }, write: { _, _ in })
+        let journal = TestWindowRecords([opening])
         let windows = isolatedWindows(records: journal)
         let first = windows.makeWindow(record: nil)
         defer { first.closeAll() }
         XCTAssertTrue(first.folded)
         XCTAssertTrue(first.pinless)
-        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(journal.reads, 1)
         let another = windows.makeWindow(record: WindowRecord())
         defer { another.closeAll() }
         XCTAssertFalse(another.pinless)
-        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(journal.reads, 1)
     }
 
     func testAnInjectedWindowCannotRestoreAnotherRegistrysTabs() throws {
@@ -291,8 +300,7 @@ final class WindowScopeTests: XCTestCase {
 
     func testClosingTheFileOwnerHandsItsFilesToTheSurvivingWindow() throws {
         let app = isolatedApplication()
-        var journal: [WindowRecord] = []
-        let records = WindowRecords(read: { journal }, write: { records, _ in journal = records })
+        let records = TestWindowRecords()
         let rows = TestSessionRows()
         let windows = Browsers(pins: .isolated, records: records, sessions: rows, application: app)
         let first = windows.makeWindow(record: WindowRecord())
@@ -310,12 +318,12 @@ final class WindowScopeTests: XCTestCase {
         first.writeSession(now: true)
         other.writeSession(now: true)
         XCTAssertEqual(rows.files[space]?.tabs.map(\.url), ["https://first.example/"])
-        XCTAssertEqual(journal.last?.rows[space.uuidString]?.tabs.map(\.url), ["https://second.example/"])
+        XCTAssertEqual(records.saved.last?.rows[space.uuidString]?.tabs.map(\.url), ["https://second.example/"])
 
         windows.discard(first)
         XCTAssertTrue(other.usesFiles)
         XCTAssertTrue(other.record.rows.isEmpty)
-        XCTAssertEqual(journal.map(\.id), [other.record.id])
+        XCTAssertEqual(records.saved.map(\.id), [other.record.id])
         XCTAssertEqual(rows.files[space]?.tabs.map(\.url), ["https://second.example/"])
     }
 
@@ -335,11 +343,7 @@ final class WindowScopeTests: XCTestCase {
         var copy = loose
         copy.name = "Same tab, named in the second window"
         sibling.rows[space.id.uuidString] = Session.Shape(tabs: [copy], active: 0)
-        var journal = [first, sibling]
-        let records = WindowRecords(read: { journal }, write: { value, now in
-            XCTAssertTrue(now)
-            journal = value
-        })
+        let records = TestWindowRecords([first, sibling])
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
             var journals: WindowJournals { fallback.journals }
@@ -366,10 +370,11 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertTrue(windows.shortcuts === inputs.tools.shortcuts)
         windows.startFresh(spaces: [space], settings: store)
         XCTAssertEqual(rows.writes.map(\.space), [space.id])
+        XCTAssertFalse(records.deferred)
         XCTAssertTrue(rows.writes.allSatisfy(\.immediately))
         let file = rows.read(space.id)
         XCTAssertEqual(file.tabs.map(\.url), [named.url])
         XCTAssertEqual(file.active, -1)
-        XCTAssertEqual(journal.map(\.id), [first.id])
+        XCTAssertEqual(records.saved.map(\.id), [first.id])
     }
 }

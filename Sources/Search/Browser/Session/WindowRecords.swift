@@ -3,22 +3,26 @@ import Foundation
 /// The journal lists the windows in one application. The oldest window
 /// in each profile also uses per-space files for compatibility.
 @MainActor
-struct WindowRecords {
-    var read: () -> [WindowRecord]
-    var write: ([WindowRecord], Bool) -> Void
+protocol WindowRecords {
+    func read() -> [WindowRecord]
+    func write(_ records: [WindowRecord], _ now: Bool)
+}
 
-    static var disk: WindowRecords {
-        WindowRecords(read: {
-            let file = Store.file("windows.json")
-            guard let data = try? Data(contentsOf: file) else { return [] }
-            if let records = decode(data) { return records }
-            // A damaged journal can be the only remaining copy of tabs
-            // from other windows. Keep it and try the last readable backup.
-            let recovered = Store.recover(file) { decode($0) != nil }
-            return recovered.flatMap(decode) ?? []
-        }, write: { records, now in
-            Disk.write(Store.file("windows.json"), now: now) { try? JSONEncoder().encode(records) }
-        })
+struct DiskWindowRecords: WindowRecords {
+    let file: URL
+    let writer: FileWriter
+
+    func read() -> [WindowRecord] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        if let records = Self.decode(data) { return records }
+        // A damaged journal can be the only remaining copy of tabs
+        // from other windows. Keep it and try the last readable backup.
+        let recovered = writer.recover(file) { Self.decode($0) != nil }
+        return recovered.flatMap(Self.decode) ?? []
+    }
+
+    func write(_ records: [WindowRecord], _ now: Bool) {
+        writer.writeJSON(records, to: file, now: now)
     }
 
     private nonisolated static func decode(_ data: Data) -> [WindowRecord]? {

@@ -22,13 +22,31 @@ final class TestSessionRows: SessionRows {
     }
 }
 
+@MainActor
+final class TestWindowRecords: WindowRecords {
+    private(set) var saved: [WindowRecord]
+    private(set) var reads = 0
+    private(set) var deferred = false
+
+    init(_ records: [WindowRecord] = []) { saved = records }
+
+    func read() -> [WindowRecord] {
+        reads += 1
+        return saved
+    }
+
+    func write(_ records: [WindowRecord], _ now: Bool) {
+        saved = records
+        if !now { deferred = true }
+    }
+}
+
 extension Browsers {
     /// Giving a window a private pin library must not leave its rows backed
     /// by the process-wide session files. Each call owns both stores.
-    static func isolated(records: WindowRecords? = nil, input: WindowInput? = nil,
+    static func isolated(records: (any WindowRecords)? = nil, input: WindowInput? = nil,
                          application: AppDependencies, pins: PinLibrary? = nil) -> Browsers {
-        var saved = [WindowRecord]()
-        let journal = records ?? WindowRecords(read: { saved }, write: { value, _ in saved = value })
+        let journal = records ?? TestWindowRecords()
         let files = TestSessionRows()
         return Browsers(pins: pins ?? .isolated, records: journal, sessions: files, input: input, application: application)
     }
@@ -36,7 +54,7 @@ extension Browsers {
 
 @MainActor
 extension XCTestCase {
-    func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil, folder: URL? = nil,
+    func isolatedWindows(input: WindowInput? = nil, records: (any WindowRecords)? = nil, folder: URL? = nil,
                          profiles: TestProfiles = .memory, pins: PinLibrary? = nil,
                          configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
         let deletion = TestProfileDeletion()
