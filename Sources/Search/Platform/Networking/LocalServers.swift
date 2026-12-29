@@ -24,7 +24,13 @@ import WebKit
 
 @MainActor
 final class LocalServers: NSObject, WKURLSchemeHandler {
-    static let shared = LocalServers()
+    private let mode: DevMode
+
+    init(mode: DevMode) {
+        self.mode = mode
+        super.init()
+    }
+
     nonisolated static let scheme = "search-local"
 
     /// Told to WebKit the first time a site is let through, not before: until
@@ -73,8 +79,8 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
     // MARK: - the page's side
 
     /// The page's script, on a site that has this on; nil everywhere else.
-    static func script(for url: URL?, shy: Bool) -> String? {
-        guard DevMode.shared.reachesLocal(url, shy: shy), opened else { return nil }
+    static func script(for url: URL?, shy: Bool, mode: DevMode) -> String? {
+        guard mode.reachesLocal(url, shy: shy), opened else { return nil }
         return page
     }
 
@@ -155,7 +161,7 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
         // Asked again for every request: the switch turned off counts at once
         // on a page already open.
         guard let url = task.request.url, let target = Self.target(url), Self.own(origin: origin, page: webView.url),
-              DevMode.shared.reachesLocal(webView.url, shy: !webView.configuration.websiteDataStore.isPersistent)
+              mode.reachesLocal(webView.url, shy: !webView.configuration.websiteDataStore.isPersistent)
         else {
             task.didFailWithError(URLError(.noPermissionsToReadFile))
             return

@@ -921,7 +921,7 @@ final class Bench {
             // does. Test runs only.
             guard Store.testing else { answer(["error": "devmode only works on a --test run"]); return }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            let mode = DevMode.shared
+            let mode = tab.services.loading.dev
             if let on = request["set"] as? Bool { mode.set(on, for: tab.pageAddress, shy: tab.shy) }
             if request["toggle"] as? Bool == true {
                 browser.select(tab)

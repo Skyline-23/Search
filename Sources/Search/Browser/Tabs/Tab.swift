@@ -1728,7 +1728,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(MeetPiP.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
         // Only a site let reach servers on this Mac (see LocalServers.swift).
-        if let local = LocalServers.script(for: url ?? pageAddress, shy: shy) {
+        if let local = LocalServers.script(for: url ?? pageAddress, shy: shy, mode: services.loading.dev) {
             add(local, .atDocumentStart, mainFrameOnly: true, in: .page)
         }
         // Every frame, in the page's own world: a page an extension lists
@@ -2588,7 +2588,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return
         }
         // Developer Mode's cache turned off for the site (DevMode.swift).
-        let fromOrigin = fromOrigin || services.loading.dev().skipsCache(pageAddress)
+        let fromOrigin = fromOrigin || services.loading.dev.skipsCache(pageAddress)
         (delegate as? Browser)?.prompts.certificateDeclined.remove(id)
         // Search's own pages are drawn from what is there now, always.
         guard page == nil else { return }

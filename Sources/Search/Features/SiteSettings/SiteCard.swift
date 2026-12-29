@@ -800,7 +800,12 @@ struct SiteCard: View {
     /// at once.
     private struct Developer: View {
         @ObservedObject var tab: Tab
-        @ObservedObject private var mode = DevMode.shared
+        @ObservedObject private var mode: DevMode
+
+        init(tab: Tab) {
+            self.tab = tab
+            mode = tab.services.loading.dev
+        }
 
         var body: some View {
             developer

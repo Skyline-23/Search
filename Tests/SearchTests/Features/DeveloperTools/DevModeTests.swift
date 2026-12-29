@@ -15,9 +15,23 @@ final class DevModeTests: WindowTestCase {
         let suite = "devmode.tests.\(UUID().uuidString)"
         let store = UserDefaults(suiteName: suite)!
         addTeardownBlock { store.removePersistentDomain(forName: suite) }
-        let mode = DevMode(store: store)
-        mode.localOverride = local
+        let preferences = isolatedPreferences(store: store)
+        preferences.developerLocal = local
+        let mode = DevMode(preferences: preferences)
         return (mode, store)
+    }
+
+    func testChangingTheLocalSwitchOnlyAffectsTheOwningPageServices() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        let first = a.pageServices.loading.dev
+        let other = b.pageServices.loading.dev
+        let local = URL(string: "http://localhost:8181")!
+        a.preferences.developerLocal = true
+        XCTAssertTrue(first.isOn(local, shy: false))
+        XCTAssertFalse(other.isOn(local, shy: false))
+        a.preferences.developerLocal = false
+        XCTAssertFalse(first.isOn(local, shy: false))
+        XCTAssertFalse(other.isOn(local, shy: false))
     }
 
     func testLocalHosts() {

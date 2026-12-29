@@ -7,7 +7,7 @@ import WebKit
 struct PageLoading {
     var signIns: any PageSignIns
     let shield: Shield
-    let dev: () -> DevMode
+    let dev: DevMode
 
     func ready(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
         signIns.beforeLoad(in: store)

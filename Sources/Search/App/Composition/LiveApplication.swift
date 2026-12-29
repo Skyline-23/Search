@@ -12,14 +12,15 @@ struct LiveApplication: ApplicationSource {
         let preferences = Shared.prefs
         let notifications = SiteNotifications(preferences: preferences, windows: Shared.windows,
                                               deliver: !Store.testing)
+        let dev = DevMode(preferences: preferences)
         let pages = PageDependencies(
-            connections: LivePageConnections(sites: notifications),
+            connections: LivePageConnections(sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(settings: preferences.store),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
                 meter: ProcessFootprints()),
-            loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: { .shared }),
+            loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: dev),
             display: PageDisplay(appearance: .shared, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: .shared, articles: ArticleRenderer(),

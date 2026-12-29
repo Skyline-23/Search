@@ -92,15 +92,16 @@ final class LocalServersTests: XCTestCase {
         let suite = "localservers.tests.\(UUID().uuidString)"
         let store = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { store.removePersistentDomain(forName: suite) }
-        let mode = DevMode(store: store)
-        mode.localOverride = true
+        let prefs = isolatedPreferences(store: store)
+        prefs.developerLocal = true
+        let mode = DevMode(preferences: prefs)
         try XCTSkipUnless(LocalServers.possible)
 
         mode.setReachesLocal(true, for: studio, shy: false)
         XCTAssertFalse(mode.reachesLocal(studio, shy: false), "not out of Developer Mode")
         mode.set(true, for: studio, shy: false)
         XCTAssertTrue(mode.reachesLocal(studio, shy: false))
-        XCTAssertTrue(DevMode(store: store).reach.contains("studio.example.com"), "remembered")
+        XCTAssertTrue(DevMode(preferences: isolatedPreferences(store: store)).reach.contains("studio.example.com"), "remembered")
         XCTAssertFalse(mode.reachesLocal(studio, shy: true), "a private tab is asked for itself")
         XCTAssertFalse(mode.reachesLocal(URL(string: "http://studio.example.com/"), shy: false))
         XCTAssertFalse(mode.reachesLocal(URL(string: "https://example.com/"), shy: false))

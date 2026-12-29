@@ -18,8 +18,6 @@ import SwiftUI
 
 @MainActor
 final class DevMode: ObservableObject {
-    static let shared = DevMode()
-
     /// The settings key for the choices made site by site.
     nonisolated static let sitesKey = "developer.sites"
     /// The settings key for local sites turning it on by themselves.
@@ -51,18 +49,17 @@ final class DevMode: ObservableObject {
         var at: Date
     }
 
-    init(store: UserDefaults = Store.settings) {
-        self.store = store
+    init(preferences: Preferences) {
+        store = preferences.store
         sites = store.dictionary(forKey: Self.sitesKey) as? [String: Bool] ?? [:]
         reach = Set(store.stringArray(forKey: Self.reachKey) ?? [])
+        preferences.$developerLocal.removeDuplicates().assign(to: &$local)
     }
 
     private let store: UserDefaults
 
-    /// Whether a site on this Mac turns it on by itself (Settings › About ›
-    /// Developer). Set here only by unit tests.
-    var localOverride: Bool?
-    var local: Bool { localOverride ?? Shared.prefs.developerLocal }
+    /// Whether local sites turn on Developer Mode automatically.
+    @Published private(set) var local = false
 
     /// The host as kept: lowercased, without IPv6's brackets.
     static func host(of url: URL?) -> String? {
@@ -172,7 +169,7 @@ extension Browser {
     /// ⇧⌥⌘I, and the site card's switch: Developer Mode for the site in front.
     func toggleDeveloperMode() {
         guard let tab = active, DevMode.host(of: tab.pageAddress) != nil else { return }
-        DevMode.shared.toggle(tab)
+        tab.services.loading.dev.toggle(tab)
     }
 }
 
@@ -207,9 +204,13 @@ private enum DevMotion {
 struct DevBar: View {
     let browser: Browser
     @ObservedObject var tab: Tab
-    @ObservedObject private var mode = DevMode.shared
-    /// For Settings' switch for local sites.
-    @ObservedObject private var prefs = Shared.prefs
+    @ObservedObject private var mode: DevMode
+
+    init(browser: Browser, tab: Tab) {
+        self.browser = browser
+        self.tab = tab
+        mode = tab.services.loading.dev
+    }
 
     @State private var barHovered = false
     @State private var hoveredTool: DevTool?

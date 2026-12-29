@@ -12,6 +12,7 @@ protocol PageConnections {
 
 struct LivePageConnections: PageConnections {
     let sites: SiteNotifications
+    let servers: any WKURLSchemeHandler
 
     func proxy(_ store: WKWebsiteDataStore, profile: UUID) {
         BrowserProxy.shared.attach(store, profile: profile, private: true)
@@ -22,6 +23,4 @@ struct LivePageConnections: PageConnections {
     }
 
     func notifications(_ page: WKWebView) { PageNotifications.provide(page, for: sites) }
-
-    var servers: any WKURLSchemeHandler { LocalServers.shared }
 }

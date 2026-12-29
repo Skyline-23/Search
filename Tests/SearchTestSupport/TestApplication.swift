@@ -22,7 +22,7 @@ extension XCTestCase {
         let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
-        let dev = DevMode(store: store)
+        let dev = DevMode(preferences: prefs)
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
@@ -35,7 +35,7 @@ extension XCTestCase {
             connections: connections,
             extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
-            loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: { dev }),
+            loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: dev),
             display: PageDisplay(appearance: Dusk(settings: store),
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
