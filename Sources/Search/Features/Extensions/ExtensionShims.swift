@@ -7579,7 +7579,7 @@ enum ExtensionShims {
 
     private static func favIconURL(_ tab: Tab) -> String? {
         let icons = tab.services.display.icons
-        guard let icon = tab.icon ?? icons.cached(for: tab.address, shy: tab.shy) else { return nil }
+        guard let icon = tab.icon ?? icons.cached(for: tab.address, shy: tab.shy, tab: tab) else { return nil }
         return icons.encodedURL(for: icon) { pngURL($0, side: 32) }
     }
 

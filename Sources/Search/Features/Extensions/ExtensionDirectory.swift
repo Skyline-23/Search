@@ -29,7 +29,7 @@ protocol ExtensionStorage: AnyObject {
 /// Read the sharing policy once, even if the switch changes before the
 /// next window opens. Profiles that share Personal never retire its owner.
 @MainActor
-final class ExtensionDirectory: ExtensionCommandSource {
+final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     private weak var windows: Browsers?
     private let profiles: ProfileDirectory
     private let processes: PageProcesses
@@ -101,6 +101,12 @@ final class ExtensionDirectory: ExtensionCommandSource {
                                processes: processes, capture: capture)
         owners[id] = owner
         return owner
+    }
+
+    func iconForMenu(_ id: String) -> NSImage? {
+        guard #available(macOS 15.4, *) else { return nil }
+        let profile = separate ? windows?.front?.profileID ?? Profile.personalID : Profile.personalID
+        return (owners[profile] as? Extensions)?.icon(for: id)
     }
 
     /// Keyboard settings follow the front profile. Looking up a shortcut

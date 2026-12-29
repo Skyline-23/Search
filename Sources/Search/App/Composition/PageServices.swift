@@ -92,6 +92,7 @@ final class PageServices {
         loading.packages.windows = windows
         connections = inputs.connections
         extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage, processes: processes)
+        display.icons.extensionIcons = extensions
         panels = inputs.panels
         if inputs.observeCapture { capture.observe(extensions) }
         translation = inputs.translation

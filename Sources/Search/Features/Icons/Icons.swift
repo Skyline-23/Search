@@ -12,6 +12,11 @@ struct IconRoute {
 }
 
 @MainActor
+protocol ExtensionIconSource: AnyObject {
+    func iconForMenu(_ id: String) -> NSImage?
+}
+
+@MainActor
 protocol IconNetworking {
     func route(for store: WKWebsiteDataStore) -> IconRoute
     func session(for route: IconRoute) -> URLSession
@@ -114,9 +119,8 @@ final class Favicons: ObservableObject {
     private static let backoff: TimeInterval = 60
     /// Icons with no file on disk, as far as `known` has looked.
     private var absent: Set<String> = []
-    /// Each extension's own icon, drawn once per version of it: lists ask
-    /// for an address's icon row by row (see `extensionIcon`).
-    private var extensionIcons: [String: NSImage] = [:]
+    /// Menus without a tab follow the front profile of this application.
+    weak var extensionIcons: (any ExtensionIconSource)?
 
     /// More pages than this and the ones seen longest ago are forgotten.
     private static let most = 4000
@@ -328,13 +332,13 @@ final class Favicons: ObservableObject {
     /// its site's. In the dark, the dark variant when there is one. A
     /// private tab (`shy`) also sees what its own pages wore; nothing else
     /// does.
-    func cached(for url: URL?, shy: Bool = false) -> NSImage? {
-        cached(for: url, site: url.flatMap(Favicons.site), shy: shy, dark: nil)
+    func cached(for url: URL?, shy: Bool = false, tab: Tab? = nil) -> NSImage? {
+        cached(for: url, site: url.flatMap(Favicons.site), shy: shy, dark: nil, tab: tab)
     }
 
-    func cached(for url: URL?, site: String?, shy: Bool, dark: Bool?) -> NSImage? {
+    func cached(for url: URL?, site: String?, shy: Bool, dark: Bool?, tab: Tab? = nil) -> NSImage? {
         guard let url else { return nil }
-        if let icon = extensionIcon(for: url) { return icon }
+        if let icon = extensionIcon(for: url, tab: tab) { return icon }
         guard let site else { return nil }
         return lookup(site, page: Favicons.page(url), shy: shy, dark: dark)
     }
@@ -343,19 +347,12 @@ final class Favicons: ObservableObject {
     /// Chrome. It can't be fetched the way a site's is (`fetch` only goes to
     /// http and https), so without this the tab showed the first letter of
     /// the extension's id, which says nothing about it.
-    func extensionIcon(for url: URL) -> NSImage? {
+    private func extensionIcon(for url: URL, tab: Tab?) -> NSImage? {
         guard #available(macOS 15.4, *),
-              let scheme = url.scheme?.lowercased(),
-              [Extensions.scheme, Extensions.formerScheme].contains(scheme),
-              let id = url.host()?.lowercased(),
-              let package = Extensions.front.contexts[id]?.webExtension
-        else { return nil }
-        // Per version: an update can bring a new icon.
-        let key = id + " " + (package.version ?? "")
-        if let known = extensionIcons[key] { return known }
-        guard let icon = package.icon(for: CGSize(width: 32, height: 32)) else { return nil }
-        extensionIcons[key] = icon
-        return icon
+              let scheme = url.scheme?.lowercased(), Browser.extensionScheme(scheme),
+              let id = url.host()?.lowercased() else { return nil }
+        if let tab { return tab.extensionOwner.icon(for: id) }
+        return extensionIcons?.iconForMenu(id)
     }
 
     /// A site's icon, when there is no page to go by: the one its most
@@ -492,7 +489,7 @@ final class Favicons: ObservableObject {
         // An extension's page has nothing to fetch, and its extension may
         // only have finished loading after the tab took its icon from the
         // cache (a tab brought back at launch).
-        if let url = tab.address, let icon = extensionIcon(for: url) {
+        if let url = tab.address, let icon = extensionIcon(for: url, tab: tab) {
             if tab.icon !== icon { tab.icon = icon }
             return
         }

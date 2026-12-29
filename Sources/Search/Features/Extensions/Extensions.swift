@@ -99,10 +99,16 @@ final class Extensions: NSObject, ObservableObject {
     private let separateProfiles: Bool
     private let root: URL
 
-    // Process entry points for menu items with no originating window.
-    static var front: Extensions {
-        let windows = Shared.windows
-        return windows.pageServices.extensions.owner(for: windows.front?.profileID ?? Profile.personalID)
+    // A profile can run its own unpacked copy with the very same id
+    // and version as another profile. Cache by the loaded package itself.
+    private let icons = NSMapTable<WKWebExtension, NSImage>.weakToStrongObjects()
+
+    func icon(for id: String) -> NSImage? {
+        guard let package = contexts[id]?.webExtension else { return nil }
+        if let icon = icons.object(forKey: package) { return icon }
+        guard let icon = package.icon(for: CGSize(width: 32, height: 32)) else { return nil }
+        icons.setObject(icon, forKey: package)
+        return icon
     }
 
     static func owner(of context: WKWebExtensionContext) -> Extensions? {
@@ -3504,12 +3510,10 @@ private struct ExtensionButtons: View {
     /// A real view under the button, so the popup has something to hang from.
     private struct Anchor: NSViewRepresentable {
         let id: String
-        var browser: Browser?
+        let browser: Browser
         func makeNSView(context: Context) -> NSView {
             let view = NSView()
-            if let target = browser ?? Extensions.front.browser {
-                target.extensionOwner.registerAnchor(view, for: id, in: target)
-            }
+            browser.extensionOwner.registerAnchor(view, for: id, in: browser)
             return view
         }
         // The outgoing layout can still update during a transition. It must

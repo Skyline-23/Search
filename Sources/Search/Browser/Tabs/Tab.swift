@@ -400,7 +400,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Set only when it is another picture: each setting draws this tab's
         // row again, and an icon arriving for a site sets it on every tab of
         // that site in every window.
-        let new = page.map(\.glyph) ?? services.display.icons.cached(for: address, site: iconSite, shy: shy, dark: dark)
+        let new = page.map(\.glyph) ?? services.display.icons.cached(for: address, site: iconSite, shy: shy, dark: dark, tab: self)
         if icon !== new { icon = new }
     }
 

@@ -6,6 +6,26 @@ import XCTest
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionDirectoryTests: WindowTestCase {
+    func testBackgroundTabCannotBorrowAnExtensionIconFromTheFrontProfile() throws {
+        final class MenuIcons: ExtensionIconSource {
+            let image = NSImage(size: NSSize(width: 16, height: 16))
+            func iconForMenu(_ id: String) -> NSImage? { id == "fixture" ? image : nil }
+        }
+
+        _ = NSApplication.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        registerForTest(browser)
+        let tab = browser.newTab()
+        let icons = browser.pageServices.display.icons
+        let menu = MenuIcons()
+        icons.extensionIcons = menu
+        for scheme in ["chrome-extension", "webkit-extension"] {
+            let address = try XCTUnwrap(URL(string: "\(scheme)://fixture/index.html"))
+            XCTAssertTrue(icons.cached(for: address) === menu.image)
+            XCTAssertNil(icons.cached(for: address, tab: tab))
+        }
+    }
+
     func testTwoRegistriesWithTheSameProfileKeepWindowsAndGesturesApart() throws {
         _ = NSApplication.shared
         let other = isolatedWindows()
