@@ -134,6 +134,7 @@ enum DeveloperDockPosition: String, CaseIterable, Identifiable {
 /// the dock and already owns the per-tab device and recording sessions.
 @MainActor
 protocol DeveloperDockOwner: AnyObject {
+    var previewFolder: URL? { get }
     var host: SearchDevToolsHost? { get }
     func sharedSession(_ web: WKWebView, making: Bool) -> DevToolsSession?
     func open(_ item: String, webView: WKWebView)
@@ -220,6 +221,7 @@ final class DeveloperTools: ObservableObject {
             let opened = DeveloperToolsSession(web: web, client: owner?.host, defaults: defaults,
                                                shell: shell, files: files, properties: properties,
                                                    cookieWrites: cookieWrites, formatting: sourceFormatting(isPrivate: isPrivate),
+                                                   previews: isPrivate ? nil : owner?.previewFolder.map(DeveloperPreviewFiles.init),
                                                    console: console(isPrivate: isPrivate), after: closing)
             session = opened
             keys.install(on: self)
@@ -251,7 +253,6 @@ final class DeveloperTools: ObservableObject {
             keys.uninstall()
             owner?.removeDock()
             detached?.dismiss()
-            DeveloperResponseMedia.clear()
             owner?.host?.invalidate()
         }
         return closing

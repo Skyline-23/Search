@@ -38,6 +38,7 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
     private(set) lazy var tools = DeveloperTools(defaults: host?.defaults ?? DevMemoryDefaults(), owner: self)
 
     private(set) var host: SearchDevToolsHost?
+    private(set) var previewFolder: URL?
     /// Lighthouse, the Recorder and the device toolbar, each tab its own.
     private var shared: [ObjectIdentifier: DevToolsSession] = [:]
     private var bars: [ObjectIdentifier: NSView] = [:]
@@ -48,12 +49,18 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
 
     public func start(host: SearchDevToolsHost) {
         self.host = host
-        DeveloperResponseMedia.clear()
+        // Original v1 hosts only support the identifier-based package folder.
+        let package = (host as? SearchDevToolsTemporaryFiles)?.temporaryFolder
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("com.officecommun.search.devtools.full", isDirectory: true)
+        let folder = package.appendingPathComponent("Network Preview", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder) // an interrupted inspection
+        previewFolder = folder
     }
 
     public func shutdown() {
         tools.close()
-        DeveloperResponseMedia.clear()
+        if let previewFolder { try? FileManager.default.removeItem(at: previewFolder) }
+        previewFolder = nil
         for session in shared.values {
             session.end()
             if let web = session.web { host?.rearm(web); host?.keepAwake(false, webView: web) }

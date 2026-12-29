@@ -78,6 +78,7 @@ final class DeveloperToolsSession: ObservableObject {
     let elements: DeveloperElementsState
     let cookieWrites: DeveloperApplication.CookieWrites
     let formatting: SourceFormattingChoices
+    let previews: DeveloperPreviewFiles?
 
     @Published private(set) var panel: DeveloperPanel = .elements
     let extensionPanels = DeveloperExtensionPanelState()
@@ -210,7 +211,7 @@ final class DeveloperToolsSession: ObservableObject {
     init(web: WKWebView, client: SearchDevToolsHost?, defaults: UserDefaults,
          shell: DeveloperToolsShell, files: DeveloperSourceFiles, properties: DeveloperCSSCatalog,
          cookieWrites: DeveloperApplication.CookieWrites, formatting: SourceFormattingChoices,
-         console: DeveloperConsoleStore, after closing: Task<Void, Never>?) {
+         previews: DeveloperPreviewFiles?, console: DeveloperConsoleStore, after closing: Task<Void, Never>?) {
         self.web = web
         self.client = client
         world = client?.isolatedWorld ?? .defaultClient
@@ -220,6 +221,7 @@ final class DeveloperToolsSession: ObservableObject {
         consoleStore = console
         self.cookieWrites = cookieWrites
         self.formatting = formatting
+        self.previews = previews
         elements = DeveloperElementsState(properties: properties)
         debugger = DeveloperDebugger(defaults: defaults, mapQueue: files.mapQueue)
         elementSettings = DeveloperElementsSettings(defaults: defaults)
@@ -334,6 +336,7 @@ final class DeveloperToolsSession: ObservableObject {
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }
         consoleStore.disconnect()
+        previews?.close()
         elements.colors.end()
         models.close()
         debugger.stopIgnoreLists()

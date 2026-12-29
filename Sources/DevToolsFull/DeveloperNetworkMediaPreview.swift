@@ -62,31 +62,57 @@ enum DeveloperResponseMedia {
         }
     }
 
-    /// Only while a preview plays: each file goes when its preview does,
-    /// and the folder when the tools close, when the package is removed
-    /// (Search deletes the package's temporary folder, named for its
-    /// identifier) or, after a crash, when the package next starts.
-    private static let folder = FileManager.default.temporaryDirectory
-        .appendingPathComponent("com.officecommun.search.devtools.full", isDirectory: true)
-        .appendingPathComponent("Network Preview", isDirectory: true)
+}
 
-    static func clear() { try? FileManager.default.removeItem(at: folder) }
-
-    /// The body in a temporary file the player can open.
-    static func write(_ data: Data, fileExtension: String) -> URL? {
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension(fileExtension)
-            try data.write(to: file, options: .atomic)
-            return file
-        } catch {
-            return nil
+/// An inspection owns one directory. Its lifetime stays on the UI actor;
+/// writing a downloaded body runs on a serial worker. Only the owner can
+/// create the directory, so a pending write cannot recreate it after close.
+@MainActor
+final class DeveloperPreviewFiles {
+    private actor Writer {
+        func write(_ data: Data, to file: URL) -> Bool {
+            do {
+                try Task.checkCancellation()
+                try data.write(to: file, options: .atomic)
+                return true
+            } catch { return false }
         }
     }
 
-    static func remove(_ file: URL?) {
-        guard let file, file.isFileURL, file.path.hasPrefix(folder.path) else { return }
+    private let writer = Writer()
+    private let folder: URL
+    private var created = false
+    private var closed = false
+
+    init(in root: URL) {
+        folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    func write(_ data: Data, fileExtension: String) async -> URL? {
+        guard !closed, !Task.isCancelled, !data.isEmpty else { return nil }
+        if !created {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                created = true
+            } catch { return nil }
+        }
+        let file = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension(fileExtension)
+        guard await writer.write(data, to: file) else { return nil }
+        guard !closed, !Task.isCancelled else {
+            remove(file)
+            return nil
+        }
+        return file
+    }
+
+    func remove(_ file: URL?) {
+        guard let file, file.isFileURL, file.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { return }
         try? FileManager.default.removeItem(at: file)
+    }
+
+    func close() {
+        closed = true
+        if created { try? FileManager.default.removeItem(at: folder) }
     }
 }
 
@@ -167,7 +193,6 @@ struct DeveloperMediaPreview: View {
     let audio: Bool
 
     @State private var file: URL?
-    @State private var written: URL?
     @State private var loaded = false
 
     var body: some View {
@@ -186,19 +211,23 @@ struct DeveloperMediaPreview: View {
             }
         }
         .task(id: url + ":\(data?.count ?? -1)") {
-            DeveloperResponseMedia.remove(written)
-            written = nil
-            if let data, !data.isEmpty, !session.isClosed, !session.isPrivate {
-                written = DeveloperResponseMedia.write(data, fileExtension: DeveloperResponseMedia.fileExtension(mimeType: mimeType, url: url))
-                file = written
-            } else {
-                file = nil
+            session.previews?.remove(file)
+            file = nil
+            loaded = false
+            if let previews = session.previews, let data, !session.isClosed, !session.isPrivate {
+                let ext = DeveloperResponseMedia.fileExtension(mimeType: mimeType, url: url)
+                let result = await previews.write(data, fileExtension: ext)
+                guard !Task.isCancelled, !session.isClosed, !session.isPrivate else {
+                    previews.remove(result)
+                    return
+                }
+                file = result
             }
             loaded = true
         }
         .onDisappear {
-            DeveloperResponseMedia.remove(written)
-            written = nil
+            session.previews?.remove(file)
+            file = nil
         }
         .accessibilityIdentifier("developer-network-media-preview")
     }
