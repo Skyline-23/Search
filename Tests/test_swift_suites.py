@@ -16,6 +16,12 @@ class SwiftSuitesTests(unittest.TestCase):
                  TESTS / "Features/Address/AddressCommandTests.swift"]
         self.assertEqual(self.plan.select(paths), {"HistorySearchTests", "SearchAddressTests"})
 
+    def test_translation_runs_pure_rules_and_their_consumers(self):
+        chosen = self.plan.select([CORE / "Sources/TranslationRules/TranslationLanguage.swift"])
+        self.assertEqual(chosen, {"TranslationRulesTests", "SearchDocumentTests", "SearchWebTests", "SearchTabTests"})
+        self.assertEqual(self.plan.select([CORE / "Tests/TranslationRulesTests/TranslateTests.swift"]),
+                         {"TranslationRulesTests"})
+
     def test_page_limit_checks_logic_and_the_four_adapters(self):
         chosen = self.plan.select([CORE / "Sources/TabPolicy/PageLimit.swift"])
         self.assertEqual(chosen & self.plan.pure, {"TabPolicyTests"})
