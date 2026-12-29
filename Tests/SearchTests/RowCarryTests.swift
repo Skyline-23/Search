@@ -8,6 +8,9 @@ import XCTest
 /// as PinDragTests does, in a borderless window far off every screen.
 @MainActor
 final class RowCarryTests: XCTestCase {
+    // Releasing the mouse can create a second window even when the
+    // assertion is about the lift. Own every child of this gesture.
+    private lazy var registry = Browsers(records: WindowRecords(read: { [] }, write: { _, _ in })) { .live }
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?
@@ -27,6 +30,7 @@ final class RowCarryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        for child in registry.all { registry.discard(child) }
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
         restorePreferences?()
@@ -315,13 +319,6 @@ final class RowCarryTests: XCTestCase {
     /// window that fills the screen has no outside to let go in.
     func testATabPulledOffTheTopRowAndLetGoOverThePageGetsAWindow() async throws {
         let browser = makeBrowser()
-        let before = Set(Shared.windows.all.map(ObjectIdentifier.init))
-        addTeardownBlock { @MainActor in
-            for other in Shared.windows.all where !before.contains(ObjectIdentifier(other)) {
-                other.window?.close()
-                other.closeAll()
-            }
-        }
         let count = browser.tabs.count
         let window = try await liftOffTheTopRow(browser)
         browser.window = window
@@ -333,7 +330,7 @@ final class RowCarryTests: XCTestCase {
         try await settle()
         XCTAssertEqual(browser.tabs.count, count - 1, "gone from its row")
         XCTAssertFalse(browser.tabs.contains { $0.id == carried })
-        let made = Shared.windows.all.filter { !before.contains(ObjectIdentifier($0)) }
+        let made = registry.all
         XCTAssertEqual(made.count, 1, "one new window")
         XCTAssertEqual(made.first?.tabs.map(\.id), [carried], "holding the tab")
     }
@@ -341,7 +338,7 @@ final class RowCarryTests: XCTestCase {
     /// Let go back on the row it came from: it stays, and nothing opens.
     func testATabLiftedAndPutBackOnTheRowStays() async throws {
         let browser = makeBrowser()
-        let windowsBefore = Shared.windows.all.count
+        let windowsBefore = registry.all.count
         let count = browser.tabs.count
         let window = try await liftOffTheTopRow(browser)
         browser.window = window
@@ -350,7 +347,7 @@ final class RowCarryTests: XCTestCase {
         try await send(.leftMouseUp, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.count, count)
-        XCTAssertEqual(Shared.windows.all.count, windowsBefore)
+        XCTAssertEqual(registry.all.count, windowsBefore)
     }
 
     /// The new window is kept on the screen it lands on.
@@ -418,13 +415,6 @@ final class RowCarryTests: XCTestCase {
     /// page: a window of its own, as from the row across the top (#734).
     func testARowPulledOutOfTheColumnAndLetGoOverThePageGetsAWindow() async throws {
         let browser = makeBrowser()
-        let before = Set(Shared.windows.all.map(ObjectIdentifier.init))
-        addTeardownBlock { @MainActor in
-            for other in Shared.windows.all where !before.contains(ObjectIdentifier(other)) {
-                other.window?.close()
-                other.closeAll()
-            }
-        }
         let count = browser.tabs.count
         let (window, y) = try await liftOutOfTheColumn(browser)
         let carried = try XCTUnwrap(TabLift.shared.shown)
@@ -433,7 +423,7 @@ final class RowCarryTests: XCTestCase {
         try await settle()
         XCTAssertEqual(browser.tabs.count, count - 1, "gone from the column")
         XCTAssertFalse(browser.tabs.contains { $0.id == carried })
-        let made = Shared.windows.all.filter { !before.contains(ObjectIdentifier($0)) }
+        let made = registry.all
         XCTAssertEqual(made.count, 1, "one new window")
         XCTAssertEqual(made.first?.tabs.map(\.id), [carried], "holding the tab")
     }
@@ -442,7 +432,7 @@ final class RowCarryTests: XCTestCase {
     /// nothing opens.
     func testARowLiftedAndPutBackInTheColumnStays() async throws {
         let browser = makeBrowser()
-        let windowsBefore = Shared.windows.all.count
+        let windowsBefore = registry.all.count
         let count = browser.tabs.count
         let (window, y) = try await liftOutOfTheColumn(browser)
         try await send(.leftMouseDragged, at: NSPoint(x: 70, y: y), in: window)
@@ -450,7 +440,7 @@ final class RowCarryTests: XCTestCase {
         try await send(.leftMouseUp, at: NSPoint(x: 70, y: y), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.count, count)
-        XCTAssertEqual(Shared.windows.all.count, windowsBefore)
+        XCTAssertEqual(registry.all.count, windowsBefore)
     }
 
     /// A row of the column, carried out past its right edge and still held,
@@ -547,7 +537,7 @@ final class RowCarryTests: XCTestCase {
         restorePreferences = {
             (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
         }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
