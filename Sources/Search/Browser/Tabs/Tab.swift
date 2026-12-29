@@ -128,9 +128,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var passingCSS: String { passingVeils.map { "\n" + $0.rule }.joined() }
 
     @Paced private(set) var title = "" {
+        willSet { report(.title(newValue)) }
         didSet { if title != oldValue { TidyTitles.saw(self) } }
     }
     @Paced private(set) var address: URL? {
+        willSet {
+            report(.remember)
+            if page == nil, (address == nil) != (newValue == nil) { report(.blankChanged) }
+        }
         didSet {
             guard address != oldValue else { return }
             iconSite = address.flatMap(Favicons.site)
@@ -641,7 +646,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// True while something on the page is making noise, so the row can say
     /// which tab it is coming from.
-    @Published var noisy = false
+    @Published var noisy = false {
+        willSet { if newValue != noisy { report(.playback(noisy: newValue, stilled: stilled)) } }
+    }
     /// When this page's sound last stopped, or last started: a player left
     /// paused in the middle of a track waits longer to sleep (#1906, see
     /// Browser.leftLongEnough). Dropped with the document.
@@ -651,7 +658,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var playingVideo = false
     /// Paused from the player at the foot of the sidebar, to be played again
     /// from there (see Player.swift).
-    @Published var stilled = false
+    @Published var stilled = false {
+        willSet { if newValue != stilled { report(.playback(noisy: noisy, stilled: newValue)) } }
+    }
     /// WebKit's media suspension, put on by the player's pause for what a
     /// script can't reach, and lifted by its play or `handPause` (Player.swift).
     private var suspended = false
@@ -667,7 +676,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// is not heard. WebKit keeps the mute on the view from one page to the
     /// next, so it is set on a view built new before that view begins loading
     /// the tab's page (see build()).
-    @Published var muted = false
+    @Published var muted = false {
+        willSet { report(.remember) }
+    }
     /// An extension is recording from this tab's page (see RecordingIndicator).
     @Published var recording = false
     /// A coding agent is working in this tab now (AgentControl): a dot on
@@ -928,6 +939,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// The group that holds this ordinary tab in the sidebar.
     @Published var groupID: UUID? {
+        willSet { report(.twins) }
         didSet {
             if groupID == nil, oldValue != nil { letGo = Date() }
             if groupID != oldValue { indexedIn?.invalidate() }
@@ -943,6 +955,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// them starts its time from then (letGo), not from whenever it was
     /// last left.
     @Published var name: String? {
+        willSet { report(.twins) }
         didSet {
             guard name == nil, oldValue != nil else { return }
             letGo = Date()
@@ -970,9 +983,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// what you were just reading is what you are most likely to want back.
     /// Written into the session, so a tab's time away counts across quits.
     private(set) var touched = Date()
-    /// What the window it is in listens to in it (Browser.prepare): it goes
-    /// with the tab.
-    var subscriptions = Set<AnyCancellable>()
+    /// State is current even when drawing it waits for TabPace.
+    weak var events: TabEvents?
     /// Whether `touched` says a look at all: a tab made this run and never
     /// looked at has only the time it was made there (see FolderPeek).
     private(set) var looked = false
@@ -1263,7 +1275,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// Settings, History and the rest, shown in this tab in place of a web
     /// page. Never with a web view behind it.
-    @Published private(set) var page: InternalPage?
+    @Published private(set) var page: InternalPage? {
+        willSet {
+            if address == nil, (page == nil) != (newValue == nil) { report(.blankChanged) }
+        }
+    }
     /// The pages Back and Forward go to, between Search's own pages.
     private var trail: [InternalPage] = []
     private var ahead: [InternalPage] = []
@@ -2861,6 +2877,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         (delegate as? Browser)?.forgetSettings(for: id)
         (delegate as? Browser)?.spaceMotion.rowKeys[id] = nil
         TidyTitles.closed(self)
+        events = nil
         onZoom = nil
         onLink = nil
         onPick = nil

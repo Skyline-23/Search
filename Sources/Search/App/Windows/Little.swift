@@ -159,6 +159,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             // Only the delegate: prepare would undo the handlers this window
             // set on the tab after it (leave, onZoom).
             little.tab.delegate = heir
+            little.tab.events = heir.tabEvents
             if let space = little.liftedSpace, !heir.spaces.contains(where: { $0.id == space }) {
                 little.liftedSpace = heir.spaceID
             }

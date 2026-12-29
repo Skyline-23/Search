@@ -94,6 +94,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let playback = PlaybackSession()
+    lazy var tabEvents = TabEvents(self)
 
     /// Everything there is to set. Held here so the whole window redraws when
     /// one of them changes.

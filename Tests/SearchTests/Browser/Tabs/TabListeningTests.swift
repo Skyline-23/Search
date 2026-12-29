@@ -43,6 +43,7 @@ final class TabListeningTests: XCTestCase {
             browser.insert(page, at: browser.tabs.count)
             browser.prepare(page)
             browser.close(page)
+            XCTAssertNil(page.events)
         }
         XCTAssertEqual(browser.listeningCount, before)
     }
@@ -51,10 +52,45 @@ final class TabListeningTests: XCTestCase {
         let page = tab("again")
         browser.insert(page, at: browser.tabs.count)
         browser.prepare(page)
-        let once = page.subscriptions.count
-        XCTAssertGreaterThan(once, 0)
+        let once = page.events
+        XCTAssertTrue(once === browser.tabEvents)
         browser.prepare(page)
         browser.prepare(page)
-        XCTAssertEqual(page.subscriptions.count, once)
+        XCTAssertTrue(page.events === once)
+        page.noisy = true
+        XCTAssertEqual(browser.sounding, [page.id])
+        page.noisy = false
+        XCTAssertTrue(browser.sounding.isEmpty)
+    }
+
+    func testOnlyTheNewWindowHearsChangesAfterRebinding() {
+        let page = tab("moved")
+        let next = Browser(record: WindowRecord())
+        defer { page.close(); next.closeAll() }
+        browser.prepare(page)
+        next.prepare(page)
+        page.noisy = true
+        XCTAssertTrue(browser.sounding.isEmpty)
+        XCTAssertEqual(next.sounding, [page.id])
+        page.stilled = true
+        page.noisy = false
+        XCTAssertEqual(next.sounding, [page.id])
+        page.stilled = false
+        XCTAssertTrue(next.sounding.isEmpty)
+        page.close()
+        page.noisy = true
+        XCTAssertTrue(next.sounding.isEmpty)
+    }
+
+    func testPublishingAChangeNeverRetainsItsTab() {
+        weak var released: Tab?
+        autoreleasepool {
+            let page = Tab(space: Space.firstID)
+            released = page
+            browser.prepare(page)
+            page.muted = true
+            page.close()
+        }
+        XCTAssertNil(released)
     }
 }

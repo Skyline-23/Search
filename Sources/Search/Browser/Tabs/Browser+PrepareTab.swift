@@ -4,12 +4,7 @@ import Combine
 extension Browser {
     func prepare(_ tab: Tab) {
         tab.delegate = self
-        // What this window listens to in the tab goes with the tab, not with
-        // the window: kept in the window's own set, every tab closed over a
-        // week of use left its sinks behind (about a kilobyte each), and a tab
-        // moved to another window went on being heard by the first. A tab
-        // prepared again listens once.
-        tab.subscriptions.removeAll()
+        tab.events = tabEvents
         armSwipeClose(tab)
         // With two pages up, the keys going to the other one — Tab walked
         // past the last field of this one — make it the focused page, so the
@@ -184,57 +179,25 @@ extension Browser {
             zoomShown = percent
             announce("\(percent)%")
         }
+    }
+}
 
-        // What plays, and what the player paused, for the player at the foot
-        // of the sidebar (Player.swift).
-        Publishers.CombineLatest(tab.$noisy.removeDuplicates(), tab.$stilled.removeDuplicates())
-            .dropFirst()
-            .sink { [weak self, weak tab] noisy, stilled in
-                guard let self, let tab else { return }
-                heard(tab, noisy: noisy, stilled: stilled)
-            }
-            .store(in: &tab.subscriptions)
-
-        // A page's title lands a beat after the page itself, and a history
-        // entry that only ever holds an address is half a memory.
-        // Anywhere a tab lands is worth remembering for next launch.
-        tab.$address
-            .dropFirst()
-            .sink { [weak self] _ in self?.rememberSession() }
-            .store(in: &tab.subscriptions)
-
-        // When the front tab leaves or returns to blank, the window's chrome
-        // (such as a Home background behind the sidebar) follows it (#1807).
-        Publishers.CombineLatest(tab.$address.map { $0 == nil }, tab.$page.map { $0 == nil })
-            .map { $0 && $1 }
-            .removeDuplicates()
-            .dropFirst()
-            .sink { [weak self, weak tab] _ in
-                guard let self, let tab, tab.id == activeID else { return }
-                objectWillChange.send()
-            }
-            .store(in: &tab.subscriptions)
-
-        tab.$muted
-            .dropFirst()
-            .sink { [weak self] _ in self?.rememberSession() }
-            .store(in: &tab.subscriptions)
-
-        // Named or grouped here: so in the other windows, with Same tabs in
-        // every window on (Twins.swift). Nothing otherwise.
-        tab.$name.dropFirst().map { _ in () }
-            .merge(with: tab.$groupID.dropFirst().map { _ in () })
-            .sink { [weak self] in self?.twinsSoon() }
-            .store(in: &tab.subscriptions)
-
-        tab.$title
-            .dropFirst()
-            .sink { [weak self, weak tab] title in
-                // A translated title is the page's in your words, not its own:
-                // history keeps the page's (Translate.swift).
-                guard let tab, !tab.shy, tab.translator == nil, let url = tab.address else { return }
-                self?.history(of: tab).retitle(url, title)
-            }
-            .store(in: &tab.subscriptions)
+extension Browser: TabEventRecipient {
+    func receive(_ event: TabEvent, from tab: Tab) {
+        switch event {
+        case .playback(let noisy, let stilled):
+            heard(tab, noisy: noisy, stilled: stilled)
+        case .remember:
+            rememberSession()
+        case .blankChanged:
+            // The active page's chrome follows a Home background (#1807).
+            if tab.id == activeID { objectWillChange.send() }
+        case .twins:
+            twinsSoon()
+        case .title(let title):
+            // Keep the page's own title in History, never its translation.
+            guard !tab.shy, tab.translator == nil, let url = tab.address else { return }
+            history(of: tab).retitle(url, title)
+        }
     }
 }
