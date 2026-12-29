@@ -12,6 +12,22 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testBookmarksFollowTheFrontWindowInTheirApplication() {
+        let first = isolatedWindows(), second = isolatedWindows()
+        let one = first.makeWindow(record: WindowRecord())
+        let two = first.makeWindow(record: WindowRecord())
+        let other = second.makeWindow(record: WindowRecord())
+        first.register(one)
+        first.register(two)
+        second.register(other)
+        let menu = first.bookmarkMenu
+        XCTAssertTrue(menu.shown === one)
+        first.focus.set(two)
+        XCTAssertTrue(menu.shown === two)
+        XCTAssertTrue(second.bookmarkMenu.shown === other)
+        XCTAssertFalse(second.bookmarkMenu === menu)
+    }
+
     func testReplacingARowKeepsTheNewestLiveHoverSubscription() throws {
         let first = isolatedWindows().automation.bench
         let second = isolatedWindows().automation.bench

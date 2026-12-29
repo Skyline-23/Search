@@ -15,6 +15,7 @@ final class BarFolderIconsTests: XCTestCase {
 
     func testAFolderMenuShowsTheBarsIcons() {
         _ = NSApplication.shared
+        let menu = isolatedWindows().bookmarkMenu
         let host = "bar-folder-1644.example"
         let done = expectation(description: "adopted")
         let data = icon()
@@ -27,7 +28,7 @@ final class BarFolderIconsTests: XCTestCase {
         let folder = Bookmark.folder("Work", [visited, never, inner])
         XCTAssertNotNil(Favicons.shared.cached(for: visited.address), "the bar's icon is kept")
 
-        let walked = BookmarkMenu.shared.walk(folder)
+        let walked = menu.walk(folder)
         let items = walked.map(\.item)
         XCTAssertEqual(items.map(\.title), ["Visited", "Never", "Inner", "Visited"])
         for item in items {
@@ -40,7 +41,7 @@ final class BarFolderIconsTests: XCTestCase {
         XCTAssertGreaterThan(first?.representations.first?.pixelsWide ?? 0, 16, "the site's icon, not the drawn letter")
 
         // The » builds its items the same way.
-        let more = BookmarkMenu.shared.overflow([visited, never], title: "More Bookmarks")
+        let more = menu.overflow([visited, never], title: "More Bookmarks")
         XCTAssertTrue(more.items.allSatisfy(\.drawsImage))
     }
 

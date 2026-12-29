@@ -1723,7 +1723,7 @@ struct ContentView: View {
             handBack()
             // Addresses from other apps have somewhere to go from here on.
             Links.hand(to: browser)
-            BookmarkMenu.shared.start(for: browser)
+            browser.windows.bookmarkMenu.start(for: browser)
             browser.windows.watchFrames()
         }
     }

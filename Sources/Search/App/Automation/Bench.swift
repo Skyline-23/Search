@@ -3178,12 +3178,12 @@ final class Bench {
                 let hiddenIDs = Bench.barHidden[ObjectIdentifier(browser)] ?? []
                 let roots = browser.bookmarks.roots
                 let hidden = roots.filter { hiddenIDs.contains($0.id) }
-                let menu = BookmarkMenu.shared.overflow(hidden, title: "More Bookmarks")
+                let menu = browser.windows.bookmarkMenu.overflow(hidden, title: "More Bookmarks")
                 @MainActor func lines(_ items: [NSMenuItem], _ depth: Int) -> [[String: Any]] {
                     items.flatMap { item -> [[String: Any]] in
                         var out: [[String: Any]] = [["depth": depth, "title": item.title, "folder": item.submenu != nil]]
                         if let sub = item.submenu {
-                            BookmarkMenu.shared.menuNeedsUpdate(sub)
+                            browser.windows.bookmarkMenu.menuNeedsUpdate(sub)
                             // A folder's Open All at its foot left out, as `marks` does.
                             out += lines(sub.items.filter { !$0.isSeparatorItem && $0.tag != 0x5EAD }, depth + 1)
                         }
@@ -3265,7 +3265,7 @@ final class Bench {
                         "width": Double(size.width), "height": Double(size.height)]
             }
             let folders = browser.bookmarks.roots.filter(\.isFolder).map { folder -> [String: Any] in
-                ["folder": folder.title, "items": BookmarkMenu.shared.walk(folder).map { line($0.depth, $0.item) }]
+                ["folder": folder.title, "items": browser.windows.bookmarkMenu.walk(folder).map { line($0.depth, $0.item) }]
             }
             var menu: [[String: Any]] = []
             if let bar = NSApp.mainMenu, let main = bar.items.first(where: { $0.title == "Bookmarks" })?.submenu {
@@ -3866,13 +3866,13 @@ final class Bench {
                 NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: main)
                 menu.delegate?.menuWillOpen?(menu)
             }
-            if request["swiftui"] as? Bool == true { BookmarkMenu.shared.swiftUIUpdate() }
+            if request["swiftui"] as? Bool == true { browser.windows.bookmarkMenu.swiftUIUpdate() }
             if request["hidden"] as? Bool == true {
                 menu.delegate?.menuDidClose?(menu)
                 NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: main)
             }
             if request["peek"] as? Bool == true {
-                answer(["ours": BookmarkMenu.shared.count, "items": menu.items.count])
+                answer(["ours": browser.windows.bookmarkMenu.count, "items": menu.items.count])
                 return
             }
             let before = menu.items.count
@@ -3888,7 +3888,7 @@ final class Bench {
                let index = folder.items.firstIndex(where: { $0.representedObject is URL }) {
                 folder.performActionForItem(at: index)
             }
-            answer(["delegate": wrapped, "before": before, "after": menu.items.count, "ours": BookmarkMenu.shared.count, "fillMs": filled,
+            answer(["delegate": wrapped, "before": before, "after": menu.items.count, "ours": browser.windows.bookmarkMenu.count, "fillMs": filled,
                     "titles": menu.items.prefix(8).map { $0.isSeparatorItem ? "—" : $0.title },
                     "firstFolder": folder?.items.prefix(4).map(\.title) ?? [],
                     "firstFolderImages": folder?.items.prefix(4).map { $0.image != nil } ?? [],

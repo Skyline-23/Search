@@ -79,7 +79,7 @@ struct BookmarksBar: View {
                 ForEach(Array(roots.enumerated()), id: \.element.id) { index, node in
                     Item(node: node, iconsOnly: browser.prefs.bookmarksIconsOnly) {
                         if node.isFolder {
-                            BookmarkMenu.shared.popUp(node)
+                            browser.windows.bookmarkMenu.popUp(node)
                         } else if let text = node.url, let url = URL(string: text) {
                             browser.openBookmark(url)
                         }
@@ -112,7 +112,7 @@ struct BookmarksBar: View {
         .clipped()
         .overlay(alignment: .trailing) {
             if !hidden.isEmpty {
-                More { BookmarkMenu.shared.popUp(hidden, title: "More Bookmarks") }
+                More { browser.windows.bookmarkMenu.popUp(hidden, title: "More Bookmarks") }
                     .padding(.trailing, BookmarksBar.air - 4)
             }
         }
@@ -534,7 +534,7 @@ struct SideBookmarks: View {
                 if node.isFolder && tree {
                     withAnimation(Motion.glide) { bookmarks.toggleSideOpen(node.id) }
                 } else if node.isFolder {
-                    BookmarkMenu.shared.popUp(node)
+                    browser.windows.bookmarkMenu.popUp(node)
                 } else if let url {
                     browser.openSideBookmark(url)
                 }

@@ -1637,12 +1637,14 @@ struct BookmarksPanel: View {
 /// rows nobody could see, and the Bookmarks menu's title flickered.
 @MainActor
 final class BookmarkMenu: NSObject, NSMenuDelegate {
-    static let shared = BookmarkMenu()
-
+    private weak var windows: Browsers?
     private weak var browser: Browser?
-    private var watch: [Any] = []
-    /// Looks after each turn of the run loop: see `start`.
-    private var looking: CFRunLoopObserver?
+    private var watch = Set<AnyCancellable>()
+
+    init(windows: Browsers) {
+        self.windows = windows
+    }
+
     /// The menu bar is in use: from the moment it is clicked (or reached
     /// from the keyboard) until it is let go of.
     private var tracking = false
@@ -1655,12 +1657,13 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     private static let foot = 0x5EAD
 
     func start(for browser: Browser) {
-        guard self.browser == nil else { return }
-        self.browser = browser
-        relay.after = { [weak self] menu in
+        guard browser.windows === windows else { return }
+        if self.browser == nil || self.browser?.retired == true { self.browser = browser }
+        guard watch.isEmpty else { return }
+        relay.updated.sink { [weak self] menu in
             guard let self, tracking else { return }
             fill(menu)
-        }
+        }.store(in: &watch)
         // SwiftUI puts its own delegate back whenever it updates the menu
         // bar, which is whenever anything in the window changes — a tab's
         // title too, which arrives from the page and not from an event, so
@@ -1674,26 +1677,20 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             MainActor.assumeIsolated { self?.look() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        looking = observer
+        AnyCancellable {
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }.store(in: &watch)
         let centre = NotificationCenter.default
-        watch = [
-            // As the menu bar starts to be used, before any of its menus
-            // opens: the bookmarks go in now, not a turn later.
-            centre.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { [weak self] note in
-                MainActor.assumeIsolated {
-                    guard let self, (note.object as? NSMenu) === NSApp.mainMenu else { return }
-                    self.tracking = true
-                    self.look()
-                }
-            },
-            // However the menu bar is let go of.
-            centre.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] note in
-                MainActor.assumeIsolated {
-                    guard (note.object as? NSMenu) === NSApp.mainMenu else { return }
-                    self?.tracking = false
-                }
-            },
-        ]
+        // Put the bookmarks in before the first menu opens.
+        centre.publisher(for: NSMenu.didBeginTrackingNotification).sink { [weak self] note in
+            guard let self, (note.object as? NSMenu) === NSApp.mainMenu else { return }
+            tracking = true
+            look()
+        }.store(in: &watch)
+        centre.publisher(for: NSMenu.didEndTrackingNotification).sink { [weak self] note in
+            guard (note.object as? NSMenu) === NSApp.mainMenu else { return }
+            self?.tracking = false
+        }.store(in: &watch)
         wrap()
     }
 
@@ -1711,7 +1708,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     private var menu: NSMenu? { NSApp.mainMenu?.items.first(where: { $0.title == "Bookmarks" })?.submenu }
 
     /// The window in front's: its profile's bookmarks (see Profiles.swift).
-    private var shown: Browser? { Shared.windows.front.flatMap { !$0.isPopup ? $0 : nil } ?? browser }
+    var shown: Browser? {
+        windows?.front.flatMap { $0.isPopup ? nil : $0 } ?? browser.flatMap { $0.retired ? nil : $0 }
+    }
 
     private func wrap(_ menu: NSMenu? = nil) {
         guard let menu = menu ?? self.menu, menu.delegate !== relay
@@ -1882,11 +1881,11 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     /// Everything else it answers goes straight to it.
     private final class Relay: NSObject, NSMenuDelegate {
         weak var inner: NSMenuDelegate?
-        var after: ((NSMenu) -> Void)?
+        let updated = PassthroughSubject<NSMenu, Never>()
 
         func menuNeedsUpdate(_ menu: NSMenu) {
             inner?.menuNeedsUpdate?(menu)
-            MainActor.assumeIsolated { after?(menu) }
+            MainActor.assumeIsolated { updated.send(menu) }
         }
 
         /// Only for its own items: the bookmarks aren't SwiftUI's to know.
