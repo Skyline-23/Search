@@ -22,20 +22,28 @@ final class TabPace {
     /// A page's title, address and icon come one after the other.
     static let together: TimeInterval = 1.0 / 60
 
-    private let now: () -> TimeInterval
-    private let schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
+    @MainActor
+    protocol Clock {
+        var now: TimeInterval { get }
+        func beat(after delay: TimeInterval) -> AnyPublisher<Void, Never>
+    }
 
-    init(now: @escaping () -> TimeInterval = CACurrentMediaTime,
-         schedule: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, tick in
-             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { tick() }
-         }) {
-        self.now = now
-        self.schedule = schedule
+    private struct DisplayClock: Clock {
+        var now: TimeInterval { CACurrentMediaTime() }
+        func beat(after delay: TimeInterval) -> AnyPublisher<Void, Never> {
+            Just(()).delay(for: .seconds(delay), scheduler: DispatchQueue.main).eraseToAnyPublisher()
+        }
+    }
+
+    private let clock: any Clock
+    private var beat: AnyCancellable?
+
+    init(clock: (any Clock)? = nil) {
+        self.clock = clock ?? DisplayClock()
     }
 
     private let waiting = NSHashTable<Tab>.weakObjects()
     private var last: TimeInterval = -.infinity
-    private var queued = false
 
     func changing(_ tab: Tab) {
         guard let browser = tab.delegate as? Browser, browser.keepsBehind(tab) else {
@@ -43,15 +51,14 @@ final class TabPace {
             return
         }
         waiting.add(tab)
-        guard !queued else { return }
-        queued = true
-        let wait = max(Self.together, last + Self.every - now())
-        schedule(wait) { [weak self] in self?.tell() }
+        guard beat == nil else { return }
+        let wait = max(Self.together, last + Self.every - clock.now)
+        beat = clock.beat(after: wait).first().sink { [weak self] in self?.tell() }
     }
 
     private func tell() {
-        queued = false
-        last = now()
+        beat = nil
+        last = clock.now
         let tabs = waiting.allObjects
         waiting.removeAllObjects()
         tabs.forEach { $0.objectWillChange.send() }
