@@ -5,7 +5,16 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class HTTPAuthenticationTests: XCTestCase {
+final class HTTPAuthenticationTests: StoredPageTestCase {
+    override func configure(_ app: inout AppDependencies) {
+        // These integration tests seed Vault in TestWorld's temporary
+        // namespace and verify the exact same records through the UI.
+        precondition(Store.testing && Store.world != nil)
+        let passwords = KeychainPasswords()
+        app.signIn.library = passwords
+        app.signIn.passwords = passwords
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -44,10 +53,10 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(try space(protection(realm: nil)), try space(protection(realm: "")))
     }
 
-    private func page(in browser: Browser, store: WKWebsiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())) -> WKWebView {
+    private func page(in browser: Browser, store: WKWebsiteDataStore? = nil) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = store
-        let tab = Tab(configuration: config)
+        config.websiteDataStore = store ?? stores.create()
+        let tab = Tab(services: testWindows.pageServices, configuration: config)
         browser.insert(tab, at: browser.tabs.count)
         browser.activeID = tab.id
         let web = tab.web
@@ -62,7 +71,7 @@ final class HTTPAuthenticationTests: XCTestCase {
     func testRememberPersistsAndFillsWithFormSavingDisabled() throws {
         let key = try space()
         let credential = HTTPAuthCredential(user: "ada", password: String(repeating: "long-password-", count: 320))
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let was = prefs.savesPasswords
         defer {
             prefs.savesPasswords = was
@@ -102,7 +111,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(Vault.login(http)?.http, key)
         XCTAssertTrue(Vault.save(host: key.host, user: "same-account", password: "updated-form"))
         XCTAssertEqual(Vault.secret(of: http), "http-fixture")
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.passwordList.appear(UUID())
         await browser.passwordList.settle()
@@ -160,7 +169,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
         defer { Vault.forgetHTTP(key) }
         XCTAssertTrue(saveHTTP(credential, for: key))
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let fills = prefs.fillsPasswords, proves = prefs.asksBeforeFilling, answer = Ask.testing
         defer {
             prefs.fillsPasswords = fills
@@ -174,7 +183,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         Ask.testing = false
         Vault.FillProof.forget()
         let asked = Vault.FillProof.asked
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         var prompts = 0
         var expectFilled = false
@@ -287,7 +296,7 @@ final class HTTPAuthenticationTests: XCTestCase {
     }
 
     func testWebKitUsesPrefilledCredentialsOnlyAfterSignIn() async throws {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saves = prefs.savesPasswords, fills = prefs.fillsPasswords
         prefs.savesPasswords = false
         prefs.fillsPasswords = false
@@ -306,7 +315,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         defer { server.stop() }
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
         defer { Vault.forgetHTTP(key) }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let web = page(in: browser)
         var prompts = 0
@@ -350,7 +359,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         let privateKey = try space(protection)
         defer { Vault.forgetHTTP(privateKey) }
         XCTAssertTrue(saveHTTP(credential, for: privateKey))
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -384,10 +393,10 @@ final class HTTPAuthenticationTests: XCTestCase {
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
         defer { Vault.forgetHTTP(key) }
         XCTAssertTrue(saveHTTP(credential, for: key))
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
+        config.websiteDataStore = stores.create()
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = browser
         XCTAssertNil(browser.popupTab(for: web))
@@ -423,7 +432,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         ])
         defer { server.stop() }
         let url = server.url("/protected")
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let web = page(in: browser)
         var rememberedSpace: HTTPAuthSpace?
@@ -454,13 +463,13 @@ final class HTTPAuthenticationTests: XCTestCase {
             HTTPAuthPrompt.answerInTest = nil
             if let rememberedSpace { Vault.forgetHTTP(rememberedSpace) }
         }
-        let savesPasswords = Shared.prefs.savesPasswords
-        let fillsPasswords = Shared.prefs.fillsPasswords
-        Shared.prefs.savesPasswords = false
-        Shared.prefs.fillsPasswords = false
+        let savesPasswords = testWindows.preferences.savesPasswords
+        let fillsPasswords = testWindows.preferences.fillsPasswords
+        testWindows.preferences.savesPasswords = false
+        testWindows.preferences.fillsPasswords = false
         defer {
-            Shared.prefs.savesPasswords = savesPasswords
-            Shared.prefs.fillsPasswords = fillsPasswords
+            testWindows.preferences.savesPasswords = savesPasswords
+            testWindows.preferences.fillsPasswords = fillsPasswords
         }
         web.load(URLRequest(url: url))
         try await wait { web.url?.path == "/correct" && !web.isLoading }

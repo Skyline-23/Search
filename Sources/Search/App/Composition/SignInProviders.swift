@@ -4,7 +4,7 @@
 @MainActor
 struct SignInProviders {
     var passwords: any PasswordAccess
-    let library: any PasswordLibrary
+    var library: any PasswordLibrary
     let importer: PasswordImport
     var apple: () -> ApplePasswords
     var passkeys: any PasskeyHandling
