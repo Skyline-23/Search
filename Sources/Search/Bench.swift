@@ -3426,15 +3426,6 @@ final class Bench {
                 out["places"] = places.count
                 ImportRecords.note(source.name, places: places.count)
             }
-            if what.contains("passwords") {
-                let outcome = Result { try source.read(profile: profile) }
-                switch outcome {
-                case .success(let read): out["read"] = read.logins.count; out["skipped"] = read.skipped
-                    out["undecrypted"] = read.undecrypted
-                case .failure(let error): out["error"] = "\(error)"
-                }
-                browser.took(outcome, from: source.name)
-            }
             if what.contains("spaces") {
                 if let sidebar = source.arcSidebar(profile: profile) {
                     let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
@@ -3456,18 +3447,28 @@ final class Bench {
                                "added": got.tabs, "pins": got.pins, "newGroups": got.groups,
                                "groupNames": browser.tabGroups.map(\.name)]
             }
-            // What is now recorded from it, as the sheet shows it.
-            if let record = ImportRecords.of(source.name) {
-                out["record"] = ["bookmarks": record.bookmarks, "places": record.places, "passwords": record.passwords,
-                                 "ids": record.bookmarkIDs.count]
-            }
-            if what.contains("passwords") {
-                Task { @MainActor in
-                    out["saved"] = await browser.passwordList.inventoryCount()
-                    answer(out)
+            func respond(_ result: [String: Any]) {
+                var result = result
+                if let record = ImportRecords.of(source.name) {
+                    result["record"] = ["bookmarks": record.bookmarks, "places": record.places, "passwords": record.passwords,
+                                        "ids": record.bookmarkIDs.count]
                 }
-            } else {
-                answer(out)
+                answer(result)
+            }
+            guard what.contains("passwords") else { respond(out); return }
+            Task { @MainActor in
+                let outcome = await browser.takePasswords(from: source, profile: profile)
+                switch outcome {
+                case .success(let receipt):
+                    out["read"] = receipt.read
+                    out["skipped"] = receipt.skipped
+                    out["undecrypted"] = receipt.undecrypted
+                case .failure(let error):
+                    out["error"] = "\(error)"
+                }
+                browser.took(outcome, from: source.name)
+                out["saved"] = await browser.passwordList.inventoryCount()
+                respond(out)
             }
 
         case "import-preview":

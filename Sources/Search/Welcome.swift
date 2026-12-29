@@ -556,23 +556,20 @@ struct WelcomePanel: View {
         }
         if wantsPasswords && source.importsPasswords {
             group.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                let outcome = Result { try source.read(profile: profile) }
-                DispatchQueue.main.async {
-                    switch outcome {
-                    case .success(let found):
-                        let kept = browser.keep(found)
-                        ImportRecords.note(source.name, passwords: kept)
-                        said(.passwords, "\(kept) passwords" + (found.undecrypted > 0 ? " (\(found.undecrypted) couldn't be decrypted)" : ""))
-                    case .failure(Chromium.Trouble.noPassphrase):
-                        said(.passwords, "passwords: macOS didn't hand over the key — allow it and try again", ok: false)
-                    case .failure(Mozilla.Trouble.primaryPassword):
-                        said(.passwords, "passwords: \(source.name) has a primary password — export them from it and bring in the CSV", ok: false)
-                    case .failure:
-                        said(.passwords, "passwords: nothing readable", ok: false)
-                    }
-                    group.leave()
+            Task { @MainActor in
+                let outcome = await browser.takePasswords(from: source, profile: profile)
+                switch outcome {
+                case .success(let found):
+                    let kept = found.kept
+                    said(.passwords, "\(kept) passwords" + (found.undecrypted > 0 ? " (\(found.undecrypted) couldn't be decrypted)" : ""))
+                case .failure(Chromium.Trouble.noPassphrase):
+                    said(.passwords, "passwords: macOS didn't hand over the key — allow it and try again", ok: false)
+                case .failure(Mozilla.Trouble.primaryPassword):
+                    said(.passwords, "passwords: \(source.name) has a primary password — export them from it and bring in the CSV", ok: false)
+                case .failure:
+                    said(.passwords, "passwords: nothing readable", ok: false)
                 }
+                group.leave()
             }
         }
         if wantsBookmarks {

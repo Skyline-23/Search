@@ -6,6 +6,7 @@ import WebKit
 struct SignInServices {
     let passwords: Passwords
     let library: any PasswordLibrary
+    var importer = PasswordImport()
     let apple: ApplePasswords
     let passkeys: any PasskeyHandling
 

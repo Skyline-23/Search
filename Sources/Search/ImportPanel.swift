@@ -562,29 +562,26 @@ struct ImportPanel: View {
         if passwords {
             group.enter()
             // The one moment macOS asks for the key, if the browser keeps one.
-            DispatchQueue.global(qos: .userInitiated).async {
-                let outcome = Result { try source.read(profile: profile) }
-                DispatchQueue.main.async {
-                    switch outcome {
-                    case .success(let found):
-                        let kept = browser.keep(found)
-                        ImportRecords.note(source.name, passwords: kept)
-                        let skipped = found.skipped > 0 ? " (\(found.skipped.formatted()) skipped: no address)" : ""
-                        // Ones that didn't decrypt: said, so an import that
-                        // brought nothing says why rather than "0 passwords".
-                        let locked = found.undecrypted > 0
-                            ? " — \(found.undecrypted.formatted()) couldn't be decrypted with \(source.name)'s key" : ""
-                        said[0] = Said(ok: kept > 0 || found.undecrypted == 0,
-                                       text: (kept == 1 ? "1 password" : "\(kept.formatted()) passwords") + skipped + locked)
-                    case .failure(Chromium.Trouble.noPassphrase):
-                        said[0] = Said(ok: false, text: "macOS didn't hand over \(source.name)'s key — allow it and try again")
-                    case .failure(Mozilla.Trouble.primaryPassword):
-                        said[0] = Said(ok: false, text: "\(source.name) has a primary password: export your passwords from it and bring in the CSV file")
-                    case .failure:
-                        said[0] = Said(ok: false, text: "No passwords readable in \(source.name)")
-                    }
-                    group.leave()
+            Task { @MainActor in
+                let outcome = await browser.takePasswords(from: source, profile: profile)
+                switch outcome {
+                case .success(let found):
+                    let kept = found.kept
+                    let skipped = found.skipped > 0 ? " (\(found.skipped.formatted()) skipped: no address)" : ""
+                    // Ones that didn't decrypt: said, so an import that
+                    // brought nothing says why rather than "0 passwords".
+                    let locked = found.undecrypted > 0
+                        ? " — \(found.undecrypted.formatted()) couldn't be decrypted with \(source.name)'s key" : ""
+                    said[0] = Said(ok: kept > 0 || found.undecrypted == 0,
+                                   text: (kept == 1 ? "1 password" : "\(kept.formatted()) passwords") + skipped + locked)
+                case .failure(Chromium.Trouble.noPassphrase):
+                    said[0] = Said(ok: false, text: "macOS didn't hand over \(source.name)'s key — allow it and try again")
+                case .failure(Mozilla.Trouble.primaryPassword):
+                    said[0] = Said(ok: false, text: "\(source.name) has a primary password: export your passwords from it and bring in the CSV file")
+                case .failure:
+                    said[0] = Said(ok: false, text: "No passwords readable in \(source.name)")
                 }
+                group.leave()
             }
         }
         if marks {

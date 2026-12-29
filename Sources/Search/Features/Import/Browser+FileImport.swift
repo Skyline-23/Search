@@ -82,24 +82,24 @@ extension Browser {
         fileImportControl?.cancel()
     }
 
-    /// What came back from another browser's store, put in the keychain,
-    /// with the sites it was told never to ask about. Saving one already
-    /// kept updates it, so bringing the same in again adds nothing twice.
-    /// Returns how many were kept.
-    func keep(_ found: Chromium.Found) -> Int {
-        var kept = 0
-        for login in found.logins where signIn.library.save(login) { kept += 1 }
-        signIn.library.exclude(Set(found.never))
-        passwordList.changed()
-        return kept
+    func takePasswords(from source: ImportSource, profile: String?) async -> Result<PasswordImport.Receipt, Error> {
+        let library = signIn.library
+        let outcome = await signIn.importer.run(
+            read: { try source.read(profile: profile) },
+            save: { library.save($0) }
+        )
+        if case .success(let receipt) = outcome {
+            library.exclude(receipt.never)
+            ImportRecords.note(source.name, passwords: receipt.kept)
+            if !retired { passwordList.changed() }
+        }
+        return outcome
     }
 
-    /// The same, said as it lands.
-    func took(_ outcome: Result<Chromium.Found, Error>, from name: String) {
+    func took(_ outcome: Result<PasswordImport.Receipt, Error>, from name: String) {
         switch outcome {
         case .success(let found):
-            let kept = keep(found)
-            ImportRecords.note(name, passwords: kept)
+            let kept = found.kept
             let locked = found.undecrypted > 0 ? " (\(found.undecrypted) couldn't be decrypted)" : ""
             announce((kept == 0 ? "Nothing new in \(name)" : "\(kept) passwords from \(name)") + locked)
         case .failure(Chromium.Trouble.noPassphrase):
