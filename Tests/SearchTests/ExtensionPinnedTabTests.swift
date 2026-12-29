@@ -54,7 +54,7 @@ final class ExtensionPinnedTabTests: XCTestCase {
         XCTAssertTrue(adapter.isPinned(for: context), "pinned to the extension that asked")
         XCTAssertEqual(browser.pinnedCount, 1)
         XCTAssertEqual(browser.tabs.firstIndex { $0 === coupert }, 1, "at the top of the row, under your pins")
-        let saved = Pins.defs(browser.spaceID) + Pins.shared(browser.profileID)
+        let saved = Shared.windows.pins.defs(browser.spaceID) + Shared.windows.pins.shared(browser.profileID)
         XCTAssertFalse(saved.contains { $0.home.contains("coupert") }, "never in pins.json: \(saved.map(\.home))")
         XCTAssertTrue(saved.contains { $0.home.contains("example.com/1") }, "yours still is")
 

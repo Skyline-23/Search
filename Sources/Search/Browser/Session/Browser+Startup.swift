@@ -111,7 +111,7 @@ extension Browser {
             .store(in: &bag)
 
         // So are the pins.
-        NotificationCenter.default.publisher(for: Pins.changed)
+        windows.pins.changes.publisher(for: Pins.changed)
             .sink { [weak self] note in
                 guard let self, !isPopup, (note.object as? Browser) !== self else { return }
                 if note.userInfo?["shared"] as? Bool == true {

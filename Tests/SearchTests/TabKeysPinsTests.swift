@@ -14,13 +14,13 @@ final class TabKeysPinsTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
-        let pinsBefore = Pins.defs(browser.spaceID)
+        let pinsBefore = Shared.windows.pins.defs(browser.spaceID)
         let oldPrefs = (prefs.tabKeyPins, prefs.sidebar, prefs.listsPins, prefs.showsTabShortcuts)
         let keys = [TabKeyPins.key, "sidebar", "pins.list", "tabs.shortcuts"]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
         for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
         defer {
-            Pins.set(browser.spaceID, pinsBefore, from: browser)
+            Shared.windows.pins.set(browser.spaceID, pinsBefore, from: browser)
             browser.closeAll()
             prefs.tabKeyPins = oldPrefs.0
             prefs.sidebar = oldPrefs.1

@@ -85,7 +85,7 @@ extension Browser {
         let sharesEverySpace = !sidebar.everySpace.isEmpty && prefs.showsSharedPins
         let everySpace = sharesEverySpace ? [] : sidebar.everySpace
         for target in targets {
-            var defs = Pins.defs(target.id)
+            var defs = windows.pins.defs(target.id)
             // The pins this space had before any of this, for telling a
             // favourite that is already here from one this import is adding.
             let had = defs
@@ -119,7 +119,7 @@ extension Browser {
             // Arc nests them (see PinTree.fromArc), and every page is a row:
             // nothing is left over for a tab group.
             let folded = prefs.listsPins && prefs.pinFolders
-            let filed = folded ? PinTree.fromArc(target.space?.pinned ?? [], into: PinFolders.folders(target.id)) : nil
+            let filed = folded ? PinTree.fromArc(target.space?.pinned ?? [], into: windows.pins.folders(target.id)) : nil
             let rows: [(item: ArcSidebar.Item, folder: UUID?)] = filed?.pages
                 ?? (prefs.listsPins ? pinned.filter { $0.folder == nil }.map { ($0.item, nil) } : [])
             for page in rows where !had.contains(where: { Browser.samePin($0, page.item.url) })
@@ -132,10 +132,10 @@ extension Browser {
             }
             if let filed {
                 // Before the pins, so the row rebuilt for them finds their folders.
-                let before = Set(PinFolders.folders(target.id).map(\.id))
-                PinFolders.set(target.id, PinTree.withoutEmpty(filed.folders, keeping: before, pins: defs), from: self)
+                let before = Set(windows.pins.folders(target.id).map(\.id))
+                windows.pins.setFolders(target.id, PinTree.withoutEmpty(filed.folders, keeping: before, pins: defs), from: self)
             }
-            Pins.set(target.id, defs, from: self)
+            windows.pins.set(target.id, defs, from: self)
             let pages = (folded ? [] : rows.isEmpty ? pinned : pinned.filter { $0.folder != nil })
                 + (target.space?.open ?? []).map { ($0.item, $0.group) }
             brought += (target.space?.open ?? []).map(\.item.url)
@@ -163,7 +163,7 @@ extension Browser {
         // with Spaces already on (Set Up Like Arc first) nothing told it at
         // all: they stood empty beside this one until Spaces went off and on.
         if sharesEverySpace {
-            var shared = Pins.shared(profileID)
+            var shared = windows.pins.shared(profileID)
             let had = shared
             for item in sidebar.everySpace where !had.contains(where: { Browser.samePin($0, item.url) })
                 && !shared.contains(where: { $0.home == item.url.absoluteString }) {
@@ -173,7 +173,7 @@ extension Browser {
                 pins += 1
                 brought.append(item.url)
             }
-            if Pins.setShared(shared, from: self) { sharedPinsChanged() }
+            if windows.pins.setShared(shared, from: self) { sharedPinsChanged() }
         }
         if prefs.usesSpaces { preloadSpaces() }
         adoptIcons(for: brought, from: source, profile: profile)
@@ -182,7 +182,7 @@ extension Browser {
 
     /// A space nothing was put in: no pins, and no tab but an empty one.
     func isUntouched(_ id: UUID) -> Bool {
-        guard Pins.defs(id).isEmpty, PinFolders.folders(id).isEmpty else { return false }
+        guard windows.pins.defs(id).isEmpty, windows.pins.folders(id).isEmpty else { return false }
         if let row = id == spaceID ? tabs : parked[id]?.tabs {
             return row.allSatisfy { $0.pin == nil && $0.isBlank && $0.pending == nil }
         }
@@ -206,7 +206,7 @@ extension Browser {
         }
         let all = snapshot.capped().windows.joined()
         var brought: [URL] = []
-        var defs = Pins.defs(spaceID)
+        var defs = windows.pins.defs(spaceID)
         let had = defs
         for page in all where page.pinned && !had.contains(where: { Browser.samePin($0, page.url) })
             && !defs.contains(where: { $0.home == page.url.absoluteString }) {
@@ -217,7 +217,7 @@ extension Browser {
         }
         let pins = defs.count - had.count
         if pins > 0 {
-            Pins.set(spaceID, defs, from: self)
+            windows.pins.set(spaceID, defs, from: self)
             pinsChanged(in: spaceID)
         }
         // A tab open in one of Zen's spaces goes to the space here of that

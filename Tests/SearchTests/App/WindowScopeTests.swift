@@ -21,7 +21,7 @@ final class WindowScopeTests: XCTestCase {
         configuration.preferences = Preferences(store: store, environment: .isolated)
         configuration.signIn = { signIn }
         configuration.launch = .init { _ in starts += 1 }
-        let windows = Browsers { configuration }
+        let windows = Browsers(pins: .isolated) { configuration }
         let parent = windows.makeWindow(record: WindowRecord())
         let popup = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), websitePopup: true)
         let other = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), privateWindow: true)
@@ -47,8 +47,8 @@ final class WindowScopeTests: XCTestCase {
     func testTwoRegistriesDoNotShareTheFrontWindowOrTheListOfOwners() {
         var configuration = AppDependencies.live
         configuration.launch = .init { _ in }
-        let one = Browsers { configuration }
-        let two = Browsers { configuration }
+        let one = Browsers(pins: .isolated) { configuration }
+        let two = Browsers(pins: .isolated) { configuration }
         let first = one.makeWindow(record: WindowRecord(), websitePopup: true)
         let second = two.makeWindow(record: WindowRecord(), websitePopup: true)
         one.register(first)
@@ -76,7 +76,7 @@ final class WindowScopeTests: XCTestCase {
         }, write: { _, _ in })
         var configuration = AppDependencies.live
         configuration.launch = .init { _ in }
-        let windows = Browsers(records: journal) { configuration }
+        let windows = Browsers(pins: .isolated, records: journal) { configuration }
         let first = windows.makeWindow(record: nil)
         defer { first.closeAll() }
         XCTAssertTrue(first.folded)
@@ -100,7 +100,7 @@ final class WindowScopeTests: XCTestCase {
         var app = AppDependencies.live
         app.launch = .init { _ in }
         app.preferences = Preferences(store: store, environment: .isolated)
-        let windows = Browsers(records: records, sessions: rows) { app }
+        let windows = Browsers(pins: .isolated, records: records, sessions: rows) { app }
         let first = windows.makeWindow(record: WindowRecord())
         windows.register(first)
         let other = windows.makeWindow(record: WindowRecord(space: first.spaceID))
@@ -150,7 +150,7 @@ final class WindowScopeTests: XCTestCase {
             XCTAssertTrue(now)
             journal = value
         })
-        let windows = Browsers(records: records, sessions: rows) {
+        let windows = Browsers(pins: .isolated, records: records, sessions: rows) {
             XCTFail("A fresh launch must finish before services and windows start")
             return .live
         }

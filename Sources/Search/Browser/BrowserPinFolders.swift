@@ -38,7 +38,7 @@ enum PinRowLine: Identifiable {
 extension Browser {
     /// This space's pin folders. None in a private window, which keeps no
     /// pins: its home space's folders showed there, empty (#1930).
-    var pinFolders: [PinFolder] { privateWindow ? [] : PinFolders.folders(spaceID) }
+    var pinFolders: [PinFolder] { privateWindow ? [] : windows.pins.folders(spaceID) }
 
     /// Whether the pinned rows are drawn in folders now: the switch on, the
     /// rows shown, and a folder to draw. With none, the rows are drawn as
@@ -110,7 +110,7 @@ extension Browser {
         // write is the home space's folders less all of them.
         guard !privateWindow else { return }
         objectWillChange.send()
-        PinFolders.set(spaceID, folders, from: self)
+        windows.pins.setFolders(spaceID, folders, from: self)
     }
 
     /// Whether a pin can go in a folder: a row of this space's own.
@@ -204,7 +204,7 @@ extension Browser {
         guard let gone = folders.first(where: { $0.id == id }) else { return }
         if !deletingPins {
             if editingPinFolder == id { editingPinFolder = nil }
-            LiveFolders.forget(id)
+            windows.liveFolders.forget(id)
             savePinFolders(PinTree.removing(id, folders: folders, pins: []).folders)
             for tab in tabs where tab.pinFolder == id { tab.pinFolder = gone.parent }
             arrangePinFolders()
@@ -213,7 +213,7 @@ extension Browser {
         }
         let subtree = pinFolderSubtree(id)
         if let editing = editingPinFolder, subtree.contains(editing) { editingPinFolder = nil }
-        for removed in subtree { LiveFolders.forget(removed) }
+        for removed in subtree { windows.liveFolders.forget(removed) }
         savePinFolders(folders.filter { !subtree.contains($0.id) })
         let doomed = tabs.filter { $0.pin != nil && $0.pinFolder.map(subtree.contains) == true }
         let onScreen = visibleTabIDs

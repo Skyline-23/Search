@@ -72,10 +72,10 @@ extension Browser {
         let defs = pinDefs(tabs)
         let everywhere = Set(tabs.filter(\.everywhere).compactMap(\.pinID))
         let parts = Pins.split(defs, shared: everywhere)
-        let folders = prefs.pinFolders ? PinFolders.folders(spaceID) : []
-        Pins.set(spaceID, PinTree.kept(parts.own, folders: folders), from: self)
+        let folders = prefs.pinFolders ? windows.pins.folders(spaceID) : []
+        windows.pins.set(spaceID, PinTree.kept(parts.own, folders: folders), from: self)
         if let shared = Pins.sharedToWrite(parts.shared, showing: prefs.showsSharedPins),
-           Pins.setShared(shared, from: self) {
+           windows.pins.setShared(shared, from: self) {
             for space in Array(parked.keys) { pinsChanged(in: space) }
         }
         writeRow(spaceID, session(tabs, active: activeID, groups: tabGroups, splits: splits,

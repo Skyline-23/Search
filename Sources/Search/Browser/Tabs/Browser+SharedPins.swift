@@ -43,7 +43,7 @@ extension Browser {
     /// So a pair pinned in one window is a pair in the others too.
     func pinnedPairs(in row: [Tab], space: UUID, besides kept: [TabSplit]) -> [TabSplit] {
         let showing = prefs.showsSharedPins
-        let defs = Pins.row(own: Pins.defs(space), shared: showing ? Pins.shared(profileID) : [], showing: showing)
+        let defs = Pins.row(own: windows.pins.defs(space), shared: showing ? windows.pins.shared(profileID) : [], showing: showing)
         let taken = Set(kept.flatMap(\.tabs))
         var made: [TabSplit] = []
         var seen = Set<UUID>()
@@ -108,9 +108,9 @@ extension Browser {
     /// then by place.
     func reconcilePins(_ row: [Tab], space: UUID) -> [Tab] {
         let showing = prefs.showsSharedPins
-        let shared = showing ? Pins.shared(profileID) : []
+        let shared = showing ? windows.pins.shared(profileID) : []
         let sharedIDs = Set(shared.map(\.id))
-        let defs = Pins.row(own: Pins.defs(space), shared: shared, showing: showing)
+        let defs = Pins.row(own: windows.pins.defs(space), shared: shared, showing: showing)
         var pinned = row.filter { $0.pin != nil && !$0.shy }
         let loose = row.filter { $0.pin == nil || $0.shy }
         var out: [Tab] = []
@@ -142,7 +142,7 @@ extension Browser {
         // put together by hand, or an import, may not. With pin folders on,
         // the rows in the order their folders draw them.
         let tiered = Browser.tiered(out) + loose
-        return prefs.pinFolders ? Browser.arrangedPins(tiered, folders: PinFolders.folders(space)) : tiered
+        return prefs.pinFolders ? Browser.arrangedPins(tiered, folders: windows.pins.folders(space)) : tiered
     }
 
     /// Another window changed a space's pins: this window's row there follows.
@@ -205,7 +205,7 @@ extension Browser {
         let members = pair.map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [tab]
         let ids = members.compactMap(\.pinID)
         guard !ids.isEmpty, ids.count == members.count else { return }
-        var moved = (own: Pins.defs(spaceID), shared: Pins.shared(profileID))
+        var moved = (own: windows.pins.defs(spaceID), shared: windows.pins.shared(profileID))
         for id in ids { moved = Pins.share(id, own: moved.own, shared: moved.shared) }
         // The split's shape on its first pin before any row hears of it: made
         // again from the pins (see withPinnedPairs), a split side by side,
@@ -216,8 +216,8 @@ extension Browser {
         // The shared list first: in between, the pin is in both lists, which
         // Pins.row counts once, so every other window keeps its tab for it.
         // The other way round it was in neither, and they closed theirs.
-        Pins.setShared(moved.shared, from: self)
-        Pins.set(spaceID, moved.own, from: self)
+        windows.pins.setShared(moved.shared, from: self)
+        windows.pins.set(spaceID, moved.own, from: self)
         sharedPinsChanged()
         writeSession(now: true)
     }
@@ -232,12 +232,12 @@ extension Browser {
         // Separate Split Tabs a moment ago, not yet written, would be undone.
         writeSession(now: true)
         let members = pinnedPair(of: tab).map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [tab]
-        var moved = (own: Pins.defs(spaceID), shared: Pins.shared(profileID))
+        var moved = (own: windows.pins.defs(spaceID), shared: windows.pins.shared(profileID))
         // The last page first: each goes first among the space's own, ahead
         // of the one after it.
         for id in members.compactMap(\.pinID).reversed() { moved = Pins.unshare(id, own: moved.own, shared: moved.shared) }
-        Pins.set(spaceID, moved.own, from: self)
-        Pins.setShared(moved.shared, from: self)
+        windows.pins.set(spaceID, moved.own, from: self)
+        windows.pins.setShared(moved.shared, from: self)
         sharedPinsChanged()
         writeSession(now: true)
     }

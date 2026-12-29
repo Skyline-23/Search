@@ -3515,7 +3515,7 @@ final class Bench {
             guard Store.testing else { answer(["error": "export-spaces only works on a --test run"]); return }
             var out: [String: Any] = [:]
             if let path = request["path"] as? String { out["said"] = browser.exportSpaces(to: URL(fileURLWithPath: path)) }
-            out["spaces"] = (try? JSONSerialization.jsonObject(with: SpacesExport.json(SpacesExport.gather()))) ?? [:]
+            out["spaces"] = (try? JSONSerialization.jsonObject(with: SpacesExport.json(SpacesExport.gather(in: browser.windows)))) ?? [:]
             answer(out)
 
         case "import-spaces-file":
@@ -3722,7 +3722,7 @@ final class Bench {
             // read from the process alone; nothing asks CloudKit.
             // The open tabs as this Mac's device record would carry them,
             // groups and all (idea 1093), whether or not sync is on.
-            let side = MacSide()
+            let side = MacSide(windows: browser.windows)
             let pages = side.openTabs()
             let record = DeviceTabs(name: "probe", platform: "macos", at: Date(timeIntervalSinceReferenceDate: 0),
                                     tabs: pages, groups: side.openGroups(for: pages))
@@ -3774,7 +3774,7 @@ final class Bench {
                 guard let defaults = UserDefaults(suiteName: suite) else { answer(["error": "no defaults"]); return }
                 defaults.removePersistentDomain(forName: suite)
                 let engine = ICloudFolderEngine(folder: URL(fileURLWithPath: path, isDirectory: true))
-                let sync = ICloudSync(local: MacSide(), defaults: defaults, file: nil, available: true) { owner, _ in
+                let sync = ICloudSync(local: MacSide(windows: browser.windows), defaults: defaults, file: nil, available: true) { owner, _ in
                     engine.owner = owner
                     return engine
                 }
@@ -6877,12 +6877,12 @@ final class Bench {
                                           "collapsed": $0.collapsed, "depth": PinTree.depth(of: $0.id, in: now),
                                           "feed": $0.feed?.absoluteString ?? NSNull(),
                                           "items": ($0.items ?? []).map { [$0.title, $0.link.absoluteString] },
-                                          "failed": LiveFolders.failed.contains($0.id)] as [String: Any] },
+                                          "failed": browser.windows.liveFolders.failed.contains($0.id)] as [String: Any] },
                     // kind, depth, title, folded: what the column draws.
                     "lines": browser.pinRowLines().map(\.described),
                     // The rows in the order the row (and pins.json) keeps them.
                     "order": browser.listedPins.map { [Bench.short($0), $0.name ?? $0.title, name($0.pinFolder)] },
-                    "saved": Pins.defs(browser.spaceID).filter { $0.listed == true }.map { [$0.title, name($0.folder)] },
+                    "saved": browser.windows.pins.defs(browser.spaceID).filter { $0.listed == true }.map { [$0.title, name($0.folder)] },
                 ]
                 for (key, value) in extra { out[key] = value }
                 return out
@@ -6966,10 +6966,10 @@ final class Bench {
             case "refresh":
                 // Refresh in a live folder's menu; answered once it is back.
                 guard let folder = named("name"), folder.isLive else { answer(["error": "no live folder “\(request["name"] as? String ?? "")”"]); return }
-                LiveFolders.refresh(folder.id, in: browser.spaceID)
+                browser.windows.liveFolders.refresh(folder.id, in: browser.spaceID)
                 func wait(_ left: Int) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        if LiveFolders.isFetching(folder.id) && left > 0 { wait(left - 1) } else { answer(state()) }
+                        if browser.windows.liveFolders.isFetching(folder.id) && left > 0 { wait(left - 1) } else { answer(state()) }
                     }
                 }
                 wait(150)

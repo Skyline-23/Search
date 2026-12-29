@@ -39,7 +39,7 @@ final class SpacesExportTests: XCTestCase {
         XCTAssertEqual(one.allRows()[profile.home.uuidString]?.tabs.map(\.url), [first])
         XCTAssertEqual(two.allRows()[profile.home.uuidString]?.tabs.map(\.url), [second])
 
-        let result = SpacesExport.gather()
+        let result = SpacesExport.gather(in: Shared.windows)
         let roots = BookmarksFile.parse(SpacesExport.html(result))
         let home = try XCTUnwrap(roots.first { $0.title == profile.name }?.children)
         let open = try XCTUnwrap(home.first { $0.title == "Open Tabs" }?.children)
@@ -61,7 +61,7 @@ final class SpacesExportTests: XCTestCase {
         let pin = Session.Entry(url: "https://mail.example.org/", title: "Mail", pin: "M")
         let one = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "First")], active: 1, groups: [group])
         let two = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "Second")], active: 1, groups: [group])
-        let exported = SpacesExport.gather(space, rows: [one, two])
+        let exported = SpacesExport.gather(space, rows: [one, two], library: Shared.windows.pins)
         XCTAssertEqual(exported.tabs.map(\.title), ["Shared", "First", "Second"])
         XCTAssertEqual(exported.groups.map(\.id), [group.id.uuidString])
     }
@@ -82,7 +82,7 @@ final class SpacesExportTests: XCTestCase {
             Shared.windows.discard(secret)
             Profiles.shared.delete(profile.id)
         }
-        let saved = SpacesExport.gather().profiles.first { $0.name == profile.name }
+        let saved = SpacesExport.gather(in: Shared.windows).profiles.first { $0.name == profile.name }
         XCTAssertEqual(saved?.spaces.first?.tabs.map(\.url), [page.url])
     }
 

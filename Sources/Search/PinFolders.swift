@@ -532,22 +532,6 @@ enum PinTree {
 /// pins are (see Pins.swift), and passed on with Pins.changed.
 @MainActor
 enum PinFolders {
-    private(set) static var bySpace: [UUID: [PinFolder]] = [:]
-    private static var loaded = false
-
-    private static var file: URL { Store.file("pin-folders.json") }
-
-    static func folders(_ space: UUID) -> [PinFolder] {
-        load()
-        return bySpace[space] ?? []
-    }
-
-    static func load() {
-        guard !loaded else { return }
-        loaded = true
-        bySpace = read(file)
-    }
-
     /// The folders a file holds, by space. One that isn't even an object at
     /// the top (idea 1458), or one gone while copies of it are kept (idea
     /// 1608, as pins.json does), is set aside and the newest copy that
@@ -562,33 +546,6 @@ enum PinFolders {
         }
         if !object(data) { return Store.recover(file, reads: object).map(decode) ?? [:] }
         return decode(data)
-    }
-
-    /// A space's folders as they now are, kept and passed to the other
-    /// windows when they changed. `always`: passed on even unchanged, for
-    /// a live folder whose fetch failed, to say so in its tooltip.
-    static func set(_ space: UUID, _ folders: [PinFolder], from browser: Browser?, always: Bool = false) {
-        load()
-        let folders = PinTree.sanitized(folders)
-        if (bySpace[space] ?? []) != folders {
-            bySpace[space] = folders.isEmpty ? nil : folders
-            save()
-        } else if !always {
-            return
-        }
-        NotificationCenter.default.post(name: Pins.changed, object: browser, userInfo: ["space": space])
-    }
-
-    /// A space deleted: its folders go with it.
-    static func forget(_ space: UUID) {
-        load()
-        guard bySpace.removeValue(forKey: space) != nil else { return }
-        save()
-    }
-
-    private static func save() {
-        let all = bySpace
-        Disk.write(file) { encode(all) }
     }
 
     /// Leniently: a space whose list won't read is a space with no folders,

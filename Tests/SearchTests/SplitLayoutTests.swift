@@ -258,7 +258,7 @@ final class SplitLayoutTests: XCTestCase {
             let pair = try XCTUnwrap(browser.pinnedPair(of: t[1]))
             XCTAssertEqual(pair.lanes, [1, 2])
             browser.writeSession(now: true)
-            let defs = Pins.defs(browser.spaceID).filter { $0.pair == pair.id }
+            let defs = Shared.windows.pins.defs(browser.spaceID).filter { $0.pair == pair.id }
             XCTAssertEqual(defs.count, 3)
             XCTAssertEqual(defs.compactMap(\.shape).count, 1, "on its first pin only")
             XCTAssertEqual(defs.first?.shape?.lanes, [1, 2])

@@ -145,7 +145,7 @@ enum SyncSettings {
 
 @MainActor
 final class Sync: ObservableObject {
-    static let shared = Sync()
+    static let shared = Sync(windows: Shared.windows, defaults: Store.settings)
 
     /// The folder chosen; nil while sync is off.
     @Published private(set) var folder: URL?
@@ -166,7 +166,9 @@ final class Sync: ObservableObject {
 
     /// This Mac's id in the folder: made once, kept with the settings, so
     /// each test world (SEARCH_PROBE=<name>) is a Mac of its own.
-    let device: String = Sync.device(in: Store.settings, mac: ThisMac.fingerprint)
+    let device: String
+    private let registry: Browsers
+    private let defaults: UserDefaults
 
     /// This Mac's id, made once. Settings copied from another Mac
     /// (Migration Assistant) carry that Mac's: both would write the same
@@ -192,13 +194,17 @@ final class Sync: ObservableObject {
     /// changes writes nothing and changes nothing here.
     private var generation = 0
 
-    private init() {}
+    init(windows: Browsers, defaults: UserDefaults) {
+        registry = windows
+        self.defaults = defaults
+        device = Sync.device(in: defaults, mac: ThisMac.fingerprint)
+    }
 
     // MARK: - on and off
 
     /// At launch: carries on if it was on.
     func start() {
-        guard folder == nil, let path = Store.settings.string(forKey: Sync.folderKey), !path.isEmpty else { return }
+        guard folder == nil, let path = defaults.string(forKey: Sync.folderKey), !path.isEmpty else { return }
         folder = URL(fileURLWithPath: path, isDirectory: true)
         begin()
     }
@@ -223,7 +229,7 @@ final class Sync: ObservableObject {
         // Always as a Mac joining: what it agreed with another folder, or
         // with this one long ago, says nothing about what is there now.
         for scope in scopes { try? FileManager.default.removeItem(at: Sync.stateFile(scope)) }
-        Store.settings.set(url.path, forKey: Sync.folderKey)
+        defaults.set(url.path, forKey: Sync.folderKey)
         folder = url
         begin()
     }
@@ -239,7 +245,7 @@ final class Sync: ObservableObject {
         }
         for scope in scopes { try? FileManager.default.removeItem(at: Sync.stateFile(scope)) }
         stop()
-        Store.settings.removeObject(forKey: Sync.folderKey)
+        defaults.removeObject(forKey: Sync.folderKey)
         folder = nil
         lastSynced = nil
         problem = nil
@@ -249,9 +255,10 @@ final class Sync: ObservableObject {
     private func begin() {
         let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
         for name in [Spaces.changed, Pins.changed, Bookmarks.saved, NSApplication.didBecomeActiveNotification] {
-            NotificationCenter.default.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
+            let center = name == Pins.changed ? registry.pins.changes : NotificationCenter.default
+            center.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
-        Shared.prefs.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
+        registry.application.preferences.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pass() }
         }
@@ -310,7 +317,7 @@ final class Sync: ObservableObject {
             return
         }
         running = true
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let profiles = Profiles.shared.list.map(\.id)
         let started = generation
         Task { @MainActor [weak self] in
@@ -326,8 +333,8 @@ final class Sync: ObservableObject {
                 // A profile removed while the pass waited is left alone.
                 guard let profile = Profiles.shared.list.first(where: { $0.id == id }) else { continue }
                 seen.formUnion(await self.run(scope: Sync.scope(id), in: root,
-                                              current: { Sync.items(of: id, base: $0) },
-                                              apply: { Sync.apply($0, to: profile) },
+                                              current: { self.items(of: id, base: $0) },
+                                              apply: { self.apply($0, to: profile) },
                                               live: { [weak self] in
                     Sync.carriesOn(started: started, now: self?.generation, profile: id, profiles: Profiles.shared.list.map(\.id))
                 }))
@@ -469,18 +476,18 @@ final class Sync: ObservableObject {
     // MARK: - a profile's things
 
     /// A profile's spaces, pins and bookmarks as items.
-    static func items(of profile: UUID, base: [String: String]) -> [String: String] {
+    func items(of profile: UUID, base: [String: String]) -> [String: String] {
         let spaces = Spaces.read(profile: profile)
         var bySpace: [UUID: [PinDef]] = [:]
         var folders: [UUID: [PinFolder]] = [:]
         for space in spaces {
-            let defs = Pins.defs(space.id)
+            let defs = registry.pins.defs(space.id)
             if !defs.isEmpty { bySpace[space.id] = defs }
-            let kept = PinFolders.folders(space.id)
+            let kept = registry.pins.folders(space.id)
             if !kept.isEmpty { folders[space.id] = kept }
         }
         var out = SyncItems.spaces(spaces, base: base)
-        out.merge(SyncItems.pins(bySpace: bySpace, shared: Pins.shared(profile), base: base)) { a, _ in a }
+        out.merge(SyncItems.pins(bySpace: bySpace, shared: registry.pins.shared(profile), base: base)) { a, _ in a }
         out.merge(SyncItems.pinFolders(folders)) { a, _ in a }
         out.merge(SyncItems.bookmarks(Profiles.bookmarks(profile).roots)) { a, _ in a }
         return out
@@ -488,7 +495,7 @@ final class Sync: ObservableObject {
 
     /// The merged items made so: spaces first, so pins have their space;
     /// then each space's folders, so pins land in theirs at once.
-    static func apply(_ live: [String: String], to profile: Profile) {
+    func apply(_ live: [String: String], to profile: Profile) {
         let id = profile.id
         let home = profile.home
         let local = Spaces.read(profile: id)
@@ -498,34 +505,34 @@ final class Sync: ObservableObject {
         }
         if spaces != Spaces.read(profile: id) {
             // The order is the one merged, wherever the home is in it.
-            Store.settings.set(true, forKey: "spaces.orderKept")
+            defaults.set(true, forKey: "spaces.orderKept")
             Spaces.write(spaces, profile: id)
         }
 
         for space in spaces {
-            let local = PinFolders.folders(space.id)
+            let local = registry.pins.folders(space.id)
             let folders = PinTree.sanitized(SyncItems.applyPinFolders(live, space: space.id, local: local))
-            if folders != local { PinFolders.set(space.id, folders, from: nil) }
+            if folders != local { registry.pins.setFolders(space.id, folders, from: nil) }
         }
 
         var localPins: [UUID: [PinDef]] = [:]
-        for space in spaces { localPins[space.id] = Pins.defs(space.id) }
-        let pins = SyncItems.applyPins(live, spaces: spaces.map(\.id), local: localPins, localShared: Pins.shared(id))
-        Pins.adopt(pins.bySpace, in: spaces.map(\.id), shared: pins.shared, profile: id)
+        for space in spaces { localPins[space.id] = registry.pins.defs(space.id) }
+        let pins = SyncItems.applyPins(live, spaces: spaces.map(\.id), local: localPins, localShared: registry.pins.shared(id))
+        registry.pins.adopt(pins.bySpace, in: spaces.map(\.id), shared: pins.shared, profile: id)
 
         Profiles.bookmarks(id).adopt(SyncItems.applyBookmarks(live))
     }
 
     /// A space deleted on another Mac: as Delete Space does here — its tabs,
     /// its pins, and, for one with sign-ins of its own, those too.
-    private static func removeSpace(_ space: Space, profile: UUID) {
-        if let window = Shared.windows.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
+    private func removeSpace(_ space: Space, profile: UUID) {
+        if let window = registry.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
             window.deleteSpace(space.id, bySync: true)
             return
         }
         Spaces.write(Spaces.read(profile: profile).filter { $0.id != space.id }, profile: profile)
         Session.erase(space: space.id, .bySync)
-        Pins.forget(space.id)
+        registry.pins.forget(space.id)
         Twins.forget(space.id)
         if space.sharesSignIns != true { Spaces.erase(space.id) }
     }

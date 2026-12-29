@@ -1364,7 +1364,7 @@ extension Browser {
         // Gone from the other windows too: their rows there, and the space
         // itself if one was showing it (the list's change moves it).
         for other in windows.all where other !== self { other.forget(space: id) }
-        Pins.forget(id)
+        windows.pins.forget(id)
         Twins.forget(id)
         SidePanelPages.shared.forgetKept()
         // A space signed in with the others has nothing of its own to erase:

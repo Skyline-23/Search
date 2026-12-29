@@ -364,7 +364,7 @@ extension Browser {
             // One every space shows: out of them all, as unpinning in one
             // window is out of every window.
             tab.everywhere = false
-            Pins.setShared(Pins.shared(profileID).filter { $0.id != id }, from: self)
+            windows.pins.setShared(windows.pins.shared(profileID).filter { $0.id != id }, from: self)
             for space in Array(parked.keys) { pinsChanged(in: space) }
         }
         tab.pin = nil

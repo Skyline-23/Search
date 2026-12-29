@@ -60,141 +60,11 @@ struct PairShape: Codable, Equatable {
 
 @MainActor
 enum Pins {
-    /// Pins by space, in their order.
-    private(set) static var bySpace: [UUID: [PinDef]] = [:]
-    /// The pins every space of a profile shows before its own (see
-    /// Browser.reconcilePins), by profile.
-    private static var sharedBy: [UUID: [PinDef]] = [:]
-    private static var loaded = false
-
     /// A space's pins changed in one window; the others follow.
     static let changed = Notification.Name("SearchPinsChanged")
 
     /// Where pins.json keeps the shared pins, beside the spaces' ids.
     nonisolated static let sharedKey = "shared"
-
-    private static var file: URL { Store.file("pins.json") }
-
-    static func defs(_ space: UUID) -> [PinDef] {
-        load()
-        return bySpace[space] ?? []
-    }
-
-    /// The pins every space of a profile shows, in their order.
-    static func shared(_ profile: UUID) -> [PinDef] {
-        load()
-        return sharedBy[profile] ?? []
-    }
-
-    /// Read once. Before there is a pins.json, the pins are the oldest
-    /// window's, from its session files — every space's.
-    static func load() {
-        guard !loaded else { return }
-        loaded = true
-        if let data = try? Data(contentsOf: file), let saved = decode(data) {
-            bySpace = saved.bySpace
-            sharedBy = sharedLists(data)
-            return
-        }
-        // A pins.json that is there but doesn't read, or one gone while
-        // copies of it are kept (idea 1458): rebuilt from the session files,
-        // it lost every folder, pair and shared pin, and was written over
-        // the one that didn't read. Set aside, and the newest copy that
-        // reads brought back instead.
-        if FileManager.default.fileExists(atPath: file.path) || !Backups.copies(of: file.lastPathComponent).isEmpty,
-           let data = Store.recover(file, reads: { decode($0) != nil }), let saved = decode(data) {
-            bySpace = saved.bySpace
-            sharedBy = sharedLists(data)
-            return
-        }
-        for space in Spaces.read() {
-            let defs = Session.read(space: space.id).tabs.compactMap { entry -> PinDef? in
-                guard let letter = entry.pin else { return nil }
-                return PinDef(id: entry.pinID ?? UUID(), letter: letter, home: entry.home ?? entry.url,
-                              title: entry.title, name: entry.name)
-            }
-            if !defs.isEmpty { bySpace[space.id] = defs }
-        }
-        save()
-    }
-
-    /// A window's pins for a space, as they now are: kept, written, and
-    /// passed to the other windows when they differ from what was there.
-    static func set(_ space: UUID, _ defs: [PinDef], from browser: Browser) {
-        load()
-        let old = bySpace[space] ?? []
-        guard old != defs else { return }
-        bySpace[space] = defs.isEmpty ? nil : defs
-        // Unpinning, moving to another space, or becoming a square can
-        // remove an anchor without a row drag.
-        let folders = PinFolders.folders(space)
-        if folders.contains(where: { $0.afterPin != nil }) {
-            let removed = Set(old.lazy.filter { $0.listed == true }.map(\.id))
-                .subtracting(defs.lazy.filter { $0.listed == true }.map(\.id))
-            if !removed.isEmpty {
-                PinFolders.set(space, PinTree.leaving(removed, in: old, folders: folders), from: browser)
-            }
-        }
-        save()
-        NotificationCenter.default.post(name: changed, object: browser, userInfo: ["space": space])
-    }
-
-    /// The shared pins as they now are, passed to the other windows, which
-    /// take them into every space they hold. True when they changed.
-    @discardableResult
-    static func setShared(_ defs: [PinDef], from browser: Browser) -> Bool {
-        load()
-        let profile = browser.profileID
-        guard (sharedBy[profile] ?? []) != defs else { return false }
-        sharedBy[profile] = defs.isEmpty ? nil : defs
-        save()
-        NotificationCenter.default.post(name: changed, object: browser, userInfo: ["shared": true, "profile": profile])
-        return true
-    }
-
-    /// Pins as another Mac left them (see Sync.swift): each of `spaces`
-    /// given its list and the profile its shared one, and every window
-    /// told of what changed, as when another window changes them.
-    static func adopt(_ defs: [UUID: [PinDef]], in spaces: [UUID], shared: [PinDef], profile: UUID) {
-        load()
-        var changed: [UUID] = []
-        for space in spaces where (bySpace[space] ?? []) != (defs[space] ?? []) {
-            bySpace[space] = defs[space].flatMap { $0.isEmpty ? nil : $0 }
-            changed.append(space)
-        }
-        let sharedChanged = (sharedBy[profile] ?? []) != shared
-        if sharedChanged { sharedBy[profile] = shared.isEmpty ? nil : shared }
-        guard !changed.isEmpty || sharedChanged else { return }
-        save()
-        for space in changed {
-            NotificationCenter.default.post(name: Pins.changed, object: nil, userInfo: ["space": space])
-        }
-        if sharedChanged {
-            NotificationCenter.default.post(name: Pins.changed, object: nil, userInfo: ["shared": true, "profile": profile])
-        }
-    }
-
-    /// A profile deleted: the pins its spaces all showed go with it.
-    static func forgetShared(of profile: UUID) {
-        load()
-        guard sharedBy.removeValue(forKey: profile) != nil else { return }
-        save()
-    }
-
-    /// A space deleted: its pins go with it.
-    static func forget(_ space: UUID) {
-        PinFolders.forget(space)
-        guard bySpace.removeValue(forKey: space) != nil else { return }
-        save()
-    }
-
-    private static func save() {
-        let bySpace = bySpace, all = sharedBy
-        Disk.write(file) {
-            encode(bySpace: bySpace, shared: all[Profile.personalID] ?? [],
-                   others: all.filter { $0.key != Profile.personalID })
-        }
-    }
 
     // MARK: - the two lists, worked out
 
@@ -236,24 +106,36 @@ enum Pins {
         showing && !rowShared.isEmpty ? rowShared : nil
     }
 
-    nonisolated static func decode(_ data: Data) -> (bySpace: [UUID: [PinDef]], shared: [PinDef])? {
-        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else { return nil }
+    struct Archive {
         var bySpace: [UUID: [PinDef]] = [:]
-        for (key, defs) in saved {
-            if let space = UUID(uuidString: key) { bySpace[space] = defs }
-        }
-        return (bySpace, saved[sharedKey] ?? [])
+        var shared: [UUID: [PinDef]] = [:]
     }
 
-    /// Every profile's shared pins, Personal's under "shared".
-    nonisolated static func sharedLists(_ data: Data) -> [UUID: [PinDef]] {
-        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else { return [:] }
-        var out: [UUID: [PinDef]] = [:]
-        for (key, defs) in saved where !defs.isEmpty {
-            if key == sharedKey { out[Profile.personalID] = defs }
-            else if key.hasPrefix(sharedKey + ":"), let id = UUID(uuidString: String(key.dropFirst(sharedKey.count + 1))) { out[id] = defs }
+    /// A single decode serves both local spaces and every profile's
+    /// shared list. Earlier versions used "shared" for Personal alone.
+    nonisolated static func archive(_ data: Data) -> Archive? {
+        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else { return nil }
+        var result = Archive()
+        for (key, defs) in saved {
+            if let space = UUID(uuidString: key) {
+                result.bySpace[space] = defs
+            } else if !defs.isEmpty {
+                if key == sharedKey {
+                    result.shared[Profile.personalID] = defs
+                } else if key.hasPrefix(sharedKey + ":"), let id = UUID(uuidString: String(key.dropFirst(sharedKey.count + 1))) {
+                    result.shared[id] = defs
+                }
+            }
         }
-        return out
+        return result
+    }
+
+    nonisolated static func decode(_ data: Data) -> (bySpace: [UUID: [PinDef]], shared: [PinDef])? {
+        archive(data).map { ($0.bySpace, $0.shared[Profile.personalID] ?? []) }
+    }
+
+    nonisolated static func sharedLists(_ data: Data) -> [UUID: [PinDef]] {
+        archive(data)?.shared ?? [:]
     }
 
     /// No shared pins, no "shared" key: the file stays what it was for

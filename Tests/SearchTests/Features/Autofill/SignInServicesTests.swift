@@ -7,7 +7,7 @@ extension Browser {
     convenience init(record: WindowRecord?, signIn: SignInServices) {
         var app = AppDependencies.live
         app.signIn = { signIn }
-        self.init(record: record, dependencies: app.window(for: record, in: Browsers { app }))
+        self.init(record: record, dependencies: app.window(for: record, in: Browsers(pins: .isolated) { app }))
     }
 
     convenience init(testAppleLink link: AppleLink) {

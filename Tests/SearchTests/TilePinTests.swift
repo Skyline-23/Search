@@ -14,10 +14,10 @@ final class TilePinTests: XCTestCase {
     func testATileFindsThePinForItsPage() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
-        let pinsBefore = Pins.defs(browser.spaceID)
+        let pinsBefore = Shared.windows.pins.defs(browser.spaceID)
         defer {
             browser.closeAll()
-            Pins.set(browser.spaceID, pinsBefore, from: browser)
+            Shared.windows.pins.set(browser.spaceID, pinsBefore, from: browser)
         }
         let before = browser.tabs.filter { $0.pin == nil }.count
         let pin = Tab()

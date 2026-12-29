@@ -10,7 +10,7 @@ import XCTest
 final class RowCarryTests: XCTestCase {
     // Releasing the mouse can create a second window even when the
     // assertion is about the lift. Own every child of this gesture.
-    private lazy var registry = Browsers(records: WindowRecords(read: { [] }, write: { _, _ in })) { .live }
+    private lazy var registry = Browsers(pins: .isolated, records: WindowRecords(read: { [] }, write: { _, _ in })) { .live }
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?

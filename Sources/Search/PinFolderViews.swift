@@ -179,7 +179,7 @@ struct PinFolderHeading: View {
     /// A live folder's feed, or that its last fetch failed: nothing louder.
     private var tip: String {
         guard let feed = folder.feed else { return "" }
-        if LiveFolders.failed.contains(folder.id) { return "Couldn’t refresh" }
+        if browser.windows.liveFolders.failed.contains(folder.id) { return "Couldn’t refresh" }
         return feed.host() ?? feed.absoluteString
     }
 
@@ -204,7 +204,7 @@ struct PinFolderHeading: View {
         Button(folder.collapsed ? "Expand Folder" : "Collapse Folder") { browser.togglePinFolder(folder.id) }
         Button("Colour…") { choosingColor = true }
         if folder.isLive {
-            Button("Refresh") { LiveFolders.refresh(folder.id, in: browser.spaceID) }
+            Button("Refresh") { browser.windows.liveFolders.refresh(folder.id, in: browser.spaceID) }
         } else {
             Button("New Folder Inside") { browser.newPinFolder(in: folder.id) }
                 .disabled(!PinTree.canMake(in: folder.id, in: folders))

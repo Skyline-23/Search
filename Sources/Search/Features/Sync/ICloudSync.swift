@@ -504,7 +504,7 @@ extension ICloudLocal {
 @MainActor
 final class ICloudSync: ObservableObject {
     static let shared = ICloudSync(
-        local: MacSide(),
+        local: MacSide(windows: Shared.windows),
         defaults: Store.settings,
         file: Store.file("icloud.json"),
         // Never in a test run, and only in a build signed for it.
@@ -1718,13 +1718,17 @@ final class ICloudSync: ObservableObject {
 /// and every ordinary window's open tabs.
 @MainActor
 final class MacSide: ICloudLocal {
+    private let registry: Browsers
+
+    init(windows: Browsers) { registry = windows }
+
     var deviceName: String { Sync.macName }
 
     func openTabs() -> [DeviceTabs.Page] {
         // Each tab's group while groups are on (idea 1093); off, none, and
         // the record is as it was before groups.
-        let grouped = Shared.prefs.usesTabGroups
-        let windows = Shared.windows.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
+        let grouped = registry.application.preferences.usesTabGroups
+        let windows = registry.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
         var rows: [(url: URL?, title: String, shy: Bool, pinned: Bool, group: UUID?)] = []
         for browser in windows {
             for tab in browser.tabs + browser.parkedTabs where !tab.bench {
@@ -1738,8 +1742,8 @@ final class MacSide: ICloudLocal {
     /// Every group of every window's spaces, the one on screen and the
     /// parked ones.
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? {
-        guard Shared.prefs.usesTabGroups else { return nil }
-        let windows = Shared.windows.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
+        guard registry.application.preferences.usesTabGroups else { return nil }
+        let windows = registry.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
         var all: [TabGroup] = []
         for browser in windows {
             all += browser.tabGroups
@@ -1766,31 +1770,31 @@ final class MacSide: ICloudLocal {
     /// the folder sync does, Sync.removeSpace).
     private func remove(_ space: Space) {
         let profile = Profile.personalID
-        if let window = Shared.windows.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
+        if let window = registry.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
             window.deleteSpace(space.id, bySync: true)
             return
         }
         Spaces.write(Spaces.read(profile: profile).filter { $0.id != space.id }, profile: profile)
         Session.erase(space: space.id, .bySync)
-        Pins.forget(space.id)
+        registry.pins.forget(space.id)
         Twins.forget(space.id)
         if space.sharesSignIns != true { Spaces.erase(space.id) }
     }
 
-    func pins(_ space: UUID) -> [PinDef] { Pins.defs(space) }
+    func pins(_ space: UUID) -> [PinDef] { registry.pins.defs(space) }
 
     func adopt(pins defs: [PinDef], space: UUID) {
-        Pins.adopt([space: defs], in: [space], shared: Pins.shared(Profile.personalID), profile: Profile.personalID)
+        registry.pins.adopt([space: defs], in: [space], shared: registry.pins.shared(Profile.personalID), profile: Profile.personalID)
     }
 
-    func pinFolders(_ space: UUID) -> [PinFolder] { PinFolders.folders(space) }
+    func pinFolders(_ space: UUID) -> [PinFolder] { registry.pins.folders(space) }
 
     /// Kept, and every window told, which files its rows in them.
-    func adopt(pinFolders folders: [PinFolder], space: UUID) { PinFolders.set(space, folders, from: nil) }
+    func adopt(pinFolders folders: [PinFolder], space: UUID) { registry.pins.setFolders(space, folders, from: nil) }
 
     /// Only where the switch was never touched: a choice made here stands.
     func showRows() {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         guard !prefs.listsPins, Store.settings.object(forKey: "pins.list") == nil else { return }
         prefs.listsPins = true
     }
@@ -1799,7 +1803,7 @@ final class MacSide: ICloudLocal {
     /// and showed one space, the other Mac's Personal pins, and no spaces.
     /// Only where the switch was never touched: a choice made here stands.
     func showSpaces() {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         guard !prefs.usesSpaces, Store.settings.object(forKey: "spaces") == nil else { return }
         prefs.usesSpaces = true
     }
@@ -1819,11 +1823,11 @@ final class MacSide: ICloudLocal {
 
     func adopt(bookmarks roots: [Bookmark]) { Profiles.bookmarks(Profile.personalID).adopt(roots) }
 
-    func settings() -> SharedSettings { ICloudMerge.settings(Shared.prefs) }
+    func settings() -> SharedSettings { ICloudMerge.settings(registry.application.preferences) }
 
-    func adopt(settings: SharedSettings) { ICloudMerge.apply(settings, to: Shared.prefs) }
+    func adopt(settings: SharedSettings) { ICloudMerge.apply(settings, to: registry.application.preferences) }
 
-    var spacesOn: Bool { Shared.prefs.usesSpaces }
+    var spacesOn: Bool { registry.application.preferences.usesSpaces }
 
     func home() -> UUID { Spaces.home(of: Profile.personalID) }
 
@@ -1832,7 +1836,7 @@ final class MacSide: ICloudLocal {
         let old = home()
         guard old != space, spaces().contains(where: { $0.id == space }) else { return }
         Profiles.shared.rehome(profile, to: space)
-        let windows = Shared.windows.all.filter { $0.profileID == profile && !$0.isPopup }
+        let windows = registry.all.filter { $0.profileID == profile && !$0.isPopup }
         for window in windows { window.followHome(from: old) }
         // The old home, its tabs gone with the windows: as an import leaves
         // an untouched home (Browser.takeArc), it goes. One still holding

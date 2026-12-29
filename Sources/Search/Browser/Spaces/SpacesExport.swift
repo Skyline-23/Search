@@ -88,8 +88,8 @@ enum SpacesExport {
     /// Every profile's spaces as they are now, every window's tabs written
     /// first so the rows read are the ones on screen.
     @MainActor
-    static func gather() -> Bundle {
-        let windows = Shared.windows.saved
+    static func gather(in registry: Browsers) -> Bundle {
+        let windows = registry.saved
         for browser in windows { browser.writeSession(now: true) }
         // Each window's rows; a space no window holds, from its session file.
         var rows: [String: [Session.Shape]] = [:]
@@ -98,23 +98,23 @@ enum SpacesExport {
         }
         let profiles = Profiles.shared.list.map { profile in
             Profile(name: profile.name,
-                    everySpace: Pins.shared(profile.id).map(pin),
+                    everySpace: registry.pins.shared(profile.id).map(pin),
                     spaces: Spaces.read(profile: profile.id).map { space in
-                        gather(space, rows: rows[space.id.uuidString] ?? [Session.read(space: space.id)])
+                        gather(space, rows: rows[space.id.uuidString] ?? [registry.sessions.read(space.id)], library: registry.pins)
                     })
         }
         return Bundle(profiles: profiles.filter { !$0.spaces.isEmpty || !$0.everySpace.isEmpty })
     }
 
     @MainActor
-    static func gather(_ space: SearchSpace, rows: [Session.Shape]) -> Space {
-        let folders = PinFolders.folders(space.id).map { folder in
+    static func gather(_ space: SearchSpace, rows: [Session.Shape], library: PinLibrary) -> Space {
+        let folders = library.folders(space.id).map { folder in
             Folder(id: folder.id.uuidString, name: folder.name, parent: folder.parent?.uuidString, color: folder.color,
                    feed: folder.feed?.absoluteString,
                    items: folder.feed == nil ? nil : (folder.items ?? []).map { Link(title: $0.title, url: $0.link.absoluteString) })
         }
         let known = Set(folders.map(\.id))
-        let pins = Pins.defs(space.id).map { def -> Pin in
+        let pins = library.defs(space.id).map { def -> Pin in
             var out = pin(def)
             if let folder = def.folder?.uuidString, known.contains(folder) { out.folder = folder }
             return out
@@ -348,7 +348,7 @@ extension Browser {
     /// bookmarks page. Says what it wrote.
     @discardableResult
     func exportSpaces(to file: URL) -> String {
-        let bundle = SpacesExport.gather()
+        let bundle = SpacesExport.gather(in: windows)
         let data = file.pathExtension.lowercased() == "json"
             ? SpacesExport.json(bundle) : Data(SpacesExport.html(bundle).utf8)
         do {

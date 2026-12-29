@@ -110,7 +110,7 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         let profile = Profiles.shared.add(named: "Window restore")
         defer { Profiles.shared.delete(profile.id) }
         let pin = PinDef(id: UUID(), letter: "p", home: "https://pinned.example", title: "Pinned", name: nil)
-        Pins.adopt([profile.home: [pin]], in: [profile.home], shared: [], profile: profile.id)
+        Shared.windows.pins.adopt([profile.home: [pin]], in: [profile.home], shared: [], profile: profile.id)
         let shape = row([pin.home, "https://ordinary.example"], pinned: [pin.home])
         ClosedWindows.remember(record(space: profile.home, shape), profileID: profile.id)
         guard let entry = ClosedWindows.all(profileID: profile.id).first else {

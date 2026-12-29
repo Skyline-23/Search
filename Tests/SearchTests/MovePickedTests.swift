@@ -22,7 +22,7 @@ final class MovePickedTests: XCTestCase {
     override func tearDown() async throws {
         for browser in browsers {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
-            PinFolders.set(browser.spaceID, [], from: browser)
+            Shared.windows.pins.setFolders(browser.spaceID, [], from: browser)
             browser.closeAll()
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }

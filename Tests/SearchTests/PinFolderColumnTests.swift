@@ -37,7 +37,7 @@ final class PinFolderColumnTests: XCTestCase {
         // WebsitePopupTests) failed on it.
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers {
-            PinFolders.set(browser.spaceID, [], from: nil)
+            Shared.windows.pins.setFolders(browser.spaceID, [], from: nil)
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
@@ -66,7 +66,7 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertEqual(described(browser), ["folder 0 Work", "folder 1 Docs", "pin 2 four", "pin 1 two", "pin 0 one", "pin 0 three"])
         XCTAssertEqual(browser.listedPins.map(\.title), ["four", "two", "one", "three"])
         // pins.json has it too, in the same order, each with its folder.
-        let saved = Pins.defs(browser.spaceID).filter { $0.listed == true }
+        let saved = Shared.windows.pins.defs(browser.spaceID).filter { $0.listed == true }
         XCTAssertEqual(saved.map(\.title), ["four", "two", "one", "three"])
         XCTAssertEqual(saved.map(\.folder), [docs, work, nil, nil])
 
@@ -145,7 +145,7 @@ final class PinFolderColumnTests: XCTestCase {
         let browser = makeBrowser()
         let item = FeedItem(id: UUID(), title: "Post", link: URL(string: "https://example.com/post")!)
         let live = PinFolder(id: UUID(), name: "News", feed: URL(string: "https://example.com/feed"), items: [item])
-        PinFolders.set(browser.spaceID, [live], from: nil)
+        Shared.windows.pins.setFolders(browser.spaceID, [live], from: nil)
         browser.setPinFolderColor(live.id, to: 3)
         let pieces = PinFolderBand.pieces(browser.pinRowLines())
         XCTAssertEqual(pieces[live.id]?.last, false)
@@ -366,7 +366,7 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertFalse(browser.showsPinFolderRows)
         // Kept for the switch, as tab groups are.
         XCTAssertEqual(two.pinFolder, work)
-        XCTAssertEqual(Pins.defs(browser.spaceID).first { $0.id == two.pinID }?.folder, work)
+        XCTAssertEqual(Shared.windows.pins.defs(browser.spaceID).first { $0.id == two.pinID }?.folder, work)
     }
 
     /// Peek into folded folders (FolderPeek.swift): off unless turned on;
@@ -588,7 +588,7 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertTrue(browser.pinFolders.contains { $0.id == empty })
         XCTAssertEqual(browser.listedPins.map(\.id), [one.id], "Only the pin outside the deleted folder remains")
         XCTAssertFalse(browser.tabs.contains { [two.id, three.id, four.id].contains($0.id) })
-        XCTAssertEqual(Pins.defs(browser.spaceID).map(\.title), ["one"])
+        XCTAssertEqual(Shared.windows.pins.defs(browser.spaceID).map(\.title), ["one"])
 
         // One ⇧⌘T brings all 3 deleted pins back as tabs.
         browser.reopen()

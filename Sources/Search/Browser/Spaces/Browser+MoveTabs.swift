@@ -130,8 +130,8 @@ extension Browser {
         let complete: () -> Void = { [weak self] in
             guard let self, self.spaceID == from else { return }
             // The folders first, so the pins arriving find theirs there.
-            let carried = PinTree.carrying(id, from: self.pinFolders, onto: PinFolders.folders(target))
-            PinFolders.set(target, carried.there, from: self)
+            let carried = PinTree.carrying(id, from: self.pinFolders, onto: windows.pins.folders(target))
+            windows.pins.setFolders(target, carried.there, from: self)
             let going = movable.filter { tab in self.tabs.contains { $0.id == tab.id } }
             // The tab on screen goes with them: the nearest one staying comes
             // to the front, not each of the pins in turn on the way out.
@@ -146,7 +146,7 @@ extension Browser {
             for tab in members where !going.contains(where: { $0.id == tab.id }) { tab.pinFolder = nil }
             if let editing = self.editingPinFolder, subtree.contains(editing) { self.editingPinFolder = nil }
             self.objectWillChange.send()
-            PinFolders.set(self.spaceID, carried.left, from: self)
+            windows.pins.setFolders(self.spaceID, carried.left, from: self)
             self.arrangePinFolders()
             self.writeSession(now: true)
             if let row = self.parked[target] { self.writeSession(now: true, space: target, row: row) }
@@ -448,8 +448,8 @@ extension Browser {
         // there — unless the whole folder is going (Move Folder to Space).
         if !keepingFolder { tab.pinFolder = nil }
         if tab.pin != nil, !tab.everywhere, let pin = pinDefs([tab]).first {
-            let defs = Pins.defs(id).filter { $0.id != pin.id } + [pin]
-            Pins.set(id, defs.filter { $0.listed != true } + defs.filter { $0.listed == true }, from: self)
+            let defs = windows.pins.defs(id).filter { $0.id != pin.id } + [pin]
+            windows.pins.set(id, defs.filter { $0.listed != true } + defs.filter { $0.listed == true }, from: self)
         }
         let squares = row.tabs.filter { $0.pin != nil && !$0.listed }.count
         let pins = row.tabs.firstIndex { $0.pin == nil } ?? row.tabs.count

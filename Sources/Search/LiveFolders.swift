@@ -19,47 +19,57 @@ import AppKit
 // pin-folders.json (PinFolder.feed, .items).
 
 @MainActor
-enum LiveFolders {
+final class LiveFolders {
+    private let library: PinLibrary
+    private let enabled: () -> Bool
+
+    init(library: PinLibrary, enabled: @escaping () -> Bool) {
+        self.library = library
+        self.enabled = enabled
+    }
+
     /// Arc keeps a live folder short; a column 260 points wide wants it so.
     nonisolated static let most = 12
     static let every: TimeInterval = 30 * 60
     /// Folders whose last fetch failed: their tooltip says so.
-    private(set) static var failed: Set<UUID> = []
+    private(set) var failed: Set<UUID> = []
     /// Folders being fetched now: a second Refresh waits for the first.
-    private static var fetching: Set<UUID> = []
-    private static var timer: Timer?
+    private var fetching: Set<UUID> = []
+    private var timer: Timer?
 
     /// At launch: a first fetch once the windows are up, then every half
     /// hour.
-    static func start() {
+    func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { _ in
-            MainActor.assumeIsolated { refreshAll() }
+        timer = Timer.scheduledTimer(withTimeInterval: Self.every, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                self.refreshAll()
+            }
         }
         timer?.tolerance = 5 * 60 // Lets macOS batch this wakeup with others.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { refreshAll() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.refreshAll() }
     }
 
     /// Every live folder of every space, while the switch is on.
-    static func refreshAll() {
-        guard Shared.prefs.showsPinFolders else { return }
-        PinFolders.load()
-        for (space, folders) in PinFolders.bySpace {
+    func refreshAll() {
+        guard enabled() else { return }
+        for (space, folders) in library.allFolders {
             for folder in folders where folder.isLive { refresh(folder.id, in: space) }
         }
     }
 
-    static func isFetching(_ id: UUID) -> Bool { fetching.contains(id) }
+    func isFetching(_ id: UUID) -> Bool { fetching.contains(id) }
 
-    static func refresh(_ id: UUID, in space: UUID) {
-        guard let feed = PinFolders.folders(space).first(where: { $0.id == id })?.feed,
+    func refresh(_ id: UUID, in space: UUID) {
+        guard let feed = library.folders(space).first(where: { $0.id == id })?.feed,
               fetching.insert(id).inserted else { return }
         Task {
             let result = await Feed.load(feed)
             fetching.remove(id)
             // The folder as it is now, renamed or moved meanwhile: only its
             // posts change.
-            var folders = PinFolders.folders(space)
+            var folders = library.folders(space)
             guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
             switch result {
             case .success(let read):
@@ -68,7 +78,7 @@ enum LiveFolders {
             case .failure:
                 failed.insert(id)
             }
-            PinFolders.set(space, folders, from: nil, always: true)
+            library.setFolders(space, folders, from: nil, always: true)
         }
     }
 
@@ -95,7 +105,7 @@ enum LiveFolders {
     }
 
     /// A folder deleted: nothing more to say about it.
-    static func forget(_ id: UUID) {
+    func forget(_ id: UUID) {
         failed.remove(id)
     }
 }
@@ -113,7 +123,7 @@ extension Browser {
                              feed: read.feed, items: read.items)
         folders.append(made)
         objectWillChange.send()
-        PinFolders.set(spaceID, folders, from: self)
+        windows.pins.setFolders(spaceID, folders, from: self)
         return made.id
     }
 

@@ -109,9 +109,9 @@ extension Browser {
         var bySaved: [Int: Tab] = [:]
         var pins: [Tab] = []
         let showing = prefs.showsSharedPins
-        let shared = showing ? Pins.shared(profile) : []
+        let shared = showing ? windows.pins.shared(profile) : []
         let sharedIDs = Set(shared.map(\.id))
-        for def in Pins.row(own: Pins.defs(space), shared: shared, showing: showing) {
+        for def in Pins.row(own: windows.pins.defs(space), shared: shared, showing: showing) {
             let at = saved.tabs.firstIndex { $0.pinID == def.id }
             let entry = at.map { saved.tabs[$0] }
             let home = URL(string: def.home)
@@ -140,7 +140,7 @@ extension Browser {
             loose.append(tab)
         }
         let tiered = Browser.tiered(pins) + loose
-        let row = prefs.pinFolders ? Browser.arrangedPins(tiered, folders: PinFolders.folders(space)) : tiered
+        let row = prefs.pinFolders ? Browser.arrangedPins(tiered, folders: windows.pins.folders(space)) : tiered
         var splits: [TabSplit] = []
         var taken = Set<Tab.ID>()
         for pair in saved.splits {

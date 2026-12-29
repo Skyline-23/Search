@@ -219,7 +219,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // The address field from any app, once asked for (Launcher.swift).
             Launcher.shared.start()
             // Live folders fetched, and kept fresh (LiveFolders.swift).
-            LiveFolders.start()
+            Shared.windows.liveFolders.start()
             // Back to a page's full screen after ⌘Tab (FullScreenReturn.swift).
             FullScreenReturn.start()
             // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).

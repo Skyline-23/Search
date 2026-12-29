@@ -194,7 +194,7 @@ final class LeaveSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[3].id], "the other two still a pinned split")
         browser.writeSession(now: true)
         Disk.drain()
-        let defs = Pins.defs(browser.spaceID)
+        let defs = Shared.windows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.map(\.id), [t[1].pinID, t[3].pinID, t[2].pinID], "pins.json has them in the row's order")
         XCTAssertEqual(defs.map(\.pair), [pair.id, pair.id, nil], "the first two one split, the third a pin alone")
 
@@ -223,7 +223,7 @@ final class LeaveSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[3].id], "the other two still a pinned split")
         browser.writeSession(now: true)
         Disk.drain()
-        let defs = Pins.defs(browser.spaceID)
+        let defs = Shared.windows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.map(\.id), [t[1].pinID, t[3].pinID, t[2].pinID, t[4].pinID], "pins.json in the row's order")
         XCTAssertEqual(defs.map(\.pair), [pair.id, pair.id, nil, nil], "the other two one split, the others pins alone")
         let back = relaunch(browser)

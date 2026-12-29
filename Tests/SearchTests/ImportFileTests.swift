@@ -420,7 +420,7 @@ final class ImportFileTests: XCTestCase {
             // profiles list, shared by every test, keeps the moved home.
             Profiles.shared.rehome(browser.profileID, to: previousHome)
             for space in Spaces.read() where space.name == workName || space.name == personalName {
-                Pins.forget(space.id)
+                Shared.windows.pins.forget(space.id)
                 Session.erase(space: space.id, .forGood)
             }
             // The profile Arc's second one became, and everything in it.
@@ -487,11 +487,11 @@ final class ImportFileTests: XCTestCase {
         XCTAssertNotEqual(personal.profileID, browser.profileID)
         XCTAssertEqual(Profiles.shared.profile(personal.profileID).name, "Profile 1")
         XCTAssertEqual(Profiles.shared.profile(personal.profileID).home, personal.id)
-        XCTAssertEqual(Pins.defs(work.id).map(\.home), ["https://favorite-work.example/"])
-        XCTAssertEqual(Pins.defs(work.id).map(\.name), ["Work inbox"])
-        XCTAssertEqual(Pins.defs(work.id).map(\.title), ["Work favourite"])
-        XCTAssertEqual(Pins.defs(personal.id).map(\.home), ["https://favorite-personal.example/"])
-        XCTAssertEqual(Pins.defs(personal.id).map(\.name), [nil])
+        XCTAssertEqual(Shared.windows.pins.defs(work.id).map(\.home), ["https://favorite-work.example/"])
+        XCTAssertEqual(Shared.windows.pins.defs(work.id).map(\.name), ["Work inbox"])
+        XCTAssertEqual(Shared.windows.pins.defs(work.id).map(\.title), ["Work favourite"])
+        XCTAssertEqual(Shared.windows.pins.defs(personal.id).map(\.home), ["https://favorite-personal.example/"])
+        XCTAssertEqual(Shared.windows.pins.defs(personal.id).map(\.name), [nil])
         // The window is in that space now: its pin is open beside the tabs.
         let workSession = browser.readRow(work.id)
         let workTabs = workSession.tabs.filter { $0.pin == nil }

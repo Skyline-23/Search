@@ -75,7 +75,7 @@ extension Browser {
     /// The links as pinned rows at the end of a space's pins, a page that is
     /// pinned there already left as it is.
     private func pinRows(_ links: [(title: String, url: URL)], into space: UUID) {
-        var defs = Pins.defs(space)
+        var defs = windows.pins.defs(space)
         let had = defs
         for link in links where !had.contains(where: { Browser.samePin($0, link.url) })
             && !defs.contains(where: { $0.home == link.url.absoluteString }) {
@@ -83,7 +83,7 @@ extension Browser {
             defs.append(PinDef(id: UUID(), letter: host.first.map { String($0).uppercased() } ?? "•",
                                home: link.url.absoluteString, title: link.title, listed: true, titled: true))
         }
-        Pins.set(space, defs, from: self)
+        windows.pins.set(space, defs, from: self)
     }
 
     /// A space's pages as bookmarks: its own pins (not the ones every space
@@ -98,8 +98,8 @@ extension Browser {
                   seen.insert(url.absoluteString).inserted else { return }
             out.append(.site(title.isEmpty ? (url.host() ?? address) : title, url))
         }
-        for def in Pins.defs(id) { add(def.name ?? def.title, def.home) }
-        let own = Set(Pins.defs(id).map(\.id))
+        for def in windows.pins.defs(id) { add(def.name ?? def.title, def.home) }
+        let own = Set(windows.pins.defs(id).map(\.id))
         if let row = id == spaceID ? tabs : parked[id]?.tabs {
             for tab in row where tab.pin == nil && !tab.shy {
                 add(tab.label, (tab.address ?? tab.pending)?.absoluteString)

@@ -76,14 +76,14 @@ final class WebsitePopupTests: XCTestCase {
         XCTAssertNil(popup.extensionPopup)
         XCTAssertTrue(popup.tabs.isEmpty, "a popup must not construct a blank page or restore pins")
         XCTAssertTrue(popup.parkedTabs.isEmpty, "a popup must not warm other Spaces")
-        let oldPins = Pins.defs(popup.spaceID)
+        let oldPins = Shared.windows.pins.defs(popup.spaceID)
         let pins = [PinDef(id: UUID(), letter: "P", home: "https://pin.invalid", title: "Pin", name: nil)]
-        Pins.set(popup.spaceID, pins, from: popup)
-        defer { Pins.set(popup.spaceID, oldPins, from: popup) }
+        Shared.windows.pins.set(popup.spaceID, pins, from: popup)
+        defer { Shared.windows.pins.set(popup.spaceID, oldPins, from: popup) }
         let before = popup.record.rows
         popup.writeSession(now: true)
         popup.pinsChanged(in: popup.spaceID)
-        XCTAssertEqual(Pins.defs(popup.spaceID), pins, "opening a popup must not erase a Space's pins")
+        XCTAssertEqual(Shared.windows.pins.defs(popup.spaceID), pins, "opening a popup must not erase a Space's pins")
         XCTAssertEqual(popup.record.rows.count, before.count)
         XCTAssertTrue(popup.tabs.isEmpty, "pin changes must not add hidden tabs")
         Shared.windows.register(popup)

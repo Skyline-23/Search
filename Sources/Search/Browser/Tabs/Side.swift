@@ -1267,7 +1267,7 @@ struct SideBar: View {
         let listed = displayed.listed
         // In their folders, as on screen, with Folders in pinned rows on.
         // Listed pins as tiles (#2529): bare grid when folders are empty.
-        let folders = prefs.showsPinFolders && !hidesPins ? PinFolders.folders(space) : []
+        let folders = prefs.showsPinFolders && !hidesPins ? browser.windows.pins.folders(space) : []
         let tileListed = prefs.showsListedPinTiles && folders.isEmpty
         let grid = tileListed ? listed : []
         let pinLines = folders.isEmpty

@@ -78,7 +78,7 @@ extension Browser {
         Browser.lastMove = nil
         objectWillChange.send()
         // A private window's move saw no folders: none to put back.
-        if !privateWindow { PinFolders.set(spaceID, last.folders, from: self) }
+        if !privateWindow { windows.pins.setFolders(spaceID, last.folders, from: self) }
         tabGroups = last.groups
         for tab in tabs {
             if let group = last.groupOf[tab.id] { tab.groupID = group }
@@ -118,7 +118,7 @@ extension Browser {
             objectWillChange.send()
             let folders = pinFolders
             if !folders.isEmpty {
-                var kept = PinTree.leaving(Set(moving.compactMap(\.pinID)), in: Pins.defs(spaceID), folders: folders)
+                var kept = PinTree.leaving(Set(moving.compactMap(\.pinID)), in: windows.pins.defs(spaceID), folders: folders)
                 // Immediately after the target, ahead of any folders there.
                 if after, let anchor, !ids.contains(anchor),
                    let key = tabs.first(where: { $0.id == anchor })?.pinID {

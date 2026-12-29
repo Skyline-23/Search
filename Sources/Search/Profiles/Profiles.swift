@@ -232,12 +232,12 @@ final class Profiles: ObservableObject {
         Spaces.write(all.filter { $0.profileID != id })
         for space in gone {
             Session.erase(space: space.id, .forGood)
-            Pins.forget(space.id)
+            Shared.windows.pins.forget(space.id)
             Twins.forget(space.id)
             // A space with sign-ins of its own has a store of its own.
             if space.sharesSignIns != true { Spaces.erase(space.id) }
         }
-        Pins.forgetShared(of: id)
+        Shared.windows.pins.forgetShared(of: id)
         // Their tabs and pins as Backups kept them go too.
         Backups.forget(spaces: gone.map(\.id))
         if #available(macOS 15.4, *) { Extensions.forgetProfile(id) }
