@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 import XCTest
@@ -331,9 +332,7 @@ final class GroundedMenuTests: XCTestCase {
         call.setAddressOptimistically(URL(string: "https://\(host)/call")!)
         call.arm(hiding: "")
         owner.contentView = call.web
-        await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
-            Shield.shared.whenReady { ready.resume() }
-        }
+        for await _ in Shield.shared.readyForLoad.values { break }
         try await waitFor { !call.web.isLoading }
         call.web.loadHTMLString("""
             <script>
@@ -390,9 +389,7 @@ final class GroundedMenuTests: XCTestCase {
             owner.contentView = tab.web
         }
         owner.orderFrontRegardless()
-        await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
-            Shield.shared.whenReady { ready.resume() }
-        }
+        for await _ in Shield.shared.readyForLoad.values { break }
         try await waitFor { !tab.web.isLoading }
         tab.web.loadHTMLString("""
             <canvas width=64 height=36></canvas>

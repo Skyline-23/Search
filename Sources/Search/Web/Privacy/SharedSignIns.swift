@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -26,7 +27,7 @@ import WebKit
 // have a store of their own, made for the tab, and never take part.
 
 @MainActor
-final class SharedSignIns {
+final class SharedSignIns: PageSignIns {
     static let shared = SharedSignIns()
 
     /// A shared site was added or taken away, for a profile.
@@ -208,41 +209,29 @@ final class SharedSignIns {
     /// waits for that: once seeded, and with no site shared at all (everyone
     /// who never turns it on), it is SessionCookies' wait alone, unchanged. A
     /// profile's store, and a private tab's, are left to SessionCookies too.
-    static func beforeLoad(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
-        guard store.isPersistent, let key = storeKey(store) else {
-            return SessionCookies.beforeLoad(in: store, go)
+    func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
+        guard store.isPersistent, let key = Self.storeKey(store), case .space = key else {
+            return SessionCookies.beforeLoad(in: store)
         }
-        guard case .space = key else {
-            return SessionCookies.beforeLoad(in: store, go)
-        }
-        let profile = profile(of: key)
-        let sharedSites = sites(of: profile)
-        guard sharedSites.contains(where: { shared.slots[Slot(store: key, site: $0)]?.seeded != true }) else {
-            return SessionCookies.beforeLoad(in: store, go)
+        let profile = Self.profile(of: key)
+        let sharedSites = Self.sites(of: profile)
+        guard sharedSites.contains(where: { slots[Slot(store: key, site: $0)]?.seeded != true }) else {
+            return SessionCookies.beforeLoad(in: store)
         }
         let canonical = Profiles.store(profile)
-        var left = 2
-        var went = false
-        let once: @MainActor () -> Void = {
-            guard !went else { return }
-            went = true
-            go()
-        }
-        let ready: @MainActor () -> Void = {
-            left -= 1
-            guard left == 0 else { return }
-            // The copy is a few cookie calls; a network process that doesn't
-            // answer can't hold the page past a second. The seed still ends.
-            DispatchQueue.main.asyncAfter(deadline: .now() + SessionCookies.restoreWait) {
-                MainActor.assumeIsolated { once() }
+        return SessionCookies.beforeLoad(in: canonical)
+            .zip(SessionCookies.beforeLoad(in: store))
+            .flatMap { [self] _ in
+                // A network process that stops answering cannot hold the
+                // page indefinitely. The copy itself still runs to completion.
+                let seed = LoadGate()
+                Task { @MainActor in
+                    await self.seedBeforeLoad(store, key: key, profile: profile, sites: sharedSites)
+                    seed.open()
+                }
+                return seed.signal.firstSignal(within: SessionCookies.restoreWait)
             }
-            Task { @MainActor in
-                await Self.shared.seedBeforeLoad(store, key: key, profile: profile, sites: sharedSites)
-                once()
-            }
-        }
-        SessionCookies.beforeLoad(in: canonical, ready)
-        SessionCookies.beforeLoad(in: store, ready)
+            .eraseToAnyPublisher()
     }
 
     /// A store's session cookies of the last run are back in it. A store made
@@ -251,9 +240,7 @@ final class SharedSignIns {
     /// is chosen without it.
     private static func restored(_ store: WKWebsiteDataStore) async {
         SessionCookies.keep(store)
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            SessionCookies.beforeLoad(in: store) { done.resume() }
-        }
+        for await _ in SessionCookies.beforeLoad(in: store).values { return }
     }
 
     // MARK: - a store's cookies were read

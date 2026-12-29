@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import Foundation
 import WebKit
@@ -108,16 +109,18 @@ enum Store {
         unsafeBitCast(store.method(for: log), to: Log.self)(store, log, url as NSURL, done)
     }
 
-    @MainActor private static var policyPending: [ObjectIdentifier: Int] = [:]
-    @MainActor private static var afterPolicy: [ObjectIdentifier: [@MainActor () -> Void]] = [:]
+    /// Overlapping writes for a store share a signal. Each WebKit completion
+    /// (or its timeout) retires just that write, even if the callback is late.
+    @MainActor
+    private final class PolicyWrites {
+        let gate = LoadGate()
+        var outstanding: [UUID: AnyCancellable] = [:]
+    }
 
-    /// Waits for any in-flight cookie-accept-policy write on `store` (bounded
-    /// to `SessionCookies.restoreWait`), so a page loaded right after launch
-    /// never races ahead of `followCookies` settling in the network process.
-    @MainActor static func whenCookiesReady(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
-        let id = ObjectIdentifier(store)
-        guard (policyPending[id] ?? 0) > 0 else { return go() }
-        afterPolicy[id, default: []].append(go)
+    @MainActor private static var writes: [ObjectIdentifier: PolicyWrites] = [:]
+
+    @MainActor static func cookiesReady(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
+        writes[ObjectIdentifier(store)]?.gate.signal ?? LoadGate.ready
     }
 
     /// Off, the store's cookie policy is Always too: left as it was, it took
@@ -136,25 +139,20 @@ enum Store {
         typealias Policy = @convention(c) (AnyObject, Selector, UInt, @escaping @convention(block) () -> Void) -> Void
         let accept: HTTPCookie.AcceptPolicy = keepsSignIns ? .always : .onlyFromMainDocumentDomain
         let id = ObjectIdentifier(store)
-        policyPending[id, default: 0] += 1
-        var settled = false
-        let finish: @MainActor () -> Void = {
-            guard !settled else { return }
-            settled = true
-            let left = (policyPending[id] ?? 1) - 1
-            if left <= 0 {
-                policyPending[id] = nil
-                let queued = afterPolicy.removeValue(forKey: id) ?? []
-                queued.forEach { $0() }
-            } else {
-                policyPending[id] = left
+        let batch = writes[id] ?? PolicyWrites()
+        writes[id] = batch
+        let ticket = UUID()
+        let reply = PassthroughSubject<Void, Never>()
+        batch.outstanding[ticket] = reply.firstSignal(within: SessionCookies.restoreWait)
+            .sink { [weak batch] in
+                guard let batch, writes[id] === batch else { return }
+                batch.outstanding[ticket] = nil
+                guard batch.outstanding.isEmpty else { return }
+                writes[id] = nil
+                batch.gate.open()
             }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + SessionCookies.restoreWait) {
-            MainActor.assumeIsolated { finish() }
-        }
         unsafeBitCast(jar.method(for: policy), to: Policy.self)(jar, policy, accept.rawValue) {
-            DispatchQueue.main.async { MainActor.assumeIsolated { finish() } }
+            DispatchQueue.main.async { reply.send(()) }
         }
     }
 

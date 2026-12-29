@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import WebKit
 
@@ -40,19 +41,20 @@ final class Shield: ObservableObject {
     // 50–150 ms before the list was ready. So the first loads wait for it,
     // at most a second, once per launch: after that nothing waits, even on
     // Try again in Settings.
-    private var held: [() -> Void] = []
+    private var launchGate: LoadGate?
+    private var launchLimit: AnyCancellable?
     private var settled = false
 
-    /// Runs `load` now, or, while the list is being prepared, once it is
-    /// ready, compiling it failed, or a second has passed.
-    func whenReady(_ load: @escaping () -> Void) {
-        guard !settled, enabled, preparing || restoringCustomFilters else { return load() }
-        if held.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                MainActor.assumeIsolated { self?.release() }
-            }
-        }
-        held.append(load)
+    /// A single deadline measured from the first waiting page. Closing
+    /// that page neither restarts the clock nor holds other pages up.
+    var readyForLoad: AnyPublisher<Void, Never> {
+        guard !settled, enabled, preparing || restoringCustomFilters else { return LoadGate.ready }
+        if let launchGate { return launchGate.signal }
+        let gate = LoadGate()
+        launchGate = gate
+        launchLimit = Just(()).delay(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.release() }
+        return gate.signal
     }
 
     func setRestoringCustomFilters(_ restoring: Bool) {
@@ -67,9 +69,10 @@ final class Shield: ObservableObject {
 
     private func release() {
         settled = true
-        let loads = held
-        held = []
-        loads.forEach { $0() }
+        launchLimit = nil
+        let gate = launchGate
+        launchGate = nil
+        gate?.open()
     }
 
     /// Set the one time compiling the list didn't work. The toggle in

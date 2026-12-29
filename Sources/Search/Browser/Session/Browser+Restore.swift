@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 
@@ -32,9 +33,9 @@ extension Browser {
         // extensions' early scripts (#199). On either launch, wake() waits
         // for any extension that lists the page for messages (#1769).
         if #available(macOS 15.4, *), NSApp.isHidden, Extensions.of(profileID).starting {
-            Extensions.of(profileID).whenStarted(within: 1.5) { [weak self] in
-                self?.wakeShown()
-            }
+            Extensions.of(profileID).started(within: 1.5)
+                .sink { [weak self] in self?.wakeShown() }
+                .store(in: &bag)
         } else {
             wakeShown()
         }

@@ -203,8 +203,7 @@ final class Extensions: NSObject, ObservableObject {
     /// Every extension switched on has loaded, at launch.
     private(set) var started = false
     /// Waiting for that (see whenStarted).
-    private var onStarted: [() -> Void] = []
-    private var onLoaded: [UUID: (ids: Set<String>, then: () -> Void)] = [:]
+    private let loaded = PassthroughSubject<Void, Never>()
     /// The window in front's adapter.
     var window: ExtensionWindow? { browser.map(window(of:)) }
 
@@ -427,43 +426,22 @@ final class Extensions: NSObject, ObservableObject {
         return ExtensionExternal.pendingIDs(for: url, in: listings)
     }
 
-    /// Let a page go as soon as its own extensions are ready.
-    func whenLoaded(ids: Set<String>, within limit: TimeInterval, _ then: @escaping () -> Void) {
-        guard !started, !ids.allSatisfy({ contexts[$0] != nil }) else { return then() }
-        let ticket = UUID()
-        onLoaded[ticket] = (ids, then)
-        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
-            self?.onLoaded.removeValue(forKey: ticket)?.then()
-        }
+    /// A page only needs the contexts it lists. Recheck on subscription
+    /// so a context installed between the request and the wait is seen too.
+    func loaded(ids: Set<String>, within limit: TimeInterval) -> AnyPublisher<Void, Never> {
+        loaded.prepend(()).filter { [weak self] in
+            guard let self, !self.started else { return true }
+            return ids.allSatisfy { self.contexts[$0] != nil }
+        }.firstSignal(within: limit)
     }
 
-    private func releaseLoaded() {
-        for (ticket, wait) in onLoaded where started || wait.ids.allSatisfy({ contexts[$0] != nil }) {
-            onLoaded.removeValue(forKey: ticket)?.then()
-        }
-    }
-
-    /// Runs once every extension switched on has loaded, or after `limit`
-    /// seconds, whichever comes first — for a page that should have its
-    /// extensions' early scripts, and shouldn't wait forever for them.
-    func whenStarted(within limit: TimeInterval, _ then: @escaping () -> Void) {
-        guard starting else { return then() }
-        var done = false
-        let once: @MainActor () -> Void = {
-            guard !done else { return }
-            done = true
-            then()
-        }
-        onStarted.append(once)
-        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { MainActor.assumeIsolated { once() } }
+    func started(within limit: TimeInterval) -> AnyPublisher<Void, Never> {
+        loaded.prepend(()).filter { [weak self] in self?.starting != true }.firstSignal(within: limit)
     }
 
     private func markStarted() {
         started = true
-        releaseLoaded()
-        let waiting = onStarted
-        onStarted = []
-        waiting.forEach { $0() }
+        loaded.send(())
     }
 
     // MARK: - workers WebKit remembers
@@ -1014,7 +992,7 @@ final class Extensions: NSObject, ObservableObject {
             // Keys you gave its commands in Settings › Shortcuts (#189).
             ShortcutStore.shared.adopt(context, id: item.id)
             actionsChanged += 1
-            releaseLoaded()
+            loaded.send(())
             return true
         } catch {
             NSLog("Extensions: couldn't load %@: %@", item.id, error.localizedDescription)

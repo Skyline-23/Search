@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 import XCTest
@@ -280,7 +281,8 @@ final class SharedSignInsTests: XCTestCase {
 
         let opened = Spaces.store(for: second.id)
         let ready = expectation(description: "the new space's page may load")
-        SharedSignIns.beforeLoad(in: opened) { ready.fulfill() }
+        let wait = SharedSignIns.shared.beforeLoad(in: opened).sink { ready.fulfill() }
+        defer { wait.cancel() }
         await fulfillment(of: [ready], timeout: 10)
         let all = await opened.httpCookieStore.allCookies()
         XCTAssertTrue(all.contains { $0.name == "sid" && $0.value == "one" },
@@ -346,7 +348,8 @@ final class SharedSignInsTests: XCTestCase {
         XCTAssertFalse(before.contains { $0.name == "sid" })
 
         let ready = expectation(description: "the space's page may load")
-        SharedSignIns.beforeLoad(in: stale) { ready.fulfill() }
+        let wait = SharedSignIns.shared.beforeLoad(in: stale).sink { ready.fulfill() }
+        defer { wait.cancel() }
         await fulfillment(of: [ready], timeout: 10)
         let all = await stale.httpCookieStore.allCookies()
         XCTAssertFalse(all.contains { $0.name == "sid" }, "the old sign-in doesn't come back")

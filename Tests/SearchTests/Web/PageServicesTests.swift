@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -10,6 +11,81 @@ final class PageServicesTests: XCTestCase {
     }
 
     override func setUp() { _ = NSApplication.shared }
+
+    private final class DelayedSignIns: PageSignIns {
+        var requests: [LoadGate] = []
+        var cancellations = 0
+
+        func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
+            let gate = LoadGate()
+            requests.append(gate)
+            return gate.signal.handleEvents(receiveCancel: { [weak self] in
+                self?.cancellations += 1
+            }).eraseToAnyPublisher()
+        }
+    }
+
+    func testOnlyTheLatestAddressCanStartAPageAfterSignIns() throws {
+        let signIns = DelayedSignIns()
+        let windows = isolatedWindows { $0.web.signIns = signIns }
+        let tab = Tab(services: windows.pageServices, shy: true)
+        defer { tab.close() }
+        tab.go(to: try XCTUnwrap(URL(string: "https://first.example.test/")))
+        tab.go(to: try XCTUnwrap(URL(string: "https://second.example.test/")))
+        XCTAssertEqual(signIns.requests.count, 2)
+        XCTAssertEqual(signIns.cancellations, 1)
+        XCTAssertNil(tab.built)
+        signIns.requests.first?.open()
+        XCTAssertNil(tab.built)
+        signIns.requests.last?.open()
+        XCTAssertNotNil(tab.built)
+        XCTAssertEqual(tab.address?.host, "second.example.test")
+    }
+
+    func testClosingWhileSignInsRestoreCancelsWithoutMakingAWebView() throws {
+        let signIns = DelayedSignIns()
+        let windows = isolatedWindows { $0.web.signIns = signIns }
+        let tab = Tab(services: windows.pageServices, shy: true)
+        tab.go(to: try XCTUnwrap(URL(string: "https://pending.example.test/")))
+        XCTAssertEqual(signIns.requests.count, 1)
+        tab.close()
+        XCTAssertEqual(signIns.cancellations, 1)
+        signIns.requests.first?.open()
+        XCTAssertNil(tab.built)
+    }
+
+    func testTimingOutOnePageDoesNotReleaseAnotherWaiter() async {
+        let gate = LoadGate()
+        let timedOut = expectation(description: "only the page deadline")
+        var departures = 0
+        let first = gate.signal.firstSignal(within: 0.02).sink { timedOut.fulfill() }
+        let other = gate.signal.sink { departures += 1 }
+        defer { first.cancel(); other.cancel() }
+        await fulfillment(of: [timedOut], timeout: 2)
+        XCTAssertEqual(departures, 0)
+        gate.open()
+        gate.open()
+        XCTAssertEqual(departures, 1)
+        let late = gate.signal.sink { departures += 1 }
+        late.cancel()
+        XCTAssertEqual(departures, 2)
+    }
+
+    func testCancellingOnePageLeavesTheSharedShieldWaitIntact() {
+        let shield = Shield(store: nil)
+        shield.setRestoringCustomFilters(true)
+        var released = [Int]()
+        let first = shield.readyForLoad.sink { released.append(1) }
+        let second = shield.readyForLoad.sink { released.append(2) }
+        XCTAssertTrue(released.isEmpty)
+        first.cancel()
+        shield.setRestoringCustomFilters(false)
+        XCTAssertEqual(released, [2])
+        let late = shield.readyForLoad.sink { released.append(3) }
+        second.cancel()
+        late.cancel()
+        XCTAssertEqual(released, [2, 3])
+    }
 
     func testPagePoliciesComeFromTheOwningApplicationBeforeAnyViewIsMade() {
         let left = isolatedWindows().pageServices

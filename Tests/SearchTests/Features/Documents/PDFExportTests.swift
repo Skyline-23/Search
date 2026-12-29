@@ -158,7 +158,7 @@ final class PDFExportTests: XCTestCase {
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         // Browser.open doesn't load at once: the tab's address goes in at
-        // its turn (Shield.whenReady, LoadTurns). Loaded before that, the
+        // its turn (Shield.readyForLoad, LoadTurns). Loaded before that, the
         // page was replaced by about:blank a moment later.
         let opened = Date().addingTimeInterval(15)
         while tab.web.url?.absoluteString != "about:blank" || tab.web.isLoading {

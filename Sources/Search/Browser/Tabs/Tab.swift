@@ -2075,43 +2075,42 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         adoptIcon()
         loadGeneration &+= 1
         if openMarkdown(url) { return }
-        // Not before Shield's list is ready, at launch (see Shield.whenReady).
         let token = loadGeneration
-        whenExternalReady(for: url, token: token) { tab in
-            // After the session cookies of the last run, while they are
-            // still being set back at launch (#1953), and Shield's list:
-            // both waited for at once, the load after the later of them.
-            var left = 2
-            let ready: @MainActor () -> Void = { [weak tab] in
-                left -= 1
-                guard left == 0 else { return }
-                guard let tab, tab.loadGeneration == token else { return }
-                // Out of sight, in its turn (LoadTurns).
-                let view = tab.web
-                view.inTurn(ScheduledNavigation(tab: tab, generation: token, action: .open(url, recordSteps: true)))
+        let ready = externalReady(for: url, token: token)
+            .flatMap { [weak self] _ -> AnyPublisher<Void, Never> in
+                guard let self, self.loadGeneration == token else { return Empty().eraseToAnyPublisher() }
+                // On a direct visit the two launch waits overlap (#1953).
+                let web = self.services.web
+                return web.signIns.beforeLoad(in: self.store)
+                    .zip(web.shield.readyForLoad).map { _ in () }.eraseToAnyPublisher()
             }
-            SharedSignIns.beforeLoad(in: tab.store) { ready() }
-            tab.services.web.shield.whenReady { ready() }
-        }
+            .sink { [weak self] in
+                guard let self, self.loadGeneration == token else { return }
+                self.web.inTurn(ScheduledNavigation(tab: self, generation: token, action: .open(url, recordSteps: true)))
+            }
+        // The whole chain can finish synchronously and start another visit.
+        if loadGeneration == token { preparingLoad = ready }
     }
 
     private var waitingForExternal: UInt64?
+    private var preparingLoad: AnyCancellable?
 
     /// At launch a page may need an extension's bridge from its first script.
-    private func whenExternalReady(for url: URL, token: UInt64, _ load: @escaping (Tab) -> Void) {
-        guard #available(macOS 15.4, *), !shy || carriesExtensions else { return load(self) }
+    private func externalReady(for url: URL, token: UInt64) -> AnyPublisher<Void, Never> {
+        guard #available(macOS 15.4, *), !shy || carriesExtensions else { return LoadGate.ready }
         let extensions = extensionOwner
         let ids = extensions.pendingExternalIDs(for: url)
-        guard !ids.isEmpty else { return load(self) }
+        guard !ids.isEmpty else { return LoadGate.ready }
         waitingForExternal = token
-        extensions.whenLoaded(ids: ids, within: Extensions.externalStartupLimit) { [weak self] in
-            guard let self, self.loadGeneration == token else { return }
-            self.waitingForExternal = nil
-            // The stage may already have made the view. Give its first
-            // document the listings now, including when restoring its history.
-            self.arm(hiding: self.veils, to: url)
-            load(self)
-        }
+        return extensions.loaded(ids: ids, within: Extensions.externalStartupLimit)
+            .handleEvents(receiveOutput: { [weak self] in
+                guard let self, self.loadGeneration == token else { return }
+                self.waitingForExternal = nil
+                // The stage may already have made the view. Give its first
+                // document the listings now, even when restoring its history.
+                self.arm(hiding: self.veils, to: url)
+            })
+            .eraseToAnyPublisher()
     }
 
     /// Brought back from the last session: everything the row needs to draw it,
@@ -2414,6 +2413,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private var loadGeneration: UInt64 = 0 {
         didSet {
+            preparingLoad = nil
+            waitingForExternal = nil
             stageDeadline = nil
             awaitingStage = nil
             restoreCheck = nil
@@ -2433,25 +2434,22 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         loadGeneration &+= 1
         let token = loadGeneration
         let view = web
-        let load: (Tab) -> Void = { [weak view] tab in
-            // Not before Shield's list is ready, at launch (see Shield.whenReady).
-            tab.services.web.shield.whenReady { [weak tab] in
-                guard let view else { return }
-                tab?.continueLoadAndVerify(url, state: state, view: view, token: token)
+        // Keep wake order: extension listings, restored sign-ins (including
+        // a restarted network process), then Shield and the stage (#1953).
+        let extensions = waking ? externalReady(for: url, token: token) : LoadGate.ready
+        let ready = extensions
+            .flatMap { [weak self, weak view] _ -> AnyPublisher<Void, Never> in
+                guard let self, let view, self.loadGeneration == token, self.built === view else {
+                    return Empty().eraseToAnyPublisher()
+                }
+                return self.services.web.signIns.beforeLoad(in: view.configuration.websiteDataStore)
             }
-        }
-        // Waking, its sign-ins first: session cookies lost with a network
-        // process that ended while it slept come back (idea 1518). Any
-        // load also waits, a second at most, while those of the last run
-        // are still being set back at launch (#1953); at once otherwise.
-        let store = view.configuration.websiteDataStore
-        if waking {
-            whenExternalReady(for: url, token: token) { tab in
-                SharedSignIns.beforeLoad(in: store) { [weak tab] in tab.map(load) }
+            .flatMap { [weak self] in self?.services.web.shield.readyForLoad ?? LoadGate.ready }
+            .sink { [weak self, weak view] in
+                guard let self, let view else { return }
+                self.continueLoadAndVerify(url, state: state, view: view, token: token)
             }
-        } else {
-            SharedSignIns.beforeLoad(in: store) { [weak self] in self.map(load) }
-        }
+        if loadGeneration == token { preparingLoad = ready }
     }
 
     private func continueLoadAndVerify(_ url: URL, state: Any?, view: PageView, token: UInt64) {

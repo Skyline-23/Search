@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import Foundation
 import WebKit
@@ -255,7 +256,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// Restores under way: nothing is saved for their stores meanwhile,
     /// and pages about to load into them wait (`afterRestore`).
     private var restores = CookieRestores()
-    private var afterRestore: [String: [@MainActor () -> Void]] = [:]
+    private var afterRestore: [String: LoadGate] = [:]
+    private var clearingWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
     /// When each store's restore under way began (the first of them).
     private var restoreSince: [String: Date] = [:]
     /// Failed writes in a row, and the one try waiting for each store.
@@ -309,11 +311,11 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// At once, and nothing asked of WebKit, when it hasn't.
     /// Also any page's load while the session cookies of the last run are
     /// still being set back at launch: after them, a second at most (#1953).
-    static func beforeLoad(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
-        guard store.isPersistent else { return go() }
-        Store.whenCookiesReady(in: store) {
-            shared.bringBackIfRestarted(Self.key(store), then: go)
-        }
+    static func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
+        guard store.isPersistent else { return LoadGate.ready }
+        return Store.cookiesReady(in: store)
+            .flatMap { shared.bringBackIfRestarted(Self.key(store)) }
+            .eraseToAnyPublisher()
     }
 
     /// The longest a page waits for a restore of its store's cookies.
@@ -344,11 +346,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     static func clearingSite(_ site: String, in store: WKWebsiteDataStore, clear: () async -> Void) async {
         let key = Self.key(store)
         guard store.isPersistent, shared.watched[key] != nil else { return await clear() }
-        while shared.restores.busy(key) {
-            await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
-                shared.afterRestore[key, default: []].append { ready.resume() }
-            }
-        }
+        await shared.waitToClear(key)
         shared.clearingSites.insert(key)
         shared.generation[key, default: 0] += 1
         shared.forgetSaved(site: site, key: key)
@@ -368,11 +366,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     private func forget(site: String, key: String) async {
-        while restores.busy(key) {
-            await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
-                afterRestore[key, default: []].append { ready.resume() }
-            }
-        }
+        await waitToClear(key)
         generation[key, default: 0] += 1
         forgetSaved(site: site, key: key)
     }
@@ -633,17 +627,25 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         return before != 0 && now != before
     }
 
-    private func bringBackIfRestarted(_ key: String, then go: @escaping @MainActor () -> Void) {
+    /// Clearing must not race a restore, including after cancellation or a
+    /// page's load deadline. These operations wait for actual completion.
+    private func waitToClear(_ key: String) async {
+        while restores.busy(key) {
+            await withCheckedContinuation { clearingWaiters[key, default: []].append($0) }
+        }
+    }
+
+    private func bringBackIfRestarted(_ key: String) -> AnyPublisher<Void, Never> {
         guard !clearingSites.contains(key), watched[key] != nil, restarted(key),
               let back = written[key]?.fresh(), !back.isEmpty else {
-            return whenRestored(key, go)
+            return whenRestored(key)
         }
         // What to set back, and the generation it belongs to, taken now:
         // a save meanwhile can't empty it, a forget meanwhile ends it.
         let asked = generation[key, default: 0]
         beginRestore(key)
-        whenRestored(key, go)
         Task { @MainActor [weak self] in await self?.bringBack(key, back, asked: asked) }
+        return whenRestored(key)
     }
 
     private func beginRestore(_ key: String) {
@@ -658,30 +660,23 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         return CookieRestores.wait(since: since, now: Date()) == 0
     }
 
-    /// `go` once no restore of the store is under way, or `restoreWait`
-    /// after the restore began, whichever comes first: a page arriving
-    /// later waits only what is left of that second, not a second of its
-    /// own. At once if none is under way.
-    private func whenRestored(_ key: String, _ go: @escaping @MainActor () -> Void) {
-        guard restores.busy(key) else { return go() }
+    /// A late arrival only waits what is left of the original second.
+    private func whenRestored(_ key: String) -> AnyPublisher<Void, Never> {
+        guard restores.busy(key) else { return LoadGate.ready }
         let left = CookieRestores.wait(since: restoreSince[key] ?? Date(), now: Date())
-        guard left > 0 else { return go() }
-        var gone = false
-        let once: @MainActor () -> Void = {
-            guard !gone else { return }
-            gone = true
-            go()
-        }
-        afterRestore[key, default: []].append(once)
-        DispatchQueue.main.asyncAfter(deadline: .now() + left) { MainActor.assumeIsolated { once() } }
+        guard left > 0 else { return LoadGate.ready }
+        let gate = afterRestore[key] ?? LoadGate()
+        afterRestore[key] = gate
+        return gate.signal.firstSignal(within: left)
     }
 
     private func endRestore(_ key: String) {
         restores.end(key)
         guard !restores.busy(key) else { return }
         restoreSince[key] = nil
-        guard let waiting = afterRestore.removeValue(forKey: key) else { return }
-        waiting.forEach { $0() }
+        let waiting = clearingWaiters.removeValue(forKey: key)
+        afterRestore.removeValue(forKey: key)?.open()
+        waiting?.forEach { $0.resume() }
     }
 
     /// `back`, those of it the store has none of now, set back; and the

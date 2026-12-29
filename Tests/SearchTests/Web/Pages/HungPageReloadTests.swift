@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 import XCTest
@@ -77,9 +78,7 @@ final class HungPageReloadTests: XCTestCase {
         defer { tab.close() }
         browser.activeID = tab.id
         owner.contentView = tab.web
-        await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
-            Shield.shared.whenReady { ready.resume() }
-        }
+        for await _ in Shield.shared.readyForLoad.values { break }
         let server = try LocalPageServer(["/": .init(type: "text/html; charset=utf-8", body: "<title>loaded</title><p>hi</p>")])
         defer { server.stop() }
         tab.go(to: server.url("/"))

@@ -40,7 +40,7 @@ struct AppDependencies: ApplicationSource {
     static let live = AppDependencies(
         preferences: Shared.prefs,
         curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-        web: WebServices(shield: .shared, portal: .shared, icons: .shared, appearance: .shared,
+        web: WebServices(shield: .shared, signIns: SharedSignIns.shared, portal: .shared, icons: .shared, appearance: .shared,
                          styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
                          dev: { .shared }, mediaKeys: { .shared }, drafts: .shared, ambient: .shared,
                          proxy: { .shared }, servers: { .shared }, watchScreen: { web in

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import WebKit
@@ -470,8 +471,6 @@ struct SharedSignInsSettings: View {
 
     /// Waits for a store's session cookies of the last run, a second at most.
     private func restored(_ store: WKWebsiteDataStore) async {
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            SessionCookies.beforeLoad(in: store) { done.resume() }
-        }
+        for await _ in SessionCookies.beforeLoad(in: store).values { return }
     }
 }

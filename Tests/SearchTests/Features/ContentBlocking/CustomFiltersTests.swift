@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import WebKit
 import XCTest
@@ -162,11 +163,12 @@ final class CustomFiltersTests: XCTestCase {
 
         second.start()
         var released = false
-        secondShield.whenReady {
+        let waiting = secondShield.readyForLoad.sink {
             XCTAssertEqual(second.ruleCount, 2)
             XCTAssertEqual(second.skippedCount, 1)
             released = true
         }
+        defer { waiting.cancel() }
         XCTAssertFalse(released)
         try await wait { released }
         XCTAssertEqual(preparations, 1)
