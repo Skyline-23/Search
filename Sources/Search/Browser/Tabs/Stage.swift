@@ -14,7 +14,7 @@ import WebKit
 /// itself again at each change of any setting, the column's width dragged
 /// through included.
 private struct BlankWall: View {
-    @ObservedObject private var prefs = Shared.prefs
+    @ObservedObject var prefs: Preferences
 
     var body: some View {
         if prefs.homeTheme != .off {
@@ -45,7 +45,7 @@ struct Page: View {
             // Cut to the card's corners itself, as Search's own pages are:
             // the card's clip doesn't reach under the page's AppKit view.
             if tab.isBlank && browser?.homeBehindChrome != true {
-                BlankWall()
+                BlankWall(prefs: tab.services.prefs)
                     .clipShape(Metrics.cardOutline(corner, squareTop: squareTop))
             }
             // A tab put down with ⌘W has no view, and asking for one here
@@ -95,7 +95,7 @@ struct Page: View {
             }
             .transaction(value: tab.id) { $0.animation = nil }
 
-            if tab.reader, Shared.prefs.readerFollowsLook {
+            if tab.reader, tab.services.prefs.readerFollowsLook {
                 // One for each tab: the look it shows is the one the tab's
                 // article wears.
                 ReaderLook(tab: tab)
@@ -141,7 +141,7 @@ struct Page: View {
                     .transition(.opacity)
             }
 
-            Swiping(pulling: tab.pulling)
+            Swiping(pulling: tab.pulling, icons: tab.services.display.icons)
         }
         .animation(Motion.quick, value: tab.page?.kind)
         .animation(Motion.quick, value: tab.failure)
@@ -156,6 +156,7 @@ struct Page: View {
 /// one opens. The page's own stage, and a small window's (Little.swift).
 struct Swiping: View {
     @ObservedObject var pulling: Pulling
+    let icons: Favicons
 
     var body: some View {
         let pull = pulling.pull
@@ -164,7 +165,7 @@ struct Swiping: View {
                 // In the disc's place, grown from its own edge: it sits in a
                 // frame as wide as the window, and grown from that frame's
                 // middle it would slide in from the middle.
-                HistoryList(pull: pull)
+                HistoryList(icons: icons, pull: pull)
                     .id(pull.back)
                     .transition(.asymmetric(
                         insertion: .opacity.combined(with: .scale(scale: 0.92, anchor: pull.back ? .leading : .trailing)),
@@ -252,6 +253,7 @@ private struct Disc: View {
 /// disc was while the list slides under it with the fingers (see
 /// PageView.climb). Let go, it fades where it is.
 private struct HistoryList: View {
+    let icons: Favicons
     let pull: Pull
 
     /// A row and the gap under it.
@@ -303,13 +305,47 @@ private struct HistoryList: View {
 
     @ViewBuilder
     private func icon(_ url: URL) -> some View {
-        if let image = Favicons.shared.cached(for: url) {
+        if let image = icons.cached(for: url) {
             Image(nsImage: image).resizable().interpolation(.high)
         } else {
             Image(systemName: "globe")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.muted)
         }
+    }
+}
+
+@MainActor
+protocol StageFullScreenHost: AnyObject {
+    var keepsWindow: Bool { get }
+    var anyPageAway: Bool { get }
+    func revealChrome(for web: WKWebView)
+    func returnToVideo(_ web: WKWebView)
+    func endFullScreen(_ web: WKWebView)
+}
+
+extension PageServices: StageFullScreenHost {
+    var keepsWindow: Bool { prefs.keepsWindow }
+
+    /// A closed page no longer owns a placeholder. Check only tabs
+    /// still in this application, including those in another Space.
+    var anyPageAway: Bool {
+        windows?.all.contains {
+            $0.tabs.contains { tab in
+                guard let web = tab.built else { return false }
+                return !web.usesInWindowFullScreen && web.fullscreenState != .notInFullscreen
+            }
+        } ?? false
+    }
+
+    func revealChrome(for web: WKWebView) {
+        windows?.all.lazy.flatMap(\.tabs).first { $0.built === web }?.immersed = false
+    }
+
+    func returnToVideo(_ web: WKWebView) { web.window?.makeKeyAndOrderFront(nil) }
+
+    func endFullScreen(_ web: WKWebView) {
+        web.evaluateInSearch("if (document.fullscreenElement) document.exitFullscreen(); void 0")
     }
 }
 
@@ -395,25 +431,9 @@ final class StageView: NSView {
     private var landingSince: Date?
     private static let landingLimit: TimeInterval = 2
 
-    /// How a page is asked to end its full screen: as its own button does.
-    /// Its own property for the tests, which can't go full screen.
-    var endFullScreen: (WKWebView) -> Void = { web in
-        web.evaluateInSearch("if (document.fullscreenElement) document.exitFullscreen(); void 0")
-    }
-
-    /// How the window gets its column back from a page that fills the screen
-    /// (see Tab.immersed). The tests' too.
-    var chromeBack: (WKWebView) -> Void = { web in
-        Shared.windows.all.lazy.flatMap(\.tabs).first { $0.built === web }?.immersed = false
-    }
-
-    /// Settings › Keep the window in use during full screen. Its own property for the tests.
-    var keepsWindow: () -> Bool = { Shared.prefs.keepsWindow }
-
-    /// How macOS is asked to go to the video's Space. Its own property for the tests, which can't go full screen.
-    var bringFront: (WKWebView) -> Void = { web in
-        web.window?.makeKeyAndOrderFront(nil)
-    }
+    /// Keep the last page's owner while WebKit returns a view. The
+    /// placeholder can outlive the selected tab or its whole window.
+    weak var fullScreenHost: (any StageFullScreenHost)?
 
     /// Pages on a call — camera, microphone or screen in use — kept here
     /// unseen under the one on show when you go to another tab, as long as
@@ -672,6 +692,7 @@ final class StageView: NSView {
     }
 
     func show(_ page: NSView?) {
+        if let web = page as? PageView { fullScreenHost = web.pageServices }
         if let page, page === parting {
             parting = nil
             page.alphaValue = 1
@@ -752,16 +773,17 @@ final class StageView: NSView {
     /// With the window kept in use, making the video's window key takes
     /// macOS to its Space while the video stays full screen.
     private func release(_ web: WKWebView) {
-        let keepsWindow = self.keepsWindow()
+        guard let host = fullScreenHost else { return }
+        let keepsWindow = host.keepsWindow
         guard !keepsWindow || web.fullscreenState == .inFullscreen else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.stranded === web else { return }
             if keepsWindow {
-                if web.fullscreenState == .inFullscreen { self.bringFront(web) }
+                if web.fullscreenState == .inFullscreen { host.returnToVideo(web) }
                 return
             }
-            self.chromeBack(web)
-            if self.window?.isKeyWindow == true { self.endFullScreen(web) }
+            host.revealChrome(for: web)
+            if self.window?.isKeyWindow == true { host.endFullScreen(web) }
         }
     }
 
@@ -783,7 +805,7 @@ final class StageView: NSView {
             // stood at its old size in a stage grown to the whole window,
             // with an empty band beside it where the column had been. Nor
             // the tab shown in front of it while it filled the screen.
-            if homecoming != nil || Shared.prefs.keepsWindow { clearUnwanted() }
+            if homecoming != nil || fullScreenHost?.keepsWindow == true { clearUnwanted() }
             return
         }
 
@@ -804,7 +826,7 @@ final class StageView: NSView {
         // picture left behind, whatever path left it, and it goes.
         let overdue = landingOverdue
         let homeHere = awayFromHere.map { $0.superview === self } ?? false
-        let stale = !anyPageAway() && (!homeHere || overdue)
+        let stale = fullScreenHost?.anyPageAway != true && (!homeHere || overdue)
         var landed = false
         for view in subviews where view !== wanted && !(docked && Self.isInspector(view)) {
             if Self.isPlaceholder(view), stale {
@@ -940,19 +962,6 @@ final class StageView: NSView {
         landingSince = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.landingLimit + 0.05) { [weak self] in
             self?.needsLayout = true
-        }
-    }
-
-    /// Whether any tab's page is in, or on its way into or out of, WebKit's
-    /// full screen: the only time a placeholder stands for something. A
-    /// closed tab's page is no tab's: its placeholder stood for nothing, and
-    /// stayed under every blank tab until Search was quit. The tests' too.
-    var anyPageAway: () -> Bool = {
-        Shared.windows.all.contains {
-            $0.tabs.contains { tab in
-                guard let web = tab.built else { return false }
-                return !web.usesInWindowFullScreen && web.fullscreenState != .notInFullscreen
-            }
         }
     }
 

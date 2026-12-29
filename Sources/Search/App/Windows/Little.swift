@@ -911,7 +911,7 @@ struct LittleView: View {
                             back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
                         .transition(.opacity)
                 }
-                Swiping(pulling: tab.pulling)
+                Swiping(pulling: tab.pulling, icons: tab.services.display.icons)
             }
             .animation(Motion.quick, value: tab.failure)
             // WebKit leaves the strip it holds the page out of clear, so the

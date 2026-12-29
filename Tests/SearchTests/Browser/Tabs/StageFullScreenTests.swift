@@ -23,7 +23,13 @@ private final class TestWindow: NSWindow {
 }
 
 @MainActor
-final class StageFullScreenTests: XCTestCase {
+final class StageFullScreenTests: XCTestCase, StageFullScreenHost {
+    var keepsWindow = false
+    var anyPageAway: Bool { tabs.contains { $0.fullscreenState != .notInFullscreen } }
+    func endFullScreen(_ web: WKWebView) { ended += 1 }
+    func revealChrome(for web: WKWebView) { chromeBack += 1 }
+    func returnToVideo(_ web: WKWebView) { fronted.append(web) }
+
     private var ended = 0
     private var chromeBack = 0
     private var fronted: [WKWebView] = []
@@ -49,13 +55,8 @@ final class StageFullScreenTests: XCTestCase {
     private func stage(keepsWindow: Bool = false) -> (StageView, TestWindow) {
         _ = NSApplication.shared
         let stage = StageView(frame: CGRect(x: 0, y: 0, width: 1000, height: 500))
-        stage.endFullScreen = { [weak self] _ in self?.ended += 1 }
-        stage.chromeBack = { [weak self] _ in self?.chromeBack += 1 }
-        stage.keepsWindow = { keepsWindow }
-        stage.bringFront = { [weak self] in self?.fronted.append($0) }
-        stage.anyPageAway = { [weak self] in
-            self?.tabs.contains { $0.fullscreenState != .notInFullscreen } ?? false
-        }
+        self.keepsWindow = keepsWindow
+        stage.fullScreenHost = self
         let window = TestWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1000, height: 500),
                                 styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
