@@ -8,7 +8,7 @@ extension Browser {
         decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
     ) {
         if response.isForMainFrame {
-            DevToolsPackages.heard(response.response, for: webView)
+            pageServices.loading.packages.heard(response.response, for: webView)
             if let tab = anyTab(for: webView) {
                 tab.remoteMarkdownResponse = nil
                 if prefs.localMarkdown, !tab.agent, let http = response.response as? HTTPURLResponse,

@@ -6311,7 +6311,7 @@ final class Bench {
             // run again). Always what is offered, installed, loaded and why
             // one failed, and whether the release checks apply.
             guard Store.testing else { answer(["error": "devtools only works on a --test run"]); return }
-            let packages = DevToolsPackages.shared
+            let packages = browser.pageServices.loading.packages
             let id = request["id"] as? String ?? ""
             switch request["action"] as? String {
             case "install": packages.install(id)
@@ -6333,7 +6333,7 @@ final class Bench {
                     "primary": packages.primary?.offer.id ?? "",
                     "open": web.map { web in packages.loaded.filter { $0.value.isOpen(webView: web) }.keys.sorted() } ?? [],
                     "states": packages.states.mapValues { String(describing: $0) },
-                    "folder": DevToolsPackages.folder.path,
+                    "folder": packages.folder.path,
                 ])
             }
 

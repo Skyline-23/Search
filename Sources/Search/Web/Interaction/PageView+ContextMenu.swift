@@ -277,9 +277,9 @@ extension PageView {
     """
 
     @objc private func inspectFromPage(_ item: NSMenuItem) {
-        if let point = menuState.inspectPoint, let browser, DevToolsPackages.inspect(at: point, in: self, browser: browser) { return }
+        if let point = menuState.inspectPoint, let browser, pageServices.loading.packages.inspect(at: point, in: self, browser: browser) { return }
         let target = menuState.inspectItem.target, action = menuState.inspectItem.action
-        DevToolsPackages.yieldInspector(self) { [weak self] in
+        pageServices.loading.packages.yieldInspector(self) { [weak self] in
             guard let self, let action else { return }
             NSApp.sendAction(action, to: target, from: item)
             self.browser?.dressInspector(of: self)

@@ -66,6 +66,7 @@ final class PageServices {
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         sessions = inputs.sessions
         loading = inputs.loading
+        loading.packages.windows = windows
         connections = inputs.connections
         extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage)
         panels = inputs.panels

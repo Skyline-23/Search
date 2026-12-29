@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import SearchPluginAPI
 import SwiftUI
@@ -101,7 +102,21 @@ struct DevToolsOffer: Equatable, Identifiable {
 
 @MainActor
 final class DevToolsPackages: ObservableObject {
-    static let shared = DevToolsPackages()
+    private let settings: UserDefaults
+    private let suiteBase: String
+    private let temporary: URL
+    let folder: URL
+    weak var windows: Browsers?
+
+    init(settings: UserDefaults, folder: URL, suiteBase: String, temporary: URL) {
+        self.settings = settings
+        self.folder = folder.appendingPathComponent("DevTools", isDirectory: true)
+        self.suiteBase = suiteBase
+        self.temporary = temporary
+    }
+
+    func suite(_ id: String) -> String { "\(suiteBase).devtools.\(id)" }
+
     nonisolated static let identifierPrefix = "com.officecommun.search.devtools."
     nonisolated static let webInspectorKey = "devtools.webInspector"
 
@@ -123,17 +138,17 @@ final class DevToolsPackages: ObservableObject {
 
     /// Which package View › Developer uses when there are two.
     var primaryID: String? {
-        get { Store.settings.string(forKey: "devtools.primary") }
+        get { settings.string(forKey: "devtools.primary") }
         set {
             objectWillChange.send()
-            Store.settings.set(newValue, forKey: "devtools.primary")
+            settings.set(newValue, forKey: "devtools.primary")
             // The other package's tools put away: one package around the
             // page and on the keys at a time.
             let views = tabs.values.compactMap { $0.tab?.built }
             for (id, plugin) in loaded where id != primary?.offer.id {
                 for web in views where plugin.isOpen(webView: web) { close(plugin, on: web) }
             }
-            for browser in Shared.windows.all { browser.objectWillChange.send() }
+            for browser in (windows?.all ?? []) { browser.objectWillChange.send() }
         }
     }
 
@@ -142,11 +157,11 @@ final class DevToolsPackages: ObservableObject {
     /// inspects takes them. Changing it puts the other inspector away at
     /// once, with no restart.
     var prefersWebInspector: Bool {
-        get { Store.settings.bool(forKey: Self.webInspectorKey) }
+        get { settings.bool(forKey: Self.webInspectorKey) }
         set {
             guard newValue != prefersWebInspector else { return }
             objectWillChange.send()
-            Store.settings.set(newValue, forKey: Self.webInspectorKey)
+            settings.set(newValue, forKey: Self.webInspectorKey)
             if newValue {
                 // Web Inspector takes the page: the package's tools go.
                 let views = tabs.values.compactMap { $0.tab?.built }
@@ -155,9 +170,9 @@ final class DevToolsPackages: ObservableObject {
                 }
             } else {
                 // The package takes the page: Web Inspector's windows go.
-                Browser.closeWebInspectors(in: Shared.windows.all)
+                Browser.closeWebInspectors(in: (windows?.all ?? []))
             }
-            for browser in Shared.windows.all { browser.objectWillChange.send() }
+            for browser in (windows?.all ?? []) { browser.objectWillChange.send() }
         }
     }
 
@@ -165,21 +180,16 @@ final class DevToolsPackages: ObservableObject {
     /// ad-hoc signed packages.
     static var testing: Bool {
         #if DEBUG
-        return Store.testing && !requireRelease
+        return Store.testing
         #else
         return false
         #endif
     }
 
-    /// A test asks for the release checks.
-    nonisolated(unsafe) static var requireRelease = false
-
-    static var folder: URL { Store.folder.appendingPathComponent("DevTools", isDirectory: true) }
-
     /// Where a package keeps temporary files (Developer Tools Full's
     /// media previews): named for its identifier, deleted on Remove.
-    nonisolated static func temporaryFolder(_ id: String) -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent(identifierPrefix + id, isDirectory: true)
+    func temporaryFolder(_ id: String) -> URL {
+        temporary.appendingPathComponent(Self.identifierPrefix + id, isDirectory: true)
     }
 
     // MARK: - installed
@@ -198,8 +208,8 @@ final class DevToolsPackages: ObservableObject {
         if let scanned { return scanned }
         var found: [String: Installed] = [:]
         let files = FileManager.default
-        for id in (try? files.contentsOfDirectory(atPath: Self.folder.path)) ?? [] where !id.hasPrefix(".") {
-            let place = Self.folder.appendingPathComponent(id, isDirectory: true)
+        for id in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where !id.hasPrefix(".") {
+            let place = folder.appendingPathComponent(id, isDirectory: true)
             let versions = ((try? files.contentsOfDirectory(atPath: place.path)) ?? []).compactMap(Int.init).sorted()
             guard let newest = versions.last else { continue }
             let version = place.appendingPathComponent(String(newest), isDirectory: true)
@@ -219,7 +229,7 @@ final class DevToolsPackages: ObservableObject {
         scanned = nil
         objectWillChange.send()
         // The View menu is drawn from the windows: they say it changed.
-        for browser in Shared.windows.all { browser.objectWillChange.send() }
+        for browser in (windows?.all ?? []) { browser.objectWillChange.send() }
     }
 
     /// Every package to list: offered, installed, or both.
@@ -260,7 +270,7 @@ final class DevToolsPackages: ObservableObject {
     private var bridges: [String: DevToolsHostBridge] = [:]
 
     /// Nothing loaded is the usual case: every hook returns at once.
-    static var idle: Bool { shared.loaded.isEmpty }
+    var idle: Bool { loaded.isEmpty }
 
     enum Refused: LocalizedError, Equatable {
         case missing, hash, signature, searchTooOld, packageTooOld, notAPackage, layout
@@ -335,7 +345,7 @@ final class DevToolsPackages: ObservableObject {
                 throw kind.apiVersion > SearchDevToolsAPI.version ? Refused.searchTooOld : Refused.packageTooOld
             }
             let plugin = kind.init()
-            let bridge = DevToolsHostBridge(id: id)
+            let bridge = DevToolsHostBridge(id: id, packages: self)
             bridges[id] = bridge
             loaded[id] = plugin
             plugin.start(host: bridge)
@@ -367,7 +377,7 @@ final class DevToolsPackages: ObservableObject {
 
     func tab(for web: WKWebView) -> Tab? {
         if let tab = tabs[ObjectIdentifier(web)]?.tab, tab.built === web { return tab }
-        return Shared.windows.all.lazy.compactMap { $0.anyTab(for: web) }.first
+        return (windows?.all ?? []).lazy.compactMap { $0.anyTab(for: web) }.first
     }
 
     /// Tests only: a package taken as loaded and primary, without one
@@ -383,36 +393,36 @@ final class DevToolsPackages: ObservableObject {
 
     // MARK: - hooks (Search's side, each a no-op with nothing loaded)
 
-    static func scripts(for tab: Tab) -> [WKUserScript] {
+    func scripts(for tab: Tab) -> [WKUserScript] {
         guard !idle, let web = tab.built else { return [] }
-        shared.remember(tab, web)
-        return shared.loaded.values.flatMap { $0.scripts(webView: web) }
+        remember(tab, web)
+        return loaded.values.flatMap { $0.scripts(webView: web) }
     }
 
-    static func heard(_ response: URLResponse, for web: WKWebView) {
+    func heard(_ response: URLResponse, for web: WKWebView) {
         guard !idle else { return }
-        shared.loaded.values.forEach { $0.didReceiveResponse(response, webView: web) }
+        loaded.values.forEach { $0.didReceiveResponse(response, webView: web) }
     }
 
-    static func unload(_ web: WKWebView) {
+    func unload(_ web: WKWebView) {
         guard !idle else { return }
-        for bridge in shared.bridges.values {
+        for bridge in bridges.values {
             bridge.stopExtensionPanels(in: web)
             bridge.awake.remove(ObjectIdentifier(web))
         }
-        shared.tabs[ObjectIdentifier(web)] = nil
-        shared.loaded.values.forEach { $0.tabWillUnload(webView: web) }
+        tabs[ObjectIdentifier(web)] = nil
+        loaded.values.forEach { $0.tabWillUnload(webView: web) }
     }
 
-    static func documentChanged(_ web: WKWebView) {
+    func documentChanged(_ web: WKWebView) {
         guard !idle else { return }
-        for bridge in shared.bridges.values { bridge.extensionDocumentChanged(in: web) }
+        for bridge in bridges.values { bridge.extensionDocumentChanged(in: web) }
     }
 
-    static func busy(_ tab: Tab) -> Bool {
+    func busy(_ tab: Tab) -> Bool {
         guard !idle, let web = tab.built else { return false }
-        return shared.loaded.values.contains { $0.isOpen(webView: web) }
-            || shared.bridges.values.contains { $0.awake.contains(ObjectIdentifier(web)) }
+        return loaded.values.contains { $0.isOpen(webView: web) }
+            || bridges.values.contains { $0.awake.contains(ObjectIdentifier(web)) }
     }
 
     /// Search's inspector keys a package that inspects takes while it is the
@@ -434,11 +444,10 @@ final class DevToolsPackages: ObservableObject {
 
     /// Inspect Element from a page's menu: the package that inspects, if it
     /// takes the keys, shows that element; otherwise Web Inspector does.
-    static func inspect(at point: NSPoint, in web: WKWebView, browser: Browser) -> Bool {
-        let packages = shared
-        guard packages.takenKeys["devtools"] != nil, let tab = browser.anyTab(for: web), tab.isWeb,
-              let id = packages.primary?.offer.id, let plugin = packages.plugin(id) else { return false }
-        packages.remember(tab, web)
+    func inspect(at point: NSPoint, in web: WKWebView, browser: Browser) -> Bool {
+        guard self.takenKeys["devtools"] != nil, let tab = browser.anyTab(for: web), tab.isWeb,
+              let id = self.primary?.offer.id, let plugin = self.plugin(id) else { return false }
+        self.remember(tab, web)
         return plugin.inspect(at: point, webView: web)
     }
 
@@ -446,15 +455,14 @@ final class DevToolsPackages: ObservableObject {
     /// lets go first, since a page has one inspector. WebKit lets the
     /// package's hidden inspector go in the half second after its dock
     /// closes, so Web Inspector waits that out rather than racing it.
-    static func yieldInspector(_ web: WKWebView, then: @escaping @MainActor () -> Void) {
-        let packages = shared
-        for (id, plugin) in packages.loaded {
-            let menu = packages.installed[id]?.offer.menu ?? packages.removed[id]?.menu ?? []
+    func yieldInspector(_ web: WKWebView, then: @escaping @MainActor () -> Void) {
+        for (id, plugin) in self.loaded {
+            let menu = self.installed[id]?.offer.menu ?? self.removed[id]?.menu ?? []
             if menu.contains(where: { $0.id == "devtools" }), plugin.isOpen(webView: web) {
-                packages.close(plugin, on: web)
+                self.close(plugin, on: web)
             }
         }
-        let wait = packages.releasedUntil[ObjectIdentifier(web)]?.timeIntervalSinceNow ?? 0
+        let wait = self.releasedUntil[ObjectIdentifier(web)]?.timeIntervalSinceNow ?? 0
         guard wait > 0 else { return then() }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(Int(wait * 1000)))
@@ -475,8 +483,8 @@ final class DevToolsPackages: ObservableObject {
         releasedUntil[ObjectIdentifier(web)] = Date().addingTimeInterval(0.6)
     }
 
-    static func keyDown(_ event: NSEvent, in browser: Browser) -> Bool {
-        guard !idle, let plugin = shared.loadedPrimary, let web = browser.active?.built else { return false }
+    func keyDown(_ event: NSEvent, in browser: Browser) -> Bool {
+        guard !idle, let plugin = loadedPrimary, let web = browser.active?.built else { return false }
         return plugin.keyDown(event, webView: web)
     }
 
@@ -497,7 +505,7 @@ final class DevToolsPackages: ObservableObject {
         installing[id] = Task { @MainActor in
             defer { installing[id] = nil }
             do {
-                try await place(offer) { done in self.states[id] = .downloading(done) }
+                try await place(offer)
                 rescan()
                 states[id] = wasLoaded ? .updatedLoaded : .idle
             } catch where error is CancellationError || Task.isCancelled {
@@ -511,13 +519,13 @@ final class DevToolsPackages: ObservableObject {
     func cancel(_ id: String) { installing[id]?.cancel() }
 
     /// Downloaded, checked and moved into Store.folder/DevTools/<id>/<version>.
-    private func place(_ offer: DevToolsOffer, progress: @escaping @MainActor (Double) -> Void) async throws {
+    private func place(_ offer: DevToolsOffer) async throws {
         let files = FileManager.default
-        try files.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let staging = Self.folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let staging = folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: staging) }
-        let zip = try await Self.download(offer, into: staging, progress: progress)
+        let zip = try await download(offer, into: staging)
         let release = !Self.testing
         let out = staging.appendingPathComponent("out", isDirectory: true)
         try await Task.detached(priority: .utility) {
@@ -538,7 +546,7 @@ final class DevToolsPackages: ObservableObject {
         }.value
         try JSONSerialization.data(withJSONObject: offer.json, options: [.sortedKeys])
             .write(to: out.appendingPathComponent("package.json"), options: .atomic)
-        let home = Self.folder.appendingPathComponent(offer.id, isDirectory: true)
+        let home = folder.appendingPathComponent(offer.id, isDirectory: true)
         try files.createDirectory(at: home, withIntermediateDirectories: true)
         let target = home.appendingPathComponent(String(offer.version), isDirectory: true)
         try? files.removeItem(at: target)
@@ -550,11 +558,10 @@ final class DevToolsPackages: ObservableObject {
 
     /// The ZIP, its size and SHA-256 the feed's. https only; a debug
     /// build's tests may use a file of their own.
-    private static func download(_ offer: DevToolsOffer, into folder: URL,
-                                 progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+    private func download(_ offer: DevToolsOffer, into folder: URL) async throws -> URL {
         let file = folder.appendingPathComponent("package.zip")
         let scheme = offer.url.scheme?.lowercased()
-        if scheme == "file", testing {
+        if scheme == "file", Self.testing {
             try FileManager.default.copyItem(at: offer.url, to: file)
         } else {
             // Plain http only for a test run pointed at a feed of its own
@@ -573,12 +580,12 @@ final class DevToolsPackages: ObservableObject {
             defer { session.finishTasksAndInvalidate() }
             let url = offer.url, limit = offer.size
             try await Task.detached(priority: .utility) {
-                try await stream(url, session: session, into: file, limit: limit)
+                try await Self.stream(url, session: session, into: file, limit: limit)
             }.value
         }
-        progress(0.9)
+        states[offer.id] = .downloading(0.9)
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
-        let hash = try await Task.detached(priority: .utility) { try digest(file) }.value
+        let hash = try await Task.detached(priority: .utility) { try Self.digest(file) }.value
         guard size == offer.size, hash == offer.sha256 else {
             throw AIDownload.Failure("What arrived isn't what the feed lists, so it was deleted.")
         }
@@ -659,15 +666,15 @@ final class DevToolsPackages: ObservableObject {
             states[id] = .idle
         }
         let files = FileManager.default
-        try? files.removeItem(at: Self.folder.appendingPathComponent(id, isDirectory: true))
+        try? files.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
         // An install cut short (a crash, a quit) leaves its staging folder;
         // and the package's temporary files, under its identifier.
-        for left in (try? files.contentsOfDirectory(atPath: Self.folder.path)) ?? [] where left.hasPrefix(".staging-") {
-            try? files.removeItem(at: Self.folder.appendingPathComponent(left, isDirectory: true))
+        for left in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where left.hasPrefix(".staging-") {
+            try? files.removeItem(at: folder.appendingPathComponent(left, isDirectory: true))
         }
-        try? files.removeItem(at: Self.temporaryFolder(id))
+        try? files.removeItem(at: temporaryFolder(id))
         // Its settings go too, from memory and from disk.
-        let suite = DevToolsHostBridge.suite(id)
+        let suite = suite(id)
         bridges[id]?.defaults.removePersistentDomain(forName: suite)
         UserDefaults().removePersistentDomain(forName: suite)
         if primaryID == id { primaryID = nil }
@@ -699,8 +706,13 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
     private weak var extensionWeb: WKWebView?
     private var extensionSession: DeveloperExtensionPanels?
 
-    init(id: String) {
+    private weak var packages: DevToolsPackages?
+    private let suite: String
+
+    init(id: String, packages: DevToolsPackages) {
         self.id = id
+        self.packages = packages
+        self.suite = packages.suite(id)
         isolatedWorld = WKContentWorld.world(name: "Search Developer \(id)")
     }
 
@@ -714,7 +726,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
             configuration.timeoutIntervalForRequest = 10
             configuration.timeoutIntervalForResource = 60
             ProxyNetwork.stamp(configuration)
-            return URLSession(configuration: configuration, delegate: DevToolsRedirects.shared, delegateQueue: nil)
+            return URLSession(configuration: configuration, delegate: DevToolsRedirects(), delegateQueue: nil)
         }
     }
 
@@ -724,19 +736,14 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
 
     func openURL(_ url: URL) {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-        _ = Shared.windows.front?.open(url, foreground: true)
+        _ = packages?.windows?.front?.open(url, foreground: true)
     }
 
     /// A store of the package's own, beside Search's settings and never in
     /// them; Remove deletes it.
     /// Should the suite ever be refused, one kept in memory: never Search's
     /// own settings, never a file.
-    lazy var defaults: UserDefaults = UserDefaults(suiteName: Self.suite(id)) ?? DevToolsMemoryDefaults()
-
-    nonisolated static func suite(_ id: String) -> String {
-        let base = Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")" : (Bundle.main.bundleIdentifier ?? "com.officecommun.search")
-        return "\(base).devtools.\(id)"
-    }
+    lazy var defaults: UserDefaults = UserDefaults(suiteName: suite) ?? DevToolsMemoryDefaults()
 
     func setting(forKey key: String) -> Any? { defaults.object(forKey: String(key.prefix(80))) }
 
@@ -755,7 +762,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
 
     func rearm(_ webView: WKWebView) { tab(webView)?.rearm() }
 
-    func invalidate() { DevToolsPackages.shared.invalidate() }
+    func invalidate() { packages?.invalidate() }
 
     func startExtensionPanels(in webView: WKWebView, changed: @escaping () -> Void) {
         guard id == "full", !isPrivate(webView),
@@ -801,14 +808,13 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
         return session.web(for: item)
     }
 
-    private func tab(_ web: WKWebView) -> Tab? { DevToolsPackages.shared.tab(for: web) }
+    private func tab(_ web: WKWebView) -> Tab? { packages?.tab(for: web) }
 }
 
 /// A package's own requests (source maps, robots.txt, a local dev server's
 /// devtools.json): a redirect goes on only to http(s), and never carries the
 /// Authorization header across.
 final class DevToolsRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    static let shared = DevToolsRedirects()
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -830,7 +836,12 @@ final class DevToolsRedirects: NSObject, URLSessionTaskDelegate, @unchecked Send
 /// device's size, a panel beside. Nothing loaded, the page as it was.
 struct DevToolsStage: ViewModifier {
     @ObservedObject var browser: Browser
-    @ObservedObject var packages = DevToolsPackages.shared
+    @ObservedObject var packages: DevToolsPackages
+
+    init(browser: Browser) {
+        self.browser = browser
+        packages = browser.pageServices.loading.packages
+    }
 
     func body(content: Content) -> some View {
         // The page (the whole stage, with a new tab's field on it) keeps one
@@ -949,7 +960,7 @@ struct DevToolsStage: ViewModifier {
 /// adds over Web Inspector, its size and version, and what to do with it.
 struct DevToolsPackageList: View {
     let updater: Updater
-    @ObservedObject var packages = DevToolsPackages.shared
+    @ObservedObject var packages: DevToolsPackages
 
     var body: some View {
         let listed = packages.listed

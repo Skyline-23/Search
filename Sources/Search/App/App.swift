@@ -357,19 +357,20 @@ struct SearchApp: App {
                 // The same choice as Settings › About › Developer › Inspect
                 // with, for switching on the go. Picking one swaps the
                 // inspector on the page too.
-                if let package = DevToolsPackages.shared.inspectingPrimary {
+                let packages = browser.pageServices.loading.packages
+                if let package = packages.inspectingPrimary {
                     Picker("Inspect with", selection: Binding(
-                        get: { DevToolsPackages.shared.prefersWebInspector ? "web" : package.offer.id },
+                        get: { packages.prefersWebInspector ? "web" : package.offer.id },
                         set: { chosen in
                             let web = chosen == "web"
                             // Swapped only where one is up: choosing doesn't
                             // open an inspector on a page that had none.
                             let page = browser.active.flatMap { $0.isWeb ? $0.built : nil }
-                            let wasOpen = page.map { Browser.webInspectorOpen(on: $0) || DevToolsPackages.shared.packageOpen(on: $0) } ?? false
-                            DevToolsPackages.shared.prefersWebInspector = web
+                            let wasOpen = page.map { Browser.webInspectorOpen(on: $0) || packages.packageOpen(on: $0) } ?? false
+                            packages.prefersWebInspector = web
                             if let page, wasOpen {
                                 if web { browser.showWebInspector(on: page) }
-                                else { DevToolsPackages.shared.open("devtools", in: browser) }
+                                else { packages.open("devtools", in: browser) }
                             }
                         }
                     )) {
@@ -381,7 +382,7 @@ struct SearchApp: App {
                 // A developer tools package that inspects, when it is the one
                 // View › Developer uses, takes these three keys; Web
                 // Inspector stays here without them (DevToolsPackages.swift).
-                let taken = DevToolsPackages.shared.takenKeys
+                let taken = packages.takenKeys
                 Button("Web Inspector") { browser.toggleWebInspector() }
                     .shortcut(shortcuts, taken["devtools"] == nil ? "view.inspector" : nil)
                 Button("JavaScript Console") { browser.showWebConsole() }
@@ -393,10 +394,10 @@ struct SearchApp: App {
                     .disabled(DevMode.host(of: browser.active?.pageAddress) == nil)
                 // Only with a developer tools package installed (Settings ›
                 // About › Developer, see DevToolsPackages.swift).
-                if let package = DevToolsPackages.shared.primary, DevToolsPackages.shared.usable(package.offer.id) {
+                if let package = packages.primary, packages.usable(package.offer.id) {
                     Menu("Developer") {
                         ForEach(package.offer.menu, id: \.self) { item in
-                            Button(item.title) { DevToolsPackages.shared.open(item.id, in: browser) }
+                            Button(item.title) { packages.open(item.id, in: browser) }
                                 .shortcut(shortcuts, taken[item.id])
                         }
                     }

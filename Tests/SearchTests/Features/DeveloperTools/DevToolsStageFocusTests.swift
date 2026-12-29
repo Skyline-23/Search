@@ -25,10 +25,10 @@ final class DevToolsStageFocusTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         defer { NSApp.setActivationPolicy(policy) }
         let plugin = StandInPackage()
-        DevToolsPackages.shared.standIn = plugin
-        defer { DevToolsPackages.shared.standIn = nil }
-
         let browser = isolatedWindows().makeWindow(record: WindowRecord())
+        let packages = browser.pageServices.loading.packages
+        packages.standIn = plugin
+        defer { packages.standIn = nil }
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }
@@ -51,10 +51,10 @@ final class DevToolsStageFocusTests: XCTestCase {
 
         // ⌥⌘I and ⌥⌘I again: the panel docked beside the page, then gone.
         plugin.dock = NSView()
-        DevToolsPackages.shared.invalidate()
+        packages.invalidate()
         try await Task.sleep(for: .milliseconds(300))
         plugin.dock = nil
-        DevToolsPackages.shared.invalidate()
+        packages.invalidate()
         try await Task.sleep(for: .milliseconds(300))
 
         for round in 1...2 {

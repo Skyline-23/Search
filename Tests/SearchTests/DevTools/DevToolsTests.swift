@@ -49,7 +49,6 @@ final class DevToolsTests: XCTestCase {
         browser.window = window
         scratch = TestWorld.home.appendingPathComponent("devtools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        DevToolsPackages.requireRelease = false
     }
 
     override func tearDown() async throws {
@@ -62,24 +61,46 @@ final class DevToolsTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private var packages: DevToolsPackages { .shared }
+    private var packages: DevToolsPackages { browser.pageServices.loading.packages }
 
     // MARK: - 1. nothing installed
+
+    func testCompositionsDoNotSharePackageFilesSettingsOrPresentation() throws {
+        let other = isolatedWindows()
+        let second = other.pageServices.loading.packages
+        XCTAssertFalse(packages === second)
+        XCTAssertNotEqual(packages.folder, second.folder)
+        XCTAssertNotEqual(packages.suite("full"), second.suite("full"))
+        XCTAssertNotEqual(packages.temporaryFolder("full"), second.temporaryFolder("full"))
+        packages.primaryID = "full"
+        packages.prefersWebInspector = true
+        let host = DevToolsHostBridge(id: "full", packages: packages)
+        let another = DevToolsHostBridge(id: "full", packages: second)
+        host.setSetting("left", forKey: "dock")
+        another.setSetting("right", forKey: "dock")
+        let revision = second.revision
+        host.invalidate()
+        XCTAssertNil(second.primaryID)
+        XCTAssertFalse(second.prefersWebInspector)
+        XCTAssertEqual(second.revision, revision)
+        packages.remove("full")
+        XCTAssertEqual(another.setting(forKey: "dock") as? String, "right")
+    }
 
     func test1NothingInstalledChangesNothing() async throws {
         XCTAssertTrue(packages.installed.isEmpty)
         XCTAssertNil(packages.primary, "no Developer menu")
-        XCTAssertTrue(DevToolsPackages.idle, "nothing loaded")
+        XCTAssertTrue(packages.idle, "nothing loaded")
         let tab = try await open("/good")
-        XCTAssertTrue(DevToolsPackages.scripts(for: tab).isEmpty)
-        XCTAssertFalse(DevToolsPackages.busy(tab))
+        XCTAssertTrue(packages.scripts(for: tab).isEmpty)
+        XCTAssertFalse(packages.busy(tab))
         let scripts = tab.web.configuration.userContentController.userScripts.count
         packages.open("lighthouse", in: browser)
         tab.web.reload()
         try await waitUntil { !tab.web.isLoading }
         XCTAssertEqual(tab.web.configuration.userContentController.userScripts.count, scripts)
-        XCTAssertTrue(DevToolsPackages.idle)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.path))
+        XCTAssertTrue(packages.idle)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: packages.folder.path))
     }
 
     // The fallback store a package gets if its suite is ever refused: in
@@ -94,7 +115,7 @@ final class DevToolsTests: XCTestCase {
         XCTAssertEqual(store.stringArray(forKey: key + ".list"), ["a"])
         XCTAssertEqual(store.double(forKey: key + ".n"), 2.5)
         XCTAssertNil(UserDefaults.standard.object(forKey: key), "nothing in the app's own settings")
-        XCTAssertNil(Store.settings.object(forKey: key), "nothing in the world's settings")
+        XCTAssertNil(browser.defaults.object(forKey: key), "nothing in the world's settings")
         store.removeObject(forKey: key)
         XCTAssertFalse(store.bool(forKey: key))
     }
@@ -177,7 +198,7 @@ final class DevToolsTests: XCTestCase {
             XCTAssertLessThanOrEqual(kept, 100_000, "\(path): nothing past the limit on disk")
         }
         XCTAssertTrue(packages.installed.isEmpty)
-        XCTAssertTrue(DevToolsPackages.idle)
+        XCTAssertTrue(packages.idle)
         packages.offered = []
     }
 
@@ -189,16 +210,16 @@ final class DevToolsTests: XCTestCase {
         packages.offered = [lite]
         packages.install("lite")
         try await waitUntil(timeout: 30) { self.packages.states["lite"] == .idle && self.packages.installed["lite"] != nil }
-        let place = DevToolsPackages.folder.appendingPathComponent("lite/\(lite.version)")
+        let place = packages.folder.appendingPathComponent("lite/\(lite.version)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: place.appendingPathComponent("DevToolsLite.bundle/Contents/MacOS/DevToolsLite").path))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path).filter { $0.hasPrefix(".staging") }, [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: packages.folder.path).filter { $0.hasPrefix(".staging") }, [])
         XCTAssertEqual(packages.primary?.offer.menu.map(\.title), ["Lighthouse", "Recorder", "Device Toolbar"])
-        XCTAssertTrue(DevToolsPackages.idle, "installed isn't loaded: nothing runs until first use")
+        XCTAssertTrue(packages.idle, "installed isn't loaded: nothing runs until first use")
 
         // Lighthouse: the bad page's faults flagged, the good page clean.
         let bad = try await audit("/bad", on: server)
         let audits = try XCTUnwrap(bad["audits"] as? [String: [String: Any]])
-        XCTAssertFalse(DevToolsPackages.idle, "loaded on first use")
+        XCTAssertFalse(packages.idle, "loaded on first use")
         for id in ["image-alt", "label", "button-name", "link-name", "document-title", "html-has-lang", "color-contrast",
                    "heading-order", "tabindex", "meta-viewport", "list", "doctype", "meta-description", "link-text",
                    "crawlable-anchors", "is-crawlable", "robots-txt", "aria-valid-attr", "aria-roles", "landmark-one-main"] {
@@ -243,13 +264,13 @@ final class DevToolsTests: XCTestCase {
         // An install cut short left its staging folder, and the package
         // has temporary files: both go too.
         let files = FileManager.default
-        let staging = DevToolsPackages.folder.appendingPathComponent(".staging-\(UUID().uuidString)")
+        let staging = packages.folder.appendingPathComponent(".staging-\(UUID().uuidString)")
         try files.createDirectory(at: staging.appendingPathComponent("out"), withIntermediateDirectories: true)
-        let temporary = DevToolsPackages.temporaryFolder("lite")
+        let temporary = packages.temporaryFolder("lite")
         try files.createDirectory(at: temporary, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: temporary.appendingPathComponent("preview.mp4"))
         packages.remove("lite")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("lite").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: packages.folder.appendingPathComponent("lite").path))
         XCTAssertFalse(files.fileExists(atPath: staging.path), "a staging folder left over goes")
         XCTAssertFalse(files.fileExists(atPath: temporary.path), "the package's temporary folder goes")
         XCTAssertEqual(packages.states["lite"], .removedLoaded)
@@ -324,7 +345,7 @@ final class DevToolsTests: XCTestCase {
             (try? await tab.web.evaluateJavaScript("getComputedStyle(document.documentElement).filter")) as? String == "url(\"#search-developer-vision\")"
         }
         try await renderingOverrides(tab)
-        XCTAssertTrue(DevToolsPackages.busy(tab), "kept awake while open")
+        XCTAssertTrue(packages.busy(tab), "kept awake while open")
 
         _ = try await perform("close", [:], tab)
         try await waitUntil {
@@ -333,7 +354,7 @@ final class DevToolsTests: XCTestCase {
         }
         try await waitUntil { (try? await tab.web.evaluateJavaScript("getComputedStyle(document.documentElement).filter")) as? String == "none" }
         try await waitUntil { (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool == false }
-        XCTAssertFalse(DevToolsPackages.busy(tab))
+        XCTAssertFalse(packages.busy(tab))
         window.contentView = nil
     }
 
@@ -424,7 +445,7 @@ final class DevToolsTests: XCTestCase {
         try await waitUntil { !tab.web.isLoading }
         let handler = try await inTools(tab, "return typeof (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.searchDeveloper)")
         XCTAssertEqual(handler as? String, "undefined", "no handler once closed")
-        XCTAssertTrue(DevToolsPackages.scripts(for: tab).isEmpty, "no scripts once closed")
+        XCTAssertTrue(packages.scripts(for: tab).isEmpty, "no scripts once closed")
     }
 
     private func importChecks() async throws {
@@ -485,10 +506,10 @@ final class DevToolsTests: XCTestCase {
         guard case .failed(let message) = packages.states[offer.id] else { return }
         XCTAssertTrue(message.contains(why), "\(message)", file: file, line: line)
         XCTAssertNil(packages.installed[offer.id], "nothing installed", file: file, line: line)
-        let left = (try? FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)) ?? []
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: packages.folder.path)) ?? []
         XCTAssertEqual(left.filter { $0 != ".DS_Store" && !(packages.installed[$0] != nil) }.filter { $0 != offer.id || true }.filter { $0.hasPrefix(".staging") }, [],
                        "nothing half-installed", file: file, line: line)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent(offer.id).path),
+        XCTAssertFalse(FileManager.default.fileExists(atPath: packages.folder.appendingPathComponent(offer.id).path),
                        "nothing half-installed", file: file, line: line)
     }
 

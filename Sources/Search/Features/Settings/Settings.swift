@@ -1642,7 +1642,7 @@ struct SettingsPanel: View {
         case "agents":
             if !searched, prefs.agents { RememberedAgents(trust: browser.automation.agents.trust) }
         case "devtools":
-            DevToolsPackageList(updater: updater).under()
+            DevToolsPackageList(updater: updater, packages: browser.pageServices.loading.packages).under()
         case "passwords.apple":
             ApplePasswordsCard(prefs: prefs, bare: true, apple: browser.applePasswords)
                 .under()

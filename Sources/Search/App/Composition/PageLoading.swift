@@ -10,6 +10,7 @@ struct PageLoading {
     var shield: Shield { blocking.shield }
     var filters: CustomFilters { blocking.filters }
     let dev: DevMode
+    let packages: DevToolsPackages
 
     func ready(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
         signIns.beforeLoad(in: store)

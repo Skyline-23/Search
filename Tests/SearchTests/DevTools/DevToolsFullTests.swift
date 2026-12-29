@@ -18,8 +18,8 @@ private typealias PageTab = Search.Tab
 ///
 /// Needs both packages built first: SEARCH_TEST_DEVTOOLS names the folder
 /// `SEARCH_SIGN_IDENTITY=- ./build.sh release devtools` makes (build/devtools).
-/// A package, once loaded, stays for the process. Run this suite on its own
-/// with `swift test --filter DevToolsFullTests` so Lite can test a fresh process.
+/// Each test installs its own copy. Use Tests/run-ci-tests.py --suite
+/// SearchDeveloperTests to isolate loaded plug-in classes between cases.
 @MainActor
 final class DevToolsFullTests: XCTestCase {
     override class func setUp() {
@@ -50,7 +50,6 @@ final class DevToolsFullTests: XCTestCase {
         browser.window = window
         scratch = TestWorld.home.appendingPathComponent("devtools-full-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        DevToolsPackages.requireRelease = false
     }
 
     override func tearDown() async throws {
@@ -65,31 +64,35 @@ final class DevToolsFullTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private var packages: DevToolsPackages { .shared }
+    private var packages: DevToolsPackages { browser.pageServices.loading.packages }
+
+    private func installFull() async throws {
+        let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
+        packages.offered = [full]
+        packages.install("full")
+        try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
+    }
 
     // MARK: - 1. Full: installed, every panel on a real page
 
     func test1FullInstallsAndEveryPanelReadsThePage() async throws {
         XCTAssertTrue(packages.installed.isEmpty)
         XCTAssertTrue(packages.takenKeys.isEmpty, "with nothing installed ⌥⌘I is Web Inspector's")
-        let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
-        packages.offered = [full]
-        packages.install("full")
-        try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path).filter { $0.hasPrefix(".staging") }, [])
+        try await installFull()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: packages.folder.path).filter { $0.hasPrefix(".staging") }, [])
         XCTAssertEqual(packages.primary?.offer.menu.map(\.id), ["devtools", "console", "pick", "lighthouse", "recorder", "device"])
         XCTAssertEqual(Set(packages.takenKeys.keys), ["devtools", "console", "pick"], "⌥⌘I, ⌥⌘J and ⌥⌘C are Full's")
-        XCTAssertTrue(DevToolsPackages.idle, "installed isn't loaded")
+        XCTAssertTrue(packages.idle, "installed isn't loaded")
 
         let tab = try await open("/app")
         // ⌥⌘I, as the key's command runs it.
         browser.toggleInspector()
-        XCTAssertFalse(DevToolsPackages.idle, "loaded on first use")
+        XCTAssertFalse(packages.idle, "loaded on first use")
         let ready = try await perform("ready", [:], tab)
         XCTAssertEqual(ready["ready"] as? Bool, true, "the inspector connected: \(ready)")
         let state = try await perform("state", [:], tab)
         XCTAssertEqual(state["dock"] as? Bool, true, "docked beside the page")
-        XCTAssertTrue(DevToolsPackages.busy(tab), "kept awake while open")
+        XCTAssertTrue(packages.busy(tab), "kept awake while open")
 
         // Settings fits inside the docked panel, at its first size down a
         // side or along the bottom and at the smallest each can be dragged
@@ -233,19 +236,19 @@ final class DevToolsFullTests: XCTestCase {
 
         // Closed: nothing of it is left on the tab.
         browser.toggleInspector()
-        try await waitUntil { !DevToolsPackages.busy(tab) }
+        try await waitUntil { !self.packages.busy(tab) }
         // Lighthouse and Recorder in the dock, then the tools closed: the
         // panel drawn once more as the dock goes doesn't make their session
         // again, so the tab can sleep.
         for item in ["lighthouse", "recorder"] {
             packages.open(item, in: browser)
-            try await waitUntil { DevToolsPackages.busy(tab) }
+            try await waitUntil { self.packages.busy(tab) }
             try XCTUnwrap(packages.plugin("full")).close(webView: tab.web)
             try await Task.sleep(for: .seconds(1))
             XCTAssertFalse(try XCTUnwrap(packages.plugin("full")).isOpen(webView: tab.web), "\(item): closed stays closed")
-            XCTAssertFalse(DevToolsPackages.busy(tab), "\(item): the tab can sleep again")
+            XCTAssertFalse(packages.busy(tab), "\(item): the tab can sleep again")
         }
-        XCTAssertTrue(DevToolsPackages.scripts(for: tab).isEmpty, "no scripts once closed")
+        XCTAssertTrue(packages.scripts(for: tab).isEmpty, "no scripts once closed")
         tab.web.reload()
         try await waitUntil { !tab.web.isLoading }
         let world = WKContentWorld.world(name: "Search Developer full")
@@ -256,6 +259,7 @@ final class DevToolsFullTests: XCTestCase {
     // MARK: - 2. A hostile page sees and reaches nothing
 
     func test2HostilePageSeesNothing() async throws {
+        try await installFull()
         let tab = try await open("/hostile")
         _ = try await perform("open", ["item": "devtools"], tab)
         let ready = try await perform("ready", [:], tab)
@@ -288,11 +292,7 @@ final class DevToolsFullTests: XCTestCase {
 
     func test2bExtensionPanelsUseTheInspectedTab() async throws {
         guard #available(macOS 15.4, *) else { throw XCTSkip("WebKit extensions require macOS 15.4") }
-        if packages.installed["full"] == nil {
-            packages.offered = [try XCTUnwrap(try localPackage("DevToolsFull")([:]))]
-            packages.install("full")
-            try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
-        }
+        try await installFull()
         let previous = packages.primaryID
         packages.primaryID = "full"
         defer { packages.primaryID = previous }
@@ -358,7 +358,7 @@ final class DevToolsFullTests: XCTestCase {
         _ = try await perform("close", [:], inspected)
         let closed = try await perform("extension.panels", [:], inspected)
         XCTAssertEqual((closed["panels"] as? [[String: Any]])?.count, 0)
-        XCTAssertFalse(DevToolsPackages.busy(inspected))
+        XCTAssertFalse(packages.busy(inspected))
 
         // Turning the extension off while tools are open removes its panels.
         _ = try await perform("open", ["item": "devtools"], inspected)
@@ -397,12 +397,7 @@ final class DevToolsFullTests: XCTestCase {
     // MARK: - 2c. Web Inspector or the package's inspector, switched live
 
     func test2cInspectorChoiceSwitchesWithoutRestart() async throws {
-        if packages.installed["full"] == nil {
-            let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
-            packages.offered = [full]
-            packages.install("full")
-            try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
-        }
+        try await installFull()
         let previousPrimary = packages.primaryID
         defer {
             packages.prefersWebInspector = false
@@ -427,7 +422,7 @@ final class DevToolsFullTests: XCTestCase {
         // once the package has let WebKit's hidden inspector go.
         packages.prefersWebInspector = true
         XCTAssertTrue(packages.takenKeys.isEmpty)
-        XCTAssertTrue(Store.settings.bool(forKey: DevToolsPackages.webInspectorKey))
+        XCTAssertTrue(browser.defaults.bool(forKey: DevToolsPackages.webInspectorKey))
         XCTAssertFalse(full.isOpen(webView: tab.web))
         browser.toggleInspector()
         try await poll { nativeVisible() }
@@ -455,7 +450,7 @@ final class DevToolsFullTests: XCTestCase {
         _ = try await perform("close", [:], tab)
         // Showing Web Inspector docks into and shows the page's window.
         window.orderOut(nil)
-        try await waitUntil { !DevToolsPackages.busy(tab) }
+        try await waitUntil { !self.packages.busy(tab) }
     }
 
     private func inspectorObject(of web: WKWebView) -> NSObject? {
@@ -484,10 +479,11 @@ final class DevToolsFullTests: XCTestCase {
     // MARK: - 3. Both packages: the picker decides; Remove each
 
     func test3BothInstalledPickerAndRemove() async throws {
-        let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
+        // The default is the last installed package. Finish Full first so
+        // the order does not depend on relative download or extraction time.
+        try await installFull()
         let lite = try XCTUnwrap(try localPackage("DevToolsLite")([:]))
-        packages.offered = [full, lite]
-        if packages.installed["full"] == nil { packages.install("full") }
+        packages.offered.append(lite)
         packages.install("lite")
         try await waitUntil(timeout: 60) { self.packages.installed["full"] != nil && self.packages.installed["lite"] != nil
             && self.packages.states["lite"] == .idle }
@@ -516,21 +512,21 @@ final class DevToolsFullTests: XCTestCase {
 
         // A setting of Full's, in its own store and not Search's.
         _ = try await perform("dock", ["position": "left"], tab)
-        let suite = DevToolsHostBridge.suite("full")
+        let suite = packages.suite("full")
         XCTAssertNotNil(UserDefaults(suiteName: suite)?.object(forKey: "developerTools.dock"), "kept in the package's store")
-        XCTAssertNil(Store.settings.object(forKey: "developerTools.dock"), "never in Search's")
+        XCTAssertNil(browser.defaults.object(forKey: "developerTools.dock"), "never in Search's")
 
         // Removed, each: its files and its settings go, nothing half there.
         packages.remove("full")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("full").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: packages.folder.appendingPathComponent("full").path))
         XCTAssertNil(UserDefaults(suiteName: suite)?.object(forKey: "developerTools.dock"), "its settings went too")
         XCTAssertEqual(packages.states["full"], .removedLoaded)
         XCTAssertEqual(packages.primary?.offer.id, "lite")
         packages.remove("lite")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("lite").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: packages.folder.appendingPathComponent("lite").path))
         XCTAssertNil(packages.primary, "no Developer menu")
         XCTAssertTrue(packages.takenKeys.isEmpty)
-        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)) ?? [], [],
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: packages.folder.path)) ?? [], [],
                        "nothing half-installed")
         packages.offered = []
     }

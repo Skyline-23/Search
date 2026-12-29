@@ -90,6 +90,13 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertEqual(groups[product], ("DevToolsTests", "DevToolsFullTests", "SourceMapStallTests"))
         self.assertEqual(groups["SearchDownloadTests"], ("DownloadLifecycleTests",))
 
+    def test_each_full_package_install_gets_a_clean_plugin_process(self):
+        product = "SearchDeveloperTests"
+        names = [f"{product}.{suite}/test{n}" for n, suite in enumerate(
+            ("DevToolsTests", "DevToolsFullTests", "DevToolsFullTests", "SourceMapStallTests"))]
+        groups = process_groups("\n".join(names), {product}, True)
+        self.assertEqual(groups, [(product, [name]) for name in names])
+
     def test_processes_partition_the_complete_inventory(self):
         names = ["SearchWindowTests.ViewTests/testView",
                  "SearchDownloadTests.DownloadLifecycleTests/testOne",

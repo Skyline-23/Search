@@ -63,7 +63,7 @@ struct WindowKeys {
         // is the page's, which lets the pointer go on it, ahead of the
         // find bar, the field, or a full screen's Esc twice.
         if PointerLock.shared.escape(event) { return event }
-        if DevToolsPackages.keyDown(event, in: browser) { return nil }
+        if browser.pageServices.loading.packages.keyDown(event, in: browser) { return nil }
         // Escape on a page filling the screen is WebKit's, which leaves
         // on the first one, as Safari does. Its window isn't a browser's,
         // so the key came here first and put away what was left up in

@@ -24,11 +24,14 @@ extension XCTestCase {
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(preferences: prefs)
+        let packages = DevToolsPackages(settings: store, folder: folder, suiteBase: domain,
+                                        temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
         addTeardownBlock { @MainActor in
             extensions.clear()
+            for id in ["lite", "full"] { store.removePersistentDomain(forName: packages.suite(id)) }
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
         }
@@ -42,7 +45,7 @@ extension XCTestCase {
             extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             sessions: sessions,
-            loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev),
+            loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev, packages: packages),
             display: PageDisplay(appearance: Dusk(settings: store, enabled: prefs.$darkensPages.eraseToAnyPublisher()),
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),

@@ -206,7 +206,9 @@ def process_groups(listing, products, packages_built):
         isolated = []
         for suite in separate.get(product, ()):
             cases = cases_in_suite(listing, product, suite)
-            if suite == "DownloadLifecycleTests":
+            # Every Full test installs its own bundle. Cocoa retains loaded
+            # classes until exit, even if the bundle's files are removed.
+            if suite in {"DownloadLifecycleTests", "DevToolsFullTests"}:
                 isolated.extend([[case] for case in cases])
             else:
                 isolated.append(cases)

@@ -262,7 +262,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             PrintSheet.didCommit(self)
             let site = SiteStyles.host(of: built.url)
             SiteFonts.hand(services.display.styles.css(on: site), of: site, to: built)
-            DevToolsPackages.documentChanged(built)
+            services.loading.packages.documentChanged(built)
         }
         // A link followed out of an article is a page, not an article: ⇧⌘R
         // reads it rather than reloading it, and the article's corner goes.
@@ -1829,7 +1829,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         // Only while a developer tools package has a tool open on this tab
         // (DevToolsPackages.swift).
-        scripts += DevToolsPackages.scripts(for: self)
+        scripts += services.loading.packages.scripts(for: self)
         // The same scripts as the document before's, the usual case, are
         // left where they are: taken out and put back, every one was sent to
         // the page's process again on every link followed.
@@ -3037,7 +3037,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             pausedOcclusion = false
             NativePiP.setOcclusionDetection(web, enabled: true)
         }
-        DevToolsPackages.unload(web)
+        services.loading.packages.unload(web)
         (delegate as? Browser)?.cancelDisplay(for: web)
         pageEvents = nil
         web.surfaceOwner = nil

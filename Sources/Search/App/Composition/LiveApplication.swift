@@ -15,6 +15,11 @@ final class LiveApplication: ApplicationSource {
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
     private var updateNotices: AnyCancellable?
+    private lazy var packages = DevToolsPackages(
+        settings: settings, folder: folder,
+        suiteBase: Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")"
+            : (Bundle.main.bundleIdentifier ?? "com.officecommun.search"),
+        temporary: FileManager.default.temporaryDirectory)
     private lazy var assistance = PageAssistance(settings: settings, folder: folder, temporaryKeys: Store.testing)
     private var addOns: AnyCancellable?
     private(set) lazy var updater: Updater = {
@@ -24,7 +29,7 @@ final class LiveApplication: ApplicationSource {
                 self?.assistance.engine.offered = offer
                 self?.assistance.engine.refreshState()
             }
-            DevToolsPackages.shared.offered = bulletin.packages
+            self?.packages.offered = bulletin.packages
         }
         return updater
     }()
@@ -85,7 +90,7 @@ final class LiveApplication: ApplicationSource {
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
                 meter: ProcessFootprints()),
             sessions: sessions,
-            loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev),
+            loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev, packages: packages),
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: icons, articles: ArticleRenderer(),

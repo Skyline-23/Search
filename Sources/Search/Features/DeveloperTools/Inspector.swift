@@ -21,7 +21,7 @@ import WebKit
 extension Browser {
     /// ⌥⌘I: the inspector, or put away if it is up.
     func toggleInspector() {
-        if DevToolsPackages.shared.take("devtools", in: self) { return }
+        if pageServices.loading.packages.take("devtools", in: self) { return }
         toggleWebInspector()
     }
 
@@ -29,7 +29,7 @@ extension Browser {
     /// inspects taking ⌥⌘I (View › Web Inspector).
     func toggleWebInspector() {
         guard let tab = active, tab.isWeb else { return }
-        DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
+        pageServices.loading.packages.yieldInspector(tab.web) { [weak self, weak tab] in
             guard let self, let tab, tab === self.active, tab.isWeb,
                   let inspector = Self.inspector(of: tab.web) else { return }
             if Self.asks(inspector, "isVisible") {
@@ -43,7 +43,7 @@ extension Browser {
 
     /// Opens Web Inspector on a page, leaving it up if it is already there.
     func showWebInspector(on web: WKWebView) {
-        DevToolsPackages.yieldInspector(web) { [weak self, weak web] in
+        pageServices.loading.packages.yieldInspector(web) { [weak self, weak web] in
             guard let self, let web, let inspector = Self.inspector(of: web) else { return }
             if !Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "show")
@@ -54,13 +54,13 @@ extension Browser {
 
     /// ⌥⌘J: the inspector, at its console.
     func showConsole() {
-        if DevToolsPackages.shared.take("console", in: self) { return }
+        if pageServices.loading.packages.take("console", in: self) { return }
         showWebConsole()
     }
 
     func showWebConsole() {
         guard let tab = active, tab.isWeb else { return }
-        DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
+        pageServices.loading.packages.yieldInspector(tab.web) { [weak self, weak tab] in
             guard let self, let tab, tab === self.active, tab.isWeb,
                   let inspector = Self.inspector(of: tab.web) else { return }
             Self.send(inspector, "showConsole")
@@ -71,13 +71,13 @@ extension Browser {
     /// ⌥⌘C: the inspector, and the next click on the page picks what it
     /// shows. Again, and the picking stops.
     func inspectElement() {
-        if DevToolsPackages.shared.take("pick", in: self) { return }
+        if pageServices.loading.packages.take("pick", in: self) { return }
         inspectWebElement()
     }
 
     func inspectWebElement() {
         guard let tab = active, tab.isWeb else { return }
-        DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
+        pageServices.loading.packages.yieldInspector(tab.web) { [weak self, weak tab] in
             guard let self, let tab, tab === self.active, tab.isWeb,
                   let inspector = Self.inspector(of: tab.web) else { return }
             if !Self.asks(inspector, "isVisible") { Self.send(inspector, "show") }

@@ -30,7 +30,7 @@ final class SourceMapStallTests: XCTestCase {
     private var tab: PageTab?
     private var scratch: URL!
 
-    private var packages: DevToolsPackages { .shared }
+    private var packages: DevToolsPackages { browser.pageServices.loading.packages }
 
     override func setUp() async throws {
         guard ProcessInfo.processInfo.environment["SEARCH_TEST_DEVTOOLS"] != nil else {
@@ -46,7 +46,6 @@ final class SourceMapStallTests: XCTestCase {
         browser.window = window
         scratch = TestWorld.home.appendingPathComponent("devtools-maps-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        DevToolsPackages.requireRelease = false
     }
 
     override func tearDown() async throws {

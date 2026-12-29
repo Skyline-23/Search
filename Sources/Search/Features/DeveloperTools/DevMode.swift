@@ -307,7 +307,7 @@ struct DevBar: View {
                 while !Task.isCancelled {
                     let open = tab.built.map {
                         Browser.webInspectorOpen(on: $0)
-                            || DevToolsPackages.shared.packageOpen(on: $0)
+                            || tab.services.loading.packages.packageOpen(on: $0)
                     } ?? false
                     if Date() >= inspectorHoldUntil, open != inspectorOpen {
                         inspectorOpen = open
