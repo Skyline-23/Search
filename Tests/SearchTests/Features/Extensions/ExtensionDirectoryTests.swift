@@ -63,6 +63,13 @@ final class ExtensionDirectoryTests: WindowTestCase {
         let a = first.extensionOwner
         let b = second.extensionOwner
         XCTAssertEqual(a.profile, b.profile)
+        let local = first.pageServices.extensions.safariApplications
+        XCTAssertEqual(local.map(\.lastPathComponent), ["Applications"])
+        XCTAssertNotEqual(local, second.pageServices.extensions.safariApplications)
+        XCTAssertTrue(Set(local).isDisjoint(with: SafariApps.places))
+        first.defaults.set(true, forKey: SafariApps.key)
+        XCTAssertTrue(a.defaults.bool(forKey: SafariApps.key))
+        XCTAssertFalse(second.defaults.bool(forKey: SafariApps.key))
         XCTAssertFalse(a.fetch === b.fetch)
         a.defaults.set(false, forKey: ExtensionFetch.key)
         XCTAssertFalse(a.fetch.on)

@@ -8297,7 +8297,7 @@ final class Bench {
                 answer(["adding": item.id])
                 return
             }
-            answer(["on": SafariApps.on, "found": SafariApps.scan(in: places ?? SafariApps.places).map {
+            answer(["on": browser.defaults.bool(forKey: SafariApps.key), "found": SafariApps.scan(in: places ?? SafariApps.places).map {
                 ["app": $0.app, "name": $0.name, "folder": $0.folder.path, "id": $0.id]
             }])
         case "ext-folder":

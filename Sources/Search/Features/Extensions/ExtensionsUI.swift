@@ -114,6 +114,7 @@ struct ExtensionsPage: View {
                 }
 
                 FromSafariApps(extensions: extensions, profiles: profiles, directory: browser.pageServices.extensions)
+                    .defaultAppStorage(prefs.store)
             }
         }
 
@@ -145,7 +146,7 @@ struct ExtensionsPage: View {
         @ObservedObject var profiles: Profiles
         let directory: ExtensionDirectory
         @State private var destination: UUID?
-        @State private var on = SafariApps.on
+        @AppStorage(SafariApps.key) private var on = false
         @State private var found: [SafariApps.Found] = []
 
         var body: some View {
@@ -168,19 +169,14 @@ struct ExtensionsPage: View {
                     }
                 }
             }
-            .onAppear { if on { look() } }
-            .onChange(of: on) { _, now in
-                Store.settings.set(now, forKey: SafariApps.key)
-                if now { look() } else { found = [] }
-            }
-        }
-
-        private func look() {
-            // A test window lists only its fixture apps, never the user's.
-            let places = Store.testing ? [Store.folder.appendingPathComponent("Applications")] : SafariApps.places
-            Task.detached(priority: .userInitiated) {
-                let all = SafariApps.scan(in: places)
-                await MainActor.run { found = all }
+            .task(id: on) {
+                guard on else { found = []; return }
+                let places = directory.safariApplications
+                let all = await Task.detached(priority: .userInitiated) {
+                    SafariApps.scan(in: places)
+                }.value
+                guard !Task.isCancelled else { return }
+                found = all
             }
         }
     }

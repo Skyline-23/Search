@@ -20,6 +20,7 @@ final class TestExtensions: ExtensionStorage {
     var separateProfiles: Bool { settings.bool(forKey: "profiles.extensions") }
     let requests: any ExtensionRequests
     let activity: any IdleSource = QuietDesktop()
+    var safariApplications: [URL] { [folder.appendingPathComponent("Applications")] }
     var nativeHostFolders: [URL] { [folder.appendingPathComponent("NativeMessagingHosts")] }
     private let folder: URL
     private let settings: UserDefaults

@@ -18,6 +18,10 @@ final class InstalledExtensions: ExtensionStorage {
         requests = StoreRequests(sessions: proxy.sessions)
     }
 
+    var safariApplications: [URL] {
+        Store.testing ? [folder.appendingPathComponent("Applications")] : SafariApps.places
+    }
+
     /// Where Chromium browsers look, per user and for the whole Mac.
     var nativeHostFolders: [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser

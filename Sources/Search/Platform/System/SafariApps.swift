@@ -38,8 +38,6 @@ enum SafariApps {
         let id: String
     }
 
-    static var on: Bool { Store.settings.bool(forKey: key) }
-
     /// Where apps are looked for: the two Applications folders, and one
     /// level of folders inside them (Utilities, a vendor's own folder).
     static var places: [URL] {
@@ -49,7 +47,7 @@ enum SafariApps {
 
     /// Every Safari web extension found in apps under `places`, by app name.
     /// Only reads directories and plists; nothing is opened for writing.
-    static func scan(in places: [URL] = places) -> [Found] {
+    static func scan(in places: [URL]) -> [Found] {
         let files = FileManager.default
         var apps: [URL] = []
         for place in places {

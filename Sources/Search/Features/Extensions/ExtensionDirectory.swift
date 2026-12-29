@@ -16,6 +16,7 @@ protocol ExtensionStorage: AnyObject {
     var activity: any IdleSource { get }
     var requests: any ExtensionRequests { get }
     var nativeHostFolders: [URL] { get }
+    var safariApplications: [URL] { get }
     func directory(for profile: UUID) -> URL
     func preferences(for profile: UUID) -> UserDefaults
     @available(macOS 15.4, *)
@@ -35,6 +36,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     private let profiles: ProfileDirectory
     private let processes: PageProcesses
     private let storage: any ExtensionStorage
+    var safariApplications: [URL] { storage.safariApplications }
     private let watch: ExtensionWatch
     private(set) lazy var indicator = RecordingIndicator(windows: windows)
     private var captureHandler: NSObject?
