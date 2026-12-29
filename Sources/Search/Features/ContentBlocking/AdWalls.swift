@@ -75,8 +75,8 @@ enum AdWalls {
     /// The script for the next document of a tab on `host`: none while
     /// Shield is off or paused there, or for a site not listed.
     @MainActor
-    static func scripts(for host: String?) -> [WKUserScript] {
-        guard Shield.shared.enabled, !Shield.shared.isPaused(on: host), let site = site(for: host) else { return [] }
+    static func scripts(for host: String?, shield: Shield) -> [WKUserScript] {
+        guard shield.blocks(host), let site = site(for: host) else { return [] }
         return [Armed.script(page(site), .atDocumentStart, mainFrameOnly: true, in: .page)]
     }
 

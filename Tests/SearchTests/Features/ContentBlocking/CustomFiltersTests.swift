@@ -26,13 +26,8 @@ final class CustomFiltersTests: XCTestCase {
         let shield = Shield(store: store, settings: settings)
         let cache = directory.appendingPathComponent("filters")
         let url = try XCTUnwrap(URL(string: "https://example.invalid/filters.txt"))
-        var downloads: [URL] = []
-        var fail = false
-        let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield) { url in
-            downloads.append(url)
-            if fail { throw URLError(.badServerResponse) }
-            return Data("subscription-pixel.js".utf8)
-        }
+        let source = Subscription()
+        let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield, downloads: source)
         defer { filters.setEnabled(false) }
 
         filters.add(url)
@@ -41,11 +36,11 @@ final class CustomFiltersTests: XCTestCase {
         filters.updateNow()
         XCTAssertFalse(filters.enabled)
         XCTAssertFalse(filters.refreshing)
-        XCTAssertTrue(downloads.isEmpty)
+        XCTAssertTrue(source.requests.isEmpty)
 
         filters.setEnabled(true)
         try await wait { filters.ruleCount == 2 && !filters.refreshing }
-        XCTAssertEqual(downloads, [url])
+        XCTAssertEqual(source.requests, [url])
         let updated = try XCTUnwrap(filters.lastUpdated[url.absoluteString])
         let names = await store.availableIdentifiers() ?? []
         XCTAssertEqual(names.filter { $0.hasPrefix(CustomFilters.identifierPrefix) }.count, 1)
@@ -53,11 +48,11 @@ final class CustomFiltersTests: XCTestCase {
         filters.setEnabled(false)
         filters.setEnabled(true)
         XCTAssertFalse(filters.refreshing)
-        XCTAssertEqual(downloads, [url])
-        fail = true
+        XCTAssertEqual(source.requests, [url])
+        source.fail = true
         filters.updateNow()
         try await wait { !filters.refreshing }
-        XCTAssertEqual(downloads, [url, url])
+        XCTAssertEqual(source.requests, [url, url])
         XCTAssertNotNil(filters.listTrouble[url.absoluteString])
         XCTAssertEqual(filters.lastUpdated[url.absoluteString], updated)
         XCTAssertEqual(filters.ruleCount, 2)
@@ -82,38 +77,31 @@ final class CustomFiltersTests: XCTestCase {
         let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
         let shield = Shield(store: store, settings: settings)
         let cache = directory.appendingPathComponent("filters")
-        var downloads: [String] = []
-        var secondDownload: CheckedContinuation<Void, Never>?
+        let source = Subscription(pausing: urls[1])
         var preparations = 0
-        weak var observedFilters: CustomFilters?
-        let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield, onPrepare: {
+        let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield, downloads: source)
+        let observer = filters.preparations.sink {
             preparations += 1
-            XCTAssertEqual(observedFilters?.compiling, true)
-            XCTAssertEqual(observedFilters?.lastUpdated.count, 2)
-        }, fetch: { url in
-            downloads.append(url.absoluteString)
-            if url.absoluteString == urls[1] {
-                await withCheckedContinuation { secondDownload = $0 }
-            }
-            return Data(url.lastPathComponent.utf8)
-        })
-        observedFilters = filters
+            XCTAssertTrue(filters.compiling)
+            XCTAssertEqual(filters.lastUpdated.count, 2)
+        }
+        defer { observer.cancel() }
         defer {
             filters.setEnabled(false)
-            secondDownload?.resume()
+            source.secondDownload?.resume()
         }
 
         XCTAssertFalse(filters.compiling)
         filters.updateNow()
-        try await wait { secondDownload != nil }
+        try await wait { source.secondDownload != nil }
         XCTAssertTrue(filters.refreshing)
         XCTAssertFalse(filters.compiling)
         XCTAssertEqual(preparations, 0)
-        secondDownload?.resume()
-        secondDownload = nil
+        source.secondDownload?.resume()
+        source.secondDownload = nil
 
         try await wait { filters.ruleCount == 2 && !filters.refreshing && !filters.compiling }
-        XCTAssertEqual(downloads, urls)
+        XCTAssertEqual(source.requests.map(\.absoluteString), urls)
         XCTAssertEqual(preparations, 1)
     }
 
@@ -136,13 +124,11 @@ final class CustomFiltersTests: XCTestCase {
 
         let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
         var preparations = 0
+        var observers = Set<AnyCancellable>()
         func makeFilters(shield: Shield) -> CustomFilters {
-            CustomFilters(settings: settings, cache: cache, store: store, shield: shield, onPrepare: {
-                preparations += 1
-            }, fetch: { _ in
-                XCTFail("The cached fixture should not need downloading")
-                throw URLError(.badServerResponse)
-            })
+            let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield, downloads: OfflineFilters())
+            filters.preparations.sink { preparations += 1 }.store(in: &observers)
+            return filters
         }
         let first = makeFilters(shield: Shield(store: store, settings: settings))
         let secondShield = Shield(store: store, settings: settings)
@@ -199,5 +185,24 @@ final class CustomFiltersTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Timed out waiting for custom filters")
+    }
+}
+
+@MainActor
+private final class Subscription: FilterDownloads {
+    let pausing: String?
+    var requests = [URL]()
+    var fail = false
+    var secondDownload: CheckedContinuation<Void, Never>?
+
+    init(pausing: String? = nil) { self.pausing = pausing }
+
+    func fetch(_ url: URL) async throws -> Data {
+        requests.append(url)
+        if fail { throw URLError(.badServerResponse) }
+        if url.absoluteString == pausing {
+            await withCheckedContinuation { secondDownload = $0 }
+        }
+        return Data((pausing == nil ? "subscription-pixel.js" : url.lastPathComponent).utf8)
     }
 }

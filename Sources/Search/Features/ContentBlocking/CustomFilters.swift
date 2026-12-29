@@ -1,10 +1,10 @@
+import Combine
 import CryptoKit
 import Foundation
 import WebKit
 
 @MainActor
 final class CustomFilters: ObservableObject {
-    static let shared = CustomFilters()
     nonisolated static let identifierPrefix = "office-shield-custom-"
     private static let manifestKey = "shield.customLists"
     private static let day: TimeInterval = 24 * 60 * 60
@@ -25,8 +25,9 @@ final class CustomFilters: ObservableObject {
     private let cache: URL
     private let store: WKContentRuleListStore?
     private let shield: Shield
-    private let onPrepare: () -> Void
-    private let fetch: (URL) async throws -> Data
+    private let downloads: any FilterDownloads
+    private let preparation = PassthroughSubject<Void, Never>()
+    var preparations: AnyPublisher<Void, Never> { preparation.eraseToAnyPublisher() }
     private var attempts: [String: Double]
     private var compilation: Task<Void, Never>?
     private var startupManifest: Manifest?
@@ -35,20 +36,13 @@ final class CustomFilters: ObservableObject {
     private var refresh: Task<Void, Never>?
     private var nextRefresh: Task<Void, Never>?
 
-    private convenience init() {
-        self.init(settings: Store.settings, cache: Store.file("Shield Filters"),
-                  store: WKContentRuleListStore.default(), shield: .shared)
-    }
-
     init(settings: UserDefaults, cache: URL, store: WKContentRuleListStore?, shield: Shield,
-         onPrepare: @escaping () -> Void = {},
-         fetch: @escaping (URL) async throws -> Data = CustomFilters.download) {
+         downloads: any FilterDownloads) {
         self.settings = settings
         self.cache = cache
         self.store = store
         self.shield = shield
-        self.onPrepare = onPrepare
-        self.fetch = fetch
+        self.downloads = downloads
         enabled = settings.bool(forKey: "shield.custom")
         myFilters = settings.string(forKey: "shield.myFilters") ?? ""
         lists = (settings.stringArray(forKey: "shield.lists") ?? []).filter {
@@ -156,7 +150,7 @@ final class CustomFilters: ObservableObject {
                 attempts[list] = Date().timeIntervalSince1970
                 settings.set(attempts, forKey: "shield.listAttempts")
                 do {
-                    let data = try await fetch(url)
+                    let data = try await downloads.fetch(url)
                     guard !Task.isCancelled else { return }
                     guard lists.contains(list) else { continue }
                     if data.count > Self.sizeLimit { throw FilterError.tooLarge }
@@ -310,7 +304,7 @@ final class CustomFilters: ObservableObject {
                 }
                 do {
                     if !compiling { compiling = true }
-                    onPrepare()
+                    preparation.send(())
                     let prepared = try await Task.detached(priority: .utility) {
                         try Prepared(text: text, files: files)
                     }.value
@@ -374,7 +368,7 @@ final class CustomFilters: ObservableObject {
         }
     }
 
-    private nonisolated static func download(_ url: URL) async throws -> Data {
+    nonisolated static func download(_ url: URL) async throws -> Data {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 60

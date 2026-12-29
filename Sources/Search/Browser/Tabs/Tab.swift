@@ -1784,7 +1784,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // YouTube's ads, while Shield is on for the site this tab is on
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
-        scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress))
+        scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress), shield: services.loading.shield)
         // Resume after an ad even where Shield is paused (#2794).
         add(YouTubePlayback.script(hosts: YouTubeAds.hostsThisRun), .atDocumentStart, mainFrameOnly: false, in: .page)
         // YouTube's settings menu stops at its end instead of scrolling the
@@ -1799,7 +1799,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             scripts.append(script)
         }
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
-        scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress))
+        scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress), shield: services.loading.shield)
         if !css.isEmpty {
             add(Veiling.style(css), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }

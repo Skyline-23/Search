@@ -63,7 +63,7 @@ extension Browser: WKUIDelegate {
         // mouse that wasn't on a link to it (see PopUnders.swift). Not for
         // a link menu's choice, nor a page you allowed pop-ups from, nor
         // where the blocker is off.
-        if clicked, PopUnders.on(for: opener.committed ?? webView.url), !behind, !beside, opener.popupGesture.pointer,
+        if clicked, PopUnders.on(for: opener.committed ?? webView.url, shield: opener.services.loading.shield), !behind, !beside, opener.popupGesture.pointer,
            PopUnders.refuses(target: action.request.url, page: opener.committed ?? webView.url,
                              frameScheme: action.sourceFrame.securityOrigin.protocol,
                              frameHost: action.sourceFrame.securityOrigin.host,

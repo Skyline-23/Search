@@ -78,7 +78,7 @@ final class HungPageReloadTests: WindowTestCase {
         defer { tab.close() }
         browser.activeID = tab.id
         owner.contentView = tab.web
-        for await _ in Shield.shared.readyForLoad.values { break }
+        for await _ in browser.pageServices.loading.shield.readyForLoad.values { break }
         let server = try LocalPageServer(["/": .init(type: "text/html; charset=utf-8", body: "<title>loaded</title><p>hi</p>")])
         defer { server.stop() }
         tab.go(to: server.url("/"))

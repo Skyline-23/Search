@@ -29,8 +29,8 @@ import Foundation
 enum PopUnders {
     /// Whether pop-unders are refused on this page: the blocker is on, and
     /// not paused for the page's site.
-    @MainActor static func on(for page: URL?) -> Bool {
-        Shield.shared.enabled && !Shield.shared.isPaused(on: page?.host())
+    @MainActor static func on(for page: URL?, shield: Shield) -> Bool {
+        shield.blocks(page?.host())
     }
 
     /// Whether a new tab a page asks for on a press of the mouse is a

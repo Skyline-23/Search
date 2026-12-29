@@ -35,12 +35,14 @@ extension XCTestCase {
         let sessions = WebsiteSessions(settings: store, directory: directory, folder: folder,
                                         policy: EmptyCookiePolicy(), observeInput: false)
         addTeardownBlock { @MainActor in sessions.cookies.stop() }
+        let blocking = PageBlocking(store: nil, settings: store, cache: folder.appendingPathComponent("Filters"),
+                                    downloads: OfflineFilters())
         let pages = PageDependencies(
             connections: connections,
             extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             sessions: sessions,
-            loading: PageLoading(signIns: sessions.sharing, shield: Shield(store: nil, settings: store), dev: dev),
+            loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev),
             display: PageDisplay(appearance: Dusk(settings: store, enabled: prefs.$darkensPages.eraseToAnyPublisher()),
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
@@ -243,5 +245,12 @@ final class TestNews: OptIn.Site {
     func post(email: String, list: OptIn.List, source: OptIn.Source) -> Future<Result<Void, OptIn.Failure>, Never> {
         attempts += 1
         return Future { [response] in $0(.success(response)) }
+    }
+}
+
+struct OfflineFilters: FilterDownloads {
+    func fetch(_ url: URL) async throws -> Data {
+        XCTFail("Unexpected filter download")
+        throw URLError(.cancelled)
     }
 }

@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -148,7 +149,7 @@ final class FilterResponsesTests: XCTestCase {
         defer { settings.removePersistentDomain(forName: suite) }
         let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
         let shield = Shield(store: store, settings: settings)
-        let filters = CustomFilters(settings: settings, cache: directory, store: store, shield: shield)
+        let filters = CustomFilters(settings: settings, cache: directory, store: store, shield: shield, downloads: OfflineFilters())
         filters.save(rules)
         filters.setEnabled(true)
         defer { filters.setEnabled(false) }
@@ -207,7 +208,9 @@ final class FilterResponsesTests: XCTestCase {
         let restoredShield = Shield(store: store, settings: settings)
         var preparations = 0
         let restored = CustomFilters(settings: settings, cache: directory, store: store, shield: restoredShield,
-                                     onPrepare: { preparations += 1 })
+                                     downloads: OfflineFilters())
+        let observer = restored.preparations.sink { preparations += 1 }
+        defer { observer.cancel() }
         restored.start()
         try await waitForFilters(restored)
         XCTAssertEqual(preparations, 0, "Expected the cached list")

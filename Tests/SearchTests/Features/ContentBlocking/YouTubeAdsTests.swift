@@ -732,17 +732,14 @@ final class YouTubeAdsTests: XCTestCase {
     }
 
     func testScriptsFollowShieldAndItsPause() {
-        let shield = Shield.shared
-        let was = shield.enabled
-        let paused = shield.isPaused(on: "youtube.com")
-        defer { shield.enabled = was; shield.pause("youtube.com", paused) }
+        let shield = Shield(store: nil, settings: isolatedSettings())
         shield.enabled = true
         shield.pause("youtube.com", false)
-        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com").count, 2)
+        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com", shield: shield).count, 2)
         shield.pause("youtube.com", true)
-        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com").count, 0)
-        XCTAssertEqual(YouTubeAds.scripts(for: "example.com").count, 2)
+        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com", shield: shield).count, 0)
+        XCTAssertEqual(YouTubeAds.scripts(for: "example.com", shield: shield).count, 2)
         shield.enabled = false
-        XCTAssertEqual(YouTubeAds.scripts(for: "example.com").count, 0)
+        XCTAssertEqual(YouTubeAds.scripts(for: "example.com", shield: shield).count, 0)
     }
 }

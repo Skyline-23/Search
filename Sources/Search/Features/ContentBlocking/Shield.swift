@@ -12,16 +12,10 @@ import WebKit
 
 @MainActor
 final class Shield: ObservableObject {
-    static let shared = Shield()
-
     private let store: WKContentRuleListStore?
     private let settings: UserDefaults
 
-    convenience init() {
-        self.init(store: WKContentRuleListStore.default())
-    }
-
-    init(store: WKContentRuleListStore?, settings: UserDefaults = Store.settings) {
+    init(store: WKContentRuleListStore?, settings: UserDefaults) {
         self.store = store
         self.settings = settings
         paused = Set(settings.stringArray(forKey: "shield.paused") ?? [])
@@ -94,6 +88,8 @@ final class Shield: ObservableObject {
     static func normalizedHost(_ text: String) -> String? {
         SiteAccess.host(from: text)
     }
+
+    func blocks(_ host: String?) -> Bool { enabled && !isPaused(on: host) }
 
     func isPaused(on host: String?) -> Bool {
         guard let host else { return false }

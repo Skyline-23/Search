@@ -392,7 +392,7 @@ extension Browser {
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] result in
             guard result == .OK, let file = panel.url, let self else { return }
             do {
-                let settings = SettingsTransfer.capture(self.prefs, filters: .shared, includeFilters: includeFilters.state == .on)
+                let settings = SettingsTransfer.capture(self.prefs, filters: self.pageServices.loading.filters, includeFilters: includeFilters.state == .on)
                 try settings.write(to: file)
                 self.announce("Settings exported", file: file)
             } catch {
@@ -406,7 +406,7 @@ extension Browser {
     func takeSettingsFile(_ file: URL) -> Bool {
         do {
             guard let transfer = try SettingsTransfer.read(file) else { return false }
-            let filters = CustomFilters.shared
+            let filters = pageServices.loading.filters
             let subscriptions = transfer.newSubscriptions(excluding: filters.lists)
             let plan = transfer.plan(for: prefs, filters: filters)
             let alert = NSAlert()

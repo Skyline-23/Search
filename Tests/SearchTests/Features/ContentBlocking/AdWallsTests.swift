@@ -100,18 +100,15 @@ final class AdWallsTests: XCTestCase {
     }
 
     func testScriptsFollowShieldAndItsPause() {
-        let shield = Shield.shared
-        let was = shield.enabled
-        let paused = shield.isPaused(on: "youmath.it")
-        defer { shield.enabled = was; shield.pause("youmath.it", paused) }
+        let shield = Shield(store: nil, settings: isolatedSettings())
         shield.enabled = true
         shield.pause("youmath.it", false)
-        XCTAssertEqual(AdWalls.scripts(for: "youmath.it").count, 1)
-        XCTAssertEqual(AdWalls.scripts(for: "example.com").count, 0)
+        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield).count, 1)
+        XCTAssertEqual(AdWalls.scripts(for: "example.com", shield: shield).count, 0)
         shield.pause("youmath.it", true)
-        XCTAssertEqual(AdWalls.scripts(for: "youmath.it").count, 0)
+        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield).count, 0)
         shield.pause("youmath.it", false)
         shield.enabled = false
-        XCTAssertEqual(AdWalls.scripts(for: "youmath.it").count, 0)
+        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield).count, 0)
     }
 }

@@ -554,13 +554,13 @@ struct SiteCard: View {
     /// as the blocker is decided for a page as it starts (#861).
     @ViewBuilder private var blocker: some View {
         if let host = Self.blockerHost(tab, browser) {
-            Blocker(host: host) { tab.reload() }
+            Blocker(host: host, tab: tab)
         }
     }
 
     /// The site the blocker line is about, when the card has that line.
     static func blockerHost(_ tab: Tab, _ browser: Browser) -> String? {
-        guard !tab.shy, browser.prefs.shielded, Shield.shared.trouble == nil,
+        guard !tab.shy, browser.prefs.shielded, tab.services.loading.shield.trouble == nil,
               let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased())
         else { return nil }
         return browser.curtain.host(of: url)
@@ -712,13 +712,14 @@ struct SiteCard: View {
     /// Its line: on is the blocker at work here.
     private struct Blocker: View {
         let host: String
-        let reload: () -> Void
+        let tab: Tab
+        private var shield: Shield { tab.services.loading.shield }
         @State private var on: Bool
 
-        init(host: String, reload: @escaping () -> Void) {
+        init(host: String, tab: Tab) {
             self.host = host
-            self.reload = reload
-            _on = State(initialValue: !Shield.shared.isPaused(on: host))
+            self.tab = tab
+            _on = State(initialValue: !tab.services.loading.shield.isPaused(on: host))
         }
 
         var body: some View {
@@ -735,9 +736,9 @@ struct SiteCard: View {
             .frame(height: MenuMetrics.row)
             .help("Turn off here if the site breaks; the page reloads")
             .onChange(of: on) { _, value in
-                if value { Shield.shared.resumeBlocking(on: host) }
-                else { Shield.shared.pause(host, true) }
-                reload()
+                if value { shield.resumeBlocking(on: host) }
+                else { shield.pause(host, true) }
+                tab.reload()
             }
         }
     }

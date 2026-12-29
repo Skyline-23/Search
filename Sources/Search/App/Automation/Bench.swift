@@ -7444,7 +7444,7 @@ final class Bench {
             // its switch does: the setting for the site, the page reloaded.
             if let on = request["cardblocker"] as? Bool, let tab = SiteCardPanel.shownTab,
                let host = SiteCard.blockerHost(tab, browser) {
-                Shield.shared.pause(host, !on)
+                browser.pageServices.loading.shield.pause(host, !on)
                 tab.reload()
             }
             // Rename, as the tab's right-click menu and Tabs › Rename Tab begin it.

@@ -188,7 +188,7 @@ final class FloatUnseenTests: WindowTestCase {
         // a second after the run's first tab (Shield.readyForLoad): loaded
         // before that, the page below was replaced by about:blank, and the
         // run's first test found no video ("InvalidTransition").
-        for await _ in Shield.shared.readyForLoad.values { break }
+        for await _ in browser.pageServices.loading.shield.readyForLoad.values { break }
         try await waitFor { !tab.web.isLoading }
         tab.web.loadHTMLString("""
             <canvas width=64 height=36></canvas>

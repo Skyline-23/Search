@@ -79,10 +79,7 @@ private extension XCTestCase {
         let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return CustomFilters(settings: preferences.store, cache: folder, store: nil,
-                             shield: Shield(store: nil, settings: preferences.store), fetch: { _ in
-            XCTFail("A settings review must not download subscriptions")
-            throw URLError(.cancelled)
-        })
+                             shield: Shield(store: nil, settings: preferences.store), downloads: OfflineFilters())
     }
 }
 

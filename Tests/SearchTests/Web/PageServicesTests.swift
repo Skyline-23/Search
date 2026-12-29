@@ -72,7 +72,7 @@ final class PageServicesTests: XCTestCase {
     }
 
     func testCancellingOnePageLeavesTheSharedShieldWaitIntact() {
-        let shield = Shield(store: nil)
+        let shield = Shield(store: nil, settings: isolatedSettings())
         shield.setRestoringCustomFilters(true)
         var released = [Int]()
         let first = shield.readyForLoad.sink { released.append(1) }

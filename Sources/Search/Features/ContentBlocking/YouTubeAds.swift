@@ -109,8 +109,8 @@ enum YouTubeAds {
     /// The scripts for the next document of a tab on `site` (its main
     /// frame's host, without www): none while Shield is off or paused there.
     @MainActor
-    static func scripts(for site: String?) -> [WKUserScript] {
-        guard Shield.shared.enabled, !Shield.shared.isPaused(on: site) else { return [] }
+    static func scripts(for site: String?, shield: Shield) -> [WKUserScript] {
+        guard shield.blocks(site) else { return [] }
         let hosts = hostsThisRun
         return [
             Armed.script(page(hosts: hosts), .atDocumentStart, mainFrameOnly: false, in: .page),

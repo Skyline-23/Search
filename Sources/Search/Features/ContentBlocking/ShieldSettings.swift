@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct ShieldSettings: View {
-    @ObservedObject private var shield = Shield.shared
-    @ObservedObject private var custom = CustomFilters.shared
+    @ObservedObject var shield: Shield
+    @ObservedObject var custom: CustomFilters
     @State private var site = ""
     @State private var listURL = ""
     @State private var draft = ""

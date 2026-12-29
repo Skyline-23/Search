@@ -13,7 +13,7 @@ final class ShieldTests: XCTestCase {
         var times: [TimeInterval] = []
         var identifiers: [String] = []
         for _ in 0..<4 {
-            let shield = Shield(store: store)
+            let shield = Shield(store: store, settings: isolatedSettings())
             let start = Date()
             shield.compile()
             while shield.list == nil && shield.trouble == nil && Date().timeIntervalSince(start) < 90 {
@@ -35,7 +35,7 @@ final class ShieldTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
-        let first = Shield(store: store)
+        let first = Shield(store: store, settings: isolatedSettings())
         first.compile()
         try await waitForList(first)
         let identifier = try XCTUnwrap(first.list?.identifier)
@@ -49,7 +49,7 @@ final class ShieldTests: XCTestCase {
         _ = try await store.compileContentRuleList(forIdentifier: "unrelated", encodedContentRuleList: marker)
         _ = try await store.compileContentRuleList(forIdentifier: "office-shield-custom-kept", encodedContentRuleList: marker)
 
-        let shield = Shield(store: store)
+        let shield = Shield(store: store, settings: isolatedSettings())
         let controller = WKUserContentController()
         shield.protect(controller)
         shield.compile()

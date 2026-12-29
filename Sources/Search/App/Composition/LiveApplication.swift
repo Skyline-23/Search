@@ -29,6 +29,8 @@ struct LiveApplication: ApplicationSource {
                                               deliver: !Store.testing)
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
+        let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
+                                    cache: Store.file("Shield Filters"), downloads: SubscriptionDownloads())
         let pages = PageDependencies(
             connections: LivePageConnections(sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(settings: preferences.store),
@@ -37,7 +39,7 @@ struct LiveApplication: ApplicationSource {
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
                 meter: ProcessFootprints()),
             sessions: Shared.sessions,
-            loading: PageLoading(signIns: Shared.sessions.sharing, shield: .shared, dev: dev),
+            loading: PageLoading(signIns: Shared.sessions.sharing, blocking: blocking, dev: dev),
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: .shared, articles: ArticleRenderer(),
@@ -77,7 +79,7 @@ struct LiveApplication: ApplicationSource {
         window.pageServices.loading.shield.enabled = prefs.shielded
         window.pageServices.loading.shield.compile()
         window.webPermissions.portal.setEnabled(prefs.detectsCaptivePortals)
-        CustomFilters.shared.start()
+        window.pageServices.loading.filters.start()
         if #available(macOS 15.4, *) { window.extensionOwner.start(for: window) }
         if prefs.bench {
             window.automation.bench.start(for: window)
@@ -178,4 +180,8 @@ private final class ApplicationAppleConnections: AppleConnections {
     func forWindow() -> ApplePasswords {
         Store.testing ? StandInLink.connection() : keeper
     }
+}
+
+private struct SubscriptionDownloads: FilterDownloads {
+    func fetch(_ url: URL) async throws -> Data { try await CustomFilters.download(url) }
 }

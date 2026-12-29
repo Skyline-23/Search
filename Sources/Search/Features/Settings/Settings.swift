@@ -1588,7 +1588,10 @@ struct SettingsPanel: View {
                 }
                 .under()
             }
-            if !searched { ShieldSettings().under() }
+            if !searched {
+                let loading = browser.pageServices.loading
+                ShieldSettings(shield: loading.shield, custom: loading.filters).under()
+            }
         case "privacy.forget":
             if !searched {
                 Group {

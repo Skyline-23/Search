@@ -332,7 +332,7 @@ final class GroundedMenuTests: WindowTestCase {
         call.setAddressOptimistically(URL(string: "https://\(host)/call")!)
         call.arm(hiding: "")
         owner.contentView = call.web
-        for await _ in Shield.shared.readyForLoad.values { break }
+        for await _ in browser.pageServices.loading.shield.readyForLoad.values { break }
         try await waitFor { !call.web.isLoading }
         call.web.loadHTMLString("""
             <script>
@@ -389,7 +389,7 @@ final class GroundedMenuTests: WindowTestCase {
             owner.contentView = tab.web
         }
         owner.orderFrontRegardless()
-        for await _ in Shield.shared.readyForLoad.values { break }
+        for await _ in browser.pageServices.loading.shield.readyForLoad.values { break }
         try await waitFor { !tab.web.isLoading }
         tab.web.loadHTMLString("""
             <canvas width=64 height=36></canvas>
