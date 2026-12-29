@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TabPolicy
 
 /// The only chrome there is. Titles, one of them in a grey pill, and the pill
 /// slides from the tab you left to the tab you picked rather than blinking out
@@ -1766,7 +1767,7 @@ struct Carried: ViewModifier {
                             guard !escaped else { return }
                             held = true
                             from = index
-                            start = Carried.leading(of: index, in: steps)
+                            start = TabPlacement.leading(of: index, in: steps)
                             origin = place
                             overPage = false
                             ticket = drag.carries.interruptions(escapes: guided || cancelsOnEscape).sink { reason in
@@ -1790,7 +1791,7 @@ struct Carried: ViewModifier {
                         let crossed = (!overPage || guided) && cross?(location) == true
                         if !guided, !overPage, vertical, let browser, location.x < -10 || location.x > browser.prefs.columnWidth - 10 {
                             overPage = true
-                            travel = Carried.leading(of: index, in: steps) - start
+                            travel = TabPlacement.leading(of: index, in: steps) - start
                             // The loose-row ghost is not a landing place on
                             // the page; don't leave it over the original row.
                             if place != nil { _ = land?(nil) }
@@ -1837,13 +1838,13 @@ struct Carried: ViewModifier {
                         let target: Int
                         if vertical, let browser, browser.prefs.dropsOntoTabs, tab?.pin == nil {
                             let grab = origin.map { value.startLocation.y - $0 } ?? (steps.indices.contains(index) ? steps[index] / 2 : 0)
-                            target = Carried.slot(pointer: start + grab + travel, carrying: index, in: steps)
+                            target = TabPlacement.slot(pointer: start + grab + travel, carrying: index, in: steps)
                         } else {
                             // Across the top the hand's travel is counted
                             // outside the scroll: the rows it has gone by
                             // are added (EdgeScroll).
                             let scrolled = vertical ? 0 : drag.scroll.shift
-                            target = Carried.slot(at: start + travel + scrolled, carrying: index, in: steps)
+                            target = TabPlacement.slot(at: start + travel + scrolled, carrying: index, in: steps)
                         }
                         if let showPlace {
                             showPlace(target)
@@ -1981,7 +1982,7 @@ struct Carried: ViewModifier {
         // What it has travelled, less the ground its new place has already
         // given it: until its origin is read, the frame after pick-up, before
         // it has gone anywhere.
-        let shift = held ? travel - (Carried.leading(of: index, in: steps) - start) : 0
+        let shift = held ? travel - (TabPlacement.leading(of: index, in: steps) - start) : 0
         return labeled(content)
             // Always attached and asked only while held. A reader added under
             // the hand at pick-up changed the view and called the drag off
@@ -2055,33 +2056,6 @@ struct Carried: ViewModifier {
             }
     }
 
-    /// Where the item at `index` starts in the row: the places before it.
-    static func leading(of index: Int, in steps: [CGFloat]) -> CGFloat {
-        steps.prefix(max(0, index)).reduce(0, +)
-    }
-
-    /// The place for the item at `index` with its leading edge at `edge`:
-    /// past a neighbour once it has come half that neighbour's place, going
-    /// either way. With every place the same, that is a move each half step,
-    /// as it always was; a pair is passed at its middle, not after a tab's
-    /// length.
-    static func slot(at edge: CGFloat, carrying index: Int, in steps: [CGFloat]) -> Int {
-        guard steps.indices.contains(index) else { return index }
-        var others = steps
-        others.remove(at: index)
-        var slot = index
-        var before = leading(of: slot, in: others)
-        while slot < others.count, edge > before + others[slot] / 2 {
-            before += others[slot]
-            slot += 1
-        }
-        while slot > 0, edge < before - others[slot - 1] / 2 {
-            slot -= 1
-            before -= others[slot]
-        }
-        return slot
-    }
-
     /// Let go in the column on nothing in particular, the middle of a tab
     /// included when no split was shown there: the tab goes where the half
     /// step rule puts it, as it did before the hand had to be through a tab
@@ -2090,32 +2064,8 @@ struct Carried: ViewModifier {
         guard vertical, held, !lifted, browser.prefs.dropsOntoTabs, let tab, tab.pin == nil else { return }
         if browser.prefs.usesTabGroups,
            browser.group(of: tab) != nil || groupDestination?(tab, location) != nil { return }
-        let target = Carried.slot(at: start + travel, carrying: index, in: steps)
+        let target = TabPlacement.slot(at: start + travel, carrying: index, in: steps)
         if target != index { move(target) }
-    }
-
-    /// The place for the item at `index` with the hand at `pointer` along
-    /// the row (in the same measure as `steps`): past a neighbour only once
-    /// the hand is through its middle, the part of it that takes the tab
-    /// onto it (TabDrag.ontoShare), so there is a moment over each where
-    /// letting go would split the two.
-    static func slot(pointer: CGFloat, carrying index: Int, in steps: [CGFloat]) -> Int {
-        guard steps.indices.contains(index) else { return index }
-        var others = steps
-        let own = others.remove(at: index)
-        let through = 0.5 + TabDrag.ontoShare
-        var slot = index
-        // Where the carried item's place starts, among the others.
-        var before = leading(of: slot, in: others)
-        while slot < others.count, pointer > before + own + others[slot] * through {
-            before += others[slot]
-            slot += 1
-        }
-        while slot > 0, pointer < before - others[slot - 1] * through {
-            slot -= 1
-            before -= others[slot]
-        }
-        return slot
     }
 
     /// Off to the side of the row, with some slack for a hand that wanders,

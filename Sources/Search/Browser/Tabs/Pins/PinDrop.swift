@@ -61,7 +61,7 @@ enum PinDrop {
     }
 
     /// The index a carried loose row will stand at, for the slot a
-    /// `Carried.slot` chose for it: the slot counts among the rows
+    /// `TabPlacement.slot` chose for it: the slot counts among the rows
     /// without the carried one, and landing there puts it past the row
     /// it passed going down, so the index stands one place further —
     /// the count itself (after the last row) for the end slot.

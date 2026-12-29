@@ -2330,7 +2330,7 @@ final class Preferences: ObservableObject {
     /// A tab carried down the column and held over the middle of another
     /// tab pairs the two in Split View when let go (see TabMerge), as Arc's
     /// do. It changes how a carried tab passes the others
-    /// (Carried.slot(pointer:)); on unless turned off (it was off unless
+    /// (TabPlacement.slot(pointer:)); on unless turned off (it was off unless
     /// asked for, PR 1497 review, and a tab dropped on a tab did nothing).
     @Published var splitsOnDrop: Bool {
         didSet { store.set(splitsOnDrop, forKey: "tabs.dropOnto") }

@@ -13,8 +13,6 @@ import TabPolicy
 @MainActor
 final class EdgeScroll: NSObject {
 
-    /// How near the edge it starts.
-    static let zone: CGFloat = 44
     /// Points a second right at the edge, when it starts.
     static let fastest: CGFloat = 900
     /// Held at the edge it keeps gathering pace, up to this many times as
@@ -130,7 +128,7 @@ final class EdgeScroll: NSObject {
         // A frame missed is not made up for all at once.
         let elapsed = min(1.0 / 30, max(0, now - (last ?? now)))
         last = now
-        let pull = paused ? 0 : Self.pull(hand: scroll.convert(hand, from: nil), in: scroll.bounds,
+        let pull = paused ? 0 : TabPlacement.pull(hand: scroll.convert(hand, from: nil), in: scroll.bounds,
                                           vertical: vertical, flipped: scroll.isFlipped)
         // Held at the same edge it gathers pace; anywhere else it starts over.
         held = pull != 0 && pull.sign == edge.sign ? held + elapsed : 0
@@ -175,30 +173,6 @@ final class EdgeScroll: NSObject {
                                           eventNumber: 0, clickCount: 1, pressure: 1) {
             window.sendEvent(event)
         }
-    }
-
-    /// How hard the hand pulls the list, from -1 (toward its start, held at
-    /// that edge or past it) to 1 (toward its end), for the hand at `hand`
-    /// in the scroll view's own space. Eased: barely at the zone's inner
-    /// side, so it starts gently. Nothing outside the list across its
-    /// width, so a row lifted out to the side, over the page, leaves it.
-    static func pull(hand: CGPoint, in frame: CGRect, vertical: Bool, flipped: Bool) -> CGFloat {
-        let across = vertical ? (frame.minX...frame.maxX) : (frame.minY...frame.maxY)
-        guard across.contains(vertical ? hand.x : hand.y) else { return 0 }
-        let along = vertical ? hand.y : hand.x
-        let low = vertical ? frame.minY : frame.minX
-        let high = vertical ? frame.maxY : frame.maxX
-        let fromLow = along - low, fromHigh = high - along
-        func strength(_ distance: CGFloat) -> CGFloat {
-            let near = min(1, max(0, 1 - distance / zone))
-            return near * near
-        }
-        // The start of a list is its top: the low edge in a flipped view.
-        let atStart = vertical && !flipped ? fromHigh : fromLow
-        let atEnd = vertical && !flipped ? fromLow : fromHigh
-        if atStart < zone, atStart <= atEnd { return -strength(atStart) }
-        if atEnd < zone { return strength(atEnd) }
-        return 0
     }
 
     /// The innermost scroll view at `point` (the window's space) whose

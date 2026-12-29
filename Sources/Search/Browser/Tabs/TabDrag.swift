@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import TabPolicy
 
 /// A view whose bounds the drag can ask for. A sidebar row already has
 /// one for its middle button. Other targets use a passive marker.
@@ -252,12 +253,6 @@ final class TabDrag: ObservableObject {
     /// How long after the press that opened it a drag still counts as that
     /// press's: a hand may hold a tab a while before it sets off.
     static let pressed: TimeInterval = 10
-    /// The middle of a row down the column, this share of its height above
-    /// and below its centre, is what takes a tab onto it; the rest of the row
-    /// is where the carried tab goes past it to move a place (see
-    /// Carried.slot(pointer:)), which waits for the hand to be through it.
-    static let ontoShare: CGFloat = 0.25
-
     /// Where the pointer has been lately, for whether it has settled.
     private var trail: [(point: NSPoint, at: TimeInterval)] = []
     /// A look again once the pointer may have come to rest.
@@ -674,7 +669,7 @@ final class TabDrag: ObservableObject {
                   !own.contains(tab.id), tab.pin == nil,
                   browser.canJoin(source, beside: tab) else { continue }
             let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
-            let middle = frame.height * TabDrag.ontoShare
+            let middle = frame.height * TabPlacement.ontoShare
             guard frame.contains(point), abs(point.y - frame.midY) <= middle else { continue }
             return (tab, point.x < frame.midX)
         }
