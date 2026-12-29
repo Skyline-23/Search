@@ -7,6 +7,46 @@ import XCTest
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionDirectoryTests: WindowTestCase {
+    func testReloadDetachesOldPanelAndHeaderResultsAndEndsOnlyItsOwnActivity() {
+        let a = testWindows.pageServices.extensions.owner(for: Profile.personalID)
+        let other = isolatedWindows()
+        let b = other.pageServices.extensions.owner(for: Profile.personalID)
+        let id = "installed-twice"
+        let first = a.runs[id], sibling = b.runs[id]
+        XCTAssertTrue(a.runs[id] === first)
+        XCTAssertFalse(sibling === first)
+        first.panel.path = "default.html"
+        first.panel.opensOnClick = true
+        first.panel.enabled = false
+        first.panel.tabs[8] = ("only.html", true)
+        first.panel.tabs[9] = (nil, true)
+        first.popups["*"] = "popup.html"
+        XCTAssertEqual(first.panel.options(for: 9).path, "default.html")
+        XCTAssertFalse(first.panel.options(for: 9).ownPath)
+        XCTAssertTrue(first.panel.options(for: 8).enabled)
+        XCTAssertTrue(first.panel.options(for: 8).ownPath)
+        XCTAssertFalse(first.panel.options(for: nil).enabled)
+        XCTAssertEqual(first.panel.options(for: 8).path, "only.html")
+        XCTAssertNil(sibling.panel.options(for: 8).path)
+        XCTAssertFalse(sibling.panel.opensOnClick)
+        XCTAssertTrue(sibling.popups.isEmpty)
+        var releases: [String] = []
+        first.keepAwake = AnyCancellable { releases.append("first") }
+        sibling.keepAwake = AnyCancellable { releases.append("other") }
+        a.runs.unload(id)
+        a.runs.unload(id)
+        XCTAssertEqual(releases, ["first"])
+        first.headers = ("1.0", ["late": []])
+        let replacement = a.runs[id]
+        XCTAssertNil(replacement.headers)
+        XCTAssertNil(sibling.headers)
+        XCTAssertTrue(replacement.popups.isEmpty)
+        XCTAssertFalse(replacement.panel.opensOnClick)
+        XCTAssertTrue(b.runs[id] === sibling)
+        b.retire()
+        XCTAssertEqual(releases, ["first", "other"])
+    }
+
     func testConnectionsRetainOnlyTheirOwnPortsUntilClosed() {
         let first = ExtensionConnections()
         var second: ExtensionConnections? = ExtensionConnections()

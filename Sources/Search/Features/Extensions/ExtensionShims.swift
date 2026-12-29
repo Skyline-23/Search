@@ -603,9 +603,6 @@ enum ExtensionShims {
         return sets
     }
 
-    /// staticHeaderRules for each extension, read once per version.
-    private static var staticHeaders: [String: (version: String, sets: [String: [[String: Any]]])] = [:]
-
     nonisolated private static let scriptTagExpression = try! NSRegularExpression(pattern: #"<script\b([^>]*)>\s*</script>"#, options: [.caseInsensitive])
     nonisolated private static let moduleTypeExpression = try! NSRegularExpression(pattern: #"\btype\s*=\s*["']?module\b"#, options: [.caseInsensitive])
     nonisolated private static let srcExpression = try! NSRegularExpression(pattern: #"\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#, options: [.caseInsensitive])
@@ -7415,17 +7412,6 @@ enum ExtensionShims {
 
     // MARK: - answering
 
-    /// Remembered per extension: the side panel it set, and whether its
-    /// button should open it.
-    static var panelPath: [String: String] = [:]
-    static var panelOnClick: Set<String> = []
-    /// Turned off for the whole window (setOptions enabled: false).
-    static var panelOff: Set<String> = []
-    /// What setOptions said for one tab, by the extension's tab id.
-    static var panelTabs: [String: [Int: (path: String?, enabled: Bool?)]] = [:]
-    /// Which of Search's tabs each of those tab ids is, as the extension's
-    /// shim found it (sidePanel.placed).
-    static var panelTabIDs: [String: [Int: Tab.ID]] = [:]
     /// One voice for every extension that reads aloud.
     static let speaker = NSSpeechSynthesizer()
 
@@ -8035,17 +8021,16 @@ enum ExtensionShims {
 
         // MARK: side panel — the window's, beside the page (SidePanel.swift)
         case "sidePanel.setOptions":
+            let run = owner.runs[id]
             let options = first as? [String: Any] ?? [:]
             if let tab = options["tabId"] as? Int {
-                var kept = panelTabs[scope]?[tab] ?? (nil, nil)
+                var kept = run.panel.tabs[tab] ?? (nil, nil)
                 if let path = options["path"] as? String { kept.path = path }
                 if let enabled = options["enabled"] as? Bool { kept.enabled = enabled }
-                panelTabs[scope, default: [:]][tab] = kept
+                run.panel.tabs[tab] = kept
             } else {
-                if let path = options["path"] as? String { panelPath[scope] = path }
-                if let enabled = options["enabled"] as? Bool {
-                    if enabled { panelOff.remove(scope) } else { panelOff.insert(scope) }
-                }
+                if let path = options["path"] as? String { run.panel.path = path }
+                if let enabled = options["enabled"] as? Bool { run.panel.enabled = enabled }
             }
             // Turned off while it is up: it goes, as in Chrome.
             if options["enabled"] as? Bool == false {
@@ -8056,35 +8041,34 @@ enum ExtensionShims {
             return nil
         case "sidePanel.getOptions":
             let tab = (first as? [String: Any])?["tabId"] as? Int
-            let own = tab.flatMap { panelTabs[scope]?[$0] }
-            return ["enabled": own?.enabled ?? !panelOff.contains(scope),
-                    "path": own?.path ?? panelPath[scope] ?? defaultPanel(context) ?? ""]
+            let options = owner.runs[id].panel.options(for: tab)
+            return ["enabled": options.enabled, "path": options.path ?? defaultPanel(context) ?? ""]
         case "sidePanel.setPanelBehavior":
             if let on = (first as? [String: Any])?["openPanelOnActionClick"] as? Bool {
-                if on { panelOnClick.insert(scope) } else { panelOnClick.remove(scope) }
+                owner.runs[id].panel.opensOnClick = on
             }
             return nil
         case "sidePanel.getPanelBehavior":
-            return ["openPanelOnActionClick": panelOnClick.contains(scope)]
+            return ["openPanelOnActionClick": owner.runs[id].panel.opensOnClick]
         case "sidePanel.placed":
             if let number = first as? Int, let tab = located(args.dropFirst().first, context: context, owner: owner) {
-                panelTabIDs[scope, default: [:]][number] = tab.id
+                owner.runs[id].panel.tabIDs[number] = tab.id
             }
             return nil
         case "sidePanel.open":
             // For a tab, its own page when it was given one, and the panel
             // goes with that tab; otherwise the window's.
             let tab = (first as? [String: Any])?["tabId"] as? Int
-            let own = tab.flatMap { panelTabs[scope]?[$0] }
-            guard own?.enabled ?? !panelOff.contains(scope),
-                  let path = own?.path ?? panelPath[scope] ?? defaultPanel(context),
+            let panel = owner.runs[id].panel
+            let options = panel.options(for: tab)
+            guard options.enabled, let path = options.path ?? defaultPanel(context),
                   let url = ExtensionShims.page(path, in: context), let browser = owner.browser
             else { throw Unsupported(what: "No active side panel for this extension") }
             // The tab asked for, when it is one the panel was set for: up
             // now if that tab is in front, else waiting on it, to come up
             // when it is, as Chrome does; never over the tab in front (idea
             // 643).
-            let target = own?.path == nil ? nil : tab.flatMap { panelTabIDs[scope]?[$0] }
+            let target = options.ownPath ? tab.flatMap { panel.tabIDs[$0] } : nil
             let home = target.flatMap { target in owner.browsers.first { $0.tabs.contains { $0.id == target } } } ?? browser
             if let target, home.activeID != target {
                 home.pageServices.panels.bind(.page(extensionID: id, url: url, tab: target), to: target, in: home)
@@ -8093,7 +8077,7 @@ enum ExtensionShims {
             // The panel, or, if it can't be made, the page as a tab of its
             // own, as before there was a panel to put it in. Beside a
             // private tab it may not see, nothing opens at all.
-            if home.showSidePanel(context, url: url, for: own?.path != nil ? home.activeID : nil) == .noPanel {
+            if home.showSidePanel(context, url: url, for: options.ownPath ? home.activeID : nil) == .noPanel {
                 home.open(url, foreground: true)
             }
             return nil
@@ -8314,11 +8298,14 @@ enum ExtensionShims {
         case "dnr.staticHeaderRules":
             let manifest = context.webExtension.manifest
             let version = context.webExtension.version ?? ""
-            if let kept = staticHeaders[id], kept.version == version { return kept.sets }
+            // Hold this load across the file read. An unload, even a reinstall
+            // with the same version string, must not repopulate its successor.
+            let run = owner.runs[id]
+            if let kept = run.headers, kept.version == version { return kept.sets }
             let folder = owner.package(id)
             nonisolated(unsafe) let given = manifest
             let sets = await Task.detached { staticHeaderRules(given, in: folder) }.value
-            staticHeaders[id] = (version, sets)
+            run.headers = (version, sets)
             return sets
 
         // MARK: what went wrong inside
@@ -8348,10 +8335,9 @@ enum ExtensionShims {
             let index = args.dropFirst().first as? Int ?? -1
             let visible = owner.windowTabs(for: context)
             if index >= 0, visible.indices.contains(index) {
-                popups[scope, default: [:]][visible[index].id.uuidString] = path
+                owner.runs[id].popups[visible[index].id.uuidString] = path
             } else {
-                popups[scope, default: [:]]["*"] = path
-                popups[scope] = popups[scope]?.filter { $0.key == "*" }
+                owner.runs[id].popups = ["*": path]
             }
             return nil
 
@@ -8621,15 +8607,16 @@ enum ExtensionShims {
         // MARK: power
         case "power.requestKeepAwake":
             let display = (first as? String) == "display"
-            if let old = awake[scope] { IOPMAssertionRelease(old) }
+            let run = owner.runs[id]
+            run.keepAwake = nil
             var assertion: IOPMAssertionID = 0
             let kind = (display ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep) as CFString
             if IOPMAssertionCreateWithName(kind, IOPMAssertionLevel(kIOPMAssertionLevelOn), "An extension in Search" as CFString, &assertion) == kIOReturnSuccess {
-                awake[scope] = assertion
+                run.keepAwake = AnyCancellable { [assertion] in IOPMAssertionRelease(assertion) }
             }
             return nil
         case "power.releaseKeepAwake":
-            if let old = awake.removeValue(forKey: scope) { IOPMAssertionRelease(old) }
+            owner.runs[id].keepAwake = nil
             return nil
         case "power.reportActivity":
             var assertion: IOPMAssertionID = 0
@@ -8878,8 +8865,6 @@ enum ExtensionShims {
         return "_search/" + name
     }
 
-    /// Popups extensions set for their buttons: per tab, or "*" for all.
-    static var popups: [String: [String: String]] = [:]
     /// The page an extension's downloads.download goes through: the tab in
     /// front, or another of yours, never a private tab — a download goes
     /// with the sign-ins of the page it's made through, and a private tab's
@@ -8887,9 +8872,6 @@ enum ExtensionShims {
     static func downloadPage(active: Tab?, tabs: [Tab]) -> WKWebView? {
         ([active].compactMap { $0 } + tabs).filter { !$0.shy }.lazy.compactMap(\.built).first
     }
-
-    /// Keep-awake assertions, one per extension that asked.
-    static var awake: [String: IOPMAssertionID] = [:]
 
     /// chrome.privacy and chrome.proxy: what each extension set, kept across
     /// launches as Chrome keeps it. Search acts on two of them — an
@@ -9023,17 +9005,13 @@ enum ExtensionShims {
     /// panel is turned off. `own`: the tab's own page, which goes with it.
     static func actionPanel(_ context: WKWebExtensionContext, over tab: Tab.ID?) -> (url: URL, own: Bool)? {
         guard let owner = Extensions.owner(of: context) else { return nil }
-        let id = owner.scoped(context.uniqueIdentifier)
-        let number = tab.flatMap { tab in panelTabIDs[id]?.filter { $0.value == tab }.map(\.key).max() }
-        let own = number.flatMap { panelTabs[id]?[$0] }
-        guard own?.enabled ?? !panelOff.contains(id),
-              let path = own?.path ?? panelPath[id] ?? defaultPanel(context),
-              // Resolved, not appended: a path can carry a query — Claude's
-              // names the tab its panel is for, sidepanel.html?tabId=… —
-              // which appended would be escaped into the file's name.
+        let panel = owner.runs[context.uniqueIdentifier].panel
+        let number = tab.flatMap { tab in panel.tabIDs.filter { $0.value == tab }.map(\.key).max() }
+        let options = panel.options(for: number)
+        guard options.enabled, let path = options.path ?? defaultPanel(context),
               let url = ExtensionShims.page(path, in: context)
         else { return nil }
-        return (url, own?.path != nil)
+        return (url, options.ownPath)
     }
 
     /// The extension's button, for one that asked for its panel on a

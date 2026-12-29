@@ -99,6 +99,7 @@ final class Extensions: NSObject, ObservableObject {
     /// A refusal lasts through a reload of the extension. Uninstalling
     /// forgets it along with the corresponding saved grant.
     var clipboardReadRefused: Set<String> = []
+    let runs = ExtensionRuns()
     let popupSurface: ExtensionPopup
     let ports: ExtensionNative
     let fetch: ExtensionFetch
@@ -271,6 +272,7 @@ final class Extensions: NSObject, ObservableObject {
         updateRound?.cancel()
         startWhenShown = nil
         for id in Array(contexts.keys) { unload(id) }
+        runs.retire()
         takenBack.drop()
         for watchers in grantWatchers.values {
             watchers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -1082,17 +1084,10 @@ final class Extensions: NSObject, ObservableObject {
         capture.purge(scoped(id))
         // Its side panel, and what it said about it.
         registry?.pageServices.panels.forget(id, in: browsers)
-        let scope = scoped(id)
         if popupSurface.owner === self, popupSurface.extensionID == id { popupSurface.close() }
         ownDownloads[id] = nil
         askedDownloads = askedDownloads.filter { $0.value != id }
-        ExtensionShims.panelPath[scope] = nil
-        ExtensionShims.panelOnClick.remove(scope)
-        ExtensionShims.popups[scope] = nil
-        ExtensionShims.panelTabs[scope] = nil
-        ExtensionShims.panelTabIDs[scope] = nil
-        ExtensionShims.panelOff.remove(scope)
-        if let held = ExtensionShims.awake.removeValue(forKey: scope) { IOPMAssertionRelease(held) }
+        runs.unload(id)
         sessionRulesGiven.remove(id)
         sessionRulesSpilled.remove(id)
         loadedAt[id] = nil
@@ -2664,7 +2659,7 @@ final class Extensions: NSObject, ObservableObject {
         // An extension that asked for its button to open its side panel,
         // with one turned on over this tab: the panel, before any popup, as
         // Chrome decides it.
-        if ExtensionShims.panelOnClick.contains(scoped(id)),
+        if runs[id].panel.opensOnClick,
            ExtensionShims.openPanel(context, owner: self, popup: context.action(for: tab)?.presentsPopup == true) {
             return
         }
@@ -2723,7 +2718,7 @@ final class Extensions: NSObject, ObservableObject {
     /// The page the button's popup is now: one the extension set for this
     /// tab or for all of them, else its manifest's.
     private func popupURL(for context: WKWebExtensionContext, in targetBrowser: Browser? = nil) -> URL? {
-        let set = ExtensionShims.popups[scoped(context.uniqueIdentifier)] ?? [:]
+        let set = runs[context.uniqueIdentifier].popups
         let active = targetBrowser.flatMap { activeAdapter(of: $0, for: context) } ?? activeAdapter(for: context)
         let path = active?.tab.flatMap { set[$0.id.uuidString] } ?? set["*"]
         guard let path else { return Extensions.popupURL(for: context) }
