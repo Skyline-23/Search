@@ -15,14 +15,14 @@ extension XCTestCase {
         let store = UserDefaults(suiteName: domain)!
         // A local socket address has room for only 104 bytes.
         let folder = root ?? TestWorld.home.appendingPathComponent(id, isDirectory: true)
-        let prefs = Preferences(store: store, environment: .isolated(in: folder))
+        let directory = profiles.make(settings: store, deletion: deletion)
+        let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications()
         let dev = DevMode(store: store)
         let media = MediaKeysKeeper(watching: false)
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
-        let directory = profiles.make(settings: store, deletion: deletion)
         addTeardownBlock { @MainActor in
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)

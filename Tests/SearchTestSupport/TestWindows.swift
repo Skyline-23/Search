@@ -126,7 +126,8 @@ class WindowTestCase: XCTestCase {
 
     /// Simulate a relaunch with a new model reading the same defaults.
     @MainActor final func reloadedPreferences() -> Preferences {
-        Preferences(store: testWindows.preferences.store, environment: .isolated(in: testFolder))
+        Preferences(store: testWindows.preferences.store,
+                    environment: .isolated(in: testFolder, profiles: testWindows.directory.profiles))
     }
 }
 

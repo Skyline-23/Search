@@ -1022,7 +1022,8 @@ final class Preferences: ObservableObject {
     /// Top still puts it there too (#2080).
     @Published var newTabRowOnTop: Bool { didSet { store.set(newTabRowOnTop, forKey: "column.newTab.top") } }
     /// The profile's badge is drawn: several profiles, and not hidden.
-    var showsProfileDoor: Bool { environment.multipleProfiles() && !hidesProfileDoor }
+    var multipleProfiles: Bool { environment.multipleProfiles() }
+    var showsProfileDoor: Bool { multipleProfiles && !hidesProfileDoor }
     /// Tabs you haven't pinned, named or grouped close once left alone this
     /// long, as in Arc. Never unless asked for.
     @Published var tabLife: TabLife {

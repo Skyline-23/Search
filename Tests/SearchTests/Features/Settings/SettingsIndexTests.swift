@@ -5,7 +5,7 @@ import XCTest
 /// switches did, new defaults reach only keys never touched, and an
 /// explicit off on a switch that left Settings stays off.
 @MainActor
-final class SettingsIndexTests: XCTestCase {
+final class SettingsIndexTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -23,9 +23,9 @@ final class SettingsIndexTests: XCTestCase {
                            "tabs.closeAfterApp", "sidebar.expandPlayers"]
 
     private func fresh(_ body: () -> Void) {
-        let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
-        touched.forEach(Store.settings.removeObject(forKey:))
+        let saved = touched.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
+        defer { for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) } }
+        touched.forEach(testWindows.preferences.store.removeObject(forKey:))
         body()
     }
 
@@ -40,29 +40,29 @@ final class SettingsIndexTests: XCTestCase {
 
     func testMarkdownPreviewsDefaultOnAndRespectSavedChoices() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertTrue(prefs.localMarkdown)
-            XCTAssertNil(Store.settings.object(forKey: "markdown.local"))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "markdown.local"))
             XCTAssertTrue(SettingsIndex.find("markdown").contains { $0.id == "markdown.local" })
             prefs.localMarkdown = false
-            XCTAssertFalse(Preferences().localMarkdown)
+            XCTAssertFalse(reloadedPreferences().localMarkdown)
             prefs.localMarkdown = true
-            XCTAssertTrue(Preferences().localMarkdown)
+            XCTAssertTrue(reloadedPreferences().localMarkdown)
         }
     }
 
     func testMessageCodesDefaultOffAndRememberAnExplicitChoice() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.offersMessageCodes)
-            XCTAssertNil(Store.settings.object(forKey: "passwords.messages"))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "passwords.messages"))
             for term in ["SMS", "iMessage", "OTP"] {
                 XCTAssertTrue(SettingsIndex.find(term).contains { $0.id == "passwords.messages" }, term)
             }
             prefs.offersMessageCodes = true
-            XCTAssertTrue(Preferences().offersMessageCodes)
+            XCTAssertTrue(reloadedPreferences().offersMessageCodes)
             prefs.offersMessageCodes = false
-            XCTAssertFalse(Preferences().offersMessageCodes)
+            XCTAssertFalse(reloadedPreferences().offersMessageCodes)
         }
     }
 
@@ -76,13 +76,13 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.closesGroupedTabs)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             prefs.closesGroupedTabs = true
-            XCTAssertTrue(Preferences().closesGroupedTabs)
+            XCTAssertTrue(reloadedPreferences().closesGroupedTabs)
             prefs.closesGroupedTabs = false
-            XCTAssertFalse(Preferences().closesGroupedTabs)
+            XCTAssertFalse(reloadedPreferences().closesGroupedTabs)
         }
     }
 
@@ -100,13 +100,13 @@ final class SettingsIndexTests: XCTestCase {
             }, query)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.showsGroupColourBelowTabs)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             prefs.showsGroupColourBelowTabs = true
-            XCTAssertTrue(Preferences().showsGroupColourBelowTabs)
+            XCTAssertTrue(reloadedPreferences().showsGroupColourBelowTabs)
             prefs.showsGroupColourBelowTabs = false
-            XCTAssertFalse(Preferences().showsGroupColourBelowTabs)
+            XCTAssertFalse(reloadedPreferences().showsGroupColourBelowTabs)
         }
     }
 
@@ -121,13 +121,13 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == key }, query)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.expandPlayers)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             prefs.expandPlayers = true
-            XCTAssertTrue(Preferences().expandPlayers)
+            XCTAssertTrue(reloadedPreferences().expandPlayers)
             prefs.expandPlayers = false
-            XCTAssertFalse(Preferences().expandPlayers)
+            XCTAssertFalse(reloadedPreferences().expandPlayers)
         }
     }
 
@@ -135,11 +135,11 @@ final class SettingsIndexTests: XCTestCase {
         let key = "tabs.copySelectedAddresses"
         XCTAssertTrue(SettingsIndex.find("copy multiple tabs").contains { $0.id == key && $0.page == .tabs })
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.copiesSelectedTabAddresses)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             prefs.copiesSelectedTabAddresses = true
-            XCTAssertTrue(Preferences().copiesSelectedTabAddresses)
+            XCTAssertTrue(reloadedPreferences().copiesSelectedTabAddresses)
         }
     }
 
@@ -148,15 +148,15 @@ final class SettingsIndexTests: XCTestCase {
         let row = try XCTUnwrap(SettingsIndex.lines(of: "float.style").first { $0.id == key })
         XCTAssertTrue(SettingsIndex.find("youtube skip ad").contains { $0.id == key && $0.page == .browsing })
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertTrue(SettingsIndex.applies(row, prefs))
             XCTAssertFalse(prefs.floatYouTubeSkipAd)
             XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
-            XCTAssertTrue(Preferences().floatYouTubeSkipAd)
+            XCTAssertTrue(reloadedPreferences().floatYouTubeSkipAd)
             XCTAssertTrue(SettingsIndex.apply(key, false, to: prefs))
-            XCTAssertFalse(Preferences().floatYouTubeSkipAd)
-            Store.settings.set(FloatStyle.system.rawValue, forKey: "float.style")
-            XCTAssertFalse(SettingsIndex.applies(row, Preferences()))
+            XCTAssertFalse(reloadedPreferences().floatYouTubeSkipAd)
+            testWindows.preferences.store.set(FloatStyle.system.rawValue, forKey: "float.style")
+            XCTAssertFalse(SettingsIndex.applies(row, reloadedPreferences()))
         }
     }
 
@@ -197,13 +197,13 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.peekMissionControl)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             prefs.peekMissionControl = true
-            XCTAssertTrue(Preferences().peekMissionControl)
+            XCTAssertTrue(reloadedPreferences().peekMissionControl)
             prefs.peekMissionControl = false
-            XCTAssertFalse(Preferences().peekMissionControl)
+            XCTAssertFalse(reloadedPreferences().peekMissionControl)
         }
     }
 
@@ -222,14 +222,14 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.closesLeftoverTabs, "off with nothing written")
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             XCTAssertTrue(SettingsIndex.applies(row, prefs))
             prefs.closesLeftoverTabs = true
-            XCTAssertTrue(Preferences().closesLeftoverTabs, "turned on, it stays on")
+            XCTAssertTrue(reloadedPreferences().closesLeftoverTabs, "turned on, it stays on")
             prefs.closesLeftoverTabs = false
-            XCTAssertFalse(Preferences().closesLeftoverTabs)
+            XCTAssertFalse(reloadedPreferences().closesLeftoverTabs)
         }
     }
 
@@ -240,12 +240,12 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(row?.keys, ["find.center"])
         XCTAssertTrue(SettingsIndex.find("cmd f").contains { $0.id == "find.center" })
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.findCenters)
             prefs.findCenters = true
-            XCTAssertTrue(Preferences().findCenters)
+            XCTAssertTrue(reloadedPreferences().findCenters)
             prefs.findCenters = false
-            XCTAssertFalse(Preferences().findCenters)
+            XCTAssertFalse(reloadedPreferences().findCenters)
         }
     }
 
@@ -259,7 +259,7 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == row.id }, words)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             prefs.usesSpaces = false
             XCTAssertTrue(SettingsIndex.applies(row, prefs))
             prefs.usesSpaces = true
@@ -285,7 +285,7 @@ final class SettingsIndexTests: XCTestCase {
 
     func testDefaultsForUntouchedKeys() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertTrue(prefs.pinsKeepSite)
             XCTAssertEqual(prefs.fastPages, .never)
             XCTAssertTrue(prefs.holdsHistory)
@@ -295,7 +295,7 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertEqual(prefs.peekChoice, .shift)
             // Nothing written just for reading them.
             for key in ["pins.home", "pins.peek", "pages.120.mode", "swipe.history", "tabs.address"] {
-                XCTAssertNil(Store.settings.object(forKey: key), key)
+                XCTAssertNil(testWindows.preferences.store.object(forKey: key), key)
             }
         }
     }
@@ -304,21 +304,21 @@ final class SettingsIndexTests: XCTestCase {
     /// things; only a switch turned on by hand counts.
     func testLoadingLineOffUnlessTurnedOn() {
         fresh {
-            XCTAssertFalse(Preferences().showsLoadingLine)
-            XCTAssertNil(Store.settings.object(forKey: "fold.loadingLine"), "nothing written for the default")
-            Store.settings.set(false, forKey: "fold.loadingLine")
-            XCTAssertFalse(Preferences().showsLoadingLine)
-            Store.settings.set(true, forKey: "fold.loadingLine")
-            XCTAssertTrue(Preferences().showsLoadingLine, "turned on by hand, it stays on")
+            XCTAssertFalse(reloadedPreferences().showsLoadingLine)
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "fold.loadingLine"), "nothing written for the default")
+            testWindows.preferences.store.set(false, forKey: "fold.loadingLine")
+            XCTAssertFalse(reloadedPreferences().showsLoadingLine)
+            testWindows.preferences.store.set(true, forKey: "fold.loadingLine")
+            XCTAssertTrue(reloadedPreferences().showsLoadingLine, "turned on by hand, it stays on")
         }
     }
 
     func testSameTabAcrossSpacesIsOffByDefaultAndFindable() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             let key = "pins.sameTab"
             XCTAssertFalse(prefs.pinsSameTab)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             let row = SettingsIndex.item(key)
             XCTAssertEqual(row?.keys, [key])
             // A line of More for spaces, under Advanced, beside the other
@@ -335,7 +335,7 @@ final class SettingsIndexTests: XCTestCase {
                 XCTAssertTrue(SettingsIndex.applies(row, prefs))
             }
             XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
-            XCTAssertTrue(Preferences().pinsSameTab)
+            XCTAssertTrue(reloadedPreferences().pinsSameTab)
         }
     }
 
@@ -343,7 +343,7 @@ final class SettingsIndexTests: XCTestCase {
     /// or off, and kept.
     func testDarkLayerSitsInTheGlassRow() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             guard let row = SettingsIndex.item("window.glass.dark") else { return XCTFail("no row") }
             XCTAssertEqual(prefs.glassDark, 0)
             XCTAssertEqual(row.within, "window.glass")
@@ -356,7 +356,7 @@ final class SettingsIndexTests: XCTestCase {
                 XCTAssertTrue(SettingsIndex.applies(row, prefs))
             }
             prefs.glassDark = 0.5
-            XCTAssertEqual(Preferences().glassDark, 0.5)
+            XCTAssertEqual(reloadedPreferences().glassDark, 0.5)
         }
     }
 
@@ -364,7 +364,7 @@ final class SettingsIndexTests: XCTestCase {
     /// space's Colour…, which has no Glass section then: they name Glass.
     func testGlassLinesDimmedSayWhatTheyNeed() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             for key in ["window.glass.grain", "window.glass.clear"] {
                 guard let row = SettingsIndex.item(key) else { return XCTFail(key) }
                 XCTAssertTrue(SettingsIndex.find("grain").contains { $0.id == "window.glass.grain" })
@@ -388,7 +388,7 @@ final class SettingsIndexTests: XCTestCase {
     func testFullScreenCardSearchNamesBothRequirements() throws {
         let row = try XCTUnwrap(SettingsIndex.find("full screen").first { $0.id == "layout.cardsFullScreen" })
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             prefs.sidebar = true
             prefs.cards = false
             XCTAssertFalse(SettingsIndex.applies(row, prefs))
@@ -402,25 +402,25 @@ final class SettingsIndexTests: XCTestCase {
 
     func testInWindowFullScreenIsFindableAndOffByDefault() {
         let key = InWindowFullScreen.key
-        let saved = Store.settings.object(forKey: key)
+        let saved = testWindows.preferences.store.object(forKey: key)
         defer {
-            Store.settings.set(saved, forKey: key)
+            testWindows.preferences.store.set(saved, forKey: key)
             InWindowFullScreen.updatePages()
         }
-        Store.settings.removeObject(forKey: key)
-        let prefs = Preferences()
+        testWindows.preferences.store.removeObject(forKey: key)
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.fullScreenInWindow)
         let row = SettingsIndex.find("in-window fullscreen").first { $0.id == key }
         XCTAssertEqual(row?.within, "fullscreen.extras")
         XCTAssertEqual(row?.advanced, true)
         XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
-        XCTAssertTrue(Preferences().fullScreenInWindow)
+        XCTAssertTrue(reloadedPreferences().fullScreenInWindow)
         XCTAssertTrue(SettingsIndex.apply(key, false, to: prefs))
-        XCTAssertFalse(Preferences().fullScreenInWindow)
+        XCTAssertFalse(reloadedPreferences().fullScreenInWindow)
     }
 
     func testKeepBrowsingOnSeparateDesktopHidesWithInWindowFullScreen() {
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         let row = SettingsIndex.item("fullscreen.keepsWindow")
         XCTAssertNotNil(row)
         prefs.fullScreenInWindow = false
@@ -434,7 +434,7 @@ final class SettingsIndexTests: XCTestCase {
     func testStrongPasswordSuggestionsRequireAppleSavingAndFilling() throws {
         let item = try XCTUnwrap(SettingsIndex.item("passwords.generate"))
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.generatesPasswords)
             prefs.applePasswords = true
             prefs.fillsPasswords = true
@@ -443,7 +443,7 @@ final class SettingsIndexTests: XCTestCase {
             prefs.savesToApplePasswords = true
             if #available(macOS 15.4, *) { XCTAssertTrue(SettingsIndex.applies(item, prefs)) }
             prefs.generatesPasswords = true
-            XCTAssertTrue(Preferences().generatesPasswords)
+            XCTAssertTrue(reloadedPreferences().generatesPasswords)
             prefs.fillsPasswords = false
             XCTAssertFalse(SettingsIndex.applies(item, prefs))
         }
@@ -459,7 +459,7 @@ final class SettingsIndexTests: XCTestCase {
             (\.savesToApplePasswords, "passwords.apple.save")
         ]
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             for (key, _) in requirements { prefs[keyPath: key] = true }
             guard #available(macOS 15.4, *) else {
                 XCTAssertFalse(SettingsIndex.applies(item, prefs))
@@ -489,13 +489,13 @@ final class SettingsIndexTests: XCTestCase {
         let id = "passwords.apple.save"
         let row = try XCTUnwrap(SettingsIndex.item(id))
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.savesToApplePasswords)
             XCTAssertFalse(SettingsIndex.applies(row, prefs))
             prefs.applePasswords = true
             if #available(macOS 15.4, *) { XCTAssertTrue(SettingsIndex.applies(row, prefs)) }
             prefs.savesToApplePasswords = true
-            XCTAssertTrue(Preferences().savesToApplePasswords)
+            XCTAssertTrue(reloadedPreferences().savesToApplePasswords)
             XCTAssertEqual(row.page, .passwords)
             XCTAssertEqual(row.within, "passwords.apple")
             XCTAssertTrue(SettingsIndex.find("save apple passwords").contains { $0.id == id })
@@ -508,11 +508,11 @@ final class SettingsIndexTests: XCTestCase {
     func testStayConnectedAfterQuitIsOffUnlessChosen() {
         fresh {
             let key = "passwords.apple.keep"
-            XCTAssertFalse(Preferences().appleStaysConnected)
-            XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
-            let prefs = Preferences()
+            XCTAssertFalse(reloadedPreferences().appleStaysConnected)
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key), "nothing written for the default")
+            let prefs = reloadedPreferences()
             prefs.appleStaysConnected = true
-            XCTAssertTrue(Preferences().appleStaysConnected, "turned on, it stands")
+            XCTAssertTrue(reloadedPreferences().appleStaysConnected, "turned on, it stands")
 
             let row = SettingsIndex.item(key)
             XCTAssertEqual(row?.keys, [key])
@@ -532,12 +532,12 @@ final class SettingsIndexTests: XCTestCase {
     /// the switch is turned on; then it stays on.
     func testTabMemoryOffUnlessTurnedOn() {
         fresh {
-            XCTAssertFalse(Preferences().showsTabMemory)
-            XCTAssertNil(Store.settings.object(forKey: "tabs.memory"), "nothing written for the default")
-            Store.settings.set(false, forKey: "tabs.memory")
-            XCTAssertFalse(Preferences().showsTabMemory)
-            Store.settings.set(true, forKey: "tabs.memory")
-            XCTAssertTrue(Preferences().showsTabMemory, "turned on by hand, it stays on")
+            XCTAssertFalse(reloadedPreferences().showsTabMemory)
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "tabs.memory"), "nothing written for the default")
+            testWindows.preferences.store.set(false, forKey: "tabs.memory")
+            XCTAssertFalse(reloadedPreferences().showsTabMemory)
+            testWindows.preferences.store.set(true, forKey: "tabs.memory")
+            XCTAssertTrue(reloadedPreferences().showsTabMemory, "turned on by hand, it stays on")
             // Found by the words a person would type.
             for word in ["tab memory", "memory on hover", "ram"] {
                 XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "tabs.memory" }, word)
@@ -548,12 +548,12 @@ final class SettingsIndexTests: XCTestCase {
     func testPullRequestStatusIsOptInAndFindable() {
         fresh {
             let key = "tabs.pullRequestStatus"
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.showsPullRequestStatus)
-            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key))
             XCTAssertTrue(SettingsIndex.find("GitHub PR").contains { $0.id == key })
             XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
-            XCTAssertTrue(Preferences().showsPullRequestStatus)
+            XCTAssertTrue(reloadedPreferences().showsPullRequestStatus)
         }
     }
 
@@ -561,10 +561,10 @@ final class SettingsIndexTests: XCTestCase {
     /// turned on, and found by the words a person would type.
     func testPinColoursOffUnlessTurnedOn() {
         fresh {
-            XCTAssertFalse(Preferences().pinColours)
-            XCTAssertNil(Store.settings.object(forKey: "pins.colours"), "nothing written for the default")
-            Store.settings.set(true, forKey: "pins.colours")
-            XCTAssertTrue(Preferences().pinColours, "turned on by hand, it stays on")
+            XCTAssertFalse(reloadedPreferences().pinColours)
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "pins.colours"), "nothing written for the default")
+            testWindows.preferences.store.set(true, forKey: "pins.colours")
+            XCTAssertTrue(reloadedPreferences().pinColours, "turned on by hand, it stays on")
             for word in ["arc", "border", "ring", "dim"] {
                 XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "pins.colours" }, word)
             }
@@ -586,71 +586,71 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
         }
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.ringsKeptAwakeTabs)
-            XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key), "nothing written for the default")
             prefs.ringsKeptAwakeTabs = true
-            XCTAssertTrue(Preferences().ringsKeptAwakeTabs, "turned on by hand, it stays on")
+            XCTAssertTrue(reloadedPreferences().ringsKeptAwakeTabs, "turned on by hand, it stays on")
             prefs.ringsKeptAwakeTabs = false
-            XCTAssertFalse(Preferences().ringsKeptAwakeTabs)
+            XCTAssertFalse(reloadedPreferences().ringsKeptAwakeTabs)
         }
     }
 
     func testExplicitChoicesStand() {
         fresh {
-            Store.settings.set(false, forKey: "pages.120")
-            Store.settings.set(false, forKey: "swipe.history")
-            Store.settings.set(false, forKey: "tabs.address")
-            Store.settings.set(false, forKey: "links.show")
-            Store.settings.set(false, forKey: "float.flicks")
-            Store.settings.set(false, forKey: "pins.home")
-            let prefs = Preferences()
+            testWindows.preferences.store.set(false, forKey: "pages.120")
+            testWindows.preferences.store.set(false, forKey: "swipe.history")
+            testWindows.preferences.store.set(false, forKey: "tabs.address")
+            testWindows.preferences.store.set(false, forKey: "links.show")
+            testWindows.preferences.store.set(false, forKey: "float.flicks")
+            testWindows.preferences.store.set(false, forKey: "pins.home")
+            let prefs = reloadedPreferences()
             XCTAssertEqual(prefs.fastPages, .never)
             XCTAssertFalse(prefs.holdsHistory)
             XCTAssertFalse(prefs.showsAddress)
             XCTAssertFalse(prefs.showsLinks)
             XCTAssertFalse(prefs.floatFlicks)
             XCTAssertFalse(prefs.pinsKeepSite, "one off, the other never set: off")
-            Store.settings.set(true, forKey: "pins.peek")
-            XCTAssertTrue(Preferences().pinsKeepSite, "either on: on")
-            Store.settings.set(true, forKey: "pages.120")
-            XCTAssertEqual(Preferences().fastPages, .always)
+            testWindows.preferences.store.set(true, forKey: "pins.peek")
+            XCTAssertTrue(reloadedPreferences().pinsKeepSite, "either on: on")
+            testWindows.preferences.store.set(true, forKey: "pages.120")
+            XCTAssertEqual(reloadedPreferences().fastPages, .always)
         }
     }
 
     func testMergedControlsWriteTheOldKeys() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             prefs.tabsLayout = .right
-            XCTAssertEqual(Store.settings.object(forKey: "sidebar") as? Bool, true)
-            XCTAssertEqual(Store.settings.string(forKey: "sidebar.position"), "right")
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "sidebar") as? Bool, true)
+            XCTAssertEqual(testWindows.preferences.store.string(forKey: "sidebar.position"), "right")
             prefs.tabsLayout = .top
-            XCTAssertEqual(Store.settings.object(forKey: "sidebar") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "sidebar") as? Bool, false)
             prefs.sleepChoice = .never
-            XCTAssertEqual(Store.settings.object(forKey: "tabs.sleep") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "tabs.sleep") as? Bool, false)
             prefs.sleepChoice = .sooner
-            XCTAssertEqual(Store.settings.object(forKey: "tabs.sleep") as? Bool, true)
-            XCTAssertEqual(Store.settings.string(forKey: SleepPace.key), "sooner")
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "tabs.sleep") as? Bool, true)
+            XCTAssertEqual(testWindows.preferences.store.string(forKey: SleepPace.key), "sooner")
             prefs.floatOwn = .tabsOrApps
-            XCTAssertEqual(Store.settings.object(forKey: "float.leave") as? Bool, true)
-            XCTAssertEqual(Store.settings.object(forKey: "float.away") as? Bool, true)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "float.leave") as? Bool, true)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "float.away") as? Bool, true)
             prefs.floatOwn = .never
-            XCTAssertEqual(Store.settings.object(forKey: "float.leave") as? Bool, false)
-            XCTAssertEqual(Store.settings.object(forKey: "float.away") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "float.leave") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "float.away") as? Bool, false)
             prefs.pinsKeepSite = false
-            XCTAssertEqual(Store.settings.object(forKey: "pins.home") as? Bool, false)
-            XCTAssertEqual(Store.settings.object(forKey: "pins.peek") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "pins.home") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "pins.peek") as? Bool, false)
             prefs.peekChoice = .off
-            XCTAssertEqual(Store.settings.object(forKey: "links.peek") as? Bool, false)
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "links.peek") as? Bool, false)
             prefs.peekChoice = .optionCommand
-            XCTAssertEqual(Store.settings.object(forKey: "links.peek") as? Bool, true)
-            XCTAssertEqual(Store.settings.string(forKey: "links.peekClick"), "optionCommand")
+            XCTAssertEqual(testWindows.preferences.store.object(forKey: "links.peek") as? Bool, true)
+            XCTAssertEqual(testWindows.preferences.store.string(forKey: "links.peekClick"), "optionCommand")
         }
     }
 
     func testSetUpLikeArcAndUndo() {
         fresh {
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             prefs.pinsKeepSite = false
             // On by default since a35ea540: written off so Set Up has it
             // to turn on, and Undo to put back.
@@ -674,22 +674,22 @@ final class SettingsIndexTests: XCTestCase {
     /// and Off takes the key away again rather than writing an empty one.
     func testShiftEngineOffUntilPicked() {
         fresh {
-            XCTAssertNil(Preferences().shiftEngine)
-            XCTAssertNil(Store.settings.object(forKey: "search.shift"), "nothing written just for reading it")
-            let prefs = Preferences()
+            XCTAssertNil(reloadedPreferences().shiftEngine)
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "search.shift"), "nothing written just for reading it")
+            let prefs = reloadedPreferences()
             prefs.shiftEngine = .google
-            XCTAssertEqual(Store.settings.string(forKey: "search.shift"), "google")
-            XCTAssertEqual(Preferences().shiftEngine, .google)
+            XCTAssertEqual(testWindows.preferences.store.string(forKey: "search.shift"), "google")
+            XCTAssertEqual(reloadedPreferences().shiftEngine, .google)
             prefs.shiftEngine = .custom
             prefs.shiftCustom = "https://example.com/?q=%s"
-            let again = Preferences()
+            let again = reloadedPreferences()
             XCTAssertEqual(again.shiftEngine, .custom)
             XCTAssertEqual(again.shiftCustom, "https://example.com/?q=%s")
             prefs.shiftEngine = nil
-            XCTAssertNil(Store.settings.object(forKey: "search.shift"))
-            XCTAssertNil(Preferences().shiftEngine)
-            Store.settings.set("not-an-engine", forKey: "search.shift")
-            XCTAssertNil(Preferences().shiftEngine, "an unknown name reads as off")
+            XCTAssertNil(testWindows.preferences.store.object(forKey: "search.shift"))
+            XCTAssertNil(reloadedPreferences().shiftEngine)
+            testWindows.preferences.store.set("not-an-engine", forKey: "search.shift")
+            XCTAssertNil(reloadedPreferences().shiftEngine, "an unknown name reads as off")
         }
     }
 
@@ -700,13 +700,13 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.drawn.contains { $0.id == row.id })
         XCTAssertEqual(toggle.within, row.id)
         XCTAssertTrue(SettingsIndex.find("Separate extensions").contains { $0.id == toggle.id })
-        XCTAssertTrue(SettingsIndex.applies(row, Preferences()))
+        XCTAssertTrue(SettingsIndex.applies(row, reloadedPreferences()))
     }
 
     func testProfileExtensionsFollowTheProfileCountAndKeepTheChoice() throws {
         guard #available(macOS 15.4, *) else { return }
-        let profiles = Profiles.shared
-        let prefs = Shared.prefs
+        let profiles = testWindows.directory.profiles
+        let prefs = testWindows.preferences
         let before = prefs.profileExtensions
         defer { prefs.profileExtensions = before }
         let toggle = try XCTUnwrap(SettingsIndex.item("profiles.extensions"))
@@ -751,7 +751,7 @@ final class SettingsIndexTests: XCTestCase {
     /// A line found with its row is drawn once, under that row; found
     /// alone, it is a row of the results.
     func testALineFoundWithItsRowIsDrawnOnce() {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = prefs.roomyTabs
         let beforeSide = prefs.sidebar
         defer {
@@ -763,10 +763,10 @@ final class SettingsIndexTests: XCTestCase {
         let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), prefs)
         XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
         XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
-        let closing = SettingsIndex.drawnOnce(SettingsIndex.find("⌘W"), Shared.prefs)
+        let closing = SettingsIndex.drawnOnce(SettingsIndex.find("⌘W"), testWindows.preferences)
         XCTAssertTrue(closing.contains { $0.id == "tabs.closeShortcut" })
         XCTAssertFalse(closing.contains { $0.within == "tabs.closeShortcut" }, closing.map(\.id).description)
-        let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
+        let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), testWindows.preferences)
         XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
         // A line its row leaves out, as things are set, is still found.
         prefs.roomyTabs = false
@@ -826,18 +826,18 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(HomeTheme.stored("gradient"), .gradient)
         XCTAssertNil(HomeTheme.stored("not-a-theme"))
         let keys = ["home.theme", "home.shuffle", "home.tuning"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
-        Store.settings.set("stickers", forKey: "home.theme")
-        Store.settings.set(true, forKey: "home.shuffle")
-        Store.settings.set(#"{"pack":"ocean","intensity":0.5}"#, forKey: "home.tuning")
-        let prefs = Preferences()
+        let saved = keys.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
+        defer { for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) } }
+        testWindows.preferences.store.set("stickers", forKey: "home.theme")
+        testWindows.preferences.store.set(true, forKey: "home.shuffle")
+        testWindows.preferences.store.set(#"{"pack":"ocean","intensity":0.5}"#, forKey: "home.tuning")
+        let prefs = reloadedPreferences()
         XCTAssertEqual(prefs.homeTheme, .off)
         XCTAssertFalse(HomeBackground.behind(prefs))
         prefs.reread()
         XCTAssertEqual(prefs.homeTheme, .off)
-        XCTAssertEqual(Store.settings.string(forKey: "home.theme"), "stickers", "the line is left as it was")
-        XCTAssertEqual(Store.settings.object(forKey: "home.shuffle") as? Bool, true)
+        XCTAssertEqual(testWindows.preferences.store.string(forKey: "home.theme"), "stickers", "the line is left as it was")
+        XCTAssertEqual(testWindows.preferences.store.object(forKey: "home.shuffle") as? Bool, true)
         XCTAssertEqual(prefs.homeTuning.pack, .ocean, "the pack is still read, so it is written back with the rest")
     }
 
@@ -873,15 +873,15 @@ final class SettingsIndexTests: XCTestCase {
 
     func testFloatingColumnInEdgeToEdgeModeIsOffByDefaultFindableAndDrivesColumnFloats() {
         let keys = ["sidebar", "layout.cards", "sidebar.floating"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        let saved = keys.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
         defer {
-            for (key, value) in saved { Store.settings.set(value, forKey: key) }
+            for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) }
         }
-        keys.forEach(Store.settings.removeObject(forKey:))
+        keys.forEach(testWindows.preferences.store.removeObject(forKey:))
 
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.floatingColumn)
-        XCTAssertNil(Store.settings.object(forKey: "sidebar.floating"))
+        XCTAssertNil(testWindows.preferences.store.object(forKey: "sidebar.floating"))
 
         let row = SettingsIndex.item("sidebar.floating")
         XCTAssertEqual(row?.within, "window.column")
@@ -900,7 +900,7 @@ final class SettingsIndexTests: XCTestCase {
             prefs.sidebar = true
         }
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.prefs.sidebar = true
         browser.prefs.cards = false
@@ -909,16 +909,16 @@ final class SettingsIndexTests: XCTestCase {
 
         XCTAssertTrue(SettingsIndex.apply("sidebar.floating", true, to: browser.prefs))
         XCTAssertTrue(browser.prefs.floatingColumn)
-        XCTAssertTrue(Preferences().floatingColumn)
+        XCTAssertTrue(reloadedPreferences().floatingColumn)
         XCTAssertTrue(browser.columnFloats, "Folded sidebar floats as a rounded card in Edge to edge mode when enabled")
     }
 
     func testRememberedDownloadFolderIsScopedAndTemporary() throws {
         let keys = ["downloads.ask", "downloads.rememberFolder"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
-        keys.forEach(Store.settings.removeObject(forKey:))
-        let prefs = Preferences()
+        let saved = keys.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
+        defer { for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) } }
+        keys.forEach(testWindows.preferences.store.removeObject(forKey:))
+        let prefs = reloadedPreferences()
         let row = try XCTUnwrap(SettingsIndex.item("downloads.rememberFolder"))
         XCTAssertFalse(SettingsIndex.applies(row, prefs))
         prefs.asksWhereToSave = true
@@ -936,7 +936,7 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(prefs.downloadPanelFolder(for: nil, defaultFolder: base), base)
         let other = Preferences.DownloadScope(profile: scope.profile, space: UUID())
         XCTAssertEqual(prefs.downloadPanelFolder(for: other, defaultFolder: base), base)
-        XCTAssertEqual(Preferences().downloadPanelFolder(for: scope, defaultFolder: base), base)
+        XCTAssertEqual(reloadedPreferences().downloadPanelFolder(for: scope, defaultFolder: base), base)
         prefs.remembersDownloadFolder = false
         prefs.remembersDownloadFolder = true
         XCTAssertEqual(prefs.downloadPanelFolder(for: scope, defaultFolder: base), base)
@@ -948,9 +948,9 @@ final class SettingsIndexTests: XCTestCase {
     func testLiveReflowIsOffByDefaultFindableAndTurnsOn() {
         fresh {
             let key = "sidebar.liveReflow"
-            let prefs = Preferences()
+            let prefs = reloadedPreferences()
             XCTAssertFalse(prefs.liveReflow)
-            XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
+            XCTAssertNil(testWindows.preferences.store.object(forKey: key), "nothing written for the default")
             let row = SettingsIndex.item(key)
             XCTAssertEqual(row?.within, "window.column")
             XCTAssertEqual(row?.advanced, true)
@@ -962,30 +962,30 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
             XCTAssertTrue(prefs.liveReflow)
             XCTAssertEqual(SettingsIndex.values(prefs)[key] as? Bool, true)
-            XCTAssertTrue(Preferences().liveReflow, "kept across launches")
+            XCTAssertTrue(reloadedPreferences().liveReflow, "kept across launches")
         }
     }
 
     func testDownloadSpeedIsOptInAndFindable() {
-        let saved = Store.settings.object(forKey: "downloads.speed")
-        defer { Store.settings.set(saved, forKey: "downloads.speed") }
-        Store.settings.removeObject(forKey: "downloads.speed")
-        let prefs = Preferences()
+        let saved = testWindows.preferences.store.object(forKey: "downloads.speed")
+        defer { testWindows.preferences.store.set(saved, forKey: "downloads.speed") }
+        testWindows.preferences.store.removeObject(forKey: "downloads.speed")
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.showsDownloadSpeed)
         XCTAssertTrue(SettingsIndex.find("download speed").contains { $0.id == "downloads.speed" })
         XCTAssertTrue(SettingsIndex.apply("downloads.speed", true, to: prefs))
         XCTAssertTrue(prefs.showsDownloadSpeed)
-        XCTAssertTrue(Preferences().showsDownloadSpeed)
+        XCTAssertTrue(reloadedPreferences().showsDownloadSpeed)
     }
 
     func testDownloadIconsAreOffByDefaultAndFindable() {
-        let saved = Store.settings.object(forKey: "downloads.icons")
-        defer { Store.settings.set(saved, forKey: "downloads.icons") }
-        Store.settings.removeObject(forKey: "downloads.icons")
+        let saved = testWindows.preferences.store.object(forKey: "downloads.icons")
+        defer { testWindows.preferences.store.set(saved, forKey: "downloads.icons") }
+        testWindows.preferences.store.removeObject(forKey: "downloads.icons")
 
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.downloadIcons, "a download's buttons keep their words unless asked")
-        XCTAssertNil(Store.settings.object(forKey: "downloads.icons"))
+        XCTAssertNil(testWindows.preferences.store.object(forKey: "downloads.icons"))
 
         let row = SettingsIndex.item("downloads.icons")
         XCTAssertEqual(row?.page, .general)
@@ -996,22 +996,22 @@ final class SettingsIndexTests: XCTestCase {
 
         XCTAssertTrue(SettingsIndex.apply("downloads.icons", true, to: prefs))
         XCTAssertTrue(prefs.downloadIcons)
-        XCTAssertTrue(Preferences().downloadIcons, "kept across launches")
+        XCTAssertTrue(reloadedPreferences().downloadIcons, "kept across launches")
     }
     /// Idea 1772: the trackpad's taps on back and forward swipes are on for
     /// everyone and can be turned off from Mouse and key habits.
     func testSwipeTapsAreOnByDefaultFindableAndTurnOff() {
-        let saved = Store.settings.object(forKey: "swipe.taps")
+        let saved = testWindows.preferences.store.object(forKey: "swipe.taps")
         defer {
-            Store.settings.set(saved, forKey: "swipe.taps")
-            PageView.swipeTaps = Store.settings.object(forKey: "swipe.taps") as? Bool ?? true
+            testWindows.preferences.store.set(saved, forKey: "swipe.taps")
+            PageView.swipeTaps = testWindows.preferences.store.object(forKey: "swipe.taps") as? Bool ?? true
         }
-        Store.settings.removeObject(forKey: "swipe.taps")
+        testWindows.preferences.store.removeObject(forKey: "swipe.taps")
 
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         XCTAssertTrue(prefs.swipeTaps, "the taps stay as they were for everyone who never touched it")
         XCTAssertTrue(PageView.swipeTaps)
-        XCTAssertNil(Store.settings.object(forKey: "swipe.taps"))
+        XCTAssertNil(testWindows.preferences.store.object(forKey: "swipe.taps"))
 
         let row = SettingsIndex.item("swipe.taps")
         XCTAssertEqual(row?.within, "mouse.habits")
@@ -1024,7 +1024,7 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertFalse(prefs.swipeTaps)
         XCTAssertFalse(PageView.swipeTaps, "the swipe reads it at once")
         XCTAssertEqual(SettingsIndex.values(prefs)["swipe.taps"] as? Bool, false)
-        XCTAssertFalse(Preferences().swipeTaps, "kept across launches")
+        XCTAssertFalse(reloadedPreferences().swipeTaps, "kept across launches")
     }
 
     /// The order of spaces is changed from the Spaces row's list: the row

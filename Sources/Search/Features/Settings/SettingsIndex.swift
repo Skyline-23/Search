@@ -1550,12 +1550,12 @@ enum SettingsIndex {
         case "address.panelBeside": return prefs.toolbar
         case "address.panelToolbar": return prefs.toolbar && prefs.panelToolbarBeside
         case "profiles.extensions":
-            if #available(macOS 15.4, *) { return Profiles.shared.several }
+            if #available(macOS 15.4, *) { return prefs.multipleProfiles }
             return false
-        case "profiles.oneWindow": return Profiles.shared.several
+        case "profiles.oneWindow": return prefs.multipleProfiles
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
         case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
-        case "spaces.buttons.everyProfile": return prefs.showsSpaceButtons && prefs.profilesInOneWindow && Profiles.shared.several
+        case "spaces.buttons.everyProfile": return prefs.showsSpaceButtons && prefs.profilesInOneWindow && prefs.multipleProfiles
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
         case "tabs.newRowTop": return prefs.sidebar

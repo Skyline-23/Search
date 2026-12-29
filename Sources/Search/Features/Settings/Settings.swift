@@ -27,12 +27,12 @@ struct SettingsPanel: View {
 
     @ObservedObject private var updater = Updater.shared
     @ObservedObject private var spotify = SpotifyPlayer.shared
-    @ObservedObject private var shield = Shield.shared
+    @ObservedObject private var shield: Shield
     @ObservedObject private var sync = Sync.shared
     @ObservedObject private var icloud = ICloudSync.shared
     /// The keys rows name, as Settings › Shortcuts has them now.
-    @ObservedObject private var shortcuts = ShortcutStore.shared
-    @ObservedObject private var profiles = Profiles.shared
+    @ObservedObject private var shortcuts: ShortcutStore
+    @ObservedObject private var profiles: Profiles
     @State private var isDefault = Links.isDefault
     /// Whether Search opens email links, and which app does now.
     @State private var mailDefault = Mail.isDefault
@@ -43,7 +43,7 @@ struct SettingsPanel: View {
     @State private var passkeyAccess = Passkeys.access
     /// A site shortcut being written, kept out of Preferences until it's saved.
     @State private var draft: Keyword?
-    @State private var page: Page = Page.named(Store.settings.string(forKey: "settings.page") ?? "") ?? .general
+    @State private var page: Page
     /// The chosen section's white: one, slid from row to row as the tab
     /// column slides its live tab's (Side.swift), and never taken away. Made
     /// again under the row picked (matchedGeometryEffect), it was there at
@@ -59,14 +59,30 @@ struct SettingsPanel: View {
     /// The retired switches whose line says otherwise than what is built in
     /// (Retired.earlier), as they were when Settings opened: a row stays
     /// while its switch is flipped, and goes the next time.
-    @State private var earlier = Retired.earlier()
+    @State private var earlier: [Retired.Switch]
     /// What Set Up Like Arc changed, for Undo.
     @ObservedObject private var likeArc = LikeArc.shared
     /// What's New's dot, until it's opened once after an update.
-    @State private var newsDot = WhatsNew.unopened()
+    @State private var newsDot: Bool
     /// What's New › Worth a look, read once as the section opens: a row
     /// switched on there stays rather than vanishing under the hand.
     @State private var worth: [String]?
+
+    init(browser: Browser, prefs: Preferences, asked: String? = nil, found: String? = nil,
+         tabID: UUID? = nil, news: WhatsNew.Release? = nil) {
+        self.browser = browser
+        self.prefs = prefs
+        self.asked = asked
+        self.found = found
+        self.tabID = tabID
+        self.news = news
+        profiles = browser.profileStores.profiles
+        shortcuts = browser.windows.shortcuts
+        shield = browser.pageServices.loading.shield
+        _page = State(initialValue: Page.named(prefs.store.string(forKey: "settings.page") ?? "") ?? .general)
+        _earlier = State(initialValue: Retired.earlier(prefs.store))
+        _newsDot = State(initialValue: WhatsNew.unopened(prefs.store))
+    }
 
     enum Page: String, CaseIterable, Identifiable {
         case general, appearance, themes, tabs, browsing, spaces, signIns, passwords, privacy, ai, extensions, keyboard, about
@@ -184,12 +200,12 @@ struct SettingsPanel: View {
 
     private func sawNews() {
         if worth == nil {
-            let ids = WhatsNew.worthALook(prefs)
+            let ids = WhatsNew.worthALook(prefs, prefs.store)
             worth = ids
-            WhatsNew.sawWorth(ids)
+            WhatsNew.sawWorth(ids, prefs.store)
         }
         guard newsDot else { return }
-        WhatsNew.opened()
+        WhatsNew.opened(prefs.store)
         newsDot = false
     }
 
@@ -208,7 +224,7 @@ struct SettingsPanel: View {
         .onAppear { follow(asked) }
         .onChange(of: asked) { _, asked in follow(asked) }
         .onChange(of: page) { _, page in
-            Store.settings.set(page.rawValue, forKey: "settings.page")
+            prefs.store.set(page.rawValue, forKey: "settings.page")
             browser.settingsMoved(to: page)
         }
     }
@@ -264,7 +280,7 @@ struct SettingsPanel: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.16), radius: 34, y: 12)
-        .onChange(of: page) { _, page in Store.settings.set(page.rawValue, forKey: "settings.page") }
+        .onChange(of: page) { _, page in prefs.store.set(page.rawValue, forKey: "settings.page") }
     }
 
     // MARK: - the rail
@@ -545,7 +561,7 @@ struct SettingsPanel: View {
                 if let navigation = SettingsIndex.item("keys.singleNavigation") {
                     Card { row(navigation) }
                 }
-                ShortcutsPage(browser: browser, store: .shared, prefs: prefs)
+                ShortcutsPage(browser: browser, store: shortcuts, prefs: prefs)
             }
         case .privacy:
             groups(of: page)
@@ -1584,7 +1600,7 @@ struct SettingsPanel: View {
         case "privacy.forget":
             if !searched {
                 Group {
-                    PermissionSites(browser: browser, prefs: prefs)
+                    PermissionSites(browser: browser, prefs: prefs, notifications: browser.webPermissions.notifications())
                     PopupSiteList(prefs: prefs)
                     AppSiteList(prefs: prefs)
                 }
@@ -1637,7 +1653,7 @@ struct SettingsPanel: View {
         case "contacts.fill":
             if !searched, prefs.fillsCards { SavedCardsSettings(browser: browser).under() }
         case "downloads.folder":
-            ProfileDownloads(prefs: prefs).under()
+            ProfileDownloads(prefs: prefs, profiles: profiles).under()
         case "profiles":
             if !searched || searching {
                 ProfileList(browser: browser)
@@ -1933,7 +1949,7 @@ private func shortPath(_ folder: URL) -> String {
 /// given one of their own; a space's own folder still comes first.
 private struct ProfileDownloads: View {
     @ObservedObject var prefs: Preferences
-    @ObservedObject var profiles = Profiles.shared
+    @ObservedObject var profiles: Profiles
 
     var body: some View {
         if profiles.several {
@@ -2515,7 +2531,7 @@ struct Pill: View {
 private struct PermissionSites: View {
     let browser: Browser
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var notifications = SiteNotifications.shared
+    @ObservedObject var notifications: SiteNotifications
     @State private var query = ""
     @FocusState private var searching: Bool
     @State private var kind: CaptureChoices.Kind?
