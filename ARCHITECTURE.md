@@ -2,9 +2,22 @@
 
 > [!IMPORTANT]
 > **In progress · downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
-> [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Remaining work](#remaining-work) · [Pilot measurements](#pilot-measurements)
+> [Why PureDI](#why-puredi) · [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Remaining work](#remaining-work) · [Pilot measurements](#pilot-measurements)
 >
 > The target describes the proposed end state for this fork. Implementation and validation are ongoing. The performance tables cover the initial pilot.
+
+## Why PureDI
+
+I wanted to answer a small question about autofill. What if a user leaves the page while authentication is still pending? [The test](https://github.com/Skyline-23/Search/blob/dad35bb8/Tests/SearchTests/Features/Autofill/SignInServicesTests.swift#L85-L121) gives each window its own provider, decides when to answer and checks that a late reply cannot trigger a password read. The same approach helped in four other parts of Search.
+
+| Scenario | What changed in the fork | What the test checks |
+| --- | --- | --- |
+| [Extension updates](https://github.com/Skyline-23/Search/commit/dad35bb8) | The old test registered a URL protocol and changed the shared proxy session. The update checker and downloader now take an `ExtensionRequests` provider. The app uses its proxy and the test supplies a local response. | [Hold the first request open](https://github.com/Skyline-23/Search/blob/dad35bb8/Tests/SearchTests/Features/Extensions/ExtensionUpdateTests.swift#L101-L125), ask again and observe one request. Fail it, then check that a retry reaches the provider. |
+| [Client certificates](https://github.com/Skyline-23/Search/commit/17f9a912) | An injected identity source lets a test pause discovery or credential creation without relying on the Mac’s keychain contents. | [Navigate before resuming](https://github.com/Skyline-23/Search/blob/dad35bb8/Tests/SearchTests/Features/Permissions/ClientCertificateFlowTests.swift#L149-L181). No choice is remembered. Closing the tab releases both waiting requests, and a late answer cannot complete them again. |
+| [Tab memory limits](https://github.com/Skyline-23/Search/commit/7e8b7adf) | The old check accepted a memory reading but still consulted global preferences. A test can now supply the timer and meter for one application and change its settings during a sample. | [Turn the limit off mid-sample](https://github.com/Skyline-23/Search/blob/dad35bb8/Tests/SearchTests/Web/Pages/PageLimitTests.swift#L292-L324). The old tab stays awake. A second registry’s timer cannot trigger the first registry’s meter. |
+| [Bookmark menus](https://github.com/Skyline-23/Search/commit/e54e0346) | Each window registry owns its menu and focus state. Callers previously used `BookmarkMenu.shared`. | [Create two registries in one process](https://github.com/Skyline-23/Search/blob/dad35bb8/Tests/SearchTests/App/WindowScopeTests.swift#L15-L29). Switch focus in the first and check that the second menu still follows its own window. |
+
+The common design decision is who supplies a dependency and how long it lives. A concrete menu owned by a registry is enough for the last case. A replaceable provider is useful when a test needs to control an external response. SwiftPM can enforce code boundaries independently of either choice.
 
 ## Target architecture
 
@@ -36,7 +49,7 @@ flowchart TD
 
 ### How a feature receives dependencies
 
-`App/Composition` assembles production services and creates windows. Split `AppDependencies` and `WebServices` into feature-specific inputs at that boundary. A feature cannot look up arbitrary services through a global registry or a general-purpose container.
+`App/Composition` assembles production services and creates windows. Keep the full application graph there and pass smaller inputs to each feature. A feature cannot look up arbitrary services through a global registry or a general-purpose container.
 
 For example, the autofill session receives account and authorization providers for Vault, Apple Passwords and passkeys. It owns the current selection. Before applying a delayed reply it checks the request and document identity. Its tests construct separate providers and stores directly, without copying `AppDependencies.live`.
 
@@ -70,9 +83,9 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 
 ### Completion criteria
 
-- **Feature boundaries.** Split [WebServices](Sources/Search/App/Composition/WindowDependencies.swift) and [AppDependencies](Sources/Search/App/Composition/AppDependencies.swift) by feature. Review direct `Shared.windows` calls and document any remaining app-wide access.
-- **Test isolation.** Replace `AppDependencies.live` fixtures. Check that independent windows can receive replies in reverse order without sharing selections or writing to production stores.
-- **Modular tests.** Separate feature tests from AppKit and WebKit integration tests. Compare build, setup and execution times for affected targets and the full suite. Check for missing tests and order dependence.
+- **Feature boundaries.** Review [window inputs](Sources/Search/App/Composition/WindowDependencies.swift), [application wiring](Sources/Search/App/Composition/AppDependencies.swift) and direct `Shared.windows` calls and document any remaining app-wide access.
+- **Test isolation.** Run isolated fixtures in different orders and check for writes to production stores.
+- **Modular tests.** Use the [feature suites](Tests/README.md) to compare build, setup and execution times for affected targets and the full suite. Check for missing tests and order dependence.
 - **Responsiveness.** Check late replies after navigation and profile changes. Run the full app and package suites, report failures and skips, and repeat Release measurements at 118 and 418 tabs. Include main-loop delays, operation time, memory and the scroll and space-switch regressions.
 
 ## Current directory layout
