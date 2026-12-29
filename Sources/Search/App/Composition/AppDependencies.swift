@@ -12,6 +12,7 @@ struct AppDependencies {
     let fetches: Fetches
     let web: WebServices
     let automation: AutomationServices
+    var historyImport: HistoryImport
     var imports: FileImports
     var exports: FileExports
     var signIn: () -> SignInServices
@@ -30,6 +31,7 @@ struct AppDependencies {
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),
         automation: AutomationServices(bench: { .shared }, agents: { .shared }),
+        historyImport: HistoryImport(worker: HistoryMergeWorker()),
         imports: FileImports(), exports: FileExports(),
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
         profile: { ProfileDependencies.live(for: Spaces.profile(of: $0)) },

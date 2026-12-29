@@ -100,22 +100,21 @@ extension Browser {
         }
     }
 
-    /// The other browser's history, into this one's. Off the main thread for
-    /// the reading; the merge itself is a moment.
+    /// Pin the destination before asking another browser for its file.
+    /// Changing space or deleting a profile during that read must never
+    /// redirect an import to a different store.
     func takePlaces(from source: ImportSource, profile: String? = nil, then done: @escaping (Int) -> Void) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let places = source.places(profile: profile)
-            DispatchQueue.main.async {
-                // The profile's history, the one its first space shares,
-                // whichever space is on screen: not a signed-out space's own.
-                let history = self.profileStores.mainHistory()
-                for place in places {
-                    history.take(place.url, title: place.title, count: place.count, last: place.last)
+        let history = profileStores.mainHistory()
+        let importer = windows.application.historyImport
+        Task { @MainActor in
+            let places = await withCheckedContinuation { reply in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    reply.resume(returning: source.places(profile: profile))
                 }
-                history.settle()
-                ImportRecords.note(source.name, places: places.count)
-                done(places.count)
             }
+            let count = await importer.apply(places, to: history)
+            if !history.retired { ImportRecords.note(source.name, places: count) }
+            done(count)
         }
     }
 
@@ -252,18 +251,10 @@ extension Browser {
                 let history = profileStores.mainHistory()
                 fileImport?.completed = 0
                 fileImport?.total = found.places.count
-                for batch in stride(from: 0, to: found.places.count, by: 200) {
-                    guard !control.isCancelled else { break }
-                    let end = min(batch + 200, found.places.count)
-                    for place in found.places[batch..<end] {
-                        history.take(place.url, title: place.title, count: place.count, last: place.last)
-                        places += 1
-                    }
-                    fileImport?.completed = places
-                    fileImport?.total = found.places.count
-                    await Task.yield()
+                places = await windows.application.historyImport.apply(found.places, to: history, control: control) { count in
+                    fileImport?.completed = count
                 }
-                if places > 0 { history.settle() }
+                if history.retired { control.cancel() }
             }
             if !found.passwords.isEmpty && !control.isCancelled {
                 fileImport?.message = "Saving passwords…"

@@ -443,7 +443,7 @@ enum Chromium {
 
     // MARK: - where they have been
 
-    struct Place {
+    struct Place: Sendable {
         let url: URL
         let title: String
         let count: Int
