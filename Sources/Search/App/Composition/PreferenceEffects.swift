@@ -8,16 +8,18 @@ extension PreferenceEnvironment {
     private static let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
     private static let addressMark = SwitchMark(service: "com.officecommun.search.scripting.setURL")
 
-    static var live: Self {
+    static func application(directory: ProfileDirectory, agents: AgentAccess, windows: Browsers?) -> Self {
         var input = Self(testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: Store.folder),
-                         permitted: permitted, authorize: authorize, forgetAgents: { AgentAccess.live.trust.forgetAll() },
+                         permitted: permitted, authorize: authorize, forgetAgents: { agents.trust.forgetAll() },
                          downloads: downloads,
                          darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
-                         multipleProfiles: { Shared.directory.profiles.several },
+                         multipleProfiles: { directory.profiles.several },
                          entitledToPasskeys: { Preferences.entitledToPasskeys },
                          spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
                          inlinePredictions: { Preferences.macPredicts })
-        input.delivery = input.effects.sink(receiveValue: apply)
+        input.delivery = input.effects.sink { [weak windows] effect in
+            apply(effect, windows: windows)
+        }
         return input
     }
 
@@ -48,12 +50,12 @@ extension PreferenceEnvironment {
             ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
 
-    private static func apply(_ effect: Effect) {
+    private static func apply(_ effect: Effect, windows: Browsers?) {
         switch effect {
         case .initialAppearance(let value): NSApplication.shared.appearance = value.appearance
         case .appearance(let value): value.apply()
         case .iCloudSync(let enabled):
-            let cloud = Shared.windows.synchronization.cloud
+            guard let cloud = windows?.synchronization.cloud else { return }
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): SpotifyPlayer.shared.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
@@ -76,10 +78,10 @@ extension PreferenceEnvironment {
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value)
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
         case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value, in: .standard)
-        case .inspectors: Browser.coatOpenInspectors(in: Shared.windows.all)
+        case .inspectors: Browser.coatOpenInspectors(in: windows?.all ?? [])
         case .fullScreen: InWindowFullScreen.updatePages()
         case .installUpdates: Updater.shared.install()
-        case .unmerge: Shared.windows.unmerge()
+        case .unmerge: windows?.unmerge()
         case .substitutions: Substitution.register()
         }
     }

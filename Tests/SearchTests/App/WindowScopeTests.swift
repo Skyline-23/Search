@@ -267,17 +267,23 @@ final class WindowScopeTests: XCTestCase {
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
             var shortcuts: ShortcutStore { fallback.shortcuts }
+            var directory: ProfileDirectory { fallback.directory }
+            var preferences: Preferences { fallback.preferences }
             func makeSync(in windows: Browsers) -> SyncServices {
                 XCTFail("A fresh launch must not initialize synchronization")
                 return fallback.makeSync(in: windows)
             }
-            func makeDependencies() -> AppDependencies {
+            func makeDependencies(in windows: Browsers) -> AppDependencies {
                 XCTFail("A fresh launch must finish before services and windows start")
                 return fallback
             }
         }
+        let inputs = isolatedApplication()
         let windows = Browsers(pins: .isolated, records: records, sessions: rows,
-                               application: UnexpectedStart(fallback: isolatedApplication()))
+                               application: UnexpectedStart(fallback: inputs))
+        XCTAssertTrue(windows.preferences === inputs.preferences)
+        XCTAssertTrue(windows.directory === inputs.directory)
+        XCTAssertTrue(windows.shortcuts === inputs.tools.shortcuts)
         windows.startFresh(spaces: [space], settings: store)
         XCTAssertEqual(rows.writes.map(\.space), [space.id])
         XCTAssertTrue(rows.writes.allSatisfy(\.immediately))

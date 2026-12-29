@@ -5,7 +5,9 @@ import Foundation
 @MainActor
 protocol ApplicationSource {
     var shortcuts: ShortcutStore { get }
-    func makeDependencies() -> AppDependencies
+    var preferences: Preferences { get }
+    var directory: ProfileDirectory { get }
+    func makeDependencies(in windows: Browsers) -> AppDependencies
     // File and History menus can ask about iCloud before the first
     // window. They must not start WebKit or allocate a folder device.
     func makeSync(in windows: Browsers) -> SyncServices
@@ -29,7 +31,7 @@ struct AppDependencies: ApplicationSource {
 
     var shortcuts: ShortcutStore { tools.shortcuts }
     var defaults: UserDefaults { preferences.store }
-    func makeDependencies() -> AppDependencies { self }
+    func makeDependencies(in windows: Browsers) -> AppDependencies { self }
 
     func makeSync(in windows: Browsers) -> SyncServices {
         SyncServices(library: SyncLibrary(windows: windows, preferences: preferences, directory: directory),

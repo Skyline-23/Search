@@ -32,16 +32,13 @@ struct ProfileArchives: ProfileFileBackups {
     func wrote(_ file: URL, _ data: Data) { Backups.wrote(file, data) }
 }
 
-extension ProfileFiles {
-    static var application: Self { Self(folder: Store.folder, backups: ProfileArchives()) }
-}
-
 extension ProfileDirectory {
-    static func production() -> ProfileDirectory {
+    static func production(settings: UserDefaults, folder: URL, deletion: any ProfileDeleting) -> ProfileDirectory {
+        let files = ProfileFiles(folder: folder, backups: ProfileArchives())
         let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData()),
                                          libraries: ProfileLibraries(files: DiskLibraries()),
-                                         storage: DiskProfiles(files: .application, settings: Store.settings),
-                                         deletion: AppProfileDeletion())
+                                         storage: DiskProfiles(files: files, settings: settings),
+                                         deletion: deletion)
         // Only the running application's sync adapters use process notifications.
         directory.changeForwarding = directory.changes.sink { spaces in
             NotificationCenter.default.post(name: Spaces.changed, object: spaces)

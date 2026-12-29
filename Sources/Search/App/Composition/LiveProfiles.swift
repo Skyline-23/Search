@@ -3,9 +3,11 @@ import WebKit
 /// Resolve windows only when closing a profile. Reading the catalogue at
 /// launch must not create a window, load its history or start its services.
 @MainActor
-struct AppProfileDeletion: ProfileDeleting {
+final class AppProfileDeletion: ProfileDeleting {
+    weak var windows: Browsers?
+
     func remove(_ id: UUID) {
-        let windows = Shared.windows
+        guard let windows else { return }
         ProfileRemoval(windows: windows, cleanup: LiveProfileCleanup(windows: windows)).remove(id)
     }
 }

@@ -6,7 +6,7 @@ import SwiftUI
 // un nouveau search dans une autre window").
 //
 // Each window has a Browser of its own: its tabs, the space it shows, its
-// field and panels. What every window shares lives in `Shared` — settings,
+// field and panels. What every window shares belongs to its application — settings,
 // History, bookmarks, downloads — and the spaces and pins are the same
 // everywhere: each window shows one space at a time, of its own choosing.
 //
@@ -352,9 +352,9 @@ final class Browsers {
     let records: WindowRecords
     let sessions: any SessionRows
     private let source: any ApplicationSource
-    private lazy var application = source.makeDependencies()
+    private lazy var application = source.makeDependencies(in: self)
     private(set) lazy var synchronization = source.makeSync(in: self)
-    var preferences: Preferences { application.preferences }
+    var preferences: Preferences { source.preferences }
     var fetches: Fetches { application.tools.fetches }
     private(set) lazy var enrollment = OptIn.Enrollment(store: preferences.store, site: application.tools.news)
     private(set) lazy var quitConfirmation = QuitConfirmation(settings: preferences.store)
@@ -369,7 +369,7 @@ final class Browsers {
     private(set) lazy var bookmarkMenu = BookmarkMenu(windows: self, icons: pageServices.display.icons)
     private(set) lazy var automation = AutomationServices(windows: self, access: application.agentAccess)
     private(set) lazy var pageServices = application.makePages(in: self)
-    var directory: ProfileDirectory { application.directory }
+    var directory: ProfileDirectory { source.directory }
     var fileTransfers: TransferServices { application.fileTransfers }
     private let input: WindowInput?
     private var iconSites: AnyCancellable?

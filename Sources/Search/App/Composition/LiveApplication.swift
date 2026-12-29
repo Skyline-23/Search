@@ -9,24 +9,46 @@ struct LiveCookiePolicy: PageLoadPrerequisite {
     }
 }
 
-extension AgentAccess {
-    static let live = AgentAccess(folder: Store.file("Agent"), vault: KeychainVault.agents)
-}
-
-/// Process-owned adapters are only selected here. Resolving a window or
-/// a test fixture never falls back to these providers implicitly.
-struct LiveApplication: ApplicationSource {
+/// The registry retains the source, which constructs one set of adapters
+/// for this launch. Keep the catalogue, preferences and sync independently
+/// lazy so menu creation cannot start page or download services.
+@MainActor
+final class LiveApplication: ApplicationSource {
+    private let settings: UserDefaults
+    private let folder: URL
+    private let deletion = AppProfileDeletion()
     private let sync = SyncEnvironment.application
-    let shortcuts = ShortcutStore(settings: Store.settings)
+    private weak var registry: Browsers?
+    private lazy var agentAccess = AgentAccess(folder: folder.appendingPathComponent("Agent"),
+                                               vault: KeychainVault.agents)
+    private(set) lazy var shortcuts = ShortcutStore(settings: settings)
+    private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder, deletion: deletion)
+    private(set) lazy var preferences = Preferences(
+        store: settings, environment: .application(directory: directory, agents: agentAccess, windows: registry))
+
+    init(settings: UserDefaults, folder: URL) {
+        self.settings = settings
+        self.folder = folder
+    }
+
+    func makeWindows() -> Browsers {
+        precondition(registry == nil)
+        let rows = DiskSessionRows()
+        let pins = PinLibrary(files: .disk(sessions: rows, directory: directory), changes: .default)
+        let windows = Browsers(pins: pins, records: .disk, sessions: rows, input: .application, application: self)
+        registry = windows
+        deletion.windows = windows
+        return windows
+    }
 
     func makeSync(in windows: Browsers) -> SyncServices {
-        SyncServices(library: SyncLibrary(windows: windows, preferences: Shared.prefs, directory: Shared.directory),
+        SyncServices(library: SyncLibrary(windows: windows, preferences: preferences, directory: directory),
                      environment: sync)
     }
 
-    func makeDependencies() -> AppDependencies {
-        let preferences = Shared.prefs
-        let notifications = SiteNotifications(preferences: preferences, windows: Shared.windows,
+    func makeDependencies(in windows: Browsers) -> AppDependencies {
+        precondition(registry === windows)
+        let notifications = SiteNotifications(preferences: preferences, windows: windows,
                                               deliver: !Store.testing)
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
@@ -59,18 +81,18 @@ struct LiveApplication: ApplicationSource {
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )
         return AppDependencies(
-            preferences: preferences, directory: Shared.directory, agentAccess: .live,
+            preferences: preferences, directory: directory, agentAccess: agentAccess,
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
-            tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
+            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: Shared.fetches,
                                shortcuts: shortcuts, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,
                                                       preferences: preferences)),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
-            search: ApplicationSearch(devices: Shared.windows.synchronization),
+            search: ApplicationSearch(devices: windows.synchronization),
             sync: sync,
             launch: FirstWindow.production()
         )
