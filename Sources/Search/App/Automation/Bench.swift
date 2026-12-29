@@ -5209,23 +5209,18 @@ final class Bench {
             // that reached it, and the floating video. Hidden test runs only.
             guard Store.testing, NSApp.isHidden else { answer(["error": "seam is for hidden test runs"]); return }
             guard let window = browser.window else { answer(["error": "seam needs the browser's window"]); return }
-            if request["real"] as? Bool == true {
-                BenchSeams.fullScreen = nil
-                BenchSeams.visible = nil
-                BenchSeams.restore(window)
-            }
-            if request["fullScreen"] is Bool || request["visible"] is Bool || request["count"] is Bool
-                || request["minimized"] is Bool { BenchSeams.fake(window) }
-            if let on = request["minimized"] as? Bool { BenchSeams.minimized = on }
-            if request["real"] as? Bool == true { BenchSeams.minimized = nil }
-            if let on = request["fullScreen"] as? Bool { BenchSeams.fullScreen = on }
-            if request["count"] as? Bool == true { BenchSeams.escapes = 0; BenchSeams.toggles = 0 }
+            let real = request["real"] as? Bool == true
+            if real { BenchSeams.restore(window) }
+            let simulate = request["fullScreen"] is Bool || request["visible"] is Bool
+                || request["count"] is Bool || request["minimized"] is Bool
+            let seam = simulate ? BenchSeams.fake(window) : BenchSeams.current(window)
+            if !real, let on = request["minimized"] as? Bool { seam?.minimized = on }
+            if let on = request["fullScreen"] as? Bool { seam?.fullScreen = on }
+            if request["count"] as? Bool == true { seam?.escapes = 0; seam?.toggles = 0 }
             if let on = request["visible"] as? Bool {
-                BenchSeams.visible = on
+                seam?.visible = on
                 NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
             }
-            // "drawn": the page in front drawn as if seen, so it hears its
-            // video scrolled past ("past" in the answer, ScrolledPast.swift).
             if request["drawn"] as? Bool == true, let tab = browser.active {
                 NativePiP.setOcclusionDetection(tab.web, enabled: false)
             }
@@ -5255,7 +5250,7 @@ final class Bench {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 0.3)) {
                 answer(["fullScreen": window.styleMask.contains(.fullScreen), "visible": window.occlusionState.contains(.visible),
-                        "escapes": BenchSeams.escapes, "toggles": BenchSeams.toggles,
+                        "escapes": seam?.escapes ?? 0, "toggles": seam?.toggles ?? 0,
                         "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
                         "playing": browser.active?.playingVideo ?? false,
                         "past": ScrolledPast.said,
