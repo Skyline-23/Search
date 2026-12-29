@@ -71,23 +71,24 @@ final class WebsitePopupTests: XCTestCase {
     func testWebsitePopupDoesNotRestoreOrWritePinsAndSessions() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let popup = Browser(record: WindowRecord(), websitePopup: true)
+        let registry = isolatedWindows()
+        let popup = registry.makeWindow(record: WindowRecord(), websitePopup: true)
         XCTAssertTrue(popup.isPopup)
         XCTAssertNil(popup.extensionPopup)
         XCTAssertTrue(popup.tabs.isEmpty, "a popup must not construct a blank page or restore pins")
         XCTAssertTrue(popup.parkedTabs.isEmpty, "a popup must not warm other Spaces")
-        let oldPins = Shared.windows.pins.defs(popup.spaceID)
+        let oldPins = registry.pins.defs(popup.spaceID)
         let pins = [PinDef(id: UUID(), letter: "P", home: "https://pin.invalid", title: "Pin", name: nil)]
-        Shared.windows.pins.set(popup.spaceID, pins, from: popup)
-        defer { Shared.windows.pins.set(popup.spaceID, oldPins, from: popup) }
+        registry.pins.set(popup.spaceID, pins, from: popup)
+        defer { registry.pins.set(popup.spaceID, oldPins, from: popup) }
         let before = popup.record.rows
         popup.writeSession(now: true)
         popup.pinsChanged(in: popup.spaceID)
-        XCTAssertEqual(Shared.windows.pins.defs(popup.spaceID), pins, "opening a popup must not erase a Space's pins")
+        XCTAssertEqual(registry.pins.defs(popup.spaceID), pins, "opening a popup must not erase a Space's pins")
         XCTAssertEqual(popup.record.rows.count, before.count)
         XCTAssertTrue(popup.tabs.isEmpty, "pin changes must not add hidden tabs")
         registerForTest(popup)
-        XCTAssertFalse(Shared.windows.saved.contains { $0 === popup })
+        XCTAssertFalse(registry.saved.contains { $0 === popup })
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible })
     }
 }

@@ -153,7 +153,7 @@ final class ShortcutTests: XCTestCase {
     func testSingleKeyNavigationYieldsToPageHandlersAndFocusedControls() async throws {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
+        registerForTest(browser)
         browser.welcoming = false
         browser.newsShowing = false
         let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".html")

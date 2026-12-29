@@ -198,14 +198,14 @@ final class ScreenPermissionTests: XCTestCase {
     }
 
     func testClosingTheLastWindowCancelsWithoutDiscardingItsTabs() async throws {
-        let (browser, tab, frame) = try await fixture()
+        let (browser, tab, frame) = try await fixture(in: isolatedWindows())
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         browser.window = window
         registerForTest(browser)
         defer { browser.closeAll(); browser.window = nil }
         var replies: [Int] = []
         ask(browser, tab, frame) { replies.append($0) }
-        Shared.windows.closing(window)
+        browser.windows.closing(window)
         XCTAssertTrue(browser.shut)
         XCTAssertTrue(browser.tabs.contains { $0 === tab })
         XCTAssertEqual(replies, [0])
@@ -518,13 +518,13 @@ final class ScreenPermissionTests: XCTestCase {
                                   systemAudio: false, decisionHandler: reply)
     }
 
-    private func fixture(shy: Bool = false) async throws -> (Browser, Tab, WKFrameInfo) {
+    private func fixture(shy: Bool = false, in registry: Browsers? = nil) async throws -> (Browser, Tab, WKFrameInfo) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         XCTAssertTrue(Store.testing)
-        let browser = Browser(record: WindowRecord())
+        let browser = (registry ?? Shared.windows).makeWindow(record: WindowRecord())
         browser.forgetCaptureChoices()
-        let tab = Tab(shy: shy)
+        let tab = Tab(services: browser.pageServices, shy: shy)
         browser.prepare(tab)
         browser.insert(tab, at: browser.tabs.count)
         browser.select(tab)

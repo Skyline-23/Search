@@ -15,19 +15,20 @@ final class SidePanelRetirementTests: XCTestCase {
     }
 
     func testRetiringAWindowLetsItsPanelAndAllBindingsGo() throws {
-        let browser = Browser(record: WindowRecord())
-        let other = Browser(record: WindowRecord())
+        let registry = isolatedWindows()
+        let browser = registry.makeWindow(record: WindowRecord())
+        let other = registry.makeWindow(record: WindowRecord())
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         let otherWindow = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         otherWindow.isReleasedWhenClosed = false
         browser.window = window
         other.window = otherWindow
-        Shared.windows.register(browser)
-        Shared.windows.register(other)
+        registry.register(browser)
+        registry.register(other)
         let pages = SidePanelPages.shared
-        let first = Tab(shy: true)
-        let second = Tab()
+        let first = Tab(services: browser.pageServices, shy: true)
+        let second = Tab(services: browser.pageServices)
         let url = try XCTUnwrap(URL(string: "about:blank"))
         let content = SidePanelContent.page(extensionID: "gone", url: url, tab: first.id)
         defer {
@@ -36,8 +37,8 @@ final class SidePanelRetirementTests: XCTestCase {
             pages.unbind(first.id, in: browser)
             pages.unbind(second.id, in: browser)
             pages.unbind(second.id, in: other)
-            if Shared.windows.all.contains(where: { $0 === browser }) { Shared.windows.discard(browser) }
-            Shared.windows.discard(other)
+            if registry.all.contains(where: { $0 === browser }) { registry.discard(browser) }
+            registry.discard(other)
             browser.window = nil
             other.window = nil
         }
@@ -53,9 +54,9 @@ final class SidePanelRetirementTests: XCTestCase {
         XCTAssertNotNil(pages.web(in: browser))
         XCTAssertNotNil(pages.bound(to: second.id, in: browser))
 
-        Shared.windows.closing(window)
+        registry.closing(window)
 
-        XCTAssertFalse(Shared.windows.all.contains { $0 === browser })
+        XCTAssertFalse(registry.all.contains { $0 === browser })
         XCTAssertNil(pages.web(in: browser), "the retired window's panel page goes")
         XCTAssertNil(pages.bound(to: first.id, in: browser))
         XCTAssertNil(pages.bound(to: second.id, in: browser), "bindings for other tabs go too")
@@ -66,15 +67,16 @@ final class SidePanelRetirementTests: XCTestCase {
     }
 
     func testClosingTheLastWindowKeepsItsPanel() throws {
-        let browser = Browser(record: WindowRecord())
+        let registry = isolatedWindows()
+        let browser = registry.makeWindow(record: WindowRecord())
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        Shared.windows.register(browser)
+        registry.register(browser)
         let pages = SidePanelPages.shared
         defer {
             pages.drop(in: browser)
-            Shared.windows.discard(browser)
+            registry.discard(browser)
             browser.window = nil
         }
         let url = try XCTUnwrap(URL(string: "about:blank"))
@@ -83,7 +85,7 @@ final class SidePanelRetirementTests: XCTestCase {
         browser.sidePanelShown = true
         let web = try XCTUnwrap(pages.web(in: browser))
 
-        Shared.windows.closing(window)
+        registry.closing(window)
 
         XCTAssertTrue(browser.shut)
         XCTAssertTrue(pages.web(in: browser) === web)
