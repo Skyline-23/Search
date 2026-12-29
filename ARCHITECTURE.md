@@ -116,7 +116,7 @@ The next experiment below measures **the first queued job** during preparation a
 
 ### How soon can the main actor run another job?
 
-[ResponsivenessTests](Tests/SearchTests/ResponsivenessTests.swift) queues a main-actor job immediately before starting the operation. Wait is the time until that job begins. Elapsed is the time until the operation returns. The job can run after the call returns, so wait may exceed elapsed. Wait and elapsed columns show medians in milliseconds, with 36 observations per path from three runs of 12 alternating pairs. P95 uses the nearest rank. [Raw worker samples](Benchmarks/2917/workers.csv) include the order within each run.
+[ResponsivenessTests](Tests/SearchTests/App/Diagnostics/ResponsivenessTests.swift) queues a main-actor job immediately before starting the operation. Wait is the time until that job begins. Elapsed is the time until the operation returns. The job can run after the call returns, so wait may exceed elapsed. Wait and elapsed columns show medians in milliseconds, with 36 observations per path from three runs of 12 alternating pairs. P95 uses the nearest rank. [Raw worker samples](Benchmarks/2917/workers.csv) include the order within each run.
 
 | Workload | Main wait, direct → worker | P95 wait, direct → worker | Elapsed, direct → worker |
 | --- | ---: | ---: | ---: |
