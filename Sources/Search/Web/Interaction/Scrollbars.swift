@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ObjectiveC
 
 // Scroll bars that fade away when nothing is scrolling, even with System
@@ -13,35 +14,34 @@ import ObjectiveC
 // lists. Off, the Mac's answer is given as it always was.
 
 @MainActor
-enum Scrollbars {
-    /// Settings › Appearance › Window › Fade scroll bars when scrolling stops.
-    static var fade = false {
-        didSet {
-            guard fade != oldValue else { return }
-            overlay = fade
-            if fade { install() }
-            // WebKit hears this and tells every page's process (see
-            // WebProcessPool's scroller style observer); a page already up
-            // changes at once.
-            NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
-        }
+final class Scrollbars {
+    private var preference: AnyCancellable?
+    private var override: AnyCancellable?
+
+    /// Only the application composition connects preferences to AppKit.
+    /// A detached preferences model cannot change an unrelated window.
+    func follow(_ fade: Published<Bool>.Publisher) {
+        preference = fade.removeDuplicates().sink { [weak self] on in self?.apply(on) }
     }
 
-    private static var installed = false
-    /// `fade`, for AppKit to read from whichever thread asks.
-    nonisolated(unsafe) private static var overlay = false
-
-    /// Once, the first time it is turned on: AppKit's answer, looked at first.
-    private static func install() {
-        guard !installed else { return }
-        let pick = #selector(getter: NSScroller.preferredScrollerStyle)
-        guard let method = class_getClassMethod(NSScroller.self, pick) else { return }
-        installed = true
-        typealias Style = @convention(c) (AnyClass, Selector) -> Int
-        let original = unsafeBitCast(method_getImplementation(method), to: Style.self)
-        let block: @convention(block) (AnyClass) -> Int = { cls in
-            overlay ? NSScroller.Style.overlay.rawValue : original(cls, pick)
+    private func apply(_ on: Bool) {
+        guard on else { override = nil; return }
+        let selector = #selector(getter: NSScroller.preferredScrollerStyle)
+        guard override == nil, let method = class_getClassMethod(NSScroller.self, selector) else { return }
+        // AppKit can ask from another thread. The temporary implementation
+        // has no captures and reads no mutable Swift state.
+        let style: @convention(c) (AnyClass, Selector) -> Int = { _, _ in NSScroller.Style.overlay.rawValue }
+        let replacement = unsafeBitCast(style, to: IMP.self)
+        let previous = method_setImplementation(method, replacement)
+        let changed = NSScroller.preferredScrollerStyleDidChangeNotification
+        override = AnyCancellable {
+            // Leave a subsequent implementation installed by AppKit alone.
+            guard unsafeBitCast(method_getImplementation(method), to: UInt.self)
+                    == unsafeBitCast(replacement, to: UInt.self) else { return }
+            method_setImplementation(method, previous)
+            NotificationCenter.default.post(name: changed, object: nil)
         }
-        method_setImplementation(method, imp_implementationWithBlock(block))
+        // WebKit forwards this change to existing page processes.
+        NotificationCenter.default.post(name: changed, object: nil)
     }
 }

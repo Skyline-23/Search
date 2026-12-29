@@ -84,7 +84,6 @@ extension PreferenceEnvironment {
             guard let cloud = windows?.synchronization.cloud else { return }
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): windows?.spotify.setEnabled(value)
-        case .scrollbars(let value): Scrollbars.fade = value
         case .forgetPasswords: windows?.passwordProtection.forget()
         case .forgetCards: windows?.cardKeeper.proof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)

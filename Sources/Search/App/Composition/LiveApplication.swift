@@ -71,10 +71,12 @@ final class LiveApplication: ApplicationSource {
     private(set) lazy var directory = ProfileDirectory.production(settings: settings, backups: backups, writer: writer,
                                                                  deletion: deletion, proxy: proxy)
     private lazy var network = WebsiteNetwork(stores: directory.websites)
+    private lazy var scrollbars = Scrollbars()
     private(set) lazy var preferences: Preferences = {
         let preferences = Preferences(
             store: settings, environment: .application(folder: folder, directory: directory,
                                                         agents: agentAccess, bench: benchApproval, windows: registry))
+        scrollbars.follow(preferences.$scrollbarsFade)
         network.follow(preferences.$keepsSignIns.eraseToAnyPublisher())
         return preferences
     }()

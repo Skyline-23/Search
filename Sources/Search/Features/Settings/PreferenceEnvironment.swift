@@ -38,7 +38,6 @@ struct PreferenceEnvironment {
         case appearance(Look)
         case spotify(Bool)
         case iCloudSync(Bool)
-        case scrollbars(Bool)
         case forgetPasswords
         case forgetCards
         case autocorrect(Bool)

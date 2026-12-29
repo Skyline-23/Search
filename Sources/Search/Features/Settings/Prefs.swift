@@ -851,7 +851,6 @@ final class Preferences: ObservableObject {
     @Published var scrollbarsFade: Bool {
         didSet {
             store.set(scrollbarsFade, forKey: "scrollbars.fade")
-            environment.effects.send(.scrollbars(scrollbarsFade))
         }
     }
     /// How wide it is before the tabs across the top.
@@ -2549,9 +2548,7 @@ final class Preferences: ObservableObject {
         panelToolbar = store.bool(forKey: "address.panelToolbar")
         floatingAddressOnCommand = store.bool(forKey: "address.floatingOnCommand")
         floatingAddressOnClick = store.bool(forKey: "address.floatingOnClick")
-        let fades = store.bool(forKey: "scrollbars.fade")
-        scrollbarsFade = fades
-        environment.effects.send(.scrollbars(fades))
+        scrollbarsFade = store.bool(forKey: "scrollbars.fade")
         addressWidth = store.string(forKey: "address.width").flatMap(AddressWidth.init) ?? .small
         addressPlace = store.string(forKey: "address.place").flatMap(AddressPlace.init) ?? .side
         glass = store.bool(forKey: "window.glass")
