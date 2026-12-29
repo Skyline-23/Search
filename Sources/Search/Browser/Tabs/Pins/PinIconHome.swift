@@ -61,7 +61,7 @@ struct PinIconHome: ViewModifier {
                 // Before the row's own click: a gesture on the icon is asked
                 // first, so the row's click doesn't also open the address.
                 .onTapGesture {
-                    guard TabClick.flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
+                    guard browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
                     PinIconHome.clicked(tab, in: browser)
                 }
                 .background { if Store.testing { Spot(id: tab.id) } }

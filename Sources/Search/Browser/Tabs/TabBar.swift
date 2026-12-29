@@ -1270,12 +1270,12 @@ private struct TabPill: View, Equatable {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
-        .modifier(OneClick(double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
-            guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+        .modifier(OneClick(clicks: browser.windows.tabDrag.clicks, double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
+            guard !selectedOnPress, browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             // A pinned square is already its page: a click on it does no more.
             guard !(live && pinned) else { return }
             browser.clearTabSelection()
-            if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }
+            if live { browser.clickedTabOnScreen(tab, clicks: browser.windows.tabDrag.clicks.count) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
         // Its page plays sound, or was muted: the icons-only tile's speaker,
@@ -1354,7 +1354,7 @@ private struct TabPill: View, Equatable {
             // The cross alone; the rest of the tab still edits its address.
             .overlay {
                 if live && !crossBeside {
-                    CloseClick(armed: compactCross, tab: tab.id, act: close)
+                    CloseClick(clicks: browser.windows.tabDrag.clicks, armed: compactCross, tab: tab.id, act: close)
                         .frame(width: 22, height: 22)
                 }
             }
@@ -1375,7 +1375,7 @@ private struct TabPill: View, Equatable {
                                 .help(crossHelp)
                                 .transition(.opacity)
                         }
-                        CloseClick(armed: compactCross, tab: tab.id, act: close)
+                        CloseClick(clicks: browser.windows.tabDrag.clicks, armed: compactCross, tab: tab.id, act: close)
                             .frame(width: 20, height: 22)
                     }
                     .padding(.trailing, Metrics.tabTrail - 2)
@@ -1476,7 +1476,7 @@ private struct TabPill: View, Equatable {
             // cross shows (see CloseClick).
             .overlay {
                 if !editing {
-                    CloseClick(armed: hovering, tab: tab.id, act: close)
+                    CloseClick(clicks: browser.windows.tabDrag.clicks, armed: hovering, tab: tab.id, act: close)
                         .frame(width: 30, height: 28)
                 }
             }
@@ -2579,7 +2579,7 @@ struct TabPress: ViewModifier {
     static let travel: CGFloat = 4
 
     func body(content: Content) -> some View {
-        _ = TabClick.watching
+        let clicks = drag.clicks
         return content.onLongPressGesture(minimumDuration: .infinity, maximumDistance: TabPress.travel, pressing: { down in
             pressing?.wrappedValue = down
             if !down {
@@ -2587,7 +2587,7 @@ struct TabPress: ViewModifier {
                 // did stands until the release, so the release can't take
                 // it for a fresh click on the tab now on screen.
                 if NSEvent.pressedMouseButtons & 1 != 0 {
-                    TabPress.untilRelease { selected = false; drag.openedAt = nil }
+                    drag.keepSelectionUntilRelease($selected)
                     return
                 }
                 // The row's release handler must see which press selected it.
@@ -2603,9 +2603,9 @@ struct TabPress: ViewModifier {
             drag.openedAt = nil
             // A press on the tab's cross closes it, and never brings it
             // forward first (#1783).
-            guard enabled, TabClick.flags.intersection([.command, .control, .shift, .option]).isEmpty,
-                  !TabPress.otherButton, !CloseClick.holds, !standsAside() else { return }
-            if let again, TabClick.clicks == 2 {
+            guard enabled, clicks.flags.intersection([.command, .control, .shift, .option]).isEmpty,
+                  !TabPress.otherButton, !clicks.heldByCross, !standsAside() else { return }
+            if let again, clicks.count == 2 {
                 selected = false
                 again(opened)
                 return
@@ -2625,17 +2625,6 @@ struct TabPress: ViewModifier {
         if let type = NSApp.currentEvent?.type { return type == .rightMouseDown || type == .otherMouseDown }
         let buttons = NSEvent.pressedMouseButtons
         return buttons != 0 && buttons & 1 == 0
-    }
-
-    /// Once, at the left button's release.
-    private static func untilRelease(_ act: @escaping () -> Void) {
-        var monitor: Any?
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { event in
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            DispatchQueue.main.async(execute: act)
-            return event
-        }
     }
 }
 
@@ -2664,10 +2653,10 @@ struct ModifiedTabClick: ViewModifier {
     var allowsOptionActions = true
 
     func body(content: Content) -> some View {
-        _ = TabClick.watching
+        let clicks = browser.windows.tabDrag.clicks
         return content.simultaneousGesture(TapGesture().onEnded {
             guard enabled else { return }
-            let modifiers = TabClick.flags.intersection([.command, .shift, .option, .control])
+            let modifiers = clicks.flags.intersection([.command, .shift, .option, .control])
             switch modifiers {
             case [.option, .shift]:
                 guard allowsOptionActions else { return }
@@ -2683,50 +2672,9 @@ struct ModifiedTabClick: ViewModifier {
     }
 }
 
-/// The keys held with the click a tab is answering, read the same way by
-/// the press, the click and the modified click. A tap gesture ends after
-/// AppKit has let go of its event, so NSApp.currentEvent is gone by then.
-/// Only a click just made counts (`fresh`); otherwise the keys held now.
-@MainActor
-enum TabClick {
-    private static var last: (flags: NSEvent.ModifierFlags, at: TimeInterval)?
-    /// The left button's last press: how many clicks AppKit counted it as.
-    private static var down: (count: Int, at: TimeInterval)?
-    /// How long a click's keys are its own: a press answers on the way down
-    /// and a tap on the way up, well within this.
-    static let fresh: TimeInterval = 0.5
-    /// Watching the app's left-button events, from the first tab drawn.
-    static let watching: Any? = NSEvent.addLocalMonitorForEvents(
-        matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
-    ) { event in
-        MainActor.assumeIsolated {
-            TabClick.last = (event.modifierFlags, event.timestamp)
-            if event.type == .leftMouseDown {
-                TabClick.down = (event.clickCount, event.timestamp)
-                CloseClick.pressed()
-            }
-        }
-        return event
-    }
-
-    static var flags: NSEvent.ModifierFlags {
-        if let last, ProcessInfo.processInfo.systemUptime - last.at < fresh { return last.flags }
-        return NSEvent.modifierFlags
-    }
-
-    /// The clicks the press just made is the latest of, as AppKit counts
-    /// them (2 for a double-click's second), or 1 for none just made.
-    static var clicks: Int {
-        if let down, ProcessInfo.processInfo.systemUptime - down.at < fresh { return down.count }
-        return 1
-    }
-
-    /// For tests: no click remembered.
-    static func forget() { last = nil; down = nil }
-}
-
 /// One gesture or the other, never the two together.
 struct OneClick: ViewModifier {
+    let clicks: TabClicks
     let double: Bool
     /// A click that is a control's, not the tab's: a speaker in the row.
     var standsAside: () -> Bool = { false }
@@ -2738,7 +2686,7 @@ struct OneClick: ViewModifier {
     /// dropped the drag that had picked it up.
     func body(content: Content) -> some View {
         // Never a click on a cross in it, which closes and does no more.
-        content.onTapGesture(count: double ? 2 : 1) { if !CloseClick.holds, !standsAside() { act() } }
+        content.onTapGesture(count: double ? 2 : 1) { if !clicks.heldByCross, !standsAside() { act() } }
     }
 }
 
@@ -2757,39 +2705,32 @@ struct OneClick: ViewModifier {
 /// video out, as going to another tab does (idea 1233, #1783). The tab's
 /// own gestures ask `holds` and stand back.
 struct CloseClick: NSViewRepresentable {
-    /// The left button's press a cross took, by its time, and when it was
-    /// let go: what the tab's gestures, hearing the same click, ask.
-    private static var claimed: TimeInterval?
-    private static var released: TimeInterval?
-
-    /// Whether the click being answered is one a cross took: its press, or
-    /// its release a moment ago.
-    static var holds: Bool { holds(NSApp.currentEvent) }
-
-    static func holds(_ event: NSEvent?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        guard let claimed else { return false }
-        if let event, event.type == .leftMouseDown { return event.timestamp == claimed }
-        guard let released else { return true }
-        return now - released < 0.3
-    }
-
-    /// A press of the left button somewhere else: no cross's click is under way.
-    static func pressed() { claimed = nil; released = nil }
-
+    let clicks: TabClicks
     let armed: Bool
     /// The tab whose cross it is, for the bench to find it by.
     var tab: UUID? = nil
     let act: () -> Void
 
-    func makeNSView(context: Context) -> NSView { Cross() }
+    func makeNSView(context: Context) -> Cross { Cross(clicks: clicks) }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        (view as? Cross)?.armed = armed
-        (view as? Cross)?.tab = tab
-        (view as? Cross)?.act = act
+    func updateNSView(_ view: Cross, context: Context) {
+        view.clicks = clicks
+        view.armed = armed
+        view.tab = tab
+        view.act = act
     }
 
     final class Cross: NSView {
+        var clicks: TabClicks
+
+        init(clicks: TabClicks, frame: NSRect = .zero) {
+            self.clicks = clicks
+            super.init(frame: frame)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
         var armed = false
         var tab: UUID?
         var act: () -> Void = {}
@@ -2807,14 +2748,13 @@ struct CloseClick: NSViewRepresentable {
             let hit = super.hitTest(point)
             // Asked before anything hears the press, the window looking for
             // the view to hand it to.
-            if hit != nil { CloseClick.claimed = event.timestamp; CloseClick.released = nil }
+            if hit != nil { clicks.claim(event) }
             return hit
         }
 
         override func mouseDown(with event: NSEvent) {
             pressed = true
-            CloseClick.claimed = event.timestamp
-            CloseClick.released = nil
+            clicks.claim(event)
         }
 
         /// On the release, and only if it is still over the cross: a press
@@ -2822,7 +2762,7 @@ struct CloseClick: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             guard pressed else { return }
             pressed = false
-            CloseClick.released = event.timestamp
+            clicks.release(event)
             if bounds.contains(convert(event.locationInWindow, from: nil)) { act() }
         }
     }

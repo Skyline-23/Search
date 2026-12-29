@@ -94,6 +94,17 @@ final class TabMerge: ObservableObject {
 /// the source window before it can become a target.
 @MainActor
 final class TabDrag: ObservableObject {
+    /// Install the click observer only when a tab or History first needs it.
+    private(set) lazy var clicks = TabClicks(input: input)
+    private var endOfPress: AnyCancellable?
+
+    func keepSelectionUntilRelease(_ selected: Binding<Bool>) {
+        endOfPress = clicks.nextRelease.sink { [weak self] in
+            selected.wrappedValue = false
+            self?.openedAt = nil
+        }
+    }
+
     let pairHint = PairSeparation()
     let merge = TabMerge()
     let lift = TabLift()

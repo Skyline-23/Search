@@ -109,6 +109,7 @@ enum IconTitles {
 /// with titles wears it (SideRow): in the 30 points at the end, taking
 /// the press there so the pill under it is not picked as well.
 struct PillCross: View {
+    let clicks: TabClicks
     @Environment(\.searchMotion) private var uiMotion
     let shows: Bool
     let symbol: String
@@ -126,7 +127,7 @@ struct PillCross: View {
             }
         }
         .frame(width: 30, height: 32)
-        .overlay { CloseClick(armed: shows, act: act) }
+        .overlay { CloseClick(clicks: clicks, armed: shows, act: act) }
         .contentShape(Rectangle())
         .animation(uiMotion.quick, value: shows)
     }
@@ -229,7 +230,7 @@ struct IconTileRow<Content: View>: View {
         }
         .overlay(alignment: .trailing) {
             if pillOn, interactive {
-                PillCross(shows: (hovering || overPill) && pillClosable,
+                PillCross(clicks: browser.windows.tabDrag.clicks, shows: (hovering || overPill) && pillClosable,
                           symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
                     if deletes { browser.deletePin(tab) } else { close() }
                 }
@@ -335,7 +336,7 @@ struct PinSquareTitle: View {
                 }
             }
             .overlay(alignment: .trailing) {
-                PillCross(shows: hovering && closable,
+                PillCross(clicks: browser.windows.tabDrag.clicks, shows: hovering && closable,
                           symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
                     if deletes { browser.deletePin(tab) } else { close() }
                 }
@@ -493,7 +494,7 @@ struct IconTile: View {
         }
         .overlay {
             if closable && middle {
-                CloseClick(armed: middleCrossShows, act: close)
+                CloseClick(clicks: browser.windows.tabDrag.clicks, armed: middleCrossShows, act: close)
                     .frame(width: 22, height: 22)
             }
         }
@@ -529,8 +530,8 @@ struct IconTile: View {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
-        .modifier(OneClick(double: live) {
-            guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+        .modifier(OneClick(clicks: browser.windows.tabDrag.clicks, double: live) {
+            guard interactive, !selectedOnPress, browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
             // The tile you're on has no room for its address: a click opens
             // the field over the page, as ⌘L does in this column.
@@ -610,7 +611,7 @@ struct IconTile: View {
             .background(Palette.ground, in: Circle())
             .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
             .opacity(crossShows ? 1 : 0)
-            .overlay { CloseClick(armed: crossShows, act: close) }
+            .overlay { CloseClick(clicks: browser.windows.tabDrag.clicks, armed: crossShows, act: close) }
             .contentShape(Circle())
             .onHover { over in overCross = over && dwelled }
             .offset(x: Self.crossFrame.minX, y: Self.crossFrame.minY)

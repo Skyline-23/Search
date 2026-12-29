@@ -7,9 +7,10 @@ import XCTest
 /// as Chrome's history does, and leaves the list open for the page after;
 /// a plain click still goes to it in the tab the list is on. The clicks go
 /// through NSApp, as a hand's do, so the ⌘ they carry is the one the row
-/// reads (TabClick.flags), and hosted as OptionClickTests hosts the column.
+/// reads (TabClicks.flags), and hosted as OptionClickTests hosts the column.
 @MainActor
 final class HistoryClickTests: WindowTestCase {
+    override var testWindowInput: WindowInput? { .application }
     private var profile: Profile?
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
@@ -21,7 +22,6 @@ final class HistoryClickTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        TabClick.forget()
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers {
             browser.window = nil

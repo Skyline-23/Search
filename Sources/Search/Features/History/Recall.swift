@@ -62,9 +62,6 @@ struct HistoryPanel: View {
     private var clearing: Bool { browser.recallMode == .clearing }
 
     var body: some View {
-        // The row reads the click's keys (TabClick); watched from here too,
-        // so a window whose tabs were never drawn still reads them.
-        _ = TabClick.watching
         return Plate("History", width: 600, close: { browser.recalling = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 Hunt(text: $browser.recallHunt, prompt: "Search everywhere you have been", focus: $hunting)
@@ -91,6 +88,7 @@ struct HistoryPanel: View {
                                     VStack(spacing: 0) {
                                         if !first { Rule() }
                                         Row(
+                                            clicks: browser.windows.tabDrag.clicks,
                                             icons: browser.pageServices.display.icons,
                                             trace: trace,
                                             picked: picked.contains(trace.key),
@@ -212,7 +210,7 @@ struct HistoryPanel: View {
 
     private func togglePick(_ key: String) {
         let order = traces.map(\.key)
-        let flags = TabClick.flags
+        let flags = browser.windows.tabDrag.clicks.flags
         HistoryPick.checkbox(
             order: order,
             key: key,
@@ -360,6 +358,7 @@ struct HistoryPanel: View {
     /// One line. A title, where it came from, and when — the three things you
     /// scan for, in the order you scan them.
     private struct Row: View {
+        let clicks: TabClicks
         @Environment(\.searchMotion) private var uiMotion
         let icons: Favicons
         let trace: History.Trace
@@ -422,7 +421,7 @@ struct HistoryPanel: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    let flags = TabClick.flags
+                    let flags = clicks.flags
                     if flags.contains(.shift), !flags.contains(.command) {
                         togglePick()
                         return

@@ -147,6 +147,8 @@ class WindowTestCase: XCTestCase {
         super.invokeTest()
     }
 
+    /// Only tests sending real AppKit events need process input monitoring.
+    @MainActor var testWindowInput: WindowInput? { nil }
     @MainActor var testProfiles: TestProfiles { .memory }
     @MainActor var testPins: PinLibrary { .isolated }
     @MainActor func configure(_ app: inout AppDependencies) {}
@@ -158,7 +160,8 @@ class WindowTestCase: XCTestCase {
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()
-        let windows = isolatedWindows(folder: testFolder, profiles: testProfiles, pins: testPins, configure: configure)
+        let windows = isolatedWindows(input: testWindowInput, folder: testFolder, profiles: testProfiles,
+                                      pins: testPins, configure: configure)
         registry = windows
         return windows
     }

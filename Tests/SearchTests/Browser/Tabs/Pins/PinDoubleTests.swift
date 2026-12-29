@@ -27,16 +27,14 @@ final class PinDoubleTests: XCTestCase {
 
     @MainActor
     func testAppKitsClickCountIsReadFromThePress() {
-        TabClick.forget()
-        _ = TabClick.watching
-        XCTAssertEqual(TabClick.clicks, 1)
+        let clicks = TabClicks(input: .application)
+        XCTAssertEqual(clicks.count, 1)
         for count in [1, 2] {
             let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
                                            eventNumber: 0, clickCount: count, pressure: 1)!
             NSApp.sendEvent(event)
-            XCTAssertEqual(TabClick.clicks, count)
+            XCTAssertEqual(clicks.count, count)
         }
-        TabClick.forget()
     }
 }

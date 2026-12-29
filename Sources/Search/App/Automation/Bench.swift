@@ -5351,33 +5351,35 @@ final class Bench {
             }
             let before = browser.tabs.count
             var heard: [String] = []
-            CloseClick.pressed()
+            let clicks = browser.windows.tabDrag.clicks
+            clicks.newPress()
             guard let down = event(.leftMouseDown) else { answer(["error": "no event"]); return }
             target.mouseDown(with: down)
             // The tab's press.
-            if !guarded || !CloseClick.holds(down) {
+            if !guarded || !clicks.holds(down) {
                 heard.append("press")
                 browser.clearTabSelection()
                 browser.select(tab)
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                guard let up = event(.leftMouseUp) else { return }
+            channel.keep(Just(()).delay(for: .milliseconds(80), scheduler: DispatchQueue.main).sink {
+                guard let up = event(.leftMouseUp) else { answer(["error": "no event"]); return }
                 target.mouseUp(with: up)
                 // The tab's click, which the press made the live one.
-                if !guarded || !CloseClick.holds(up) {
+                if !guarded || !clicks.holds(up) {
                     heard.append("click")
                     if browser.tabs.contains(where: { $0.id == tab.id }), browser.activeID != tab.id { browser.select(tab) }
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1.5)) {
+                let wait = request["wait"] as? Double ?? 1.5
+                channel.keep(Just(()).delay(for: .seconds(wait), scheduler: DispatchQueue.main).sink {
                     watch.cancel()
                     answer(["closed": !browser.tabs.contains { $0.id == tab.id },
                             "tabsBefore": before, "tabsAfter": browser.tabs.count, "heard": heard,
                             "active": browser.active.map(Bench.short) ?? "", "seen": seen,
                             "showing": browser.floater.showing,
                             "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? "",
-                            "later": CloseClick.holds(nil, now: ProcessInfo.processInfo.systemUptime)])
-                }
-            }
+                            "later": clicks.holds(nil, now: ProcessInfo.processInfo.systemUptime)])
+                })
+            })
 
         case "float":
             // The floating window's gestures, handed to it as a trackpad, a

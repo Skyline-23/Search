@@ -888,7 +888,7 @@ struct SideBar: View {
                         updateWidth(nil)
                     }
             )
-            .modifier(OneClick(double: true) {
+            .modifier(OneClick(clicks: browser.windows.tabDrag.clicks, double: true) {
                 withAnimation(uiMotion.settle) {
                     prefs.narrowed = false
                     prefs.sideWidth = Metrics.side
@@ -3676,8 +3676,8 @@ private struct PinSquare: View, Equatable {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
-        .modifier(OneClick(double: false) {
-            guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+        .modifier(OneClick(clicks: browser.windows.tabDrag.clicks, double: false) {
+            guard !selectedOnPress, browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             // The pin you're on, its video full screen elsewhere: the video
             // front (FullScreenReturn.swift). Otherwise nothing, as before.
             guard !live else { browser.windows.fullScreenReturn.front(tab); return }
@@ -4140,10 +4140,10 @@ private struct SideRow: View, Equatable {
         .modifier(Shake(reduced: uiMotion.reduced, travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: rowCorner, style: .continuous))
-        .modifier(OneClick(double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
-            guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+        .modifier(OneClick(clicks: browser.windows.tabDrag.clicks, double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
+            guard !selectedOnPress, browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
-            if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }
+            if live { browser.clickedTabOnScreen(tab, clicks: browser.windows.tabDrag.clicks.count) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
         .overlay { SidebarRowTarget(browser: browser, tab: tab, splitView: prefs.splitView, close: close) }

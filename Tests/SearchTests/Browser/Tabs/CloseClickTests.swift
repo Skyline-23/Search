@@ -34,7 +34,7 @@ final class CloseClickTests: XCTestCase {
     private struct Tab: View {
         let log: Log
         let armed: Bool
-        @State private var drag = TabDrag(input: nil)
+        @State private var drag = TabDrag(input: .application)
         @State private var selectedOnPress = false
 
         var body: some View {
@@ -43,7 +43,7 @@ final class CloseClickTests: XCTestCase {
                 Color.clear
                     .frame(width: 15, height: 15)
                     .overlay {
-                        CloseClick(armed: armed) { log.heard.append("close") }
+                        CloseClick(clicks: drag.clicks, armed: armed) { log.heard.append("close") }
                             .frame(width: 30, height: 28)
                     }
                     .padding(.trailing, 7)
@@ -51,7 +51,7 @@ final class CloseClickTests: XCTestCase {
             .frame(width: 240, height: 32)
             .contentShape(Rectangle())
             .modifier(TabPress(drag: drag, enabled: true, active: false, selected: $selectedOnPress) { log.heard.append("press") })
-            .modifier(OneClick(double: false) { log.heard.append("click") })
+            .modifier(OneClick(clicks: drag.clicks, double: false) { log.heard.append("click") })
         }
     }
 
@@ -79,9 +79,6 @@ final class CloseClickTests: XCTestCase {
             let alwaysActive: @convention(block) (AnyObject) -> Bool = { _ in true }
             method_setImplementation(method, imp_implementationWithBlock(alwaysActive))
         }
-        _ = TabClick.watching
-        TabClick.forget()
-        CloseClick.pressed()
     }
 
     override func tearDown() async throws {
@@ -99,7 +96,6 @@ final class CloseClickTests: XCTestCase {
             NSApp.setActivationPolicy(activationPolicy)
             self.activationPolicy = nil
         }
-        CloseClick.pressed()
         try await super.tearDown()
     }
 
@@ -135,25 +131,26 @@ final class CloseClickTests: XCTestCase {
 
     /// What the tab's gestures ask, step by step.
     func testHoldsOnlyForTheCrossesOwnClick() {
-        let cross = CloseClick.Cross(frame: NSRect(x: 0, y: 0, width: 30, height: 28))
+        let clicks = TabClicks(input: nil)
+        let cross = CloseClick.Cross(clicks: clicks, frame: NSRect(x: 0, y: 0, width: 30, height: 28))
         cross.armed = true
         var closed = 0
         cross.act = { closed += 1 }
         let t = ProcessInfo.processInfo.systemUptime
         let down = event(.leftMouseDown, at: NSPoint(x: 15, y: 14), time: t)
         let up = event(.leftMouseUp, at: NSPoint(x: 15, y: 14), time: t + 0.05)
-        XCTAssertFalse(CloseClick.holds(down, now: t), "nothing taken yet")
+        XCTAssertFalse(clicks.holds(down, now: t), "nothing taken yet")
         cross.mouseDown(with: down)
-        XCTAssertTrue(CloseClick.holds(down, now: t), "its press")
-        XCTAssertTrue(CloseClick.holds(nil, now: t + 0.02), "held down")
+        XCTAssertTrue(clicks.holds(down, now: t), "its press")
+        XCTAssertTrue(clicks.holds(nil, now: t + 0.02), "held down")
         cross.mouseUp(with: up)
         XCTAssertEqual(closed, 1)
-        XCTAssertTrue(CloseClick.holds(up, now: t + 0.06), "its release, a moment after")
-        XCTAssertFalse(CloseClick.holds(up, now: t + 0.5), "long after its release")
+        XCTAssertTrue(clicks.holds(up, now: t + 0.06), "its release, a moment after")
+        XCTAssertFalse(clicks.holds(up, now: t + 0.5), "long after its release")
         let other = event(.leftMouseDown, at: NSPoint(x: 15, y: 14), time: t + 0.1)
-        XCTAssertFalse(CloseClick.holds(other, now: t + 0.1), "another press is not its")
-        CloseClick.pressed()
-        XCTAssertFalse(CloseClick.holds(nil, now: t + 0.06), "a press elsewhere ends it")
+        XCTAssertFalse(clicks.holds(other, now: t + 0.1), "another press is not its")
+        clicks.newPress()
+        XCTAssertFalse(clicks.holds(nil, now: t + 0.06), "a press elsewhere ends it")
     }
 
     // MARK: - harness

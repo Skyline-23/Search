@@ -254,10 +254,10 @@ private struct SplitTabHalf: View {
 
     private var handled: some View {
         laidOut
-            .modifier(OneClick(double: false) {
-                guard interactive, !stacked || !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+            .modifier(OneClick(clicks: browser.windows.tabDrag.clicks, double: false) {
+                guard interactive, !stacked || !selectedOnPress, browser.windows.tabDrag.clicks.flags.intersection([.command, .shift, .option]).isEmpty else { return }
                 browser.clearTabSelection()
-                if focused { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) }
+                if focused { browser.clickedTabOnScreen(tab, clicks: browser.windows.tabDrag.clicks.count) }
                 else { browser.focusPane(tab) }
             })
             .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
@@ -436,7 +436,7 @@ private struct SplitTabHalf: View {
             .background(shows ? Palette.ink.opacity(0.07) : .clear, in: Circle())
             .opacity(shows ? 1 : 0)
             .overlay {
-                CloseClick(armed: shows, tab: tab.id) { deletes ? browser.deletePin(tab) : browser.close(tab) }
+                CloseClick(clicks: browser.windows.tabDrag.clicks, armed: shows, tab: tab.id) { deletes ? browser.deletePin(tab) : browser.close(tab) }
                     .frame(width: 26, height: stacked ? height : Self.pillHeight)
             }
     }

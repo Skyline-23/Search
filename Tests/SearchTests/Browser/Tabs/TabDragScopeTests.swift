@@ -65,4 +65,38 @@ final class TabDragScopeTests: XCTestCase {
         XCTAssertNil(other.testPointer)
         XCTAssertNil(other.openedAt)
     }
+
+    func testOnlyAnObservedRowRetainsClicksAndItReleasesItsMonitor() throws {
+        let events = PassthroughSubject<WindowInput.Event, Never>()
+        var installs = 0, stops = 0
+        let input = WindowInput.events(events.handleEvents(
+            receiveSubscription: { _ in installs += 1 },
+            receiveCancel: { stops += 1 }
+        ).eraseToAnyPublisher())
+        var drag: TabDrag? = TabDrag(input: input)
+        let other = TabDrag(input: .events(Empty(completeImmediately: false).eraseToAnyPublisher()))
+        XCTAssertEqual(installs, 0)
+        XCTAssertEqual(drag?.clicks.count, 1)
+        XCTAssertEqual(installs, 1)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [.option],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+            eventNumber: 1, clickCount: 2, pressure: 1
+        ))
+        events.send(WindowInput.Event(event))
+        drag?.clicks.claim(event)
+        XCTAssertTrue(drag?.clicks.heldByCross == true)
+        XCTAssertEqual(drag?.clicks.count, 2)
+        XCTAssertEqual(drag?.clicks.flags, [.option])
+        XCTAssertFalse(other.clicks.heldByCross)
+        XCTAssertEqual(other.clicks.count, 1)
+        XCTAssertEqual(other.clicks.flags, [])
+        events.send(WindowInput.Event(event))
+        XCTAssertFalse(try XCTUnwrap(drag).clicks.heldByCross)
+        XCTAssertEqual(installs, 1)
+        weak var observation = drag?.clicks
+        drag = nil
+        XCTAssertNil(observation)
+        XCTAssertEqual(stops, 1)
+    }
 }

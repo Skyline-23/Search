@@ -7,9 +7,10 @@ import XCTest
 /// as its menu's Open in Split View does; on a half of the pair on screen it
 /// takes that half out. Hosted as SidebarPressTests does, far off every
 /// screen. The clicks go through NSApp, as a hand's do, so the ⌥ they carry
-/// is the one the tab reads (TabClick.flags); the keyboard's is never held.
+/// is the one the tab reads (TabClicks.flags); the keyboard's is never held.
 @MainActor
 final class OptionClickTests: WindowTestCase {
+    override var testWindowInput: WindowInput? { .application }
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?
@@ -21,7 +22,6 @@ final class OptionClickTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        TabClick.forget()
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers {
             browser.window = nil
