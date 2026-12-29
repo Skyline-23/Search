@@ -1921,24 +1921,32 @@ enum Isolate {
       // Not on each step of a resize: every one would be a relayout, and
       // the picture redrawn at the new size a moment after the rest.
       var fitting = null;
-      var refit = function () {
+      function layoutVideo() {
         clearTimeout(fitting);
-        fitting = setTimeout(function () {
-          fitting = null;
-          if (!document.documentElement.classList.contains('office-floating')) return;
-          if (!size[0] || !size[1] || !shown[0] || !shown[1] || !innerWidth || !innerHeight) return;
-          var by = Math.min(innerWidth / shown[0], innerHeight / shown[1]);
-          if (!(by > 0) || Math.abs(by - 1) * Math.max(size[0], size[1]) < 2) return;
-          size = [size[0] * by, size[1] * by];
-          shown = [shown[0] * by, shown[1] * by];
-          var now = document.getElementById('office-float');
-          if (now) now.textContent = dress(size, shown);
-          // Players that measure on the window's resize, measured before
-          // this: once more, at the new size.
-          dispatchEvent(new Event('resize'));
-        }, 400);
-      };
+        fitting = null;
+        if (!document.documentElement.classList.contains('office-floating')) return;
+        if (!size[0] || !size[1] || !shown[0] || !shown[1] || !innerWidth || !innerHeight) return;
+        var by = Math.min(innerWidth / shown[0], innerHeight / shown[1]);
+        if (!(by > 0) || Math.abs(by - 1) * Math.max(size[0], size[1]) < 2) return;
+        size = [size[0] * by, size[1] * by];
+        shown = [shown[0] * by, shown[1] * by];
+        var now = document.getElementById('office-float');
+        if (now) now.textContent = dress(size, shown);
+        // Players that measure on the window's resize, measured before
+        // this: once more, at the new size.
+        dispatchEvent(new Event('resize'));
+        return true;
+      }
+      function refit() {
+        clearTimeout(fitting);
+        fitting = setTimeout(layoutVideo, 400);
+      }
       if (size[0] && size[1]) {
+        // On the initial move, fits knows exactly when we have reached
+        // the destination. Resize the player while its cover is still up.
+        // Keep the debounce for live resizing and for a subframe whose
+        // window size we don't know.
+        window.__officeFloatWait = { resize: layoutVideo };
         addEventListener('resize', refit);
         refit();
       }
@@ -2124,11 +2132,19 @@ enum Isolate {
     static func fits(width: Double, height: Double) -> String {
         """
         (function () {
+          var first = window.__officeFloatWait?.resize;
           var wait = window.__officeFloatWait = { settled: false }, began = Date.now();
           (function frame() {
             if (window.__officeFloatWait !== wait || Date.now() - began > 3000) return;
             var on = document.documentElement.classList.contains('office-floating');
             if (on && Math.abs(innerWidth - \(width)) <= 2 && Math.abs(innerHeight - \(height)) <= 2) {
+              if (first) {
+                var resize = first;
+                first = null;
+                // Let WebKit commit the new player bounds before the
+                // native side checks the size of the decoded picture.
+                if (resize()) return requestAnimationFrame(frame);
+              }
               wait.settled = true;
               return;
             }
