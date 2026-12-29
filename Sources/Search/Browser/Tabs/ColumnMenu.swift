@@ -16,20 +16,16 @@ enum ColumnMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         @discardableResult
-        func add(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: #selector(Do.go), keyEquivalent: "")
-            let does = Do(run)
-            item.target = does
-            // The target is weak: the item keeps it.
-            item.representedObject = does
+        func add(_ title: String, _ command: Command) -> NSMenuItem {
+            let item = Item(title, command: command, in: browser)
             menu.addItem(item)
             return item
         }
-        add("New Tab") { [weak browser] in browser?.launch() }
+        add("New Tab", .newTab)
         // As File › Reopen Closed Tab says it, a bulk close's count and the
         // key it has included: where there is no tab to right-click, this
         // is where a closed one is looked for (#2293).
-        let reopen = add(browser.reopenTitle) { [weak browser] in browser?.reopen() }
+        let reopen = add(browser.reopenTitle, .reopen)
         if let key = browser.windowTools.shortcuts.key(for: "file.reopen"), key.key.count == 1 {
             reopen.keyEquivalent = key.key
             var mask: NSEvent.ModifierFlags = []
@@ -41,32 +37,26 @@ enum ColumnMenu {
         }
         // Pins are a regular window's: the private window keeps none.
         if !strip, browser.prefs.showsPinFolders, browser.regularWindow, !browser.hidesPins {
-            add("New Folder") { [weak browser] in _ = browser?.newPinFolder() }
-            add("New Live Folder…") { [weak browser] in
-                guard let browser else { return }
-                LiveFolders.ask(for: browser, in: nil)
-            }
+            add("New Folder", .folder)
+            add("New Live Folder…", .liveFolder)
         }
         if let url = pasted(for: browser) {
             menu.addItem(.separator())
-            add("Paste and Go") { [weak browser] in browser?.open(url, foreground: true) }
+            add("Paste and Go", .paste(url))
         }
         menu.addItem(.separator())
         // As View says it: a hidden column, out over the page because the
         // pointer brought it, is right-clicked only then, and ⌘S keeps it.
-        if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
+        if !strip { add(browser.foldTitle, .fold) }
         // Pins are a regular window's; this window's alone (Pinless.swift).
-        if browser.regularWindow, browser.offersPinless { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
+        if browser.regularWindow, browser.offersPinless { add(browser.pinlessTitle, .pinless) }
         // The space this column shows, into a bookmarks folder of its name
         // (SpaceFolders.swift), as its menu offers.
         if browser.prefs.usesSpaces, browser.regularWindow {
             let here = browser.space
-            add("Convert “\(here.name)” to Folder…") { [weak browser] in browser?.askFolderFromSpace(here.id) }
+            add("Convert “\(here.name)” to Folder…", .convert(here.id))
         }
-        add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
-            browser?.settingsPage = .tabs
-            browser?.tuning = true
-        }
+        add(strip ? "Tab Settings…" : "Sidebar Settings…", .settings)
         return menu
     }
 
@@ -91,9 +81,41 @@ enum ColumnMenu {
         return url
     }
 
-    private final class Do: NSObject {
-        let run: () -> Void
-        init(_ run: @escaping () -> Void) { self.run = run }
-        @objc func go() { run() }
+    private enum Command {
+        case newTab, reopen, folder, liveFolder, paste(URL), fold, pinless, convert(UUID), settings
+    }
+
+    /// AppKit keeps the menu item, but a menu left open must not keep its
+    /// window alive. The offered URL and space are the ones shown at open.
+    private final class Item: NSMenuItem {
+        private weak var browser: Browser?
+        private let command: Command
+
+        init(_ title: String, command: Command, in browser: Browser) {
+            self.browser = browser
+            self.command = command
+            super.init(title: title, action: #selector(choose), keyEquivalent: "")
+            target = self
+        }
+
+        @available(*, unavailable)
+        required init(coder: NSCoder) { fatalError() }
+
+        @objc @MainActor private func choose() {
+            guard let browser else { return }
+            switch command {
+            case .newTab: browser.launch()
+            case .reopen: browser.reopen()
+            case .folder: _ = browser.newPinFolder()
+            case .liveFolder: LiveFolders.ask(for: browser, in: nil)
+            case .paste(let url): browser.open(url, foreground: true)
+            case .fold: browser.toggleFold()
+            case .pinless: browser.togglePinless()
+            case .convert(let space): browser.askFolderFromSpace(space)
+            case .settings:
+                browser.settingsPage = .tabs
+                browser.tuning = true
+            }
+        }
     }
 }
