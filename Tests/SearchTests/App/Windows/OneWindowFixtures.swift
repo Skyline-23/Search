@@ -4,7 +4,8 @@ import XCTest
 @testable import Search
 
 /// A window whose full screen is a flag, told about as macOS tells.
-final class TestFullScreenWindow: NSWindow {
+final class TestFullScreenWindow: NSWindow, ProfileWindowVisibility {
+    var tucked = false
     var full = false
     var shown = false
     var outWhileFull = false
@@ -16,6 +17,7 @@ final class TestFullScreenWindow: NSWindow {
     convenience init(_ shown: Bool, full: Bool = false) {
         self.init(contentRect: NSRect(x: 100, y: 100, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         self.shown = shown
+        tucked = shown
         self.full = full
         isReleasedWhenClosed = false
     }

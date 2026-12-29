@@ -16,7 +16,7 @@ final class OneWindowFullScreenTests: XCTestCase {
 
     func testFromFullScreenTheOneLeavingComesOutFirst() {
         let old = TestFullScreenWindow(true, full: true), next = TestFullScreenWindow(false)
-        OneWindow.swap(next, over: old, leaving: { true }, coming: { true })
+        OneWindow.swap(next, over: old, leaving: old, coming: next)
         XCTAssertEqual(old.turns, [false], "the one leaving came out of full screen")
         XCTAssertFalse(old.shown, "and went out of sight")
         XCTAssertFalse(old.outWhileFull, "never ordered out in full screen")
@@ -27,7 +27,7 @@ final class OneWindowFullScreenTests: XCTestCase {
     func testInFullScreenTheBrowsersTradeWindows() {
         let old = TestFullScreenWindow(true, full: true), next = TestFullScreenWindow(false)
         var traded = 0
-        OneWindow.swap(next, over: old, leaving: { true }, coming: { true }, rehost: { traded += 1 })
+        OneWindow.swap(next, over: old, leaving: old, coming: next, rehost: { traded += 1; return true })
         XCTAssertEqual(traded, 1)
         XCTAssertTrue(old.turns.isEmpty && next.turns.isEmpty, "no full-screen animation")
         XCTAssertTrue(old.shown && old.full, "the full-screen window stays")
@@ -38,7 +38,7 @@ final class OneWindowFullScreenTests: XCTestCase {
     func testTheOneLeavingWaitsForItsTurnToEnd() {
         let old = TestFullScreenWindow(true, full: true), next = TestFullScreenWindow(false)
         old.holding = true
-        OneWindow.swap(next, over: old, leaving: { true }, coming: { true })
+        OneWindow.swap(next, over: old, leaving: old, coming: next)
         XCTAssertTrue(old.shown, "still on screen while it comes out")
         XCTAssertFalse(next.shown, "the next waits")
         old.finish()
@@ -50,9 +50,9 @@ final class OneWindowFullScreenTests: XCTestCase {
     func testSwitchedBackMidwayLeavesItOnScreen() {
         let old = TestFullScreenWindow(true, full: true), next = TestFullScreenWindow(false)
         old.holding = true
-        var back = false
-        OneWindow.swap(next, over: old, leaving: { !back }, coming: { !back })
-        back = true
+        OneWindow.swap(next, over: old, leaving: old, coming: next)
+        old.tucked = false
+        next.tucked = true
         old.finish()
         XCTAssertTrue(old.shown, "the one you came back to stays")
         XCTAssertFalse(next.shown, "the other never came")
@@ -62,9 +62,8 @@ final class OneWindowFullScreenTests: XCTestCase {
     func testAThirdSwitchMidwayOnlyPutsItAway() {
         let old = TestFullScreenWindow(true, full: true), next = TestFullScreenWindow(false)
         old.holding = true
-        var third = false
-        OneWindow.swap(next, over: old, leaving: { true }, coming: { !third })
-        third = true
+        OneWindow.swap(next, over: old, leaving: old, coming: next)
+        next.tucked = true
         old.finish()
         XCTAssertFalse(old.shown)
         XCTAssertFalse(old.outWhileFull)
@@ -73,7 +72,7 @@ final class OneWindowFullScreenTests: XCTestCase {
 
     func testOutOfFullScreenItIsStraightOver() {
         let old = TestFullScreenWindow(true), next = TestFullScreenWindow(false)
-        OneWindow.swap(next, over: old, leaving: { true }, coming: { true })
+        OneWindow.swap(next, over: old, leaving: old, coming: next)
         XCTAssertTrue(old.turns.isEmpty && next.turns.isEmpty, "no full screen involved")
         XCTAssertFalse(old.shown)
         XCTAssertTrue(next.shown)
@@ -83,10 +82,39 @@ final class OneWindowFullScreenTests: XCTestCase {
     func testAWindowLeftInFullScreenComesOutWhenItReturns() {
         // Tucked in full screen by a build from before idea 670.
         let old = TestFullScreenWindow(true), next = TestFullScreenWindow(false, full: true)
-        OneWindow.swap(next, over: old, leaving: { true }, coming: { true })
+        OneWindow.swap(next, over: old, leaving: old, coming: next)
         XCTAssertEqual(next.turns, [false])
         XCTAssertTrue(next.shown && !next.full)
         XCTAssertFalse(old.shown)
         XCTAssertFalse(old.outWhileFull || next.outWhileFull)
+    }
+
+    func testAnUnansweredTurnDoesNotHoldEitherWindow() {
+        weak var leaving: TestFullScreenWindow?
+        weak var coming: TestFullScreenWindow?
+        autoreleasepool {
+            let old = TestFullScreenWindow(true, full: true), next = TestFullScreenWindow(false)
+            leaving = old
+            coming = next
+            old.holding = true
+            OneWindow.swap(next, over: old, leaving: old, coming: next)
+        }
+        XCTAssertNil(leaving)
+        XCTAssertNil(coming)
+    }
+
+    func testFinishingOneTradeLeavesTheOtherWaiting() {
+        let a = TestFullScreenWindow(true, full: true), b = TestFullScreenWindow(false)
+        let c = TestFullScreenWindow(true, full: true), d = TestFullScreenWindow(false)
+        a.holding = true
+        c.holding = true
+        OneWindow.swap(b, over: a, leaving: a, coming: b)
+        OneWindow.swap(d, over: c, leaving: c, coming: d)
+        a.finish()
+        XCTAssertTrue(b.shown && b.full)
+        XCTAssertFalse(d.shown)
+        XCTAssertTrue(c.shown)
+        c.finish()
+        XCTAssertTrue(d.shown && d.full)
     }
 }

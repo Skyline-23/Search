@@ -32,6 +32,15 @@ import SwiftUI
 // menu; ⌃1–⌃9 count through them in that order; and a swipe past the
 // window's first or last space goes on to the profile before or after.
 
+/// Read again when AppKit finishes a transition. A window can be
+/// selected, hidden and selected again before that notification.
+@MainActor
+protocol ProfileWindowVisibility: AnyObject {
+    var tucked: Bool { get }
+}
+
+extension Browser: ProfileWindowVisibility {}
+
 @MainActor
 enum OneWindow {
     /// The other windows of its merged window.
@@ -199,15 +208,23 @@ enum OneWindow {
     /// fallback: the one leaving comes out of full screen first, on
     /// screen, and the one coming goes into it in its place, macOS's
     /// animation both ways.
-    static func swap(_ window: NSWindow, over old: NSWindow?, leaving: @escaping () -> Bool, coming: @escaping () -> Bool, rehost: (() -> Void)? = nil) {
+    static func swap(_ window: NSWindow, over old: NSWindow?,
+                     leaving: any ProfileWindowVisibility, coming: any ProfileWindowVisibility,
+                     rehost: () -> Bool = { false }) {
         guard let old, old.styleMask.contains(.fullScreen) else {
             return place(window, over: old, full: false, leaving: leaving)
         }
-        if let rehost { return rehost() }
-        FullScreenTurn.after(old, entering: false) {
-            // Switched back meanwhile: it stays, out of full screen.
-            guard leaving() else { return }
-            if coming() { place(window, over: old, full: true, leaving: leaving) } else { old.orderOut(nil) }
+        if rehost() { return }
+        FullScreenTurns.of(old).observe(FullScreenTurns.finished(old, entering: false)) { finished in
+            finished.sink { [weak leaving, weak coming, weak old, weak window] in
+                // Switched back meanwhile: it stays, out of full screen.
+                guard let old, let leaving, leaving.tucked else { return }
+                if let window, let coming, !coming.tucked {
+                    place(window, over: old, full: true, leaving: leaving)
+                } else {
+                    old.orderOut(nil)
+                }
+            }
         }
         old.toggleFullScreen(nil)
     }
@@ -216,7 +233,7 @@ enum OneWindow {
     /// `window` is there and while `leaving` holds. `full`: `window` goes
     /// into full screen; a window still in it (from before idea 670) comes
     /// out of it otherwise.
-    private static func place(_ window: NSWindow, over old: NSWindow?, full: Bool, leaving: @escaping () -> Bool) {
+    private static func place(_ window: NSWindow, over old: NSWindow?, full: Bool, leaving: any ProfileWindowVisibility) {
         // At old's frame from now on, not the one it had before a fit.
         dropOwnFrame(window)
         let isFull = window.styleMask.contains(.fullScreen)
@@ -238,9 +255,11 @@ enum OneWindow {
         // Into full screen or out of it, macOS's own way, and the one left
         // steps out once it is done.
         let frame = old?.frame
-        FullScreenTurn.after(window, entering: full) {
-            if !full, let frame { window.setFrame(frame, display: true) }
-            if leaving() { old?.orderOut(nil) }
+        FullScreenTurns.of(window).observe(FullScreenTurns.finished(window, entering: full)) { finished in
+            finished.sink { [weak window, weak old, weak leaving] in
+                if !full, let frame { window?.setFrame(frame, display: true) }
+                if leaving?.tucked == true { old?.orderOut(nil) }
+            }
         }
         window.toggleFullScreen(nil)
     }
@@ -356,8 +375,11 @@ extension Browsers {
             // A hidden probe: nothing is ordered in (see show), only out.
             old?.orderOut(nil)
         } else {
-            OneWindow.swap(window, over: old, leaving: { current.tucked }, coming: { !next.tucked },
-                           rehost: trade ? { self.rehost(next, over: current) } : nil)
+            OneWindow.swap(window, over: old, leaving: current, coming: next) {
+                guard trade else { return false }
+                self.rehost(next, over: current)
+                return true
+            }
         }
         becameKey(next)
         save()
@@ -384,29 +406,26 @@ extension Browsers {
 /// Waits for a window to have gone into full screen, or out, once — or
 /// for a few seconds, if macOS gives up on the way without a word.
 @MainActor
-private final class FullScreenTurn {
-    private static var waiting: [FullScreenTurn] = []
-    private var token: NSObjectProtocol?
-    private var then: (@MainActor () -> Void)?
-
-    static func after(_ window: NSWindow, entering: Bool, then: @escaping @MainActor () -> Void) {
-        let turn = FullScreenTurn()
-        turn.then = then
-        let name = entering ? NSWindow.didEnterFullScreenNotification : NSWindow.didExitFullScreenNotification
-        turn.token = NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak turn] _ in
-            MainActor.assumeIsolated { turn?.done() }
-        }
-        waiting.append(turn)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak turn] in turn?.done() }
+private final class FullScreenTurns {
+    static func of(_ window: NSWindow) -> OneShotSubscriptions {
+        let key = Unmanaged.passUnretained(FullScreenTurns.self as AnyObject).toOpaque()
+        if let turns = objc_getAssociatedObject(window, key) as? OneShotSubscriptions { return turns }
+        let turns = OneShotSubscriptions()
+        objc_setAssociatedObject(window, key, turns, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return turns
     }
 
-    private func done() {
-        if let token { NotificationCenter.default.removeObserver(token) }
-        token = nil
-        let run = then
-        then = nil
-        FullScreenTurn.waiting.removeAll { $0 === self }
-        run?()
+    static func finished(_ window: NSWindow, entering: Bool) -> AnyPublisher<Void, Never> {
+        let name = entering ? NSWindow.didEnterFullScreenNotification : NSWindow.didExitFullScreenNotification
+        let center = NotificationCenter.default
+        let closing = center.publisher(for: NSWindow.willCloseNotification)
+            .filter { [weak window] note in note.object as? NSWindow === window }
+        return center.publisher(for: name)
+            .filter { [weak window] note in note.object as? NSWindow === window }
+            .map { _ in () }
+            .merge(with: Just(()).delay(for: .seconds(3), scheduler: DispatchQueue.main))
+            .prefix(untilOutputFrom: closing)
+            .eraseToAnyPublisher()
     }
 }
 
