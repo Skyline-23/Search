@@ -311,6 +311,7 @@ final class DeveloperToolsSession: ObservableObject {
         if let disconnectTask { return disconnectTask }
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }
+        elements.colors.end()
         models.close()
         sourceMaps.stop()  // no map parses for tools that have closed
         stopPicking(clearHighlight: false)

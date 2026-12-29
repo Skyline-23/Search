@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// One matched rule in Elements › Styles, edited as in Chrome DevTools: a
@@ -28,6 +29,7 @@ struct DeveloperStyleRuleView: View {
     @State private var expanded = Set<Int>()
     /// The value tooltip ⌥↓ opened under a value field, until a key or an edit.
     @State private var tip: ValueTip?
+    @State private var colorEdit: AnyCancellable?
     /// The calc()/min()/max()/clamp() hovers, worked out in the page, by
     /// node, property and value.
     @State private var mathTips: [String: String] = [:]
@@ -90,6 +92,7 @@ struct DeveloperStyleRuleView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .onAppear { DispatchQueue.main.async { takePendingSelector(); takePendingName() } }
+        .onDisappear { colorEdit = nil }
         .onChange(of: elements.pendingSelector) { _, _ in takePendingSelector() }
         .onChange(of: elements.pendingName) { _, _ in takePendingName() }
     }
@@ -314,7 +317,7 @@ struct DeveloperStyleRuleView: View {
         let editable = rule.editable && property.enabled
         let edit = { if !revealOnCommandClick() { begin(.value(index)) } }
         let textContrast = property.name == "color" && property.enabled && !struck && rule.pseudo == nil ? contrast : nil
-        DeveloperColorSwatch(value: property.value, contrast: textContrast, onChange: editable ? { setValue($0, at: index) } : nil)
+        DeveloperColorSwatch(value: property.value, contrast: textContrast, picker: elements.colors, onChange: editable ? { setValue($0, at: index) } : nil)
             .padding(.trailing, 3)
         if DeveloperEasing.isTimingProperty(property.name) {
             DeveloperEasingSwatch(value: property.value, onChange: editable ? { setValue($0, at: index) } : nil)
@@ -557,7 +560,7 @@ struct DeveloperStyleRuleView: View {
             let property = name.trimmingCharacters(in: .whitespaces)
             let typedValue = DeveloperStyleEditing.parse(property + ": " + text).first?.value ?? text
             session.finishStyleEdit()
-            DeveloperColorPicking.shared.open(color) { picked in
+            colorEdit = elements.colors.open(color).sink { picked in
                 let properties = current
                 guard let index = properties.lastIndex(where: { $0.name == property }) else { return }
                 setValue(typedValue.replacingOccurrences(of: token, with: DeveloperColor.css(picked, like: token)), at: index)

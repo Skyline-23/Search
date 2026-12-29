@@ -755,7 +755,9 @@ enum DeveloperColor {
 struct DeveloperColorSwatch: View {
     let value: String
     var contrast: DeveloperStyleContrast? = nil
+    var picker: DeveloperColorPicking?
     var onChange: ((String) -> Void)? = nil
+    @State private var colorEdit: AnyCancellable?
     @State private var contrastShown = false
     @AppStorage(DeveloperContrastFix.apcaKey, store: DevDefaults.store) private var apca = false
 
@@ -828,7 +830,7 @@ struct DeveloperColorSwatch: View {
                 onChange(value.replacingOccurrences(of: token, with: DeveloperColorFormats.next(after: token, color: color)))
                 return
             }
-            DeveloperColorPicking.shared.open(color) { picked in
+            colorEdit = picker?.open(color).sink { [value] picked in
                 onChange(value.replacingOccurrences(of: token, with: DeveloperColor.css(picked, like: token)))
             }
         } label: {
@@ -845,6 +847,7 @@ struct DeveloperColorSwatch: View {
             .overlay { Rectangle().strokeBorder(Palette.ink.opacity(0.3), lineWidth: 0.5) }
         }
         .buttonStyle(.plain)
+        .onDisappear { colorEdit = nil }
         .help(onChange == nil ? token : "Open color picker. Shift-click to change color format")
         .accessibilityLabel("Color \(token)")
         .contextMenu {
@@ -868,25 +871,35 @@ struct DeveloperColorSwatch: View {
 /// The system colour panel, driving one declaration at a time.
 @MainActor
 final class DeveloperColorPicking: NSObject {
-    static let shared = DeveloperColorPicking()
-    private var handler: ((NSColor) -> Void)?
-    private var pending: DispatchWorkItem?
+    private var input: PassthroughSubject<NSColor, Never>?
 
-    /// The colour the panel opened with: setting it sends the panel's
-    /// action, which isn't a pick, so `#888` isn't rewritten as `#888888`
-    /// just by opening the picker, as Chrome leaves it.
-    private var opened: NSColor?
-
-    func open(_ color: NSColor, onChange: @escaping (NSColor) -> Void) {
-        handler = nil
-        opened = color
+    func open(_ color: NSColor) -> AnyPublisher<NSColor, Never> {
+        let choices = begin(at: color)
         let panel = NSColorPanel.shared
         panel.showsAlpha = true
         panel.setTarget(self)
         panel.setAction(#selector(changed(_:)))
         panel.color = color
-        handler = onChange
         panel.orderFront(nil)
+        return choices
+    }
+
+    func begin(at initial: NSColor) -> AnyPublisher<NSColor, Never> {
+        end()
+        let channel = PassthroughSubject<NSColor, Never>()
+        input = channel
+        // The panel also reports the opening colour. Do not turn #888
+        // into #888888 unless someone actually moves away from it.
+        return channel
+            .debounce(for: .milliseconds(120), scheduler: DispatchQueue.main)
+            .drop(while: { Self.same(initial, $0) })
+            .eraseToAnyPublisher()
+    }
+
+    func end() {
+        let previous = input
+        input = nil
+        previous?.send(completion: .finished)
     }
 
     /// The same colour to the 8-bit sRGB channels CSS writes.
@@ -899,17 +912,11 @@ final class DeveloperColorPicking: NSObject {
     }
 
     @objc private func changed(_ panel: NSColorPanel) {
-        let color = panel.color
-        // Dragging in the panel sends many changes; write the last of each burst.
-        pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            if let opened, Self.same(opened, color) { return }
-            opened = nil
-            handler?(color)
-        }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        receive(panel.color)
+    }
+
+    func receive(_ color: NSColor) {
+        input?.send(color)
     }
 }
 

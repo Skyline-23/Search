@@ -4,6 +4,8 @@ import Combine
 /// What the Elements panel keeps beside the DOM tree for one session.
 @MainActor
 final class DeveloperElementsState: ObservableObject {
+    let colors = DeveloperColorPicking()
+
     /// Nodes switched to `visibility: hidden` with H (Hide element).
     @Published var hidden = Set<Int>()
     /// Node id → "grid" or "flex", for the tree's badges.
@@ -229,6 +231,7 @@ final class DeveloperElementsState: ObservableObject {
     }
 
     func reset() {
+        colors.end()
         adoptedSheets = [:]
         adoptedOpen = []
         adoptedSelection = nil
