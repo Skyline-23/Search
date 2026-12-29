@@ -641,7 +641,7 @@ final class YouTubeAdsTests: XCTestCase {
     }
 
     func testRulesBlockAdPathsAndNeverTheVideo() throws {
-        let filters = YouTubeAds.rules
+        let filters = YouTubeAds.rules(sites: FilteringSites().youtube)
             .filter { ($0["action"] as? [String: Any])?["type"] as? String == "block" }
             .compactMap { ($0["trigger"] as? [String: Any])?["url-filter"] as? String }
         let patterns = try filters.map { try NSRegularExpression(pattern: $0) }
@@ -666,7 +666,7 @@ final class YouTubeAdsTests: XCTestCase {
     }
 
     func testSponsoredTilesAreHiddenOnlyOnYouTube() throws {
-        let hiding = YouTubeAds.rules.filter { ($0["action"] as? [String: Any])?["type"] as? String == "css-display-none" }
+        let hiding = YouTubeAds.rules(sites: FilteringSites().youtube).filter { ($0["action"] as? [String: Any])?["type"] as? String == "css-display-none" }
         XCTAssertEqual(hiding.count, 1)
         let rule = try XCTUnwrap(hiding.first)
         let sites = try XCTUnwrap((rule["trigger"] as? [String: Any])?["if-domain"] as? [String])
@@ -680,7 +680,7 @@ final class YouTubeAdsTests: XCTestCase {
     }
 
     func testAdStatusExceptionMatchesYouTubeFramesIncludingEmbeds() throws {
-        let rule = try XCTUnwrap(YouTubeAds.rules.first {
+        let rule = try XCTUnwrap(YouTubeAds.rules(sites: FilteringSites().youtube).first {
             ($0["action"] as? [String: Any])?["type"] as? String == "ignore-previous-rules"
         })
         let trigger = try XCTUnwrap(rule["trigger"] as? [String: Any])
@@ -725,7 +725,7 @@ final class YouTubeAdsTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
-        let data = try JSONSerialization.data(withJSONObject: YouTubeAds.rules)
+        let data = try JSONSerialization.data(withJSONObject: YouTubeAds.rules(sites: FilteringSites().youtube))
         let json = try XCTUnwrap(String(data: data, encoding: .utf8))
         let list = try await store.compileContentRuleList(forIdentifier: "fixture", encodedContentRuleList: json)
         XCTAssertNotNil(list)

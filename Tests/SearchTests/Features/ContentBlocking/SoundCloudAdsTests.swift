@@ -24,7 +24,7 @@ final class SoundCloudAdsTests: XCTestCase {
     }
 
     func testAudioAdsAreBlockedEverywhereAndNothingElseOfTheAPI() throws {
-        let rule = try XCTUnwrap(SoundCloudAds.rules.first { blocks($0) && trigger($0)["if-domain"] == nil })
+        let rule = try XCTUnwrap(SoundCloudAds.rules(sites: FilteringSites().soundCloud).first { blocks($0) && trigger($0)["if-domain"] == nil })
         let filter = try XCTUnwrap(trigger(rule)["url-filter"] as? String)
         for url in ["https://api-v2.soundcloud.com/audio-ads?client_id=x&track_urn=soundcloud%3Atracks%3A1",
                     "https://api-v2.soundcloud.com/audio-ads"] {
@@ -43,7 +43,7 @@ final class SoundCloudAdsTests: XCTestCase {
     }
 
     func testAdsWizzAndBannerBoxesOnlyOnSoundCloud() throws {
-        let scoped = SoundCloudAds.rules.filter { trigger($0)["if-domain"] != nil }
+        let scoped = SoundCloudAds.rules(sites: FilteringSites().soundCloud).filter { trigger($0)["if-domain"] != nil }
         XCTAssertEqual(scoped.count, 3)
         for rule in scoped {
             XCTAssertEqual(trigger(rule)["if-domain"] as? [String], ["*soundcloud.com"])
@@ -67,7 +67,7 @@ final class SoundCloudAdsTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
-        let data = try JSONSerialization.data(withJSONObject: SoundCloudAds.rules)
+        let data = try JSONSerialization.data(withJSONObject: SoundCloudAds.rules(sites: FilteringSites().soundCloud))
         let json = try XCTUnwrap(String(data: data, encoding: .utf8))
         let list = try await store.compileContentRuleList(forIdentifier: "fixture", encodedContentRuleList: json)
         XCTAssertNotNil(list)

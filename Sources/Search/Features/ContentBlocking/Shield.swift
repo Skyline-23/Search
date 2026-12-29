@@ -2,6 +2,25 @@ import Combine
 import CryptoKit
 import WebKit
 
+/// Document scripts, WebKit rules and the native message handler must
+/// agree on the exact sites. Only a test launch supplies local stand-ins.
+struct FilteringSites: Sendable {
+    let youtubeHosts: [String]
+    let youtube: [String]
+    let soundCloud: [String]
+    let reddit: [String]
+    let adWalls: [String]
+
+    init(fixtures: UserDefaults? = nil) {
+        let local = fixtures?.stringArray(forKey: "test.youtubeHosts") ?? []
+        youtubeHosts = YouTubeAds.hosts + local
+        youtube = ["*youtube.com"] + local.map { "*" + $0 }
+        soundCloud = ["*soundcloud.com"] + (fixtures?.stringArray(forKey: "test.soundcloudHosts") ?? []).map { "*" + $0 }
+        reddit = ["*reddit.com"] + (fixtures?.stringArray(forKey: "test.redditHosts") ?? []).map { "*" + $0 }
+        adWalls = fixtures?.stringArray(forKey: "test.adWallHosts") ?? []
+    }
+}
+
 // The ad blocker. The built-in list is prepared at launch. Tabs can also
 // have a second list with the rules their user added in Settings.
 //
@@ -15,7 +34,10 @@ final class Shield: ObservableObject {
     private let store: WKContentRuleListStore?
     private let settings: UserDefaults
 
-    init(store: WKContentRuleListStore?, settings: UserDefaults) {
+    let sites: FilteringSites
+
+    init(store: WKContentRuleListStore?, settings: UserDefaults, sites: FilteringSites = .init()) {
+        self.sites = sites
         self.store = store
         self.settings = settings
         paused = Set(settings.stringArray(forKey: "shield.paused") ?? [])
@@ -243,9 +265,13 @@ final class Shield: ObservableObject {
         "shreddit-dynamic-ad-link", "comment-tree-ad", ".promotedlink",
     ]
 
-    static var redditSites: [String] {
-        let extra = Store.testing ? (Store.settings.stringArray(forKey: "test.redditHosts") ?? []) : []
-        return ["*reddit.com"] + extra.map { "*" + $0 }
+    /// Whether the player's requests ask for a video with no ad schedule
+    /// (#2028, see `ask` in the page script). On unless the hidden setting
+    /// `shield.youtubeAsk` says false, so it can be turned off on its own,
+    /// leaving the rest of Shield's YouTube handling as it was, should
+    /// YouTube start refusing it.
+    var asksYouTube: Bool {
+        settings.object(forKey: "shield.youtubeAsk") as? Bool ?? true
     }
 
     static func networkFilter(for domain: String) -> String {
@@ -271,9 +297,9 @@ final class Shield: ObservableObject {
             "action": ["type": "css-display-none", "selector": Shield.slots.joined(separator: ", ")],
         ])
         // YouTube's ad reports and ad paths (see YouTubeAds.swift).
-        rules += YouTubeAds.rules
+        rules += YouTubeAds.rules(sites: sites.youtube)
         // SoundCloud's audio ads and banner boxes (see SoundCloudAds.swift).
-        rules += SoundCloudAds.rules
+        rules += SoundCloudAds.rules(sites: sites.soundCloud)
         rules += Shield.slotsBySite.map { entry in
             [
                 "trigger": ["url-filter": ".*", "if-domain": entry.sites],
@@ -282,7 +308,7 @@ final class Shield: ObservableObject {
         }
 
         rules.append([
-            "trigger": ["url-filter": ".*", "if-domain": Shield.redditSites],
+            "trigger": ["url-filter": ".*", "if-domain": sites.reddit],
             "action": ["type": "css-display-none", "selector": Shield.reddit.joined(separator: ", ")],
         ])
 

@@ -35,11 +35,12 @@ final class PageBlocking {
     private(set) lazy var filters = CustomFilters(settings: settings, cache: cache, store: store,
                                                   shield: shield, downloads: downloads)
 
-    init(store: WKContentRuleListStore?, settings: UserDefaults, cache: URL, downloads: any FilterDownloads) {
+    init(store: WKContentRuleListStore?, settings: UserDefaults, cache: URL, downloads: any FilterDownloads,
+         sites: FilteringSites) {
         self.store = store
         self.settings = settings
         self.cache = cache
         self.downloads = downloads
-        shield = Shield(store: store, settings: settings)
+        shield = Shield(store: store, settings: settings, sites: sites)
     }
 }

@@ -71,7 +71,7 @@ final class YouTubeAmbientTests: XCTestCase {
 
     // MARK: The page script
 
-    private func run(cookie: String, host: String = "www.youtube.com") -> JSContext {
+    private func run(cookie: String, host: String = "www.youtube.com", sites: FilteringSites = .init()) -> JSContext {
         let context = JSContext()!
         context.exceptionHandler = { _, error in XCTFail("JS: \(error?.toString() ?? "?")") }
         context.setObject(cookie, forKeyedSubscript: "cookie" as NSString)
@@ -86,7 +86,7 @@ final class YouTubeAmbientTests: XCTestCase {
           addEventListener(type, handler) { listeners[type] = handler; }
         };
         """)
-        context.evaluateScript(YouTubeAmbient.script)
+        context.evaluateScript(YouTubeAmbient.script(hosts: sites.youtubeHosts))
         return context
     }
 
@@ -108,13 +108,11 @@ final class YouTubeAmbientTests: XCTestCase {
     }
 
     func testStandInHostPosts() {
-        let settings = Store.settings
-        let key = "test.youtubeHosts"
-        let previous = settings.object(forKey: key)
-        settings.set(["fixture.test"], forKey: key)
-        defer { settings.set(previous, forKey: key) }
-
-        XCTAssertEqual(posts(run(cookie: "PREF=f7=140", host: "fixture.test")), [["f7=140"]])
+        let settings = isolatedSettings()
+        settings.set(["fixture.test"], forKey: "test.youtubeHosts")
+        let sites = FilteringSites(fixtures: settings)
+        XCTAssertEqual(posts(run(cookie: "PREF=f7=140", host: "fixture.test", sites: sites)), [["f7=140"]])
+        XCTAssertEqual(posts(run(cookie: "PREF=f7=140", host: "fixture.test")), [])
     }
 
     func testNavigationReadsTheLatestCookie() {

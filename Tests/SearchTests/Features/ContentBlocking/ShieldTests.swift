@@ -4,6 +4,34 @@ import XCTest
 
 @MainActor
 final class ShieldTests: XCTestCase {
+    func testFixtureSitesAndPlayerChoicesBelongToOneApplication() throws {
+        let settings = isolatedSettings()
+        for key in ["youtube", "reddit", "soundcloud", "adWall"] {
+            settings.set(["fixture.test"], forKey: "test.\(key)Hosts")
+        }
+        let one = Shield(store: nil, settings: settings, sites: .init(fixtures: settings))
+        let two = Shield(store: nil, settings: isolatedSettings())
+        let production = Shield(store: nil, settings: settings)
+        for domains in [one.sites.reddit, one.sites.soundCloud, one.sites.youtube] {
+            XCTAssertTrue(domains.contains("*fixture.test"))
+        }
+        XCTAssertTrue(one.sites.youtubeHosts.contains("fixture.test"))
+        XCTAssertEqual(AdWalls.scripts(for: "fixture.test", shield: one).count, 1)
+        for other in [two, production] {
+            XCTAssertFalse(other.sites.youtubeHosts.contains("fixture.test"))
+            XCTAssertTrue(AdWalls.scripts(for: "fixture.test", shield: other).isEmpty)
+            XCTAssertEqual(other.sites.reddit, ["*reddit.com"])
+            XCTAssertEqual(other.sites.soundCloud, ["*soundcloud.com"])
+            XCTAssertEqual(other.sites.youtube, ["*youtube.com"])
+        }
+        // The hidden preference can still change between two navigations.
+        settings.set(false, forKey: "shield.youtubeAsk")
+        let first = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: one).first)
+        let second = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: two).first)
+        XCTAssertFalse(first.source.contains(YouTubeAds.askParams))
+        XCTAssertTrue(second.source.contains(YouTubeAds.askParams))
+    }
+
     func testRepeatedLaunchesCanUseTheSameStore() async throws {
         let folder = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent(".build/shield-\(UUID().uuidString)")

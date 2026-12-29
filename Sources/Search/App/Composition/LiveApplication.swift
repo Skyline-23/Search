@@ -109,7 +109,9 @@ final class LiveApplication: ApplicationSource {
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
-                                    cache: folder.appendingPathComponent("Shield Filters"), downloads: SubscriptionDownloads(sessions: proxy.sessions))
+                                    cache: folder.appendingPathComponent("Shield Filters"),
+                                    downloads: SubscriptionDownloads(sessions: proxy.sessions),
+                                    sites: .init(fixtures: Store.testing ? settings : nil))
         let icons = Favicons(folder: folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
@@ -133,7 +135,8 @@ final class LiveApplication: ApplicationSource {
             observeCapture: true,
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences),
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(hosts: blocking.shield.sites.youtubeHosts),
+                                   mediaKeys: .application(preferences),
                                    dialogs: PageDialogs(probe: Store.testing ? .init() : nil),
                                    paymentFrames: Store.testing ? TestPaymentFrames() : nil)
         )

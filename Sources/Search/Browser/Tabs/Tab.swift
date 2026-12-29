@@ -1779,17 +1779,18 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // YouTube's ads, while Shield is on for the site this tab is on
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
+        let youtubeHosts = services.loading.shield.sites.youtubeHosts
         scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress), shield: services.loading.shield)
         // Resume after an ad even where Shield is paused (#2794).
-        add(YouTubePlayback.script(hosts: YouTubeAds.hostsThisRun), .atDocumentStart, mainFrameOnly: false, in: .page)
+        add(YouTubePlayback.script(hosts: youtubeHosts), .atDocumentStart, mainFrameOnly: false, in: .page)
         // YouTube's settings menu stops at its end instead of scrolling the
         // page on (YouTubeMenus, idea 1492). Shield on or off; every frame,
         // for players embedded elsewhere; nothing in a frame not YouTube's.
-        add(YouTubeMenus.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        add(YouTubeMenus.script(hosts: youtubeHosts), .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // Shorts use the Ambient mode choice from regular videos when they
         // have none of their own (YouTubeAmbient). Shield on or off. The
         // cookie is site-wide, so only the main frame asks for it.
-        add(YouTubeAmbient.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        add(YouTubeAmbient.script(hosts: youtubeHosts), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         if let built, let script = services.loading.shield.responseScript(for: url ?? pageAddress, in: built) {
             scripts.append(script)
         }

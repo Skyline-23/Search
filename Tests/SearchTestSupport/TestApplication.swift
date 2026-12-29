@@ -43,7 +43,7 @@ extension XCTestCase {
                                         policy: EmptyCookiePolicy(), observeInput: false)
         addTeardownBlock { @MainActor in sessions.cookies.stop() }
         let blocking = PageBlocking(store: nil, settings: store, cache: folder.appendingPathComponent("Filters"),
-                                    downloads: OfflineFilters())
+                                    downloads: OfflineFilters(), sites: .init())
         let processes = PageProcesses.isolated()
         let pages = PageDependencies(
             input: PageInput(physical: false), processes: processes,
@@ -63,7 +63,8 @@ extension XCTestCase {
             panels: SidePanelPages(preferences: prefs),
             observeCapture: false,
             translation: .markers,
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media,
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(hosts: blocking.shield.sites.youtubeHosts),
+                                   mediaKeys: media,
                                    dialogs: PageDialogs(probe: .init()), paymentFrames: TestPaymentFrames())
         )
         let owner = ProbeOwner()

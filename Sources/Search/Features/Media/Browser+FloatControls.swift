@@ -35,10 +35,12 @@ extension Browser {
             land()
         case .skipAd:
             guard prefs.floatYouTubeSkipAd, playback.floatingFrame == nil,
-                  let tab = floatingTab, let page = tab.built, YouTubePiPSkip.isYouTube(page.url)
+                  let tab = floatingTab, let page = tab.built
             else { return nothing }
+            let hosts = YouTubePiPSkip.hosts(for: page)
+            guard !hosts.isEmpty else { return nothing }
             let id = tab.id
-            return page.evaluation(YouTubePiPSkip.floating(hosts: YouTubeAds.hostsThisRun, arm: true))
+            return page.evaluation(YouTubePiPSkip.floating(hosts: hosts, arm: true))
                 .handleEvents(receiveOutput: { [weak self, weak page] result in
                     guard let page, self?.floating == id else { return }
                     YouTubePiPSkip.activate(page, armed: result)
@@ -66,8 +68,8 @@ extension Browser {
 
     private func readProgress() -> AnyPublisher<Float.Update, Never> {
         guard let page = floatingTab?.built else { return Empty().eraseToAnyPublisher() }
-        let hosts = playback.floatingFrame == nil && prefs.floatYouTubeSkipAd && YouTubePiPSkip.isYouTube(page.url)
-            ? YouTubeAds.hostsThisRun : []
+        let hosts = playback.floatingFrame == nil && prefs.floatYouTubeSkipAd
+            ? YouTubePiPSkip.hosts(for: page) : []
         return page.evaluation(Isolate.controls(skipAdHosts: hosts), in: playback.floatingFrame)
             .compactMap { found -> Float.Update? in
                 guard let state = found as? [Any], state.count == 4,

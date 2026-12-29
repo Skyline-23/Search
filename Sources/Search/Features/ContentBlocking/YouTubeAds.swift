@@ -98,22 +98,14 @@ enum YouTubeAds {
         "youtube-nocookie.com", "www.youtube-nocookie.com",
     ]
 
-    /// The hosts for this run: test runs can add a local stand-in for
-    /// YouTube (`test.youtubeHosts` in the test settings), so a fixture page
-    /// can be checked without YouTube.
-    static var hostsThisRun: [String] {
-        guard Store.testing else { return hosts }
-        return hosts + (Store.settings.stringArray(forKey: "test.youtubeHosts") ?? [])
-    }
-
     /// The scripts for the next document of a tab on `site` (its main
     /// frame's host, without www): none while Shield is off or paused there.
     @MainActor
     static func scripts(for site: String?, shield: Shield) -> [WKUserScript] {
         guard shield.blocks(site) else { return [] }
-        let hosts = hostsThisRun
+        let hosts = shield.sites.youtubeHosts
         return [
-            Armed.script(page(hosts: hosts), .atDocumentStart, mainFrameOnly: false, in: .page),
+            Armed.script(page(hosts: hosts, asks: shield.asksYouTube), .atDocumentStart, mainFrameOnly: false, in: .page),
             Armed.script(skipper(hosts: hosts), .atDocumentStart, mainFrameOnly: false, in: Web.world),
         ]
     }
@@ -123,22 +115,13 @@ enum YouTubeAds {
         return String(data: data, encoding: .utf8) ?? "[]"
     }
 
-    /// Whether the player's requests ask for a video with no ad schedule
-    /// (#2028, see `ask` in the page script). On unless the hidden setting
-    /// `shield.youtubeAsk` says false, so it can be turned off on its own,
-    /// leaving the rest of Shield's YouTube handling as it was, should
-    /// YouTube start refusing it.
-    static var asks: Bool {
-        Store.settings.object(forKey: "shield.youtubeAsk") as? Bool ?? true
-    }
-
     /// The player params asked with (protobuf, base64url: field 20 = 1,
     /// field 100 = "."), appended to the request's own, which YouTube
     /// answers with no ad schedule. Value from a public comment on #2028.
     static let askParams = "oAEBogYBLg"
 
     /// In the page's own world, before any of its scripts.
-    static func page(hosts: [String], asks: Bool = YouTubeAds.asks) -> String {
+    static func page(hosts: [String], asks: Bool = true) -> String {
         let askLiteral = asks ? "'\(askParams)'" : "null"
         return """
         (function () {
@@ -779,18 +762,11 @@ enum YouTubeAds {
         "ytm-promoted-sparkles-web-renderer", "ytm-companion-ad-renderer",
     ]
 
-    /// Where the tiles are hidden: YouTube's sites, and in test runs the
-    /// local stand-ins (`test.youtubeHosts`).
-    static var sites: [String] {
-        let extra = Store.testing ? (Store.settings.stringArray(forKey: "test.youtubeHosts") ?? []) : []
-        return ["*youtube.com"] + extra.map { "*" + $0 }
-    }
-
     static func filter(path: String) -> String {
         "^https?://([^/]+\\.)?youtube\\.com" + path.replacingOccurrences(of: ".", with: "\\.")
     }
 
-    static var rules: [[String: Any]] {
+    static func rules(sites: [String]) -> [[String: Any]] {
         var rules: [[String: Any]] = paths.map { path in
             ["trigger": ["url-filter": filter(path: path)], "action": ["type": "block"]]
         }
@@ -847,10 +823,10 @@ enum YouTubeAds {
 enum YouTubeMenus {
     static let css = ".ytp-settings-menu .ytp-panel, .ytp-settings-menu .ytp-panel-menu { overscroll-behavior: contain; }"
 
-    @MainActor static var script: String {
+    @MainActor static func script(hosts: [String]) -> String {
         """
         (function () {
-          if (\(YouTubeAds.hostList(YouTubeAds.hostsThisRun)).indexOf(location.hostname) < 0) return;
+          if (\(YouTubeAds.hostList(hosts)).indexOf(location.hostname) < 0) return;
           \(Veiling.sheets)
           window.__officeSheet('office-youtube-menus', '\(css)');
         })();
@@ -865,13 +841,18 @@ enum YouTubeMenus {
 // script at 7 days, and PREF holds every other logged-out YouTube setting too.
 final class YouTubeAmbient: NSObject, WKScriptMessageHandler {
     static let name = "searchYouTubeAmbient"
+    private let hosts: [String]
+
+    init(hosts: [String]) {
+        self.hosts = hosts
+    }
 
     /// Tells Search the PREF values the page sees, on load and on each navigation.
-    @MainActor static var script: String {
+    @MainActor static func script(hosts: [String]) -> String {
         """
         (function () {
           const host = location.hostname;
-          if (\(YouTubeAds.hostList(YouTubeAds.hostsThisRun)).indexOf(host) < 0) return;
+          if (\(YouTubeAds.hostList(hosts)).indexOf(host) < 0) return;
           if (host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com')) return;
 
           function syncChoice() {
@@ -920,7 +901,7 @@ final class YouTubeAmbient: NSObject, WKScriptMessageHandler {
             let host = message.frameInfo.securityOrigin.host
             // youtube-nocookie.com keeps no preferences: the page script
             // skips it, and so does this, should a message come from it.
-            guard message.frameInfo.isMainFrame, YouTubeAds.hostsThisRun.contains(host),
+            guard message.frameInfo.isMainFrame, hosts.contains(host),
                   !host.hasSuffix("youtube-nocookie.com"),
                   let jar = message.webView?.configuration.websiteDataStore.httpCookieStore else { return }
             Task { @MainActor in

@@ -16,18 +16,13 @@ import Foundation
 // their episodes through AdsWizz and must keep working.
 @MainActor
 enum SoundCloudAds {
-    static var sites: [String] {
-        let extra = Store.testing ? (Store.settings.stringArray(forKey: "test.soundcloudHosts") ?? []) : []
-        return ["*soundcloud.com"] + extra.map { "*" + $0 }
-    }
-
     /// The audio ads endpoint, and nothing else of the API.
     static let audioAds = "^https?://api-v2\\.soundcloud\\.com(:[0-9]+)?/audio-ads"
 
     /// The banner boxes SoundCloud draws around an ad slot.
     static let boxes = [".bannerAd"]
 
-    static var rules: [[String: Any]] {
+    static func rules(sites: [String]) -> [[String: Any]] {
         [
             ["trigger": ["url-filter": audioAds], "action": ["type": "block"]],
             [
