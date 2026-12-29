@@ -8036,7 +8036,8 @@ final class Bench {
             guard let page = tab() else { answer(["error": "split pose needs id"]); return }
             browser.paneQuestions.append(PaneQuestion(
                 tab: page.id, host: request["host"] as? String ?? "example.com",
-                message: request["message"] as? String ?? "", kind: .confirm, reply: { _, _ in }
+                message: request["message"] as? String ?? "", kind: .confirm,
+                connect: { $0.sink { _ in } }
             ))
             reply()
         case "answer":

@@ -12,57 +12,28 @@ import WebKit
 // file picker that never opens. Each one here is the system's own sheet on the
 // window the page is in, which is what every other browser on this Mac shows.
 
-/// A question held for a tab in the background. WebKit wants every one of
-/// them answered; one let go without being shown answers as dismissed.
+/// AppKit can discard a sheet completion without calling it. WebKit
+/// requires a reply even then, or the browser terminates (1.0.29).
+typealias FileChoice = PageReply<[URL]?>
+
+/// A background page can wait for presentation. Its next owner either
+/// presents the question or dismisses it, never both.
 @MainActor
-/// A page's file chooser, answered exactly once. WebKit raises, ending
-/// Search, when the reply it hands over is let go without being called, and
-/// AppKit can let go of a sheet's completion without calling it: a crash
-/// report (1.0.29, macOS 27.4) showed Search quitting on a file chooser in
-/// that very way. Let go unanswered, it answers as cancelled; a second
-/// answer is ignored.
-final class FileChoice {
-    private var reply: (([URL]?) -> Void)?
-
-    init(_ reply: @escaping ([URL]?) -> Void) { self.reply = reply }
-
-    func answer(_ urls: [URL]?) {
-        let reply = reply
-        self.reply = nil
-        reply?(urls)
-    }
-
-    deinit { reply?(nil) }
-}
-
 final class HeldQuestion {
-    private let show: () -> Void
-    private var drop: (() -> Void)?
-    /// Asked over its page, whichever window that is in now: an alert,
-    /// confirm, prompt or file chooser. Any other is a card of the window
-    /// that held it (see handOverQuestions).
+    enum Action { case present, dismiss }
+
+    /// Alerts, confirms, prompts and file panels follow the page if it
+    /// moves to a new window. Permission cards belong to the old window.
     let travels: Bool
+    private let reply: PageReply<Action>
 
-    init(show: @escaping () -> Void, drop: @escaping () -> Void, travels: Bool = false) {
-        self.show = show
-        self.drop = drop
+    init(travels: Bool, connect: (AnyPublisher<Action, Never>) -> AnyCancellable) {
         self.travels = travels
+        reply = PageReply(dismissed: .dismiss, connect: connect)
     }
 
-    func present() {
-        // A dismissed or already presented question must not be shown again.
-        guard drop != nil else { return }
-        drop = nil
-        show()
-    }
-
-    func dismiss() {
-        let drop = drop
-        self.drop = nil
-        drop?()
-    }
-
-    deinit { drop?() }
+    func present() { reply.answer(.present) }
+    func dismiss() { reply.answer(.dismiss) }
 }
 
 /// A question from a page of the pair on screen, drawn over that page alone
@@ -82,23 +53,21 @@ final class PaneQuestion: Identifiable {
     let message: String
     let kind: Kind
     let asked = Date()
-    private var reply: ((Bool, String?) -> Void)?
+    typealias Answer = (ok: Bool, text: String?)
+    private let reply: PageReply<Answer>
 
-    init(tab: Tab.ID, host: String, message: String, kind: Kind, reply: @escaping (Bool, String?) -> Void) {
+    init(tab: Tab.ID, host: String, message: String, kind: Kind,
+         connect: (AnyPublisher<Answer, Never>) -> AnyCancellable) {
         self.tab = tab
         self.host = host
         self.message = message
         self.kind = kind
-        self.reply = reply
+        reply = PageReply(dismissed: (false, nil), connect: connect)
     }
 
     func answer(ok: Bool, text: String? = nil) {
-        let reply = reply
-        self.reply = nil
-        reply?(ok, text)
+        reply.answer((ok, text))
     }
-
-    deinit { reply?(false, nil) }
 }
 
 extension Browser {
@@ -113,9 +82,9 @@ extension Browser {
     }
 
     private func askInPane(_ tab: Tab, frame: WKFrameInfo, message: String, kind: PaneQuestion.Kind,
-                           reply: @escaping (Bool, String?) -> Void) {
+                           connect: (AnyPublisher<PaneQuestion.Answer, Never>) -> AnyCancellable) {
         let host = frame.securityOrigin.host
-        paneQuestions.append(PaneQuestion(tab: tab.id, host: host, message: message, kind: kind, reply: reply))
+        paneQuestions.append(PaneQuestion(tab: tab.id, host: host, message: message, kind: kind, connect: connect))
     }
 
     /// The card's buttons, and the bench.
@@ -148,7 +117,9 @@ extension Browser {
     /// (see peekInFront), or waiting on a tab that isn't in front, waits the
     /// same way, until it is in front again.
     @discardableResult
-    func ask(from webView: WKWebView, travels: Bool = false, show: @escaping () -> Void, drop: @escaping () -> Void) -> HeldQuestion? {
+    func ask(from webView: WKWebView, travels: Bool = false,
+             connect: (AnyPublisher<HeldQuestion.Action, Never>) -> AnyCancellable) -> HeldQuestion? {
+        let question = HeldQuestion(travels: travels, connect: connect)
         let known = tabs + parkedTabs + allPeekPages
         // Questions from tabs that have gone some other way than close(_:).
         for id in prompts.heldDialogs.keys where !known.contains(where: { $0.id == id }) {
@@ -156,10 +127,9 @@ extension Browser {
         }
         guard let tab = known.first(where: { $0.built === webView }), tab.id != activeID,
               tab.id != peekTab?.id || !peekInFront else {
-            show()
+            question.present()
             return nil
         }
-        let question = HeldQuestion(show: show, drop: drop, travels: travels)
         prompts.heldDialogs[tab.id, default: []].append(question)
         return question
     }
@@ -201,14 +171,19 @@ extension Browser {
         if answered { completionHandler() }
         let done: () -> Void = answered ? {} : completionHandler
         if let tab = paneAsking(webView) {
-            return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in done() }
+            return askInPane(tab, frame: frame, message: message, kind: .alert) { answers in
+                answers.sink { _ in done() }
+            }
         }
-        ask(from: webView, travels: true, show: { [weak self] in
-            guard let self else { return done() }
-            let alert = Dialogs.alert(from: frame, saying: message)
-            alert.addButton(withTitle: "OK")
-            self.showAsked(alert, over: webView) { _ in done() }
-        }, drop: done)
+        ask(from: webView, travels: true) { actions in
+            actions.sink { [weak self] action in
+                guard action == .present else { return done() }
+                guard let self else { return done() }
+                let alert = Dialogs.alert(from: frame, saying: message)
+                alert.addButton(withTitle: "OK")
+                self.showAsked(alert, over: webView) { _ in done() }
+            }
+        }
     }
 
     /// The WebKit processes of the pages on a call (Tab.onCall), in every
@@ -225,17 +200,22 @@ extension Browser {
         completionHandler: @escaping (Bool) -> Void
     ) {
         if let tab = paneAsking(webView) {
-            return askInPane(tab, frame: frame, message: message, kind: .confirm) { ok, _ in completionHandler(ok) }
-        }
-        ask(from: webView, travels: true, show: { [weak self] in
-            guard let self else { return completionHandler(false) }
-            let alert = Dialogs.alert(from: frame, saying: message)
-            alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Cancel")
-            self.showAsked(alert, over: webView) { answer in
-                completionHandler(answer == .alertFirstButtonReturn)
+            return askInPane(tab, frame: frame, message: message, kind: .confirm) { answers in
+                answers.map { $0.ok }.sink(receiveValue: completionHandler)
             }
-        }, drop: { completionHandler(false) })
+        }
+        ask(from: webView, travels: true) { actions in
+            actions.sink { [weak self] action in
+                guard action == .present else { return completionHandler(false) }
+                guard let self else { return completionHandler(false) }
+                let alert = Dialogs.alert(from: frame, saying: message)
+                alert.addButton(withTitle: "OK")
+                alert.addButton(withTitle: "Cancel")
+                self.showAsked(alert, over: webView) { answer in
+                    completionHandler(answer == .alertFirstButtonReturn)
+                }
+            }
+        }
     }
 
     func webView(
@@ -246,23 +226,26 @@ extension Browser {
         completionHandler: @escaping (String?) -> Void
     ) {
         if let tab = paneAsking(webView) {
-            return askInPane(tab, frame: frame, message: prompt, kind: .prompt(defaultText ?? "")) { ok, text in
-                completionHandler(ok ? (text ?? "") : nil)
+            return askInPane(tab, frame: frame, message: prompt, kind: .prompt(defaultText ?? "")) { answers in
+                answers.map { $0.ok ? ($0.text ?? "") : nil }.sink(receiveValue: completionHandler)
             }
         }
-        ask(from: webView, travels: true, show: { [weak self] in
-            guard let self else { return completionHandler(nil) }
-            let alert = Dialogs.alert(from: frame, saying: prompt)
-            alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Cancel")
-            let field = NSTextField(string: defaultText ?? "")
-            field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-            alert.accessoryView = field
-            alert.window.initialFirstResponder = field
-            self.showAsked(alert, over: webView) { answer in
-                completionHandler(answer == .alertFirstButtonReturn ? field.stringValue : nil)
+        ask(from: webView, travels: true) { actions in
+            actions.sink { [weak self] action in
+                guard action == .present else { return completionHandler(nil) }
+                guard let self else { return completionHandler(nil) }
+                let alert = Dialogs.alert(from: frame, saying: prompt)
+                alert.addButton(withTitle: "OK")
+                alert.addButton(withTitle: "Cancel")
+                let field = NSTextField(string: defaultText ?? "")
+                field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+                alert.accessoryView = field
+                alert.window.initialFirstResponder = field
+                self.showAsked(alert, over: webView) { answer in
+                    completionHandler(answer == .alertFirstButtonReturn ? field.stringValue : nil)
+                }
             }
-        }, drop: { completionHandler(nil) })
+        }
     }
 
     /// Shown over the window, and kept by the tab asking, so that it goes
@@ -310,12 +293,12 @@ extension Browser {
     ) {
         // Answered exactly once whatever becomes of the panel (see
         // FileChoice): a reply let go unanswered ends Search.
-        let completionHandler = FileChoice(completionHandler).answer
+        let choice = FileChoice(dismissed: nil) { $0.sink(receiveValue: completionHandler) }
         // A coding agent's page never has a file chosen for it: that is
         // yours to do, in a tab of yours.
         if tab(for: webView)?.agent == true {
             AgentControl.log.notice("a file chooser in an agent's tab was refused")
-            return completionHandler(nil)
+            return choice.answer(nil)
         }
         // Over its own page only, as its other questions are (see ask): a
         // page behind, or the other page of a pair, choosing a file would
@@ -324,26 +307,29 @@ extension Browser {
         // working beside it — and is answered as cancelled.
         if Store.testing {
             Dialogs.askedInTest.append("Choose a file (\(frame.securityOrigin.host))")
-            return completionHandler(nil)
+            return choice.answer(nil)
         }
-        ask(from: webView, travels: true, show: {
-            let panel = NSOpenPanel()
-            panel.canChooseFiles = true
-            panel.canChooseDirectories = parameters.allowsDirectories
-            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-            panel.resolvesAliases = true
-            // The site the file goes to, named.
-            let host = frame.securityOrigin.host
-            panel.message = host.isEmpty ? "Choose a file for this page" : "Choose a file for \(host)"
-            let finish: (NSApplication.ModalResponse) -> Void = { answer in
-                completionHandler(answer == .OK ? panel.urls : nil)
+        ask(from: webView, travels: true) { actions in
+            actions.sink { action in
+                guard action == .present else { return choice.answer(nil) }
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = true
+                panel.canChooseDirectories = parameters.allowsDirectories
+                panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+                panel.resolvesAliases = true
+                // The site the file goes to, named.
+                let host = frame.securityOrigin.host
+                panel.message = host.isEmpty ? "Choose a file for this page" : "Choose a file for \(host)"
+                let finish: (NSApplication.ModalResponse) -> Void = { answer in
+                    choice.answer(answer == .OK ? panel.urls : nil)
+                }
+                if let window = Dialogs.window(for: webView) {
+                    panel.beginSheetModal(for: window, completionHandler: finish)
+                } else {
+                    finish(panel.runModal())
+                }
             }
-            if let window = Dialogs.window(for: webView) {
-                panel.beginSheetModal(for: window, completionHandler: finish)
-            } else {
-                finish(panel.runModal())
-            }
-        }, drop: { completionHandler(nil) })
+        }
     }
 
     // MARK: - a site that asks who you are, or can't prove who it is
@@ -436,22 +422,25 @@ extension Browser {
         // be told to soften the wording for is a name a network in the
         // middle chooses, so none is (#1990).
         func question() {
-            ask(from: webView, show: {
-                let alert = NSAlert()
-                alert.messageText = "\(host) can't prove who it is"
-                alert.informativeText = "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
-                alert.alertStyle = .warning
-                alert.addButton(withTitle: "Go Back")
-                alert.addButton(withTitle: "Continue Anyway")
-                Dialogs.show(alert, over: webView) { answer in
-                    guard answer == .alertSecondButtonReturn else {
-                        TrustAnswers.shared.answer(excuse, tab: asker, ok: false)
-                        return
+            ask(from: webView) { actions in
+                actions.sink { action in
+                    guard action == .present else { return TrustAnswers.shared.answer(excuse, tab: asker, ok: false) }
+                    let alert = NSAlert()
+                    alert.messageText = "\(host) can't prove who it is"
+                    alert.informativeText = "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
+                    alert.alertStyle = .warning
+                    alert.addButton(withTitle: "Go Back")
+                    alert.addButton(withTitle: "Continue Anyway")
+                    Dialogs.show(alert, over: webView) { answer in
+                        guard answer == .alertSecondButtonReturn else {
+                            TrustAnswers.shared.answer(excuse, tab: asker, ok: false)
+                            return
+                        }
+                        Dialogs.excused.insert(excuse)
+                        TrustAnswers.shared.answer(excuse, tab: asker, ok: true)
                     }
-                    Dialogs.excused.insert(excuse)
-                    TrustAnswers.shared.answer(excuse, tab: asker, ok: true)
                 }
-            }, drop: { TrustAnswers.shared.answer(excuse, tab: asker, ok: false) })
+            }
         }
         // Wi-Fi that wants a sign-in answers every https name with a
         // certificate of its own, and "can't prove who it is" over google.com
@@ -487,29 +476,32 @@ extension Browser {
         // A tab behind yours asking for a name and a password would put the
         // question over the page you are looking at, where it would pass for
         // that page's. It waits for its own tab, as a page's questions do.
-        ask(from: webView, show: { [weak self] in
-            guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
-            let key = self.httpAuthSpace(for: webView, challenge: challenge)
-            let kept = key.flatMap { self.signIn.library.remembered(in: $0) }
-            let fill: (Bool) -> Void = { [weak self] allowed in
-                guard let self, self.httpAuthSpace(for: webView, challenge: challenge) == key else {
-                    return completionHandler(.cancelAuthenticationChallenge, nil)
+        ask(from: webView) { actions in
+            actions.sink { [weak self] action in
+                guard action == .present else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+                guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+                let key = self.httpAuthSpace(for: webView, challenge: challenge)
+                let kept = key.flatMap { self.signIn.library.remembered(in: $0) }
+                let fill: (Bool) -> Void = { [weak self] allowed in
+                    guard let self, self.httpAuthSpace(for: webView, challenge: challenge) == key else {
+                        return completionHandler(.cancelAuthenticationChallenge, nil)
+                    }
+                    let saved = allowed ? key.flatMap { self.signIn.library.credential(for: $0) } : nil
+                    self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, completionHandler)
                 }
-                let saved = allowed ? key.flatMap { self.signIn.library.credential(for: $0) } : nil
-                self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, completionHandler)
-            }
-            if kept != nil, self.prefs.asksBeforeFilling {
-                // WebKit still needs an answer if the window closes during
-                // the proof. The destination is checked again in fill.
-                let approval = self.signIn.passwords.ask(challenge.protectionSpace.host, false)
-                Task { @MainActor in
-                    for await allowed in approval.values { return fill(allowed) }
-                    completionHandler(.cancelAuthenticationChallenge, nil)
+                if kept != nil, self.prefs.asksBeforeFilling {
+                    // WebKit still needs an answer if the window closes during
+                    // the proof. The destination is checked again in fill.
+                    let approval = self.signIn.passwords.ask(challenge.protectionSpace.host, false)
+                    Task { @MainActor in
+                        for await allowed in approval.values { return fill(allowed) }
+                        completionHandler(.cancelAuthenticationChallenge, nil)
+                    }
+                } else {
+                    fill(true)
                 }
-            } else {
-                fill(true)
             }
-        }, drop: { completionHandler(.cancelAuthenticationChallenge, nil) })
+        }
     }
 
     private func httpAuthSpace(for webView: WKWebView, challenge: URLAuthenticationChallenge) -> HTTPAuthSpace? {

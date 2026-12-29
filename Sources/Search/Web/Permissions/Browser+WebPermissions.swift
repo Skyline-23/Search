@@ -82,20 +82,23 @@ extension Browser {
                 }
             }
         }
-        ask(from: webView, show: { [weak self] in
-            guard let self else { return decision.answer(.deny) }
-            guard shy || revision == CaptureChoices.revision(for: "capture." + key) else { return decision.answer(.deny) }
-            // One question at a time. A second page asking while the first is
-            // still waiting is refused rather than queued behind it.
-            guard !permissionBusy else { return decision.answer(.deny) }
-            prompts.decide = decision
-            // A peek's own page, which isn't in the row: its question goes
-            // when it does, or when it is hidden (see followPeek).
-            prompts.decideTab = tab(for: webView) ?? peekPage(of: webView)
-            prompts.askedAbout = shy ? "" : key
-            prompts.askedRevision = shy ? nil : revision
-            asking = CaptureAsk(host: host, wants: wants)
-        }, drop: { decision.answer(.deny) })
+        ask(from: webView) { actions in
+            actions.sink { [weak self] action in
+                guard action == .present else { return decision.answer(.deny) }
+                guard let self else { return decision.answer(.deny) }
+                guard shy || revision == CaptureChoices.revision(for: "capture." + key) else { return decision.answer(.deny) }
+                // One question at a time. A second page asking while the first is
+                // still waiting is refused rather than queued behind it.
+                guard !permissionBusy else { return decision.answer(.deny) }
+                prompts.decide = decision
+                // A peek's own page, which isn't in the row: its question goes
+                // when it does, or when it is hidden (see followPeek).
+                prompts.decideTab = tab(for: webView) ?? peekPage(of: webView)
+                prompts.askedAbout = shy ? "" : key
+                prompts.askedRevision = shy ? nil : revision
+                asking = CaptureAsk(host: host, wants: wants)
+            }
+        }
     }
 
     /// navigator.permissions.query({name: 'camera' | 'microphone'}): denied
@@ -201,15 +204,15 @@ extension Browser {
         let host = origin.host.isEmpty ? (tab.address?.host() ?? "This page") : origin.host
         let named = Browser.extensionScheme(asker.protocol) ? Browser.extensionName(asker.host) : host
         // Recheck ownership when a background tab's question is shown.
-        prompts.displayHeld = ask(from: webView, show: { [weak self, weak webView] in
-            guard let self, prompts.displayRequest == request else { return }
-            let onScreen = activeID == tab.id || (peekTab === tab && peekInFront)
-            guard let webView, onScreen, tab.built === webView, prompts.decide == nil else { return cancelDisplay() }
-            asking = CaptureAsk(host: named, wants: "screen", screen: true, sound: systemAudio)
-        }, drop: { [weak self] in
-            guard let self, prompts.displayRequest == request else { return }
-            cancelDisplay()
-        })
+        prompts.displayHeld = ask(from: webView) { actions in
+            actions.sink { [weak self, weak webView] action in
+                guard let self, prompts.displayRequest == request else { return }
+                guard action == .present else { return cancelDisplay() }
+                let onScreen = activeID == tab.id || (peekTab === tab && peekInFront)
+                guard let webView, onScreen, tab.built === webView, prompts.decide == nil else { return cancelDisplay() }
+                asking = CaptureAsk(host: named, wants: "screen", screen: true, sound: systemAudio)
+            }
+        }
     }
 
     /// An extension's own scheme, today's or the one it had before.
@@ -287,21 +290,24 @@ extension Browser {
         else { return decisionHandler(false) }
         if let remembered = SiteNotifications.choices[site] { return decisionHandler(remembered) }
         let revision = CaptureChoices.revision(for: "capture.\(site)|notifications")
-        ask(from: webView, show: { [weak self] in
-            guard let self else { return decisionHandler(false) }
-            guard revision == CaptureChoices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
-            guard !permissionBusy else { return decisionHandler(false) }
-            prompts.decide = PageReply(dismissed: .deny) { answers in
-                answers.sink { [webServices = self.webServices] decision in
-                    if decision == .grant { webServices.notifications().authorize() }
-                    decisionHandler(decision == .grant)
+        ask(from: webView) { actions in
+            actions.sink { [weak self] action in
+                guard action == .present else { return decisionHandler(false) }
+                guard let self else { return decisionHandler(false) }
+                guard revision == CaptureChoices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
+                guard !permissionBusy else { return decisionHandler(false) }
+                prompts.decide = PageReply(dismissed: .deny) { answers in
+                    answers.sink { [webServices = self.webServices] decision in
+                        if decision == .grant { webServices.notifications().authorize() }
+                        decisionHandler(decision == .grant)
+                    }
                 }
+                prompts.decideTab = tab
+                prompts.askedAbout = "\(site)|notifications"
+                prompts.askedRevision = revision
+                asking = CaptureAsk(host: origin.host, wants: "notifications")
             }
-            prompts.decideTab = tab
-            prompts.askedAbout = "\(site)|notifications"
-            prompts.askedRevision = revision
-            asking = CaptureAsk(host: origin.host, wants: "notifications")
-        }, drop: { decisionHandler(false) })
+        }
     }
 
     /// A site framed in another asking for its own cookies and website
@@ -326,23 +332,26 @@ extension Browser {
         func owner() -> Tab? { anyTab(for: webView) ?? peekPage(of: webView) }
         guard let asker = owner(), !asker.agent else { return completionHandler(false) }
         guard !domain.isEmpty, !current.isEmpty, domain != current else { return completionHandler(false) }
-        ask(from: webView, show: { [weak self, weak webView] in
-            guard let self, !permissionBusy, let webView,
-                  let tab = owner(), !tab.agent,
-                  // Still the site that asked: a question held for a tab
-                  // behind is asked when you go to it, and the tab may have
-                  // gone elsewhere meanwhile.
-                  let host = webView.url?.host()?.lowercased(),
-                  host == current.lowercased() || host.hasSuffix("." + current.lowercased())
-            else { return completionHandler(false) }
-            prompts.decide = PageReply(dismissed: .deny) { answers in
-                answers.map { $0 == .grant }.sink(receiveValue: completionHandler)
+        ask(from: webView) { actions in
+            actions.sink { [weak self, weak webView] action in
+                guard action == .present else { return completionHandler(false) }
+                guard let self, !permissionBusy, let webView,
+                      let tab = owner(), !tab.agent,
+                      // Still the site that asked: a question held for a tab
+                      // behind is asked when you go to it, and the tab may have
+                      // gone elsewhere meanwhile.
+                      let host = webView.url?.host()?.lowercased(),
+                      host == current.lowercased() || host.hasSuffix("." + current.lowercased())
+                else { return completionHandler(false) }
+                prompts.decide = PageReply(dismissed: .deny) { answers in
+                    answers.map { $0 == .grant }.sink(receiveValue: completionHandler)
+                }
+                prompts.decideTab = tab
+                prompts.askedAbout = ""
+                prompts.askedRevision = nil
+                asking = CaptureAsk(host: domain, wants: "cookies", under: current)
             }
-            prompts.decideTab = tab
-            prompts.askedAbout = ""
-            prompts.askedRevision = nil
-            asking = CaptureAsk(host: domain, wants: "cookies", under: current)
-        }, drop: { completionHandler(false) })
+        }
     }
 
     /// "scheme://host[:port]", the way an origin is kept for its answers.

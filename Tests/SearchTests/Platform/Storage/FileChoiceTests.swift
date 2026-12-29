@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -7,7 +8,7 @@ import XCTest
 final class FileChoiceTests: XCTestCase {
     func testLetGoUnansweredAnswersCancelled() {
         var answers: [[URL]?] = []
-        var choice: FileChoice? = FileChoice { answers.append($0) }
+        var choice: FileChoice? = FileChoice(dismissed: nil) { $0.sink { answers.append($0) } }
         // As AppKit does when it drops a sheet's completion without calling it.
         var finish: (([URL]?) -> Void)? = choice!.answer
         choice = nil
@@ -22,7 +23,7 @@ final class FileChoiceTests: XCTestCase {
         var answers: [[URL]?] = []
         let file = URL(fileURLWithPath: "/tmp/a.txt")
         do {
-            let answer = FileChoice { answers.append($0) }.answer
+            let answer = FileChoice(dismissed: nil) { $0.sink { answers.append($0) } }.answer
             answer([file])
             answer(nil)
         }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Security
 import WebKit
 
@@ -257,14 +258,18 @@ extension Browser {
         }
         // Over its own tab only, as a page's questions are (see ask): over
         // the tab in front it would pass for that page's.
-        ask(from: webView, show: { [weak self, weak question] in
-            guard let self, let ask = question, ask.open else { return }
-            self.showCertificatePicker(ask, host: space.host, found: found, over: webView, finish: finish)
-        }, drop: { [weak self, weak question] in
-            guard let ask = question else { return }
-            self?.prompts.certificateAsks.removeAll { $0 === ask }
-            ask.drop()
-        })
+        ask(from: webView) { actions in
+            actions.sink { [weak self, weak question] action in
+                guard action == .present else {
+                    guard let ask = question else { return }
+                    self?.prompts.certificateAsks.removeAll { $0 === ask }
+                    ask.drop()
+                    return
+                }
+                guard let self, let ask = question, ask.open else { return }
+                self.showCertificatePicker(ask, host: space.host, found: found, over: webView, finish: finish)
+            }
+        }
     }
 
     private func showCertificatePicker(_ ask: CertificateAsk, host: String, found: [ClientIdentity],

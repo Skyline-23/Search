@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 extension Browser {
@@ -77,17 +78,20 @@ extension Browser {
                 Browser.handedOff.append("\(scheme): asked")
             } else {
                 let name = Mail.webmail.title
-                ask(from: webView, show: {
-                    let alert = NSAlert()
-                    alert.messageText = "Write an email in \u{201C}\(name)\u{201D}?"
-                    alert.informativeText = "\(webView.url?.host() ?? "This page") wants to start an email."
-                    alert.addButton(withTitle: "Write")
-                    alert.addButton(withTitle: "Cancel")
-                    Dialogs.show(alert, over: webView) { [weak self, weak source] answer in
-                        guard answer == .alertFirstButtonReturn else { return }
-                        self?.openCompose(compose, beside: source)
+                ask(from: webView) { actions in
+                    actions.sink { action in
+                        guard action == .present else { return }
+                        let alert = NSAlert()
+                        alert.messageText = "Write an email in \u{201C}\(name)\u{201D}?"
+                        alert.informativeText = "\(webView.url?.host() ?? "This page") wants to start an email."
+                        alert.addButton(withTitle: "Write")
+                        alert.addButton(withTitle: "Cancel")
+                        Dialogs.show(alert, over: webView) { [weak self, weak source] answer in
+                            guard answer == .alertFirstButtonReturn else { return }
+                            self?.openCompose(compose, beside: source)
+                        }
                     }
-                }, drop: {})
+                }
             }
             return
         }
@@ -127,28 +131,31 @@ extension Browser {
         }
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
         // Over its own tab only, as a page's own questions are (see ask).
-        ask(from: webView, show: {
-            let alert = NSAlert()
-            alert.messageText = "Open \u{201C}\(name)\u{201D}?"
-            alert.informativeText = "\(webView.url?.host() ?? "This page") wants to open \(name)."
-            alert.addButton(withTitle: "Open")
-            alert.addButton(withTitle: "Cancel")
-            // The box, only where there is a pair to keep. Unticked each
-            // time: a yes for this link is not a yes for every one after.
-            let offered = site.flatMap { site in appID.map { (site, $0) } }
-            if case let (site, _)? = offered {
-                alert.showsSuppressionButton = true
-                alert.suppressionButton?.title = AppSites.offer(site: site, app: name, shy: shy)
-                alert.suppressionButton?.state = .off
-            }
-            Dialogs.show(alert, over: webView) { answer in
-                guard answer == .alertFirstButtonReturn else { return }
-                if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
-                    self.allowApp(appID, site: site, in: page, shy: shy)
+        ask(from: webView) { actions in
+            actions.sink { action in
+                guard action == .present else { return }
+                let alert = NSAlert()
+                alert.messageText = "Open \u{201C}\(name)\u{201D}?"
+                alert.informativeText = "\(webView.url?.host() ?? "This page") wants to open \(name)."
+                alert.addButton(withTitle: "Open")
+                alert.addButton(withTitle: "Cancel")
+                // The box, only where there is a pair to keep. Unticked each
+                // time: a yes for this link is not a yes for every one after.
+                let offered = site.flatMap { site in appID.map { (site, $0) } }
+                if case let (site, _)? = offered {
+                    alert.showsSuppressionButton = true
+                    alert.suppressionButton?.title = AppSites.offer(site: site, app: name, shy: shy)
+                    alert.suppressionButton?.state = .off
                 }
-                NSWorkspace.shared.open(url)
-                self.closeLeftover(webView, scheme: scheme)
+                Dialogs.show(alert, over: webView) { answer in
+                    guard answer == .alertFirstButtonReturn else { return }
+                    if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
+                        self.allowApp(appID, site: site, in: page, shy: shy)
+                    }
+                    NSWorkspace.shared.open(url)
+                    self.closeLeftover(webView, scheme: scheme)
+                }
             }
-        }, drop: {})
+        }
     }
 }
