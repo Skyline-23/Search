@@ -40,7 +40,7 @@ final class ScrollFrames {
         switch request["action"] as? String ?? "scroll" {
         case "census":
             var out = FoldFrames.census(window)
-            out["glass"] = GlassPanes.report(window)
+            out["glass"] = browser.panePresentation.glass.report(in: window)
             out["page"] = browser.active?.built.map { web in
                 let r = web.convert(web.bounds, to: nil)
                 return [r.minX, r.minY, r.width, r.height].map { Double($0) }

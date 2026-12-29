@@ -58,7 +58,8 @@ struct Page: View {
             // the stage was never told to take it back when it landed, and
             // the tab stayed empty. Nothing, then the page, is a change.
             if holdsPage {
-                WebStage(page: !tab.isWeb || tab.asleep || tab.floating ? nil : tab.web, corner: corner)
+                WebStage(page: !tab.isWeb || tab.asleep || tab.floating ? nil : tab.web, corner: corner,
+                         glass: browser?.panePresentation.glass)
             }
 
             if let page = tab.page, let browser {
@@ -360,6 +361,7 @@ extension PageServices: StageFullScreenHost {
 struct WebStage: NSViewRepresentable {
     let page: NSView?
     var corner: CGFloat = 0
+    var glass: WindowGlass?
     /// How far the page's top lies under a line drawn over it (LittleView),
     /// which WebKit keeps the page's start out from under. Set by every
     /// stage that shows the page, so one that has none (0) takes it back off.
@@ -376,6 +378,7 @@ struct WebStage: NSViewRepresentable {
     func makeNSView(context: Context) -> StageView { StageView() }
 
     func updateNSView(_ view: StageView, context: Context) {
+        view.glass = glass
         view.corner = corner
         view.show(page)
         if #available(macOS 26, *), let web = page as? WKWebView, web.obscuredContentInsets.top != top {
@@ -385,6 +388,8 @@ struct WebStage: NSViewRepresentable {
 }
 
 final class StageView: NSView {
+    weak var glass: WindowGlass?
+
     /// The stage runs under the window's hidden title bar, edge to edge, as
     /// the page and a docked Web Inspector do: nothing above them is chrome
     /// to keep clear of. Left to AppKit, a side-docked inspector inherited
@@ -631,7 +636,7 @@ final class StageView: NSView {
         }
         // The glass under the window leaves the page out only while it
         // stands still (GlassPanes).
-        if GlassPanes.hasPanes(in: window) { GlassPanes.unsettle(window) }
+        glass?.unsettle(in: window)
     }
 
     /// WebKit docks an inspector beside the page in this view, but clips it

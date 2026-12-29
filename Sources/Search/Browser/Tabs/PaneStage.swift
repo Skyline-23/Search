@@ -20,6 +20,7 @@ import WebKit
 /// Only the mounted view may issue commands to the current one.
 @MainActor
 final class PanePresentation {
+    let glass = WindowGlass()
     var pagesOnGlass = false
 
     enum Event {
@@ -180,6 +181,7 @@ final class PaneStage: NSView {
         didSet {
             guard oldValue !== presentation else { return }
             if oldValue?.current === self { oldValue?.current = nil }
+            for slot in slots { slot.glass = presentation?.glass }
             if window != nil { presentation?.current = self }
             told = [:]
         }
@@ -411,6 +413,7 @@ final class PaneStage: NSView {
     private func refill() {
         while slots.count < tabs.count {
             let slot = StageView()
+            slot.glass = presentation?.glass
             slot.corner = corner
             addSubview(slot, positioned: .below, relativeTo: divider)
             slots.append(slot)
@@ -829,7 +832,7 @@ final class PaneStage: NSView {
         unbacked.removeAllObjects()
         for slot in slots { slot.layer?.backgroundColor = nil }
         // The glass may leave the pages out of its blur again (GlassPanes).
-        GlassPanes.unsettle(window)
+        presentation?.glass.unsettle(in: window)
     }
 
     /// WebKit's switch for the background a web view draws where its page

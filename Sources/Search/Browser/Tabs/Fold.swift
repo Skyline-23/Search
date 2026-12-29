@@ -212,7 +212,7 @@ extension Browser {
         // the blur is whole at once, not left with the hole cut around the
         // folded page that covered the window, or the column would show the
         // desktop through it until the page's card settled and cut it again.
-        GlassPanes.unsettle(window)
+        panePresentation.glass.unsettle(in: window)
         guard prefs.sidebar, self.prefs.motion.fadesColumn else {
             withAnimation(self.prefs.motion.folding(out: out)) { applyColumnChange(change) }
             return

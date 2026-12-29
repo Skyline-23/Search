@@ -118,6 +118,7 @@ struct GlassGround: View {
     var frosted = false
     /// The window's, for the colour to go with a swipe (WashMix.swift).
     var mix: WashMix? = nil
+    var glass: WindowGlass?
     @Environment(\.washStrength) private var strength
     @Environment(\.colorScheme) private var scheme
 
@@ -161,7 +162,7 @@ struct GlassGround: View {
         } else {
             // The window's own ground leaves the page's card out of its blur
             // (GlassPanes); the column's, out over the page, doesn't.
-            BehindWindow(holed: !frosted)
+            BehindWindow(holed: !frosted, glass: glass)
         }
     }
 
@@ -247,13 +248,16 @@ private struct FrostedPanel: NSViewRepresentable {
 /// another app came forward would be a different window each time.
 private struct BehindWindow: NSViewRepresentable {
     var holed = false
+    let glass: WindowGlass?
 
     func makeNSView(context: Context) -> NSView {
         holed ? GlassPanes() : GlassPanes.pane()
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        (view as? GlassPanes)?.unsettle()
+        guard let panes = view as? GlassPanes else { return }
+        panes.owner = glass
+        panes.unsettle()
     }
 }
 
@@ -288,7 +292,13 @@ final class GlassPanes: NSView {
     private var settleTicket = 0
     /// The hole, in this view's coordinates; nil while the blur is whole.
     private(set) var hole: CGRect?
-    private static let all = NSHashTable<GlassPanes>.weakObjects()
+    weak var owner: WindowGlass? {
+        didSet {
+            guard oldValue !== owner else { return }
+            oldValue?.remove(self)
+            owner?.add(self)
+        }
+    }
 
     static func pane() -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -301,7 +311,6 @@ final class GlassPanes: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         for pane in panes { addSubview(pane) }
-        Self.all.add(self)
         whole()
     }
 
@@ -310,24 +319,11 @@ final class GlassPanes: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Something in the window moved: whole now, a hole once it is still.
-    /// For the bench: each glass in the window, its hole and its panes.
-    static func report(_ window: NSWindow?) -> [[String: Any]] {
-        all.allObjects.filter { $0.window === window }.map { glass in
-            let box = { (r: CGRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
-            return ["bounds": box(glass.bounds), "hole": glass.hole.map(box) ?? [], "why": why,
-                    "panes": glass.panes.map { box($0.frame) }]
-        }
-    }
-
-    static func hasPanes(in window: NSWindow?) -> Bool {
-        guard all.count > 0, let window else { return false }
-        return all.allObjects.contains { $0.window === window }
-    }
-
-    static func unsettle(_ window: NSWindow?) {
-        guard all.count > 0 else { return }
-        for glass in all.allObjects where glass.window === window { glass.unsettle() }
+    /// The last settled hole and its explanation belong to this view.
+    fileprivate var report: [String: Any] {
+        let box = { (r: CGRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
+        return ["bounds": box(bounds), "hole": hole.map(box) ?? [], "why": why,
+                "panes": panes.map { box($0.frame) }]
     }
 
     func unsettle() {
@@ -364,7 +360,7 @@ final class GlassPanes: NSView {
     }
 
     private func cut() {
-        guard let found = Self.opaquePage(in: window, under: self) else { whole(); return }
+        guard let found = opaquePage() else { whole(); return }
         let rect = found.insetBy(dx: Self.inset, dy: Self.inset).intersection(bounds)
         guard rect.width > 40, rect.height > 40 else { whole(); return }
         hole = rect
@@ -379,12 +375,12 @@ final class GlassPanes: NSView {
     /// as Core Animation places it (the slide's offsets included), when it
     /// is there whole, opaque and drawing its own ground; nil otherwise.
     /// Why the last cut left the blur whole, for the bench.
-    private(set) static var why = ""
+    private var why = ""
 
-    static func opaquePage(in window: NSWindow?, under view: NSView) -> CGRect? {
+    private func opaquePage() -> CGRect? {
         why = "no window"
         guard let window, !window.styleMask.contains(.fullScreen), let content = window.contentView,
-              let mine = view.layer else { return nil }
+              let mine = self.layer else { return nil }
         // The window's stage holds a slot (a StageView) for each page on
         // show: one, unless two are side by side in Split View.
         var stages: [StageView] = []
@@ -447,4 +443,31 @@ private struct LiquidGlass: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSGlassEffectView, context: Context) {}
+}
+
+/// A view can move to another NSWindow during a profile trade. Deliver
+/// layout changes to the panes mounted in this presentation and window.
+/// Without frosted glass, an ordinary page layout allocates no pane list.
+@MainActor
+final class WindowGlass {
+    private var mounted: NSHashTable<GlassPanes>?
+
+    fileprivate func add(_ view: GlassPanes) {
+        if mounted == nil { mounted = .weakObjects() }
+        mounted?.add(view)
+    }
+
+    fileprivate func remove(_ view: GlassPanes) {
+        mounted?.remove(view)
+        if mounted?.count == 0 { mounted = nil }
+    }
+
+    func unsettle(in window: NSWindow?) {
+        guard let mounted, let window else { return }
+        for view in mounted.allObjects where view.window === window { view.unsettle() }
+    }
+
+    func report(in window: NSWindow) -> [[String: Any]] {
+        mounted?.allObjects.filter { $0.window === window }.map(\.report) ?? []
+    }
 }
