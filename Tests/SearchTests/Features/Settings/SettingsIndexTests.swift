@@ -405,7 +405,6 @@ final class SettingsIndexTests: WindowTestCase {
         let saved = testWindows.preferences.store.object(forKey: key)
         defer {
             testWindows.preferences.store.set(saved, forKey: key)
-            InWindowFullScreen.updatePages()
         }
         testWindows.preferences.store.removeObject(forKey: key)
         let prefs = reloadedPreferences()

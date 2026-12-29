@@ -51,6 +51,7 @@ final class PageServices {
     let turns: LoadTurns
     let memory: PageMemory
     let pace = TabPace()
+    private(set) lazy var presentation = InWindowFullScreen()
     let meetPanels = MeetPanels()
     let views = NSHashTable<PageView>.weakObjects()
     private(set) lazy var frameRate = FrameRate(views: views, panels: panels, preferences: prefs, power: display.power)
@@ -99,6 +100,9 @@ final class PageServices {
                     NativePiP.allow(page.configuration.preferences, on: allowed)
                 }
             }.store(in: &switches)
+        prefs.$fullScreenInWindow.removeDuplicates().dropFirst().sink { [weak views] enabled in
+            for page in views?.allObjects ?? [] { InWindowFullScreen.update(page, enabled: enabled) }
+        }.store(in: &switches)
         prefs.$removesClickIDs.removeDuplicates().dropFirst().sink { [weak views] enabled in
             for page in views?.allObjects ?? [] {
                 ClickIDs.apply(to: page.configuration.preferences, on: enabled,

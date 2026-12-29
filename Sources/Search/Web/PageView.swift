@@ -19,11 +19,13 @@ final class PageView: WKWebView, NSTextContent {
 
     func attach(to services: PageServices) {
         guard services !== pageServices else { return }
+        if usesInWindowFullScreen { pageServices.presentation.ended(self) }
         pageServices.midi.reset(self)
         pageServices.turns.remove(self)
         pageServices.views.remove(self)
         pageServices = services
         services.views.add(self)
+        InWindowFullScreen.update(self)
     }
 
     // WKWebView is itself the AppKit text-input client while a DOM input is
@@ -273,6 +275,7 @@ final class PageView: WKWebView, NSTextContent {
         return unsafeBitCast(method, to: PageRef.self)(web, selector)
     }
 
+    var fullScreenClient: InWindowFullScreen.ClientBox?
     var usesInWindowFullScreen = false
     var leavesInWindowFullScreenOnEntry = false
 

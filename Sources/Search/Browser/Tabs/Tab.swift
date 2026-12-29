@@ -1530,7 +1530,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                             page.leavesInWindowFullScreenOnEntry = false
                             InWindowFullScreen.leave(page)
                         } else if page.usesInWindowFullScreen {
-                            InWindowFullScreen.syncSession(page)
+                            page.pageServices.presentation.syncSession(page)
                         } else {
                             FullScreenTitle.follow(page)
                         }
@@ -1538,7 +1538,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     // Home behind another tab: its stage puts it away.
                     if state == .notInFullscreen {
                         page.leavesInWindowFullScreenOnEntry = false
-                        InWindowFullScreen.ended(page)
+                        page.pageServices.presentation.ended(page)
                         page.superview?.needsLayout = true
                         if page.usesInWindowFullScreen != page.pageServices.settings.bool(forKey: InWindowFullScreen.key) {
                             DispatchQueue.main.async { [weak page] in
@@ -3032,7 +3032,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // A concurrent memory check must only count the remaining pages.
         services.views.remove(web)
         services.turns.remove(web)
-        InWindowFullScreen.ended(web)
+        web.pageServices.presentation.ended(web)
         web.inPictureInPicture = false
         if pausedOcclusion {
             pausedOcclusion = false

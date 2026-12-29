@@ -2101,7 +2101,6 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(fullScreenInWindow, forKey: InWindowFullScreen.key)
             if fullScreenInWindow, keepsWindow { keepsWindow = false }
-            environment.effects.send(.fullScreen)
         }
     }
     /// A newer build is fetched, checked and put in place on its own, as it

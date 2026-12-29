@@ -71,8 +71,6 @@ enum Web {
         return "\(major).\(min(os.minorVersion, 6))"
     }
 
-    /// Every live page view, for preferences that apply across windows and for the bench.
-    @MainActor static var pages: NSHashTable<PageView> { Shared.windows.pageServices.views }
 
     /// Closes a view's page now, as freeing the view would. The name is
     /// outside the public framework, so it is asked first.
