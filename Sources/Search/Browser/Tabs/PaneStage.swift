@@ -20,6 +20,8 @@ import WebKit
 /// Only the mounted view may issue commands to the current one.
 @MainActor
 final class PanePresentation {
+    var pagesOnGlass = false
+
     enum Event {
         case commit(UUID, [Double], [Double]?)
         case focus(Tab)
@@ -821,7 +823,9 @@ final class PaneStage: NSView {
     private func unbackPages() {
         rebacking?.cancel()
         rebacking = nil
-        for web in unbacked.allObjects { _ = Self.drawsBackground(web, !ClearPages.on) }
+        for web in unbacked.allObjects {
+            _ = Self.drawsBackground(web, (web as? PageView)?.onGlass != true)
+        }
         unbacked.removeAllObjects()
         for slot in slots { slot.layer?.backgroundColor = nil }
         // The glass may leave the pages out of its blur again (GlassPanes).

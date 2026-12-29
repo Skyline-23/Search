@@ -16,6 +16,20 @@ final class DuskGoogleEditorsTests: XCTestCase {
     private lazy var dusk = Dusk(settings: isolatedSettings(), enabled: Just(true).eraseToAnyPublisher())
     private var appearance: NSAppearance?
 
+    func testTwoPagesCanAskForDifferentGlassSettingsWithoutChangingEachOther() throws {
+        // The trailing site configuration is a JSON object with arbitrary key order.
+        func engine(_ script: String) throws -> String {
+            let call = try XCTUnwrap(script.range(of: ")({", options: .backwards))
+            return String(script[..<call.lowerBound])
+        }
+        let whole = dusk.forced(for: "page.example", true, onGlass: false)
+        let glass = dusk.forced(for: "page.example", true, onGlass: true)
+        XCTAssertTrue(whole.contains(DuskColours.glassSlot))
+        XCTAssertFalse(glass.contains(DuskColours.glassSlot))
+        XCTAssertEqual(try engine(glass), try engine(whole).replacingOccurrences(of: DuskColours.glassSlot, with: "true"))
+        XCTAssertEqual(try engine(whole), try engine(dusk.forced(for: "page.example", true, onGlass: false)))
+    }
+
     override func setUp() async throws {
         _ = NSApplication.shared
         appearance = NSApp.appearance
@@ -37,12 +51,12 @@ final class DuskGoogleEditorsTests: XCTestCase {
         // seen light.
         XCTAssertFalse(dusk.unsure("docs.google.com"))
         XCTAssertFalse(dusk.wanted("docs.google.com"))
-        XCTAssertNil(dusk.script(for: "docs.google.com"))
-        XCTAssertNil(dusk.script(for: "docs.google.com", light: true))
+        XCTAssertNil(dusk.script(for: "docs.google.com", onGlass: false))
+        XCTAssertNil(dusk.script(for: "docs.google.com", light: true, onGlass: false))
 
         // Any other site is still looked at, and darkened once seen light.
         XCTAssertTrue(dusk.unsure("example.org"))
-        XCTAssertNotNil(dusk.script(for: "example.org", light: true))
+        XCTAssertNotNil(dusk.script(for: "example.org", light: true, onGlass: false))
     }
 
     func testShiftCommandDStillDarkensThem() throws {
@@ -50,7 +64,7 @@ final class DuskGoogleEditorsTests: XCTestCase {
         try XCTSkipUnless(Dusk.frameIsDark, "needs a dark frame")
         dusk.choose(true, for: "docs.google.com", native: nil)
         XCTAssertTrue(dusk.wanted("docs.google.com"), "⇧⌘D darkens the editors when asked")
-        XCTAssertNotNil(dusk.script(for: "docs.google.com"))
+        XCTAssertNotNil(dusk.script(for: "docs.google.com", onGlass: false))
         dusk.choose(false, for: "docs.google.com", native: nil)
         XCTAssertFalse(dusk.wanted("docs.google.com"), "and lets them go again")
         XCTAssertNil(dusk.sites["docs.google.com"], "back to what is built in, nothing kept")

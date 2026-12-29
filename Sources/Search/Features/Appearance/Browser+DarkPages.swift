@@ -26,7 +26,7 @@ extension Browser {
     func dusk(_ on: Bool, _ tab: Tab) {
         guard let host = Dusk.host(of: tab.pageAddress) else { return }
         if tab.shy {
-            tab.built?.evaluateInSearch(pageServices.display.appearance.forced(for: host, on))
+            tab.built?.evaluateInSearch(pageServices.display.appearance.forced(for: host, on, onGlass: tab.pageOnGlass))
         } else {
             pageServices.display.appearance.choose(on, for: host, native: tab.duskNative)
         }
@@ -59,7 +59,7 @@ extension Browser {
                     duskLook(tab)
                 }
             } else {
-                web.evaluateInSearch(pageServices.display.appearance.update(for: host))
+                web.evaluateInSearch(pageServices.display.appearance.update(for: host, onGlass: tab.pageOnGlass))
             }
         }
     }
@@ -90,7 +90,7 @@ extension Browser {
                 tab.duskNative = dark
                 // A private tab remembers nothing, not even this.
                 if !tab.shy { self.pageServices.display.appearance.saw(host, dark: dark) }
-                guard !dark, let script = self.pageServices.display.appearance.script(for: host, light: true) else { then?(); return }
+                guard !dark, let script = self.pageServices.display.appearance.script(for: host, light: true, onGlass: tab.pageOnGlass) else { then?(); return }
                 web.evaluateInSearch(script) { _ in then?() }
                 tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
             }

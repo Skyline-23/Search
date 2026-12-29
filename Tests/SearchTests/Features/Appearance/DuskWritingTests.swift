@@ -48,7 +48,7 @@ final class DuskWritingTests: XCTestCase {
             throw XCTSkip("no relative colours in this WebKit: the filter, which changes no colour, does the darkening")
         }
         let dusk = Dusk(settings: isolatedSettings(), enabled: Just(true).eraseToAnyPublisher())
-        _ = try await js(dusk.forced(for: "mail.example", true) + "; true")
+        _ = try await js(dusk.forced(for: "mail.example", true, onGlass: false) + "; true")
         try await until("document.adoptedStyleSheets.length > 1 && document.adoptedStyleSheets.some(s => !s.disabled && s.cssRules.length > 2)")
         let ink = try await js("getComputedStyle(document.getElementById('e')).color") as? String
         XCTAssertNotEqual(ink, "rgb(34, 34, 34)", "the writing is light while it is written")

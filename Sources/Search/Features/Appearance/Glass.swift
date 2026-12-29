@@ -92,26 +92,20 @@ extension Browser {
         if window.isOpaque != opaque { window.isOpaque = opaque }
         let color = glassy ? NSColor.clear : (asCards ? Palette.NS.frame : Palette.NS.ground)
         if window.backgroundColor != color { window.backgroundColor = color }
-        // Off and staying off, the pages are left as they are: Dusk keeps
-        // the shade it gave under them.
+        // A full screen window is always opaque to the page, even when
+        // another window of this application is on glass. New and moved
+        // pages pick up their own state in Tab without waking sleeping tabs.
         let clear = pagesOnGlass
-        guard clear || ClearPages.on else { return }
-        ClearPages.on = clear
-        for tab in tabs { if let web = tab.built { ClearPages.apply(web) } }
+        guard panePresentation.pagesOnGlass != clear else { return }
+        panePresentation.pagesOnGlass = clear
+        for tab in tabs + parkedTabs + shownApart {
+            tab.built?.setPageGlass(clear, dusk: tab.dusked)
+        }
     }
 }
 
-/// Settings › Appearance › Glass › Pages on the glass: every page leaves
-/// out the ground WebKit draws under it, so the glass shows wherever the
-/// site itself paints nothing.
-enum ClearPages {
-    static var on = false
-
-    static func apply(_ web: WKWebView) {
-        guard web.responds(to: NSSelectorFromString("_setDrawsBackground:")) else { return }
-        web.setValue(!on, forKey: "drawsBackground")
-        web.underPageBackgroundColor = on ? .clear : nil
-    }
+extension Tab {
+    var pageOnGlass: Bool { (delegate as? Browser)?.pagesOnGlass == true }
 }
 
 /// The glass the card and the column sit on, tinted with the space's

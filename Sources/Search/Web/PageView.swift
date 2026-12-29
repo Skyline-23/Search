@@ -20,6 +20,19 @@ final class PageView: WKWebView, NSTextContent {
     /// with it (#278), without keeping either the old dock or stage alive.
     weak var inspectorDock: NSView?
 
+    /// The page background to restore after a split resize. A temporary
+    /// transparent backing during the resize does not change this choice.
+    private(set) var onGlass = false
+
+    /// Leave an opaque page completely alone until it actually changes.
+    /// In particular, preserve Dusk's shade on subsequent window paints.
+    func setPageGlass(_ clear: Bool, dusk: Bool) {
+        guard clear != onGlass, responds(to: NSSelectorFromString("_setDrawsBackground:")) else { return }
+        onGlass = clear
+        setValue(!clear, forKey: "drawsBackground")
+        underPageBackgroundColor = clear ? .clear : (dusk ? Dusk.underPage : nil)
+    }
+
     private(set) var pageServices: PageServices
 
     func attach(to services: PageServices) {

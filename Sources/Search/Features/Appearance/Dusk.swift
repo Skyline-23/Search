@@ -117,14 +117,14 @@ final class Dusk: ObservableObject {
 
     /// For each new document on `host`, or nil. `light`: what the page up
     /// now was just seen to be, for a private tab, which keeps nothing.
-    func script(for host: String?, light: Bool = false) -> String? {
+    func script(for host: String?, light: Bool = false, onGlass: Bool) -> String? {
         guard let host, wanted(host) || light && active && Dusk.frameIsDark && sites[host] != false && !Dusk.leftAlone(host) else { return nil }
-        return Dusk.page(config(for: host, light: light))
+        return Dusk.page(config(for: host, light: light), onGlass: onGlass)
     }
 
     /// For the page up now: taking it over, or letting it go.
-    func update(for host: String?) -> String {
-        script(for: host) ?? Dusk.letGo
+    func update(for host: String?, onGlass: Bool) -> String {
+        script(for: host, onGlass: onGlass) ?? Dusk.letGo
     }
 
     static let letGo = "window.__officeDusk && window.__officeDusk.update({ on: false })"
@@ -139,8 +139,8 @@ final class Dusk: ObservableObject {
     }
 
     /// A private tab's ⇧⌘D: this page, whatever it measured, kept nowhere.
-    func forced(for host: String, _ on: Bool) -> String {
-        on ? Dusk.page(config(for: host, chosen: true)) : "window.__officeDusk && window.__officeDusk.force(false)"
+    func forced(for host: String, _ on: Bool, onGlass: Bool) -> String {
+        on ? Dusk.page(config(for: host, chosen: true), onGlass: onGlass) : "window.__officeDusk && window.__officeDusk.force(false)"
     }
 
     /// Only the one site's answers, never the list of every site switched
@@ -210,13 +210,14 @@ final class Dusk: ObservableObject {
         }
     }
 
-    private static func page(_ config: String) -> String {
-        let engine = ClearPages.on ? whole.replacingOccurrences(of: DuskColours.glassSlot, with: "true") : whole
+    private static func page(_ config: String, onGlass: Bool) -> String {
+        let engine = onGlass ? glass : whole
         return "(\(engine))(\(config));"
     }
 
     /// The page script with the colour engine in its place (see DuskColours.swift).
     private static let whole = script.replacingOccurrences(of: DuskColours.slot, with: DuskColours.engine)
+    private static let glass = whole.replacingOccurrences(of: DuskColours.glassSlot, with: "true")
 
     /// The shade under the page, where a scroll past its end shows: the
     /// white a light page left there, turned over as the filter turns it.
@@ -793,8 +794,8 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
                     DuskRelay.tell(frame, on, in: web, for: tab)
                 }
             }
-            // On the glass the shade under the page stays clear (ClearPages).
-            web.underPageBackgroundColor = ClearPages.on ? .clear : (on ? Dusk.underPage : nil)
+            // On the glass the shade under this page stays clear.
+            web.underPageBackgroundColor = web.onGlass ? .clear : (on ? Dusk.underPage : nil)
         }
     }
 

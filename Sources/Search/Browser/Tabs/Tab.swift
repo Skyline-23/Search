@@ -111,6 +111,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                         followPullRequests()
                     }
                 }
+                built?.setPageGlass(window.pagesOnGlass, dusk: dusked)
                 passkeyRelay.bind(window.signIn.passkeys, page: built)
             }
             built?.navigationDelegate = delegate
@@ -1362,7 +1363,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let make = { PageView(services: self.services, frame: NSRect(origin: .zero, size: self.services.lastPageSize),
                               configuration: self.configuration) }
         let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
-        if ClearPages.on { ClearPages.apply(web) }
+        web.setPageGlass(pageOnGlass, dusk: dusked)
         // The trackpad pinch is WebKit's own: it magnifies what is on screen
         // and lets you move around inside it, the way pinching does everywhere
         // else on a Mac. ⌘+ and ⌘- are the other thing — they lay the page out
@@ -1773,7 +1774,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see Dusk.swift). Before the document, so a site known to be light
         // is never seen white. Every frame: a frame darkens its own document,
         // led by its page.
-        if let dusk = services.display.appearance.script(for: Dusk.host(of: url ?? pageAddress)) {
+        if let dusk = services.display.appearance.script(for: Dusk.host(of: url ?? pageAddress), onGlass: pageOnGlass) {
             add(dusk, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         }
         // A picture opened on its own sits on grey, not white (ImageBackdrop.swift).
