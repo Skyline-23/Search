@@ -214,7 +214,7 @@ final class DeveloperToolsSession: ObservableObject {
         self.files = files
         self.defaults = defaults
         consoleStore = console
-        debugger = DeveloperDebugger(defaults: defaults)
+        debugger = DeveloperDebugger(defaults: defaults, mapQueue: files.mapQueue)
         elementSettings = DeveloperElementsSettings(defaults: defaults)
         debugger.session = self
         pump = Task { [weak self] in
@@ -329,6 +329,7 @@ final class DeveloperToolsSession: ObservableObject {
         consoleStore.disconnect()
         elements.colors.end()
         models.close()
+        debugger.stopIgnoreLists()
         sourceMaps.stop()  // no map parses for tools that have closed
         stopPicking(clearHighlight: false)
         pump?.cancel()

@@ -58,7 +58,8 @@ final class DeveloperDebugger: ObservableObject {
 
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, mapQueue: DeveloperSourceMapQueue) {
+        self.mapQueue = mapQueue
         self.defaults = defaults
         let saved = defaults.stringArray(forKey: Self.watchesKey) ?? []
         watches = saved.prefix(50).map { Watch(expression: $0) }
@@ -410,10 +411,12 @@ final class DeveloperDebugger: ObservableObject {
         let startColumn: Int
     }
 
-    /// What was sent to blackbox a mapped script: all of it, or ranges.
-    private enum MapBlackbox: Equatable {
-        case whole
-        case ranges([Int])
+    private typealias MapBlackbox = DeveloperSourceMapRules.Blackbox
+    private let mapQueue: DeveloperSourceMapQueue
+    private var pendingIgnoreLists: [String: Task<Void, Never>] = [:]
+
+    var mapRules: DeveloperSourceMapRules {
+        .init(thirdParty: ignoreThirdParty, listed: ignoredScripts, patterns: compiledPatterns)
     }
 
     /// By address without query or fragment.
@@ -451,9 +454,7 @@ final class DeveloperDebugger: ObservableObject {
 
     /// Whether an enabled rule matches an address.
     func matchesIgnorePattern(_ url: String) -> Bool {
-        guard !url.isEmpty else { return false }
-        let range = NSRange(url.startIndex..., in: url)
-        return compiledPatterns.contains { $0.firstMatch(in: url, range: range) != nil }
+        mapRules.matches(url)
     }
 
     /// On the ignore list: added by hand, matched by a rule, a script whose
@@ -563,42 +564,49 @@ final class DeveloperDebugger: ObservableObject {
 
     /// A script's map arrived: its sources on the ignore list (its own
     /// third-party list, a rule, or by hand) are stepped over.
-    func scriptMapLoaded(url: String, map: DeveloperSourceMap, startLine: Int, startColumn: Int) {
+    func scriptMapLoaded(url: String, map: DeveloperSourceMap, startLine: Int, startColumn: Int,
+                         rules: DeveloperSourceMapRules, blackbox: DeveloperSourceMapRules.Blackbox?) {
         guard !url.isEmpty else { return }
-        mappedScripts[Self.scriptKey(url)] = MappedScript(url: url, map: map, startLine: startLine, startColumn: startColumn)
+        let key = Self.scriptKey(url)
+        pendingIgnoreLists.removeValue(forKey: key)?.cancel()
+        let script = MappedScript(url: url, map: map, startLine: startLine, startColumn: startColumn)
+        mappedScripts[key] = script
         thirdPartySources.formUnion(map.ignoredSourceURLs)
-        applyMapIgnoreList(Self.scriptKey(url))
+        if rules == mapRules {
+            sendMapIgnoreList(blackbox, key: key, url: url)
+        } else {
+            // The user changed the rules while this map was being parsed.
+            scheduleIgnoreList(script, key: key)
+        }
     }
 
-    /// Whether an authored file of a map is ignored.
-    private func isIgnoredSource(_ url: String, listed: Bool) -> Bool {
-        (ignoreThirdParty && listed) || isListed(url) || matchesIgnorePattern(url)
+    func stopIgnoreLists() {
+        for work in pendingIgnoreLists.values { work.cancel() }
+        pendingIgnoreLists.removeAll()
     }
 
     private func applyMapIgnoreLists() {
-        for key in mappedScripts.keys.sorted() { applyMapIgnoreList(key) }
+        stopIgnoreLists()
+        for (key, script) in mappedScripts.sorted(by: { $0.key < $1.key }) {
+            scheduleIgnoreList(script, key: key)
+        }
     }
 
-    /// Blackboxes the stretches of a mapped script its ignored sources make
-    /// up: the whole script when every source is ignored, else WebKit's
-    /// sourceRanges. A WebKit without ranges leaves the script as it is.
-    private func applyMapIgnoreList(_ key: String) {
-        guard let script = mappedScripts[key] else { return }
-        let map = script.map
-        let ignored = Set(map.sources.indices.filter {
-            isIgnoredSource(map.sources[$0], listed: map.ignoredSources.contains($0))
-        })
-        var wanted: MapBlackbox?
-        if !ignored.isEmpty, ignored.count == map.sources.count {
-            wanted = .whole
-        } else if !ignored.isEmpty {
-            let ranges = map.generatedRanges(of: ignored, line: script.startLine, column: script.startColumn)
-            if !ranges.isEmpty { wanted = .ranges(ranges.flatMap { $0 }) }
+    private func scheduleIgnoreList(_ script: MappedScript, key: String) {
+        pendingIgnoreLists[key] = Task { [weak self, mapQueue, mapRules] in
+            let wanted = try? await mapQueue.run {
+                try mapRules.blackbox(script.map, line: script.startLine, column: script.startColumn)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.pendingIgnoreLists[key] = nil
+            self.sendMapIgnoreList(wanted, key: key, url: script.url)
         }
+    }
+
+    private func sendMapIgnoreList(_ wanted: MapBlackbox?, key: String, url: String) {
         let previous = mapBlackboxes[key]
         guard previous != wanted else { return }
         mapBlackboxes[key] = wanted
-        let url = script.url
         let sending = wanted
         run { debugger in
             // An address added by hand keeps its own blackboxing.
@@ -622,6 +630,7 @@ final class DeveloperDebugger: ObservableObject {
 
     /// The page navigated: its scripts parse again and bring their maps.
     private func forgetScripts() {
+        stopIgnoreLists()
         let sent = mapBlackboxes.keys.compactMap { mappedScripts[$0]?.url }.filter { !isListed($0) }
         mappedScripts = [:]
         mapBlackboxes = [:]
@@ -1405,6 +1414,7 @@ final class DeveloperDebugger: ObservableObject {
 
     /// Returns once every queued command has reached the page.
     func settled() async {
+        while let pending = pendingIgnoreLists.values.first { await pending.value }
         while let current = queue {
             await current.value
             if queue == current { return }
@@ -1426,7 +1436,7 @@ final class DeveloperDebugger: ObservableObject {
 
     /// Two script addresses name the same file, ignoring query and fragment
     /// (the event stream drops both).
-    static func sameScript(_ left: String, _ right: String) -> Bool {
+    nonisolated static func sameScript(_ left: String, _ right: String) -> Bool {
         func base(_ url: String) -> Substring { url.split(whereSeparator: { $0 == "?" || $0 == "#" }).first ?? "" }
         return !left.isEmpty && base(left) == base(right)
     }

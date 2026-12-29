@@ -329,22 +329,23 @@ struct DeveloperSourceMap: Equatable {
     /// [startLine, startColumn, endLine, endColumn], 0-based, the end where
     /// the next segment from another source (or from none) starts. `line`
     /// and `column` move them to where the file starts in its document.
-    func generatedRanges(of ignored: Set<Int>, line: Int = 0, column: Int = 0) -> [[Int]] {
-        var ranges: [[Int]] = []
+    func generatedRanges(of ignored: Set<Int>, line: Int, column: Int) throws -> [Int] {
+        var ranges: [Int] = []
         var start: (line: Int, column: Int)?
         func place(_ item: Mapping) -> (line: Int, column: Int) {
             (item.generatedLine + line, item.generatedLine == 0 ? item.generatedColumn + column : item.generatedColumn)
         }
-        for item in mappings {
-            if item.source.map(ignored.contains) == true {
+        for (index, item) in mappings.enumerated() {
+            if index.isMultiple(of: 4096) { try Task.checkCancellation() }
+            if let source = item.source, ignored.contains(source) {
                 if start == nil { start = place(item) }
             } else if let from = start {
                 let to = place(item)
-                if (to.line, to.column) > (from.line, from.column) { ranges.append([from.line, from.column, to.line, to.column]) }
+                if (to.line, to.column) > (from.line, from.column) { ranges.append(contentsOf: [from.line, from.column, to.line, to.column]) }
                 start = nil
             }
         }
-        if let from = start { ranges.append([from.line, from.column, Int(Int32.max), Int(Int32.max)]) }
+        if let from = start { ranges.append(contentsOf: [from.line, from.column, Int(Int32.max), Int(Int32.max)]) }
         return ranges
     }
 }
@@ -559,6 +560,12 @@ final class DeveloperSourceMaps {
     let resourceLog = DeveloperResourceLog()
 
     private let defaults: UserDefaults
+    private struct Parsed: Sendable {
+        let map: DeveloperSourceMap
+        let sources: Set<String>
+        let blackbox: DeveloperSourceMapRules.Blackbox?
+    }
+
     private let queue: DeveloperSourceMapQueue
 
     init(session: DeveloperToolsSession, queue: DeveloperSourceMapQueue) {
@@ -730,11 +737,17 @@ final class DeveloperSourceMaps {
                     guard self.generation == generation else { return }
                 }
                 // Decoded and parsed off the main thread, one map at a time.
-                let decoded = await self.queue.run { [fetched, mapURL] () -> (String, Result<DeveloperSourceMap, Error>)? in
+                let rules = css ? nil : self.session?.debugger.mapRules
+                let decoded = await self.queue.run { [fetched, mapURL] () -> (String, Result<Parsed, Error>)? in
                     // A page that navigated cancelled this read: its map isn't wanted.
                     guard !Task.isCancelled, let text = fetched ?? DeveloperSourceMapURL.decodeData(reference),
                           !Task.isCancelled else { return nil }
-                    return (text, Result { try DeveloperSourceMap(text: text, mapURL: mapURL, scriptURL: url) })
+                    return (text, Result {
+                        let map = try DeveloperSourceMap(text: text, mapURL: mapURL, scriptURL: url)
+                        try Task.checkCancellation()
+                        let blackbox = try rules?.blackbox(map, line: startLine, column: startColumn)
+                        return Parsed(map: map, sources: Set(map.sources), blackbox: blackbox)
+                    })
                 }
                 // The page may have navigated while it parsed.
                 guard self.generation == generation else { return }
@@ -743,7 +756,8 @@ final class DeveloperSourceMaps {
                     return
                 }
                 read = text.utf8.count
-                let map = try parsed.get()
+                let prepared = try parsed.get()
+                let map = prepared.map
                 self.resourceLog.finish(record, bytes: text.utf8.count)
                 guard !map.sources.isEmpty else { return }
                 // Keep the original JSON for an explicit trace export. Bound
@@ -755,9 +769,12 @@ final class DeveloperSourceMaps {
                 self.attached[key] = Attached(url: url, css: css, startLine: startLine, startColumn: startColumn,
                                               map: map, exportText: exportText, mapURL: mapURL)
                 self.changed()
-                self.session?.debugger.sourceMapLoaded(Set(map.sources))
+                self.session?.debugger.sourceMapLoaded(prepared.sources)
                 // Its third-party and ignore-listed sources are stepped over.
-                if !css { self.session?.debugger.scriptMapLoaded(url: url, map: map, startLine: startLine, startColumn: startColumn) }
+                if let rules {
+                    self.session?.debugger.scriptMapLoaded(url: url, map: map, startLine: startLine, startColumn: startColumn,
+                                                           rules: rules, blackbox: prepared.blackbox)
+                }
             } catch {
                 self.resourceLog.fail(record, error: error.localizedDescription, bytes: read)
                 // A map that won't load leaves the compiled file as it is;
