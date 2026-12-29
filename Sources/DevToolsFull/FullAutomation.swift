@@ -210,10 +210,7 @@ enum FullAutomation {
         case "performance.record":
             guard let session = session() else { return ["error": "not open"] }
             session.select(.performance)
-            let kept = DeveloperPerformanceCapture.jsSamplesDisabled
-            defer { DeveloperPerformanceCapture.jsSamplesDisabled = kept }
-            if let disabled = arguments["disableSamples"] as? Bool { DeveloperPerformanceCapture.jsSamplesDisabled = disabled }
-            session.toggleTimeline()
+            session.toggleTimeline(disableSamples: arguments["disableSamples"] as? Bool)
             _ = await wait(5) { session.recordingTimeline }
             let sampling = session.scriptProfilerStarted
             if let during = arguments["during"] as? String {

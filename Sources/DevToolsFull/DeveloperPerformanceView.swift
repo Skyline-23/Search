@@ -50,12 +50,12 @@ struct DeveloperPerformanceView: View {
     @State private var sawLoading = false
     @State private var input = DeveloperPerformanceInput()
     @State private var captureSettingsShown = false
-    @AppStorage(DeveloperPerformanceCapture.samplesKey) private var jsSamplesDisabled = false
-    @State private var screenshots = DeveloperPerformanceScreenshots.enabled
+    @AppStorage(DeveloperRecordingOptions.samplesKey) private var jsSamplesDisabled = false
+    @AppStorage(DeveloperRecordingOptions.screenshotsKey) private var screenshots = true
     @State private var addingAnnotation = false
     @State private var annotationLabel = ""
     @State private var annotationRange: ClosedRange<Double>?
-    @AppStorage(DeveloperPerformanceMemory.key) private var memory = false
+    @AppStorage(DeveloperRecordingOptions.memoryKey) private var memory = false
     /// Where the pointer is over the overview, for its screenshot.
     @State private var overviewHover: CGPoint?
     /// The sidebar's Insights, worked out when the recording changes, and
@@ -327,10 +327,7 @@ struct DeveloperPerformanceView: View {
                 .disabled(session.recordingTimeline || profile.isEmpty || session.timelineAnnotations.count >= 256)
                 .accessibilityIdentifier("developer-performance-annotation")
                 Divider().frame(height: 16).padding(.horizontal, 2)
-                Toggle("Screenshots", isOn: Binding(get: { screenshots }, set: {
-                    screenshots = $0
-                    DeveloperPerformanceScreenshots.enabled = $0
-                }))
+                Toggle("Screenshots", isOn: $screenshots)
                 .toggleStyle(.developerCheckbox).font(.system(size: 11))
                 .disabled(session.recordingTimeline)
                 .help("Capture screenshots while recording")
@@ -435,7 +432,7 @@ struct DeveloperPerformanceView: View {
                 VStack(spacing: 0) {
                     overview.frame(height: 64)
                     if !profile.screenshots.isEmpty {
-                        DeveloperPerformanceFilmstrip(profile: profile).equatable()
+                        DeveloperPerformanceFilmstrip(profile: profile, images: history.images).equatable()
                             .frame(height: 40).allowsHitTesting(false)
                     }
                 }
@@ -552,7 +549,7 @@ struct DeveloperPerformanceView: View {
         GeometryReader { geometry in
             if let point = overviewHover, !profile.screenshots.isEmpty,
                let shot = profile.screenshot(at: Double(point.x / max(geometry.size.width, 1)) * profile.bounds.upperBound),
-               let image = shot.image {
+               let image = history.images.image(shot) {
                 let height: CGFloat = 180
                 let width = height * image.size.width / max(image.size.height, 1)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1407,7 +1404,7 @@ struct DeveloperPerformanceView: View {
         }
         let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let move = DeveloperFlameChartNavigation.current.move(
+        let move = DeveloperFlameChartNavigation.current(in: session.defaults).move(
             dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale,
             zoomKey: flags.contains(.command) || flags.contains(.control), shift: flags.contains(.shift))
         if move.zoom != 0 {
@@ -1691,7 +1688,7 @@ enum DeveloperPerformanceFiles {
         let loaded = session.timelineScripts
         let include = NSButton(checkboxWithTitle: "Include script content and source maps", target: nil, action: nil)
         include.isEnabled = !session.isPrivate
-        include.state = include.isEnabled && DevDefaults.store.bool(forKey: includeScriptsKey) ? .on : .off
+        include.state = include.isEnabled && session.defaults.bool(forKey: includeScriptsKey) ? .on : .off
         let accessory = NSStackView(views: [include])
         accessory.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
         let panel = NSSavePanel()
@@ -1701,7 +1698,7 @@ enum DeveloperPerformanceFiles {
         panel.accessoryView = accessory
         let saveTo = { (url: URL) in
             let including = include.isEnabled && include.state == .on
-            if include.isEnabled { DevDefaults.store.set(including, forKey: includeScriptsKey) }
+            if include.isEnabled { session.defaults.set(including, forKey: includeScriptsKey) }
             Task { @MainActor in
                 var scripts: [DeveloperPerformanceScript]?
                 if including {

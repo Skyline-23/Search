@@ -48,7 +48,6 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
 
     public func start(host: SearchDevToolsHost) {
         self.host = host
-        DevDefaults.store = host.defaults
         DeveloperResponseMedia.clear()
     }
 

@@ -2195,11 +2195,12 @@ final class DeveloperToolsSession: ObservableObject {
         }
     }
 
-    func toggleTimeline(reloading: Bool = false) {
+    func toggleTimeline(reloading: Bool = false, disableSamples: Bool? = nil) {
+        let recording = DeveloperRecordingOptions(defaults: defaults, disableSamples: disableSamples)
         run { session in
             let start = !session.recordingTimeline
             // Performance's Memory checkbox, for ⌘E and the command menu as for Record.
-            let memory = start && DeveloperPerformanceMemory.enabled
+            let memory = start && recording.memory
             if start {
                 session.timeline = []
                 session.timelineAnnotations = []
@@ -2219,7 +2220,7 @@ final class DeveloperToolsSession: ObservableObject {
                 try? await session.updateEventDomains()
                 // WebKit's Screenshot instrument captures full-size frames and can
                 // stall compositing. Track screenshots using small view snapshots.
-                let samples = !DeveloperPerformanceCapture.jsSamplesDisabled
+                let samples = recording.samples
                 var instruments = samples ? ["Timeline", "ScriptProfiler"] : ["Timeline"]
                 if memory { instruments.append("Memory") }
                 // The CPU and Animations tracks' instruments; WebKit refuses
@@ -2259,12 +2260,12 @@ final class DeveloperToolsSession: ObservableObject {
             }
             if start {
                 // Manual Timeline.start does not start the other instruments on some WebKit versions.
-                if DeveloperPerformanceScreenshots.enabled, let web = session.web {
+                if recording.screenshots, let web = session.web {
                     let shots = DeveloperFilmstripRecorder(imageLimit: DeveloperToolsSession.screenshotLimit)
                     shots.start(web)
                     session.trackShots = shots
                 }
-                session.scriptProfilerStarted = !DeveloperPerformanceCapture.jsSamplesDisabled
+                session.scriptProfilerStarted = recording.samples
                     ? (try? await session.command("ScriptProfiler.startTracking", ["includeSamples": true])) != nil : false
                 session.collectingScriptSamples = session.scriptProfilerStarted
                 if memory, !session.heapPreview { _ = try? await session.command("Memory.startTracking") }

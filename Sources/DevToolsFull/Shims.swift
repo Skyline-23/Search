@@ -6,18 +6,12 @@ import WebKit
 // What the panels took from Search when they were part of it, now that
 // they are a package of their own: Search's colours and motion, its sheet
 // and pill, and a settings store that is the package's (the host's
-// `defaults`), never Search's DevDefaults.store.
-
-/// The package's settings: the host's store for it, deleted with the
-/// package. Until the host hands it over, a store kept in memory only.
-enum DevDefaults {
-    nonisolated(unsafe) static var store: UserDefaults = DevMemoryDefaults()
-}
+// `defaults`), never Search's own settings.
 
 /// A settings store kept in memory only: every read and write of
 /// UserDefaults a caller can make is answered from a dictionary, so
 /// nothing ever reaches a preferences file or another domain.
-final class DevMemoryDefaults: UserDefaults, @unchecked Sendable {
+final class DevMemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
     private let lock = NSLock()
 

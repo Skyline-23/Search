@@ -123,6 +123,7 @@ struct DeveloperPerformanceRecordings {
 @MainActor
 final class DeveloperPerformanceHistoryStore: ObservableObject {
     @Published var history = DeveloperPerformanceRecordings()
+    lazy var images = DeveloperPerformanceScreenshots()
 }
 
 /// Performance › Save profile (⌘S) and Load profile (⌘O), as in Chrome

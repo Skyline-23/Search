@@ -7,53 +7,42 @@ struct DeveloperPerformanceScreenshot: Equatable {
     let time: Double
     /// A data: URL, or bare base64, as WebKit's Screenshot record carries it.
     let imageData: String
-
-    @MainActor var image: NSImage? { DeveloperPerformanceScreenshots.image(imageData) }
 }
 
-/// Performance's Memory checkbox: a recording also tracks the JS heap.
-/// Read when recording starts, by Record, ⌘E and the command menu alike.
-enum DeveloperPerformanceMemory {
-    static let key = "developerTools.performance.memory"
-
-    static var enabled: Bool {
-        get { DevDefaults.store.bool(forKey: key) }
-        set { DevDefaults.store.set(newValue, forKey: key) }
-    }
-}
-
-/// The recording's opt-out from WebKit's sampling profiler.
-enum DeveloperPerformanceCapture {
+/// Sample once for each recording. An automation override affects this
+/// capture only, even when a second request arrives while WebKit starts.
+struct DeveloperRecordingOptions: Equatable {
+    static let memoryKey = "developerTools.performance.memory"
     static let samplesKey = "developerTools.performance.disableJavaScriptSamples"
+    static let screenshotsKey = "developerPerformanceScreenshots"
 
-    static var jsSamplesDisabled: Bool {
-        get { DevDefaults.store.bool(forKey: samplesKey) }
-        set { DevDefaults.store.set(newValue, forKey: samplesKey) }
+    let memory: Bool
+    let samples: Bool
+    let screenshots: Bool
+
+    init(defaults: UserDefaults, disableSamples: Bool? = nil) {
+        memory = defaults.bool(forKey: Self.memoryKey)
+        samples = !(disableSamples ?? defaults.bool(forKey: Self.samplesKey))
+        screenshots = defaults.object(forKey: Self.screenshotsKey) as? Bool ?? true
     }
 }
 
+/// Decoded frames belong to the inspection's recording history. Use the
+/// full payload as the key so a hash collision cannot display another frame.
 @MainActor
-enum DeveloperPerformanceScreenshots {
-    static let key = "developerPerformanceScreenshots"
-
-    /// The Screenshots checkbox, on by default as in Chrome.
-    static var enabled: Bool {
-        get { DevDefaults.store.object(forKey: key) as? Bool ?? true }
-        set { DevDefaults.store.set(newValue, forKey: key) }
-    }
-
-    private static var cache: [Int: NSImage] = [:]
+final class DeveloperPerformanceScreenshots {
+    private var cache: [String: NSImage] = [:]
 
     nonisolated static func decode(_ data: String) -> Data? {
         let base64 = data.range(of: "base64,").map { String(data[$0.upperBound...]) } ?? data
         return Data(base64Encoded: base64, options: .ignoreUnknownCharacters)
     }
 
-    static func image(_ data: String) -> NSImage? {
-        let key = data.hashValue
+    func image(_ shot: DeveloperPerformanceScreenshot) -> NSImage? {
+        let key = shot.imageData
         if let image = cache[key] { return image }
-        guard let bytes = decode(data), let image = NSImage(data: bytes) else { return nil }
-        if cache.count > 300 { cache.removeAll() }
+        guard let bytes = Self.decode(key), let image = NSImage(data: bytes) else { return nil }
+        if cache.count >= 300 { cache.removeAll() }
         cache[key] = image
         return image
     }
@@ -79,20 +68,21 @@ enum DeveloperPerformanceScreenshots {
 /// The filmstrip over Performance's overview.
 struct DeveloperPerformanceFilmstrip: View, Equatable {
     let profile: DeveloperPerformanceProfile
+    let images: DeveloperPerformanceScreenshots
 
-    static func == (a: Self, b: Self) -> Bool { a.profile == b.profile }
+    static func == (a: Self, b: Self) -> Bool { a.images === b.images && a.profile == b.profile }
 
     var body: some View {
         GeometryReader { geometry in
             let height = geometry.size.height
-            let first = profile.screenshots.first?.image
+            let first = profile.screenshots.first.flatMap { images.image($0) }
             let aspect = first.map { $0.size.width / max($0.size.height, 1) } ?? 1.6
             let slot = max(12, Double(height * aspect) + 2)
             let frames = DeveloperPerformanceScreenshots.strip(profile.screenshots, duration: profile.bounds.upperBound,
                                                                 width: Double(geometry.size.width), slot: slot)
             ZStack(alignment: .topLeading) {
                 ForEach(frames.indices, id: \.self) { index in
-                    if let image = frames[index].shot.image {
+                    if let image = images.image(frames[index].shot) {
                         Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
                             .frame(width: slot - 2, height: height)
                             .border(Color.secondary.opacity(0.3), width: 0.5)

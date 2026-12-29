@@ -15,8 +15,8 @@ enum DeveloperFlameChartNavigation: String, CaseIterable, Identifiable {
     static let key = "developerTools.performance.flameChartNavigation"
 
     /// The choice saved in Settings, or Modern when there is none.
-    static var current: Self {
-        DevDefaults.store.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .modern
+    static func current(in defaults: UserDefaults) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .modern
     }
 
     var id: Self { self }
