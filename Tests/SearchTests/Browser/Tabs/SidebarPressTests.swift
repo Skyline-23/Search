@@ -514,13 +514,14 @@ private struct ControlsFixture: View {
     let select: () -> Void
     let mute: () -> Void
     let close: () -> Void
+    @State private var drag = TabDrag(input: nil)
     @State private var selected = false
 
     var body: some View {
         HStack(spacing: 0) {
             Text("Tab").frame(width: 185, height: 40)
                 .contentShape(Rectangle())
-                .modifier(TabPress(enabled: true, active: false, selected: $selected, act: select))
+                .modifier(TabPress(drag: drag, enabled: true, active: false, selected: $selected, act: select))
             Button(action: mute) { Text("Mute").frame(width: 35, height: 40) }
                 .buttonStyle(.plain)
             Color.clear.frame(width: 30, height: 40)

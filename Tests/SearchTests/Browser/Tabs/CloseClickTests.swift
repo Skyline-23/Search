@@ -34,6 +34,7 @@ final class CloseClickTests: XCTestCase {
     private struct Tab: View {
         let log: Log
         let armed: Bool
+        @State private var drag = TabDrag(input: nil)
         @State private var selectedOnPress = false
 
         var body: some View {
@@ -49,7 +50,7 @@ final class CloseClickTests: XCTestCase {
             }
             .frame(width: 240, height: 32)
             .contentShape(Rectangle())
-            .modifier(TabPress(enabled: true, active: false, selected: $selectedOnPress) { log.heard.append("press") })
+            .modifier(TabPress(drag: drag, enabled: true, active: false, selected: $selectedOnPress) { log.heard.append("press") })
             .modifier(OneClick(double: false) { log.heard.append("click") })
         }
     }
