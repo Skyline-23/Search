@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Network
 import WebKit
@@ -58,7 +59,10 @@ struct LiveApplication: ApplicationSource {
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: .shared, notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-                               shortcuts: .shared, contacts: SystemContacts(), news: ApplicationNews()),
+                               shortcuts: .shared, contacts: SystemContacts(), news: ApplicationNews(),
+                               meetings: MeetingClock(reader: MeetingReader(), center: .default,
+                                                      workspace: NSWorkspace.shared.notificationCenter,
+                                                      preferences: preferences)),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
             search: ApplicationSearch(devices: Shared.windows.synchronization),
             sync: sync,

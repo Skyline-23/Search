@@ -3506,7 +3506,9 @@ private struct PinSquare: View, Equatable {
 
     /// A calendar pin with the countdown on, where the badge may be a meeting
     /// (not gated by Pin counts); only then is the clock watched.
-    private var showsMeeting: Bool { Meetings.shows(on: tab, in: browser) }
+    private var meeting: MeetingClock? {
+        Meetings.shows(on: tab, in: browser) ? browser.windowTools.meetings : nil
+    }
     /// Whether the badge may be a meeting right now. Kept out of `showsMeeting`
     /// because that picks a view branch: holding ⌘ or opening a peek must not
     /// rebuild the square (a press is lost).
@@ -3602,7 +3604,7 @@ private struct PinSquare: View, Equatable {
                             size: scale * 11 / 34))
         // What its page counts as waiting, as a row's title would have said
         // it: from the icon, not the square (UnreadBadge).
-        .meetingBadge(showsMeeting, fits: meetingFits, unread: prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
+        .meetingBadge(meeting, fits: meetingFits, unread: prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
                       icon: iconSize, ring: squareGround)
         .frame(width: width, height: height)
         .background {
@@ -3709,7 +3711,7 @@ private struct PinSquare: View, Equatable {
         .modifier(SiteCardPanel.Square(id: tab.id, on: !inMap && browser.tabs.contains { $0 === tab }))
         // The glance says its name, and more.
         // With the glance on, the tooltip stays empty so it isn't covered; VoiceOver still has the meeting.
-        .meetingHelp(showsMeeting && !prefs.pinPreviews, prefs.pinPreviews ? "" : tab.label)
+        .meetingHelp(prefs.pinPreviews ? nil : meeting, prefs.pinPreviews ? "" : tab.label)
         .animation(nil, value: hovering)
         .transition(.scale(scale: 0.8).combined(with: .opacity))
     }

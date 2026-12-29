@@ -852,7 +852,7 @@ struct SettingsPanel: View {
     @State private var choosingCalendars = false
 
     /// On, but macOS no longer lets Search read Calendars (revoked since). Reading the status doesn't ask.
-    private var meetingsDenied: Bool { prefs.showsMeetingCountdown && !MeetingClock.allowed }
+    private var meetingsDenied: Bool { prefs.showsMeetingCountdown && !browser.windowTools.meetings.allowed }
 
     private func detail(of item: SettingsItem) -> String {
         switch item.id {
@@ -1413,12 +1413,12 @@ struct SettingsPanel: View {
             HStack(spacing: 10) {
                 // Every calendar counts until some are chosen off.
                 Pill("Choose…") { choosingCalendars = true }
-                    .disabled(!prefs.showsMeetingCountdown || !MeetingClock.allowed)
-                    .opacity(prefs.showsMeetingCountdown && MeetingClock.allowed ? 1 : 0.4)
+                    .disabled(!prefs.showsMeetingCountdown || !browser.windowTools.meetings.allowed)
+                    .opacity(prefs.showsMeetingCountdown && browser.windowTools.meetings.allowed ? 1 : 0.4)
                 Switch(on: Binding(get: { prefs.showsMeetingCountdown }, set: { on in
                     guard on else { prefs.showsMeetingCountdown = false; return }
                     Task { @MainActor in
-                        guard await MeetingClock.shared.ask() else {
+                        guard await browser.windowTools.meetings.ask() else {
                             browser.announce("Search may not read Calendars: System Settings › Privacy & Security › Calendars")
                             return
                         }
@@ -1426,7 +1426,7 @@ struct SettingsPanel: View {
                     }
                 }))
             }
-            .sheet(isPresented: $choosingCalendars) { MeetingCalendarsSheet(prefs: prefs) }
+            .sheet(isPresented: $choosingCalendars) { MeetingCalendarsSheet(prefs: prefs, clock: browser.windowTools.meetings) }
         case "pins.listedTiles": Switch(on: $prefs.listedPinsTiles)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "tabs.preview": Switch(on: $prefs.tabPreviews)
@@ -2707,6 +2707,7 @@ private struct PercentSlider: View {
 /// by account, a switch each, on counting. Every one counts until chosen off.
 private struct MeetingCalendarsSheet: View {
     @ObservedObject var prefs: Preferences
+    let clock: MeetingClock
     @Environment(\.dismiss) private var dismiss
     @State private var calendars: [Meetings.CalendarInfo] = []
     @State private var loaded = false
@@ -2771,7 +2772,7 @@ private struct MeetingCalendarsSheet: View {
         .padding(20)
         .frame(width: 360)
         .task {
-            calendars = await MeetingClock.shared.calendars()
+            calendars = await clock.calendars()
             loaded = true
         }
     }

@@ -54,7 +54,9 @@ extension XCTestCase {
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
-            shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews()
+            shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews(),
+            meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
+                                   workspace: NotificationCenter(), preferences: prefs)
         )
         return AppDependencies(
             preferences: prefs, directory: directory,
@@ -103,6 +105,16 @@ final class TestPagePower: PagePower {
 
 private struct NoTitles: TabTitleModel {
     func answer(title: String, address: URL?) async -> String? { nil }
+}
+
+private final class EmptyCalendar: MeetingSource {
+    var allowed: Bool { false }
+    func ask() async -> Bool { false }
+    func drop() {}
+    func next(around now: Date, skipping: Set<String>) -> AnyPublisher<Meetings.Next?, Never> {
+        Just(nil).eraseToAnyPublisher()
+    }
+    func calendars() -> AnyPublisher<[Meetings.CalendarInfo], Never> { Just([]).eraseToAnyPublisher() }
 }
 
 private struct EmptyContacts: ContactOffering {

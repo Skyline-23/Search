@@ -120,12 +120,11 @@ private struct MeetingHelp: ViewModifier {
 }
 
 extension View {
-    /// `unreadBadge`, with the next meeting taking its place while `meeting`
-    /// is on (a calendar pin with the setting on).
+    /// `unreadBadge`, with the next meeting taking its place with a clock (a calendar pin with the setting on).
     @ViewBuilder
-    func meetingBadge(_ meeting: Bool, fits: Bool, unread: String?, icon: CGFloat, ring: Color?) -> some View {
-        if meeting {
-            modifier(MeetingBadge(clock: .shared, fits: fits, unread: unread, icon: icon, ring: ring))
+    func meetingBadge(_ clock: MeetingClock?, fits: Bool, unread: String?, icon: CGFloat, ring: Color?) -> some View {
+        if let clock {
+            modifier(MeetingBadge(clock: clock, fits: fits, unread: unread, icon: icon, ring: ring))
         } else {
             unreadBadge(unread, icon: icon, ring: ring)
         }
@@ -133,9 +132,9 @@ extension View {
 
     /// `.help`, giving the meeting's title and time instead while one shows.
     @ViewBuilder
-    func meetingHelp(_ meeting: Bool, _ fallback: String) -> some View {
-        if meeting {
-            modifier(MeetingHelp(clock: .shared, fallback: fallback))
+    func meetingHelp(_ clock: MeetingClock?, _ fallback: String) -> some View {
+        if let clock {
+            modifier(MeetingHelp(clock: clock, fallback: fallback))
         } else {
             help(fallback)
         }

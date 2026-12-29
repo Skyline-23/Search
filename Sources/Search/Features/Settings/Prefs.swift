@@ -2160,7 +2160,6 @@ final class Preferences: ObservableObject {
     @Published var skippedMeetingCalendars: [String] {
         didSet {
             store.set(skippedMeetingCalendars, forKey: "pins.meetings.skip")
-            environment.effects.send(.skippedCalendars(skippedMeetingCalendars))
         }
     }
     /// The next meeting from the Mac's Calendar on a pinned calendar site's
@@ -2169,7 +2168,6 @@ final class Preferences: ObservableObject {
     @Published var showsMeetingCountdown: Bool {
         didSet {
             store.set(showsMeetingCountdown, forKey: "pins.meetings")
-            environment.effects.send(.meetings(showsMeetingCountdown))
         }
     }
     /// With Pinned rows on, the space's own pins (outside folders) draw as
@@ -2906,8 +2904,6 @@ final class Preferences: ObservableObject {
             store.removeObject(forKey: key)
         }
         environment.effects.send(.spotify(showsSpotifyPlayer))
-        environment.effects.send(.skippedCalendars(skipped))
-        if meetings { environment.effects.send(.meetings(true)) }
     }
 
     /// The folder the settings file is in, watched for as long as the app

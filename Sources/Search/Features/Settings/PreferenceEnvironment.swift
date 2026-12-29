@@ -60,8 +60,6 @@ struct PreferenceEnvironment {
         case fullScreen
         case installUpdates
         case unmerge
-        case skippedCalendars([String])
-        case meetings(Bool)
         case substitutions
     }
 }

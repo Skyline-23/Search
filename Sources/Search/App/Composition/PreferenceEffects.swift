@@ -87,8 +87,6 @@ extension PreferenceEnvironment {
         case .fullScreen: InWindowFullScreen.updatePages()
         case .installUpdates: Updater.shared.install()
         case .unmerge: Shared.windows.unmerge()
-        case .skippedCalendars(let value): MeetingClock.shared.skipped = Set(value)
-        case .meetings(let value): MeetingClock.shared.run(value)
         case .substitutions: Substitution.register()
         }
     }

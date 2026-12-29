@@ -1,3 +1,4 @@
+import Combine
 import EventKit
 import SwiftUI
 import XCTest
@@ -15,17 +16,28 @@ final class MeetingsTests: XCTestCase {
     // MARK: MeetingClock
 
     /// Made-up events in place of the Mac's Calendar.
-    private final class Made: MeetingSource, @unchecked Sendable {
+    private final class Made: MeetingSource {
+        var allowed = true
+        func ask() async -> Bool { allowed }
+        var deferred: PassthroughSubject<Meetings.Next?, Never>?
         var events: [Meetings.Event] = []
         var reads = 0
         var holdsStore = false
         func drop() { holdsStore = false }
-        func read(around now: Date, _ done: @escaping @Sendable ([Meetings.Event]?) -> Void) {
+        func next(around now: Date, skipping: Set<String>) -> AnyPublisher<Meetings.Next?, Never> {
             reads += 1
             holdsStore = true
-            done(events)
+            if let deferred { return deferred.eraseToAnyPublisher() }
+            return Just(Meetings.next(in: events, now: now, skipping: skipping)).eraseToAnyPublisher()
         }
-        func calendars(_ done: @escaping @Sendable ([Meetings.CalendarInfo]) -> Void) { done([]) }
+        func calendars() -> AnyPublisher<[Meetings.CalendarInfo], Never> { Just([]).eraseToAnyPublisher() }
+    }
+
+    private let center = NotificationCenter()
+
+    @MainActor
+    private func clock(_ source: Made, _ prefs: Preferences) -> MeetingClock {
+        MeetingClock(reader: source, center: center, workspace: NotificationCenter(), preferences: prefs, grace: 0.05)
     }
 
     private func made() -> Made {
@@ -42,12 +54,14 @@ final class MeetingsTests: XCTestCase {
 
     @MainActor
     func testClockTurnedOffHoldsNothing() {
-        let clock = MeetingClock()
-        XCTAssertFalse(clock.holdsStore)
+        let source = made()
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
+        XCTAssertFalse(source.holdsStore)
         XCTAssertFalse(clock.watching)
         XCTAssertNil(clock.next)
-        clock.run(false)
-        XCTAssertFalse(clock.holdsStore)
+        prefs.showsMeetingCountdown = false
+        XCTAssertFalse(source.holdsStore)
         XCTAssertFalse(clock.watching)
         XCTAssertNil(clock.next)
     }
@@ -55,16 +69,17 @@ final class MeetingsTests: XCTestCase {
     @MainActor
     func testReadsOnlyWithTheSettingOnAndASquareThere() async throws {
         let source = made()
-        let clock = MeetingClock(reader: source, grace: 0.05)
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
         let square = MeetingViewer()
-        clock.run(true)
+        prefs.showsMeetingCountdown = true
         XCTAssertFalse(clock.watching, "on, but no calendar is pinned")
         XCTAssertEqual(source.reads, 0)
-        clock.run(false)
+        prefs.showsMeetingCountdown = false
         clock.watch(square)
         XCTAssertFalse(clock.watching, "a calendar pin, but off")
         XCTAssertEqual(source.reads, 0)
-        clock.run(true)
+        prefs.showsMeetingCountdown = true
         XCTAssertTrue(clock.watching)
         try await settle()
         XCTAssertEqual(clock.next?.label, "Made up, now")
@@ -73,19 +88,20 @@ final class MeetingsTests: XCTestCase {
     @MainActor
     func testTurnedOffAfterOnLetsGoOfEverything() async throws {
         let source = made()
-        let clock = MeetingClock(reader: source, grace: 0.05)
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
         let square = MeetingViewer()
         clock.watch(square)
-        clock.run(true)
+        prefs.showsMeetingCountdown = true
         try await settle()
         XCTAssertNotNil(clock.next)
-        XCTAssertTrue(clock.holdsStore)
-        clock.run(false)
+        XCTAssertTrue(source.holdsStore)
+        prefs.showsMeetingCountdown = false
         XCTAssertFalse(clock.watching)
-        XCTAssertFalse(clock.holdsStore)
+        XCTAssertFalse(source.holdsStore)
         XCTAssertNil(clock.next)
         let reads = source.reads
-        NotificationCenter.default.post(name: .EKEventStoreChanged, object: nil)
+        center.post(name: .EKEventStoreChanged, object: nil)
         try await settle(1.2)
         XCTAssertEqual(source.reads, reads, "nothing is heard while off")
     }
@@ -93,11 +109,12 @@ final class MeetingsTests: XCTestCase {
     @MainActor
     func testTheLastSquareGoneStopsIt() async throws {
         let source = made()
-        let clock = MeetingClock(reader: source, grace: 0.05)
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
         let first = MeetingViewer(), second = MeetingViewer()
         clock.watch(first)
         clock.watch(second)
-        clock.run(true)
+        prefs.showsMeetingCountdown = true
         clock.leave(first)
         try await settle()
         XCTAssertTrue(clock.watching, "one is still there")
@@ -108,20 +125,21 @@ final class MeetingsTests: XCTestCase {
         clock.leave(first)
         try await settle()
         XCTAssertFalse(clock.watching)
-        XCTAssertFalse(clock.holdsStore)
+        XCTAssertFalse(source.holdsStore)
         XCTAssertNil(clock.next)
     }
 
     @MainActor
     func testABurstOfChangesIsOneRead() async throws {
         let source = made()
-        let clock = MeetingClock(reader: source, grace: 0.05)
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
         let square = MeetingViewer()
         clock.watch(square)
-        clock.run(true)
+        prefs.showsMeetingCountdown = true
         try await settle()
         let before = source.reads
-        for _ in 0..<20 { NotificationCenter.default.post(name: .EKEventStoreChanged, object: nil) }
+        for _ in 0..<20 { center.post(name: .EKEventStoreChanged, object: nil) }
         try await settle(1.3)
         // One for the burst; a minute turning meanwhile may add its own.
         XCTAssertGreaterThan(source.reads, before)
@@ -133,8 +151,9 @@ final class MeetingsTests: XCTestCase {
     @MainActor
     func testTheBadgeRunsTheClockWhileItIsDrawn() async throws {
         let source = made()
-        let clock = MeetingClock(reader: source, grace: 0.05)
-        clock.run(true)
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
+        prefs.showsMeetingCountdown = true
         let host = NSHostingView(rootView: AnyView(Color.clear.frame(width: 34, height: 34)
             .modifier(MeetingBadge(clock: clock, fits: true, unread: nil, icon: 16, ring: nil))))
         host.frame = NSRect(x: 0, y: 0, width: 34, height: 34)
@@ -150,18 +169,78 @@ final class MeetingsTests: XCTestCase {
         XCTAssertFalse(clock.watching)
     }
 
+    @MainActor
+    func testAReadFromThePreviousFilterCannotReplaceTheCurrentBadge() async {
+        let source = made()
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
+        let square = MeetingViewer()
+        defer { clock.leave(square) }
+        let old = PassthroughSubject<Meetings.Next?, Never>()
+        source.deferred = old
+        clock.watch(square)
+        prefs.showsMeetingCountdown = true
+        let current = PassthroughSubject<Meetings.Next?, Never>()
+        source.deferred = current
+        prefs.skippedMeetingCalendars = ["family"]
+        XCTAssertEqual(source.reads, 2)
+        let changes = expectation(description: "Only the new reading should be published")
+        let observation = clock.$next.dropFirst().sink { next in
+            XCTAssertEqual(next?.label, "Made up, now")
+            changes.fulfill()
+        }
+        current.send(Meetings.next(in: source.events, now: Date()))
+        old.send(nil)
+        await fulfillment(of: [changes], timeout: 3)
+        await Task.yield()
+        XCTAssertEqual(clock.next?.label, "Made up, now")
+        observation.cancel()
+    }
+
+    @MainActor
+    func testIndependentClocksFollowOnlyTheirOwnApps() async throws {
+        let first = made(), second = made()
+        let a = isolatedWindows { $0.tools.meetings = clock(first, $0.preferences) }
+        let b = isolatedWindows { $0.tools.meetings = clock(second, $0.preferences) }
+        let one = a.makeWindow(record: WindowRecord())
+        let two = b.makeWindow(record: WindowRecord())
+        defer { one.closeAll(); two.closeAll() }
+        let square = MeetingViewer()
+        let other = MeetingViewer()
+        let mine = one.windowTools.meetings
+        let theirs = two.windowTools.meetings
+        mine.watch(square)
+        theirs.watch(other)
+        defer { mine.leave(square); theirs.leave(other) }
+        a.preferences.showsMeetingCountdown = true
+        XCTAssertTrue(mine.watching)
+        XCTAssertFalse(theirs.watching)
+        XCTAssertEqual(second.reads, 0)
+        b.preferences.skippedMeetingCalendars = ["work"]
+        b.preferences.showsMeetingCountdown = true
+        try await settle()
+        XCTAssertEqual(mine.next?.label, "Made up, now")
+        XCTAssertTrue(theirs.watching)
+        XCTAssertNil(theirs.next)
+        a.preferences.showsMeetingCountdown = false
+        XCTAssertFalse(first.holdsStore)
+        XCTAssertTrue(second.holdsStore)
+        XCTAssertTrue(theirs.watching)
+    }
+
     // MARK: Where the choice goes
 
     /// Neither another Mac nor a settings file can turn it on.
     @MainActor
     func testTheChoiceStaysOnThisMac() throws {
-        let prefs = Preferences()
+        let source = made()
+        let prefs = isolatedPreferences()
+        let clock = clock(source, prefs)
         XCTAssertFalse(prefs.showsMeetingCountdown, "off unless turned on")
-        defer { ["pins.meetings", "pins.meetings.skip"].forEach(Store.settings.removeObject) }
         prefs.skippedMeetingCalendars = ["made-up-calendar"]
         prefs.showsMeetingCountdown = true
-        XCTAssertFalse(MeetingClock.shared.watching, "no square, nothing runs")
-        XCTAssertFalse(MeetingClock.shared.holdsStore)
+        XCTAssertFalse(clock.watching, "no square, nothing runs")
+        XCTAssertFalse(source.holdsStore)
         XCTAssertFalse(SyncSettings.known.contains { $0.hasPrefix("pins.meetings") })
         XCTAssertFalse(SyncSettings.items(prefs).keys.contains { $0.contains("meetings") })
         let layout = String(decoding: try JSONEncoder().encode(SettingsTransfer.Layout.capture(prefs)), as: UTF8.self)

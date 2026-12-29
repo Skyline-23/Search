@@ -1,6 +1,7 @@
 import AppKit
-import TabPolicy
+import Combine
 import EventKit
+import TabPolicy
 
 // The next meeting on a pinned calendar site's square, as Arc's favourites
 // did: "5m" in the last 15 minutes before it, "now" while it runs (#2711).
@@ -34,11 +35,12 @@ extension PinnedMeeting {
 }
 
 /// Where the clock reads from: the Mac's Calendar, or a test's made-up events.
-protocol MeetingSource: AnyObject, Sendable {
-    var holdsStore: Bool { get }
+protocol MeetingSource: AnyObject {
+    var allowed: Bool { get }
+    func ask() async -> Bool
     func drop()
-    func read(around now: Date, _ done: @escaping @Sendable ([Meetings.Event]?) -> Void)
-    func calendars(_ done: @escaping @Sendable ([Meetings.CalendarInfo]) -> Void)
+    func next(around now: Date, skipping: Set<String>) -> AnyPublisher<Meetings.Next?, Never>
+    func calendars() -> AnyPublisher<[Meetings.CalendarInfo], Never>
 }
 
 /// One calendar square on screen (MeetingBadge). The clock keeps these
@@ -55,13 +57,11 @@ final class MeetingViewer {
 /// Settings meanwhile).
 @MainActor
 final class MeetingClock: ObservableObject {
-    static let shared = MeetingClock()
-
     @Published private(set) var next: Meetings.Next?
 
     /// The calendars left out (Settings › Choose…); every other one counts,
     /// one added later too.
-    var skipped: Set<String> = [] {
+    private var skipped: Set<String> = [] {
         didSet { if on && skipped != oldValue { refresh() } }
     }
 
@@ -74,43 +74,42 @@ final class MeetingClock: ObservableObject {
     /// Running: the setting on, and a square to show it.
     private var on = false
     private let viewers = NSHashTable<MeetingViewer>.weakObjects()
-    private var watches: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private let center: NotificationCenter
+    private let workspace: NotificationCenter
+    private var preferences = Set<AnyCancellable>()
+    private var watches = Set<AnyCancellable>()
+    private var reading: AnyCancellable?
     private var tick: Timer?
-    private var settle: DispatchWorkItem?
+    private var departure: AnyCancellable?
 
-    /// Creates no store and watches nothing: that waits for `run(true)` and a square.
-    init(reader: any MeetingSource = MeetingReader(), grace: TimeInterval = 1) {
+    /// Following two switches creates no EventKit store. Calendar events
+    /// are observed only while a pin is visible and its switch is on.
+    init(reader: any MeetingSource, center: NotificationCenter, workspace: NotificationCenter,
+         preferences: Preferences, grace: TimeInterval = 1) {
         self.reader = reader
+        self.center = center
+        self.workspace = workspace
         self.grace = grace
+        preferences.$skippedMeetingCalendars.map { Set($0) }.removeDuplicates()
+            .sink { [weak self] in self?.skipped = $0 }.store(in: &self.preferences)
+        preferences.$showsMeetingCountdown.removeDuplicates()
+            .sink { [weak self] in self?.run($0) }.store(in: &self.preferences)
     }
 
-    deinit {
-        tick?.invalidate()
-        settle?.cancel()
-        for watch in watches { watch.center.removeObserver(watch.token) }
-    }
+    deinit { tick?.invalidate() }
 
-    /// Restricted counts as not allowed, as denied does.
-    static var allowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-
-    /// macOS's question, the first time; the answer it gave, after. A store
-    /// of its own, thrown away, so `run(true)` starts on a fresh one that
-    /// sees the access just granted.
-    func ask() async -> Bool {
-        if Self.allowed { return true }
-        return await Task.detached(priority: .userInitiated) {
-            (try? await EKEventStore().requestFullAccessToEvents()) ?? false
-        }.value
-    }
+    var allowed: Bool { reader.allowed }
+    func ask() async -> Bool { await reader.ask() }
 
     /// The setting turned on or off.
-    func run(_ enabled: Bool) {
+    private func run(_ enabled: Bool) {
         self.enabled = enabled
         settleOn()
     }
 
     /// A calendar square came.
     func watch(_ viewer: MeetingViewer) {
+        departure = nil
         viewers.add(viewer)
         settleOn()
     }
@@ -119,9 +118,8 @@ final class MeetingClock: ObservableObject {
     func leave(_ viewer: MeetingViewer) {
         viewers.remove(viewer)
         guard on, viewers.allObjects.isEmpty else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + grace) { [weak self] in
-            MainActor.assumeIsolated { self?.settleOn() }
-        }
+        departure = Just(()).delay(for: .seconds(grace), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.settleOn() }
     }
 
     /// Starts or stops, whichever the setting and the squares ask for.
@@ -135,45 +133,34 @@ final class MeetingClock: ObservableObject {
             if next != nil { next = nil }
             return
         }
-        let center = NotificationCenter.default
-        let workspace = NSWorkspace.shared.notificationCenter
-        // Calendar sends a burst of these while it syncs: one read after it settles.
-        watch(center, .EKEventStoreChanged) { $0.settleThenRefresh() }
-        watch(workspace, NSWorkspace.didWakeNotification) { $0.restart() }
-        watch(center, .NSSystemClockDidChange) { $0.restart() }
-        watch(center, NSApplication.didBecomeActiveNotification) { $0.refresh() }
+        center.publisher(for: .EKEventStoreChanged)
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }.store(in: &watches)
+        workspace.publisher(for: NSWorkspace.didWakeNotification)
+            .merge(with: center.publisher(for: .NSSystemClockDidChange))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.restart() }.store(in: &watches)
+        center.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }.store(in: &watches)
         restart()
     }
 
-    var holdsStore: Bool { reader.holdsStore }
-
-    /// The Mac's event calendars to choose from, by account then name;
-    /// none without access. Never asks: the switch does that.
+    /// The picker never asks for access. Only the explicit switch may do so.
     func calendars() async -> [Meetings.CalendarInfo] {
-        guard Self.allowed else { return [] }
-        return await withCheckedContinuation { done in
-            reader.calendars { done.resume(returning: $0) }
-        }
+        guard reader.allowed else { return [] }
+        for await calendars in reader.calendars().values { return calendars }
+        return []
     }
+
     var watching: Bool { !watches.isEmpty || tick != nil }
 
-    private func watch(_ center: NotificationCenter, _ name: Notification.Name, _ act: @escaping (MeetingClock) -> Void) {
-        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                act(self)
-            }
-        }
-        watches.append((center, token))
-    }
-
     private func stop() {
-        for watch in watches { watch.center.removeObserver(watch.token) }
-        watches = []
+        departure = nil
+        reading = nil
+        watches.removeAll()
         tick?.invalidate()
         tick = nil
-        settle?.cancel()
-        settle = nil
     }
 
     /// Reads now, and ticks on each minute from here: a countdown that
@@ -193,103 +180,17 @@ final class MeetingClock: ObservableObject {
         refresh()
     }
 
-    private func settleThenRefresh() {
-        settle?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
-        settle = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
-    }
-
     private func refresh() {
         // A square gone without a word (its window closed) stops it here.
         settleOn()
         guard on else { return }
-        reader.read(around: Date()) { [weak self] events in
-            Task { @MainActor in
-                guard let self, self.on else { return }
-                let next = events.flatMap { Meetings.next(in: $0, now: Date(), skipping: self.skipped) }
-                // Every pin square on a calendar redraws on a change: none if none.
-                if next != self.next { self.next = next }
+        // Replacing the subscription also rejects a late result from a
+        // previous minute, an old filter or a pin that has since gone.
+        reading = reader.next(around: Date(), skipping: skipped)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] next in
+                guard let self, self.on, self.next != next else { return }
+                self.next = next
             }
-        }
-    }
-}
-
-/// The calendar store and the one queue it is used on. EventKit answers
-/// from another process, and the main thread must not wait on it. No store
-/// while access is missing; a fresh one once it is back.
-private final class MeetingReader: MeetingSource, @unchecked Sendable {
-    // Unchecked: `store` is only ever touched on `queue`.
-    private let queue = DispatchQueue(label: "com.officecommun.search.meetings", qos: .utility)
-    private var store: EKEventStore?
-
-    var holdsStore: Bool { queue.sync { store != nil } }
-
-    func drop() { queue.async { self.store = nil } }
-
-    /// The events from `nowCap` back (older ones can't show "now") to 15 minutes
-    /// on; nil without access.
-    func read(around now: Date, _ done: @escaping @Sendable ([Meetings.Event]?) -> Void) {
-        queue.async {
-            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
-                self.store = nil
-                done(nil)
-                return
-            }
-            let store = self.store ?? EKEventStore()
-            self.store = store
-            let span = store.predicateForEvents(withStart: now - Meetings.nowCap, end: now + Meetings.ahead, calendars: nil)
-            done(store.events(matching: span).compactMap(Self.event))
-        }
-    }
-
-    private static func event(_ event: EKEvent) -> Meetings.Event? {
-        // Bridged as implicitly unwrapped: checked, never trusted.
-        guard let start = event.startDate as Date?, let end = event.endDate as Date? else { return nil }
-        let type = event.calendar?.type
-        return Meetings.Event(
-            title: event.title ?? "",
-            start: start,
-            end: end,
-            allDay: event.isAllDay,
-            declined: event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false,
-            cancelled: event.status == .canceled,
-            free: event.availability == .free,
-            // Subscribed feeds (sports, holidays) would sit at "now"; a work ICS feed's meetings are skipped too.
-            feed: type == .birthday || type == .subscription,
-            calendar: event.calendar?.calendarIdentifier ?? ""
-        )
-    }
-
-    /// Read on the queue like the events. While the clock is off there is
-    /// no store to borrow, so one is made for this read and let go.
-    func calendars(_ done: @escaping @Sendable ([Meetings.CalendarInfo]) -> Void) {
-        queue.async {
-            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return done([]) }
-            let store = self.store ?? EKEventStore()
-            let srgb = CGColorSpace(name: CGColorSpace.sRGB)
-            let list = store.calendars(for: .event)
-                // Birthdays and subscribed feeds never count, so there is nothing to choose.
-                .filter { $0.type != .birthday && $0.type != .subscription }
-                .map { calendar -> Meetings.CalendarInfo in
-                    // Grey when a calendar has no colour or it won't convert.
-                    var rgb: [Double] = [0.5, 0.5, 0.5]
-                    if let srgb, let parts = calendar.cgColor?.converted(to: srgb, intent: .defaultIntent, options: nil)?.components,
-                       parts.count >= 3 {
-                        rgb = parts.prefix(3).map(Double.init)
-                    }
-                    return Meetings.CalendarInfo(id: calendar.calendarIdentifier, title: calendar.title,
-                                                 account: calendar.source?.title ?? "", red: rgb[0], green: rgb[1], blue: rgb[2])
-                }
-                .sorted {
-                    let account = $0.account.localizedStandardCompare($1.account)
-                    return account == .orderedSame
-                        ? $0.title.localizedStandardCompare($1.title) == .orderedAscending
-                        : account == .orderedAscending
-                }
-            done(list)
-        }
     }
 }

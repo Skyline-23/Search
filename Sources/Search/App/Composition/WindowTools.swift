@@ -20,4 +20,5 @@ struct WindowTools {
     let shortcuts: ShortcutStore
     let contacts: any ContactOffering
     let news: any OptIn.Site
+    var meetings: MeetingClock
 }
