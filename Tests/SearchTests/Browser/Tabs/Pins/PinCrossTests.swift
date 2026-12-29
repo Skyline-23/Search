@@ -6,7 +6,7 @@ import XCTest
 /// for a new tab (Browser.replace): it has to stay the same pin, at the same
 /// home, in the same spaces. In a test world of its own, nothing shown.
 @MainActor
-final class PinCrossTests: XCTestCase {
+final class PinCrossTests: WindowTestCase {
     private var browser: Browser!
     private let home = URL(string: "chrome-extension://pin-cross/options.html")!
     private let site = URL(string: "https://signin.example/")!
@@ -18,7 +18,7 @@ final class PinCrossTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
     }
 
     override func tearDown() {
@@ -28,7 +28,7 @@ final class PinCrossTests: XCTestCase {
 
     /// A pin at its home, in the row.
     private func pin(everywhere: Bool = false) -> Tab {
-        let tab = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.setAddressOptimistically(home)
         tab.pin = "P"
         tab.pinID = UUID()

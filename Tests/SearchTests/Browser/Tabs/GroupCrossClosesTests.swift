@@ -6,7 +6,7 @@ import XCTest
 /// it in one click, as a loose tab's does (idea 1412). ⌘W's path (closeTab) is
 /// untouched: close_in_group.py.
 @MainActor
-final class GroupCrossClosesTests: XCTestCase {
+final class GroupCrossClosesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class GroupCrossClosesTests: XCTestCase {
     private func withGroup(_ body: (Browser, Tab, Tab) -> Void) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
         defer { browser.closeAll(); browser.prefs.usesTabGroups = saved }
         browser.prefs.usesTabGroups = true

@@ -6,7 +6,7 @@ import XCTest
 /// The last window closed: its tabs go to sleep one after another, not all
 /// at once, and the window back stops the rest.
 @MainActor
-final class SleepShutOrderTests: XCTestCase {
+final class SleepShutOrderTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -18,13 +18,13 @@ final class SleepShutOrderTests: XCTestCase {
 
     override func setUp() async throws {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.sleepsTabs = true
         browser.prefs.keepsSitesAwake = false
         for n in 0..<4 {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
-            let tab = Tab(configuration: configuration)
+            let tab = Tab(services: testWindows.pageServices, configuration: configuration)
             tab.setAddressOptimistically(URL(string: "https://site\(n).example/")!)
             _ = tab.web
             browser.prepare(tab)

@@ -7,7 +7,7 @@ import XCTest
 /// Chrome do (#1825): a video floated out of the window plays on, and
 /// nothing is paused while a window is still open.
 @MainActor
-final class ShutHushTests: XCTestCase {
+final class ShutHushTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -18,7 +18,7 @@ final class ShutHushTests: XCTestCase {
     override func setUp() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
     }
 
     override func tearDown() {
@@ -48,7 +48,7 @@ final class ShutHushTests: XCTestCase {
     private func page(_ url: String) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         _ = tab.web
         browser.prepare(tab)

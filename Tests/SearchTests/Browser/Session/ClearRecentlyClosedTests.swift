@@ -6,7 +6,7 @@ import XCTest
 /// closed in it no longer show in History › Recently Closed or come back
 /// with ⇧⌘T or ⌘Z (#749).
 @MainActor
-final class ClearRecentlyClosedTests: XCTestCase {
+final class ClearRecentlyClosedTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -72,7 +72,7 @@ final class ClearRecentlyClosedTests: XCTestCase {
     private func makeBrowser() -> Browser {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         registerForTest(browser)
         browser.leaveFiles()
         browser.closeAll()

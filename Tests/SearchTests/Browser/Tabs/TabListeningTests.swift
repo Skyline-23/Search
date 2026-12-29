@@ -6,7 +6,7 @@ import XCTest
 /// One subscription per window. Preparing a tab again must not duplicate
 /// events, and closing or moving it must release the old route.
 @MainActor
-final class TabListeningTests: XCTestCase {
+final class TabListeningTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -18,7 +18,7 @@ final class TabListeningTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.closeAll()
     }
 
@@ -29,7 +29,7 @@ final class TabListeningTests: XCTestCase {
     }
 
     private func tab(_ name: String) -> Tab {
-        let tab = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.restore(url: URL(string: "about:blank#\(name)")!, title: name)
         return tab
     }
@@ -69,7 +69,7 @@ final class TabListeningTests: XCTestCase {
 
     func testOnlyTheNewWindowHearsChangesAfterRebinding() {
         let page = tab("moved")
-        let next = Browser(record: WindowRecord())
+        let next = testWindows.makeWindow(record: WindowRecord())
         defer { page.close(); next.closeAll() }
         browser.prepare(page)
         next.prepare(page)
@@ -89,7 +89,7 @@ final class TabListeningTests: XCTestCase {
     func testPublishingAChangeNeverRetainsItsTab() {
         weak var released: Tab?
         autoreleasepool {
-            let page = Tab(space: Space.firstID)
+            let page = Tab(services: testWindows.pageServices, space: Space.firstID)
             released = page
             browser.prepare(page)
             page.muted = true

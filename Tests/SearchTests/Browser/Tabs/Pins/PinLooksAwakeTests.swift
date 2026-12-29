@@ -10,7 +10,7 @@ import XCTest
 /// faded it. A pin only waiting since launch now looks awake; a pin let go
 /// of (⌘W, Put to Sleep, asleep in another space) still looks asleep.
 @MainActor
-final class PinLooksAwakeTests: XCTestCase {
+final class PinLooksAwakeTests: WindowTestCase {
     private let site = URL(string: "https://pinned.example/")!
 
     override class func setUp() {
@@ -20,7 +20,7 @@ final class PinLooksAwakeTests: XCTestCase {
 
     private func restored(pinned: Bool) -> Tab {
         _ = NSApplication.shared
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         tab.restore(url: site, title: "Pinned")
         if pinned { tab.pin = "P" }
         return tab
@@ -47,7 +47,7 @@ final class PinLooksAwakeTests: XCTestCase {
     func testAPinPutToSleepLooksAsleep() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(site)
         _ = tab.web
         tab.pin = "P"
@@ -66,7 +66,7 @@ final class PinLooksAwakeTests: XCTestCase {
     }
 
     func testDimWaitingPinsIsOffByDefault() {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = prefs.dimsWaitingPins
         defer { prefs.dimsWaitingPins = before }
         prefs.dimsWaitingPins = true

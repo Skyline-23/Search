@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PinCommandClickTests: XCTestCase {
+final class PinCommandClickTests: WindowTestCase {
     private var browser: Browser!
     private let home = URL(string: "https://example.com/")!
     private let article = URL(string: "https://example.com/article")!
@@ -15,7 +15,7 @@ final class PinCommandClickTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.pinCommandOpensTab = true
         for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
         browser.closeAll()
@@ -38,7 +38,7 @@ final class PinCommandClickTests: XCTestCase {
             tab.listed = listed
             return tab
         }
-        let tab = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.setAddressOptimistically(current ?? home)
         tab.pin = "E"
         tab.pinID = UUID()
@@ -104,7 +104,7 @@ final class PinCommandClickTests: XCTestCase {
 
     func testCommandClickWanderedPinFromAnotherTabKeepsCurrentActiveTab() {
         let tab = pin(home: home, current: article)
-        let other = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         other.setAddressOptimistically(URL(string: "https://other.example/")!)
         browser.prepare(other)
         browser.insert(other, at: browser.tabs.count)
@@ -157,7 +157,7 @@ final class PinCommandClickTests: XCTestCase {
 
     func testExtendTabSelectionRespectsPinCommandOpensTabSetting() {
         let tab = pin(home: home, current: article)
-        let other = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         other.setAddressOptimistically(URL(string: "https://other.example/")!)
         browser.prepare(other)
         browser.insert(other, at: browser.tabs.count)

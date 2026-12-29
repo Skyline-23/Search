@@ -6,7 +6,7 @@ import XCTest
 /// ⌘-click, without going to them (#2282). With nothing picked, or for
 /// Reload Page From Origin, it is the tab in front, as before.
 @MainActor
-final class ReloadSelectedTests: XCTestCase {
+final class ReloadSelectedTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class ReloadSelectedTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
         defer { browser.closeAll(); browser.prefs.usesTabGroups = saved }
         browser.prefs.usesTabGroups = false

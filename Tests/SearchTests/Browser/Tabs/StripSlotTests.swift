@@ -9,7 +9,7 @@ import XCTest
 /// shows here as a difference. Drawn in a borderless window far off every
 /// screen, never activated.
 @MainActor
-final class StripSlotTests: XCTestCase {
+final class StripSlotTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -68,7 +68,7 @@ final class StripSlotTests: XCTestCase {
     /// one edited.
     func testEveryPlaceInTheRunIsInTheKey() {
         let pill = Namespace().wrappedValue
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         func key(steps: [CGFloat] = [50, 50], band: TabGroup? = nil, focused: UUID? = nil, pinned: Bool = false, refusals: Int = 0) -> StripKey {
             StripKey(tab: ObjectIdentifier(tab), index: 1, steps: steps, each: 50, room: 400, group: band?.id, band: band,
                      last: false, pages: [], focused: focused, pinned: pinned, splitView: true, inPair: false, grouping: true,
@@ -104,10 +104,10 @@ final class StripSlotTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins)
         restore = { (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins) = before }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.closeAll()
         browser.welcoming = false

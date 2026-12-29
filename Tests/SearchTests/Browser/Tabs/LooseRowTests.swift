@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class LooseRowTests: XCTestCase {
+final class LooseRowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,7 +11,7 @@ final class LooseRowTests: XCTestCase {
 
     func testLooseRowsFollowGroupMembershipAndVisibility() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {
@@ -21,7 +21,7 @@ final class LooseRowTests: XCTestCase {
         prefs.usesTabGroups = true
         let group = TabGroup(id: UUID(), name: "Reading", collapsed: true)
         browser.tabGroups = [group]
-        let tab = Tab(drawing: ())
+        let tab = Tab(services: testWindows.pageServices, drawing: ())
         browser.insert(tab, at: browser.tabs.count)
         func check() {
             let expected = browser.displayedTabs.filter {
@@ -38,7 +38,7 @@ final class LooseRowTests: XCTestCase {
         tab.groupID = UUID()
         check()
         prefs.splitView = true
-        let other = Tab(drawing: ())
+        let other = Tab(services: testWindows.pageServices, drawing: ())
         browser.insert(other, at: browser.tabs.count)
         browser.pair(other, with: tab, onLeft: false)
         XCTAssertNotNil(browser.split(for: other))

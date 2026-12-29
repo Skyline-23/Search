@@ -5,7 +5,7 @@ import XCTest
 /// A new tab's site tile goes to the pin already kept for its page in this
 /// space, rather than opening the page a second time (#1854).
 @MainActor
-final class TilePinTests: XCTestCase {
+final class TilePinTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,18 +13,18 @@ final class TilePinTests: XCTestCase {
 
     func testATileFindsThePinForItsPage() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let pinsBefore = Shared.windows.pins.defs(browser.spaceID)
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let pinsBefore = testWindows.pins.defs(browser.spaceID)
         defer {
             browser.closeAll()
-            Shared.windows.pins.set(browser.spaceID, pinsBefore, from: browser)
+            testWindows.pins.set(browser.spaceID, pinsBefore, from: browser)
         }
         let before = browser.tabs.filter { $0.pin == nil }.count
-        let pin = Tab()
+        let pin = Tab(services: testWindows.pageServices)
         pin.pin = "Y"
         pin.home = URL(string: "https://youtube.com/")
         browser.insert(pin, at: browser.tabs.count)
-        let loose = Tab()
+        let loose = Tab(services: testWindows.pageServices)
         loose.setAddressOptimistically(URL(string: "https://example.com")!)
         browser.insert(loose, at: browser.tabs.count)
 

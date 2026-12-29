@@ -2,21 +2,21 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SessionSnapshotTests: XCTestCase {
+final class SessionSnapshotTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     private func page(_ title: String, group: TabGroup? = nil, privatePage: Bool = false) throws -> Tab {
-        let tab = Tab(shy: privatePage)
+        let tab = Tab(services: testWindows.pageServices, shy: privatePage)
         tab.restore(url: try XCTUnwrap(URL(string: "https://example.org/\(title)")), title: title)
         tab.groupID = group?.id
         return tab
     }
 
     func testOnlySavedPagesKeepGroupsAndGroupOrderIsPreserved() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let first = TabGroup(id: UUID(), name: "First", collapsed: true)
         let removed = TabGroup(id: UUID(), name: "Private", collapsed: false)
@@ -33,7 +33,7 @@ final class SessionSnapshotTests: XCTestCase {
     }
 
     func testOnlyPagesVisibleInTheCurrentWindowAreTouched() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let previous = browser.prefs.splitView
         defer {
             browser.closeAll()

@@ -8,7 +8,7 @@ import XCTest
 /// column takes it as the group it is (SideBar.takeDrop, which moves it with moveTabGroup), and take refuses
 /// Search's own drags whichever way they load.
 @MainActor
-final class GroupHeadingDropTests: XCTestCase {
+final class GroupHeadingDropTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var restorePreferences: (() -> Void)?
 
@@ -63,10 +63,10 @@ final class GroupHeadingDropTests: XCTestCase {
     }
 
     private func makeBrowser() -> Browser {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = prefs.usesTabGroups
         restorePreferences = { prefs.usesTabGroups = previous }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.usesTabGroups = true
         for word in ["one", "two", "three", "four"] {

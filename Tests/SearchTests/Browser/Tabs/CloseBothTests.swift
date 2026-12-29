@@ -6,7 +6,7 @@ import XCTest
 /// brings both pages back as the pair they were. Closed one by one, ⇧⌘T
 /// brought back one page alone, and a second the other, apart.
 @MainActor
-final class CloseBothTests: XCTestCase {
+final class CloseBothTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -53,7 +53,7 @@ final class CloseBothTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {

@@ -6,7 +6,7 @@ import XCTest
 /// Which tab is on screen after the one on screen closes, with and without
 /// Settings › Tabs › Closing a tab goes back to the one before.
 @MainActor
-final class TabCloseTests: XCTestCase {
+final class TabCloseTests: WindowTestCase {
     private var browser: Browser!
     private var oldSplitView = false
     private var oldCloseGoesBack = false
@@ -20,7 +20,7 @@ final class TabCloseTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         oldSplitView = browser.prefs.splitView
         oldCloseGoesBack = browser.prefs.closeGoesBack
         browser.prefs.splitView = false
@@ -37,7 +37,7 @@ final class TabCloseTests: XCTestCase {
     }
 
     private func tab(_ name: String) -> Tab {
-        let tab = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.restore(url: URL(string: "about:blank#\(name)")!, title: name)
         return tab
     }
@@ -196,8 +196,8 @@ final class TabCloseTests: XCTestCase {
     func testTabMovedToAnotherWindowIsNotGoneBackTo() {
         // setUp's closeAll retires the window, and a retired window moves
         // nothing (#2535): this one is still open. showRow sets its row.
-        browser = Browser(record: WindowRecord())
-        let other = Browser(record: WindowRecord(space: browser.spaceID))
+        browser = testWindows.makeWindow(record: WindowRecord())
+        let other = testWindows.makeWindow(record: WindowRecord(space: browser.spaceID))
         defer { other.closeAll() }
         let (a, b, c) = viewedBAC()
         browser.moveToWindow(a, other)

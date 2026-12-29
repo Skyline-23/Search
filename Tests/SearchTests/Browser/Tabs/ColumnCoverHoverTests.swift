@@ -8,7 +8,7 @@ import XCTest
 /// the column goes. A peek, a field or a panel over the page still tells it
 /// the pointer has gone, so nothing stays lit up under them (idea 418).
 @MainActor
-final class ColumnCoverHoverTests: XCTestCase {
+final class ColumnCoverHoverTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,13 +21,13 @@ final class ColumnCoverHoverTests: XCTestCase {
 
     func testFoldedStripFollowsTheFullScreenMenuBar() throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.menuBarOverPage, prefs.lightsInFullScreen)
         defer { (prefs.sidebar, prefs.menuBarOverPage, prefs.lightsInFullScreen) = previous }
         prefs.sidebar = false
         prefs.menuBarOverPage = false
         prefs.lightsInFullScreen = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.window = nil; browser.closeAll() }
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 600),
                               styleMask: .borderless, backing: .buffered, defer: true)
@@ -80,10 +80,10 @@ final class ColumnCoverHoverTests: XCTestCase {
 
     func testTheColumnOutOverThePageIsAColumnCover() throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.sidePosition, prefs.sideHides)
         defer { (prefs.sidebar, prefs.sidePosition, prefs.sideHides) = previous }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.window = nil; browser.closeAll() }
         browser.prefs.sidebar = true
         browser.prefs.sidePosition = .left

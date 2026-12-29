@@ -7,7 +7,7 @@ import XCTest
 /// Find on Page looks in the peek while one is over the page, and goes back
 /// to the page once it has gone (#2799).
 @MainActor
-final class PeekFindTests: XCTestCase {
+final class PeekFindTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -16,7 +16,7 @@ final class PeekFindTests: XCTestCase {
     func testFindLooksInThePeekInFront() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
                               styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

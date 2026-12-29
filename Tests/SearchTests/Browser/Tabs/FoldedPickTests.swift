@@ -5,7 +5,7 @@ import XCTest
 /// A pick moves only the live ground, unless a folded group is left or
 /// entered: its row comes or goes, and the rows glide (Browser.foldedPicks).
 @MainActor
-final class FoldedPickTests: XCTestCase {
+final class FoldedPickTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,7 +14,7 @@ final class FoldedPickTests: XCTestCase {
     func testOnlyAFoldedGroupMovesTheRows() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
         defer { browser.closeAll(); browser.prefs.usesTabGroups = saved }
         browser.prefs.usesTabGroups = true

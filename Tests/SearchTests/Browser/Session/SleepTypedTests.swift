@@ -8,7 +8,7 @@ import XCTest
 /// holding something typed stays awake, unless it is a page that saves by
 /// itself (Google Docs, Sheets, Slides) and the switch for those is on.
 @MainActor
-final class SleepTypedTests: XCTestCase {
+final class SleepTypedTests: WindowTestCase {
     private var browser: Browser!
     private var answer: Bool?
 
@@ -21,7 +21,7 @@ final class SleepTypedTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         answer = Ask.testing
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.keepsSitesAwake = false
         browser.prefs.sleepsSelfSaving = false
     }
@@ -134,7 +134,7 @@ final class SleepTypedTests: XCTestCase {
     private func page(_ url: String) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         _ = tab.web
         browser.prepare(tab)

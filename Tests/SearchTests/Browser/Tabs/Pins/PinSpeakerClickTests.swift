@@ -7,7 +7,7 @@ import XCTest
 /// nothing else (idea 1328): in the pin grid and across the top, it used to
 /// take the page from the pin you were on as well.
 @MainActor
-final class PinSpeakerClickTests: XCTestCase {
+final class PinSpeakerClickTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -65,7 +65,7 @@ final class PinSpeakerClickTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass) = before }
         prefs.sidebar = true
@@ -74,12 +74,12 @@ final class PinSpeakerClickTests: XCTestCase {
         prefs.sideWidth = Metrics.side
         prefs.glass = false
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
         let pins = (0..<count).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#pin\(i)")!)
             tab.pin = ["M", "Y", "S", "P"][i]
             tab.pinID = UUID()
@@ -88,7 +88,7 @@ final class PinSpeakerClickTests: XCTestCase {
             return tab
         }
         let playing = pins[1]
-        let other = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+        let other = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         other.setAddressOptimistically(URL(string: "about:blank#other")!)
         browser.prepare(other)
         browser.insert(other, at: count)

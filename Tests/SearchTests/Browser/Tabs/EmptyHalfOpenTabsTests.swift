@@ -7,7 +7,7 @@ import XCTest
 /// past those six could only be loaded again as a new copy. The open tabs
 /// that answer come first, as in ⌘K, and taking one brings it into the pair.
 @MainActor
-final class EmptyHalfOpenTabsTests: XCTestCase {
+final class EmptyHalfOpenTabsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -65,7 +65,7 @@ final class EmptyHalfOpenTabsTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {

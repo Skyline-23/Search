@@ -9,7 +9,7 @@ import XCTest
 /// The stage is one Page from tab to tab (App.swift). Drawn in a hosting
 /// view that is never in a window.
 @MainActor
-final class StageCoverTests: XCTestCase {
+final class StageCoverTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -29,7 +29,7 @@ final class StageCoverTests: XCTestCase {
 
     func testTheLastTabsPictureDoesNotFadeOverTheNext() throws {
         _ = NSApplication.shared
-        let left = Search.Tab(), next = Search.Tab()
+        let left = Search.Tab(services: testWindows.pageServices), next = Search.Tab(services: testWindows.pageServices)
         let red = NSImage(size: NSSize(width: 200, height: 150), flipped: false) { rect in
             NSColor.red.setFill()
             rect.fill()

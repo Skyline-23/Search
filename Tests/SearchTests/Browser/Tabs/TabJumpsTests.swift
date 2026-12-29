@@ -71,7 +71,7 @@ final class TabJumpsTests: XCTestCase {
 
 /// The commands on a real window: going to tabs, then walking back and on.
 @MainActor
-final class TabJumpsBrowserTests: XCTestCase {
+final class TabJumpsBrowserTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -80,7 +80,7 @@ final class TabJumpsBrowserTests: XCTestCase {
     func testPreviousVisitedTabWalksBackOneTabEachPress() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         for number in 1...4 {
             if number > 1 { browser.newTab() }

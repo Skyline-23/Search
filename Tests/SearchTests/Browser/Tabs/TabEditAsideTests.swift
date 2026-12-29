@@ -6,7 +6,7 @@ import XCTest
 /// was typed in a new tab, as it does in ⌘L's field; the tab being edited
 /// keeps its page (#2142). Return alone still goes there in the same tab.
 @MainActor
-final class TabEditAsideTests: XCTestCase {
+final class TabEditAsideTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,7 +17,7 @@ final class TabEditAsideTests: XCTestCase {
 
     private func browser() -> (Browser, Tab) {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.tabs[0]
         tab.restore(url: home, title: "One")
         return (browser, tab)

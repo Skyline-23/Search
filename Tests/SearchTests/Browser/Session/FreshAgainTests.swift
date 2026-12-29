@@ -6,7 +6,7 @@ import XCTest
 /// the last one was closed is fresh, as a launch leaves it: pins and named
 /// tabs stay, the others go, a New Tab is in front (#2130).
 @MainActor
-final class FreshAgainTests: XCTestCase {
+final class FreshAgainTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,7 +14,7 @@ final class FreshAgainTests: XCTestCase {
 
     func testLooseTabsGoPinsAndNamedStay() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.tabs[0].restore(url: URL(string: "https://loose.example/")!, title: "Loose")
         browser.newTab()

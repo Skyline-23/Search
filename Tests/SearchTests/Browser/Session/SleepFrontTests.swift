@@ -7,7 +7,7 @@ import XCTest
 /// tab in front is left for the one looked at before, then let go; one
 /// something keeps awake stays in front, and nothing moves.
 @MainActor
-final class SleepFrontTests: XCTestCase {
+final class SleepFrontTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -18,7 +18,7 @@ final class SleepFrontTests: XCTestCase {
     override func setUp() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.keepsSitesAwake = false
         browser.prefs.awakeSites = []
     }
@@ -80,7 +80,7 @@ final class SleepFrontTests: XCTestCase {
     private func page(_ url: String) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         _ = tab.web
         browser.prepare(tab)

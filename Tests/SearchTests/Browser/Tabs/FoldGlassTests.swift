@@ -9,7 +9,7 @@ import XCTest
 /// snapped to a flat colour mid-slide, and the white page showed through it
 /// while the page was waited for.
 @MainActor
-final class FoldGlassTests: XCTestCase {
+final class FoldGlassTests: WindowTestCase {
     private var browser: Browser?
     private var restore: (() -> Void)?
 
@@ -26,13 +26,13 @@ final class FoldGlassTests: XCTestCase {
 
     func testTheColumnKeepsTheGlassUntilItHasGone() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.glass, prefs.tabsLayout, prefs.sideHides)
         restore = { (prefs.glass, prefs.tabsLayout, prefs.sideHides) = previous }
         prefs.tabsLayout = .left
         prefs.sideHides = false
         prefs.glass = true
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
         browser.folded = false
         XCTAssertTrue(browser.glassUnder)

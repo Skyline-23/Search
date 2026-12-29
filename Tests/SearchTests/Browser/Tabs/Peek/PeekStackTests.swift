@@ -10,7 +10,7 @@ import XCTest
 /// away only the one in front. Each tab keeps its own stack, in front or
 /// waiting in `parkedPeeks`.
 @MainActor
-final class PeekStackTests: XCTestCase {
+final class PeekStackTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -28,7 +28,7 @@ final class PeekStackTests: XCTestCase {
             "/opened": .init(type: "text/html", body: "<!doctype html><title>opened</title><p>opened"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.window = nil; browser.closeAllPeeks(); browser.closeAll() }
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
                               styleMask: .borderless, backing: .buffered, defer: true)
@@ -84,7 +84,7 @@ final class PeekStackTests: XCTestCase {
     func testEachTabKeepsItsOwnStack() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {
@@ -125,7 +125,7 @@ final class PeekStackTests: XCTestCase {
     func testClosingATabClosesItsWholeStack() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
@@ -143,8 +143,8 @@ final class PeekStackTests: XCTestCase {
     func testAStackCanBeHandedOverWithItsTab() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let one = Browser(record: WindowRecord())
-        let two = Browser(record: WindowRecord())
+        let one = testWindows.makeWindow(record: WindowRecord())
+        let two = testWindows.makeWindow(record: WindowRecord())
         defer {
             one.closeAllPeeks(); one.closeAll()
             two.closeAllPeeks(); two.closeAll()
@@ -171,7 +171,7 @@ final class PeekStackTests: XCTestCase {
     func testThePagesUnderThePeekAreFoundForQuestionsAndPopups() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "about:blank")!, from: tab)

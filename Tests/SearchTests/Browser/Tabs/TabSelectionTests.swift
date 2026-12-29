@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TabSelectionTests: XCTestCase {
+final class TabSelectionTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -202,7 +202,7 @@ final class TabSelectionTests: XCTestCase {
     }
 
     private func makeBrowser() -> Browser {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         // One session serves every suite in the process, so a Browser opens
         // with whatever tabs the last test left (see CloseTabsBelowTests).
         browser.closeAll()

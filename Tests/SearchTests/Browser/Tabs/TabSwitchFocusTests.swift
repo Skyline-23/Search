@@ -9,7 +9,7 @@ import XCTest
 /// tab's field. ⌘1–⌘9, ⌃Tab and a click on a tab (`select`). Headless: a
 /// window off screen, never shown.
 @MainActor
-final class TabSwitchFocusTests: XCTestCase {
+final class TabSwitchFocusTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class TabSwitchFocusTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         defer { NSApp.setActivationPolicy(policy) }
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }

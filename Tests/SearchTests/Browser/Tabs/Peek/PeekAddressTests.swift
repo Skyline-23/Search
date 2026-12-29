@@ -8,7 +8,7 @@ import XCTest
 /// and the field not set to the middle of the window, the pane's field sat
 /// under the peek, out of sight.
 @MainActor
-final class PeekAddressTests: XCTestCase {
+final class PeekAddressTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -23,13 +23,13 @@ final class PeekAddressTests: XCTestCase {
         splitView: Bool = true, fieldOnWindow: Bool = false, addressLine: Bool = false, peekStays: Bool = false
     ) throws -> (Browser, Search.Tab, Search.Tab, () -> Void) {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.splitView, prefs.fieldOnWindow, prefs.addressLine, prefs.peekStays)
         prefs.splitView = splitView
         prefs.fieldOnWindow = fieldOnWindow
         prefs.addressLine = addressLine
         prefs.peekStays = peekStays
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         browser.newTab()

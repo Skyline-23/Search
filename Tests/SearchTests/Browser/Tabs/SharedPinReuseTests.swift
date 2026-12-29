@@ -16,7 +16,7 @@ import XCTest
 /// tab each space holds, SharedPinsTests'; a swipe held midway in the real
 /// app, Tests/pin_same_tab.py.
 @MainActor
-final class SharedPinReuseTests: XCTestCase {
+final class SharedPinReuseTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -170,7 +170,7 @@ final class SharedPinReuseTests: XCTestCase {
     /// left it at.
     private func withSharedPlayer(floats: Bool = false, style: FloatStyle = .search,
                                   _ body: (Scene) async throws -> Void) async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.leaveFiles()
         let prefs = browser.prefs
         let saved = (prefs.usesSpaces, prefs.sharesPins, prefs.pinsSameTab, prefs.floatsOnLeave, prefs.splitView)
@@ -204,7 +204,7 @@ final class SharedPinReuseTests: XCTestCase {
             browser.closeAll()
             window.contentView = nil
             window.close()
-            for space in browser.spaces where !spaces.contains(space.id) { Spaces.known[space.id] = nil }
+            for space in browser.spaces where !spaces.contains(space.id) { testWindows.directory.known[space.id] = nil }
             Float.benchAway = floatPosition
             Players.benchHosts = hosts
             prefs.floatStyle = floatStyle
@@ -215,7 +215,7 @@ final class SharedPinReuseTests: XCTestCase {
         // The second space, and in front there a tab of its own with a page:
         // an empty one is the address field's to open and to put away.
         let second = Space(id: UUID(), name: "Second", colour: 1, sharesSignIns: true)
-        Spaces.known[second.id] = second
+        testWindows.directory.known[second.id] = second
         browser.spaces.append(second)
         browser.switchSpace(to: second.id)
         XCTAssertEqual(browser.spaceID, second.id)

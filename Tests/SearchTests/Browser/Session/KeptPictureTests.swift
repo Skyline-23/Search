@@ -7,7 +7,7 @@ import XCTest
 /// KeptPicture): the same bytes back, gone with the picture, and never
 /// written for a private tab.
 @MainActor
-final class KeptPictureTests: XCTestCase {
+final class KeptPictureTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -39,9 +39,9 @@ final class KeptPictureTests: XCTestCase {
     func testASleepingTabKeepsItsPictureInAFileAndLosesItWhenItWakes() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
-        let page = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let page = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         page.restore(url: URL(string: "https://example.com/kept")!, title: "Kept")
         browser.insert(page, at: browser.tabs.count)
         _ = page.web

@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PeekReloadTests: XCTestCase {
+final class PeekReloadTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class PeekReloadTests: XCTestCase {
         let origin = try LocalDownloadServer(size: 0)
         let destination = try LocalDownloadServer(size: 0)
         defer { origin.stop(); destination.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closePeek(); browser.closeAll() }
         let tab = browser.benchOpen(origin.url("page"))
         browser.activeID = tab.id

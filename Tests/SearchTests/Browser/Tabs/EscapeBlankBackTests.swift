@@ -6,7 +6,7 @@ import XCTest
 /// last, but not to a pin holding no page: with every tab closed, pins put
 /// down and only a New Tab left, Escape woke the last pin (#2141).
 @MainActor
-final class EscapeBlankBackTests: XCTestCase {
+final class EscapeBlankBackTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,7 +14,7 @@ final class EscapeBlankBackTests: XCTestCase {
 
     private func pin(_ name: String, at when: Date) -> Tab {
         _ = NSApplication.shared
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         tab.restore(url: URL(string: "https://\(name).example/")!, title: name)
         tab.pin = name
         tab.rest()
@@ -25,7 +25,7 @@ final class EscapeBlankBackTests: XCTestCase {
     func testPinsPutDownAreNotWoken() {
         let gmail = pin("gmail", at: Date(timeIntervalSinceNow: -10))
         let classroom = pin("classroom", at: Date(timeIntervalSinceNow: -20))
-        let blank = Tab()
+        let blank = Tab(services: testWindows.pageServices)
         blank.touch()
         XCTAssertTrue(gmail.asleep)
         XCTAssertNil(Browser.escapeBack(from: blank, among: [gmail, classroom, blank]),
@@ -34,10 +34,10 @@ final class EscapeBlankBackTests: XCTestCase {
 
     func testAnOpenTabIsStillGoneBackTo() {
         let gmail = pin("gmail", at: Date(timeIntervalSinceNow: -5))
-        let open = Tab()
+        let open = Tab(services: testWindows.pageServices)
         open.restore(url: URL(string: "https://open.example/")!, title: "Open")
         open.touch(at: Date(timeIntervalSinceNow: -30))
-        let blank = Tab()
+        let blank = Tab(services: testWindows.pageServices)
         blank.touch()
         XCTAssertTrue(Browser.escapeBack(from: blank, among: [gmail, open, blank]) === open)
     }

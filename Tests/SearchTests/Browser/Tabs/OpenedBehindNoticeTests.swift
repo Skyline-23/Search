@@ -6,7 +6,7 @@ import XCTest
 /// on screen to say it had opened (#1773). The window's line says so then,
 /// and only then: with the column out, the new row is the sign.
 @MainActor
-final class OpenedBehindNoticeTests: XCTestCase {
+final class OpenedBehindNoticeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -70,7 +70,7 @@ final class OpenedBehindNoticeTests: XCTestCase {
     private func withBrowser(_ body: (Browser, Tab) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.tabs.last?.restore(url: URL(string: "about:blank#page")!, title: "Page")
         guard let tab = browser.tabs.last else { return XCTFail("no tab") }

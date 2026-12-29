@@ -6,7 +6,7 @@ import XCTest
 /// A click on a tab's speaker, now a corner on its mark, mutes the page and
 /// does nothing else: in the column and across the top.
 @MainActor
-final class TabSpeakerClickTests: XCTestCase {
+final class TabSpeakerClickTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -64,7 +64,7 @@ final class TabSpeakerClickTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
                       prefs.tabsLayout)
         restore = {
@@ -78,12 +78,12 @@ final class TabSpeakerClickTests: XCTestCase {
         prefs.glass = false
         prefs.tabsLayout = .left
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
         let tabs = (0..<2).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "https://example.com/\(i)")!)
             browser.prepare(tab)
             browser.insert(tab, at: i)

@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class BrowserSelectNotifyTests: XCTestCase {
+final class BrowserSelectNotifyTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var previous: (groups: Bool, split: Bool)?
     private var activationPolicy: NSApplication.ActivationPolicy?
@@ -52,7 +52,7 @@ final class BrowserSelectNotifyTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.closeAll()
         previous = previous ?? (browser.prefs.usesTabGroups, browser.prefs.splitView)

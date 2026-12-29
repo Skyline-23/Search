@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SleepingWindowTests: XCTestCase {
+final class SleepingWindowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,14 +11,14 @@ final class SleepingWindowTests: XCTestCase {
 
     func testSleepInAnotherWindowPreservesStorageAndInnerScroll() async throws {
         _ = NSApplication.shared
-        let first = Browser(record: WindowRecord())
-        let second = Browser(record: WindowRecord())
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let second = testWindows.makeWindow(record: WindowRecord())
         defer { first.closeAll(); second.closeAll() }
 
         func sleep(in browser: Browser, name: String, empty: Bool = false) async throws -> Tab {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
-            let tab = Tab(configuration: config)
+            let tab = Tab(services: testWindows.pageServices, configuration: config)
             let url = try XCTUnwrap(URL(string: "https://sleep.example/" + name))
             tab.setAddressOptimistically(url)
             browser.insert(tab, at: browser.tabs.count)
@@ -60,7 +60,7 @@ final class SleepingWindowTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: "https://sleep.example/moved")!)
         tab.sleepingSession = #"["https://sleep.example",[["token","old space"]]]"#
         tab.sleepingPlace = ##"["https://sleep.example/moved","#panel","",410,0]"##

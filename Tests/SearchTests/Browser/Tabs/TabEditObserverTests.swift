@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TabEditObserverTests: XCTestCase {
+final class TabEditObserverTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class TabEditObserverTests: XCTestCase {
         weak var card: AnyCancellable?
         weak var owner: Browser?
         try autoreleasepool {
-            let browser = Browser(record: WindowRecord())
+            let browser = testWindows.makeWindow(record: WindowRecord())
             defer { browser.closeAll() }
             owner = browser
             let field = NSView()

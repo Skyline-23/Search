@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SignedScrollTests: XCTestCase {
+final class SignedScrollTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,14 +11,14 @@ final class SignedScrollTests: XCTestCase {
 
     func testSignedOffsetsWaitForThePanelToGrow() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         for (layout, axis, offset) in [("flex-direction:column-reverse", "scrollTop", -400),
                                        ("direction:rtl", "scrollLeft", -400),
                                        ("flex-direction:column", "scrollTop", 400)] {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
-            let tab = Tab(configuration: config)
+            let tab = Tab(services: testWindows.pageServices, configuration: config)
             let url = try XCTUnwrap(URL(string: "https://scroll.example/"))
             tab.setAddressOptimistically(url)
             browser.insert(tab, at: browser.tabs.count)

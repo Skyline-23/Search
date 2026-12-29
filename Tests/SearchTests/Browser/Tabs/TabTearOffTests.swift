@@ -6,7 +6,7 @@ import XCTest
 /// tab in place. Moving a tab to an already open window is still allowed
 /// (#2036).
 @MainActor
-final class TabTearOffTests: XCTestCase {
+final class TabTearOffTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -18,11 +18,11 @@ final class TabTearOffTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
     }
 
     private func blankRow() -> Tab {
-        let blank = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let blank = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         browser.showRow([blank], active: blank.id)
         return blank
     }
@@ -34,7 +34,7 @@ final class TabTearOffTests: XCTestCase {
     }
 
     func testLastPageCanMoveToNewWindow() {
-        let page = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let page = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         page.restore(url: URL(string: "https://example.test/")!, title: "Example")
         browser.showRow([page], active: page.id)
         XCTAssertEqual(browser.tabs.count, 1, "the source row starts with one page")
@@ -43,10 +43,10 @@ final class TabTearOffTests: XCTestCase {
     }
 
     func testLastPageMovedLeavesABlankTab() {
-        let page = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let page = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         page.restore(url: URL(string: "https://example.test/")!, title: "Example")
         browser.showRow([page], active: page.id)
-        let destination = Browser(record: WindowRecord())
+        let destination = testWindows.makeWindow(record: WindowRecord())
         defer { destination.closeAll() }
 
         browser.moveToWindow(page, destination)
@@ -63,16 +63,16 @@ final class TabTearOffTests: XCTestCase {
 
     func testLastBlankTabCanMoveToAnExistingWindow() {
         let blank = blankRow()
-        let destination = Browser(record: WindowRecord())
+        let destination = testWindows.makeWindow(record: WindowRecord())
         defer { destination.closeAll() }
 
         XCTAssertTrue(browser.canTearOff([blank], to: destination))
     }
 
     func testEveryTabPickedCanGoWhenOneIsAPage() {
-        let page = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let page = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         page.restore(url: URL(string: "https://example.test/")!, title: "Example")
-        let blank = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let blank = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         browser.showRow([page, blank], active: page.id)
 
         XCTAssertTrue(browser.canTearOff([page, blank], to: nil))

@@ -8,7 +8,7 @@ import XCTest
 /// or a pinned square, told from the one you're on (open look) and from one
 /// put down or asleep (no ring).
 @MainActor
-final class PinAwakeRingTests: XCTestCase {
+final class PinAwakeRingTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -56,7 +56,7 @@ final class PinAwakeRingTests: XCTestCase {
     /// stays as it was.
     func testTheRingFollowsKeepThisSiteAwake() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
                       prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
                       prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs)
@@ -78,12 +78,12 @@ final class PinAwakeRingTests: XCTestCase {
         prefs.awakeSites = []
         prefs.ringsKeptAwakeTabs = true
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
         let pins = ["one.example", "two.example", "three.example"].enumerated().map { i, host -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "https://\(host)/")!)
             tab.pin = ["M", "Y", "S"][i]
             tab.pinID = UUID()
@@ -130,7 +130,7 @@ final class PinAwakeRingTests: XCTestCase {
     /// colours, and the ring doesn't need Pinned squares in colour.
     func testRowsWearTheRingToo() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
                       prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
                       prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs)
@@ -152,12 +152,12 @@ final class PinAwakeRingTests: XCTestCase {
         prefs.awakeSites = []
         prefs.ringsKeptAwakeTabs = true
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
         let pins = ["one.example", "two.example"].enumerated().map { i, host -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "https://\(host)/")!)
             tab.pin = ["M", "Y"][i]
             tab.listed = true
@@ -167,7 +167,7 @@ final class PinAwakeRingTests: XCTestCase {
             return tab
         }
         // A regular tab, as Google Chat is: not a pin, kept awake too.
-        let loose = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+        let loose = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         loose.setAddressOptimistically(URL(string: "https://chat.example/")!)
         browser.prepare(loose)
         browser.insert(loose, at: pins.count)

@@ -7,7 +7,7 @@ import XCTest
 /// window, the Mac's keyboard navigation hands them to the first button
 /// that takes them: Reload, with a focus ring round it.
 @MainActor
-final class LaunchFocusTests: XCTestCase {
+final class LaunchFocusTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class LaunchFocusTests: XCTestCase {
 
     func testPageHasTheKeysWhenItsWindowOpens() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }
@@ -42,7 +42,7 @@ final class LaunchFocusTests: XCTestCase {
     /// A blank tab's field keeps them: it is what the window opened for.
     func testFieldKeepsTheKeysOverABlankTab() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }

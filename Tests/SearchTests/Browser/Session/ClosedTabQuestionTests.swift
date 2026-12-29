@@ -7,7 +7,7 @@ import XCTest
 /// OK was pressed. Now it goes with its tab, answered as dismissed; another
 /// tab's question stays where it is.
 @MainActor
-final class ClosedTabQuestionTests: XCTestCase {
+final class ClosedTabQuestionTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -16,7 +16,7 @@ final class ClosedTabQuestionTests: XCTestCase {
     func testAnAlertUpOverTheWindowGoesWithItsTab() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = try XCTUnwrap(browser.active)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),

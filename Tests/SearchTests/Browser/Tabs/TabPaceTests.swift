@@ -6,7 +6,7 @@ import XCTest
 /// Pages out of sight are drawn together, twice a second at most (TabPace):
 /// each change of one went through the whole window (#2878).
 @MainActor
-final class TabPaceTests: XCTestCase {
+final class TabPaceTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -52,7 +52,7 @@ final class TabPaceTests: XCTestCase {
         withBrowser { browser, tabs in
             let front = tabs[2]
             browser.select(front)
-            let alone = Tab(bench: true)
+            let alone = Tab(services: testWindows.pageServices, bench: true)
             for tab in [front, alone] {
                 var told = 0
                 let watch = tab.objectWillChange.sink { told += 1 }
@@ -72,7 +72,7 @@ final class TabPaceTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) -> Void) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.closeAll()
         for n in 0..<3 {

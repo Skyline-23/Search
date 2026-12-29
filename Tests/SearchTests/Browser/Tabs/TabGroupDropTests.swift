@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TabGroupDropTests: XCTestCase {
+final class TabGroupDropTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,7 +12,7 @@ final class TabGroupDropTests: XCTestCase {
     func testPositionalMovesAndSourceCleanup() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let grouped = browser.prefs.usesTabGroups
         let split = browser.prefs.splitView
         defer {
@@ -45,7 +45,7 @@ final class TabGroupDropTests: XCTestCase {
         browser.move(tabs[4], toGroup: GroupDropTarget(group: UUID()))
         browser.move(tabs[4], toGroup: GroupDropTarget(group: group, member: UUID()))
         XCTAssertEqual(browser.tabs.map(\.id), order)
-        let foreign = Tab(configuration: Web.configuration())
+        let foreign = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration())
         browser.move(foreign, toGroup: GroupDropTarget(group: group))
         tabs[4].pin = "pin"
         browser.move(tabs[4], toGroup: GroupDropTarget(group: group))
@@ -73,7 +73,7 @@ final class TabGroupDropTests: XCTestCase {
         XCTAssertFalse(saved.tabs.isEmpty, "the row was saved")
         var record = browser.record
         record.rows[browser.spaceID.uuidString] = saved
-        let restored = Browser(record: record)
+        let restored = testWindows.makeWindow(record: record)
         XCTAssertEqual(restored.tabs.map { $0.address?.absoluteString }, saved.tabs.map { Optional($0.url) })
         XCTAssertEqual(restored.tabs.map(\.groupID), saved.tabs.map(\.groupID))
     }

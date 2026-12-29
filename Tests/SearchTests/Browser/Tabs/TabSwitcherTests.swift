@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TabSwitcherTests: XCTestCase {
+final class TabSwitcherTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,7 +12,7 @@ final class TabSwitcherTests: XCTestCase {
     func testTenDistinctCardsRespectBackAndBehindPreference() {
         let switcher = TabSwitcher()
         defer { switcher.reset() }
-        let back = Tab(bench: true)
+        let back = Tab(services: testWindows.pageServices, bench: true)
         defer { back.close() }
         let ids = (0..<100).map { _ in UUID() }
         let row = [ids[0], ids[0], back.id] + ids
@@ -52,7 +52,7 @@ final class TabSwitcherTests: XCTestCase {
 
     private func pages(_ count: Int) throws -> [Tab] {
         try (0..<count).map { index in
-            let tab = Tab()
+            let tab = Tab(services: testWindows.pageServices)
             tab.setAddressOptimistically(try XCTUnwrap(URL(string: "https://example.test/\(index)")))
             return tab
         }
@@ -60,7 +60,7 @@ final class TabSwitcherTests: XCTestCase {
 
     func testClosingABackgroundTabDropsItsPictureWithoutAnotherSwitch() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let first = try XCTUnwrap(browser.active)
         let tabs = try pages(2)

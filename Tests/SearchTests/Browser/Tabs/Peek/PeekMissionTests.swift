@@ -8,7 +8,7 @@ import XCTest
 /// pictures, grouped under the tab it was opened from, the stack in front
 /// and the ones waiting on their tabs (PeekMission.swift, Peek.swift).
 @MainActor
-final class PeekMissionTests: XCTestCase {
+final class PeekMissionTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,7 +17,7 @@ final class PeekMissionTests: XCTestCase {
     func testTheMissionLaysOutEveryStackWithTheFrontOneFirst() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {
@@ -62,7 +62,7 @@ final class PeekMissionTests: XCTestCase {
     func testRestoredNestedPeeksAreInTheWindow() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
@@ -109,7 +109,7 @@ final class PeekMissionTests: XCTestCase {
     func testNestedPeekLoadsInContentView() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
@@ -164,7 +164,7 @@ final class PeekMissionTests: XCTestCase {
     func testAPeekOpenedAfterCloseAllPeeksIsSeen() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -218,7 +218,7 @@ final class PeekMissionTests: XCTestCase {
     func testABlankWindowOpensNoMission() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         browser.openPeekMission()
         XCTAssertFalse(browser.peekMission)
@@ -228,7 +228,7 @@ final class PeekMissionTests: XCTestCase {
     func testPickingAPageUnderTheTopBringsItForwardAndKeepsTheRest() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
@@ -254,7 +254,7 @@ final class PeekMissionTests: XCTestCase {
     func testPickingAWaitingPeekSwitchesToItsTabAndBringsItForward() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {
@@ -292,7 +292,7 @@ final class PeekMissionTests: XCTestCase {
     func testClosingAPeekInTheMissionKeepsTheRestOfItsStack() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
@@ -324,7 +324,7 @@ final class PeekMissionTests: XCTestCase {
     func testClosingAWaitingPeekKeepsTheRestOfItsStack() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {
@@ -362,7 +362,7 @@ final class PeekMissionTests: XCTestCase {
     func testTheMissionPutsAwayWithoutClosingThePeek() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
@@ -381,7 +381,7 @@ final class PeekMissionTests: XCTestCase {
     func testTheGridLaysStacksOutAcrossTheWindow() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {
@@ -423,7 +423,7 @@ final class PeekMissionTests: XCTestCase {
     func testTheGridWrapsStacksAndKeepsEveryCardInsideTheWindow() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {
@@ -486,7 +486,7 @@ final class PeekMissionTests: XCTestCase {
     func testTheGridKeepsReadableCardsAndScrollsWhenTooManyPeeks() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAllPeeks(); browser.closeAll() }
         let owner = browser.benchOpen(URL(string: "about:blank")!)
         browser.activeID = owner.id
@@ -525,7 +525,7 @@ final class PeekMissionTests: XCTestCase {
     func testClosingAllPeeksFromTheMissionLeavesTheTabs() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
         defer {

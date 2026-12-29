@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class ClosedRowKeyTests: XCTestCase {
+final class ClosedRowKeyTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,7 +11,7 @@ final class ClosedRowKeyTests: XCTestCase {
 
     func testClosingLooseTabsDropsTheirKeysButKeepsTheOtherRows() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let first = try XCTUnwrap(browser.active)
         let key = browser.rowKey(first)

@@ -7,7 +7,7 @@ import XCTest
 /// the bars down by (idea 926), and the band along the top of a page leaving
 /// what the page has to press there to the page (idea 928).
 @MainActor
-final class TopEdgeTests: XCTestCase {
+final class TopEdgeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -104,7 +104,7 @@ final class TopEdgeTests: XCTestCase {
         let window = searchWindow()
         let room = window.frame.height - window.contentLayoutRect.height
         let most = fullScreenMost(window)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let reveal = FullScreenReveal(window: window, browser: browser)
         reveal.entering()
@@ -144,7 +144,7 @@ final class TopEdgeTests: XCTestCase {
     // MARK: Search's own buttons in full screen (#2135)
 
     func testNativeTitleBarIsHiddenOnlyWhileUsingOwnButtonsInFullScreen() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.prefs.lightsInFullScreen
         defer {
             browser.prefs.lightsInFullScreen = saved
@@ -235,7 +235,7 @@ final class TopEdgeTests: XCTestCase {
     /// with the setting then turned off.
     func testOwnButtonsInTheContentAreNeverTakenForTheTitleBar() throws {
         for restored in [false, true] {
-            let browser = Browser(record: WindowRecord()), other = Browser(record: WindowRecord())
+            let browser = testWindows.makeWindow(record: WindowRecord()), other = testWindows.makeWindow(record: WindowRecord())
             defer { browser.closeAll(); other.closeAll() }
             let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: restored, wrapped: false))
             defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
@@ -260,7 +260,7 @@ final class TopEdgeTests: XCTestCase {
     func testWithoutOwnButtonsTheTitleBarIsTheWindowsAnswer() throws {
         for restored in [false, true] {
             for wrapped in [false, true] {
-                let browser = Browser(record: WindowRecord())
+                let browser = testWindows.makeWindow(record: WindowRecord())
                 defer { browser.closeAll() }
                 let parts = try XCTUnwrap(inFullScreen(browser, own: false, restored: restored, wrapped: wrapped))
                 defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
@@ -278,7 +278,7 @@ final class TopEdgeTests: XCTestCase {
     /// macOS 27.2.1 (#2135). Entering, and put back in full screen.
     func testOwnButtonsAreAsFarApartAsAppKits() throws {
         for restored in [false, true] {
-            let browser = Browser(record: WindowRecord())
+            let browser = testWindows.makeWindow(record: WindowRecord())
             defer { browser.closeAll() }
             let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: restored, wrapped: false))
             defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }

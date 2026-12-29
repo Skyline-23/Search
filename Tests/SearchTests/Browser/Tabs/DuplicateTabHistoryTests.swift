@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class DuplicateTabHistoryTests: XCTestCase {
+final class DuplicateTabHistoryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -30,7 +30,7 @@ final class DuplicateTabHistoryTests: XCTestCase {
             "/c": .init(type: "text/html", body: "<!doctype html><title>C</title>Last page"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -38,7 +38,7 @@ final class DuplicateTabHistoryTests: XCTestCase {
         defer { window.close() }
 
         let a = server.url("/a"), b = server.url("/b"), c = server.url("/c")
-        let seed = privateTab ? Search.Tab(shy: true) : nil
+        let seed = privateTab ? Search.Tab(services: testWindows.pageServices, shy: true) : nil
         let source = browser.open(a, foreground: true, from: seed)
         window.contentView = source.web
         try await waitFor(a, in: source)

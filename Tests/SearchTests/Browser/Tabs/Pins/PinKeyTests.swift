@@ -6,7 +6,7 @@ import XCTest
 /// screen, and on a pinned tab unpins it. With the rows off, the row's
 /// pins a square.
 @MainActor
-final class PinKeyTests: XCTestCase {
+final class PinKeyTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -71,7 +71,7 @@ final class PinKeyTests: XCTestCase {
     private func withBrowser(rows: Bool, _ body: (Browser, Tab) throws -> Void) throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.sidebar, prefs.usesTabGroups, prefs.listsPins)
         defer {

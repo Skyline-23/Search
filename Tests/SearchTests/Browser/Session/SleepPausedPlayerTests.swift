@@ -7,7 +7,7 @@ import XCTest
 /// hours from when it was last heard before it sleeps, so a SoundCloud track
 /// is still where it was (#1906). Memory pressure doesn't wait for it.
 @MainActor
-final class SleepPausedPlayerTests: XCTestCase {
+final class SleepPausedPlayerTests: WindowTestCase {
     private var browser: Browser!
 
     override class func setUp() {
@@ -17,7 +17,7 @@ final class SleepPausedPlayerTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
     }
 
     override func tearDown() {
@@ -26,7 +26,7 @@ final class SleepPausedPlayerTests: XCTestCase {
     }
 
     private func tab(heard: Date?) -> Tab {
-        let tab = Tab(configuration: WKWebViewConfiguration())
+        let tab = Tab(services: testWindows.pageServices, configuration: WKWebViewConfiguration())
         tab.touch(at: Date().addingTimeInterval(-40 * 60))
         tab.lastHeard = heard
         return tab

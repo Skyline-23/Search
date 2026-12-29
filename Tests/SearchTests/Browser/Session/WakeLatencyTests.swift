@@ -10,7 +10,7 @@ import XCTest
 /// once the new one has drawn, not half a second after it arrived. Nothing
 /// is shown: the window is far off every screen.
 @MainActor
-final class WakeLatencyTests: XCTestCase {
+final class WakeLatencyTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -24,7 +24,7 @@ final class WakeLatencyTests: XCTestCase {
     override func setUpWithError() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
