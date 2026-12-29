@@ -42,7 +42,7 @@ final class ClearHistorySpanTests: WindowTestCase {
         for browser in browsers {
             browser.clearHistory()
             browser.closeAll()
-            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
+            browser.windows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         browsers.removeAll()
         try await super.tearDown()

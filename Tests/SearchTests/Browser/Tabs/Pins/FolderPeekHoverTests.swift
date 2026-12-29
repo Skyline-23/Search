@@ -54,11 +54,11 @@ final class FolderPeekHoverTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        testWindows.popovers.folderPeek.hide()
-        testWindows.popovers.folderPeek.testInFront = false
-        testWindows.popovers.folderPeek.testPointer = nil
+        existingTestWindows?.popovers.folderPeek.hide()
+        existingTestWindows?.popovers.folderPeek.testInFront = false
+        existingTestWindows?.popovers.folderPeek.testPointer = nil
         browser.closeAll()
-        testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
+        browser.windows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         window.close()
         (browser, window) = (nil, nil)
         groups.removeAll()

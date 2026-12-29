@@ -29,7 +29,7 @@ final class FoldToldTests: WindowTestCase {
 
     override func tearDown() async throws {
         browser.closeAll()
-        testWindows.preferences.store.removeObject(forKey: "fold.told")
+        existingTestWindows?.preferences.store.removeObject(forKey: "fold.told")
         restore?()
     }
 

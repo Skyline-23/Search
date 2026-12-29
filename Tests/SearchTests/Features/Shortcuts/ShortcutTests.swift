@@ -17,8 +17,8 @@ final class ShortcutTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        testWindows.preferences.store.removeObject(forKey: "shortcuts")
-        testWindows.preferences.store.removeObject(forKey: "links.peekClick")
+        existingTestWindows?.preferences.store.removeObject(forKey: "shortcuts")
+        existingTestWindows?.preferences.store.removeObject(forKey: "links.peekClick")
     }
 
     func testCommandSpaceCanBeAssignedToNewTabAndReloaded() throws {

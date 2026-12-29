@@ -20,7 +20,7 @@ final class TabShareTests: WindowTestCase {
         for browser in browsers {
             browser.window = nil
             browser.closeAll()
-            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
+            browser.windows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         for window in windows { window.close() }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }

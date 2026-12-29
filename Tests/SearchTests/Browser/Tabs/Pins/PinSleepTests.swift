@@ -25,7 +25,7 @@ final class PinSleepTests: WindowTestCase {
     }
 
     override func tearDown() {
-        testWindows.preferences.store.removeObject(forKey: notifying)
+        existingTestWindows?.preferences.store.removeObject(forKey: notifying)
         browser.parked = [:]
         browser.closeAll()
         browser = nil

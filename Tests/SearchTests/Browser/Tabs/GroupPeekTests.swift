@@ -17,7 +17,7 @@ final class GroupPeekTests: WindowTestCase {
         browsers.first?.popovers.folderPeek.hide()
         for browser in browsers {
             browser.closeAll()
-            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
+            browser.windows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         }
         browsers.removeAll()
         restorePreferences?()

@@ -27,7 +27,7 @@ final class PopupOpenerSleepTests: WindowTestCase {
     }
 
     override func tearDown() {
-        for window in windows { testWindows.closing(window) }
+        for window in windows { existingTestWindows?.closing(window) }
         others = []
         windows = []
         browser.parked = [:]

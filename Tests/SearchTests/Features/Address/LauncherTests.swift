@@ -17,7 +17,7 @@ final class LauncherTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        Self.keys.forEach { testWindows.preferences.store.removeObject(forKey: $0) }
+        Self.keys.forEach { existingTestWindows?.preferences.store.removeObject(forKey: $0) }
     }
 
     func testOffUntilAskedForAndNoKeyTaken() {

@@ -146,6 +146,10 @@ class WindowTestCase: XCTestCase {
     @MainActor var testPins: PinLibrary { .isolated }
     @MainActor func configure(_ app: inout AppDependencies) {}
 
+    /// Cleanup must not build a fixture. isolatedWindows registers cleanup
+    /// blocks, and XCTest has already started draining them in tearDown.
+    @MainActor final var existingTestWindows: Browsers? { registry }
+
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()

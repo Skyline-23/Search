@@ -46,7 +46,7 @@ final class PageLimitTests: WindowTestCase {
         browser.prefs.awakeSites = []
         for window in [browser!, other!] {
             window.parked = [:]
-            testWindows.discard(window)
+            existingTestWindows?.discard(window)
         }
         browser = nil
         other = nil

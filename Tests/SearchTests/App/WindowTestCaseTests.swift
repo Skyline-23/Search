@@ -8,8 +8,12 @@ final class WindowTestCaseTests: WindowTestCase {
     private weak var used: Browsers?
 
     override func tearDown() {
-        XCTAssertTrue(used === testWindows)
+        XCTAssertTrue(used === existingTestWindows)
         super.tearDown()
+    }
+
+    func testAConfigurationIsNotBuiltForAWindowlessTest() {
+        XCTAssertNil(existingTestWindows)
     }
 
     func testFirstWindowUsesEmptyStores() { exercise("first") }

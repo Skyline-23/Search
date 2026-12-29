@@ -19,7 +19,9 @@ final class OneWindowGlideTests: WindowTestCase {
 
     override func tearDown() {
         // Closed as a deleted profile's are, as other tests close theirs.
-        for browser in opened where testWindows.all.contains(where: { $0 === browser }) { testWindows.discard(browser) }
+        if let windows = existingTestWindows {
+            for browser in opened where windows.all.contains(where: { $0 === browser }) { windows.discard(browser) }
+        }
         opened = []
         Motion.testReduceMotion = motion
         super.tearDown()

@@ -1,9 +1,10 @@
 """Exercise the real manifests without building the application."""
 from pathlib import Path
+import re
 import unittest
 from threading import Barrier, Lock
 
-from swift_suites import APP, CORE, FIXTURES, TESTS, TestPlan, cases_in_suite, reported_cases, isolated_suites, process_groups
+from swift_suites import APP, CORE, FIXTURES, ROOT, TESTS, TestPlan, cases_in_suite, reported_cases, isolated_suites, process_groups
 from compare_swift_runs import compare
 from swift_workers import batches, capacity, execute
 
@@ -13,6 +14,14 @@ class SwiftSuitesTests(unittest.TestCase):
     def setUpClass(cls):
         cls.plan = TestPlan.read()
         cls.plan.audit()
+
+    def test_cleanup_does_not_construct_a_window_fixture(self):
+        teardown = re.compile(r"(?ms)^([ \t]*)override func tearDown\(\).*?^\1}")
+        lazy = re.compile(r"\b(?:testWindows|isolatedWindows|isolatedApplication|reloadedPreferences)\b")
+        for path in (ROOT / TESTS).rglob("*.swift"):
+            for match in teardown.finditer(path.read_text()):
+                body = re.sub(r"//[^\n]*", "", match[0])
+                self.assertNotRegex(body, lazy, f"{path.name} should clean up only fixtures it already owns")
 
     def test_test_changes_stay_in_their_product(self):
         paths = [CORE / "Tests/HistorySearchTests/FuzzyTests.swift",

@@ -28,7 +28,7 @@ final class NotificationTabTests: StoredPageTestCase {
     override func tearDown() async throws {
         for browser in browsers { browser.closeAll() }
         browsers = []
-        testWindows.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
+        existingTestWindows?.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
         XCTAssertFalse(NSApp.isActive, "the app came forward")
         try await super.tearDown()

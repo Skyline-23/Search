@@ -25,7 +25,7 @@ final class ExtensionsAtTopTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) }
+        for (key, value) in saved { existingTestWindows?.preferences.store.set(value, forKey: key) }
     }
 
     /// A column with titles and the address in it, the puzzle and all three

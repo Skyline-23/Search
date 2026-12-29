@@ -21,7 +21,7 @@ final class CloseKeysTests: WindowTestCase {
 
     override func tearDown() {
         for key in ["tabs.closeWindowWithPage", "tabs.closeUnderField", "tabs.keepWindow", "tabs.closeGroupedTabs"] {
-            testWindows.preferences.store.removeObject(forKey: key)
+            existingTestWindows?.preferences.store.removeObject(forKey: key)
         }
         browser.prefs.closesWindowWithLastPage = false
         browser.prefs.keepWindowAfterLast = false
@@ -29,7 +29,7 @@ final class CloseKeysTests: WindowTestCase {
         browser.prefs.closesGroupedTabs = false
         browser.closeAll()
         browser = nil
-        testWindows.directory.profiles.delete(profile.id)
+        existingTestWindows?.directory.profiles.delete(profile.id)
         profile = nil
     }
 

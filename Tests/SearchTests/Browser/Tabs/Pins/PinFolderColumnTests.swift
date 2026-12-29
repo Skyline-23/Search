@@ -42,10 +42,10 @@ final class PinFolderColumnTests: WindowTestCase {
         // WebsitePopupTests) failed on it.
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers {
-            testWindows.pins.setFolders(browser.spaceID, [], from: nil)
+            browser.windows.pins.setFolders(browser.spaceID, [], from: nil)
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
-            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
+            browser.windows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         }
         made.removeAll()
         writer.drain()

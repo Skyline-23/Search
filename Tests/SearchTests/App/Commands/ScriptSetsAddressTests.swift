@@ -25,7 +25,7 @@ final class ScriptSetsAddressTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        testWindows.preferences.scriptsSetAddress = was
+        existingTestWindows?.preferences.scriptsSetAddress = was
     }
 
     /// A browser window, opened, with one page a script can see.

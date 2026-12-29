@@ -28,7 +28,7 @@ final class HistoryClickTests: WindowTestCase {
             browser.cancelTabEdit()
             browser.closeAll()
         }
-        if let profile { testWindows.directory.profiles.delete(profile.id) }
+        if let profile { existingTestWindows?.directory.profiles.delete(profile.id) }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()

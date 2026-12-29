@@ -19,7 +19,7 @@ final class HomeBackgroundSidebarTests: WindowTestCase {
     override func tearDown() async throws {
         for browser in browsers {
             browser.closeAll()
-            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
+            browser.windows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         browsers.removeAll()
