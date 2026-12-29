@@ -10,6 +10,12 @@ A window used to reach into several sign-in sources directly. Some tests replace
 
 These are different problems. A shared service can be safe when one owner serializes its state. Creating a second service per window could even break a pending WebAuthn request. The useful distinction is between state that must be coordinated and work that can run on a snapshot.
 
+## How maintenance changes
+
+A new provider can be wired at the window initializer. A test can then supply a different provider without replacing a reference in a live window. Required initializer arguments make missing dependencies visible during compilation. The app keeps a shared instance where the connection must survive a window closing. Prompts and temporary selections belong to the window.
+
+The same separation helps diagnose slow work. A test can feed the same bookmark tree to two execution policies, pause either one and switch accounts before the reply arrives. The tests exercise cancellation and revalidation without a production account. For a feature that only needs an immutable value, passing that value directly is enough.
+
 ## What to review
 
 ```mermaid
@@ -67,11 +73,37 @@ Only the selected files moved. Folder changes leave the existing executable targ
 
 [BookmarkFormat](Packages/SearchCore/Sources/BookmarkFormat/BookmarkFormat.swift) implements record names, part ordering, splitting and reassembly using Foundation. The Mac app imports this local SwiftPM product. Its [fixtures](Packages/SearchCore/Tests/BookmarkFormatTests/BookmarkFormatTests.swift) exercise exact bytes for small records, continued folders, unknown fields and invalid parts.
 
-The [iPhone implementation](https://github.com/driceroland/Search-iOS/blob/d5d62714c507be03523ccd5c2e9b19fad8a3de72/Sources/Sync.swift#L233-L240) has to agree on that format. A next step would be to run fixtures produced by both apps against the package before choosing where to version it. Search-iOS has no dependency on this fork. Account handling, conflict policy, CloudKit and UI remain with each app. There are no new external dependencies.
+I compared the package with the [iPhone split and join functions at d5d62714](https://github.com/driceroland/Search-iOS/blob/d5d62714c507be03523ccd5c2e9b19fad8a3de72/Sources/Sync.swift#L548-L662) in a temporary Mac test target. With 400 and 6,000 pages, each implementation produced identical parts and reconstructed the other’s output. The three cross-checks also cover nested folders, an unknown field across splits, malformed input and numeric part order. The three package tests passed alongside them. Search-iOS has no dependency on this fork.
+
+| Candidate | What to share first | What stays with each app |
+| --- | --- | --- |
+| Bookmark format | One implementation and round-trip fixtures | Account state, deletion policy, backup and conflict resolution |
+| Open tabs and pins | Fixtures in both directions, including unknown fields | Mac [tab groups](Sources/Search/Features/Sync/ICloudSync.swift) and richer pin layout, which the [phone models](https://github.com/driceroland/Search-iOS/blob/d5d62714c507be03523ccd5c2e9b19fad8a3de72/Sources/Sync.swift#L19-L68) do not describe |
+| Shared settings | Decode tests for missing and optional values | Defaults, validation of platform-specific options and the screens that edit them |
+
+A local package lets the Mac app and its tests use the same rules today. If both projects adopt it, a versioned first-party package would let each app pin a supported release and update on its own schedule. Cross-version fixtures should run in both projects before replacing either implementation. This leaves the decisions in [#2756](https://github.com/driceroland/Search/pull/2756) and the work in [Search-iOS #48](https://github.com/driceroland/Search-iOS/pull/48) intact.
 
 ## Measurements
 
 Apple M3 Pro, macOS 27.3.1, Swift 6.4.4. All inputs were synthetic. I measured two different things because a background job can give the window time to respond while taking longer to finish.
+
+### Does injection itself keep the UI available?
+
+[The publication probe](Tests/SearchTests/Features/Sync/SyncResponsivenessTests.swift) exercises the app’s local sync path with a fresh test owner and stand-in engine. The same 6,000 bookmarks in 40 folders are imported, published again without changes, then published after renaming one page. The comparison includes preparing the records, updating the in-memory ledger and queueing local offers. It excludes network calls, disk persistence and rendering.
+
+The direct control calls the branch’s synchronous `publish()`. The other two call `requestPublication()` with either a main-actor implementation or the normal `BookmarkWorker` passed to the initializer. Comparing the two scheduled modes keeps the surrounding code the same. The direct control also changes the scheduling path, so the difference between the first two columns cannot be attributed to injection overhead.
+
+The probe requests a main-actor tick every 2 ms and records the longest interval, including the start and end of the operation. Each cell gives **median longest gap / median elapsed time**, in milliseconds. Each of the six execution orders ran twice after warm-up. [All 108 observations](Benchmarks/2917/publication.csv) are included.
+
+| Local publication | Direct | Injected, main actor | Injected, worker actor |
+| --- | ---: | ---: | ---: |
+| Initial import | 58.49 / 58.49 | 60.81 / 60.85 | 3.09 / 59.01 |
+| Unchanged | 62.00 / 62.00 | 65.42 / 66.12 | 3.08 / 63.58 |
+| One page renamed | 130.74 / 130.74 | 136.45 / 137.15 | 3.10 / 134.07 |
+
+Both main-actor paths had a gap above 16 ms in all 36 operations each. The worker had none in 36 operations. The largest observed worker interval was 3.39 ms. Timer scheduling itself contributes to the gap. This is a measure of main-actor availability, not a claim that each update blocked for 3 ms. The test checked that the local records decoded to the expected tree and that an unchanged publication offered no new bookmark records.
+
+The next experiment below measures **the first queued job** during preparation alone. It cannot see later stalls when the result returns. The repeated ticks above address that limitation.
 
 ### How soon can the main actor run another job?
 
@@ -89,7 +121,7 @@ For 6,000 bookmarks the main job waited over 16 ms in 36 of 36 direct calls and 
 
 For History, the direct comparator performs the original filtering, day grouping and sorting, returning ordered traces. The worker also builds row descriptors. Both return the same traces. Each round starts with a new worker and the next two queries reuse its index. This comparison includes the indexing change and does not time SwiftUI drawing.
 
-The probe ran as an optimized XCTest bundle linked against the app’s SwiftPM Release objects with whole-module optimization disabled. The app runs below use normal Release builds. The earlier standalone split-only experiment in the issue has a smaller workload and separate numbers.
+Both probes ran in optimized XCTest bundles linked against the app’s SwiftPM Release objects with whole-module optimization disabled. The app runs below use normal Release builds. The earlier standalone split-only experiment in the issue has a smaller workload and separate numbers.
 
 ### What happened in a Search window?
 
@@ -120,8 +152,9 @@ The smaller session’s scroll pass and the larger session’s space pass increa
 ## Validation and limitations
 
 - Both revisions built as Release apps, packaged locally with ad hoc signatures. The compiler reported the same 105 source warnings in each build after normalizing the moved paths. This prototype leaves existing concurrency warnings outside its scope.
-- 542 selected XCTest cases in a single process on the final code. 541 passed and the real Claude installation check skipped because its executable was unavailable. The full repository suite was not run.
+- The original branch ran 542 selected XCTest cases in a single process. 541 passed and the real Claude installation check skipped because its executable was unavailable. The full repository suite was not run.
 - Earlier runs exposed fixture setup problems. The original window restoration test also failed on the base revision when other windows had loaded pins first. The new test supplies the space's pin definitions and checks the original pin, its identity and the ordinary tab. History click tests use a fresh profile, wait for the actual list and exercise the original clicks. File loading tests use the temporary test store. Two local download timeouts in a busy early run passed on repeat without a change to the downloader.
+- After adding the publication probe, 139 selected XCTest cases passed with both opt-in probes enabled. Both probes and 124 sync tests also passed in the optimized bundle.
 - Three standalone package tests passed. The package compiled for an arm64 iOS 17 simulator target. The Mac history URL regression script passed. No Search-iOS app build, live iCloud account, real credential prompt or device sync was exercised.
 
 ## How to repeat this
@@ -134,7 +167,8 @@ swift build --package-path Packages/SearchCore -c release \
   --triple arm64-apple-ios17.0-simulator \
   --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" --target BookmarkFormat
 swift test --filter 'SignInServicesTests|ICloudSyncTests|HistoryListWorkerTests|HistoryClickTests|HistoryLoadingTests|ClosedWindowsHistoryTests'
-SEARCH_RESPONSIVENESS_OUT="$TMPDIR/worker.json" swift test -c release --filter ResponsivenessTests
+SEARCH_RESPONSIVENESS_OUT="$TMPDIR/worker.json" SEARCH_SYNC_PULSE_OUT="$TMPDIR/publication.json" \
+  swift test -c release --filter ResponsivenessTests
 ```
 
 Build a local Release app in each checkout. Run the following from the fork with `PERF_APP` pointing to each app in turn. The scripts use Search’s test socket, disposable profiles and loopback pages. The two sizes include 18 pinned tabs across three spaces. They count session entries, not live WebKit processes.
@@ -149,4 +183,4 @@ python3 Tests/perf_responsiveness.py 400 --controls
 
 ## Where to go next
 
-Keep the service boundary independently reviewable. Try the bookmark fixtures in Search-iOS before making a shared package a release dependency. For UI work, profile the expensive main-loop passes in a visible window with Instruments, including rapid queries, profile switches and a real account syncing. The worker experiment alone cannot establish a frame rate or explain every hitch in Search.
+Keep the service boundary independently reviewable. Run the compatibility fixtures inside Search-iOS before making a shared package a release dependency. The unchanged case still spends about 64 ms on a worker. A future test could examine whether an unchanged local revision and identical remote parts allow skipping preparation safely. For UI work, profile the expensive main-loop passes in a visible window with Instruments, including rapid queries, profile switches and a real account syncing. The worker experiment alone cannot establish a frame rate or explain every hitch in Search.
