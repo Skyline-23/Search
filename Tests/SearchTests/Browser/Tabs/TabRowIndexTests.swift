@@ -43,7 +43,7 @@ final class TabRowIndexTests: XCTestCase {
         var app = AppDependencies.live
         app.preferences = Preferences(store: store, environment: .isolated)
         app.launch = .init()
-        let browser = Browsers.isolated { app }.makeWindow(record: WindowRecord())
+        let browser = Browsers.isolated(application: app).makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         prefs.usesTabGroups = false

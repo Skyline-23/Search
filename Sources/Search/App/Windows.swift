@@ -305,8 +305,8 @@ final class Browsers {
     }
     let records: WindowRecords
     let sessions: SessionRows
-    private let build: @MainActor () -> AppDependencies
-    private(set) lazy var application = build()
+    private let source: any ApplicationSource
+    private(set) lazy var application = source.makeDependencies()
     private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
     var directory: ProfileDirectory { application.directory }
     private let input: WindowInput?
@@ -324,12 +324,12 @@ final class Browsers {
     private(set) lazy var scene = SceneSlot(windows: self)
 
     init(pins: PinLibrary, records: WindowRecords, sessions: SessionRows,
-         input: WindowInput? = nil, application: @escaping @MainActor () -> AppDependencies) {
+         input: WindowInput? = nil, application: any ApplicationSource) {
         self.input = input
         self.pins = pins
         self.records = records
         self.sessions = sessions
-        build = application
+        source = application
     }
 
     /// Every window's browser, oldest first. The first is the one whose tabs

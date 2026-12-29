@@ -24,7 +24,7 @@ final class WindowScopeTests: XCTestCase {
         configuration.launch = .init()
         let opening = configuration.launch.first.sink { _ in starts += 1 }
         defer { opening.cancel() }
-        let windows = Browsers.isolated { configuration }
+        let windows = Browsers.isolated(application: configuration)
         let parent = windows.makeWindow(record: WindowRecord())
         let popup = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), websitePopup: true)
         let other = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), privateWindow: true)
@@ -50,8 +50,8 @@ final class WindowScopeTests: XCTestCase {
     func testTwoRegistriesDoNotShareTheFrontWindowOrTheListOfOwners() {
         var configuration = AppDependencies.live
         configuration.launch = .init()
-        let one = Browsers.isolated { configuration }
-        let two = Browsers.isolated { configuration }
+        let one = Browsers.isolated(application: configuration)
+        let two = Browsers.isolated(application: configuration)
         let first = one.makeWindow(record: WindowRecord(), websitePopup: true)
         let second = two.makeWindow(record: WindowRecord(), websitePopup: true)
         one.register(first)
@@ -79,7 +79,7 @@ final class WindowScopeTests: XCTestCase {
         }, write: { _, _ in })
         var configuration = AppDependencies.live
         configuration.launch = .init()
-        let windows = Browsers.isolated(records: journal) { configuration }
+        let windows = Browsers.isolated(records: journal, application: configuration)
         let first = windows.makeWindow(record: nil)
         defer { first.closeAll() }
         XCTAssertTrue(first.folded)
@@ -94,8 +94,8 @@ final class WindowScopeTests: XCTestCase {
     func testAnInjectedWindowCannotRestoreAnotherRegistrysTabs() throws {
         var app = AppDependencies.live
         app.launch = .init()
-        let left = Browsers.isolated { app }
-        let right = Browsers.isolated { app }
+        let left = Browsers.isolated(application: app)
+        let right = Browsers.isolated(application: app)
         let one = left.makeWindow(record: WindowRecord())
         defer { one.closeAll() }
         let site = try XCTUnwrap(URL(string: "https://first.example/"))
@@ -122,7 +122,7 @@ final class WindowScopeTests: XCTestCase {
         var app = AppDependencies.live
         app.launch = .init()
         app.preferences = Preferences(store: store, environment: .isolated)
-        let windows = Browsers(pins: .isolated, records: records, sessions: rows) { app }
+        let windows = Browsers(pins: .isolated, records: records, sessions: rows, application: app)
         let first = windows.makeWindow(record: WindowRecord())
         windows.register(first)
         let other = windows.makeWindow(record: WindowRecord(space: first.spaceID))
@@ -172,10 +172,13 @@ final class WindowScopeTests: XCTestCase {
             XCTAssertTrue(now)
             journal = value
         })
-        let windows = Browsers(pins: .isolated, records: records, sessions: rows) {
-            XCTFail("A fresh launch must finish before services and windows start")
-            return .live
+        struct UnexpectedStart: ApplicationSource {
+            func makeDependencies() -> AppDependencies {
+                XCTFail("A fresh launch must finish before services and windows start")
+                return .live
+            }
         }
+        let windows = Browsers(pins: .isolated, records: records, sessions: rows, application: UnexpectedStart())
         windows.startFresh(spaces: [space], settings: store)
         XCTAssertEqual(file.tabs.map(\.url), [named.url])
         XCTAssertEqual(file.active, -1)

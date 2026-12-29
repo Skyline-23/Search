@@ -8,7 +8,7 @@ extension Browser {
         var app = AppDependencies.live
         app.launch = .init()
         app.signIn = { signIn }
-        self.init(record: record, dependencies: app.window(for: record, in: Browsers.isolated { app }))
+        self.init(record: record, dependencies: app.window(for: record, in: Browsers.isolated(application: app)))
     }
 
     convenience init(testAppleLink link: AppleLink) {

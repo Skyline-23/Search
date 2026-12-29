@@ -6,7 +6,7 @@ extension Browsers {
     /// Giving a window a private pin library must not leave its rows backed
     /// by the process-wide session files. Each call owns both stores.
     static func isolated(records: WindowRecords? = nil, input: WindowInput? = nil,
-                         application: @escaping @MainActor () -> AppDependencies) -> Browsers {
+                         application: AppDependencies) -> Browsers {
         var saved = [WindowRecord]()
         var sessions = [UUID: Session.Shape]()
         let journal = records ?? WindowRecords(read: { saved }, write: { value, _ in saved = value })
@@ -29,7 +29,7 @@ extension XCTestCase {
         app.imports = FileImports()
         app.importRecords = ImportRecords(store: store)
         configure(&app)
-        let registry = Browsers.isolated(input: input) { app }
+        let registry = Browsers.isolated(input: input, application: app)
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
             for browser in registry.all.reversed() { registry.discard(browser) }

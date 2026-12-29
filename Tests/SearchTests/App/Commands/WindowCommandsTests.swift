@@ -27,7 +27,7 @@ final class WindowCommandsTests: XCTestCase {
                                                            receiveCancel: { stops += 1 }).eraseToAnyPublisher())
         var app = AppDependencies.live
         app.launch = .init()
-        let windows = Browsers.isolated(input: input) { app }
+        let windows = Browsers.isolated(input: input, application: app)
         let main = windows.makeWindow(record: WindowRecord())
         let other = windows.makeWindow(record: WindowRecord())
         let popup = windows.makeWindow(record: WindowRecord(), websitePopup: true)

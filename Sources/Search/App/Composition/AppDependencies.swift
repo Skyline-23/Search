@@ -1,11 +1,25 @@
 import Combine
 import WebKit
 
+/// Session migration needs a window journal before any process services
+/// are started. The composition root resolves the graph on first use.
+@MainActor
+protocol ApplicationSource {
+    func makeDependencies() -> AppDependencies
+}
+
+struct LiveApplication: ApplicationSource {
+    func makeDependencies() -> AppDependencies { .live }
+}
+
 /// Production wiring lives here. Construct the long-lived connections once,
 /// resolve a profile for each window and create fresh window state for it.
 /// A test can construct a separate graph without resetting the running app.
 @MainActor
-struct AppDependencies {
+struct AppDependencies: ApplicationSource {
+    func makeDependencies() -> AppDependencies { self }
+
+
     var preferences: Preferences
     var defaults: UserDefaults { preferences.store }
     let curtain: Curtain

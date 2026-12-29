@@ -8,8 +8,8 @@ enum Shared {
     /// must not construct a scene or initialize every service at test startup.
     static let windows: Browsers = Browsers(
         pins: PinLibrary(files: .disk(sessions: .disk), changes: .default),
-        records: .disk, sessions: .disk, input: .application
-    ) { .live }
+        records: .disk, sessions: .disk, input: .application, application: LiveApplication()
+    )
     static let directory = ProfileDirectory.production(windows: { Shared.windows })
     static let prefs = Preferences()
     static let curtain = Curtain()
