@@ -3,15 +3,33 @@ import WebKit
 import XCTest
 @testable import Search
 
+@MainActor
+final class TestSessionRows: SessionRows {
+    var files = [UUID: Session.Shape]()
+    private(set) var writes = [(space: UUID, immediately: Bool)]()
+    private(set) var removals = [(space: UUID, reason: Backups.Going)]()
+
+    func readIfPresent(_ space: UUID) -> Session.Shape? { files[space] }
+
+    func write(_ space: UUID, _ value: Session.Shape, _ immediately: Bool) {
+        files[space] = value
+        writes.append((space, immediately))
+    }
+
+    func erase(_ space: UUID, _ reason: Backups.Going) {
+        files[space] = nil
+        removals.append((space, reason))
+    }
+}
+
 extension Browsers {
     /// Giving a window a private pin library must not leave its rows backed
     /// by the process-wide session files. Each call owns both stores.
     static func isolated(records: WindowRecords? = nil, input: WindowInput? = nil,
                          application: AppDependencies, pins: PinLibrary? = nil) -> Browsers {
         var saved = [WindowRecord]()
-        var sessions = [UUID: Session.Shape]()
         let journal = records ?? WindowRecords(read: { saved }, write: { value, _ in saved = value })
-        let files = SessionRows(readIfPresent: { sessions[$0] }, write: { id, row, _ in sessions[id] = row })
+        let files = TestSessionRows()
         return Browsers(pins: pins ?? .isolated, records: journal, sessions: files, input: input, application: application)
     }
 }

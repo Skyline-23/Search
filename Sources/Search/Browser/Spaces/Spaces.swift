@@ -1160,9 +1160,9 @@ extension Browser {
         // The first space's session is the one there was before spaces:
         // emptied rather than removed.
         if id == Space.firstID {
-            Session.write(now: true, space: id, Session.Shape(tabs: [], active: 0))
+            windows.sessions.write(id, Session.Shape(tabs: [], active: 0), true)
         } else {
-            Session.erase(space: id, bySync ? .bySync : .byYou)
+            windows.sessions.erase(id, bySync ? .bySync : .byYou)
         }
         // Gone from the other windows too: their rows there, and the space
         // itself if one was showing it (the list's change moves it).

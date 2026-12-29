@@ -6,10 +6,11 @@
 enum Shared {
     /// The app delegate and SwiftUI scene share this instance. Accessing it
     /// must not construct a scene or initialize every service at test startup.
-    static let windows: Browsers = Browsers(
-        pins: PinLibrary(files: .disk(sessions: .disk), changes: .default),
-        records: .disk, sessions: .disk, input: .application, application: LiveApplication()
-    )
+    static let windows: Browsers = {
+        let sessions = DiskSessionRows()
+        let pins = PinLibrary(files: .disk(sessions: sessions), changes: .default)
+        return Browsers(pins: pins, records: .disk, sessions: sessions, input: .application, application: LiveApplication())
+    }()
     static let directory = ProfileDirectory.production()
     static let prefs = Preferences()
     // Preferences installs cookie policies during its own initialization.

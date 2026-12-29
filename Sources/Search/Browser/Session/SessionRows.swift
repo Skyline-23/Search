@@ -3,15 +3,22 @@ import Foundation
 /// The first window of a profile uses one file per space. Other windows
 /// own their rows in the window journal. Keep both sides replaceable for
 /// tests of handoff and deletion without writing the same set of files.
-struct SessionRows {
-    var readIfPresent: (UUID) -> Session.Shape?
-    var write: (_ space: UUID, _ value: Session.Shape, _ immediately: Bool) -> Void
+@MainActor
+protocol SessionRows {
+    func readIfPresent(_ space: UUID) -> Session.Shape?
+    func write(_ space: UUID, _ value: Session.Shape, _ immediately: Bool)
+    func erase(_ space: UUID, _ reason: Backups.Going)
+}
 
-    static let disk = SessionRows(
-        readIfPresent: Session.readIfPresent(space:),
-        write: { Session.write(now: $2, space: $0, $1) }
-    )
+struct DiskSessionRows: SessionRows {
+    func readIfPresent(_ space: UUID) -> Session.Shape? { Session.readIfPresent(space: space) }
+    func write(_ space: UUID, _ value: Session.Shape, _ immediately: Bool) {
+        Session.write(now: immediately, space: space, value)
+    }
+    func erase(_ space: UUID, _ reason: Backups.Going) { Session.erase(space: space, reason) }
+}
 
+extension SessionRows {
     func read(_ space: UUID) -> Session.Shape {
         readIfPresent(space) ?? Session.Shape(tabs: [], active: 0)
     }

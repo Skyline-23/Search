@@ -16,26 +16,29 @@ extension Profiles {
 @MainActor
 struct AppProfileDeletion: ProfileDeleting {
     func remove(_ id: UUID) {
-        ProfileRemoval(windows: Shared.windows, cleanup: LiveProfileCleanup()).remove(id)
+        let windows = Shared.windows
+        ProfileRemoval(windows: windows, cleanup: LiveProfileCleanup(windows: windows)).remove(id)
     }
 }
 
 @MainActor
 private struct LiveProfileCleanup: ProfileCleanup {
-    func discardPanels() { Shared.windows.pageServices.panels.forgetKept() }
+    let windows: Browsers
+
+    func discardPanels() { windows.pageServices.panels.forgetKept() }
 
     func eraseSpace(_ id: UUID) {
-        Session.erase(space: id, .forGood)
-        Shared.windows.twins.forget(id)
+        windows.sessions.erase(id, .forGood)
+        windows.twins.forget(id)
     }
 
     func eraseBackups(_ spaces: [UUID]) { Backups.forget(spaces: spaces) }
 
     func eraseExtensions(_ profile: UUID) {
-        if #available(macOS 15.4, *) { Shared.windows.pageServices.extensions.forget(profile) }
+        if #available(macOS 15.4, *) { windows.pageServices.extensions.forget(profile) }
     }
 
-    func forgetSignIns(_ profile: UUID) { Shared.sessions.sharing.forget(profile: profile) }
+    func forgetSignIns(_ profile: UUID) { windows.pageServices.sessions.sharing.forget(profile: profile) }
 
     func eraseClosedTabs(_ profile: UUID) {
         Archive.forget(profile: profile)

@@ -167,13 +167,16 @@ final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
     }
 
     func discardPanels() { windows?.pageServices.panels.forgetKept() }
-    func eraseSpace(_ id: UUID) {}
+    func eraseSpace(_ id: UUID) {
+        windows?.sessions.erase(id, .forGood)
+        windows?.twins.forget(id)
+    }
     func eraseBackups(_ spaces: [UUID]) {
         if includeBackups { Backups.forget(spaces: spaces) }
     }
     func eraseExtensions(_ profile: UUID) {
         if #available(macOS 15.4, *) { windows?.pageServices.extensions.forget(profile) }
     }
-    func forgetSignIns(_ profile: UUID) {}
+    func forgetSignIns(_ profile: UUID) { windows?.pageServices.sessions.sharing.forget(profile: profile) }
     func eraseClosedTabs(_ profile: UUID) {}
 }

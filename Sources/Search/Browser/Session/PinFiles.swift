@@ -10,7 +10,7 @@ struct PinFiles {
     let readFolders: () -> [UUID: [PinFolder]]
     let writeFolders: ([UUID: [PinFolder]]) -> Void
 
-    static func disk(sessions: SessionRows) -> Self {
+    static func disk(sessions: any SessionRows) -> Self {
         Self(read: {
             let file = Store.file("pins.json")
             if let data = try? Data(contentsOf: file), let saved = Pins.archive(data) { return saved }

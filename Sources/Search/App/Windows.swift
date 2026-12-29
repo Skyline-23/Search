@@ -350,7 +350,7 @@ final class Browsers {
     let pins: PinLibrary
     private(set) lazy var liveFolders = LiveFolders(library: pins, preferences: application.preferences)
     let records: WindowRecords
-    let sessions: SessionRows
+    let sessions: any SessionRows
     private let source: any ApplicationSource
     private lazy var application = source.makeDependencies()
     var preferences: Preferences { application.preferences }
@@ -384,7 +384,7 @@ final class Browsers {
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 
-    init(pins: PinLibrary, records: WindowRecords, sessions: SessionRows,
+    init(pins: PinLibrary, records: WindowRecords, sessions: any SessionRows,
          input: WindowInput? = nil, application: any ApplicationSource) {
         self.input = input
         self.pins = pins

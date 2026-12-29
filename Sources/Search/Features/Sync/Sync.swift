@@ -530,7 +530,7 @@ final class Sync: ObservableObject {
             return
         }
         Spaces.write(Spaces.read(profile: profile).filter { $0.id != space.id }, profile: profile)
-        Session.erase(space: space.id, .bySync)
+        registry.sessions.erase(space.id, .bySync)
         registry.pins.forget(space.id)
         registry.twins.forget(space.id)
         if space.sharesSignIns != true { Spaces.erase(space.id) }
