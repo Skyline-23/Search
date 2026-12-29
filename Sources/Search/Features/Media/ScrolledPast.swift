@@ -10,7 +10,6 @@ import WebKit
 /// you scrolled down to read.
 enum ScrolledPast {
     static let key = "float.scrolled"
-    static var on: Bool { Store.settings.bool(forKey: key) }
 
     /// What pages said on a test run, which puts no picture in picture on
     /// anybody's screen.

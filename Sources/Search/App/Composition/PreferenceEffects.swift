@@ -84,7 +84,6 @@ extension PreferenceEnvironment {
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
         case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value)
         case .inspectors: Browser.coatOpenInspectors(in: Shared.windows.all)
-        case .pictureInPicture: NativePiP.allowEverywhere()
         case .fullScreen: InWindowFullScreen.updatePages()
         case .installUpdates: Updater.shared.install()
         case .unmerge: Shared.windows.unmerge()

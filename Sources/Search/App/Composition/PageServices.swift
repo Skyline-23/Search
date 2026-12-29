@@ -79,6 +79,14 @@ final class PageServices {
             .assign(to: \.on, on: display.scripts)
             .store(in: &switches)
         // A switch reaches the pages already in this app, without reloading.
+        prefs.$floatStyle.combineLatest(prefs.$floatsScrolled)
+            .map { NativePiP.allowed($0, whenScrolled: $1) }
+            .removeDuplicates().dropFirst()
+            .sink { [weak views] allowed in
+                for page in views?.allObjects ?? [] {
+                    NativePiP.allow(page.configuration.preferences, on: allowed)
+                }
+            }.store(in: &switches)
         prefs.$tabHighlightsLinks.dropFirst().sink { [weak views] enabled in
             for page in views?.allObjects ?? [] {
                 page.configuration.preferences.tabFocusesLinks = enabled

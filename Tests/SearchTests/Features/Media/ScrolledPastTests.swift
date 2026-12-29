@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import Search
 
@@ -12,26 +13,41 @@ final class ScrolledPastTests: XCTestCase {
     }
 
     func testOffUnlessTurnedOnAndApartFromTheOtherChoices() {
-        let keys = ["float.leave", "float.away", ScrolledPast.key, "float.style"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer {
-            for (key, value) in saved { Store.settings.set(value, forKey: key) }
-            NativePiP.allowEverywhere()
-        }
-        keys.forEach(Store.settings.removeObject(forKey:))
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertFalse(prefs.floatsScrolled)
         prefs.floatOwn = .tabsOrApps
-        XCTAssertFalse(prefs.floatsScrolled || NativePiP.allowed, "Tabs or apps is as it was")
+        XCTAssertFalse(prefs.floatsScrolled || prefs.allowsSystemPiP, "Tabs or apps is as it was")
 
         prefs.floatOwn = .never
         prefs.floatsScrolled = true
-        XCTAssertTrue(NativePiP.allowed, "with Search's window chosen too")
+        XCTAssertTrue(prefs.allowsSystemPiP, "with Search's window chosen too")
         XCTAssertEqual(prefs.floatOwn, .never)
         prefs.floatOwn = .tabs
-        XCTAssertTrue(Preferences().floatsScrolled)
+        XCTAssertTrue(isolatedPreferences(store: prefs.store).floatsScrolled)
         prefs.floatsScrolled = false
-        XCTAssertFalse(NativePiP.allowed)
+        XCTAssertFalse(prefs.allowsSystemPiP)
+    }
+
+    func testOnlyPagesBelongingToTheAppWithTheSwitchArmTheScrollWatcher() {
+        _ = NSApplication.shared
+        let left = isolatedWindows()
+        let right = isolatedWindows()
+        left.preferences.floatsScrolled = true
+        let first = Tab(services: left.pageServices)
+        let second = Tab(services: right.pageServices)
+        func watching(_ tab: Tab) -> Bool {
+            tab.web.configuration.userContentController.userScripts.contains { $0.source == ScrolledPast.watch }
+        }
+        XCTAssertTrue(watching(first))
+        XCTAssertFalse(watching(second))
+        left.preferences.floatsScrolled = false
+        right.preferences.floatStyle = .system
+        XCTAssertFalse(left.preferences.allowsSystemPiP)
+        XCTAssertTrue(right.preferences.allowsSystemPiP)
+        first.arm(hiding: "")
+        second.arm(hiding: "")
+        XCTAssertFalse(watching(first))
+        XCTAssertFalse(watching(second))
     }
 
     func testALineUnderFloatTheVideoOnItsOwn() {

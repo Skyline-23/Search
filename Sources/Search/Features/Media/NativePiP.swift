@@ -26,27 +26,22 @@ enum FloatStyle: String, CaseIterable, Identifiable {
 }
 
 enum NativePiP {
-    /// Whether picture in picture is the choice (Prefs.floatStyle).
-    static var chosen: Bool { Store.settings.string(forKey: "float.style") == FloatStyle.system.rawValue }
-    /// Whether pages may go into it at all: it is the choice, or a video
-    /// scrolled past goes there whatever is chosen (ScrolledPast).
-    static var allowed: Bool { chosen || ScrolledPast.on }
+    /// A scrolled video can use system picture in picture regardless of
+    /// the style chosen for the floating video button.
+    static func allowed(_ style: FloatStyle, whenScrolled: Bool) -> Bool {
+        style == .system || whenScrolled
+    }
 
     /// WebKit lets a page into picture in picture on macOS only with a
     /// preference outside the public framework, off by default there (Safari
     /// turns it on). On only while something goes there (`allowed`), so
     /// otherwise nothing changes for any page; asked for first, as
     /// Web.inspector asks, and a WebKit without it answers "refused".
-    static func allow(_ preferences: WKPreferences, on: Bool = allowed) {
+    static func allow(_ preferences: WKPreferences, on: Bool) {
         let set = NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")
         guard preferences.responds(to: set) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, on)
-    }
-
-    /// Every page there is, after the choice changed.
-    @MainActor static func allowEverywhere() {
-        for web in Web.pages.allObjects { allow(web.configuration.preferences) }
     }
 
     /// Tabs currently holding a video in macOS's picture in picture, and an

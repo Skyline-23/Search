@@ -2007,11 +2007,10 @@ final class Preferences: ObservableObject {
     /// And when the page is scrolled past it, back once it is in sight again
     /// (see ScrolledPast.swift). Off unless asked for.
     @Published var floatsScrolled: Bool {
-        didSet {
-            store.set(floatsScrolled, forKey: ScrolledPast.key)
-            environment.effects.send(.pictureInPicture)
-        }
+        didSet { store.set(floatsScrolled, forKey: ScrolledPast.key) }
     }
+
+    var allowsSystemPiP: Bool { NativePiP.allowed(floatStyle, whenScrolled: floatsScrolled) }
     /// Videos wait for a click instead of starting by themselves, as Safari's
     /// Never Auto-Play has it (see Web.configuration). Off unless asked for.
     @Published var waitsForPlay: Bool {
@@ -2073,10 +2072,7 @@ final class Preferences: ObservableObject {
     /// Which window a floating video goes into: Search's own, as it always
     /// was, or macOS's picture in picture (see NativePiP.swift).
     @Published var floatStyle: FloatStyle {
-        didSet {
-            store.set(floatStyle.rawValue, forKey: "float.style")
-            environment.effects.send(.pictureInPicture)
-        }
+        didSet { store.set(floatStyle.rawValue, forKey: "float.style") }
     }
     @Published var floatYouTubeSkipAd: Bool {
         didSet { store.set(floatYouTubeSkipAd, forKey: YouTubePiPSkip.key) }

@@ -1385,7 +1385,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Inspect Element — a configuration handed over by an opener included.
         Web.inspectable(web)
         InWindowFullScreen.update(web)
-        NativePiP.allow(web.configuration.preferences)
+        NativePiP.allow(web.configuration.preferences, on: services.prefs.allowsSystemPiP)
         web.navigationDelegate = delegate
         web.uiDelegate = uiDelegate(delegate)
         services.capture.send(.screen(web))
@@ -1702,7 +1702,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // still floats, including embedded players (see Isolate.watch).
         add(Isolate.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // Only while Settings says so: off, pages get nothing of it.
-        if ScrolledPast.on {
+        if services.prefs.floatsScrolled {
             add(ScrolledPast.watch, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
         // The store's "Add to Search" only where Search can add extensions.

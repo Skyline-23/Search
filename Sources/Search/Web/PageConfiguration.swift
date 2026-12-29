@@ -65,7 +65,7 @@ extension PageServices {
         Web.inspector(config.preferences)
         Web.backspaceStays(config.preferences, settings: settings)
         Web.tabLinks(config.preferences, settings: settings)
-        NativePiP.allow(config.preferences)
+        NativePiP.allow(config.preferences, on: prefs.allowsSystemPiP)
         return config
     }
 
