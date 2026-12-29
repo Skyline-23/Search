@@ -1,6 +1,6 @@
 // A throwaway app for Tests/relaunch_probe.sh: it swaps its own bundle the
 // way the updater does (rename aside, move the fresh one in), then quits
-// through Relaunch — Sources/Search/Relaunch.swift, compiled in as is — and
+// through Relaunch — Sources/Search/App/Updates/Relaunch.swift, compiled in as is — and
 // the fresh one logs that it came back. No window, no Dock icon, no sound.
 import AppKit
 

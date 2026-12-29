@@ -1,7 +1,7 @@
 #!/bin/sh
 # Restart to Update comes back (idea 1599). Builds a throwaway agent app
 # (LSUIElement: LaunchServices tracks it as it does Search, with no Dock
-# icon and no window) around Sources/Search/Relaunch.swift, lets it swap its
+# icon and no window) around Sources/Search/App/Updates/Relaunch.swift, lets it swap its
 # own bundle and relaunch, and checks the fresh one launched. Runs it RUNS
 # times (default 5). Before Relaunch waited for LaunchServices, every run
 # failed: `open` said -600 and nothing came back.
@@ -13,7 +13,7 @@ set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/relaunch-probe.XXXXXX")
 trap 'for a in "$work"/run*/Probe.app; do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$a" 2>/dev/null; done; rm -rf "$work"' EXIT
-swiftc -O "$root/Tests/RelaunchProbe/main.swift" "$root/Sources/Search/Relaunch.swift" -o "$work/probe" || exit 1
+swiftc -O "$root/Tests/RelaunchProbe/main.swift" "$root/Sources/Search/App/Updates/Relaunch.swift" -o "$work/probe" || exit 1
 
 bundle() { # bundle <path> <gen>
     mkdir -p "$1/Contents/MacOS"

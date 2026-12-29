@@ -571,11 +571,11 @@ $(cat "$ENTRY")"
 # Updater.postQuantumKey is set, ship insists on it.
 sign_postquantum() {
   local PUBLIC
-  PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
+  PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/App/Updates/Updater.swift)"
   # SEARCH_MLDSA_WITH_BACKUP=1: sign with the backup key (its private half
   # kept apart), should the first one be lost.
   if [ "${SEARCH_MLDSA_WITH_BACKUP:-}" = 1 ]; then
-    PUBLIC="$(sed -n 's/.*static let postQuantumBackupKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
+    PUBLIC="$(sed -n 's/.*static let postQuantumBackupKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/App/Updates/Updater.swift)"
   fi
   # SEARCH_MLDSA_UNSIGNED=1: no ML-DSA signature at all, for the one release
   # that carries new keys after the old one was lost (see publish.sh).

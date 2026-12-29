@@ -5,7 +5,7 @@
 #
 # Writes the private key to that file (mode 600; never into this repo) and
 # prints the public key. Then:
-#   1. paste the public key into Updater.postQuantumKey (Sources/Search/Updater.swift);
+#   1. paste the public key into Updater.postQuantumKey (Sources/Search/App/Updates/Updater.swift);
 #   2. keep the file safe and backed up — losing it means a new key and a release
 #      that carries it before any feed signed with the new one is required;
 #   3. at release: SEARCH_MLDSA_KEY_FILE=<that file> ./build.sh release ship
@@ -18,5 +18,5 @@ case "$(cd "$(dirname "$1")" 2>/dev/null && pwd)/" in
 esac
 PUBLIC="$(swift "$HERE/mldsa.swift" keygen "$1")"
 echo "private key: $1 (keep it off the repo, back it up)"
-echo "public key — paste into Updater.postQuantumKey in Sources/Search/Updater.swift:"
+echo "public key — paste into Updater.postQuantumKey in Sources/Search/App/Updates/Updater.swift:"
 echo "$PUBLIC"

@@ -48,9 +48,9 @@ cmp -s "$CHECK/appcast.json" "$FROM/appcast.json" || { rm -rf "$CHECK"; echo "th
 # one: only for a release that carries new keys after the old one was lost
 # (1.0.30), since the apps that have the old key refuse a feed signed with
 # the new one but take an unsigned one.
-PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
-BACKUP="$(sed -n 's/.*static let postQuantumBackupKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
-grep -q 'static let postQuantumKey = "' Sources/Search/Updater.swift && [ -z "$PUBLIC" ] \
+PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/App/Updates/Updater.swift)"
+BACKUP="$(sed -n 's/.*static let postQuantumBackupKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/App/Updates/Updater.swift)"
+grep -q 'static let postQuantumKey = "' Sources/Search/App/Updates/Updater.swift && [ -z "$PUBLIC" ] \
   && { rm -rf "$CHECK"; echo "can't read Updater.postQuantumKey — not publishing" >&2; exit 1; }
 SIG="$CHECK/appcast.json.mldsa65"
 if [ -e "$SIG" ] || [ -L "$SIG" ]; then
