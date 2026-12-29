@@ -1591,7 +1591,7 @@ final class Bench {
                 "key": NSApp.keyWindow.map { "\(type(of: $0)) “\($0.title)”" } ?? "",
                 // What the keyboard goes to in the key window, or the browser's: a find field,
                 // a page, or a button it shouldn't be.
-                "responder": (NSApp.keyWindow ?? Links.window)?.firstResponder.map { "\(type(of: $0))" } ?? "",
+                "responder": (NSApp.keyWindow ?? browser.windows.frontWindow)?.firstResponder.map { "\(type(of: $0))" } ?? "",
             ]
             // What decides whether the page in front counts as seen and as
             // focused (idea 949): its window, whether that window is visible,
@@ -1622,7 +1622,7 @@ final class Bench {
             }
             // Whether that is the address field's own editor: a find field or
             // a tab's title being renamed is an NSTextView too.
-            if let window = browser.window ?? Links.window, let editor = window.firstResponder as? NSTextView {
+            if let window = browser.window ?? browser.windows.frontWindow, let editor = window.firstResponder as? NSTextView {
                 out["responderIsAddress"] = Bench.addressField(in: window.contentView)?.currentEditor() === editor
             } else {
                 out["responderIsAddress"] = false
@@ -1631,14 +1631,14 @@ final class Bench {
             // over a private tab, only in a test run, as in `tabs`.
             let hidden = { (tab: Tab?) in !Store.testing && tab?.shy == true }
             out["fieldText"] = hidden(browser.active) ? ""
-                : Bench.addressField(in: (browser.window ?? Links.window)?.contentView)?.stringValue ?? ""
+                : Bench.addressField(in: (browser.window ?? browser.windows.frontWindow)?.contentView)?.stringValue ?? ""
             // What the empty field asks for, and its name for VoiceOver.
-            let shown = Bench.addressField(in: (browser.window ?? Links.window)?.contentView)
+            let shown = Bench.addressField(in: (browser.window ?? browser.windows.frontWindow)?.contentView)
             out["placeholder"] = shown?.placeholderAttributedString?.string ?? shown?.placeholderString ?? ""
             out["fieldName"] = shown?.accessibilityLabel() ?? ""
             // Where the field sits in the window, from its top-left, in
             // points, for what is over what (see `hit`).
-            if let shown, let window = browser.window ?? Links.window {
+            if let shown, let window = browser.window ?? browser.windows.frontWindow {
                 let r = shown.convert(shown.bounds, to: nil)
                 out["fieldFrame"] = [Int(r.minX), Int(window.frame.height - r.maxY), Int(r.width), Int(r.height)]
             }
@@ -1652,11 +1652,11 @@ final class Bench {
                     "number": window.windowNumber,
                 ]
             }
-            if let window = browser.window ?? Links.window {
+            if let window = browser.window ?? browser.windows.frontWindow {
                 out["lights"] = Bench.lights(of: window)
                 out["ownLights"] = Bench.ownLights(of: window)
             }
-            if let tab = browser.active, let web = tab.built, let window = browser.window ?? Links.window, web.window === window {
+            if let tab = browser.active, let web = tab.built, let window = browser.window ?? browser.windows.frontWindow, web.window === window {
                 let frame = web.convert(web.bounds, to: nil)
                 out["activePageFrame"] = [
                     Int(frame.minX), Int(window.frame.height - frame.maxY),
@@ -1732,8 +1732,8 @@ final class Bench {
             out["sideHides"] = browser.prefs.sideHides
             // The page as a card (see Browser.asCards), and what it is made of.
             out["cards"] = ["switch": browser.prefs.cards, "fullScreen": browser.fullScreen, "on": browser.asCards,
-                            "windowFullScreen": (browser.window ?? Links.window)?.styleMask.contains(.fullScreen) ?? false]
-            out["lightsHidden"] = Fold.titlebar?.isHidden ?? false
+                            "windowFullScreen": (browser.window ?? browser.windows.frontWindow)?.styleMask.contains(.fullScreen) ?? false]
+            out["lightsHidden"] = Fold.titlebar(in: browser.windows.frontWindow)?.isHidden ?? false
             out["siteCard"] = SiteCardPanel.isShown
             out["siteCardTab"] = SiteCardPanel.shownTab.map { String($0.id.uuidString.prefix(8)).lowercased() } ?? ""
             out["siteCardFrames"] = SiteCardPanel.geometry(browser)
@@ -1797,7 +1797,7 @@ final class Bench {
             let number = request["window"] as? String == "little" || request["little"] as? Bool == true
                 ? LittleWindow.all.last?.windowNumber ?? 0
                 : (request["sheet"] as? Bool == true ? browser.window?.attachedSheet : nil)?.windowNumber
-                    ?? (browser.window ?? Links.window)?.windowNumber ?? 0
+                    ?? (browser.window ?? browser.windows.frontWindow)?.windowNumber ?? 0
             // "letgo": the modifiers let go of, as a flags change with
             // none left, after the press.
             // A modifier pressed or released on its own (e.g. the numbers on
@@ -1872,7 +1872,7 @@ final class Bench {
                 answer(["error": "resize only works on a --test run — it would move your window"])
                 return
             }
-            guard let window = browser.window ?? Links.window,
+            guard let window = browser.window ?? browser.windows.frontWindow,
                   let width = request["width"] as? Double, let height = request["height"] as? Double
             else { answer(["error": "resize needs a width and a height"]); return }
             let steps = max(1, request["steps"] as? Int ?? 12)
@@ -1904,7 +1904,7 @@ final class Bench {
             // own hover answers, the one left and then the one entered, as
             // AppKit hands them over in one pass. Test runs only.
             guard Store.testing else { answer(["error": "hoversweep is for test runs"]); return }
-            guard let window = browser.window ?? Links.window, browser.prefs.sidebar else {
+            guard let window = browser.window ?? browser.windows.frontWindow, browser.prefs.sidebar else {
                 answer(["error": "hoversweep needs the tabs down the side"])
                 return
             }
@@ -2000,7 +2000,7 @@ final class Bench {
                                "covered": web.subviews.filter { $0 is FoldCover }.count])
                 rows = built
                 woke = 0
-                if lights == nil, let slide = Fold.titlebar?.layer?.animation(forKey: "fold") {
+                if lights == nil, let slide = Fold.titlebar(in: browser.windows.frontWindow)?.layer?.animation(forKey: "fold") {
                     lights = ["kind": slide is CASpringAnimation ? "spring" : "eased", "duration": slide.duration,
                               "path": (slide as? CABasicAnimation)?.keyPath ?? "",
                               "timing": slide.timingFunction.map { "\($0)" } ?? ""]
@@ -2720,7 +2720,7 @@ final class Bench {
             // AppKit would carry the window off on a drag from there — the
             // question behind a tab that moved the window instead of itself.
             // Only looked at, unless asked for a double-click.
-            guard let window = browser.window ?? Links.window, let x = request["x"] as? Double, let y = request["y"] as? Double,
+            guard let window = browser.window ?? browser.windows.frontWindow, let x = request["x"] as? Double, let y = request["y"] as? Double,
                   let frame = window.contentView?.superview
             else { answer(["error": "hit needs an x and a y"]); return }
             let point = NSPoint(x: x, y: Double(window.frame.height) - y)
@@ -2840,7 +2840,7 @@ final class Bench {
             let pieces = request["type"] as? Bool == true ? text.map(String.init) : [text]
             if browser.fieldShowing { browser.askFocus() } else { browser.edit() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                guard let field = Bench.addressField(in: (browser.window ?? Links.window)?.contentView),
+                guard let field = Bench.addressField(in: (browser.window ?? browser.windows.frontWindow)?.contentView),
                       let editor = field.currentEditor() as? NSTextView
                 else { answer(["error": "the address field has no editor"]); return }
                 var times: [[Double]] = []
@@ -3052,7 +3052,7 @@ final class Bench {
             switch request["action"] as? String ?? "state" {
             case "tab": answer(state(["took": browser.lockSiteOffer()]))
             case "delete":
-                guard let field = Bench.addressField(in: (browser.window ?? Links.window)?.contentView),
+                guard let field = Bench.addressField(in: (browser.window ?? browser.windows.frontWindow)?.contentView),
                       let editor = field.currentEditor() as? NSTextView else { answer(["error": "no field editor"]); return }
                 editor.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
                 answer(state())
@@ -3250,7 +3250,7 @@ final class Bench {
             // Exercise the row's Rename… sheet. A hidden sheet doesn't get
             // the keyboard, so fill its name field and return its answer.
             if let id = (request["askRename"] as? String).flatMap(UUID.init), let name = request["name"] as? String {
-                guard let node = browser.bookmarks.bookmark(id), let window = browser.window, Links.window === window
+                guard let node = browser.bookmarks.bookmark(id), let window = browser.window, browser.windows.frontWindow === window
                 else { answer(["error": "no bookmark or window for Rename"]); return }
                 browser.bookmarks.askRename(node)
                 guard let sheet = window.attachedSheet, let field = sheet.initialFirstResponder as? NSTextField
@@ -3543,7 +3543,7 @@ final class Bench {
             // what of the field is in sight — the field's own visible part,
             // within the clip its editor scrolls in (idea 736). Reads only.
             guard Store.testing else { answer(["error": "caret only works on a --test run"]); return }
-            guard let window = browser.window ?? Links.window, let editor = window.firstResponder as? NSTextView,
+            guard let window = browser.window ?? browser.windows.frontWindow, let editor = window.firstResponder as? NSTextView,
                   let field = editor.delegate as? NSTextField
             else { answer(["error": "no field is being typed in"]); return }
             answer(Bench.caret(editor, in: field))
@@ -3555,7 +3555,7 @@ final class Bench {
             // geometry after, as "caret" tells it, and the view that was
             // under them. Test runs only.
             guard Store.testing else { answer(["error": "fieldscroll only works on a --test run"]); return }
-            guard let window = browser.window ?? Links.window, let editor = window.firstResponder as? NSTextView,
+            guard let window = browser.window ?? browser.windows.frontWindow, let editor = window.firstResponder as? NSTextView,
                   let field = editor.delegate as? NSTextField, let frame = window.contentView?.superview
             else { answer(["error": "no field is being typed in"]); return }
             let dx = request["dx"] as? Double ?? 0, dy = request["dy"] as? Double ?? 0
@@ -4393,7 +4393,7 @@ final class Bench {
                     "columnWidth": Double(browser.prefs.columnWidth), "sideWidth": Double(browser.prefs.sideWidth),
                     "tiles": tiles,
                     "titles": titled(IconTitles.frames), "pinTitles": titled(IconTitles.pins),
-                    "lights": (browser.window ?? Links.window).map(Bench.lights(of:)) ?? [],
+                    "lights": (browser.window ?? browser.windows.frontWindow).map(Bench.lights(of:)) ?? [],
                 ])
             }
 
@@ -4788,7 +4788,7 @@ final class Bench {
             // that swallowed the wheel would show. Positive goes down the
             // list. Nothing is shown or brought forward. Test runs only.
             guard Store.testing else { answer(["error": "columnscroll only works on a --test run"]); return }
-            guard let window = browser.window ?? Links.window, let frame = window.contentView?.superview,
+            guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
                   browser.prefs.sidebar
             else { answer(["error": "columnscroll needs the tabs down the side"]); return }
             let width = Double(browser.prefs.columnWidth), whole = Double(window.frame.width)
@@ -5003,7 +5003,7 @@ final class Bench {
             // The browser's window, when a probe started hidden came up
             // without one: the Window menu's own item for it.
             guard Store.testing else { answer(["error": "window only works on a --test run"]); return }
-            if (browser.window ?? Links.window)?.contentView != nil, NSApp.windows.contains(where: { $0 === (browser.window ?? Links.window) }) {
+            if (browser.window ?? browser.windows.frontWindow)?.contentView != nil, NSApp.windows.contains(where: { $0 === (browser.window ?? browser.windows.frontWindow) }) {
                 answer(["window": "there"])
                 return
             }
@@ -5023,7 +5023,7 @@ final class Bench {
             // once its windows are all off the screen — the browser's own put
             // away, the bench's room far off every screen. Anything of the
             // app's that would show on a screen and the app is hidden again.
-            guard Store.testing, let window = browser.window ?? Links.window else { answer(["error": "pages only works on a --test run"]); return }
+            guard Store.testing, let window = browser.window ?? browser.windows.frontWindow else { answer(["error": "pages only works on a --test run"]); return }
             func onScreen(_ w: NSWindow) -> Bool { NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
             if request["on"] as? Bool == true {
                 _ = room ?? makeRoom()
@@ -5051,7 +5051,7 @@ final class Bench {
             // started hidden, so nothing shows on anybody's screen. For the
             // images on the site.
             guard Store.testing else { answer(["error": "picture only works on a --test run"]); return }
-            guard let window = browser.window ?? Links.window, let frame = window.contentView?.superview,
+            guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
                   let path = request["path"] as? String, !path.isEmpty
             else { answer(["error": "picture needs a path"]); return }
             func pages(in view: NSView) -> [WKWebView] {
@@ -5583,7 +5583,7 @@ final class Bench {
             // probe stays hidden throughout. Only from a probe started hidden.
             guard Store.testing else { answer(["error": "rate only works on a --test run"]); return }
             guard NSApp.isHidden else { answer(["error": "rate needs a probe started hidden"]); return }
-            guard let window = browser.window ?? Links.window, let tab = browser.active, let web = tab.built
+            guard let window = browser.window ?? browser.windows.frontWindow, let tab = browser.active, let web = tab.built
             else { answer(["error": "rate needs a tab on screen with a page"]); return }
             func stages(in view: NSView) -> [StageView] {
                 (view as? StageView).map { [$0] } ?? view.subviews.flatMap(stages)
@@ -5674,7 +5674,7 @@ final class Bench {
             // ring does. A shown one draws the window again at every frame
             // for as long as it runs (idea 847). Test runs only.
             guard Store.testing else { answer(["error": "animating only works on a --test run"]); return }
-            guard let root = (browser.window ?? Links.window)?.contentView?.superview?.layer
+            guard let root = (browser.window ?? browser.windows.frontWindow)?.contentView?.superview?.layer
             else { answer(["error": "no window"]); return }
             var found: [[String: Any]] = []
             func walk(_ layer: CALayer, shown: Bool) {
@@ -5712,7 +5712,7 @@ final class Bench {
             // is shown.)
             guard Store.testing else { answer(["error": "film only works on a --test run"]); return }
             guard NSApp.isHidden else { answer(["error": "film float needs a probe started hidden"]); return }
-            guard let window = Links.window, let path = request["path"] as? String, !path.isEmpty
+            guard let window = browser.windows.frontWindow, let path = request["path"] as? String, !path.isEmpty
             else { answer(["error": "film float needs the browser's window (bench window) and a path"]); return }
             let out = request["action"] as? String == "float"
             let floated = browser.floating.flatMap { id in browser.tabs.first { $0.id == id } }
@@ -6062,7 +6062,7 @@ final class Bench {
             // The lights' own slide is a Core Animation one, which a drawing
             // doesn't show: where they are is reported beside each frame.
             guard Store.testing else { answer(["error": "film only works on a --test run"]); return }
-            guard let window = browser.window ?? Links.window, let frame = window.contentView?.superview,
+            guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
                   let path = request["path"] as? String, !path.isEmpty
             else { answer(["error": "film needs something to do and a path"]); return }
             if request["action"] as? String == "select", find(request, in: browser) == nil {
@@ -6103,7 +6103,7 @@ final class Bench {
                     frame.cacheDisplay(in: corner, to: picture)
                     pictures.append(picture)
                 }
-                if let bar = Fold.titlebar {
+                if let bar = Fold.titlebar(in: browser.windows.frontWindow) {
                     let moved = bar.layer?.presentation()?.value(forKeyPath: "transform.translation.x") as? CGFloat ?? 0
                     let lifted = bar.layer?.presentation()?.value(forKeyPath: "transform.translation.y") as? CGFloat ?? 0
                     shot["lights"] = ["hidden": bar.isHidden, "x": Int(moved.rounded()), "y": Int(lifted.rounded()),
@@ -7504,7 +7504,7 @@ final class Bench {
                 if let web = view as? WKWebView { return [web] }
                 return view.subviews.flatMap(webs)
             }
-            let all = webs(in: (browser.window ?? Links.window)?.contentView)
+            let all = webs(in: (browser.window ?? browser.windows.frontWindow)?.contentView)
             var state: [String: Any] = ["shown": browser.sidePanelShown, "held": browser.sidePanelHeld,
                                         "content": content, "width": Double(browser.prefs.sidePanelWidth),
                                         "page": web?.url?.absoluteString ?? "", "title": web?.title ?? "", "loading": web?.isLoading ?? false,
@@ -7513,7 +7513,7 @@ final class Bench {
             state["pages"] = all.filter { $0 !== web }.map(spot)
             state["cards"] = browser.asCards
             state["kept"] = browser.pageServices.panels.keptSite(in: browser)?.url?.absoluteString ?? ""
-            state["windowWidth"] = Int((browser.window ?? Links.window)?.frame.width ?? 0)
+            state["windowWidth"] = Int((browser.window ?? browser.windows.frontWindow)?.frame.width ?? 0)
             state["tabs"] = browser.tabs.count
             switch request["action"] as? String ?? "state" {
             case "eval":

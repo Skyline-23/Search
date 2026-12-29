@@ -396,6 +396,9 @@ final class Browsers {
     private(set) lazy var tabDrag = TabDrag(input: input)
     let undo = TabUndo()
     let focus = Front()
+
+    /// Sheets can arrive before another window has acquired focus.
+    var frontWindow: NSWindow? { front?.window ?? primary?.window }
     private(set) lazy var fullScreenReturn = FullScreenReturn(windows: self)
     private(set) lazy var scene = SceneSlot(windows: self)
 

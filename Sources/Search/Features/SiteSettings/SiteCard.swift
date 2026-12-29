@@ -144,8 +144,8 @@ enum SiteCardPanel {
         var out: [String: [Double]] = [:]
         let rect = { (r: NSRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
         if let panel { out["card"] = rect(panel.frame) }
-        if let window = browser.window ?? Links.window { out["window"] = rect(window.frame) }
-        if let window = browser.window ?? Links.window,
+        if let window = browser.window ?? browser.windows.frontWindow { out["window"] = rect(window.frame) }
+        if let window = browser.window ?? browser.windows.frontWindow,
            let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor, field.window != nil {
             out["field"] = rect(window.convertToScreen(field.convert(field.bounds, to: nil)))
         }
@@ -208,7 +208,7 @@ enum SiteCardPanel {
     /// The field with the caret in it, the one on screen; failing that, the
     /// latest one made.
     private static func field(in browser: Browser) -> NSView? {
-        let focused = ((browser.window ?? Links.window)?.firstResponder as? NSTextView)?.delegate as? NSTextField
+        let focused = ((browser.window ?? browser.windows.frontWindow)?.firstResponder as? NSTextView)?.delegate as? NSTextField
         return focused ?? anchor
     }
 
@@ -446,10 +446,10 @@ struct SiteCard: View {
             if let safety {
                 Row(safety.title, submenu: true) { deeper = true }
             }
-            Row("Copy Address", keys: browser.windowTools.shortcuts.key(for: "tabs.copyAddress")?.display ?? "") { after { browser.copyAddress() } }
-            Row("Share…", keys: browser.windowTools.shortcuts.key(for: "file.share")?.display ?? "") { after { browser.share(tab, atPointer: true) } }
+            Row("Copy Address", keys: browser.windowTools.shortcuts.key(for: "tabs.copyAddress")?.display ?? "") { after(.copyAddress) }
+            Row("Share…", keys: browser.windowTools.shortcuts.key(for: "file.share")?.display ?? "") { after(.share) }
             Separator()
-            Row("Print…", keys: browser.windowTools.shortcuts.key(for: "file.print")?.display ?? "") { after { browser.printPage() } }
+            Row("Print…", keys: browser.windowTools.shortcuts.key(for: "file.print")?.display ?? "") { after(.print) }
             zoom
             blocker
             signIns
@@ -881,7 +881,7 @@ struct SiteCard: View {
             Separator()
             if let trust = safety.trust {
                 Row(certified == false ? "Show Certificate (Not Valid)…" : "Show Certificate…") {
-                    after { SiteCard.show(trust) }
+                    after(.certificate(trust))
                 }
             }
             Row("Back") { deeper = false }
@@ -949,19 +949,26 @@ struct SiteCard: View {
         }
     }
 
-    /// The system's own certificate sheet, over the window.
-    private static func show(_ trust: SecTrust) {
-        guard let window = Links.window else { return }
-        SFCertificatePanel.shared().beginSheet(
-            for: window, modalDelegate: nil, didEnd: nil, contextInfo: nil, trust: trust, showGroup: false
-        )
+    private enum Action {
+        case copyAddress, share, print, certificate(SecTrust)
     }
 
-    /// The card goes first, then the thing is done: a print panel or a sheet
-    /// coming up under a popover still on its way out lands behind it.
-    private func after(_ act: @escaping () -> Void) {
+    /// Dismiss first so a certificate or print sheet opens above the card.
+    /// Keep the originating tab for the next turn, even if focus changes.
+    private func after(_ action: Action) {
         close()
-        DispatchQueue.main.async(execute: act)
+        DispatchQueue.main.async { [browser, tab] in
+            switch action {
+            case .copyAddress: browser.copyAddress()
+            case .share: browser.share(tab, atPointer: true)
+            case .print: browser.printPage()
+            case .certificate(let trust):
+                guard let window = browser.window ?? browser.windows.frontWindow else { return }
+                SFCertificatePanel.shared().beginSheet(
+                    for: window, modalDelegate: nil, didEnd: nil, contextInfo: nil, trust: trust, showGroup: false
+                )
+            }
+        }
     }
 
     /// One line, as a menu item draws it: its title in the menu's font where

@@ -1354,8 +1354,8 @@ struct Fold: View {
     }
 
     /// The window in front's title bar, for the bench.
-    static var titlebar: NSView? {
-        Links.window?.standardWindowButton(.closeButton)?.superview
+    static func titlebar(in window: NSWindow?) -> NSView? {
+        window?.standardWindowButton(.closeButton)?.superview
     }
 
     /// Bumped by every slide, so one that was overtaken doesn't hide the
