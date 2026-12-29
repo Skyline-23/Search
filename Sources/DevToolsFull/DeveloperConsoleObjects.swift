@@ -1012,10 +1012,19 @@ final class DeveloperConsoleStore: ObservableObject {
     @Published var filter = ""
     /// The prompt's history: this run's (ConsoleHistory), never a private
     /// tab's, which keeps its own for the session only.
-    @Published var history: [String] = [] { didSet { if keepsHistory { ConsoleHistory.save(history) } } }
-    var keepsHistory = false {
-        didSet { if keepsHistory, !oldValue, history.isEmpty { history = ConsoleHistory.load() } }
+    @Published var history: [String] { didSet { commands?.save(history) } }
+    private weak var commands: ConsoleHistory?
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults, commands: ConsoleHistory?) {
+        self.defaults = defaults
+        self.commands = commands
+        history = commands?.entries ?? []
+        settings = ConsoleSettings.saved(in: defaults)
     }
+
+    func disconnect() { commands = nil }
+
     /// The JavaScript context chosen in the selector; nil is `top`.
     @Published var context: ConsoleExecutionContext?
     /// The contexts the selector lists, read again each time it opens.
@@ -1050,7 +1059,7 @@ final class DeveloperConsoleStore: ObservableObject {
     var listActive = false
     var highlight: Task<Void, Never>?
     /// The gear's settings, kept across sessions as Chrome keeps them.
-    @Published var settings = ConsoleSettings.saved { didSet { settings.save() } }
+    @Published var settings: ConsoleSettings { didSet { settings.save(to: defaults) } }
     @Published var showsSettings = false
     @Published var showsSidebar = false
     @Published var sidebar = ConsoleSidebarFilter()

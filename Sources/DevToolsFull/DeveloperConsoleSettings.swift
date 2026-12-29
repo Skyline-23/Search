@@ -40,14 +40,14 @@ struct ConsoleSettings: Codable, Equatable {
 
     private static let key = "DeveloperConsoleSettings"
 
-    static var saved: ConsoleSettings {
-        guard let data = DevDefaults.store.data(forKey: key),
+    static func saved(in defaults: UserDefaults) -> ConsoleSettings {
+        guard let data = defaults.data(forKey: key),
               let settings = try? JSONDecoder().decode(ConsoleSettings.self, from: data) else { return ConsoleSettings() }
         return settings
     }
 
-    func save() {
-        if let data = try? JSONEncoder().encode(self) { DevDefaults.store.set(data, forKey: Self.key) }
+    func save(to defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
     }
 
     /// WebKit words its CORS failures differently from Chrome; these are

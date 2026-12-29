@@ -170,15 +170,14 @@ enum ConsoleLinks {
 /// one. Unlike Chrome's it is never written down: what was typed at a
 /// page's console lasts while Search runs, and a private tab's not even
 /// that long (DeveloperConsoleStore).
-enum ConsoleHistory {
+@MainActor
+final class ConsoleHistory {
     static let limit = 300
 
     /// This run's, shared by the sessions of tabs that aren't private.
-    nonisolated(unsafe) private static var kept: [String] = []
+    private(set) var entries: [String] = []
 
-    static func load() -> [String] { kept }
-
-    static func save(_ history: [String]) { kept = Array(history.suffix(limit)) }
+    func save(_ history: [String]) { entries = Array(history.suffix(Self.limit)) }
 
     static func appending(_ expression: String, to history: [String]) -> [String] {
         let entry = String(expression.prefix(20_000))

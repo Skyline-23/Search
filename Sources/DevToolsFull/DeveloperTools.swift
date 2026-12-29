@@ -55,6 +55,7 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     let models = DeveloperSessionModels()
+    let defaults: UserDefaults
     let shell: DeveloperToolsShell
     let files: DeveloperSourceFiles
     var isClosed: Bool { disconnectTask != nil }
@@ -176,7 +177,7 @@ final class DeveloperToolsSession: ObservableObject {
     @Published var preserveNetworkLog = false
     @Published var preserveConsoleLog = false
     /// Console object trees, groups, filters and prompt history.
-    let consoleStore = DeveloperConsoleStore()
+    let consoleStore: DeveloperConsoleStore
     /// More tools › Protocol monitor: commands sent and events drained.
     /// More tools › AI assistance: the chat with the on-device model.
 
@@ -202,14 +203,16 @@ final class DeveloperToolsSession: ObservableObject {
         return web?.window === window
     }
 
-    init(web: WKWebView, client: SearchDevToolsHost?, shell: DeveloperToolsShell,
-         files: DeveloperSourceFiles, after closing: Task<Void, Never>?) {
+    init(web: WKWebView, client: SearchDevToolsHost?, defaults: UserDefaults,
+         shell: DeveloperToolsShell, files: DeveloperSourceFiles,
+         console: DeveloperConsoleStore, after closing: Task<Void, Never>?) {
         self.web = web
         self.client = client
         world = client?.isolatedWorld ?? .defaultClient
         self.shell = shell
         self.files = files
-        consoleStore.keepsHistory = !isPrivate
+        self.defaults = defaults
+        consoleStore = console
         debugger.session = self
         pump = Task { [weak self] in
             do {
@@ -320,7 +323,7 @@ final class DeveloperToolsSession: ObservableObject {
         if let disconnectTask { return disconnectTask }
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }
-        consoleStore.keepsHistory = false
+        consoleStore.disconnect()
         elements.colors.end()
         models.close()
         sourceMaps.stop()  // no map parses for tools that have closed
