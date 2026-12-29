@@ -503,15 +503,6 @@ extension ICloudLocal {
 
 @MainActor
 final class ICloudSync: ObservableObject {
-    static let shared = ICloudSync(
-        local: MacSide(windows: Shared.windows),
-        defaults: Store.settings,
-        file: Store.file("icloud.json"),
-        // Never in a test run, and only in a build signed for it.
-        available: !Store.testing && ICloudSync.entitled,
-        makeEngine: { owner, state in CloudKitEngine(owner: owner, state: state) }
-    )
-
     nonisolated static let containerID = "iCloud.com.officecommun.search"
     nonisolated static let zoneName = "Search"
     nonisolated static let recordType = "Item"
@@ -593,11 +584,11 @@ final class ICloudSync: ObservableObject {
     private let local: ICloudLocal
     private let defaults: UserDefaults
     private let file: URL?
-    private let makeEngine: (ICloudSync, Data?) -> ICloudEngine
+    private let engines: any ICloudEngineFactory
+    private let activity: ICloudActivity
     /// ThisMac.fingerprint, or a stand-in in the tests.
     private let mac: String?
-    private var bag: Set<AnyCancellable> = []
-    private var timer: Timer?
+    private var observation: AnyCancellable?
     private var pending: DispatchWorkItem?
     private let bookmarkWorker: any BookmarkPreparing
     private var publication: Task<Void, Never>?
@@ -613,22 +604,23 @@ final class ICloudSync: ObservableObject {
     var retryScale: TimeInterval = 1
 
     init(local: ICloudLocal, defaults: UserDefaults, file: URL?, available: Bool,
-         mac: String? = ThisMac.fingerprint,
+         mac: String?, activity: ICloudActivity,
          bookmarkWorker: any BookmarkPreparing = BookmarkWorker(),
-         makeEngine: @escaping (ICloudSync, Data?) -> ICloudEngine) {
+         engines: any ICloudEngineFactory) {
         self.bookmarkWorker = bookmarkWorker
         self.local = local
         self.defaults = defaults
         self.file = file
         self.available = available
         self.mac = mac
-        self.makeEngine = makeEngine
+        self.activity = activity
+        self.engines = engines
         ledger.mac = mac
         on = defaults.bool(forKey: ICloudSync.onKey)
     }
 
     /// Anything running, waiting or listening: nothing while it's off.
-    var isScheduled: Bool { engine != nil || timer != nil || pending != nil || !bag.isEmpty }
+    var isScheduled: Bool { engine != nil || observation != nil || pending != nil }
 
     var joined: Bool { ledger.joined }
 
@@ -773,32 +765,19 @@ final class ICloudSync: ObservableObject {
     }
 
     private func begin() {
-        engine = makeEngine(self, ledger.state)
-        let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
-        for name in [Spaces.changed, Pins.changed, Bookmarks.saved] {
-            NotificationCenter.default.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
-        }
-        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                if self.account == .signedIn { self.refresh() } else { self.recheck() }
-            }.store(in: &bag)
-        // Signed in, out, or iCloud turned on for Search in System Settings.
-        NotificationCenter.default.publisher(for: .CKAccountChanged)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.recheck() }.store(in: &bag)
-        Shared.prefs.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
-        // Tabs open and close without telling anyone: looked at every half
-        // minute, sent only when the list differs. iCloud asked again every
-        // five.
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.ticks += 1
-                if self.ticks % 10 == 0 { self.refresh() } else { self.requestPublication() }
+        engine = engines.makeEngine(for: self, state: ledger.state)
+        observation = activity.events.sink { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .edit: schedule()
+            case .active: account == .signedIn ? refresh() : recheck()
+            case .account: recheck()
+            case .tick:
+                // Look at the tabs twice a minute. Check iCloud every five.
+                ticks += 1
+                if ticks % 10 == 0 { refresh() } else { requestPublication() }
             }
         }
-        timer?.tolerance = 5 // Lets macOS batch this wakeup with others.
         // Joined before (a relaunch): what changed meanwhile, both ways.
         // Otherwise the first fetch, then the merge.
         detach { sync in
@@ -818,9 +797,8 @@ final class ICloudSync: ObservableObject {
 
     private func stop() {
         cancelPublication()
-        bag.removeAll()
-        timer?.invalidate()
-        timer = nil
+        observation = nil
+        ticks = 0
         pending?.cancel()
         pending = nil
         bookmarkProblem = nil

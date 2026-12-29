@@ -1,3 +1,4 @@
+import Combine
 import SyncModels
 import BookmarkFormat
 import Foundation
@@ -102,6 +103,17 @@ final class BookmarkStormTests: XCTestCase {
     }
 
     final class MacDevice: Device, ICloudEngine {
+        let activity = ICloudActivity(notifications: NotificationCenter(),
+                                     preferences: Empty().eraseToAnyPublisher(),
+                                     ticks: Empty().eraseToAnyPublisher())
+
+        // The simulated Mac owns its sync session even when switched off.
+        // Only a running session should hold its engine alive.
+        struct Engines: ICloudEngineFactory {
+            unowned let device: MacDevice
+            func makeEngine(for owner: ICloudSync, state: Data?) -> any ICloudEngine { device }
+        }
+
         let mac = ICloudSyncTests.FakeMac()
         var sync: ICloudSync!
         override var roots: [Bookmark] { get { mac.marks } set { mac.marks = newValue } }
@@ -180,7 +192,8 @@ final class BookmarkStormTests: XCTestCase {
         let device = MacDevice(cloud)
         let suite = "storm-\(UUID().uuidString)"
         suites.append(suite)
-        device.sync = ICloudSync(local: device.mac, defaults: UserDefaults(suiteName: suite)!, file: nil, available: true) { _, _ in device }
+        device.sync = ICloudSync(local: device.mac, defaults: UserDefaults(suiteName: suite)!, file: nil, available: true, mac: "fixture",
+                                activity: device.activity, engines: MacDevice.Engines(device: device))
         device.sync.turnOn()
         for _ in 0..<200 where !device.sync.joined { await device.sync.join(); await Task.yield() }
         XCTAssertTrue(device.sync.joined)
@@ -379,7 +392,8 @@ final class BookmarkStormTests: XCTestCase {
             suites.append(suite)
             let defaults = UserDefaults(suiteName: suite)!
             defaults.set(true, forKey: ICloudSync.onKey)
-            updated.sync = ICloudSync(local: updated.mac, defaults: defaults, file: file, available: true) { _, _ in updated }
+            updated.sync = ICloudSync(local: updated.mac, defaults: defaults, file: file, available: true, mac: "fixture",
+                                    activity: updated.activity, engines: MacDevice.Engines(device: updated))
             updated.sync.start()
             XCTAssertEqual(updated.sync.ledger.bookmarks?.unsure, waiting ? true : nil)
             XCTAssertNotNil(quiet([updated], cloud))

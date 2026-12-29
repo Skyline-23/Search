@@ -10,7 +10,12 @@ import Foundation
 // Test runs only: the bench refuses it anywhere else.
 
 @MainActor
-final class ICloudFolderEngine: ICloudEngine {
+final class ICloudFolderEngine: ICloudEngine, ICloudEngineFactory {
+    func makeEngine(for owner: ICloudSync, state: Data?) -> any ICloudEngine {
+        self.owner = owner
+        return self
+    }
+
     private struct Stored: Codable {
         var data: Data
         var at: Date

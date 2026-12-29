@@ -51,11 +51,8 @@ final class SyncResponsivenessTests: XCTestCase {
         let mac = ICloudSyncTests.FakeMac()
         let engine = ICloudSyncTests.FakeEngine()
         let preparation: any BookmarkPreparing = mode == .injectedMain ? MainPreparation() : BookmarkWorker()
-        let sync = ICloudSync(local: mac, defaults: defaults, file: nil, available: true,
-                              bookmarkWorker: preparation) { owner, _ in
-            engine.sync = owner
-            return engine
-        }
+        let sync = ICloudSync(local: mac, defaults: defaults, file: nil, available: true, mac: "fixture",
+                                activity: engine.activity, bookmarkWorker: preparation, engines: engine)
         sync.turnOn()
         defer { sync.turnOff() }
         await sync.join()

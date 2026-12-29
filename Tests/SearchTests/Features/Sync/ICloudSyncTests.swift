@@ -1,3 +1,4 @@
+import Combine
 import SyncModels
 import BookmarkFormat
 import Foundation
@@ -28,7 +29,20 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     /// iCloud, as far as one device can tell.
-    final class FakeEngine: ICloudEngine {
+    final class FakeEngine: ICloudEngine, ICloudEngineFactory {
+        let center = NotificationCenter()
+        let edits = PassthroughSubject<Void, Never>()
+        let ticks = PassthroughSubject<Void, Never>()
+        var activity: ICloudActivity {
+            ICloudActivity(notifications: center, preferences: edits.eraseToAnyPublisher(),
+                           ticks: ticks.eraseToAnyPublisher())
+        }
+
+        func makeEngine(for owner: ICloudSync, state: Data?) -> any ICloudEngine {
+            sync = owner
+            return self
+        }
+
         weak var sync: ICloudSync?
         /// What iCloud has, handed over on the next fetch.
         var cloud: [(key: String, data: Data, at: Date)] = []
@@ -132,10 +146,8 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     private func make(_ mac: FakeMac, _ engine: FakeEngine, available: Bool = true, defaults: UserDefaults? = nil) -> ICloudSync {
-        let sync = ICloudSync(local: mac, defaults: defaults ?? self.defaults, file: nil, available: available) { owner, _ in
-            engine.sync = owner
-            return engine
-        }
+        let sync = ICloudSync(local: mac, defaults: defaults ?? self.defaults, file: nil, available: available, mac: "fixture",
+                                activity: engine.activity, engines: engine)
         engine.sync = sync
         return sync
     }
@@ -836,7 +848,8 @@ final class ICloudSyncTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("prep-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         func made(_ engine: FakeEngine) -> ICloudSync {
-            ICloudSync(local: mac, defaults: self.defaults, file: file, available: true) { sync, _ in engine.sync = sync; return engine }
+            ICloudSync(local: mac, defaults: self.defaults, file: file, available: true, mac: "fixture",
+                                activity: engine.activity, engines: engine)
         }
         let sync = await joined(mac, engine)
         XCTAssertEqual(mac.marks, mine)
@@ -888,7 +901,8 @@ final class ICloudSyncTests: XCTestCase {
             for (key, data) in bad { ledger.values[key] = data }
             try JSONEncoder().encode(ledger).write(to: file)
             let next = FakeEngine()
-            let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true) { sync, _ in next.sync = sync; return next }
+            let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "fixture",
+                                activity: next.activity, engines: next)
             sync.start()
             sync.arrived("bookmarks", data: json([mine[0], new]), at: .now, fields: nil)
             for _ in 0..<100 where sync.bookmarkProblem != nil { sync.refresh(); try await Task.sleep(for: .milliseconds(20)) }
@@ -2123,10 +2137,8 @@ final class ICloudSyncTests: XCTestCase {
         let mac = FakeMac(), engine = FakeEngine()
         mac.folderList[first] = [PinFolder(id: mine, name: "Mine")]
         defaults.set(true, forKey: ICloudSync.onKey)
-        let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true) { owner, _ in
-            engine.sync = owner
-            return engine
-        }
+        let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "fixture",
+                                activity: engine.activity, engines: engine)
         sync.start()
         await until { sync.ledger.folders == true }
         XCTAssertTrue(sync.joined, "an old ledger still reads")
@@ -2194,10 +2206,8 @@ final class ICloudSyncTests: XCTestCase {
         let mac = FakeMac(), engine = FakeEngine()
         mac.pinList[first] = [pin("n", "https://notes.example/", id: other)]
         defaults.set(true, forKey: ICloudSync.onKey)
-        let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "mac-b") { owner, _ in
-            engine.sync = owner
-            return engine
-        }
+        let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "mac-b",
+                                activity: engine.activity, engines: engine)
         sync.start()
         XCTAssertNotEqual(sync.ledger.device, old.device)
         XCTAssertEqual(sync.ledger.mac, "mac-b")
@@ -2215,10 +2225,8 @@ final class ICloudSyncTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fileA) }
         try JSONEncoder().encode(old).write(to: fileA)
         defaults.set(true, forKey: ICloudSync.onKey)
-        let a = ICloudSync(local: FakeMac(), defaults: defaults, file: fileA, available: true, mac: "mac-a") { owner, _ in
-            engine.sync = owner
-            return engine
-        }
+        let a = ICloudSync(local: FakeMac(), defaults: defaults, file: fileA, available: true, mac: "mac-a",
+                                activity: engine.activity, engines: engine)
         a.start()
         XCTAssertEqual(a.ledger.device, old.device)
         XCTAssertTrue(a.joined)
@@ -2306,6 +2314,28 @@ final class ICloudSyncTests: XCTestCase {
         sync.turnOff()
     }
 
+    func testPeriodicFetchesStayInTheSessionThatObservedTheClock() async {
+        let a = FakeEngine(), b = FakeEngine()
+        let one = await joined(FakeMac(), a)
+        let other = make(FakeMac(), b, defaults: isolatedSettings())
+        other.turnOn()
+        await other.join()
+        defer { one.turnOff(); other.turnOff() }
+        let counts = (a.fetches, b.fetches)
+        for _ in 0..<9 { a.ticks.send(()) }
+        XCTAssertEqual(a.fetches, counts.0)
+        a.ticks.send(())
+        await until { a.fetches > counts.0 }
+        XCTAssertEqual(a.fetches, counts.0 + 1)
+        XCTAssertEqual(b.fetches, counts.1)
+        one.turnOff()
+        a.edits.send(())
+        a.center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        for _ in 0..<10 { a.ticks.send(()) }
+        XCTAssertFalse(one.isScheduled)
+        XCTAssertEqual(b.fetches, counts.1)
+    }
+
     func testAccountChangedAndComingBackToTheFrontJoin() async {
         let engine = FakeEngine()
         engine.state = .offForSearch
@@ -2316,7 +2346,7 @@ final class ICloudSyncTests: XCTestCase {
 
         // iCloud turned on for Search in System Settings.
         engine.state = .signedIn
-        NotificationCenter.default.post(name: .CKAccountChanged, object: nil)
+        engine.center.post(name: .CKAccountChanged, object: nil)
         await until { sync.joined }
         XCTAssertTrue(sync.joined, "joined on CKAccountChanged")
         XCTAssertNil(sync.problem)
@@ -2330,7 +2360,7 @@ final class ICloudSyncTests: XCTestCase {
         await until { again.account == .needsAttention }
         XCTAssertEqual(again.problem, "Your Apple Account needs attention in System Settings")
         other.state = .signedIn
-        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        other.center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         await until { again.joined }
         XCTAssertTrue(again.joined, "joined when the app came back to the front")
         again.turnOff()
@@ -2421,11 +2451,8 @@ final class ICloudSyncTests: XCTestCase {
     func testDelayedPublicationCannotOverwriteEditsOrCrossAccounts() async throws {
         for change in ["edit", "off", "account", "publish"] {
             let mac = FakeMac(), engine = FakeEngine(), gate = SuspendedBookmarks()
-            let sync = ICloudSync(local: mac, defaults: defaults, file: nil, available: true,
-                                  bookmarkWorker: gate) { owner, _ in
-                engine.sync = owner
-                return engine
-            }
+            let sync = ICloudSync(local: mac, defaults: defaults, file: nil, available: true, mac: "fixture",
+                                activity: engine.activity, bookmarkWorker: gate, engines: engine)
             sync.turnOn()
             await sync.join()
             defer { sync.turnOff() }

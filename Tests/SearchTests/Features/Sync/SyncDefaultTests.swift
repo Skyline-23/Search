@@ -29,10 +29,8 @@ final class SyncDefaultTests: XCTestCase {
 
     private func sync(available: Bool = true, engine given: ICloudSyncTests.FakeEngine? = nil) -> ICloudSync {
         let engine = given ?? ICloudSyncTests.FakeEngine()
-        let sync = ICloudSync(local: ICloudSyncTests.FakeMac(), defaults: store, file: nil, available: available) { owner, _ in
-            engine.sync = owner
-            return engine
-        }
+        let sync = ICloudSync(local: ICloudSyncTests.FakeMac(), defaults: store, file: nil, available: available, mac: "fixture",
+                                activity: engine.activity, engines: engine)
         engine.sync = sync
         return sync
     }

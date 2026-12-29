@@ -3704,12 +3704,10 @@ final class Bench {
                 guard let defaults = UserDefaults(suiteName: suite) else { answer(["error": "no defaults"]); return }
                 defaults.removePersistentDomain(forName: suite)
                 let engine = ICloudFolderEngine(folder: URL(fileURLWithPath: path, isDirectory: true))
-                let sync = ICloudSync(local: MacSide(windows: browser.windows), defaults: defaults, file: nil, available: true) { owner, _ in
-                    engine.owner = owner
-                    return engine
-                }
-                engine.owner = sync
-                Bench.pair = (sync, engine)
+                let sync = ICloudSync(local: MacSide(windows: browser.windows), defaults: defaults, file: nil,
+                                  available: true, mac: ThisMac.fingerprint,
+                                  activity: .application(browser.prefs), engines: engine)
+            Bench.pair = (sync, engine)
                 sync.turnOn()
                 Task { @MainActor in
                     await sync.join()
