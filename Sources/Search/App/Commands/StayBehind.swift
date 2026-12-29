@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// The browser's windows left behind the app a small window was opened
 /// over (reported by email, idea 1834). Activated "alone" (idea 1675),
@@ -10,14 +11,18 @@ import AppKit
 /// you were in goes back under that app's front window, in the order it
 /// had; the small window, alone, stays over it.
 @MainActor
-enum StayBehind {
+final class StayBehind {
+    private weak var registry: Browsers?
+
+    init(windows: Browsers) { registry = windows }
+
     /// The app in front before Search, and when Search took over from it.
-    private static var lastOther: pid_t?
-    private static var becameActive: TimeInterval = 0
-    private static var watching: [NSObjectProtocol] = []
+    private var lastOther: pid_t?
+    private var becameActive: TimeInterval = 0
+    private var watching = Set<AnyCancellable>()
     /// The app's window to go under while a small window comes in, and
     /// until when that is still being asked.
-    private static var pending: (window: Int, until: TimeInterval)?
+    private var pending: (window: Int, until: TimeInterval)?
 
     /// How long after Search came in front a small window still counts as
     /// what brought it: the app sending a link may activate Search a moment
@@ -26,72 +31,68 @@ enum StayBehind {
 
     /// The app the last small window came over, and when: taken by the
     /// small window as it comes forward (LittleWindow.cameOver).
-    private static var cameOver: (pid: pid_t, at: TimeInterval)?
+    private var cameOver: (pid: pid_t, at: TimeInterval)?
 
     /// The app a small window coming forward now came over, if it just
     /// came: once, so a later one brought forward from inside Search
     /// doesn't take it.
-    static func takeCameOver() -> pid_t? {
+    func takeCameOver() -> pid_t? {
         defer { cameOver = nil }
-        guard let cameOver, ProcessInfo.processInfo.systemUptime - cameOver.at < window else { return nil }
+        guard let cameOver, ProcessInfo.processInfo.systemUptime - cameOver.at < Self.window else { return nil }
         return cameOver.pid
     }
 
-    static func start() {
+    func start(center: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         guard watching.isEmpty else { return }
         let own = ProcessInfo.processInfo.processIdentifier
-        watching.append(NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated {
-                guard let pid = app?.processIdentifier else { return }
-                if pid == own { becameActive = ProcessInfo.processInfo.systemUptime } else { lastOther = pid }
+        workspace.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .compactMap { ($0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier }
+            .sink { [weak self] pid in
+                if pid == own { self?.becameActive = ProcessInfo.processInfo.systemUptime }
+                else { self?.lastOther = pid }
             }
-        })
-        watching.append(NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { settle() }
-        })
+            .store(in: &watching)
+        center.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in self?.settle() }
+            .store(in: &watching)
     }
 
     /// A small window is coming forward for a link from another app, or
     /// the address field from any app: note the window of the app it
     /// came over, to put the browser's windows back under once Search is
     /// in front (now, or when it gets there).
-    static func smallWindowComing() {
+    func smallWindowComing() {
         let now = ProcessInfo.processInfo.systemUptime
         guard let other = appInFront(now: now) else { return }
         // The app to hand the front back to once the small window closes.
         cameOver = (other, now)
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]],
-              let cover = frontWindow(of: other, in: list)
+              let cover = Self.frontWindow(of: other, in: list)
         else { return }
-        pending = (cover, now + window)
+        pending = (cover, now + Self.window)
         if NSApp.isActive { settle() }
         // Once more after the second ask (comeForward's, at 0.25 s), which
         // brings every window.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settle(last: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.settle(last: true) }
     }
 
     /// The other app in front now, or the one Search took over from a
     /// moment ago; nil when Search was already the app in use.
-    private static func appInFront(now: TimeInterval) -> pid_t? {
+    private func appInFront(now: TimeInterval) -> pid_t? {
         let other = !NSApp.isActive
             ? NSWorkspace.shared.frontmostApplication?.processIdentifier
-            : now - becameActive < window ? lastOther : nil
+            : now - becameActive < Self.window ? lastOther : nil
         return other == ProcessInfo.processInfo.processIdentifier ? nil : other
     }
 
     /// Whether a small window opened now comes over another app in full
     /// screen (see LittleWindow.make).
-    static func overFullScreenApp() -> Bool {
+    func overFullScreenApp() -> Bool {
         guard let other = appInFront(now: ProcessInfo.processInfo.systemUptime),
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]],
-              let cover = frontWindow(of: other, in: list),
+              let cover = Self.frontWindow(of: other, in: list),
               let info = list.first(where: { ($0[kCGWindowNumber as String] as? NSNumber)?.intValue == cover }),
               let bounds = info[kCGWindowBounds as String] as? [String: Any],
               let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
@@ -101,7 +102,7 @@ enum StayBehind {
         return NSScreen.screens.contains { screen in
             let whole = CGRect(x: screen.frame.minX, y: top - screen.frame.maxY,
                                width: screen.frame.width, height: screen.frame.height)
-            return fillsScreen(frame, screen: whole, notch: screen.safeAreaInsets.top)
+            return Self.fillsScreen(frame, screen: whole, notch: screen.safeAreaInsets.top)
         }
     }
 
@@ -115,13 +116,13 @@ enum StayBehind {
             && window.minY >= screen.minY - 1 && window.minY <= screen.minY + notch + 1
     }
 
-    private static func settle(last: Bool = false) {
-        guard let pending, ProcessInfo.processInfo.systemUptime < pending.until, NSApp.isActive else { return }
+    private func settle(last: Bool = false) {
+        guard let registry, let pending, ProcessInfo.processInfo.systemUptime < pending.until, NSApp.isActive else { return }
         // Done once the second ask is past: a window brought forward by
         // hand after that is left where it was brought.
         if last { self.pending = nil }
         let windows = NSApp.orderedWindows.filter {
-            $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace && Shared.windows.isBrowserWindow($0)
+            $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace && registry.isBrowserWindow($0)
                 && !$0.styleMask.contains(.fullScreen)
         }
         // Back first, so each lands just under the app's window above the

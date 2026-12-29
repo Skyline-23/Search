@@ -78,7 +78,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // (WebKit hands it the opener's configuration), whatever space the
         // browser's window shows by now; a lifted tab has its row's.
         let opener = lifted ? nil : tab.opener.flatMap(holding)
-        let over = front && !Store.testing && !lifted && StayBehind.overFullScreenApp()
+        let over = front && !Store.testing && !lifted && browser.windows.stayBehind.overFullScreenApp()
         let little = LittleWindow(tab: tab, browser: browser, space: space,
                                   loaded: space ?? opener?.loadedSpace ?? browser.spaceID, overFullScreen: over)
         little.lifted = lifted
@@ -101,7 +101,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // On the desktop you are on, another app's full screen too (see
         // `behavior`), never a switch to the desktop Search last had.
         OneWindow.onActiveSpace(little.window, after: nil) { little.window.makeKeyAndOrderFront(nil) }
-        little.came(over: StayBehind.takeCameOver())
+        little.came(over: browser.windows.stayBehind.takeCameOver())
         // It has the keys already, with the app in full screen still the app
         // in front: making Search that is what switches desktops.
         if over { return }
@@ -219,7 +219,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         guard !Store.testing else { return LittleWindow.fronted = tab.id }
         if window.isMiniaturized { window.deminiaturize(nil) }
         OneWindow.onActiveSpace(window, after: nil) { window.makeKeyAndOrderFront(nil) }
-        if let app = StayBehind.takeCameOver() { came(over: app) }
+        if let app = tab.services.windows?.stayBehind.takeCameOver() { came(over: app) }
         Links.comeForward(alone: true)
     }
 

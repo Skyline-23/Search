@@ -148,7 +148,7 @@ final class Links: NSObject, NSApplicationDelegate {
         Links.watchShowing()
         // Which app was in front before Search, for a small window to leave
         // the browser's windows behind it (StayBehind).
-        MainActor.assumeIsolated { StayBehind.start() }
+        MainActor.assumeIsolated { Shared.windows.stayBehind.start() }
         // A test run takes no links from outside (see handle), so it is
         // handed one this way to launch with, taken where the Apple Event
         // would be (Tests/little_window.py).
@@ -575,7 +575,7 @@ final class Links: NSObject, NSApplicationDelegate {
     static func openLittle(_ url: URL, for asked: Browser? = nil, in windows: Browsers) {
         keepWindowsAway(in: windows)
         // The browser's windows stay behind the app it came over (idea 1834).
-        if !Store.testing { StayBehind.smallWindowComing() }
+        if !Store.testing { windows.stayBehind.smallWindowComing() }
         // The space and sign-ins of the window in front, on screen or not.
         let browser = asked.flatMap { !$0.isPopup ? $0 : nil } ?? windows.frontBrowser
         LittleWindow.show(url, for: browser)
@@ -603,7 +603,7 @@ final class Links: NSObject, NSApplicationDelegate {
     static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool, in registry: Browsers) -> Bool {
         let page = Browser.pageKey(url)
         if includingSmallWindows, let little = LittleWindow.all.last(where: { $0.tab.services.windows === registry && !$0.tab.shy && !$0.tab.bench && Browser.shows(page: page, in: $0.tab) }) {
-            if !Store.testing { StayBehind.smallWindowComing() }
+            if !Store.testing { registry.stayBehind.smallWindowComing() }
             little.tab.goToSection(of: url)
             little.front()
             return true
