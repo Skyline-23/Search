@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import Search
@@ -27,10 +28,17 @@ final class FileExportsTests: XCTestCase {
         defer { cold.retire(); warm.retire() }
         await warm.finishLoading()
         let exports = FileExports()
+        let channel = FileExports.Reports()
         var reports: [String] = []
-        let first = exports.save(.history([warm, cold]), to: file) { reports.append($0) }
+        let delivery = channel.finished.sink { receipt in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertEqual(receipt.file, file)
+            reports.append(receipt.message)
+        }
+        defer { delivery.cancel() }
+        let first = exports.save(.history([warm, cold]), to: file, reportingTo: channel)
         let later = exports.save(.bookmarks([Bookmark(title: "Here", url: "https://saved.example/", children: nil)]),
-                                 to: file) { reports.append($0) }
+                                 to: file, reportingTo: channel)
         XCTAssertTrue(exports.isSaving)
         // Releasing the disk read itself requires a main-actor turn.
         Task { @MainActor in
@@ -67,13 +75,33 @@ final class FileExportsTests: XCTestCase {
         XCTAssertFalse(exports.isSaving)
     }
 
+    func testCancelledReceiptDeliveryDoesNotCancelTheWriteOrNotifyAnotherWindow() async throws {
+        let file = destination("saved.html")
+        let exports = FileExports()
+        let first = FileExports.Reports()
+        let sibling = FileExports.Reports()
+        let original = first.finished.sink { _ in XCTFail("The closing window stopped observing") }
+        let other = sibling.finished.sink { _ in XCTFail("A different window made the export") }
+        defer { other.cancel() }
+        let saving = exports.save(.bookmarks([Bookmark(title: "Kept", url: "https://kept.example", children: nil)]),
+                                  to: file, reportingTo: first)
+        original.cancel()
+        let message = await saving.value
+        XCTAssertEqual(message, "1 bookmark exported")
+        let roots = try BookmarksFile.parse(String(contentsOf: file, encoding: .utf8))
+        XCTAssertEqual(roots.map(\.title), ["Kept"])
+    }
+
     func testSpacesKeepTheirFormatAndErrorsReachTheCallerOffTheWriteQueue() async throws {
         let bundle = SpacesExport.Bundle(profiles: [.init(name: "One", spaces: [.init(name: "Work")])])
-        let exports = FileExports { bytes, target in
-            XCTAssertFalse(Thread.isMainThread)
-            if target.pathExtension == "bad" { throw CocoaError(.fileWriteNoPermission) }
-            try bytes.write(to: target, options: .atomic)
+        struct CheckedDestination: ExportDestination {
+            func write(_ data: Data, to file: URL) throws {
+                XCTAssertFalse(Thread.isMainThread)
+                if file.pathExtension == "bad" { throw CocoaError(.fileWriteNoPermission) }
+                try data.write(to: file, options: .atomic)
+            }
         }
+        let exports = FileExports(destination: CheckedDestination())
         let failure = await exports.save(.spaces(bundle), to: destination("test.bad")).value
         XCTAssertTrue(failure.hasPrefix("Couldn't save the spaces"))
         let file = destination("test.JSON")

@@ -114,9 +114,7 @@ extension Browser {
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
             guard answer == .OK, let file = panel.url, let self else { return }
             let histories = self.profileStores.histories()
-            self.windows.application.exports.save(.history(histories), to: file) { [weak self] message in
-                self?.announce(message, file: file)
-            }
+            self.export(.history(histories), to: file)
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }

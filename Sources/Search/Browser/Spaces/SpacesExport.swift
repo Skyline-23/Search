@@ -339,9 +339,7 @@ extension Browser {
             withExtendedLifetime(chooser) {}
             guard answer == .OK, let file = panel.url, let self else { return }
             let spaces = SpacesExport.gather(in: self.windows)
-            self.windows.application.exports.save(.spaces(spaces), to: file) { [weak self] message in
-                self?.announce(message, file: file)
-            }
+            self.export(.spaces(spaces), to: file)
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }

@@ -33,9 +33,7 @@ extension Browser {
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
             guard answer == .OK, let file = panel.url, let self else { return }
             let roots = self.profileStores.bookmarks.roots
-            self.windows.application.exports.save(.bookmarks(roots), to: file) { [weak self] message in
-                self?.announce(message, file: file)
-            }
+            self.export(.bookmarks(roots), to: file)
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }

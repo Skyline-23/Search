@@ -410,6 +410,7 @@ final class Browser: NSObject, ObservableObject {
     let fetches: Fetches
 
     let transfers = WindowDownloads()
+    private(set) lazy var exportReports = makeExportReports()
     /// A new download's file on its way to the downloads button.
     @Published var flight: DownloadTrip?
     /// The tab at the window's edge a flight lands in, the column folded away.

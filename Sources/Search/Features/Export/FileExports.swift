@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A confirmed save belongs to the application even if its window closes.
@@ -32,18 +33,29 @@ final class FileExports {
         }
     }
 
+    struct Receipt {
+        let file: URL
+        let message: String
+    }
+
+    /// The window owns the subscription. A confirmed write may outlive
+    /// that subscription without announcing its file in another window.
+    final class Reports {
+        fileprivate let events = PassthroughSubject<Receipt, Never>()
+        var finished: AnyPublisher<Receipt, Never> { events.eraseToAnyPublisher() }
+    }
+
     private let writer: ExportWriter
     private var tail: Task<String, Never>?
     private(set) var pending = 0
     var isSaving: Bool { pending > 0 }
 
-    init(write: @escaping ExportWriter.Write = { try $0.write(to: $1, options: .atomic) }) {
-        writer = ExportWriter(write: write)
+    init(destination: any ExportDestination = AtomicExportDestination()) {
+        writer = ExportWriter(destination: destination)
     }
 
     @discardableResult
-    func save(_ source: Source, to file: URL,
-              then report: @escaping @MainActor (String) -> Void = { _ in }) -> Task<String, Never> {
+    func save(_ source: Source, to file: URL, reportingTo reports: Reports? = nil) -> Task<String, Never> {
         pending += 1
         let task = Task { [previous = tail] in
             defer {
@@ -59,11 +71,37 @@ final class FileExports {
                 _ = await previous?.value
                 message = "Couldn't save the \(source.name): \(error.localizedDescription)"
             }
-            report(message)
+            reports?.events.send(Receipt(file: file, message: message))
             return message
         }
         tail = task
         return task
+    }
+}
+
+extension Browser {
+    func export(_ source: FileExports.Source, to file: URL) {
+        windows.application.exports.save(source, to: file, reportingTo: exportReports)
+    }
+
+    /// Constructed only once, on this window's first confirmed export.
+    func makeExportReports() -> FileExports.Reports {
+        let reports = FileExports.Reports()
+        reports.finished.sink { [weak self] receipt in
+            guard let self, !self.retired else { return }
+            self.announce(receipt.message, file: receipt.file)
+        }.store(in: &bag)
+        return reports
+    }
+}
+
+protocol ExportDestination: Sendable {
+    func write(_ data: Data, to file: URL) throws
+}
+
+private struct AtomicExportDestination: ExportDestination {
+    func write(_ data: Data, to file: URL) throws {
+        try data.write(to: file, options: .atomic)
     }
 }
 
@@ -95,16 +133,15 @@ private enum ExportSnapshot: Sendable {
 /// The blocking write runs on a serial queue, off both the main actor and
 /// Swift's cooperative executor. Its inputs contain no live window or store.
 struct ExportWriter: Sendable {
-    typealias Write = @Sendable (Data, URL) throws -> Void
     private let queue = DispatchQueue(label: "Search.FileExports", qos: .userInitiated)
-    let write: Write
+    let destination: any ExportDestination
 
     fileprivate func save(_ contents: ExportSnapshot, to file: URL) async throws -> String {
         try await withCheckedThrowingContinuation { reply in
             queue.async {
                 reply.resume(with: Result {
                     let (data, message) = try contents.encode(for: file)
-                    try write(data, file)
+                    try destination.write(data, to: file)
                     return message
                 })
             }
