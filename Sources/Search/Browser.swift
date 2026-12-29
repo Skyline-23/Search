@@ -1675,7 +1675,7 @@ final class Browser: NSObject, ObservableObject {
         // own accounts, never the page's.
         let accountsHost = FormRelay.accountsHost(page: host, frame: tab.fieldFrameHost, signInFrame: tab.signInFrameFocused)
         var kept = prefs.fillsPasswords && passwords
-            ? Vault.kept(matching: accountsHost, wide: wide).filter { !inTheClear || $0.clear } : []
+            ? signIn.passwords.accounts(accountsHost, wide).filter { !inTheClear || $0.clear } : []
         // The account whose name the step before was sent with comes first:
         // the password page of a sign-in that asks for the name first.
         if let given = tab.givenName(),
@@ -1687,7 +1687,7 @@ final class Browser: NSObject, ObservableObject {
         let known = kept
         // A page waiting for a passkey has it under its sign-in's boxes, not
         // under a box for your address.
-        let passkeys = fill == nil ? Passkeys.shared.offered(in: tab.built) : []
+        let passkeys = fill == nil ? signIn.passkeys.offered(in: tab.built) : []
         // The Mac's Passwords app, when turned on: an https page of an
         // ordinary tab only, asked about by its own host. Paired, its names
         // join the list when the helper answers; not yet, a row offers to
@@ -2108,9 +2108,8 @@ final class Browser: NSObject, ObservableObject {
         let spot: CGRect
     }
 
-    /// The Passwords app's connection. One for the whole app; a test gives
-    /// its own, with a made-up helper.
-    var applePasswords = ApplePasswords.shared
+    private let signIn: SignInServices
+    var applePasswords: ApplePasswords { signIn.apple }
     private var pairingWatch: AnyCancellable?
 
     func beginApplePairing(on tab: Tab.ID, at spot: CGRect) {
@@ -2173,7 +2172,7 @@ final class Browser: NSObject, ObservableObject {
             fill(login, into: tab, host: list.host, clear: list.clear, frame: frame)
             return
         }
-        Vault.FillProof.ask(list.host, shy: tab.shy) { [weak self, weak tab] ok in
+        signIn.passwords.ask(list.host, tab.shy) { [weak self, weak tab] ok in
             guard ok, let self, let tab else { return }
             self.fill(login, into: tab, host: list.host, clear: list.clear, frame: frame)
         }
@@ -2188,16 +2187,16 @@ final class Browser: NSObject, ObservableObject {
               (tab.pageAddress?.scheme?.lowercased() == "http") == clear,
               frame.map({ FormRelay.sameSiteFrame(scheme: $0.securityOrigin.protocol, host: $0.securityOrigin.host, as: tab.pageAddress) }) ?? true
         else { return }
-        guard let login = Vault.login(kept) else {
+        guard let login = signIn.passwords.login(kept) else {
             announce("The keychain refused it")
             return
         }
-        tab.fill(user: login.user, password: login.password, onlyOn: tab.pageAddress, in: frame) { [weak self] worked in
+        tab.fill(user: login.user, password: login.password, onlyOn: tab.pageAddress, in: frame) { [weak self, touch = signIn.passwords.touch] worked in
             guard worked else {
                 self?.announce("Couldn't find the sign-in fields anymore")
                 return
             }
-            Vault.touch(kept)
+            touch(kept)
         }
     }
 
@@ -2212,7 +2211,7 @@ final class Browser: NSObject, ObservableObject {
               (tab.pageAddress?.scheme?.lowercased() == "http") == list.clear
         else { return }
         pickedInto = tab.id
-        Passkeys.shared.sign(in: web, with: passkey.id)
+        signIn.passkeys.sign(in: web, with: passkey.id)
     }
 
     /// Escape: the list goes, and stays away while the caret stays in the
@@ -4360,7 +4359,8 @@ final class Browser: NSObject, ObservableObject {
 
     /// `record`: another window's, from windows.json or ⇧⌘T, or a new
     /// window's, empty.
-    init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
+    init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false, signIn: SignInServices) {
+        self.signIn = signIn
         self.privateWindow = privateWindow
         self.websitePopup = websitePopup
         // The profile of the space the window shows: the one it was in, or

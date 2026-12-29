@@ -1652,7 +1652,7 @@ struct SettingsPanel: View {
         case "devtools":
             DevToolsPackageList().under()
         case "passwords.apple":
-            ApplePasswordsCard(prefs: prefs, bare: true)
+            ApplePasswordsCard(prefs: prefs, bare: true, apple: browser.applePasswords)
                 .under()
         case "contacts.fill":
             if !searched, prefs.fillsCards { SavedCardsSettings(browser: browser).under() }

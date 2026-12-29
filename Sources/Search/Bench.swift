@@ -4490,11 +4490,6 @@ final class Bench {
             guard Store.testing else { answer(["error": "appleoffer only works on a --test run"]); return }
             if let on = request["asks"] as? Bool {
                 ApplePasswordsOffer.benchAsks = on
-                if on, browser.applePasswords.standIn == nil {
-                    let link = StandInLink()
-                    browser.applePasswords = ApplePasswords(makeLink: { link })
-                    browser.applePasswords.standIn = link
-                }
             }
             if let on = request["helper"] as? Bool { ApplePasswordsOffer.benchHelper = on }
             if request["forget"] as? Bool == true { browser.applePasswordsOffer.forget(); browser.prefs.applePasswords = false }
@@ -8976,6 +8971,18 @@ final class LoopClock: @unchecked Sendable {
 /// counts that it did, and never answers, so a pairing begun from the offer
 /// waits for a code that never comes. Apple's own is never run from a test.
 final class StandInLink: AppleLink {
+    @MainActor static func connection() -> ApplePasswords {
+        let link = StandInLink()
+        let apple = ApplePasswords(makeLink: {
+            guard ApplePasswordsOffer.benchAsks else {
+                throw ApplePasswords.Unavailable(errorDescription: "Apple's Passwords helper isn't run in a test")
+            }
+            return link
+        })
+        apple.standIn = link
+        return apple
+    }
+
     var onMessage: (([String: Any]) -> Void)?
     var onEnd: (() -> Void)?
     private(set) var starts = 0

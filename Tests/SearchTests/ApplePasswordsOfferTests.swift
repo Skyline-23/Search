@@ -117,10 +117,9 @@ final class ApplePasswordsOfferTests: XCTestCase {
     // MARK: - the row in the list
 
     private func browser() -> Browser {
-        let browser = Browser(record: WindowRecord())
-        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
         let link = StandInLink()
-        browser.applePasswords = ApplePasswords(makeLink: { link })
+        let browser = Browser(testAppleLink: link)
+        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
         browser.applePasswords.standIn = link
         return browser
     }

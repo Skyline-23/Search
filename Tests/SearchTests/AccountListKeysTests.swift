@@ -25,10 +25,9 @@ final class AccountListKeysTests: XCTestCase {
     override func tearDown() { store.removePersistentDomain(forName: suite) }
 
     private func browser() -> Browser {
-        let browser = Browser(record: WindowRecord())
-        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
         let link = StandInLink()
-        browser.applePasswords = ApplePasswords(makeLink: { link })
+        let browser = Browser(testAppleLink: link)
+        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
         browser.applePasswords.standIn = link
         return browser
     }
@@ -128,11 +127,10 @@ final class AccountListKeysTests: XCTestCase {
     /// Return on it, or a click: the list goes and the helper is asked to
     /// bring up the app on the page's host.
     func testReturnOnOpenPasswordsApp() {
-        let browser = Browser(record: WindowRecord())
+        let link = OpenRecorder()
+        let browser = Browser(testAppleLink: link)
         defer { browser.closeAll() }
         browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
-        let link = OpenRecorder()
-        browser.applePasswords = ApplePasswords(makeLink: { link })
         let tab = UUID()
         browser.activeID = tab
         var up = Browser.Suggesting(tab: tab, spot: CGRect(x: 40, y: 120, width: 280, height: 30), logins: [],

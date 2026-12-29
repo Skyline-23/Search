@@ -1917,9 +1917,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testCardPairsAndGoes() async throws {
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         defer { browser.closeAll() }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         let tab = UUID()
         browser.beginApplePairing(on: tab, at: CGRect(x: 10, y: 20, width: 200, height: 30))
         XCTAssertEqual(browser.applePairing?.tab, tab)
@@ -1937,9 +1936,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testCancelStopsTheHelper() async throws {
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         defer { browser.closeAll() }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         browser.beginApplePairing(on: UUID(), at: .zero)
         try await settle { browser.applePasswords.state == .code }
         browser.endApplePairing(paired: false)
@@ -1951,9 +1949,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testCancelKeepsAPairingAlreadyMade() async throws {
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         defer { browser.closeAll() }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         await browser.applePasswords.connect()
         await browser.applePasswords.enter("246810")
         browser.beginApplePairing(on: UUID(), at: .zero)
@@ -1999,7 +1996,11 @@ final class ApplePairingTests: XCTestCase {
         let picked = flow == .autofill
         let updating = changing || flow == .enterExisting
         guard #available(macOS 15.4, *) else { return }
-        let browser = Browser(record: WindowRecord())
+        let fake = FakeHelper(code: "246810")
+        if nameless {
+            fake.loginUsers = ["ada@example.test", "other@example.test"]
+        }
+        let browser = Browser(testAppleLink: fake)
         let prefs = browser.prefs
         let saved = (prefs.fillsPasswords, prefs.savesPasswords, prefs.applePasswords,
                      prefs.savesToApplePasswords, prefs.generatesPasswords)
@@ -2013,11 +2014,6 @@ final class ApplePairingTests: XCTestCase {
         prefs.applePasswords = true
         prefs.savesToApplePasswords = true
         prefs.generatesPasswords = true
-        let fake = FakeHelper(code: "246810")
-        if nameless {
-            fake.loginUsers = ["ada@example.test", "other@example.test"]
-        }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         await browser.applePasswords.connect()
         await browser.applePasswords.enter(fake.code)
         let tab = browser.newTab(), web = tab.web
@@ -2101,7 +2097,7 @@ final class ApplePairingTests: XCTestCase {
     func testAppleSaveOfferUsesTheSubmittedOriginAndRequiresAChoice() async throws {
         guard #available(macOS 15.4, *) else { return }
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
         defer {
@@ -2111,7 +2107,6 @@ final class ApplePairingTests: XCTestCase {
         prefs.savesPasswords = true
         prefs.applePasswords = true
         prefs.savesToApplePasswords = false
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         let (tab, _) = try page(in: browser, "https://finished.example.test/")
         let origin = "https://login.example.test:8443"
         func submit(_ user: String, origin: String?) {
@@ -2145,7 +2140,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testExistingAppleLoginAsksForAnUpdateEvenOnAnOrdinarySignIn() async throws {
         guard #available(macOS 15.4, *) else { return }
-        let browser = Browser(record: WindowRecord())
+        let fake = FakeHelper(code: "246810")
+        let browser = Browser(testAppleLink: fake)
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
         defer {
@@ -2155,8 +2151,6 @@ final class ApplePairingTests: XCTestCase {
         prefs.savesPasswords = true
         prefs.applePasswords = true
         prefs.savesToApplePasswords = true
-        let fake = FakeHelper(code: "246810")
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         let (tab, _) = try page(in: browser, "https://example.test/")
         let login = Login(host: "example.test", user: "ada@example.test", password: "new-fixture", used: nil, clear: false)
         let origin = "https://example.test"
@@ -2186,7 +2180,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testWebKitPasswordChangeWaitsForConfirmation() async throws {
         guard #available(macOS 15.4, *) else { return }
-        let browser = Browser(record: WindowRecord())
+        let fake = FakeHelper(code: "246810")
+        let browser = Browser(testAppleLink: fake)
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
         defer {
@@ -2196,8 +2191,6 @@ final class ApplePairingTests: XCTestCase {
         prefs.savesPasswords = true
         prefs.applePasswords = true
         prefs.savesToApplePasswords = true
-        let fake = FakeHelper(code: "246810")
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         await browser.applePasswords.connect()
         await browser.applePasswords.enter(fake.code)
         let tab = browser.newTab(), web = tab.web
@@ -2232,7 +2225,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testWebKitSignInAndSignUpOfferNewAccountsToApple() async throws {
         guard #available(macOS 15.4, *) else { return }
-        let browser = Browser(record: WindowRecord())
+        let fake = FakeHelper(code: "246810")
+        let browser = Browser(testAppleLink: fake)
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
         defer {
@@ -2242,8 +2236,6 @@ final class ApplePairingTests: XCTestCase {
         prefs.savesPasswords = true
         prefs.applePasswords = true
         prefs.savesToApplePasswords = true
-        let fake = FakeHelper(code: "246810")
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         await browser.applePasswords.connect()
         await browser.applePasswords.enter(fake.code)
         let origin = "https://login.example.test"
@@ -2287,9 +2279,8 @@ final class ApplePairingTests: XCTestCase {
     /// accounts under it, a pick, the code asked for.
     func testACodeBoxHangsItsAccountsAndAPickAsksForTheCode() async throws {
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         defer { browser.closeAll(); browser.prefs.applePasswords = false }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         let (tab, spot) = try page(in: browser, "https://sso.example.test/otp")
 
         // Off: nothing asked, nothing up.
@@ -2338,9 +2329,8 @@ final class ApplePairingTests: XCTestCase {
     /// kept for this very host. The helper's account here is example.test's.
     func testAGuessedCodeBoxGetsThisHostsCodesAloneAndNoConnectRow() async throws {
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         defer { browser.closeAll(); browser.prefs.applePasswords = false }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         browser.prefs.applePasswords = true
         let (sub, spot) = try page(in: browser, "https://sso.example.test/otp")
 
@@ -2372,9 +2362,8 @@ final class ApplePairingTests: XCTestCase {
 
     func testAnotherSitesCodeIsNotOfferedAndNotInAPrivateTabOrPlainHttp() async throws {
         let fake = FakeHelper(code: "246810")
-        let browser = Browser(record: WindowRecord())
+        let browser = Browser(testAppleLink: fake)
         defer { browser.closeAll(); browser.prefs.applePasswords = false }
-        browser.applePasswords = ApplePasswords(makeLink: { fake })
         browser.prefs.applePasswords = true
         await browser.applePasswords.connect()
         await browser.applePasswords.enter("246810")

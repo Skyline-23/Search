@@ -7,7 +7,7 @@ struct ApplePasswordsCard: View {
     @ObservedObject var prefs: Preferences
     /// Under Settings' own row for the switch: only the pairing, once on.
     var bare = false
-    @ObservedObject private var apple = ApplePasswords.shared
+    @ObservedObject var apple: ApplePasswords
     @State private var code = ""
     @FocusState private var typing: Bool
     private static let fillPrompt = "Turn on Fill in sign-ins in Passwords settings to see Apple Passwords suggestions."
