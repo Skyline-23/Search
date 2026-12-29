@@ -27,6 +27,7 @@ import SQLite3
 
 enum WebKitBrowser {
     struct Source: Identifiable, Hashable {
+        let locations: ImportLocations
         enum Kind: Hashable { case orion, safari }
         let name: String
         let kind: Kind
@@ -35,10 +36,8 @@ enum WebKitBrowser {
 
         var id: String { name }
         var root: URL {
-            if kind == .safari, !Store.testing {
-                return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari", isDirectory: true)
-            }
-            return Chromium.base.appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath()
+            if kind == .safari { return locations.safari }
+            return locations.support.appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath()
         }
 
         /// Each profile's folder, the first one first. Safari's one is its
@@ -81,11 +80,13 @@ enum WebKitBrowser {
         }
     }
 
-    static let known: [Source] = [
-        Source(name: "Orion", kind: .orion, folder: "Orion"),
-        Source(name: "Orion RC", kind: .orion, folder: "Orion RC"),
-        Source(name: "Safari", kind: .safari, folder: "Safari"),
-    ]
+    static func known(in locations: ImportLocations) -> [Source] {
+        [
+            Source(locations: locations, name: "Orion", kind: .orion, folder: "Orion"),
+            Source(locations: locations, name: "Orion RC", kind: .orion, folder: "Orion RC"),
+            Source(locations: locations, name: "Safari", kind: .safari, folder: "Safari"),
+        ]
+    }
 
     /// Whether a file opens for reading: macOS refuses Safari's without
     /// Full Disk Access, and asks nobody about it.
@@ -95,8 +96,8 @@ enum WebKitBrowser {
         return true
     }
 
-    static func installed() -> [Source] {
-        known.filter { !$0.profiles.isEmpty }
+    static func installed(in locations: ImportLocations) -> [Source] {
+        known(in: locations).filter { !$0.profiles.isEmpty }
     }
 
     // MARK: - bookmarks

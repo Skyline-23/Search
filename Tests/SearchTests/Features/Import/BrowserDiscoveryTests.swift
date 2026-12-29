@@ -3,13 +3,15 @@ import XCTest
 @testable import Search
 
 final class BrowserDiscoveryTests: XCTestCase {
+    private lazy var locations = isolatedImportLocations()
+
     func testExtensionOnlyProfileIsDiscoverable() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("search-import-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let extensions = root.appendingPathComponent("Default/Extensions", isDirectory: true)
         let id = "dfpnncgnidnmgipnpgfgfdmanngkhblg"
         try FileManager.default.createDirectory(at: extensions.appendingPathComponent(id), withIntermediateDirectories: true)
-        let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "", rootOverride: root)
+        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "", rootOverride: root)
 
         XCTAssertEqual(source.profiles.map(\.lastPathComponent), ["Default"])
         XCTAssertEqual(Chromium.preview(of: source, profile: "Default").extensions, [id])
@@ -22,7 +24,7 @@ final class BrowserDiscoveryTests: XCTestCase {
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         try Data().write(to: profile.appendingPathComponent("Login Data"))
         try Data("{}".utf8).write(to: profile.appendingPathComponent("Bookmarks"))
-        let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "", importsPasswords: false, rootOverride: root)
+        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "", importsPasswords: false, rootOverride: root)
 
         XCTAssertEqual(source.profiles.map(\.lastPathComponent), ["Default"])
         XCTAssertTrue(source.files().isEmpty)
@@ -37,7 +39,7 @@ final class BrowserDiscoveryTests: XCTestCase {
     /// The browsers added for coming from anywhere, found where they keep
     /// their data, and a Gecko profile found once however its folder is spelled.
     func testMoreBrowsersAreFoundOnceEach() throws {
-        let base = Chromium.base
+        let base = locations.support
         let made = ["Naver/Whale/Default", "Thorium/Default", "Yandex/YandexBrowser/Default",
                     "com.openai.atlas/browser-data/host/user-abc123", "Island/Default"]
         let gecko = ["Zen/Profiles/one.Default (release)", "LibreWolf/Profiles/lw.default", "Floorp/Profiles/fp.default",
@@ -55,32 +57,32 @@ final class BrowserDiscoveryTests: XCTestCase {
             try FileManager.default.createDirectory(at: at, withIntermediateDirectories: true)
             try Data().write(to: at.appendingPathComponent("places.sqlite"))
         }
-        let names = Set(ImportSource.installed().map(\.name))
+        let names = Set(ImportSource.installed(in: locations).map(\.name))
         for name in ["Naver Whale", "Thorium", "Yandex", "ChatGPT Atlas", "Island", "Zen", "LibreWolf", "Floorp", "Waterfox", "Mullvad Browser"] {
             XCTAssertTrue(names.contains(name), name)
         }
-        XCTAssertFalse(ImportSource.installed().first { $0.name == "Yandex" }?.importsPasswords ?? true)
-        XCTAssertEqual(ImportSource.installed().first { $0.name == "ChatGPT Atlas" }?.profiles.map(\.id), ["user-abc123"])
-        let found = Dictionary(uniqueKeysWithValues: ImportSource.installed().map { ($0.name, $0.canBring) })
+        XCTAssertFalse(ImportSource.installed(in: locations).first { $0.name == "Yandex" }?.importsPasswords ?? true)
+        XCTAssertEqual(ImportSource.installed(in: locations).first { $0.name == "ChatGPT Atlas" }?.profiles.map(\.id), ["user-abc123"])
+        let found = Dictionary(uniqueKeysWithValues: ImportSource.installed(in: locations).map { ($0.name, $0.canBring) })
         XCTAssertEqual(found["Zen"], ["bookmarks", "history", "passwords", "spaces & pins", "open tabs"])
         XCTAssertEqual(found["LibreWolf"], ["bookmarks", "history", "passwords", "open tabs"])
         XCTAssertEqual(found["Yandex"], ["bookmarks", "history", "open tabs"])
         XCTAssertEqual(found["Thorium"], ["bookmarks", "history", "passwords", "open tabs"])
-        XCTAssertEqual(ImportSource.installed().first { $0.name == "Zen" }?.canBringLine.hasPrefix("Bookmarks, history"), true)
+        XCTAssertEqual(ImportSource.installed(in: locations).first { $0.name == "Zen" }?.canBringLine.hasPrefix("Bookmarks, history"), true)
         XCTAssertNil(found["Vivaldi"], "a browser that isn't here isn't listed")
-        let zen = try XCTUnwrap(Mozilla.known.first { $0.name == "Zen" })
+        let zen = try XCTUnwrap(Mozilla.known(in: locations).first { $0.name == "Zen" })
         XCTAssertEqual(zen.files.count, 1, "\"zen\" and \"Zen\" are one folder here, and its profile is read once")
     }
 
     func testChosenFolderIsIgnoredByTestRunsAndNeverPersisted() {
-        let source = Chromium.Source(name: "Fixture-\(UUID().uuidString)", folder: "Fixture", service: "", account: "", app: "")
+        let source = Chromium.Source(locations: locations, name: "Fixture-\(UUID().uuidString)", folder: "Fixture", service: "", account: "", app: "")
         let selected = FileManager.default.temporaryDirectory.appendingPathComponent("other-browser")
 
         Chromium.useForSession(selected, for: source)
 
         XCTAssertTrue(Store.testing)
         XCTAssertNil(Chromium.chosenRoot(for: source.name))
-        XCTAssertEqual(source.root, Chromium.base.appendingPathComponent(source.folder, isDirectory: true))
+        XCTAssertEqual(source.root, locations.support.appendingPathComponent(source.folder, isDirectory: true))
         XCTAssertNil(Store.settings.string(forKey: "import.folder.\(source.name)"))
     }
 
@@ -88,7 +90,7 @@ final class BrowserDiscoveryTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        var source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "")
+        var source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "")
         source.rootOverride = root
         let empty = source.discovery
         XCTAssertTrue(empty.profiles.isEmpty)
@@ -112,7 +114,7 @@ final class BrowserDiscoveryTests: XCTestCase {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
             try? FileManager.default.removeItem(at: root)
         }
-        var source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "")
+        var source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "")
         source.rootOverride = root
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: root.path)
         let denied = source.discovery
@@ -141,7 +143,7 @@ final class BrowserDiscoveryTests: XCTestCase {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: denied.path)
             try? FileManager.default.removeItem(at: root)
         }
-        var source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "")
+        var source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "")
         source.rootOverride = root
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: denied.path)
 
@@ -163,7 +165,7 @@ final class BrowserDiscoveryTests: XCTestCase {
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Default"), withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: root.appendingPathComponent("Local State"))
         defer { try? FileManager.default.removeItem(at: root) }
-        var source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "")
+        var source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "")
         source.rootOverride = root
         XCTAssertTrue(source.discovery.profiles.isEmpty)
         XCTAssertNil(source.discovery.error)
@@ -178,7 +180,7 @@ final class BrowserDiscoveryTests: XCTestCase {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: profile.path)
             try? FileManager.default.removeItem(at: root)
         }
-        var source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "")
+        var source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "")
         source.rootOverride = root
         // Traversal and a known file remain readable even without listing the directory.
         try FileManager.default.setAttributes([.posixPermissions: 0o100], ofItemAtPath: profile.path)

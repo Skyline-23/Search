@@ -113,10 +113,8 @@ enum ImportSidebars {
 // MARK: - Ardia
 
 enum Ardia {
-    /// Its folder under Chromium.base (a test run's own Import folder).
-    static var folder: URL { Chromium.base.appendingPathComponent("com.ardia.browser", isDirectory: true) }
-
-    static func sidebar(profile wanted: String?) -> ArcSidebar? {
+    static func sidebar(in locations: ImportLocations, profile wanted: String?) -> ArcSidebar? {
+        let folder = locations.support.appendingPathComponent("com.ardia.browser", isDirectory: true)
         guard let top = ImportSidebars.json(folder.appendingPathComponent("session.json"), inside: folder) as? [String: Any]
         else { return nil }
         return parse(top, profile: wanted)
@@ -231,15 +229,22 @@ enum Ardia {
 
 // MARK: - Yab
 
-enum Yab {
-    static var folder: URL { Chromium.base.appendingPathComponent("Yab", isDirectory: true) }
+struct Yab {
+    private let folder: URL
+    private let fixture: Bool
+
+    init(locations: ImportLocations) {
+        folder = locations.support.appendingPathComponent("Yab", isDirectory: true)
+        fixture = locations.requests != nil
+    }
+
     static let firstID = "00000000-0000-0000-0000-000000000001"
     static let sharedID = "00000000-0000-0000-0000-000000000A11"
 
     /// Yab's Settings › Spaces › Pins in every space. A test run's made-up
     /// Yab says so in a file of its own, never in the real preferences.
-    static var pinsInEverySpace: Bool {
-        if Store.testing {
+    var pinsInEverySpace: Bool {
+        if fixture {
             return (ImportSidebars.json(folder.appendingPathComponent("settings.json"), inside: folder) as? [String: Any])?["pins.everySpace"] as? Bool == true
         }
         return UserDefaults(suiteName: "dev.serafim.fast")?.bool(forKey: "pins.everySpace") == true
@@ -247,18 +252,18 @@ enum Yab {
 
     /// The Chromium folder the spaces signing in where the first one does
     /// use: the profile that is "Default" for the import.
-    static var sharedFolder: String {
-        let receipt = ImportSidebars.json(folder.appendingPathComponent("ChromiumProfiles/\(firstID)-shared.json"), inside: folder)
+    var sharedFolder: String {
+        let receipt = ImportSidebars.json(folder.appendingPathComponent("ChromiumProfiles/\(Self.firstID)-shared.json"), inside: folder)
         let physical = ImportSidebars.text((receipt as? [String: Any])?["physical"])
-        return "space-" + (physical ?? firstID).uppercased()
+        return "space-" + (physical ?? Self.firstID).uppercased()
     }
 
-    static func sidebar(profile wanted: String?) -> ArcSidebar? {
+    func sidebar(profile wanted: String?) -> ArcSidebar? {
         let listed = ImportSidebars.json(folder.appendingPathComponent("spaces.json"), inside: folder) as? [Any]
         let hasFirst = FileManager.default.fileExists(atPath: folder.appendingPathComponent("session.json").path)
         guard listed != nil || hasFirst else { return nil }
         let spaces = listed?.compactMap { $0 as? [String: Any] } ?? []
-        return parse(spaces.isEmpty ? [["id": firstID, "name": "Personal"]] : spaces, profile: wanted,
+        return Self.parse(spaces.isEmpty ? [["id": Self.firstID, "name": "Personal"]] : spaces, profile: wanted,
                      tabs: { entries(folder.appendingPathComponent($0)) }, everySpace: pinsInEverySpace,
                      sharedFolder: sharedFolder, ownFolder: ownFolder)
     }
@@ -307,13 +312,13 @@ enum Yab {
         return sidebar
     }
 
-    private static func entries(_ file: URL) -> [[String: Any]] {
+    private func entries(_ file: URL) -> [[String: Any]] {
         ((ImportSidebars.json(file, inside: folder) as? [String: Any])?["tabs"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
     }
 
     /// The Chromium folder a space with sign-ins of its own uses: the one
     /// its receipt names, else the one of its id, when it is there.
-    private static func ownFolder(_ id: String) -> String? {
+    private func ownFolder(_ id: String) -> String? {
         let receipt = ImportSidebars.json(folder.appendingPathComponent("ChromiumProfiles/\(id)-named.json"), inside: folder)
         let physical = ImportSidebars.text((receipt as? [String: Any])?["physical"])
         let chromium = folder.appendingPathComponent("Chromium", isDirectory: true)
@@ -610,8 +615,8 @@ extension ImportSource {
     func moreSidebar(profile: String?) -> ArcSidebar? {
         guard case .chromium(let source) = self else { return nil }
         switch source.name {
-        case "Ardia": return Ardia.sidebar(profile: profile)
-        case "Yab": return Yab.sidebar(profile: profile)
+        case "Ardia": return Ardia.sidebar(in: source.locations, profile: profile)
+        case "Yab": return Yab(locations: source.locations).sidebar(profile: profile)
         case "Dia": return DiaTabs.sidebar(in: source, profile: profile)
         default: return nil
         }
@@ -636,7 +641,7 @@ extension ImportSource {
     var sidebarProfileNames: [String: String] {
         guard case .chromium(let source) = self, ["Ardia", "Yab"].contains(source.name),
               var names = moreSidebar(profile: nil)?.profileNames else { return [:] }
-        if source.name == "Yab", let shared = names.removeValue(forKey: "Default") { names[Yab.sharedFolder] = shared }
+        if source.name == "Yab", let shared = names.removeValue(forKey: "Default") { names[Yab(locations: source.locations).sharedFolder] = shared }
         return names
     }
 

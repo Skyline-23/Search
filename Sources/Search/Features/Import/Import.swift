@@ -22,6 +22,7 @@ enum Chromium {
     private static let encryptedBookmarks = "EncryptedBookmarks2"
 
     struct Source: Identifiable, Hashable {
+        let locations: ImportLocations
         let name: String
         /// Under ~/Library/Application Support.
         let folder: String
@@ -43,7 +44,7 @@ enum Chromium {
             if !Store.testing, let selected = Chromium.chosenRoot(for: name) {
                 return selected
             }
-            return Chromium.base.appendingPathComponent(folder, isDirectory: true)
+            return locations.support.appendingPathComponent(folder, isDirectory: true)
         }
 
         /// Every profile: a folder holding passwords, bookmarks, history or
@@ -137,60 +138,53 @@ enum Chromium {
 
         /// Whether the app is in /Applications or ~/Applications.
         var appInstalled: Bool {
-            let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
-            return [URL(fileURLWithPath: "/Applications"), home].contains {
+            locations.applications.contains {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent(app).path)
             }
         }
     }
 
-    static let known: [Source] = [
-        Source(name: "Dia", folder: "Dia/User Data", service: "Dia Safe Storage", account: "Dia", app: "Dia.app"),
-        Source(name: "Chrome", folder: "Google/Chrome", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome.app"),
-        Source(name: "ego lite", folder: "Citro Labs/ego lite", service: "", account: "", app: "ego lite.app", importsPasswords: false),
-        Source(name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"),
-        Source(name: "Brave", folder: "BraveSoftware/Brave-Browser", service: "Brave Safe Storage", account: "Brave", app: "Brave Browser.app"),
-        Source(name: "Edge", folder: "Microsoft Edge", service: "Microsoft Edge Safe Storage", account: "Microsoft Edge", app: "Microsoft Edge.app"),
-        Source(name: "Vivaldi", folder: "Vivaldi", service: "Vivaldi Safe Storage", account: "Vivaldi", app: "Vivaldi.app"),
-        Source(name: "Chromium", folder: "Chromium", service: "Chromium Safe Storage", account: "Chromium", app: "Chromium.app"),
-        // Chrome's other channels keep their own data, and share Chrome's key.
-        Source(name: "Chrome Beta", folder: "Google/Chrome Beta", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Beta.app"),
-        Source(name: "Chrome Dev", folder: "Google/Chrome Dev", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Dev.app"),
-        Source(name: "Chrome Canary", folder: "Google/Chrome Canary", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Canary.app"),
-        // Opera keeps its one profile in its own folder, not in one inside it.
-        Source(name: "Opera", folder: "com.operasoftware.Opera", service: "Opera Safe Storage", account: "Opera", app: "Opera.app"),
-        Source(name: "Opera GX", folder: "com.operasoftware.OperaGX", service: "Opera Safe Storage", account: "Opera", app: "Opera GX.app"),
-        Source(name: "Helium", folder: "net.imput.helium", service: "Helium Storage Key", account: "Helium", app: "Helium.app"),
-        Source(name: "Comet", folder: "Comet", service: "Comet Safe Storage", account: "Comet", app: "Comet.app"),
-        Source(name: "Thorium", folder: "Thorium", service: "Thorium Safe Storage", account: "Thorium", app: "Thorium.app"),
-        Source(name: "Naver Whale", folder: "Naver/Whale", service: "Whale Safe Storage", account: "Whale", app: "Whale.app"),
-        Source(name: "Island", folder: "Island", service: "Island Safe Storage", account: "Island", app: "Island.app"),
-        Source(name: "Sidekick", folder: "Sidekick", service: "Sidekick Safe Storage", account: "Sidekick", app: "Sidekick.app"),
-        // Yandex keeps its passwords in a store of its own ("Ya Passman
-        // Data", behind a second key), and ChatGPT Atlas keeps its key where
-        // only OpenAI's apps may read it: their bookmarks, history and open
-        // tabs still come. Atlas's profiles are "user-…" folders.
-        Source(name: "Yandex", folder: "Yandex/YandexBrowser", service: "", account: "", app: "Yandex.app", importsPasswords: false),
-        Source(name: "ChatGPT Atlas", folder: "com.openai.atlas/browser-data/host", service: "", account: "", app: "ChatGPT Atlas.app",
-               importsPasswords: false),
-        // Arc-like browsers on Chromium, each with its spaces in files of
-        // its own beside its Chromium folder (ImportSidebars.swift). Yab
-        // keeps its passwords in keychain items of its own, not Chromium's.
-        Source(name: "Ardia", folder: "com.ardia.browser/Chromium", service: "Ardia Safe Storage", account: "Ardia", app: "Ardia.app"),
-        Source(name: "Yab", folder: "Yab/Chromium", service: "", account: "", app: "Yab.app", importsPasswords: false),
-    ]
-
-    /// Where browsers keep their data: ~/Library/Application Support. A test
-    /// run reads made-up profiles from its own folder instead, never a real
-    /// browser's.
-    static var base: URL {
-        if Store.testing { return Store.folder.appendingPathComponent("Import", isDirectory: true) }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static func known(in locations: ImportLocations) -> [Source] {
+        [
+            Source(locations: locations, name: "Dia", folder: "Dia/User Data", service: "Dia Safe Storage", account: "Dia", app: "Dia.app"),
+            Source(locations: locations, name: "Chrome", folder: "Google/Chrome", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome.app"),
+            Source(locations: locations, name: "ego lite", folder: "Citro Labs/ego lite", service: "", account: "", app: "ego lite.app", importsPasswords: false),
+            Source(locations: locations, name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"),
+            Source(locations: locations, name: "Brave", folder: "BraveSoftware/Brave-Browser", service: "Brave Safe Storage", account: "Brave", app: "Brave Browser.app"),
+            Source(locations: locations, name: "Edge", folder: "Microsoft Edge", service: "Microsoft Edge Safe Storage", account: "Microsoft Edge", app: "Microsoft Edge.app"),
+            Source(locations: locations, name: "Vivaldi", folder: "Vivaldi", service: "Vivaldi Safe Storage", account: "Vivaldi", app: "Vivaldi.app"),
+            Source(locations: locations, name: "Chromium", folder: "Chromium", service: "Chromium Safe Storage", account: "Chromium", app: "Chromium.app"),
+            // Chrome's other channels keep their own data, and share Chrome's key.
+            Source(locations: locations, name: "Chrome Beta", folder: "Google/Chrome Beta", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Beta.app"),
+            Source(locations: locations, name: "Chrome Dev", folder: "Google/Chrome Dev", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Dev.app"),
+            Source(locations: locations, name: "Chrome Canary", folder: "Google/Chrome Canary", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Canary.app"),
+            // Opera keeps its one profile in its own folder, not in one inside it.
+            Source(locations: locations, name: "Opera", folder: "com.operasoftware.Opera", service: "Opera Safe Storage", account: "Opera", app: "Opera.app"),
+            Source(locations: locations, name: "Opera GX", folder: "com.operasoftware.OperaGX", service: "Opera Safe Storage", account: "Opera", app: "Opera GX.app"),
+            Source(locations: locations, name: "Helium", folder: "net.imput.helium", service: "Helium Storage Key", account: "Helium", app: "Helium.app"),
+            Source(locations: locations, name: "Comet", folder: "Comet", service: "Comet Safe Storage", account: "Comet", app: "Comet.app"),
+            Source(locations: locations, name: "Thorium", folder: "Thorium", service: "Thorium Safe Storage", account: "Thorium", app: "Thorium.app"),
+            Source(locations: locations, name: "Naver Whale", folder: "Naver/Whale", service: "Whale Safe Storage", account: "Whale", app: "Whale.app"),
+            Source(locations: locations, name: "Island", folder: "Island", service: "Island Safe Storage", account: "Island", app: "Island.app"),
+            Source(locations: locations, name: "Sidekick", folder: "Sidekick", service: "Sidekick Safe Storage", account: "Sidekick", app: "Sidekick.app"),
+            // Yandex keeps its passwords in a store of its own ("Ya Passman
+            // Data", behind a second key), and ChatGPT Atlas keeps its key where
+            // only OpenAI's apps may read it: their bookmarks, history and open
+            // tabs still come. Atlas's profiles are "user-…" folders.
+            Source(locations: locations, name: "Yandex", folder: "Yandex/YandexBrowser", service: "", account: "", app: "Yandex.app", importsPasswords: false),
+            Source(locations: locations, name: "ChatGPT Atlas", folder: "com.openai.atlas/browser-data/host", service: "", account: "", app: "ChatGPT Atlas.app",
+                   importsPasswords: false),
+            // Arc-like browsers on Chromium, each with its spaces in files of
+            // its own beside its Chromium folder (ImportSidebars.swift). Yab
+            // keeps its passwords in keychain items of its own, not Chromium's.
+            Source(locations: locations, name: "Ardia", folder: "com.ardia.browser/Chromium", service: "Ardia Safe Storage", account: "Ardia", app: "Ardia.app"),
+            Source(locations: locations, name: "Yab", folder: "Yab/Chromium", service: "", account: "", app: "Yab.app", importsPasswords: false),
+        ]
     }
 
     /// Only the browsers actually on this Mac, with something to read.
-    static func installed() -> [Source] {
-        known.filter { !$0.profiles.isEmpty }
+    static func installed(in locations: ImportLocations) -> [Source] {
+        known(in: locations).filter { !$0.profiles.isEmpty }
     }
 
     /// A picked folder is trusted only while this process is running. A saved
@@ -248,9 +242,9 @@ enum Chromium {
     }
 
     /// Keep read failures visible even when another profile can be imported.
-    static func unreadable() -> [Unavailable] {
+    static func unreadable(in locations: ImportLocations) -> [Unavailable] {
         guard !Store.testing else { return [] }
-        return known.filter(\.appInstalled).compactMap { source in
+        return known(in: locations).filter(\.appInstalled).compactMap { source in
             let discovery = source.discovery
             guard discovery.profiles.isEmpty || discovery.error != nil else { return nil }
             return Unavailable(source: source, error: discovery.error, partial: !discovery.profiles.isEmpty)
@@ -599,13 +593,11 @@ enum Chromium {
 
     /// How many times the key was asked for, for the bench to see that
     /// counting never does.
-    static private(set) var keyAsks = 0
-
     private static func safeStorage(_ source: Source) -> String? {
-        keyAsks += 1
+        source.locations.requests?.record()
         // A test run's made-up browser keeps its key beside its profiles,
         // not in the keychain.
-        if Store.testing {
+        if source.locations.requests != nil || Store.testing {
             let file = source.root.appendingPathComponent("Safe Storage")
             return (try? String(contentsOf: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -737,6 +729,7 @@ enum Chromium {
 
 enum Mozilla {
     struct Source: Identifiable, Hashable {
+        let support: URL
         let name: String
         /// Where profiles are looked for, under the same base as Chromium's,
         /// so a test run reads made-up profiles from its own Import/ folder.
@@ -756,7 +749,7 @@ enum Mozilla {
         var files: [URL] {
             var out: [URL] = []
             for folder in folders {
-                let root = Chromium.base.appendingPathComponent(folder, isDirectory: true)
+                let root = support.appendingPathComponent(folder, isDirectory: true)
                 let direct = root.appendingPathComponent("places.sqlite")
                 if FileManager.default.fileExists(atPath: direct.path) { out.append(direct) }
                 let inside = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles)) ?? []
@@ -795,7 +788,7 @@ enum Mozilla {
             var install: String?
             var marked: String?
             for folder in folders {
-                let root = Chromium.base.appendingPathComponent(folder, isDirectory: true)
+                let root = support.appendingPathComponent(folder, isDirectory: true)
                 for file in [root, root.deletingLastPathComponent()].map({ $0.appendingPathComponent("profiles.ini") }) {
                     guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
                     var section = ""
@@ -826,18 +819,20 @@ enum Mozilla {
         }
     }
 
-    static let known: [Source] = [
-        Source(name: "Firefox", folders: ["Firefox/Profiles", "Firefox"]),
-        Source(name: "Zen", folders: ["zen/Profiles", "Zen/Profiles", "zen", "Zen"]),
-        Source(name: "Floorp", folders: ["Floorp/Profiles", "Floorp"]),
-        Source(name: "LibreWolf", folders: ["librewolf/Profiles", "LibreWolf/Profiles", "librewolf", "LibreWolf"]),
-        Source(name: "Waterfox", folders: ["Waterfox/Profiles", "Waterfox"]),
-        Source(name: "Mullvad Browser", folders: ["MullvadBrowser/Profiles", "MullvadBrowser"]),
-    ]
+    static func known(in locations: ImportLocations) -> [Source] {
+        [
+            Source(support: locations.support, name: "Firefox", folders: ["Firefox/Profiles", "Firefox"]),
+            Source(support: locations.support, name: "Zen", folders: ["zen/Profiles", "Zen/Profiles", "zen", "Zen"]),
+            Source(support: locations.support, name: "Floorp", folders: ["Floorp/Profiles", "Floorp"]),
+            Source(support: locations.support, name: "LibreWolf", folders: ["librewolf/Profiles", "LibreWolf/Profiles", "librewolf", "LibreWolf"]),
+            Source(support: locations.support, name: "Waterfox", folders: ["Waterfox/Profiles", "Waterfox"]),
+            Source(support: locations.support, name: "Mullvad Browser", folders: ["MullvadBrowser/Profiles", "MullvadBrowser"]),
+        ]
+    }
 
     /// Only the Mozilla browsers with a profile to read.
-    static func installed() -> [Source] {
-        known.filter { !$0.files.isEmpty }
+    static func installed(in locations: ImportLocations) -> [Source] {
+        known(in: locations).filter { !$0.files.isEmpty }
     }
 
     enum Trouble: Error {
@@ -1579,17 +1574,17 @@ enum ImportSource: Identifiable, Hashable, PasswordReading {
         }
     }
 
-    static func installed() -> [ImportSource] {
-        Chromium.installed().map(ImportSource.chromium) + Mozilla.installed().map(ImportSource.mozilla)
-            + WebKitBrowser.installed().map(ImportSource.webkit)
+    static func installed(in locations: ImportLocations) -> [ImportSource] {
+        Chromium.installed(in: locations).map(ImportSource.chromium) + Mozilla.installed(in: locations).map(ImportSource.mozilla)
+            + WebKitBrowser.installed(in: locations).map(ImportSource.webkit)
     }
 
     /// Whether Safari is on this Mac and its files can't be read here (no
     /// Full Disk Access, which Search never asks for): then the sheet says
     /// how to export from it. When they can, it is in the list like any other.
-    static var safari: Bool {
+    static func safari(in locations: ImportLocations) -> Bool {
         FileManager.default.fileExists(atPath: "/Applications/Safari.app")
-            && !WebKitBrowser.installed().contains { $0.kind == .safari }
+            && !WebKitBrowser.installed(in: locations).contains { $0.kind == .safari }
     }
 }
 

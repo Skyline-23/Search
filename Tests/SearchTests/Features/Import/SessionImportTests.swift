@@ -9,6 +9,8 @@ import AppKit
 /// browser. Only synthetic files: no real browser's session is read here.
 /// First written by @timwuhaotian (#841).
 final class SessionImportTests: WindowTestCase {
+    private lazy var locations = isolatedImportLocations()
+
     // MARK: - writing the vectors
 
     private func w16(_ v: UInt16, into data: inout Data) {
@@ -396,7 +398,7 @@ final class SessionImportTests: WindowTestCase {
                         date: Date(timeIntervalSince1970: 1_700_000_000))
         try sessionFile("Sessions/Session_200", in: profile, one,
                         date: Date(timeIntervalSince1970: 1_700_000_100))
-        let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "",
+        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "",
                                      rootOverride: root)
         let read = Chromium.sessions(in: source, profile: "Default")
         // The newer file wins, whatever the names say.
@@ -411,7 +413,7 @@ final class SessionImportTests: WindowTestCase {
         try sessionFile("Current Session", in: profile,
                         session(frame(id: 0, body: raw(7, 101)),
                                 navigation(tab: 101, index: 0, url: "https://a.example/", title: "A")))
-        let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "",
+        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "",
                                      rootOverride: root)
         XCTAssertEqual(Chromium.sessions(in: source, profile: "Default").tabs, 1)
     }
@@ -433,7 +435,7 @@ final class SessionImportTests: WindowTestCase {
             .write(to: target)
         try FileManager.default.createSymbolicLink(
             at: root.appendingPathComponent("Default/Sessions/Session_x"), withDestinationURL: target)
-        let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "",
+        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: "", account: "", app: "",
                                      rootOverride: root)
         XCTAssertTrue(Chromium.sessions(in: source, profile: "Default").windows.isEmpty)
     }

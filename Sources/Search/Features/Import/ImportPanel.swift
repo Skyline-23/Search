@@ -257,9 +257,9 @@ struct ImportPanel: View {
     /// be: said by name rather than left out.
     @ViewBuilder
     private var notes: some View {
-        if ImportSource.safari || !unreadable.isEmpty || folderError != nil {
+        if ImportSource.safari(in: browser.fileTransfers.locations) || !unreadable.isEmpty || folderError != nil {
             VStack(alignment: .leading, spacing: 4) {
-                if ImportSource.safari {
+                if ImportSource.safari(in: browser.fileTransfers.locations) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Safari — macOS keeps its files from other apps, so it comes over from a file it exports.")
                         Spacer(minLength: 4)
@@ -516,9 +516,10 @@ struct ImportPanel: View {
     /// off the main thread.
     private func look() {
         let wanted = browser.bringingIn ?? ""
+        let locations = browser.fileTransfers.locations
         DispatchQueue.global(qos: .userInitiated).async {
-            let found = ImportSource.installed()
-            let missing = Chromium.unreadable()
+            let found = ImportSource.installed(in: locations)
+            let missing = Chromium.unreadable(in: locations)
             let lists = found.map { ($0.id, $0.profiles, $0.usual) }
             DispatchQueue.main.async {
                 sources = found

@@ -5,6 +5,8 @@ import AppKit
 @testable import Search
 
 final class ImportFileTests: WindowTestCase {
+    private lazy var locations = isolatedImportLocations()
+
     override class func setUp() {
         super.setUp()
         TestWorld.enter()
@@ -14,17 +16,18 @@ final class ImportFileTests: WindowTestCase {
         let root = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let profile = try makeProfile("Default", under: root)
-        let source = Chromium.Source(name: "Fixture", folder: "", service: UUID().uuidString,
+        let source = Chromium.Source(locations: locations, name: "Fixture", folder: "", service: UUID().uuidString,
                                      account: "Fixture", app: "", rootOverride: root)
         try "bookmark-fixture".write(to: root.appendingPathComponent("Safe Storage"), atomically: true, encoding: .utf8)
         let plainFile = profile.appendingPathComponent("Bookmarks")
         let stale = [chromiumURL("Stale", "https://stale.example/")]
         try writeChromiumBookmarks(stale, to: profile)
-        let asks = Chromium.keyAsks
+        let requests = try XCTUnwrap(locations.requests)
+        let asks = requests.count
         let plain = Chromium.bookmarkRead(in: source)
         XCTAssertEqual(plain.nodes.map(\.title), ["Stale"])
         XCTAssertTrue(plain.complete)
-        XCTAssertEqual(Chromium.keyAsks, asks)
+        XCTAssertEqual(requests.count, asks)
         try FileManager.default.removeItem(at: plainFile)
 
         // v10 AES-CBC over the SHA-256 of the fixture JSON followed by the JSON.
@@ -34,13 +37,13 @@ final class ImportFileTests: WindowTestCase {
         try encrypted.write(to: encryptedFile)
         XCTAssertEqual(source.profiles.map(\.lastPathComponent), ["Default"])
         XCTAssertTrue(Chromium.preview(of: source, profile: "Default").hasBookmarks)
-        XCTAssertEqual(Chromium.keyAsks, asks)
+        XCTAssertEqual(requests.count, asks)
 
         try writeChromiumBookmarks(stale, to: profile)
         let found = Chromium.bookmarkRead(in: source)
         XCTAssertEqual(found.nodes.map(\.url), ["https://current.example/"])
         XCTAssertTrue(found.complete)
-        XCTAssertEqual(Chromium.keyAsks, asks + 1)
+        XCTAssertEqual(requests.count, asks + 1)
 
         try Data("broken".utf8).write(to: encryptedFile)
         let fallback = Chromium.bookmarkRead(in: source)
@@ -245,7 +248,7 @@ final class ImportFileTests: WindowTestCase {
     func testReplaceWithReadableEmptyProfileRemovesOnlyThatSourcesBookmarks() async throws {
         let browser = libraryWindow()
         let bookmarks = browser.bookmarks
-        let (source, root) = try makeChromiumSource(name: "Replace Empty \(UUID().uuidString)")
+        let (source, root) = try makeChromiumSource(in: locations, name: "Replace Empty \(UUID().uuidString)")
         defer {
             try? FileManager.default.removeItem(at: root)
         }
@@ -262,7 +265,7 @@ final class ImportFileTests: WindowTestCase {
 
         let manualURL = URL(string: "https://manual-bookmark.example/")!
         _ = try XCTUnwrap(bookmarks.add(manualURL, title: "Manual"))
-        let otherSource = try makeChromiumSource(name: "Other Browser \(UUID().uuidString)")
+        let otherSource = try makeChromiumSource(in: locations, name: "Other Browser \(UUID().uuidString)")
         defer {
             try? FileManager.default.removeItem(at: otherSource.1)
         }
@@ -293,7 +296,7 @@ final class ImportFileTests: WindowTestCase {
     func testReplaceWithMissingOrMalformedProfilePreservesEarlierImportAndProvenance() async throws {
         let browser = libraryWindow()
         let bookmarks = browser.bookmarks
-        let (source, root) = try makeChromiumSource(name: "Replace Partial \(UUID().uuidString)")
+        let (source, root) = try makeChromiumSource(in: locations, name: "Replace Partial \(UUID().uuidString)")
         defer {
             try? FileManager.default.removeItem(at: root)
         }
@@ -331,7 +334,7 @@ final class ImportFileTests: WindowTestCase {
     func testAsyncFileMergeOverlappingEmptyReplaceKeepsFileAndReplacementState() async throws {
         let browser = libraryWindow()
         let bookmarks = browser.bookmarks
-        let (source, root) = try makeChromiumSource(name: "Replace During File \(UUID().uuidString)")
+        let (source, root) = try makeChromiumSource(in: locations, name: "Replace During File \(UUID().uuidString)")
         let fileName = "Concurrent File \(UUID().uuidString)"
         let manualURL = URL(string: "https://manual-during-file-merge.example/")!
         _ = try XCTUnwrap(bookmarks.add(manualURL, title: "Manual"))
@@ -380,10 +383,7 @@ final class ImportFileTests: WindowTestCase {
         let suffix = UUID().uuidString
         let workName = "Arc Engineering \(suffix)"
         let personalName = "Arc Personal \(suffix)"
-        let oldArcFolder = Arc.file.deletingLastPathComponent()
-        let oldArcFolderExisted = FileManager.default.fileExists(atPath: oldArcFolder.path)
-        let oldArcFile = try? Data(contentsOf: Arc.file)
-        try FileManager.default.createDirectory(at: oldArcFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: locations.arc.deletingLastPathComponent(), withIntermediateDirectories: true)
         let previousProfiles = Set(testWindows.directory.profiles.list.map(\.id))
         let previousHome = browser.homeSpaceID
         defer {
@@ -403,20 +403,15 @@ final class ImportFileTests: WindowTestCase {
             testWindows.directory.save(previousSpaces, profile: browser.profileID)
             browser.prefs.usesSpaces = previousUsesSpaces
             browser.prefs.usesTabGroups = previousUsesTabGroups
-            if let oldArcFile { try? oldArcFile.write(to: Arc.file, options: .atomic) }
-            else {
-                try? FileManager.default.removeItem(at: Arc.file)
-                if !oldArcFolderExisted { try? FileManager.default.removeItem(at: oldArcFolder) }
-            }
             if let previousRecords { testWindows.preferences.store.set(previousRecords, forKey: "import.records") }
             else { testWindows.preferences.store.removeObject(forKey: "import.records") }
             testWindows.journals.writer.drain()
         }
 
         let source = ImportSource.chromium(Chromium.Source(
-            name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"))
+            locations: locations, name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"))
         let sidebar = try makeArcSidebarFixture(workName: workName, personalName: personalName)
-        try sidebar.write(to: Arc.file, options: .atomic)
+        try sidebar.write(to: locations.arc, options: .atomic)
         browser.prefs.usesSpaces = false
         browser.prefs.usesTabGroups = true
 
@@ -534,11 +529,11 @@ private func makeImportTestBrowser(in windows: Browsers) -> Browser {
     return windows.makeWindow(record: WindowRecord())
 }
 
-private func makeChromiumSource(name: String) throws -> (Chromium.Source, URL) {
+private func makeChromiumSource(in locations: ImportLocations, name: String) throws -> (Chromium.Source, URL) {
     let folder = "SearchTests/\(UUID().uuidString)"
-    let root = Chromium.base.appendingPathComponent(folder, isDirectory: true)
+    let root = locations.support.appendingPathComponent(folder, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return (Chromium.Source(name: name, folder: folder, service: "Test Safe Storage", account: "Test", app: "Test.app"), root)
+    return (Chromium.Source(locations: locations, name: name, folder: folder, service: "Test Safe Storage", account: "Test", app: "Test.app"), root)
 }
 
 private func makeProfile(_ name: String, under root: URL) throws -> URL {

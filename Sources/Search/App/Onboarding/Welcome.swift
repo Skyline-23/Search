@@ -39,7 +39,7 @@ struct WelcomePanel: View {
     @State private var webRequest: AnyCancellable?
     @State private var asked = false
 
-    private var importsPasswords: Bool { (source ?? ImportSource.installed().first)?.importsPasswords ?? false }
+    private var importsPasswords: Bool { (source ?? ImportSource.installed(in: browser.fileTransfers.locations).first)?.importsPasswords ?? false }
 
     /// Read once: the email page stays to the end once it is there, for
     /// its thanks.
@@ -196,8 +196,8 @@ struct WelcomePanel: View {
         VStack(alignment: .leading, spacing: 22) {
             heading("Bring things over.", "Passwords go into your keychain, bookmarks into the menu, and history means the address field already knows where you go. Nothing in the other browser changes.")
 
-            let sources = ImportSource.installed()
-            let unreadable = Chromium.unreadable()
+            let sources = ImportSource.installed(in: browser.fileTransfers.locations)
+            let unreadable = Chromium.unreadable(in: browser.fileTransfers.locations)
             if sources.isEmpty {
                 if unreadable.isEmpty {
                     Text("No other browser found on this Mac — nothing to bring.")
@@ -559,7 +559,7 @@ struct WelcomePanel: View {
     // MARK: - doing
 
     private func bringAll() {
-        guard let source = source ?? ImportSource.installed().first else { return }
+        guard let source = source ?? ImportSource.installed(in: browser.fileTransfers.locations).first else { return }
         // The profile used most recently, without asking: the sheet in
         // Settings › Passwords is where another is chosen.
         let profile = source.usual

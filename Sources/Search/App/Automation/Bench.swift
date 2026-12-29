@@ -3315,9 +3315,9 @@ final class Bench {
             // Another browser's passwords, bookmarks and history, brought in
             // through the same calls the Welcome and the panels make. Only on
             // a SEARCH_PROBE run, which reads made-up profiles from its own
-            // folder's Import/ (see Chromium.base), never a real browser.
+            // folder's Import/, never a real browser.
             guard Store.testing else { answer(["error": "import only works on a --test run"]); return }
-            let found = ImportSource.installed()
+            let found = ImportSource.installed(in: browser.fileTransfers.locations)
             guard let source = found.first(where: { $0.name == request["from"] as? String }) else {
                 answer(["found": found.map(\.name)])
                 return
@@ -3397,12 +3397,12 @@ final class Bench {
             // and all of them hold — through the same call the sheet makes,
             // which never asks for a key. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "import-preview only works on a --test run"]); return }
-            let asked = Chromium.keyAsks
+            let asked = (browser.fileTransfers.locations.requests?.count ?? 0)
             func counts(_ preview: ImportSource.Preview) -> [String: Any] {
                 ["bookmarks": preview.bookmarks, "places": preview.places, "passwords": preview.passwords,
                  "extensions": preview.extensions]
             }
-            let found = ImportSource.installed().map { source -> [String: Any] in
+            let found = ImportSource.installed(in: browser.fileTransfers.locations).map { source -> [String: Any] in
                 let usual = source.usual
                 return ["name": source.name, "can": source.canBring,
                         "profiles": source.profiles.map { ["id": $0.id, "name": $0.name] },
@@ -3412,8 +3412,8 @@ final class Bench {
             }
             // keyAsked: by this count; keyAskedEver: by anything since launch,
             // the sheet opening included.
-            answer(["browsers": found, "safari": ImportSource.safari, "keyAsked": Chromium.keyAsks - asked,
-                    "keyAskedEver": Chromium.keyAsks])
+            answer(["browsers": found, "safari": ImportSource.safari(in: browser.fileTransfers.locations), "keyAsked": (browser.fileTransfers.locations.requests?.count ?? 0) - asked,
+                    "keyAskedEver": (browser.fileTransfers.locations.requests?.count ?? 0)])
 
         case "import-file":
             // A file another browser exported, through the same call the

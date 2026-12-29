@@ -70,17 +70,11 @@ struct ArcSidebar: Equatable {
 }
 
 enum Arc {
-    /// Beside Arc's profiles, under Chromium.base: a test run reads a
-    /// made-up one from its own folder.
-    static var file: URL {
-        Chromium.base.appendingPathComponent("Arc/StorableSidebar.json")
-    }
-
     /// The names Arc shows for its profiles, by folder ("Profile 1" →
     /// "Raycast"), from Chromium's Local State: only the names, nothing
     /// else read from it. Empty when it can't be read.
-    static func profileNames() -> [String: String] {
-        let state = Chromium.base.appendingPathComponent("Arc/User Data/Local State")
+    static func profileNames(in locations: ImportLocations) -> [String: String] {
+        let state = locations.support.appendingPathComponent("Arc/User Data/Local State")
         guard let size = (try? FileManager.default.attributesOfItem(atPath: state.path))?[.size] as? NSNumber,
               size.intValue <= 16 << 20,
               let data = try? Data(contentsOf: state),
@@ -98,17 +92,22 @@ enum Arc {
 
     /// Arc's sidebar for one profile ("Default", "Profile 1"), or for every
     /// one when nil. Nil when there is no file or it doesn't read.
-    static func sidebar(profile: String?) -> ArcSidebar? {
+    static func sidebar(in locations: ImportLocations, profile: String?) -> ArcSidebar? {
+        let file = locations.arc
         guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
               size.intValue <= 32 << 20,
               let data = try? Data(contentsOf: file)
         else { return nil }
-        return parse(data, profile: profile)
+        var sidebar = parse(data, profile: profile)
+        if sidebar?.spaces.contains(where: { $0.profile != "Default" }) == true {
+            sidebar?.profileNames = profileNames(in: locations)
+        }
+        return sidebar
     }
 
     /// How many spaces and pinned things there are, for the sheet's counts.
-    static func counts(profile: String?) -> (spaces: Int, pinned: Int)? {
-        sidebar(profile: profile).map { ($0.spaces.count, $0.pinnedCount + $0.favorites.count) }
+    static func counts(in locations: ImportLocations, profile: String?) -> (spaces: Int, pinned: Int)? {
+        sidebar(in: locations, profile: profile).map { ($0.spaces.count, $0.pinnedCount + $0.favorites.count) }
     }
 
     static func parse(_ data: Data, profile wanted: String?) -> ArcSidebar? {
@@ -343,7 +342,7 @@ extension ImportSource {
     /// into the same shape (see ImportZen.swift) — nil for any other.
     func arcSidebar(profile: String?) -> ArcSidebar? {
         switch self {
-        case .chromium(let source) where source.name == "Arc": return Arc.sidebar(profile: profile)
+        case .chromium(let source) where source.name == "Arc": return Arc.sidebar(in: source.locations, profile: profile)
         case .mozilla(let source) where source.keepsSpaces: return Zen.sidebar(in: source, profile: profile)
         default: return moreSidebar(profile: profile)
         }
@@ -351,7 +350,7 @@ extension ImportSource {
 
     func arcCounts(profile: String?) -> (spaces: Int, pinned: Int)? {
         switch self {
-        case .chromium(let source) where source.name == "Arc": return Arc.counts(profile: profile)
+        case .chromium(let source) where source.name == "Arc": return Arc.counts(in: source.locations, profile: profile)
         case .mozilla(let source) where source.keepsSpaces: return Zen.counts(in: source, profile: profile)
         default: return moreCounts(profile: profile)
         }

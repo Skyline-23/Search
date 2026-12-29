@@ -8,6 +8,17 @@ import WebKit
 /// lazy so menu creation cannot start page or download services.
 @MainActor
 final class LiveApplication: ApplicationSource {
+    private var importLocations: ImportLocations {
+        if Store.testing {
+            return ImportLocations(fixtures: folder.appendingPathComponent("Import", isDirectory: true))
+        }
+        let files = FileManager.default
+        let home = files.homeDirectoryForCurrentUser
+        return ImportLocations(support: files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
+                               safari: home.appendingPathComponent("Library/Safari", isDirectory: true),
+                               applications: [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")])
+    }
+
     private let settings: UserDefaults
     private let folder: URL
     private let writer: FileWriter
@@ -177,7 +188,8 @@ final class LiveApplication: ApplicationSource {
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,
                                                       preferences: preferences)),
-            fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
+            fileTransfers: TransferServices(store: preferences.store, locations: importLocations,
+                                            imports: FileImports(), exports: FileExports()),
             search: ApplicationSearch(devices: windows.synchronization),
             sync: sync,
             launch: FirstWindow.production(self)

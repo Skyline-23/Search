@@ -28,7 +28,7 @@ extension Browser {
         // name, made if there is none, with its spaces in it, signed in
         // with that profile's own cookies.
         let others = Set(sidebar.spaces.map(\.profile)).subtracting(["Default"])
-        let named = others.isEmpty ? [:] : (sidebar.profileNames ?? Arc.profileNames())
+        let named = sidebar.profileNames ?? [:]
         var profileFor: [String: UUID] = ["Default": profileID]
         for folder in others.sorted() {
             let name = named[folder] ?? folder

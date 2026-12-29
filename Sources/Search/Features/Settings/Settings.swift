@@ -911,7 +911,7 @@ struct SettingsPanel: View {
         }
     }
 
-    private var arcHere: Bool { FileManager.default.fileExists(atPath: Arc.file.path) }
+    private var arcHere: Bool { FileManager.default.fileExists(atPath: browser.fileTransfers.locations.arc.path) }
 
     // MARK: - controls
 
