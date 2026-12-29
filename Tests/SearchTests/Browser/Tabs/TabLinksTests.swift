@@ -9,31 +9,30 @@ import XCTest
 /// default as in Safari, given to every new page, and to the pages already
 /// open the moment it turns. No window is shown.
 @MainActor
-final class TabLinksTests: XCTestCase {
+final class TabLinksTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testOffByDefaultAsInSafari() {
-        Store.settings.removeObject(forKey: Preferences.tabLinksKey)
-        XCTAssertFalse(Preferences().tabHighlightsLinks)
-        XCTAssertFalse(Web.configuration().preferences.tabFocusesLinks, "a new page: Tab goes to fields and buttons")
+        testWindows.preferences.store.removeObject(forKey: Preferences.tabLinksKey)
+        XCTAssertFalse(reloadedPreferences().tabHighlightsLinks)
+        XCTAssertFalse(testWindows.pageServices.configuration().preferences.tabFocusesLinks, "a new page: Tab goes to fields and buttons")
     }
 
     func testTheSwitchReachesNewAndOpenPages() {
-        let prefs = Shared.prefs
-        let before = prefs.tabHighlightsLinks
-        defer { prefs.tabHighlightsLinks = before }
+        let prefs = testWindows.preferences
         prefs.tabHighlightsLinks = false
-        let open = PageView(frame: .zero, configuration: Web.configuration())
-        Web.pages.add(open)
-        defer { Web.pages.remove(open) }
+        let open = PageView(services: testWindows.pageServices, frame: .zero, configuration: testWindows.pageServices.configuration())
+        let other = isolatedWindows().pageServices
+        let second = PageView(services: other, frame: .zero, configuration: other.configuration())
         XCTAssertFalse(open.configuration.preferences.tabFocusesLinks)
 
         prefs.tabHighlightsLinks = true
+        XCTAssertFalse(second.configuration.preferences.tabFocusesLinks)
         XCTAssertTrue(open.configuration.preferences.tabFocusesLinks, "a page already open follows the switch")
-        XCTAssertTrue(Web.configuration().preferences.tabFocusesLinks, "and a new one starts with it")
+        XCTAssertTrue(testWindows.pageServices.configuration().preferences.tabFocusesLinks, "and a new one starts with it")
 
         prefs.tabHighlightsLinks = false
         XCTAssertFalse(open.configuration.preferences.tabFocusesLinks)

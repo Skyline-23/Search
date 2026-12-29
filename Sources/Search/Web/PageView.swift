@@ -15,14 +15,13 @@ protocol PageSurfaceOwner: AnyObject {
 
 /// A web view that reads the two-finger swipe for itself.
 final class PageView: WKWebView, NSTextContent {
-    private var owner: PageServices?
-    var pageServices: PageServices { owner ?? .live }
+    private(set) var pageServices: PageServices
 
     func attach(to services: PageServices) {
-        guard services !== owner else { return }
-        owner?.turns.remove(self)
-        owner?.views.remove(self)
-        owner = services
+        guard services !== pageServices else { return }
+        pageServices.turns.remove(self)
+        pageServices.views.remove(self)
+        pageServices = services
         services.views.add(self)
     }
 
@@ -108,9 +107,11 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// Before WebKit can load anything into its store (Store.network).
-    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+    init(services: PageServices, frame: CGRect, configuration: WKWebViewConfiguration) {
+        pageServices = services
         Store.network()
         super.init(frame: frame, configuration: configuration)
+        services.views.add(self)
     }
 
     required init?(coder: NSCoder) { nil }

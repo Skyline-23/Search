@@ -1363,7 +1363,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // opened in a tab behind (a link's Open in New Tab) fitted a
         // zero-wide view and stayed a thin strip that zoom couldn't bring
         // to a readable size (#2488). An HTML page lays out again anyway.
-        let make = { PageView(frame: NSRect(origin: .zero, size: PageView.lastSize), configuration: self.configuration) }
+        let make = { PageView(services: self.services, frame: NSRect(origin: .zero, size: PageView.lastSize),
+                              configuration: self.configuration) }
         let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
         if ClearPages.on { ClearPages.apply(web) }
         // The trackpad pinch is WebKit's own: it magnifies what is on screen
@@ -1383,7 +1384,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Safari's Develop menu can reach it, and so can the page's own
         // Inspect Element — a configuration handed over by an opener included.
         Web.inspectable(web)
-        web.attach(to: services)
         InWindowFullScreen.update(web)
         NativePiP.allow(web.configuration.preferences)
         web.navigationDelegate = delegate
@@ -2161,7 +2161,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// autoplay policy (see Autoplay.apply).
     func playbackChanged() {
         // One not made yet is made with what Settings says then.
-        made?.mediaTypesRequiringUserActionForPlayback = Web.playback
+        made?.mediaTypesRequiringUserActionForPlayback = services.playback
     }
 
     /// A document without hand-edited fields (including a PDF or image) has nothing to ask.

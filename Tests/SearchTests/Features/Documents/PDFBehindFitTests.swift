@@ -56,7 +56,7 @@ final class PDFBehindFitTests: WindowTestCase {
         let size = NSSize(width: 1000, height: 700)
         let shown = window(size)
         defer { shown.close() }
-        let page = PageView(frame: NSRect(origin: .zero, size: NSSize(width: 10, height: 10)),
+        let page = PageView(services: testWindows.pageServices, frame: NSRect(origin: .zero, size: NSSize(width: 10, height: 10)),
                             configuration: WKWebViewConfiguration())
         shown.contentView?.addSubview(page)
         page.frame = NSRect(origin: .zero, size: size)
@@ -72,7 +72,7 @@ final class PDFBehindFitTests: WindowTestCase {
         let size = NSSize(width: 1000, height: 700)
         let shown = window(size)
         defer { shown.close() }
-        let seed = PageView(frame: .zero, configuration: WKWebViewConfiguration())
+        let seed = PageView(services: testWindows.pageServices, frame: .zero, configuration: WKWebViewConfiguration())
         shown.contentView?.addSubview(seed)
         seed.frame = NSRect(origin: .zero, size: size)
         seed.removeFromSuperview()

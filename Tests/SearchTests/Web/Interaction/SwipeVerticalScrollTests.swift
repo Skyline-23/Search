@@ -21,8 +21,7 @@ final class SwipeVerticalScrollTests: WindowTestCase {
     }
 
     private func makePage() -> PageView {
-        let page = PageView(frame: CGRect(x: 0, y: 0, width: 600, height: 400), configuration: WKWebViewConfiguration())
-        page.attach(to: testWindows.pageServices)
+        let page = PageView(services: testWindows.pageServices, frame: CGRect(x: 0, y: 0, width: 600, height: 400), configuration: WKWebViewConfiguration())
         return page
     }
 

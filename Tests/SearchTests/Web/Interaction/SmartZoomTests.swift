@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SmartZoomTests: XCTestCase {
+final class SmartZoomTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class SmartZoomTests: XCTestCase {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let page = PageView(frame: CGRect(x: 0, y: 0, width: 1000, height: 640), configuration: config)
+        let page = PageView(services: testWindows.pageServices, frame: CGRect(x: 0, y: 0, width: 1000, height: 640), configuration: config)
         page.allowsMagnification = true
         showPageRoom().contentView?.addSubview(page)
         defer { page.removeFromSuperview() }

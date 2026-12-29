@@ -8,7 +8,7 @@ import XCTest
 /// of the room it is as any page again. The room is the app's own window,
 /// borderless and far off every screen, never key.
 @MainActor
-final class PageRoomSeenTests: XCTestCase {
+final class PageRoomSeenTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class PageRoomSeenTests: XCTestCase {
     func testAPageInTheRoomIsSeenAndOutOfItIsNot() async throws {
         _ = NSApplication.shared
         let room = showPageRoom()
-        let page = PageView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: WKWebViewConfiguration())
+        let page = PageView(services: testWindows.pageServices, frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: WKWebViewConfiguration())
         room.contentView?.addSubview(page)
         defer { page.removeFromSuperview() }
         try await Task.sleep(nanoseconds: 1_500_000_000)
