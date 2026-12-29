@@ -7995,7 +7995,7 @@ enum ExtensionShims {
             browser.history.forget()
             // As Clear History does: the pages icons were kept for go too.
             Favicons.shared.forgetAll()
-            Shared.forgetDownloadAddresses(of: browser.profileID)
+            browser.fetches.forgetAddresses(of: browser.profileID)
             return nil
 
         // MARK: downloads
@@ -9017,7 +9017,7 @@ enum ExtensionShims {
             // Tabs Backups kept copies of are history too, whatever the range.
             await MainActor.run { Backups.wipe() }
             browser.history.forget(since: since)
-            Shared.forgetDownloadAddresses(of: browser.profileID)
+            browser.fetches.forgetAddresses(of: browser.profileID)
         }
     }
 

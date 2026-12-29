@@ -715,12 +715,12 @@ final class DeletedProfileDownloadsTests: XCTestCase {
 
     func testADeletedProfilesListIsNeverWrittenAgain() {
         let kept = UUID(), gone = UUID()
-        XCTAssertTrue(Loot.of(kept).persists)
-        Loot.forget(profile: gone)
-        let late = Loot.of(gone)
+        XCTAssertTrue(Shared.fetches.lists.list(for: kept).persists)
+        Shared.fetches.retire(profile: gone)
+        let late = Shared.fetches.lists.list(for: gone)
         XCTAssertFalse(late.persists)
         late.add(Keep(name: "late.zip", from: "example.com", path: "/nowhere/late.zip", date: Date(), address: nil))
-        XCTAssertTrue(Loot.of(gone) === late)
-        XCTAssertTrue(Loot.of(Profile.personalID).persists)
+        XCTAssertTrue(Shared.fetches.lists.list(for: gone) === late)
+        XCTAssertTrue(Shared.fetches.lists.list(for: Profile.personalID).persists)
     }
 }

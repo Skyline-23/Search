@@ -68,7 +68,7 @@ final class WindowDependenciesTests: XCTestCase {
         let stores = ProfileDependencies(id: profile, profiles: .shared, bookmarks: Profiles.bookmarks(profile),
                                          spaces: { [] }, mainHistory: { home }, histories: { [home, isolated] },
                                          history: { _ in isolated },
-                                         owner: { _ in owner }, downloads: { Loot.of(profile) })
+                                         owner: { _ in owner })
         XCTAssertTrue(stores.history(of: store) === isolated)
         owner = nil
         XCTAssertTrue(stores.history(of: store) === home)

@@ -45,29 +45,13 @@ struct Keep: Codable, Identifiable, Equatable {
     }
 }
 
-extension Shared {
-    /// A profile's history cleared or the profile deleted: where its files
-    /// came from goes too, from its list and from what is still coming in.
-    @MainActor static func forgetDownloadAddresses(of profile: UUID) {
-        Loot.of(profile).forgetAddresses()
-        fetches.entries.filter { $0.profile == profile }.forEach { $0.addressForgotten = true }
-    }
-
-    /// History cleared from `cutoff` on (#1835): the addresses of the files
-    /// fetched since then, and of the ones still coming in that began since.
-    @MainActor static func forgetDownloadAddresses(of profile: UUID, since cutoff: Date) {
-        Loot.of(profile).forgetAddresses(since: cutoff)
-        fetches.entries.filter { $0.profile == profile && $0.began >= cutoff }.forEach { $0.addressForgotten = true }
-    }
-}
-
 @MainActor
 final class Loot: ObservableObject {
     @Published private(set) var kept: [Keep] = []
     private let file: URL
     /// Written to disk: not the list of a profile deleted this run, which a
     /// download of its still finishing would otherwise bring back.
-    let persists: Bool
+    private(set) var persists: Bool
 
     init(file: URL, persists: Bool = true) {
         self.file = file
@@ -75,32 +59,10 @@ final class Loot: ObservableObject {
         if persists { load() }
     }
 
-    // MARK: - each profile's
-
-    private static var made: [UUID: Loot] = [:]
-    /// Profiles deleted this run (ids are never used again).
-    private static var gone: Set<UUID> = []
-
-    static func wasDeleted(_ profile: UUID) -> Bool { gone.contains(profile) }
-
-    /// downloads.json for Personal, one of its own for each other profile,
-    /// as history is (see Profiles.history).
-    private static func file(of profile: UUID) -> URL {
-        Store.file(profile == Profile.personalID ? "downloads.json" : "downloads-\(profile.uuidString).json")
-    }
-
-    static func of(_ profile: UUID) -> Loot {
-        if let loot = made[profile] { return loot }
-        let loot = Loot(file: file(of: profile), persists: !gone.contains(profile))
-        made[profile] = loot
-        return loot
-    }
-
-    /// A profile deleted: its list's file gone, opened this run or not.
-    static func forget(profile: UUID) {
-        gone.insert(profile)
-        made.removeValue(forKey: profile)
-        Disk.remove(file(of: profile))
+    /// Invalidate even references already held by a window or a download.
+    func retire() {
+        persists = false
+        kept.removeAll()
     }
 
     func add(_ keep: Keep) {

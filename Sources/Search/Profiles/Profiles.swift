@@ -251,9 +251,7 @@ final class Profiles: ObservableObject {
         for name in ["history-\(id.uuidString).json", "bookmarks-\(id.uuidString).json"] {
             Disk.remove(Store.file(name))
         }
-        Shared.forgetDownloadAddresses(of: id)
-        Loot.forget(profile: id)
-        Shared.fetches.forgetGauge(of: id)
+        Shared.fetches.retire(profile: id)
         Store.settings.removeObject(forKey: "space.current.\(id.uuidString)")
         list.removeAll { $0.id == id }
         write()

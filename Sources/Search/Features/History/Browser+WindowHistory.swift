@@ -162,7 +162,7 @@ extension Browser {
         if let cutoff {
             // A partial clear: where files came from in the range, and the
             // copies Backups kept of the rows of tabs from that day on.
-            Shared.forgetDownloadAddresses(of: profileID, since: cutoff)
+            fetches.forgetAddresses(of: profileID, since: cutoff)
             Backups.wipe(since: cutoff, calendar: calendar)
         } else {
             // Where links went is a list of where you have been, too.
@@ -173,7 +173,7 @@ extension Browser {
             // Every space shares them, so they go whichever history does.
             webServices.icons.forgetAll()
             SiteSearch.forget()
-            Shared.forgetDownloadAddresses(of: profileID)
+            fetches.forgetAddresses(of: profileID)
             // The copies Backups keeps of every row of tabs are where you have
             // been too: all of them go, whichever history was cleared.
             Backups.wipe()

@@ -39,7 +39,7 @@ extension XCTestCase {
             app.profile = { _ in
                 ProfileDependencies(id: Profile.personalID, profiles: .shared, bookmarks: list,
                                     spaces: { [] }, mainHistory: { history }, histories: { [history] },
-                                    history: { _ in history }, owner: { _ in nil }, downloads: { Loot.of(Profile.personalID) })
+                                    history: { _ in history }, owner: { _ in nil })
             }
             addTeardownBlock { @MainActor in
                 list.retire()

@@ -2,7 +2,7 @@ import WebKit
 
 extension Browser {
     /// The profile's own downloads list.
-    var loot: Loot { profileStores.downloads() }
+    var loot: Loot { fetches.lists.list(for: profileID) }
 
     func webView(
         _ webView: WKWebView,

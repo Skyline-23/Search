@@ -409,6 +409,10 @@ final class FetchGauge: ObservableObject {
 // these entries only describe active and recoverable downloads.
 @MainActor
 final class Fetches: ObservableObject {
+    let lists: DownloadDirectory
+
+    init(lists: DownloadDirectory) { self.lists = lists }
+
     @Published private(set) var entries: [FetchEntry] = [] {
         didSet { relist() }
     }
@@ -422,7 +426,7 @@ final class Fetches: ObservableObject {
         made.listed = entries.contains { $0.profile == profile }
         // A download can still report progress after its window and
         // profile have gone (#2118). Don't put its button back.
-        if !Loot.wasDeleted(profile) { gauges[profile] = made }
+        if !lists.wasDeleted(profile) { gauges[profile] = made }
         return made
     }
 
