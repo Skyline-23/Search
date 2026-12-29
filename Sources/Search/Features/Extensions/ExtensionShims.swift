@@ -8990,7 +8990,7 @@ enum ExtensionShims {
         for (key, on) in what where on { types.formUnion(map[key] ?? []) }
         // As Clear Browsing Data does: no website kept behind the side panel
         // writes back what goes, nor is its address left with history gone.
-        if what["history"] == true || !types.isEmpty { Shared.windows.pageServices.panels.forgetKept() }
+        if what["history"] == true || !types.isEmpty { browser.pageServices.panels.forgetKept() }
         // The window's profile's sites: its spaces' stores, never another
         // profile's (see Profiles.swift).
         let stores = browser.directory.stores(of: browser.profileID)

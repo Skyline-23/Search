@@ -901,7 +901,7 @@ enum ExtensionFetch {
             for (k, v) in HTTPCookie.requestHeaderFields(with: cookies) { request.setValue(v, forHTTPHeaderField: k) }
             ExtensionFetch.note(["native": url.absoluteString, "method": request.httpMethod ?? "GET", "origin": origin,
                                  "extension": context.uniqueIdentifier, "cookies": cookies.map(\.name).sorted(),
-                                 "store": Shared.windows.all.contains { $0.panelStore($0.spaceID) === store } ? "space" : "other",
+                                 "store": Extensions.owner(of: context)?.browsers.contains { $0.panelStore($0.spaceID) === store } == true ? "space" : "other",
                                  "popup": popup])
         }
 
