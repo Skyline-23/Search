@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "DevToolsLite", type: .dynamic, targets: ["DevToolsLite"]),
         .library(name: "DevToolsFull", type: .dynamic, targets: ["DevToolsFull"]),
     ],
+    dependencies: [.package(path: "Packages/SearchCore")],
     targets: [
         // What Search and a developer tools package say to each other.
         .target(
@@ -38,7 +39,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "Search",
-            dependencies: ["SearchPluginAPI"],
+            dependencies: [
+                "SearchPluginAPI",
+                .product(name: "BookmarkFormat", package: "SearchCore")
+            ],
             path: "Sources/Search",
             // Same reasoning as the canvas app next door: the whole interface is
             // main-thread by nature, and Swift 6's strict isolation buys nothing
@@ -61,7 +65,10 @@ let package = Package(
         ),
         .testTarget(
             name: "SearchTests",
-            dependencies: ["Search", "NoWindows"],
+            dependencies: [
+                "Search", "NoWindows",
+                .product(name: "BookmarkFormat", package: "SearchCore")
+            ],
             path: "Tests/SearchTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )

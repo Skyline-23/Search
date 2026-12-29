@@ -1,3 +1,4 @@
+import BookmarkFormat
 import Foundation
 import XCTest
 @testable import Search
@@ -103,7 +104,7 @@ final class BookmarkStormTests: XCTestCase {
         let mac = ICloudSyncTests.FakeMac()
         var sync: ICloudSync!
         override var roots: [Bookmark] { get { mac.marks } set { mac.marks = newValue } }
-        func save(_ keys: [String]) { queue(keys.filter { ICloudMerge.bookmarksPart($0) != nil }) }
+        func save(_ keys: [String]) { queue(keys.filter { BookmarkFormat.bookmarksPart($0) != nil }) }
         func delete(_ keys: [String]) { unqueue(keys) }
         func fetch() async throws { pull(pieces: false) }
         func send() async throws {}
@@ -132,23 +133,23 @@ final class BookmarkStormTests: XCTestCase {
         override var roots: [Bookmark] { get { tree } set { tree = newValue } }
         override func publish() {
             guard !tree.isEmpty, let whole = ICloudMerge.encode(tree).flatMap(ICloudMerge.canonical) else { return }
-            let kept = ICloudMerge.bookmarksParts(in: values)
-            if ICloudMerge.joinBookmarks(kept.map(\.data)).flatMap(ICloudMerge.canonical) == whole { return }
-            let parts = ICloudMerge.splitBookmarks(whole)
-            for (n, data) in parts.enumerated() where values[ICloudMerge.bookmarksKey(n + 1)] != data {
-                let key = ICloudMerge.bookmarksKey(n + 1)
+            let kept = BookmarkFormat.bookmarksParts(in: values)
+            if BookmarkFormat.joinBookmarks(kept.map(\.data)).flatMap(ICloudMerge.canonical) == whole { return }
+            let parts = BookmarkFormat.splitBookmarks(whole)
+            for (n, data) in parts.enumerated() where values[BookmarkFormat.bookmarksKey(n + 1)] != data {
+                let key = BookmarkFormat.bookmarksKey(n + 1)
                 values[key] = data
                 at[key] = Date().addingTimeInterval(skew)
                 queue([key])
             }
-            for (key, _) in kept where (ICloudMerge.bookmarksPart(key) ?? 0) > parts.count {
+            for (key, _) in kept where (BookmarkFormat.bookmarksPart(key) ?? 0) > parts.count {
                 values[key] = nil; at[key] = nil; fields[key] = nil
                 unqueue([key])
             }
         }
         override func out(_ key: String) -> (data: Data, at: Date, fields: Data?)? { values[key].map { ($0, at[key] ?? Date(), fields[key]) } }
         private func adopt() {
-            if let whole = ICloudMerge.joinBookmarks(ICloudMerge.bookmarksParts(in: values).map(\.data)),
+            if let whole = BookmarkFormat.joinBookmarks(BookmarkFormat.bookmarksParts(in: values).map(\.data)),
                let roots = ICloudMerge.decode([Bookmark].self, whole) { tree = roots }
         }
         override func came(_ arrivals: [(String, Data, Date, Data)], gone: [String]) {
@@ -265,7 +266,7 @@ final class BookmarkStormTests: XCTestCase {
             case 7: device.pull(pieces: dice.chance(50))
             default:
                 // Now and then the connection goes after one record.
-                let part = dice.chance(10) ? ICloudMerge.bookmarksKey(Int.random(in: 1...3, using: &dice)) : nil
+                let part = dice.chance(10) ? BookmarkFormat.bookmarksKey(Int.random(in: 1...3, using: &dice)) : nil
                 device.push { part == nil || $0 == part }
             }
         }

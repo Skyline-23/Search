@@ -1,3 +1,4 @@
+import BookmarkFormat
 import CryptoKit
 import Foundation
 
@@ -17,15 +18,8 @@ struct BookmarkSync: Codable, Equatable {
     /// taken as deleted.
     var half: Bool?
 
-    // The same implementation in Search and Search-iOS. See SYNC.md.
-    #if os(iOS)
-    private typealias Codec = Sync
-    #else
-    private typealias Codec = ICloudMerge
-    #endif
-
     @MainActor static func parts(_ values: [String: Data]) -> [String: Data] {
-        values.filter { Codec.bookmarksPart($0.key) != nil }
+        values.filter { BookmarkFormat.bookmarksPart($0.key) != nil }
     }
 
     /// A part of ours is in iCloud. `sending`: the parts as we last wrote
@@ -50,15 +44,15 @@ struct BookmarkSync: Codable, Equatable {
     /// The parts as one tree. A part missing between two is read past
     /// (`whole` says so); only JSON that isn't bookmarks throws.
     @MainActor static func read(_ values: [String: Data]) throws -> [Bookmark] {
-        let parts = Codec.bookmarksParts(in: values)
+        let parts = BookmarkFormat.bookmarksParts(in: values)
         if parts.isEmpty { return [] }
-        guard let data = Codec.joinBookmarks(parts.map(\.data)) else { throw Failure.incomplete }
+        guard let data = BookmarkFormat.joinBookmarks(parts.map(\.data)) else { throw Failure.incomplete }
         return try JSONDecoder().decode([Bookmark].self, from: data)
     }
 
     /// Whether the parts follow each other from the first, none missing.
     @MainActor static func whole(_ values: [String: Data]) -> Bool {
-        Codec.bookmarksParts(in: values).enumerated().allSatisfy { Codec.bookmarksPart($0.element.key) == $0.offset + 1 }
+        BookmarkFormat.bookmarksParts(in: values).enumerated().allSatisfy { BookmarkFormat.bookmarksPart($0.element.key) == $0.offset + 1 }
     }
 
     struct Change: Codable, Equatable {
