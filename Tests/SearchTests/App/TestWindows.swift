@@ -68,6 +68,35 @@ extension XCTestCase {
         }
     }
 
+    /// AppKit's event queue belongs to the test process. Sending directly
+    /// to a window leaves the last queued mouse-up as the current event,
+    /// which can end SwiftUI's next drag before it reaches a drop target.
+    /// Post to this offscreen window only, without moving the real mouse.
+    func dispatchMouseEvent(_ event: NSEvent, in window: NSWindow) {
+        NSApp.postEvent(event, atStart: false)
+        // Earlier windows can leave dozens of events behind. Stop after
+        // our event rather than after any particular number of them.
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            guard let queued = NSApp.nextEvent(matching: .any, until: deadline,
+                                               inMode: .default, dequeue: true) else { break }
+            NSApp.sendEvent(queued)
+            if queued.type == event.type, queued.window === window { return }
+        }
+        XCTFail("Mouse event did not reach its test window")
+    }
+
+    /// Offscreen pages start a second late (#1074). Do not let the loading
+    /// ring change the view under a drag that is meant to test another event.
+    func waitForDragSource(_ tab: Search.Tab) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, tab.built?.url == nil || tab.loading || tab.built?.isLoading == true {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNotNil(tab.built?.url)
+        XCTAssertFalse(tab.loading || tab.built?.isLoading == true)
+    }
+
     /// A previous agent test can have ordered out the existing room.
     func showPageRoom() -> NSWindow {
         let room = PageRoom.shared.made()

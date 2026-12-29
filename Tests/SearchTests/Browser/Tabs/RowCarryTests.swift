@@ -119,6 +119,7 @@ final class RowCarryTests: XCTestCase {
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(index)")!, title: "\(index)")
         }
         browser.select(browser.tabs[0])
+        try await waitForDragSource(browser.tabs[0])
         let first = browser.tabs[0].id
         let window = makeWindow(browser)
         try await settle()
@@ -126,13 +127,22 @@ final class RowCarryTests: XCTestCase {
         let scroll = try XCTUnwrap(scrollView(in: content), "thirty rows scroll")
         let frame = scroll.convert(scroll.bounds, to: nil)
         let start = point(y: 14, in: window)
-        defer { registry.tabDrag.scroll.testHand = nil }
-        registry.tabDrag.scroll.testHand = (window, start)
+        // Placement asks for a screen point, scrolling for a window
+        // point. Neither should follow the real mouse during this drag.
+        func hold(at point: NSPoint) {
+            registry.tabDrag.testPointer = window.convertPoint(toScreen: point)
+            registry.tabDrag.scroll.testHand = (window, point)
+        }
+        defer {
+            registry.tabDrag.testPointer = nil
+            registry.tabDrag.scroll.testHand = nil
+        }
+        hold(at: start)
         try await send(.leftMouseDown, at: start, in: window)
         var y = start.y
         while y > frame.minY + 6 {
             y = max(frame.minY + 6, y - 8)
-            registry.tabDrag.scroll.testHand = (window, NSPoint(x: start.x, y: y))
+            hold(at: NSPoint(x: start.x, y: y))
             try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: y), in: window)
         }
         // Held until the column has gone all the way down.
@@ -569,7 +579,7 @@ final class RowCarryTests: XCTestCase {
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
-        window.sendEvent(event)
+        dispatchMouseEvent(event, in: window)
         try await Task.sleep(for: .milliseconds(30))
     }
 }

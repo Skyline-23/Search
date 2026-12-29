@@ -48,6 +48,10 @@ final class PinStuckTests: XCTestCase {
     func testASquareCalledOffMidCarryIsPutDown() async throws {
         let browser = makeBrowser(count: 10)
         for tab in browser.tabs.prefix(6) { browser.pin(tab) }
+        let first = browser.tabs[0], front = try XCTUnwrap(browser.active)
+        browser.select(first)
+        try await waitForDragSource(first)
+        browser.select(front)
         let window = makeWindow(browser)
         try await settle()
         let room = browser.prefs.sideWidth - 20
@@ -65,9 +69,8 @@ final class PinStuckTests: XCTestCase {
         try await settle()
         XCTAssertEqual(browser.windows.tabDrag.carries.count, 0)
         XCTAssertEqual(browser.squarePins.count, 6)
-        // Picked up again, it goes where it is carried — once the page the
-        // first press selected has loaded, which would call it off too.
-        let first = browser.tabs[0]
+        // The first press selected the pin. It can be picked up again.
+        XCTAssertTrue(browser.active === first)
         try await until("the first press's page loaded") {
             first.built.map { $0.url != nil && !$0.isLoading } ?? false
         }
@@ -285,18 +288,7 @@ final class PinStuckTests: XCTestCase {
     /// here (a test has no running NSApp to do it). The real mouse is
     /// untouched.
     private func post(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
-        NSApp.postEvent(try event(type, at: point, in: window), atStart: false)
-        // Until this one is through, however many are queued before it:
-        // what earlier tests left on the queue (their windows' AppKit events,
-        // forty and more by this point of a full run) ran past a count of
-        // twenty, and the press was never sent.
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline {
-            guard let queued = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 1),
-                                               inMode: .default, dequeue: true) else { break }
-            NSApp.sendEvent(queued)
-            if queued.type == type, queued.window === window { break }
-        }
+        dispatchMouseEvent(try event(type, at: point, in: window), in: window)
         try await Task.sleep(for: .milliseconds(30))
     }
 }
