@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import Network
 import SwiftUI
 
 // News by email, and the iPhone beta: an email field, never more.
@@ -48,14 +47,7 @@ enum OptIn {
 
     static let privacy = URL(string: "https://searchbrowser.app/privacy")!
 
-    /// The site. SEARCH_OPTIN_URL points a test run at a server of its own;
-    /// the browser people use only ever talks to searchbrowser.app.
-    static var base: URL {
-        if Store.testing, let set = ProcessInfo.processInfo.environment["SEARCH_OPTIN_URL"], let url = URL(string: set) {
-            return url
-        }
-        return URL(string: "https://searchbrowser.app/api/")!
-    }
+    static let base = URL(string: "https://searchbrowser.app/api/")!
 
     /// Which download this is, as the site names them.
     static var arch: String {
@@ -155,7 +147,7 @@ enum OptIn {
 
     /// No cookies, no cache, no credentials kept: nothing of the request
     /// stays on disk.
-    static let session: URLSession = {
+    static func configuration() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
@@ -164,8 +156,8 @@ enum OptIn {
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 20
         config.waitsForConnectivity = false
-        return URLSession(configuration: config)
-    }()
+        return config
+    }
 
     enum Failure: Error, Equatable {
         case notAnEmail
@@ -202,7 +194,7 @@ enum OptIn {
 
     @MainActor
     protocol Site {
-        func makeMonitor() -> NWPathMonitor?
+        var connectivity: AnyPublisher<Bool, Never> { get }
         func post(email: String, list: List, source: Source) -> Future<Result<Void, Failure>, Never>
     }
 
@@ -214,21 +206,11 @@ enum OptIn {
         let store: UserDefaults
         private let site: any Site
         @Published private(set) var online = true
-        private let monitor: NWPathMonitor?
-
         init(store: UserDefaults, site: any Site) {
             self.store = store
             self.site = site
-            monitor = site.makeMonitor()
-            guard let monitor else { return }
-            monitor.pathUpdateHandler = { [weak self] path in
-                let online = path.status == .satisfied
-                DispatchQueue.main.async { if self?.online != online { self?.online = online } }
-            }
-            monitor.start(queue: .global(qos: .utility))
+            site.connectivity.removeDuplicates().assign(to: &$online)
         }
-
-        deinit { monitor?.cancel() }
 
         /// Once submitted the result still belongs to this store if the
         /// sheet or the window closes while waiting for the site.

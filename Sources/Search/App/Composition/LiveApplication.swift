@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import Network
 import WebKit
 
 /// The registry retains the source, which constructs one set of adapters
@@ -127,6 +126,11 @@ final class LiveApplication: ApplicationSource {
         captured = screenshots.added.sink { [weak windows, lists = fetches.lists] capture in
             lists.list(for: windows?.front?.profileID ?? Profile.personalID).add(capture)
         }
+        // A missing probe address must never fall back to the real list.
+        let news = ApplicationNews(
+            base: Store.testing ? ProcessInfo.processInfo.environment["SEARCH_OPTIN_URL"].flatMap(URL.init(string:)) : OptIn.base,
+            connectivity: Store.testing ? Just(true).eraseToAnyPublisher()
+                : NetworkPathState.system().map(\.connected).eraseToAnyPublisher())
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
@@ -137,7 +141,7 @@ final class LiveApplication: ApplicationSource {
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
             input: PageInput(physical: !Store.testing, motion: preferences.motion), processes: processes,
-            retries: PageRetries(paths: Store.testing ? Empty().eraseToAnyPublisher() : RetryPath.system(),
+            retries: PageRetries(paths: Store.testing ? Empty().eraseToAnyPublisher() : NetworkPathState.system(),
                                  probe: Store.testing ? .init() : nil),
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
@@ -201,7 +205,7 @@ final class LiveApplication: ApplicationSource {
                 flicks: preferences.$floatFlicks, minimizes: preferences.$floatMinimizes), fetches: fetches,
                                assistance: assistance, screenshots: screenshots,
                                shortcuts: shortcuts, defaults: WorkspaceApplications(workspace: .shared),
-                               contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
+                               contacts: SystemContacts(preferences: preferences), news: news,
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,
                                                       preferences: preferences)),
@@ -290,11 +294,24 @@ private struct ApplicationSearch: SearchProviders {
     func offers(for typed: String) -> [Suggestion] { devices.offers(for: typed) }
 }
 
-private struct ApplicationNews: OptIn.Site {
-    func makeMonitor() -> NWPathMonitor? { NWPathMonitor() }
+@MainActor
+private final class ApplicationNews: OptIn.Site {
+    let connectivity: AnyPublisher<Bool, Never>
+    private let base: URL?
+    private var session: URLSession?
+
+    init(base: URL?, connectivity: AnyPublisher<Bool, Never>) {
+        self.base = base
+        self.connectivity = connectivity
+    }
+
+    deinit { session?.finishTasksAndInvalidate() }
 
     func post(email: String, list: OptIn.List, source: OptIn.Source) -> Future<Result<Void, OptIn.Failure>, Never> {
-        OptIn.send(email: email, list: list, source: source, base: OptIn.base, session: OptIn.session)
+        guard let base else { return Future { $0(.success(.failure(.unreachable))) } }
+        let session = session ?? URLSession(configuration: OptIn.configuration())
+        self.session = session
+        return OptIn.send(email: email, list: list, source: source, base: base, session: session)
     }
 }
 

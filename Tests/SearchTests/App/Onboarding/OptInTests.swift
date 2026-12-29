@@ -109,6 +109,20 @@ final class OptInTests: XCTestCase {
         await fulfillment(of: [appeared], timeout: 3)
     }
 
+    func testRemovingOneSignupKeepsTheOtherSitesConnectivity() {
+        let a = TestNews(), b = TestNews()
+        var left: OptIn.Enrollment? = OptIn.Enrollment(store: store, site: a)
+        let right = OptIn.Enrollment(store: isolatedWindows().preferences.store, site: b)
+        a.paths.send(false)
+        XCTAssertEqual(left?.online, false)
+        XCTAssertTrue(right.online)
+        weak var released = left
+        left = nil
+        XCTAssertNil(released)
+        b.paths.send(false)
+        XCTAssertFalse(right.online)
+    }
+
     func testOnlySuccessfulSubmissionsChangeThePresentingApplication() async {
         let left = isolatedWindows()
         let right = isolatedWindows()
@@ -188,8 +202,12 @@ final class OptInTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Search")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), "en")
         XCTAssertFalse(request.httpShouldHandleCookies)
-        XCTAssertNil(OptIn.session.configuration.httpCookieStorage)
-        XCTAssertNil(OptIn.session.configuration.urlCache)
+        let config = OptIn.configuration()
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.urlCredentialStorage)
+        config.timeoutIntervalForRequest = 1
+        XCTAssertEqual(OptIn.configuration().timeoutIntervalForRequest, 15)
     }
 
     func testSourcesFitTheSitesRule() {
@@ -214,7 +232,7 @@ final class OptInTests: XCTestCase {
             .sink { [weak self] notification in
                 if let item = notification.object as? Site.Seen { self?.seen.append(item) }
             }
-        let config = URLSessionConfiguration.ephemeral
+        let config = OptIn.configuration()
         config.httpAdditionalHeaders = ["X-Test-Response": String(status), "X-Test-Observer": token]
         config.protocolClasses = [Site.self]
         let session = URLSession(configuration: config)

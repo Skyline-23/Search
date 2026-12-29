@@ -242,12 +242,12 @@ final class PageRetries {
         case network
     }
 
-    private let paths: AnyPublisher<RetryPath, Never>
+    private let paths: AnyPublisher<NetworkPathState, Never>
     private let changes = PassthroughSubject<Event, Never>()
     private var watch: AnyCancellable?
     let probe: Probe?
 
-    init(paths: AnyPublisher<RetryPath, Never>, probe: Probe?) {
+    init(paths: AnyPublisher<NetworkPathState, Never>, probe: Probe?) {
         self.paths = paths
         self.probe = probe
     }

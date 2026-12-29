@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import Network
 
-struct RetryPath: Equatable, Sendable {
+struct NetworkPathState: Equatable, Sendable {
     let connected: Bool
     let interfaces: [String]
 

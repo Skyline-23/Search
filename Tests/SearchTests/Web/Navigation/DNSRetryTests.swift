@@ -265,7 +265,7 @@ final class DNSRetryTests: WindowTestCase {
     }
 
     func testOnlyAChangedWorkingPathWakesItsOwnApplicationsTabs() throws {
-        let paths = PassthroughSubject<RetryPath, Never>()
+        let paths = PassthroughSubject<NetworkPathState, Never>()
         var observers = 0
         let changes = paths.handleEvents(receiveSubscription: { _ in observers += 1 })
         let windows = isolatedWindows { app in
@@ -280,7 +280,7 @@ final class DNSRetryTests: WindowTestCase {
         fail(other, site)
         XCTAssertEqual(observers, 1)
 
-        let wifi = RetryPath(connected: true, interfaces: ["WiFi"])
+        let wifi = NetworkPathState(connected: true, interfaces: ["WiFi"])
         paths.send(wifi)
         paths.send(wifi)
         paths.send(.init(connected: false, interfaces: []))

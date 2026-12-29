@@ -1,5 +1,4 @@
 import Combine
-import Network
 import WebKit
 import XCTest
 @testable import Search
@@ -290,7 +289,8 @@ final class TestNews: OptIn.Site {
     var response: Result<Void, OptIn.Failure> = .failure(.unreachable)
     private(set) var attempts = 0
 
-    func makeMonitor() -> NWPathMonitor? { nil }
+    let paths = CurrentValueSubject<Bool, Never>(true)
+    var connectivity: AnyPublisher<Bool, Never> { paths.eraseToAnyPublisher() }
 
     func post(email: String, list: OptIn.List, source: OptIn.Source) -> Future<Result<Void, OptIn.Failure>, Never> {
         attempts += 1
