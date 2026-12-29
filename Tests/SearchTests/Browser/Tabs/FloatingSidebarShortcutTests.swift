@@ -16,9 +16,9 @@ final class FloatingSidebarShortcutTests: WindowTestCase {
         store.resetAll()
         let prefs = testWindows.preferences
         let layout = (prefs.sidebar, prefs.sidePosition, prefs.sideIcons)
-        let reduced = Motion.testReduceMotion
+        let reduced = testWindows.preferences.motion.testReduceMotion
         prefs.tabsLayout = .left
-        Motion.testReduceMotion = false
+        testWindows.preferences.motion.testReduceMotion = false
         let browser = testWindows.makeWindow(record: WindowRecord())
         try XCTUnwrap(browser.active).show(InternalPage(.history))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
@@ -33,7 +33,7 @@ final class FloatingSidebarShortcutTests: WindowTestCase {
             window.close()
             browser.closeAll()
             (prefs.sidebar, prefs.sidePosition, prefs.sideIcons) = layout
-            Motion.testReduceMotion = reduced
+            testWindows.preferences.motion.testReduceMotion = reduced
         }
 
         for _ in 0..<50 where browser.windows.commands.keys(for: browser)?.shortcut == nil {
@@ -94,18 +94,18 @@ final class FloatingSidebarShortcutTests: WindowTestCase {
         _ = NSApplication.shared
         let prefs = testWindows.preferences
         let layout = (prefs.sidebar, prefs.sidePosition, prefs.sideIcons)
-        let motion = (Motion.instant, Motion.testReduceMotion)
+        let motion = (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion)
         let slides = testWindows.preferences.store.object(forKey: Motion.slidesKey)
         prefs.tabsLayout = .left
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.closeAll()
             (prefs.sidebar, prefs.sidePosition, prefs.sideIcons) = layout
-            (Motion.instant, Motion.testReduceMotion) = motion
+            (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion) = motion
             testWindows.preferences.store.set(slides, forKey: Motion.slidesKey)
         }
-        Motion.instant = false
-        Motion.testReduceMotion = true
+        testWindows.preferences.motion.instant = false
+        testWindows.preferences.motion.testReduceMotion = true
         testWindows.preferences.store.set(true, forKey: Motion.slidesKey)
         browser.folded = true
 

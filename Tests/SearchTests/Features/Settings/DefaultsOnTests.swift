@@ -45,7 +45,7 @@ final class DefaultsOnTests: XCTestCase {
         effects.cancel()
         XCTAssertEqual(prefs.triesHTTPSFirst, store.object(forKey: "privacy.httpsFirst") as? Bool ?? true)
         XCTAssertEqual(DocumentOptions(prefs).videoKeys, prefs.videoKeys)
-        let player = Search.Float(settings: store, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes)
+        let player = Search.Float(settings: store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes)
         XCTAssertEqual(player.minimizes, prefs.floatMinimizes)
         XCTAssertEqual(player.flicks, prefs.floatFlicks)
         XCTAssertEqual(glide, prefs.wheelGlides)

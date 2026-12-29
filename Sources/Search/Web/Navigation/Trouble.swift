@@ -105,6 +105,7 @@ struct Trouble: View {
 /// A capsule in the shape of the welcome's buttons and the row's pills,
 /// filled in ink for the one worth pressing first.
 private struct ActionButton: View {
+    @Environment(\.searchMotion) private var uiMotion
     let title: String
     let symbol: String
     var filled = false
@@ -139,15 +140,16 @@ private struct ActionButton: View {
         }
         .buttonStyle(PressStyle())
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 
     private struct PressStyle: ButtonStyle {
+        @Environment(\.searchMotion) private var uiMotion
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .opacity(configuration.isPressed ? 0.9 : 1)
-                .animation(Motion.quick, value: configuration.isPressed)
+                .animation(uiMotion.quick, value: configuration.isPressed)
         }
     }
 }

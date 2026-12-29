@@ -157,7 +157,7 @@ struct PopupSign: View {
             .popover(isPresented: $showing, hangingFrom: .bottom) {
                 BlockedPopupsMenu(browser: browser, tab: tab) { showing = false }
             }
-            .animation(Motion.quick, value: hovering)
+            .animation(browser.prefs.motion.quick, value: hovering)
             .transition(.scale(scale: 0.5).combined(with: .opacity))
         }
     }

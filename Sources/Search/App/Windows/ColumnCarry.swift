@@ -58,7 +58,7 @@ final class ColumnCarry {
         guard browser.windows.swipes.column === self else { return false }
         let prefs = browser.prefs
         guard let window = browser.window, window.styleMask.contains(.fullScreen),
-              prefs.sidebar, !browser.folded, !browser.peeking, !Motion.reduced,
+              prefs.sidebar, !browser.folded, !browser.peeking, !browser.prefs.motion.reduced,
               let slot = browser.windows.slot(of: window), let layer = slot.layer,
               let view = slot.shown.first(where: { $0.browser === browser }) else { return false }
         let width = prefs.columnWidth

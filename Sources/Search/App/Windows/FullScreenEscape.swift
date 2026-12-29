@@ -44,7 +44,12 @@ import WebKit
 final class FullScreenEscape {
     private let present: Bool
 
-    init(present: Bool) { self.present = present }
+    private let motion: Motion
+
+    init(present: Bool, motion: Motion) {
+        self.present = present
+        self.motion = motion
+    }
     private static let log = Logger(subsystem: "com.officecommun.search", category: "Escape")
 
     /// How long after the first press a second one still leaves.
@@ -215,7 +220,7 @@ final class FullScreenEscape {
     private func expire() {
         expiry = nil
         showing = false
-        guard let panel, !Motion.reduced, panel.isVisible else { return end() }
+        guard let panel, !motion.reduced, panel.isVisible else { return end() }
         fading = true
         fades += 1
         let fade = fades
@@ -332,7 +337,7 @@ final class FullScreenEscape {
         // A child is ordered in with its window, and kept above it.
         if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.reduced ? 0 : 0.15
+            context.duration = motion.reduced ? 0 : 0.15
             panel.animator().alphaValue = 1
         }
         // The pill is never focused, so VoiceOver is told what it says.

@@ -924,7 +924,7 @@ final class PaneStage: NSView {
               page(tab) != nil || (fading && tab.isBlank && tabs.first?.isWeb == true) else { return }
         // Another space's page: the one going fades into it, as the rows
         // slide, rather than giving way to it in a single frame.
-        if fading, !Motion.reduced, tabs.first !== tab, let layer {
+        if fading, !tab.services.prefs.motion.reduced, tabs.first !== tab, let layer {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = Motion.spaceFade
@@ -1057,7 +1057,7 @@ final class PaneDivider: NSView {
         let still = pill.actions
         pill.actions = nil
         CATransaction.begin()
-        CATransaction.setAnimationDuration(Motion.reduced ? 0 : 0.14)
+        CATransaction.setAnimationDuration(stage?.tabs.first?.services.prefs.motion.reduced != false ? 0 : 0.14)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
         place()
         paint()
@@ -1263,7 +1263,8 @@ extension PaneStage {
     /// screen slides aside to uncover the new one, or over the one going.
     fileprivate func animate(_ move: Move, from before: [Tab.ID: CGRect], pictures: [Tab.ID: NSImage]) {
         let after = placed()
-        let reduced = Motion.reduced
+        let motion = tabs.first?.services.prefs.motion
+        let reduced = motion?.reduced ?? true
         // Over the dividers, so a divider is uncovered with its page.
         let top = subviews.last { $0 is PaneDivider } ?? divider
         // The page going lowest, those moving over it.
@@ -1332,7 +1333,7 @@ extension PaneStage {
             arriving?.alphaValue = 0
             for line in lines { line.alphaValue = 0 }
             NSAnimationContext.runAnimationGroup({ context in
-                context.duration = Motion.seconds(0.15)
+                context.duration = motion?.seconds(0.15) ?? 0
                 arriving?.animator().alphaValue = 1
                 for line in lines { line.animator().alphaValue = 1 }
                 for (view, _) in moving { view.animator().alphaValue = 0 }
@@ -1342,7 +1343,7 @@ extension PaneStage {
         arriving?.alphaValue = 1
         // Motion.glide, or its ease-out when short of power. The pictures
         // fade to the live pages near the end of it, not after.
-        let light = Motion.light
+        let light = motion?.light ?? false
         let fadeFrom: CFTimeInterval = light ? 0.1 : 0.2
         let fadeFor: CFTimeInterval = light ? 0.08 : 0.15
         func travel(_ path: String, _ from: Any, _ to: Any) -> CAAnimation {

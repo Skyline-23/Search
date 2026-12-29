@@ -84,8 +84,8 @@ struct PasswordsPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .animation(Motion.settle, value: adding)
-        .animation(Motion.settle, value: open)
+        .animation(browser.prefs.motion.settle, value: adding)
+        .animation(browser.prefs.motion.settle, value: open)
         .onAppear {
             list.appear(panelID)
             hunting = true
@@ -95,6 +95,7 @@ struct PasswordsPanel: View {
 
     /// A site, and under it its accounts once opened.
     private struct Site: View {
+        @Environment(\.searchMotion) private var uiMotion
         let icons: Favicons
         let library: any PasswordLibrary
         let host: String
@@ -137,7 +138,7 @@ struct PasswordsPanel: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: toggle)
                 .onHover { hovering = $0 }
-                .animation(Motion.quick, value: hovering)
+                .animation(uiMotion.quick, value: hovering)
 
                 if open {
                     VStack(spacing: 0) {
@@ -157,6 +158,7 @@ struct PasswordsPanel: View {
     /// One account: the name, the password as dots, and the three things to
     /// do with it. Show asks the Mac who you are first.
     private struct Account: View {
+        @Environment(\.searchMotion) private var uiMotion
         let library: any PasswordLibrary
         let login: Kept
         let copy: () -> Void
@@ -215,8 +217,8 @@ struct PasswordsPanel: View {
             .background(hovering ? Palette.hover : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.quick, value: shown)
+            .animation(uiMotion.quick, value: hovering)
+            .animation(uiMotion.quick, value: shown)
             .onDisappear { conceal() }
         }
 

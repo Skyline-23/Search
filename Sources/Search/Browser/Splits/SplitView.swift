@@ -6,6 +6,7 @@ import SwiftUI
 /// its cover, its trouble, the field, the find bar — placed from where the
 /// stage says the pages are.
 struct SplitStage: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var drag: TabDrag
     /// Told when the page of a space on its way in is to be drawn
@@ -123,7 +124,7 @@ struct SplitStage: View {
                             }
                         }
                     }
-                    .animation(Motion.quick, value: hovered)
+                    .animation(uiMotion.quick, value: hovered)
                 }
                 // Over a page it could split, before the hand is at an edge
                 // or has stopped: where letting go would split it. Gone once
@@ -149,8 +150,8 @@ struct SplitStage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(Motion.quick, value: drag.preview)
-        .animation(Motion.quick, value: drag.over)
+        .animation(uiMotion.quick, value: drag.preview)
+        .animation(uiMotion.quick, value: drag.over)
         .onReceive(browser.panePresentation.events, perform: receive)
     }
 
@@ -368,7 +369,7 @@ private struct PaneLayers: View {
         // Gone to another page: what the last one asked goes unanswered no
         // longer.
         .onChange(of: tab.committed) { _, _ in browser.dropQuestions(for: tab.id) }
-        .animation(Motion.quick, value: browser.paneQuestions.map(\.id))
+        .animation(browser.prefs.motion.quick, value: browser.paneQuestions.map(\.id))
         .overlay {
             // Over the page the link is on, focused or not.
             if browser.prefs.showsLinks {
@@ -389,7 +390,7 @@ private struct PaneLayers: View {
         // page — one or two — is drawn on this stage, not on the single-page
         // stage in App.swift, so the bar has to be drawn here too.
         .overlay(alignment: .bottomTrailing) { DevBar(browser: browser, tab: tab) }
-        .animation(Motion.quick, value: hovered)
+        .animation(browser.prefs.motion.quick, value: hovered)
         .background { SplitDropZone(browser: browser, tab: tab, kind: .stage) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tab.label.isEmpty ? "New Tab" : tab.label)

@@ -25,7 +25,12 @@ import WebKit
 final class PointerLock {
     private let physical: Bool
 
-    init(physical: Bool) { self.physical = physical }
+    private let motion: Motion
+
+    init(physical: Bool, motion: Motion) {
+        self.physical = physical
+        self.motion = motion
+    }
 
     /// How long the pill stays up once the pointer is taken.
     static let shown: TimeInterval = 3
@@ -110,7 +115,7 @@ final class PointerLock {
         }
         panel.place(over: page.convert(page.bounds, to: nil), in: window)
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.reduced ? 0 : 0.15
+            context.duration = motion.reduced ? 0 : 0.15
             panel.animator().alphaValue = 1
         }
         NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
@@ -125,7 +130,7 @@ final class PointerLock {
         showing = false
         guard let panel, panel.parent != nil else { return }
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Motion.reduced ? 0 : 0.2
+            context.duration = motion.reduced ? 0 : 0.2
             panel.animator().alphaValue = 0
         }, completionHandler: {
             MainActor.assumeIsolated {

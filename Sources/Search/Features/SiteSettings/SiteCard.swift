@@ -287,7 +287,7 @@ enum SiteCardPanel {
             SiteCardPanel.hide()
             browser.cancelTabEdit()
         }
-        let host = FirstClick(rootView: AnyView(card.fixedSize()))
+        let host = FirstClick(rootView: AnyView(card.fixedSize().environment(\.searchMotion, browser.prefs.motion)))
         let size = host.fittingSize
         let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
         glass.material = .menu
@@ -422,7 +422,7 @@ struct SiteCard: View {
         .frame(minWidth: 180)
         .fixedSize()
         .transition(.opacity)
-        .animation(Motion.quick, value: deeper)
+        .animation(prefs.motion.quick, value: deeper)
         .onAppear(perform: certify)
     }
 

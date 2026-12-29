@@ -168,10 +168,10 @@ final class PeekMissionTests: WindowTestCase {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let reduced = Motion.testReduceMotion
-        Motion.testReduceMotion = false
+        let reduced = testWindows.preferences.motion.testReduceMotion
+        testWindows.preferences.motion.testReduceMotion = false
         defer {
-            Motion.testReduceMotion = reduced
+            testWindows.preferences.motion.testReduceMotion = reduced
             window.close(); browser.closeAllPeeks(); browser.closeAll()
         }
         let host = NSHostingView(rootView: PeekLayer(browser: browser).frame(width: 1000, height: 700))

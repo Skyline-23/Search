@@ -21,7 +21,7 @@ extension Browser {
         suggesting = nil
         guard let page = list.page, let origin = Tab.origin(of: page), Tab.origin(of: tab.pageAddress) == origin else { return }
         credentials.pickedInto = tab.id
-        finishFill(tab.fillContact(contact.fields, alone: alone, box: list.box, onlyOn: page, flash: !Motion.reduced),
+        finishFill(tab.fillContact(contact.fields, alone: alone, box: list.box, onlyOn: page, flash: !self.prefs.motion.reduced),
                    missing: "Couldn't find the form's boxes anymore")
     }
 
@@ -73,7 +73,7 @@ extension Browser {
                 return Empty().eraseToAnyPublisher()
             }
             return tab.fillCard(secret.fields(for: Set(kinds)), box: list.box, frame: frame,
-                                origin: origin, flash: !Motion.reduced)
+                                origin: origin, flash: !self.prefs.motion.reduced)
         }
         pageReads.observe(fill) { result in
             result.sink { [weak self] filled in

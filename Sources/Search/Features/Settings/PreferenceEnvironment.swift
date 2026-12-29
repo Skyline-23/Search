@@ -9,6 +9,7 @@ struct PreferenceEnvironment {
     enum Permission { case bench, agents, setAddress }
 
     let homeImages: HomeImages
+    var motion: Motion.System
     let testing: Bool
     let ranBefore: Bool
     /// Tests can model a new installation without hiding existing choices
@@ -39,7 +40,6 @@ struct PreferenceEnvironment {
         case iCloudSync(Bool)
         case scrollbars(Bool)
         case wheelGlide(Bool)
-        case instant(Bool)
         case forgetPasswords
         case forgetCards
         case autocorrect(Bool)

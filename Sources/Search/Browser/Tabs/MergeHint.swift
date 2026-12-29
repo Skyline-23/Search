@@ -73,10 +73,10 @@ struct MergeHint: View {
                 .background(shape.fill(greys.tile))
                 .overlay(shape.strokeBorder(Palette.ink.opacity(0.25), lineWidth: 1))
                 .transition(.opacity)
-                .animation(Motion.quick, value: shown.onLeft)
+                .animation(browser.prefs.motion.quick, value: shown.onLeft)
             }
         }
-        .animation(Motion.quick, value: shown?.sourceID)
+        .animation(browser.prefs.motion.quick, value: shown?.sourceID)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

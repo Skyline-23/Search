@@ -2002,7 +2002,7 @@ final class Bench {
             self.foldCovers = 0
             // "reduceMotion": the Mac's Reduce Motion as this run should see
             // it (true, false, or null for the Mac's own), kept afterwards.
-            if request.keys.contains("reduceMotion") { Motion.testReduceMotion = request["reduceMotion"] as? Bool }
+            if request.keys.contains("reduceMotion") { browser.prefs.motion.testReduceMotion = request["reduceMotion"] as? Bool }
             let before = Double(web.frame.width)
             browser.toggleFold()
             // "twice": ⌘S again at once, while the page takes its room.
@@ -2087,7 +2087,7 @@ final class Bench {
             // "reduceMotion" whether the springs run.
             let via = request["via"] as? String
             let count = min(4000, request["moves"] as? Int ?? 20)
-            if request.keys.contains("reduceMotion") { Motion.testReduceMotion = request["reduceMotion"] as? Bool }
+            if request.keys.contains("reduceMotion") { browser.prefs.motion.testReduceMotion = request["reduceMotion"] as? Bool }
             let before = Bench.bodies["row", default: 0]
             var times: [Double] = []
             var models: [Double] = []
@@ -6004,8 +6004,8 @@ final class Bench {
                     case "space":
                         if atLanding {
                             // The preview requires a glide even on a Mac using Reduce Motion.
-                            let reduced = Motion.testReduceMotion
-                            Motion.testReduceMotion = false
+                            let reduced = browser.prefs.motion.testReduceMotion
+                            browser.prefs.motion.testReduceMotion = false
                             var watch: AnyCancellable?
                             // @Published sends before the change. Picture the layers already
                             // drawn for the incoming space while the old one is still active.
@@ -6016,14 +6016,14 @@ final class Bench {
                                     window.contentView?.layoutSubtreeIfNeeded()
                                     window.displayIfNeeded()
                                     capture()
-                                    Motion.testReduceMotion = reduced
+                                    browser.prefs.motion.testReduceMotion = reduced
                                     finish()
                                 }
                             }
                             DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
                                 guard watch != nil else { return }
                                 watch = nil
-                                Motion.testReduceMotion = reduced
+                                browser.prefs.motion.testReduceMotion = reduced
                                 answer(["error": "space did not change"])
                             }
                         }

@@ -652,10 +652,10 @@ final class SidePanelPages: NSObject {
     }
 
     /// The panel's page has drawn, or is done: in, quickly.
-    static func showFirstFrame(_ web: WKWebView) {
+    func showFirstFrame(_ web: WKWebView) {
         guard web.alphaValue < 1 else { return }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.seconds(PageView.fadeIn)
+            context.duration = preferences.motion.seconds(PageView.fadeIn)
             web.animator().alphaValue = 1
         }
     }
@@ -820,15 +820,15 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
 
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
-        if events & PageView.firstFrame != 0 { SidePanelPages.showFirstFrame(webView) }
+        if events & PageView.firstFrame != 0 { browser?.pageServices.panels.showFirstFrame(webView) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        SidePanelPages.showFirstFrame(webView)
+        browser?.pageServices.panels.showFirstFrame(webView)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        SidePanelPages.showFirstFrame(webView)
+        browser?.pageServices.panels.showFirstFrame(webView)
     }
 
     /// Match the document that will load, including the last hop of a redirect.
@@ -953,12 +953,12 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
-        SidePanelPages.showFirstFrame(webView)
+        browser?.pageServices.panels.showFirstFrame(webView)
     }
 
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
-        if events & PageView.firstFrame != 0 { SidePanelPages.showFirstFrame(webView) }
+        if events & PageView.firstFrame != 0 { browser?.pageServices.panels.showFirstFrame(webView) }
     }
 
     /// A frame of the page's that can't work in the panel here, as its

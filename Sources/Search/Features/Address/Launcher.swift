@@ -308,7 +308,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private func makePanel() -> LauncherPanel {
         let panel = LauncherPanel(
             size: NSSize(width: Metrics.fieldWidth + LauncherPanel.margin * 2, height: 460),
-            content: NSHostingView(rootView: LauncherView(launcher: self))
+            content: NSHostingView(rootView: LauncherView(launcher: self).environment(\.searchMotion, preferences.motion))
         )
         panel.delegate = self
         return panel
@@ -640,6 +640,7 @@ final class LauncherPanel: NSPanel {
 /// The field and its list, as they are over a page, standing over another
 /// app instead.
 private struct LauncherView: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var launcher: Launcher
     @State private var shake: CGFloat = 0
     @State private var refused = false
@@ -655,7 +656,7 @@ private struct LauncherView: View {
         // A click beside the field, in the panel, puts it away as a click
         // anywhere else does.
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { launcher.dismiss() })
-        .animation(Motion.quick, value: launcher.offers.isEmpty)
+        .animation(uiMotion.quick, value: launcher.offers.isEmpty)
     }
 
     private var field: some View {
@@ -671,14 +672,14 @@ private struct LauncherView: View {
             )
             // Deeper than over a page: it stands over another app's window.
             .shadow(color: .black.opacity(0.16), radius: 24, y: 8)
-            .modifier(Shake(travel: shake))
+            .modifier(Shake(reduced: uiMotion.reduced, travel: shake))
             .onChange(of: launcher.refusals) { _, _ in
                 shake = 0
                 refused = true
                 withAnimation(.easeOut(duration: 0.5)) { shake = 1 }
             }
             .onChange(of: launcher.typed) { _, _ in
-                withAnimation(Motion.quick) { refused = false }
+                withAnimation(uiMotion.quick) { refused = false }
             }
     }
 

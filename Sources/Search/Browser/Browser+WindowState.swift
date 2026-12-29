@@ -3,7 +3,7 @@ import SwiftUI
 extension Browser {
     /// ⇧⌘S. The same tabs, down the left or across the top.
     func toggleSidebar() {
-        withAnimation(Motion.glide) { prefs.sidebar.toggle() }
+        withAnimation(self.prefs.motion.glide) { prefs.sidebar.toggle() }
     }
 
     /// Asked for many times in each pass of the column (every row, the

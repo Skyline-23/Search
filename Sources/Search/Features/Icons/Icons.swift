@@ -886,6 +886,7 @@ final class Favicons: ObservableObject {
 /// What stands for a page when there is no room for its title: the site's
 /// icon if there is one, and a letter in a faint square until there is.
 struct Mark: View {
+    @Environment(\.searchMotion) private var uiMotion
     @Environment(\.greys) private var greys
     let icon: NSImage?
     let letter: String
@@ -931,13 +932,14 @@ struct Mark: View {
         }
         .opacity(dim ? 0.45 : 1)
         .transition(.opacity)
-        .animation(Motion.quick, value: icon == nil)
-        .animation(Motion.quick, value: dim)
+        .animation(uiMotion.quick, value: icon == nil)
+        .animation(uiMotion.quick, value: dim)
     }
 }
 
 /// Swap the mark for a moon in the same slot while a manual sleep is confirmed.
 struct SleepMoon: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let visible: Bool
     var size: CGFloat = 11
 
@@ -954,7 +956,7 @@ struct SleepMoon: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .animation(Motion.quick, value: visible)
+            .animation(uiMotion.quick, value: visible)
     }
 }
 

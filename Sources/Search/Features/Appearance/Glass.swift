@@ -158,7 +158,7 @@ struct GlassGround: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(Motion.quick, value: look)
+        .animation(prefs.motion.quick, value: look)
     }
 
     @ViewBuilder private var material: some View {

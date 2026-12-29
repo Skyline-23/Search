@@ -22,10 +22,15 @@ final class PageInput {
     private let physical: Bool
     /// Keys already used by the page which WebKit reported as unused.
     var quieted = 0
-    private(set) lazy var pointer = PointerLock(physical: physical)
-    private(set) lazy var escape = FullScreenEscape(present: physical)
+    private(set) lazy var pointer = PointerLock(physical: physical, motion: motion)
+    private(set) lazy var escape = FullScreenEscape(present: physical, motion: motion)
 
-    init(physical: Bool) { self.physical = physical }
+    private let motion: Motion
+
+    init(physical: Bool, motion: Motion) {
+        self.physical = physical
+        self.motion = motion
+    }
 }
 
 @MainActor
@@ -114,7 +119,7 @@ final class PageServices {
         loading = inputs.loading
         loading.packages.windows = windows
         connections = inputs.connections
-        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage, processes: processes)
+        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage, processes: processes, motion: prefs.motion)
         display.icons.extensionIcons = extensions
         panels = inputs.panels
         if inputs.observeCapture { capture.observe(extensions) }

@@ -93,7 +93,7 @@ extension Browser {
             columnMotion.turnTicket += 1
             let ticket = columnMotion.turnTicket
             if !columnTurning { columnTurning = true }
-            withAnimation(Motion.turn) {
+            withAnimation(self.prefs.motion.turn) {
                 if prefs.narrowStrip { prefs.narrowed = false } else { prefs.turnIconsByFold() }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -145,19 +145,19 @@ extension Browser {
         // single step. Not when it fades instead (Motion.fadesColumn),
         // which gives the page its room at once and fades over it.
         let pages = shownPages
-        if !prefs.liveReflow, !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
+        if !prefs.liveReflow, !folded, prefs.sidebar, !self.prefs.motion.fadesColumn, !pages.isEmpty {
             let ticket = columnMotion.foldTicket
             foldingAway = true
             columnMotion.redraw = Browser.drawn(pages, within: 0.12).sink { [weak self] in
                 guard let self, ticket == self.columnMotion.foldTicket, self.foldingAway else { return }
                 self.moveColumn(out: false, .finishHiding)
-                self.leaveOnGlass(false, after: Motion.columnAway + 0.1)
+                self.leaveOnGlass(false, after: self.prefs.motion.columnAway + 0.1)
             }
             return
         }
         let away = !folded
         moveColumn(out: folded, .toggle)
-        if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnAway + 0.1) }
+        if away, leavingOnGlass { leaveOnGlass(false, after: self.prefs.motion.columnAway + 0.1) }
     }
 
     /// The first time the tabs are put away, a line says what brings them
@@ -213,8 +213,8 @@ extension Browser {
         // folded page that covered the window, or the column would show the
         // desktop through it until the page's card settled and cut it again.
         GlassPanes.unsettle(window)
-        guard prefs.sidebar, Motion.fadesColumn else {
-            withAnimation(Motion.folding(out: out)) { applyColumnChange(change) }
+        guard prefs.sidebar, self.prefs.motion.fadesColumn else {
+            withAnimation(self.prefs.motion.folding(out: out)) { applyColumnChange(change) }
             return
         }
         columnMotion.fadeTicket += 1
@@ -595,6 +595,7 @@ enum OpenMenus {
 /// strip while it is folded; out over the page once the pointer is at the
 /// window's chosen side, or its top edge.
 struct Fold: View {
+    private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     /// The column's width while its edge is held, for the page beside it
@@ -870,8 +871,8 @@ struct Fold: View {
                         .padding(.vertical, floating ? Metrics.cardGap : 0)
                         // Faded rather than slid under Reduce Motion with
                         // Slide the column in and out on (Browser.moveColumn).
-                        .animation(Motion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
-                            column.opacity(lightsOff && Motion.fadesColumn ? 0 : 1)
+                        .animation(uiMotion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
+                            column.opacity(lightsOff && uiMotion.fadesColumn ? 0 : 1)
                         }
                         .modifier(PixelOffset(offset: CGSize(width: columnOffset, height: 0), scale: displayScale))
                         // The window's buttons ride the column's own frames:
@@ -885,8 +886,8 @@ struct Fold: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: onRight ? .trailing : .leading)
             // As the page beside it moves (see ContentView).
-            .animation(Motion.glide, value: prefs.sidebar)
-            .animation(Motion.glide, value: prefs.sidePosition)
+            .animation(uiMotion.glide, value: prefs.sidebar)
+            .animation(uiMotion.glide, value: prefs.sidePosition)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity,
                alignment: onRight ? .topTrailing : .topLeading)
@@ -1034,7 +1035,7 @@ struct Fold: View {
     /// The lights slide with the column, frame by frame (LightsRide): with
     /// the column down the side, out of full screen, where it slides.
     private var ridesLights: Bool {
-        prefs.sidebar && !Motion.fadesColumn && !inFullScreen
+        prefs.sidebar && !uiMotion.fadesColumn && !inFullScreen
     }
 
     private var inFullScreen: Bool {
@@ -1231,12 +1232,12 @@ struct Fold: View {
             if let leaving { leaving.cancel(); self.leaving = nil }
             // A hover's answer, not a slide: the hand is already on its tile,
             // and the titles are out within a frame or two of it.
-            if !prefs.iconsOpened { withAnimation(Motion.quick) { prefs.iconsOpened = true } }
+            if !prefs.iconsOpened { withAnimation(uiMotion.quick) { prefs.iconsOpened = true } }
         } else if prefs.iconsOpened, leaving == nil {
             let going = DispatchWorkItem {
                 leaving = nil
                 guard prefs.iconsOpened, !browser.namingInColumn, !holding else { return }
-                withAnimation(Motion.quick) { prefs.iconsOpened = false }
+                withAnimation(uiMotion.quick) { prefs.iconsOpened = false }
             }
             leaving = going
             DispatchQueue.main.asyncAfter(deadline: .now() + Fold.grace, execute: going)
@@ -1361,14 +1362,14 @@ struct Fold: View {
         }
         if prefs.sidebar {
             // Ridden frame by frame with the column (LightsRide), unless it fades.
-            if Motion.fadesColumn {
-                Fold.slide(bar, off: lightsOff, by: prefs.columnWidth, right: onRight, inset: lightsInset)
+            if uiMotion.fadesColumn {
+                Fold.slide(bar, off: lightsOff, by: prefs.columnWidth, right: onRight, inset: lightsInset, motion: uiMotion)
             } else {
                 LightsRide.place(bar, offset: columnOffset, inset: lightsInset, hidden: lightsOff)
             }
         } else {
             let drop = browser.stripDrop
-            Fold.slide(bar, off: lightsOff, by: browser.prefs.stripHeight + drop, up: true, inset: CGSize(width: 0, height: -drop))
+            Fold.slide(bar, off: lightsOff, by: browser.prefs.stripHeight + drop, up: true, inset: CGSize(width: 0, height: -drop), motion: uiMotion)
         }
     }
 
@@ -1391,14 +1392,14 @@ struct Fold: View {
     /// wherever they are, when the pointer turns back halfway. `up` sends
     /// the strip's lights off the top edge.
     static func slide(_ bar: NSView, off: Bool, by width: CGFloat, up: Bool = false,
-                      right: Bool = false, inset: CGSize = .zero) {
+                      right: Bool = false, inset: CGSize = .zero, motion: Motion) {
         guard let layer = bar.layer else {
             bar.isHidden = off
             return
         }
         LightsRide.position(bar, layer: layer, offset: 0, inset: inset)
         // Faded in place with the column (Browser.moveColumn).
-        if !up, Motion.fadesColumn {
+        if !up, motion.fadesColumn {
             layer.removeAnimation(forKey: "fold")
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = bar.isHidden ? 0 : (layer.presentation()?.opacity ?? 1)
@@ -1410,7 +1411,7 @@ struct Fold: View {
         }
         // With Reduce Motion on, the column comes and goes at once, and the
         // lights with it.
-        if Motion.reduced {
+        if motion.reduced {
             layer.removeAnimation(forKey: "fold")
             bar.isHidden = off
             return
@@ -1437,7 +1438,7 @@ struct Fold: View {
             return
         }
         let spring: CABasicAnimation
-        if let slide = Motion.slide(out: !off) {
+        if let slide = motion.slide(out: !off) {
             // The column's eased slide (Slide the column in and out).
             spring = CABasicAnimation(keyPath: path)
             spring.timingFunction = CAMediaTimingFunction(name: off ? .easeIn : .easeOut)

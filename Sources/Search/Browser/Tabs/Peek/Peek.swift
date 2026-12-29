@@ -204,7 +204,7 @@ extension Browser {
         if !isFrontPeek(tab) { peekFrom = tab.id }
         // A field raised for the peek was about the page now going under it.
         putAwayPeekField()
-        withAnimation(Motion.settle) {
+        withAnimation(self.prefs.motion.settle) {
             if let current = peekTab { peekBelow.append(current) }
             peekTab = page
         }
@@ -248,7 +248,7 @@ extension Browser {
         peekPinch = 0
         peekFill = false
         for page in stack { quieten(page) }
-        withAnimation(Motion.quick) {
+        withAnimation(self.prefs.motion.quick) {
             parkedPeeks[from] = stack
             peekBelow = []
             peekTab = nil
@@ -261,7 +261,7 @@ extension Browser {
     /// shown again, where it was, its top in front (see parkPeek).
     func restorePeek(for id: Tab.ID) {
         guard let stack = parkedPeeks.removeValue(forKey: id), let top = stack.last else { return }
-        withAnimation(Motion.quick) {
+        withAnimation(self.prefs.motion.quick) {
             peekBelow = Array(stack.dropLast())
             peekTab = top
             peekFrom = id
@@ -345,7 +345,7 @@ extension Browser {
         if page === peekTab {
             dismissPeek()
         } else if let at = peekBelow.firstIndex(where: { $0 === page }) {
-            withAnimation(Motion.quick) { peekBelow.remove(at: at) }
+            withAnimation(self.prefs.motion.quick) { peekBelow.remove(at: at) }
             closePeekPage(page)
             if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
             settlePeekMission()
@@ -389,7 +389,7 @@ extension Browser {
         putAwayPeekField()
         peekPinch = 0
         peekFill = false
-        withAnimation(Motion.quick) {
+        withAnimation(self.prefs.motion.quick) {
             peekBelow = []
             peekTab = nil
             peekFrom = nil
@@ -408,7 +408,7 @@ extension Browser {
         putAwayPeekField()
         peekPinch = 0
         peekFill = false
-        withAnimation(Motion.quick) {
+        withAnimation(self.prefs.motion.quick) {
             if let under = peekBelow.popLast() {
                 peekTab = under
             } else {
@@ -483,7 +483,7 @@ extension Browser {
     /// and once there it is the tab, in place — the zoom seen to its end.
     func openPeekGrown() {
         guard peekTab != nil, !peekFill else { return }
-        if Motion.reduced {
+        if self.prefs.motion.reduced {
             peekPinch = 0
             return keepPeek(instant: true)
         }
@@ -511,7 +511,7 @@ extension Browser {
         if prefs.usesTabGroups, !page.shy, let from { page.groupID = from.groupID }
         // Grown to the page already (a pinch, see openPeekGrown): it simply
         // becomes the tab, with no fade or shrink in between.
-        var change = Transaction(animation: instant ? nil : Motion.quick)
+        var change = Transaction(animation: instant ? nil : self.prefs.motion.quick)
         change.disablesAnimations = instant
         withTransaction(change) {
             peekTab = peekBelow.popLast()
@@ -598,7 +598,7 @@ extension Browser {
         stack.remove(at: at)
         stack.append(page)
         putAwayPeekField()
-        withAnimation(Motion.settle) {
+        withAnimation(self.prefs.motion.settle) {
             peekBelow = Array(stack.dropLast())
             peekTab = page
         }
@@ -649,6 +649,7 @@ struct PeekBadge: View {
 /// out the window every frame, even if the page never finishes loading.
 /// Without motion, as the Mac's accessibility settings can ask, it is still.
 struct PeekSkeleton: View {
+    @Environment(\.searchMotion) private var uiMotion
     /// Unset in the app so the Mac's setting is read as the bones appear.
     var reducedMotion: Bool? = nil
 
@@ -668,7 +669,7 @@ struct PeekSkeleton: View {
                 if shown {
                     ZStack {
                         Bones(width: width).foregroundStyle(Palette.wash).drawingGroup()
-                        if !(reducedMotion ?? Motion.reduced) {
+                        if !(reducedMotion ?? uiMotion.reduced) {
                             PeekSweep()
                                 .mask(Bones(width: width))
                         }
@@ -681,7 +682,7 @@ struct PeekSkeleton: View {
         .allowsHitTesting(false)
         .task {
             try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(Motion.timed(.easeOut(duration: 0.2))) { shown = true }
+            withAnimation(uiMotion.timed(.easeOut(duration: 0.2))) { shown = true }
         }
     }
 

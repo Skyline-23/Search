@@ -73,7 +73,20 @@ extension View {
     /// of the icon, hiding it. Nil, none.
     func unreadBadge(_ count: String?, icon: CGFloat, ring: Color?,
                      fill: Color = UnreadBadge.red, label: String? = nil) -> some View {
-        overlay(alignment: .topTrailing) {
+        modifier(BadgeOverlay(count: count, icon: icon, ring: ring, fill: fill, label: label))
+    }
+}
+
+private struct BadgeOverlay: ViewModifier {
+    @Environment(\.searchMotion) private var motion
+    let count: String?
+    let icon: CGFloat
+    let ring: Color?
+    let fill: Color
+    let label: String?
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .topTrailing) {
             if let count {
                 Color.clear
                     .frame(width: 0, height: 0)
@@ -83,7 +96,7 @@ extension View {
             }
         }
         // A meeting's text changes every minute: only its coming and going animates, not the capsule's width.
-        .animation(Motion.quick, value: label == nil ? count : count.map { _ in "meeting" })
+        .animation(motion.quick, value: label == nil ? count : count.map { _ in "meeting" })
     }
 }
 

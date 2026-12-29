@@ -64,6 +64,7 @@ struct HiddenPanel: View {
     }
 
     private struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let veil: Veil
         let peek: () -> Void
         let restore: () -> Void
@@ -98,7 +99,7 @@ struct HiddenPanel: View {
                 hovering = inside
                 if inside { peek() }
             }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 }

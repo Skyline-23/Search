@@ -16,6 +16,7 @@ extension View { func playerPart(_ part: PlayerPart) -> some View { modifier(Pla
 
 /// Expand upwards from the original row on hover; polling starts only while open.
 struct HoverPlayer<Compact: View, Detail: View>: View {
+    @Environment(\.searchMotion) private var uiMotion
     let height: CGFloat
     @ViewBuilder var compact: () -> Compact
     @ViewBuilder var detail: (Binding<Bool>) -> Detail
@@ -26,7 +27,7 @@ struct HoverPlayer<Compact: View, Detail: View>: View {
     @State private var dragging = false
 
     var body: some View {
-        let transition: AnyTransition = Motion.reduced ? .identity : .opacity
+        let transition: AnyTransition = uiMotion.reduced ? .identity : .opacity
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: expanded ? PlaybackCard.height : height)
@@ -46,7 +47,7 @@ struct HoverPlayer<Compact: View, Detail: View>: View {
                 let open = inside || dragging
                 guard expanded != open else { return }
                 do { try await Task.sleep(for: .milliseconds(open ? 160 : 100)) } catch { return }
-                withAnimation(Motion.glide) { expanded = open }
+                withAnimation(uiMotion.glide) { expanded = open }
             }
     }
 }
@@ -119,6 +120,7 @@ struct SpotifyPlayerDetail: View {
 }
 
 struct PlaybackCard: View {
+    @Environment(\.searchMotion) private var uiMotion
     @Environment(\.greys) private var greys
     let title: String
     let subtitle: String
@@ -201,7 +203,7 @@ struct PlaybackCard: View {
                 if volume != nil {
                     Spacer(minLength: 0)
                     control(speaker, showingVolume ? "Hide volume" : "Volume") {
-                        withAnimation(Motion.quick) { showingVolume.toggle() }
+                        withAnimation(uiMotion.quick) { showingVolume.toggle() }
                     }
                     .background(showingVolume ? greys.wash : .clear, in: Circle())
                 }

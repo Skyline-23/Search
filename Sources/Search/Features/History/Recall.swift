@@ -40,6 +40,7 @@ enum When {
 }
 
 struct HistoryPanel: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
 
     @FocusState private var hunting: Bool
@@ -161,11 +162,11 @@ struct HistoryPanel: View {
                         .foregroundStyle(Palette.muted)
                     Spacer()
                     Pill("Export…") { browser.exportHistory() }
-                    Pill("Clear…") { withAnimation(Motion.settle) { browser.recallMode = .clearing } }
+                    Pill("Clear…") { withAnimation(uiMotion.settle) { browser.recallMode = .clearing } }
                 }
             }
         }
-        .animation(Motion.settle, value: clearing)
+        .animation(uiMotion.settle, value: clearing)
         .onAppear {
             hunting = true
             refresh()
@@ -223,7 +224,7 @@ struct HistoryPanel: View {
     }
 
     private func clearSelection() {
-        withAnimation(Motion.quick) {
+        withAnimation(uiMotion.quick) {
             picked.removeAll()
             pickAnchor = nil
         }
@@ -276,7 +277,7 @@ struct HistoryPanel: View {
                                              span: clearsSpan, since: clearsSpan == .custom ? customStart : nil)
                         clearsIn = nil
                         refresh()
-                        withAnimation(Motion.settle) { browser.recallMode = .history }
+                        withAnimation(uiMotion.settle) { browser.recallMode = .history }
                     }
                 }
                 Rule()
@@ -290,7 +291,7 @@ struct HistoryPanel: View {
             }
             HStack {
                 Spacer()
-                Pill("Back") { withAnimation(Motion.settle) { browser.recallMode = .history } }
+                Pill("Back") { withAnimation(uiMotion.settle) { browser.recallMode = .history } }
             }
         }
         .transition(.opacity)
@@ -359,6 +360,7 @@ struct HistoryPanel: View {
     /// One line. A title, where it came from, and when — the three things you
     /// scan for, in the order you scan them.
     private struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let icons: Favicons
         let trace: History.Trace
         let picked: Bool
@@ -439,8 +441,8 @@ struct HistoryPanel: View {
             .padding(.vertical, 9)
             .background(picked || hovering ? Palette.hover : .clear)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.quick, value: picked)
+            .animation(uiMotion.quick, value: hovering)
+            .animation(uiMotion.quick, value: picked)
             .accessibilityAddTraits(picked ? .isSelected : [])
         }
     }
@@ -853,7 +855,7 @@ struct DownloadsPanel: View {
             .modifier(DragOut(keep: keep))
             .onTapGesture { if keep.stillThere { open() } }
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(prefs.motion.quick, value: hovering)
         }
     }
 

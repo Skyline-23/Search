@@ -571,7 +571,7 @@ struct SearchApp: App {
                     .shortcut(shortcuts, "bookmarks.show")
                 Toggle("Show Bookmarks Bar", isOn: Binding(
                     get: { browser.prefs.bookmarksBar },
-                    set: { on in withAnimation(Motion.glide) { browser.prefs.bookmarksBar = on } }
+                    set: { on in withAnimation(browser.prefs.motion.glide) { browser.prefs.bookmarksBar = on } }
                 ))
                 .shortcut(shortcuts, "bookmarks.bar")
                 // The bookmarks themselves follow, put in by AppKit (see
@@ -778,6 +778,7 @@ private struct WidthBridge: View {
 }
 
 struct ContentView: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
 
     /// Its window, held weakly: the window holds this view's state, and
@@ -959,8 +960,8 @@ struct ContentView: View {
         .background { fullscreenWatch }
         .background { GeometryReader { geo in Color.clear.onAppear { windowRoom.update(geo.size) }
             .onChange(of: geo.size) { _, size in windowRoom.update(size) } } }
-        .animation(Motion.glide, value: browser.prefs.sidebar)
-        .animation(Motion.glide, value: browser.prefs.sidePosition)
+        .animation(uiMotion.glide, value: browser.prefs.sidebar)
+        .animation(uiMotion.glide, value: browser.prefs.sidePosition)
         .onAppear {
             if room == nil { room = chrome }
             if farRoom == nil { farRoom = farGap }
@@ -1048,21 +1049,21 @@ struct ContentView: View {
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                .animation(Motion.settle, value: browser.assisting?.id)
+                .animation(uiMotion.settle, value: browser.assisting?.id)
                 .overlay(alignment: .topLeading) {
                     if let asked = browser.suggestionShown, asked.tab == tab.id {
                         AccountList(browser: browser, asked: asked)
                             .transition(.opacity)
                     }
                 }
-                .animation(Motion.quick, value: browser.suggestionShown)
+                .animation(uiMotion.quick, value: browser.suggestionShown)
                 .overlay(alignment: .topLeading) {
                     if let pairing = browser.applePairing, pairing.tab == tab.id {
                         ApplePairingCard(browser: browser, apple: browser.applePasswords, pairing: pairing)
                             .transition(.opacity)
                     }
                 }
-                .animation(Motion.quick, value: browser.applePairing)
+                .animation(uiMotion.quick, value: browser.applePairing)
         } else if browser.homeBehindChrome {
             Color.clear
         } else if browser.prefs.homeTheme != .off {
@@ -1305,10 +1306,10 @@ struct ContentView: View {
         // With Reduce Motion on, nothing slides: the page takes its new room
         // with the chrome, not after a slide that isn't there.
         withTransaction(still) {
-            room = Motion.reduced ? new : at
-            farRoom = Motion.reduced || !farComing ? far : laidFar
+            room = uiMotion.reduced ? new : at
+            farRoom = uiMotion.reduced || !farComing ? far : laidFar
         }
-        guard !Motion.reduced, arriving.0 || arriving.1 || farComing else { return }
+        guard !uiMotion.reduced, arriving.0 || arriving.1 || farComing else { return }
         let ticket = roomTicket
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
             guard ticket == roomTicket else { return }
@@ -1349,10 +1350,10 @@ struct ContentView: View {
             }
         }
         .padding(.bottom, 30)
-        .animation(Motion.settle, value: browser.veiling)
-        .animation(Motion.settle, value: browser.asking)
-        .animation(Motion.settle, value: browser.offering)
-        .animation(Motion.settle, value: browser.cardOffering)
+        .animation(uiMotion.settle, value: browser.veiling)
+        .animation(uiMotion.settle, value: browser.asking)
+        .animation(uiMotion.settle, value: browser.offering)
+        .animation(uiMotion.settle, value: browser.cardOffering)
     }
 
     /// Keep a window-centred address field clear of the column. It follows
@@ -1582,7 +1583,8 @@ struct ContentView: View {
             .overlay(alignment: .topTrailing) {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
             }
-            .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
+            .environment(\.searchMotion, browser.prefs.motion)
+        .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
             .environment(\.swappedNumberKeys, browser.prefs.usesSpaces && browser.prefs.spacesOnCommand)
             // One gradient across the column, the bars and the ground alike.
             .environment(\.windowRoom, windowRoom)
@@ -1594,7 +1596,7 @@ struct ContentView: View {
             // The field comes on its spring, and goes quickly: once Return
             // is pressed the page is on its way, and the field is not what
             // there is to watch.
-            .animation(browser.fieldShowing ? Motion.settle : Motion.quick, value: browser.fieldShowing)
+            .animation(browser.fieldShowing ? uiMotion.settle : uiMotion.quick, value: browser.fieldShowing)
             // Follow the native title bar in full screen. The page stays in
             // place when the menu bar overlays it or the buttons sit beside the tabs.
             .padding(.top, browser.revealPush)
@@ -1613,7 +1615,7 @@ struct ContentView: View {
             // Square corners with the column folded away (see WindowCorners):
             // from the moment ⌘S gives the page the column's room.
             .onChange(of: browser.squareCorners) { _, square in
-                browser.columnMotion.corners.set(window, square: square, animated: true)
+                browser.columnMotion.corners.set(window, square: square, animated: true, reduced: browser.prefs.motion.reduced)
             }
             // The lights sit on the strip's middle, which moves with its height.
             .onChange(of: browser.prefs.compactStrip) { _, _ in
@@ -1724,11 +1726,11 @@ struct ContentView: View {
                 }
             }
             .onChange(of: browser.activeID) { _, _ in handBack() }
-            .animation(Motion.settle, value: browser.welcoming)
-            .animation(Motion.settle, value: browser.newsShowing)
-            .animation(Motion.settle, value: browser.iphoneAsking)
-            .animation(Motion.settle, value: browser.reviewing)
-            .animation(Motion.settle, value: browser.styling)
+            .animation(uiMotion.settle, value: browser.welcoming)
+            .animation(uiMotion.settle, value: browser.newsShowing)
+            .animation(uiMotion.settle, value: browser.iphoneAsking)
+            .animation(uiMotion.settle, value: browser.reviewing)
+            .animation(uiMotion.settle, value: browser.styling)
         .onAppear {
             browser.windows.commands.watch(browser, in: held)
             browser.askFocus()
@@ -1813,7 +1815,7 @@ struct ContentView: View {
                 // Comes into focus where it stands, and goes out of it: no
                 // travel, so it doesn't rise from or sink into the edge. With
                 // Reduce Motion, a plain fade.
-                .transition(Motion.reduced ? .opacity
+                .transition(uiMotion.reduced ? .opacity
                             : .modifier(active: Focus(blur: 8, scale: 0.9, opacity: 0),
                                         identity: Focus(blur: 0, scale: 1, opacity: 1)))
         }
@@ -2003,7 +2005,7 @@ struct ContentView: View {
         let reveal = FullScreenReveal.of(window, browser: browser)
         if window.styleMask.contains(.fullScreen) { reveal.entering() }
         browser.paintGround(window)
-        browser.columnMotion.corners.set(window, square: browser.squareCorners, animated: false)
+        browser.columnMotion.corners.set(window, square: browser.squareCorners, animated: false, reduced: browser.prefs.motion.reduced)
         // The strip does the dragging, so the page underneath can't be grabbed
         // by accident while selecting text.
         window.isMovableByWindowBackground = false

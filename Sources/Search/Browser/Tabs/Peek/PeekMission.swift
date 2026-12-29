@@ -5,41 +5,43 @@ import SwiftUI
 /// on the window's own spring; they fly back together, faster than they
 /// came, so the way back never waits on the last one. Reduce Motion puts
 /// them in their places at once.
-private enum PeekMissionMotion {
+@MainActor
+private struct PeekMissionMotion {
+    let motion: Motion
     /// Card `order`'s way in, the cards after the sixth setting off with it
     /// so a window full of peeks still lands inside a breath.
-    static func enter(_ order: Int) -> Animation? {
-        Motion.settle.map { $0.delay(Double(min(max(order, 0), 6)) * 0.022) }
+    func enter(_ order: Int) -> Animation? {
+        motion.settle.map { $0.delay(Double(min(max(order, 0), 6)) * 0.022) }
     }
 
     /// The dim behind the peeks, slower than a hover and faster than a card.
-    static var dim: Animation? {
-        Motion.reduced ? nil : .easeOut(duration: 0.2)
+    var dim: Animation? {
+        motion.reduced ? nil : .easeOut(duration: 0.2)
     }
 
     /// The card faces and the labels arriving once the peeks are on their way.
-    static var chrome: Animation? {
-        Motion.reduced ? nil : .easeOut(duration: 0.16).delay(0.06)
+    var chrome: Animation? {
+        motion.reduced ? nil : .easeOut(duration: 0.16).delay(0.06)
     }
 
     /// Every peek leaves on the same quick curve, with no stagger.
-    static var leave: Animation? { Motion.quick }
+    var leave: Animation? { motion.quick }
 
     /// How long the peeks take to leave before the grid is let go.
-    static var leaveTime: Double { Motion.reduced ? 0 : 0.16 }
+    var leaveTime: Double { motion.reduced ? 0 : 0.16 }
 
     /// Close All Peeks: each card is drawn into the button at the top, a wave
     /// behind `order`'s card, shrinking and fading as it reaches it.
-    static func vanish(_ order: Int) -> Animation? {
-        guard !Motion.reduced else { return nil }
+    func vanish(_ order: Int) -> Animation? {
+        guard !motion.reduced else { return nil }
         return .timingCurve(0.77, 0, 0.175, 1, duration: 0.24)
             .delay(Double(min(max(order, 0), vanishSteps)) * vanishStagger)
     }
 
-    static let vanishSteps = 8
-    static let vanishStagger: Double = 0.012
+    let vanishSteps = 8
+    let vanishStagger: Double = 0.012
     /// Until the last card has reached the Close All Peeks button.
-    static var vanishTotal: Double { Motion.reduced ? 0 : 0.24 + Double(vanishSteps) * vanishStagger + 0.06 }
+    var vanishTotal: Double { motion.reduced ? 0 : 0.24 + Double(vanishSteps) * vanishStagger + 0.06 }
 }
 
 /// Where the Close All Peeks button sits, for the cards to vanish into it.
@@ -275,6 +277,7 @@ private struct PeekItem: Identifiable {
 /// button sits at the top of the window; a click anywhere beside the cards,
 /// Escape or ⌘W does the same.
 struct PeekLayer: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
     /// What the window's own chrome takes around the page: the fan lives in
     /// what is left, the Mission Control across the whole window.
@@ -312,7 +315,7 @@ struct PeekLayer: View {
                     PeekMissionChrome(browser: browser, layout: layout, hovered: hovered, scroll: scroll,
                                       closingAll: closingAll, vanishPoint: vanishPoint)
                         .opacity(entered ? 1 : 0)
-                        .animation(entered ? PeekMissionMotion.chrome : PeekMissionMotion.leave, value: entered)
+                        .animation(entered ? PeekMissionMotion(motion: uiMotion).chrome : PeekMissionMotion(motion: uiMotion).leave, value: entered)
                         .zIndex(1)
                 }
                 ForEach(items) { item in
@@ -327,20 +330,20 @@ struct PeekLayer: View {
                         PeekMissionBack(browser: browser)
                             .opacity(closingAll ? 0 : 1)
                             .allowsHitTesting(!closingAll)
-                            .animation(PeekMissionMotion.leave, value: closingAll)
+                            .animation(PeekMissionMotion(motion: uiMotion).leave, value: closingAll)
                         PeekMissionCloseAll(closingAll: closingAll, action: { closeAllAnimated(in: size) })
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 14)
                     .opacity(entered ? 1 : 0)
                     .allowsHitTesting(entered)
-                    .animation(entered ? PeekMissionMotion.chrome : PeekMissionMotion.leave, value: entered)
+                    .animation(entered ? PeekMissionMotion(motion: uiMotion).chrome : PeekMissionMotion(motion: uiMotion).leave, value: entered)
                     .zIndex(11)
                     if layout.maxScroll > 0 {
                         scrollIndicator(size: size, layout: layout, scroll: scroll)
                             .opacity(entered && !closingAll ? 1 : 0)
-                            .animation(entered ? PeekMissionMotion.chrome : PeekMissionMotion.leave, value: entered)
-                            .animation(PeekMissionMotion.leave, value: closingAll)
+                            .animation(entered ? PeekMissionMotion(motion: uiMotion).chrome : PeekMissionMotion(motion: uiMotion).leave, value: entered)
+                            .animation(PeekMissionMotion(motion: uiMotion).leave, value: closingAll)
                             .zIndex(9)
                     }
                     if let window = browser.window, layout.maxScroll > 0, !closingAll {
@@ -399,7 +402,7 @@ struct PeekLayer: View {
                 .frame(width: max(0, target.width), height: max(0, target.height))
                 .position(x: target.midX, y: target.midY)
                 .allowsHitTesting(mission || browser.peekInFront)
-                .animation(mission ? PeekMissionMotion.dim : PeekMissionMotion.leave, value: browser.peekMission)
+                .animation(mission ? PeekMissionMotion(motion: uiMotion).dim : PeekMissionMotion(motion: uiMotion).leave, value: browser.peekMission)
         }
     }
 
@@ -489,8 +492,8 @@ struct PeekLayer: View {
             .position(x: center.x, y: center.y)
             .opacity(browser.peekMission || missionMounted ? 0 : 1)
             .allowsHitTesting(!browser.peekMission && !missionMounted)
-            .animation(Motion.quick, value: missionMounted)
-            .animation(Motion.quick, value: browser.peekMission)
+            .animation(uiMotion.quick, value: missionMounted)
+            .animation(uiMotion.quick, value: browser.peekMission)
     }
 
     /// The thin bar beside an overflowing grid, showing how much is below.
@@ -512,7 +515,7 @@ struct PeekLayer: View {
     /// Reduce animations closes them at once.
     private func closeAllAnimated(in size: CGSize) {
         guard !closingAll else { return }
-        guard !Motion.reduced else {
+        guard !uiMotion.reduced else {
             browser.closeAllPeeks()
             return
         }
@@ -524,13 +527,13 @@ struct PeekLayer: View {
         closeAllTicket += 1
         let ticket = closeAllTicket
         closingAll = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion.vanishTotal) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion(motion: uiMotion).vanishTotal) {
             guard closingAll, closeAllTicket == ticket else { return }
             browser.closeAllPeeks()
             // Flipped back only once the pages are gone, which it would show
             // for a frame; left on, the next peek opened came up unseen,
             // with nothing but its buttons (#2798).
-            DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion.leaveTime) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion(motion: uiMotion).leaveTime) {
                 guard closeAllTicket == ticket else { return }
                 closingAll = false
                 vanishPoint = .zero
@@ -559,7 +562,7 @@ struct PeekLayer: View {
         scrollOffset = 0
         entered = false
         missionMounted = true
-        guard !Motion.reduced else {
+        guard !uiMotion.reduced else {
             entered = true
             return
         }
@@ -576,12 +579,12 @@ struct PeekLayer: View {
         hovered = nil
         guard missionMounted else { return }
         entered = false
-        guard !Motion.reduced else {
+        guard !uiMotion.reduced else {
             missionMounted = false
             return
         }
         let ticket = closeTicket
-        DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion.leaveTime) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion(motion: uiMotion).leaveTime) {
             guard !browser.peekMission, closeTicket == ticket else { return }
             missionMounted = false
             entered = false
@@ -593,6 +596,7 @@ struct PeekLayer: View {
 /// so it follows its own tab: the skeleton goes when the page paints, a
 /// failure offers Try again, and the page is there as it loads.
 private struct PeekLivePage: View {
+    private var uiMotion: Motion { tab.services.prefs.motion }
     @ObservedObject var tab: Tab
     let baseSize: CGSize
     let corner: CGFloat
@@ -613,16 +617,16 @@ private struct PeekLivePage: View {
     var body: some View {
         let missionAnimation: Animation? = isParked
             ? nil
-            : (peekMission ? PeekMissionMotion.enter(order) : PeekMissionMotion.leave)
+            : (peekMission ? PeekMissionMotion(motion: uiMotion).enter(order) : PeekMissionMotion(motion: uiMotion).leave)
         let enteredAnimation: Animation? = isParked
-            ? (entered ? PeekMissionMotion.enter(order) : PeekMissionMotion.leave)
+            ? (entered ? PeekMissionMotion(motion: uiMotion).enter(order) : PeekMissionMotion(motion: uiMotion).leave)
             : nil
-        let closingAnimation: Animation? = closingAll ? PeekMissionMotion.vanish(order) : nil
+        let closingAnimation: Animation? = closingAll ? PeekMissionMotion(motion: uiMotion).vanish(order) : nil
         Page(tab: tab)
             .background(Palette.ground)
             .overlay {
                 if !tab.painted && tab.failure == nil {
-                    PeekSkeleton().transition(.opacity.animation(Motion.quick))
+                    PeekSkeleton().transition(.opacity.animation(uiMotion.quick))
                 }
                 if let failure = tab.failure {
                     Trouble(shortcuts: tab.services.windows?.shortcuts, message: failure, address: tab.failedAt ?? tab.address,
@@ -630,7 +634,7 @@ private struct PeekLivePage: View {
                         .transition(.opacity)
                 }
             }
-            .animation(Motion.quick, value: tab.failure)
+            .animation(uiMotion.quick, value: tab.failure)
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -670,7 +674,7 @@ private struct PeekMissionChrome: View {
                     .opacity(closingAll ? 0 : 1)
                     .offset(x: stack.header.x + (closingAll ? vanishPoint.x - headerCenter.x : 0),
                             y: stack.header.y - scroll + (closingAll ? vanishPoint.y - headerCenter.y : 0))
-                    .animation(closingAll ? PeekMissionMotion.vanish(firstOrder) : nil, value: closingAll)
+                    .animation(closingAll ? PeekMissionMotion(motion: browser.prefs.motion).vanish(firstOrder) : nil, value: closingAll)
                 ForEach(Array(stack.pages.enumerated()), id: \.element.id) { index, page in
                     if index < stack.cards.count {
                         let card = stack.cards[index]
@@ -682,7 +686,7 @@ private struct PeekMissionChrome: View {
                             .opacity(closingAll ? 0 : 1)
                             .offset(x: card.minX + (closingAll ? vanishPoint.x - center.x : 0),
                                     y: card.minY - scroll + (closingAll ? vanishPoint.y - center.y : 0))
-                            .animation(closingAll ? PeekMissionMotion.vanish(order) : nil, value: closingAll)
+                            .animation(closingAll ? PeekMissionMotion(motion: browser.prefs.motion).vanish(order) : nil, value: closingAll)
                     }
                 }
             }
@@ -722,6 +726,7 @@ private struct PeekMissionHeader: View {
 
 /// The ground, border and footer around a live peek in the grid.
 private struct PeekMissionCardFace: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var page: Tab
     let width: CGFloat
     let height: CGFloat
@@ -768,7 +773,7 @@ private struct PeekMissionCardFace: View {
         )
         .shadow(color: .black.opacity(hovered ? 0.30 : 0.22),
                 radius: hovered ? 22 : 16, y: hovered ? 10 : 7)
-        .animation(Motion.quick, value: hovered)
+        .animation(uiMotion.quick, value: hovered)
         .accessibilityHidden(true)
     }
 }
@@ -798,7 +803,7 @@ private struct PeekMissionControls: View {
                             .scaleEffect(closingAll ? 0.05 : 1)
                             .opacity(closingAll ? 0 : 1)
                             .position(x: target.x, y: target.y)
-                            .animation(closingAll ? PeekMissionMotion.vanish(order) : nil, value: closingAll)
+                            .animation(closingAll ? PeekMissionMotion(motion: browser.prefs.motion).vanish(order) : nil, value: closingAll)
                     }
                 }
             }
@@ -857,7 +862,7 @@ private struct PeekMissionControls: View {
                 hovered = nil
             }
         }
-        .animation(Motion.quick, value: hovered)
+        .animation(browser.prefs.motion.quick, value: hovered)
     }
 }
 
@@ -891,7 +896,7 @@ private struct PeekMissionBack: View {
         }
         .buttonStyle(PeekMissionPress(pressed: 0.97))
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(browser.prefs.motion.quick, value: hovering)
         .help("Back to peek (esc)")
         .accessibilityLabel("Back to peek")
         .accessibilityValue("Returns to the stacked peek")
@@ -901,6 +906,7 @@ private struct PeekMissionBack: View {
 /// Puts every peek in the window away, in front and waiting alike. Pressed,
 /// it is the bin every card is drawn into: it takes a quick gulp as they go.
 private struct PeekMissionCloseAll: View {
+    @Environment(\.searchMotion) private var uiMotion
     let closingAll: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -926,15 +932,15 @@ private struct PeekMissionCloseAll: View {
             })
         }
         .buttonStyle(PeekMissionPress(pressed: 0.97))
-        .scaleEffect(gulp && !Motion.reduced ? 0.9 : 1)
+        .scaleEffect(gulp && !uiMotion.reduced ? 0.9 : 1)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
         .onChange(of: closingAll) { _, closing in
-            guard closing, !Motion.reduced else { return }
+            guard closing, !uiMotion.reduced else { return }
             withAnimation(.easeOut(duration: 0.12)) { gulp = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
                 guard closingAll else { return }
-                withAnimation(Motion.settle) { gulp = false }
+                withAnimation(uiMotion.settle) { gulp = false }
             }
         }
         .help("Close every peek in this window")
@@ -1054,11 +1060,12 @@ private struct PeekMissionWheel: NSViewRepresentable {
 
 /// A button that dips a little under the press, as the rest of Search does.
 private struct PeekMissionPress: ButtonStyle {
+    @Environment(\.searchMotion) private var uiMotion
     let pressed: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? pressed : 1)
-            .animation(Motion.quick, value: configuration.isPressed)
+            .animation(uiMotion.quick, value: configuration.isPressed)
     }
 }

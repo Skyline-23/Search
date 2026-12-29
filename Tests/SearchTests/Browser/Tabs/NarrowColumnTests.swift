@@ -340,7 +340,7 @@ final class NarrowColumnTests: XCTestCase {
             for (door, middle) in zip(0..., off) {
                 XCTAssertEqual(middle, startMiddle(door), accuracy: 1.5, "width \(Int(width)), off: door \(door + 1) from the row's first edge")
             }
-            withAnimation(Motion.glide) { prefs.evenHelm = true }
+            withAnimation(registry.preferences.motion.glide) { prefs.evenHelm = true }
             let on = try await helmInk(host, window, prefs, width: width)
             print("turned on in sight, width \(Int(width)): doors' ink at \(on.map { String(format: "%.1f", $0) })")
             XCTAssertEqual(on.count, 3, "width \(Int(width)): spaced out, the same three doors")
@@ -373,7 +373,7 @@ final class NarrowColumnTests: XCTestCase {
             for (door, middle) in zip(0..., off) {
                 XCTAssertEqual(middle, startMiddle(door), accuracy: 1.5, "width \(Int(width)), off: door \(door + 1) from the row's first edge")
             }
-            withAnimation(Motion.glide) { prefs.evenHelm = true }
+            withAnimation(registry.preferences.motion.glide) { prefs.evenHelm = true }
             let on = try await helmInk(host, window, prefs, width: width, band: 18...34)
             print("full screen, turned on, width \(Int(width)): doors' ink at \(on.map { String(format: "%.1f", $0) })")
             XCTAssertEqual(on.count, 3, "width \(Int(width)): spaced out, the same three doors")
@@ -439,7 +439,7 @@ final class NarrowColumnTests: XCTestCase {
         _ = try await helmInk(host, window, prefs, width: 165)
         let off = doorCatchers(host)
         XCTAssertGreaterThanOrEqual(off.count, 2, "back and forward each catch their right-click")
-        withAnimation(Motion.glide) { prefs.evenHelm = true }
+        withAnimation(registry.preferences.motion.glide) { prefs.evenHelm = true }
         _ = try await helmInk(host, window, prefs, width: 165)
         XCTAssertTrue(same(off, doorCatchers(host)), "turned on in Settings: the same doors")
     }
@@ -466,9 +466,9 @@ final class NarrowColumnTests: XCTestCase {
     /// as they go find reload on its way, between where it was and where it
     /// goes, and it gets there.
     func testSpreadingOutTheDoorsGlide() async throws {
-        let reduced = Motion.testReduceMotion
-        Motion.testReduceMotion = false
-        defer { Motion.testReduceMotion = reduced }
+        let reduced = registry.preferences.motion.testReduceMotion
+        registry.preferences.motion.testReduceMotion = false
+        defer { registry.preferences.motion.testReduceMotion = reduced }
         let (prefs, host, window) = try narrowColumn()
         let browser = try XCTUnwrap(browsers.last)
         // Reload's middle in every picture for most of a second after `change`.
@@ -488,7 +488,7 @@ final class NarrowColumnTests: XCTestCase {
         }
         _ = try await helmInk(host, window, prefs, width: 165)
         let turnedOn = try await reloads(width: 165, band: browser.prefs.stripHeight + 4...browser.prefs.stripHeight + 22) {
-            withAnimation(Motion.glide) { prefs.evenHelm = true }
+            withAnimation(registry.preferences.motion.glide) { prefs.evenHelm = true }
         }
         XCTAssertTrue(between(turnedOn, startMiddle(2), spreadMiddle(2, width: 165)), "turned on in Settings: reload on its way, \(turnedOn)")
         XCTAssertEqual(turnedOn.last ?? 0, spreadMiddle(2, width: 165), accuracy: 1.5, "and there")

@@ -32,7 +32,7 @@ final class LightsTests: XCTestCase {
         bar.wantsLayer = true
         let button = NSButton(frame: NSRect(x: 19, y: 19, width: 14, height: 14))
         bar.addSubview(button)
-        Fold.slide(bar, off: false, by: 200, inset: Fold.lightsInset(floating: true, right: false, gap: 8))
+        Fold.slide(bar, off: false, by: 200, inset: Fold.lightsInset(floating: true, right: false, gap: 8), motion: isolatedPreferences().motion)
         XCTAssertTrue(bar.hitTest(NSPoint(x: 34, y: 18)) === button)
         Fold.reset(bar, hidden: false)
         XCTAssertTrue(bar.hitTest(NSPoint(x: 26, y: 26)) === button)
@@ -43,7 +43,7 @@ final class LightsTests: XCTestCase {
         let second = NSView(frame: first.frame)
         first.wantsLayer = true
         second.wantsLayer = true
-        Fold.slide(first, off: true, by: 200)
+        Fold.slide(first, off: true, by: 200, motion: isolatedPreferences().motion)
         Fold.reset(second, hidden: false)
         CATransaction.flush()
         for _ in 0..<80 where !first.isHidden {
@@ -76,7 +76,7 @@ final class LightsTests: XCTestCase {
         let inset = Fold.lightsInset(floating: true, right: false, gap: Metrics.cardGap)
         stack.floats = true
         Lights.refresh(window)
-        Fold.slide(bar, off: false, by: Metrics.iconColumn, inset: inset)
+        Fold.slide(bar, off: false, by: Metrics.iconColumn, inset: inset, motion: isolatedPreferences().motion)
         XCTAssertEqual(container.frame.height, Metrics.iconLights + Metrics.cardGap)
         XCTAssertEqual(zoom.convert(zoom.bounds, to: nil), docked.offsetBy(dx: inset.width, dy: inset.height))
         // Drawn whole, and clicked at its foot as well as its middle: the

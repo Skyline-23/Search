@@ -31,7 +31,7 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertFalse(separate.popovers.folderPeek.testInFront)
         weak var pending: SpaceTip?
         do {
-            let tip = SpaceTip(input: nil)
+            let tip = SpaceTip(input: nil, motion: first.prefs.motion)
             pending = tip
             tip.hover(true, space: .first(), over: nil, beside: false)
             tip.hover(false, space: .first(), over: nil, beside: false)

@@ -234,6 +234,7 @@ final class TidyTitles {
 }
 
 struct TidyGlint: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let tidy: String?
 
     @State private var sweeps = 0
@@ -261,7 +262,7 @@ struct TidyGlint: ViewModifier {
                 }
             }
             .onChange(of: tidy) { _, now in
-                guard now != nil, !Motion.reduced else { return }
+                guard now != nil, !uiMotion.reduced else { return }
                 sweeps += 1
                 glowing = true
             }

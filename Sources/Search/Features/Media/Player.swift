@@ -200,14 +200,15 @@ struct PlayerRow: View {
         .onTapGesture { browser.goToPlayer(tab) }
         .onHover { hovering = $0 }
         .help("Go to the tab")
-        .animation(Motion.quick, value: hovering)
-        .animation(Motion.quick, value: tab.stilled)
+        .animation(prefs.motion.quick, value: hovering)
+        .animation(prefs.motion.quick, value: tab.stilled)
     }
 }
 
 /// One of the row's buttons, drawn as the tab's speaker is: a symbol, with
 /// the cross's faint disc behind it under the pointer.
 private struct PlayerButton: View {
+    @Environment(\.searchMotion) private var uiMotion
     let symbol: String
     let help: String
     let act: () -> Void
@@ -226,6 +227,6 @@ private struct PlayerButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 }

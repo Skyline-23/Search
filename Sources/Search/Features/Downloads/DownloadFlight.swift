@@ -118,7 +118,7 @@ extension Browser {
     /// A download just begun in this window: thrown from the press that
     /// started it, if one did a moment ago.
     func launchFlight(for download: WKDownload) {
-        guard prefs.animatesDownloads, !Motion.reduced, !isPopup, let press = transfers.lastPress,
+        guard prefs.animatesDownloads, !self.prefs.motion.reduced, !isPopup, let press = transfers.lastPress,
               CACurrentMediaTime() - press.time < DownloadFlight.pressAge,
               window?.isVisible == true else { return }
         // One press, one flight: a second download a page starts on its own
@@ -128,7 +128,7 @@ extension Browser {
         let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? .data)
         let edge = folded && !peeking
         let trip = DownloadTrip(from: press.at, icon: NSWorkspace.shared.icon(for: type),
-                                duration: DownloadFlight.duration(light: Motion.light), edge: edge)
+                                duration: DownloadFlight.duration(light: self.prefs.motion.light), edge: edge)
         if edge { withAnimation(.easeOut(duration: 0.2)) { downloadsEdge = true } }
         flight = trip
         DispatchQueue.main.asyncAfter(deadline: .now() + trip.duration) { [weak self] in
@@ -210,6 +210,7 @@ struct DownloadFlightLayer: View {
 /// The downloads button's stand-in at the window's edge, the column folded
 /// away: what the button would show, on the ground the Saved line has.
 private struct DownloadsEdge: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var gauge: FetchGauge
 
@@ -218,7 +219,7 @@ private struct DownloadsEdge: View {
             .keyframeAnimator(initialValue: CGFloat(1), trigger: browser.doorBeat) { icon, scale in
                 icon.scaleEffect(scale)
             } keyframes: { _ in
-                let pulse = FetchDoor.pulse(reduced: Motion.reduced, light: Motion.light)
+                let pulse = FetchDoor.pulse(reduced: uiMotion.reduced, light: uiMotion.light)
                 CubicKeyframe(pulse.peak, duration: pulse.up)
                 CubicKeyframe(1, duration: pulse.down)
             }
@@ -226,7 +227,7 @@ private struct DownloadsEdge: View {
             .background(Palette.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-            .animation(Motion.quick, value: gauge.done)
-            .animation(Motion.quick, value: gauge.showing)
+            .animation(uiMotion.quick, value: gauge.done)
+            .animation(uiMotion.quick, value: gauge.showing)
     }
 }

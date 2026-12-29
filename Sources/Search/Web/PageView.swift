@@ -191,7 +191,7 @@ final class PageView: WKWebView, NSTextContent {
             if open {
                 browser.openPeekGrown()
             } else {
-                withAnimation(Motion.quick) { browser.peekPinch = 0 }
+                withAnimation(self.pageServices.prefs.motion.quick) { browser.peekPinch = 0 }
             }
         default:
             break
@@ -678,7 +678,7 @@ final class PageView: WKWebView, NSTextContent {
             self.firstFrame = .shown
             self.emit(.firstFrame)
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.seconds(PageView.fadeIn)
+                context.duration = self.pageServices.prefs.motion.seconds(PageView.fadeIn)
                 self.animator().alphaValue = 1
             }
         }

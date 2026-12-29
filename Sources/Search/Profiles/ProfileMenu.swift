@@ -39,7 +39,7 @@ struct ProfileBadge: View {
         .onHover { hovering = $0 }
         .help("Profile: \(name)")
         .accessibilityLabel("Profile \(name)")
-        .animation(Motion.quick, value: hovering)
+        .animation(browser.prefs.motion.quick, value: hovering)
     }
 }
 

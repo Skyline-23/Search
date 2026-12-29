@@ -400,7 +400,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() },
                                                              keepIn: { [weak self] in self?.keep(in: $0) },
                                                              spaces: spaces,
-                                                             home: { [weak self] in self?.home })
+                                                             home: { [weak self] in self?.home }).environment(\.searchMotion, tab.services.prefs.motion)
             .overlay {
                 TabSwitcherOverlay(
                     switcher: LittleWindow.switcher, prefs: tab.services.prefs,
@@ -915,7 +915,7 @@ struct LittleView: View {
                 }
                 Swiping(pulling: tab.pulling, icons: tab.services.display.icons)
             }
-            .animation(Motion.quick, value: tab.failure)
+            .animation(tab.services.prefs.motion.quick, value: tab.failure)
             // WebKit leaves the strip it holds the page out of clear, so the
             // band would blur the window's ground there until the page is
             // scrolled: the page's own colour instead, as Safari stretches
@@ -1147,8 +1147,8 @@ struct OpenInPill: View {
             }
             .fixedSize()
             .modifier(LittleGlass.Capsuled())
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.quick, value: spaces.open)
+            .animation(prefs.motion.quick, value: hovering)
+            .animation(prefs.motion.quick, value: spaces.open)
         } else {
             Pill("Open in Search", glass: LittleGlass.on(prefs), action: keep)
                 .help("Open in Search   ⌘O")
@@ -1318,6 +1318,7 @@ final class LittleNote: ObservableObject {
 }
 
 private struct LittleToast: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var note: LittleNote
 
     var body: some View {
@@ -1335,7 +1336,7 @@ private struct LittleToast: View {
             }
         }
         .padding(.bottom, 24)
-        .animation(Motion.settle, value: note.text)
+        .animation(uiMotion.settle, value: note.text)
         .allowsHitTesting(false)
     }
 }

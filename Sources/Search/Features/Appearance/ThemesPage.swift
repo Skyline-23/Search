@@ -108,7 +108,7 @@ struct ThemesPage: View {
             .frame(width: 220 * s, height: 30 * s)
             .padding(.top, upper ? bar + (size.height - bar) * 0.24 : 0)
             .frame(maxHeight: .infinity, alignment: upper ? .top : .center)
-            .animation(Motion.quick, value: t)
+            .animation(prefs.motion.quick, value: t)
     }
 
     @ViewBuilder

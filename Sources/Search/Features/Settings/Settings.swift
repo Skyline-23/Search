@@ -10,6 +10,7 @@ import SwiftUI
 /// row comes from SettingsIndex, so what the find field finds is exactly
 /// what the sections hold.
 struct SettingsPanel: View {
+    private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     /// The section the tab's address names (search://settings/privacy),
@@ -340,7 +341,7 @@ struct SettingsPanel: View {
                         .offset(x: frame.minX, y: frame.minY)
                         // Searching, the counts say where to look: no white.
                         .opacity(searching ? 0 : 1)
-                        .animation(Motion.quick, value: searching)
+                        .animation(uiMotion.quick, value: searching)
                 }
             }
         }
@@ -365,7 +366,7 @@ struct SettingsPanel: View {
     /// The white's move: the tab column's own glide (Motion.glide), so
     /// the two read as one kind of thing. None with Reduce Motion, and a
     /// plain ease in Low Power Mode.
-    private var slide: Animation? { Motion.glide }
+    private var slide: Animation? { uiMotion.glide }
 
     /// Find a setting: the wash, the glass, ⌘F beside it until something
     /// is typed. Escape empties it, and then lets go.
@@ -447,6 +448,7 @@ struct SettingsPanel: View {
     }
 
     private struct PageRow: View {
+        @Environment(\.searchMotion) private var uiMotion
         let page: Page
         let on: Bool
         /// Where the white is, or is going: no grey of the pointer's there,
@@ -496,7 +498,7 @@ struct SettingsPanel: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 
@@ -672,7 +674,7 @@ struct SettingsPanel: View {
             let open = advancedOpen.contains(page)
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    withAnimation(Motion.quick) {
+                    withAnimation(uiMotion.quick) {
                         if open { advancedOpen.remove(page) } else { advancedOpen.insert(page) }
                     }
                 } label: {
@@ -782,7 +784,7 @@ struct SettingsPanel: View {
                     page = .general
                     advancedOpen.insert(.general)
                     lit = "earlier." + (mine.first?.key ?? "")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(Motion.quick) { lit = nil } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(uiMotion.quick) { lit = nil } }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "clock.arrow.circlepath").font(.system(size: 10.5, weight: .medium))
@@ -813,7 +815,7 @@ struct SettingsPanel: View {
                     query = ""
                     page = group.page
                     go(to: first)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(Motion.quick) { lit = nil } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(uiMotion.quick) { lit = nil } }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: group.icon).font(.system(size: 10.5, weight: .medium))
@@ -1075,7 +1077,7 @@ struct SettingsPanel: View {
                             if layout == prefs.tabsLayout {
                                 browser.showTabs(sideHides: prefs.sideHides, sidebar: prefs.sidebar)
                             }
-                            withAnimation(Motion.glide) { prefs.tabsLayout = layout }
+                            withAnimation(uiMotion.glide) { prefs.tabsLayout = layout }
                         }
                      ))
         case "sidebar.hides": Switch(on: $prefs.sideHides)
@@ -1096,7 +1098,7 @@ struct SettingsPanel: View {
                                (false, "Edge to edge", AnyView(CardPicture(card: false)))],
                      selection: Binding(
                         get: { prefs.cards },
-                        set: { on in withAnimation(Motion.glide) { prefs.cards = on } }
+                        set: { on in withAnimation(uiMotion.glide) { prefs.cards = on } }
                      ))
         case "layout.cardsFullScreen": Switch(on: $prefs.cardsInFullScreen)
         case "sidebar.floating": Switch(on: $prefs.floatingColumn)
@@ -1116,7 +1118,7 @@ struct SettingsPanel: View {
         case "address.width": Segmented(options: AddressWidth.allCases.map { ($0, $0.title) }, selection: $prefs.addressWidth)
         case "address.place": Segmented(options: AddressPlace.allCases.map { ($0, $0.title) },
                                         selection: Binding(get: { prefs.addressPlace },
-                                                           set: { place in withAnimation(Motion.glide) { prefs.addressPlace = place } }))
+                                                           set: { place in withAnimation(uiMotion.glide) { prefs.addressPlace = place } }))
         case "window.glass": Switch(on: $prefs.glass)
         case "window.glass.pages": Switch(on: $prefs.glassPages)
         case "window.glass.dark": PercentSlider(value: $prefs.glassDark)
@@ -1127,74 +1129,74 @@ struct SettingsPanel: View {
         case "tabs.compact":
             Switch(on: Binding(
                 get: { prefs.compactStrip },
-                set: { on in withAnimation(Motion.glide) { prefs.compactStrip = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.compactStrip = on } }
             ))
         case "tabs.liquid": Switch(on: $prefs.liquidTabs)
         case "tabs.liquid.pins": Switch(on: $prefs.liquidPins)
         case "sidebar.roomy":
             Switch(on: Binding(
                 get: { prefs.roomyTabs },
-                set: { on in withAnimation(Motion.glide) { prefs.roomyTabs = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.roomyTabs = on } }
             ))
         case "sidebar.roomy.squares":
             Switch(on: Binding(
                 get: { prefs.roomySquares },
-                set: { on in withAnimation(Motion.glide) { prefs.roomySquares = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.roomySquares = on } }
             ))
         case "pins.corner":
             Segmented(options: PinCorner.allCases.map { ($0, $0.title) },
                       selection: Binding(get: { prefs.pinCorner },
-                                         set: { corner in withAnimation(Motion.quick) { prefs.pinCorner = corner } }))
+                                         set: { corner in withAnimation(uiMotion.quick) { prefs.pinCorner = corner } }))
         case "pins.size":
             Segmented(options: PinSize.allCases.map { ($0, $0.title) },
                       selection: Binding(get: { prefs.pinSize },
-                                         set: { size in withAnimation(Motion.quick) { prefs.pinSize = size } }))
+                                         set: { size in withAnimation(uiMotion.quick) { prefs.pinSize = size } }))
         case "sidebar.foldButton": Switch(on: $prefs.foldButton)
         case "sidebar.arc":
             Switch(on: Binding(
                 get: { prefs.arcSidebar },
-                set: { on in withAnimation(Motion.glide) { prefs.arcSidebar = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.arcSidebar = on } }
             ))
         case "sidebar.narrowIcons":
             Switch(on: Binding(
                 get: { prefs.narrowsToIcons },
-                set: { on in withAnimation(Motion.glide) { prefs.narrowsToIcons = on; if !on { prefs.narrowed = false } } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.narrowsToIcons = on; if !on { prefs.narrowed = false } } }
             ))
         case "sidebar.narrowIcons.helm":
             Switch(on: Binding(
                 get: { prefs.stripHelm },
-                set: { on in withAnimation(Motion.glide) { prefs.stripHelm = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.stripHelm = on } }
             ))
         case "sidebar.doorsUp":
             Switch(on: Binding(
                 get: { prefs.doorsUp },
-                set: { on in withAnimation(Motion.glide) { prefs.doorsUp = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.doorsUp = on } }
             ))
         case "sidebar.still": Switch(on: $prefs.columnStill)
         case "sidebar.evenHelm":
             Switch(on: Binding(
                 get: { prefs.evenHelm },
-                set: { on in withAnimation(Motion.glide) { prefs.evenHelm = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.evenHelm = on } }
             ))
         case "extensions.atAddress":
             Switch(on: Binding(
                 get: { prefs.extensionsAtAddress },
-                set: { on in withAnimation(Motion.glide) { prefs.extensionsAtAddress = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.extensionsAtAddress = on } }
             ))
         case "extensions.atTop":
             Switch(on: Binding(
                 get: { prefs.extensionsAtTop },
-                set: { on in withAnimation(Motion.glide) { prefs.extensionsAtTop = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.extensionsAtTop = on } }
             ))
         case "helm.shown":
-            Ticks(items: [("Back", Binding(get: { !prefs.hidesBack }, set: { on in withAnimation(Motion.glide) { prefs.hidesBack = !on } })),
-                          ("Forward", Binding(get: { !prefs.hidesForward }, set: { on in withAnimation(Motion.glide) { prefs.hidesForward = !on } })),
-                          ("Reload", Binding(get: { !prefs.hidesReload }, set: { on in withAnimation(Motion.glide) { prefs.hidesReload = !on } }))])
+            Ticks(items: [("Back", Binding(get: { !prefs.hidesBack }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesBack = !on } })),
+                          ("Forward", Binding(get: { !prefs.hidesForward }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesForward = !on } })),
+                          ("Reload", Binding(get: { !prefs.hidesReload }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesReload = !on } }))])
         case "foot.shown":
-            Ticks(items: [("New tab", Binding(get: { !prefs.hidesNewTabRow }, set: { on in withAnimation(Motion.glide) { prefs.hidesNewTabRow = !on } })),
-                          ("Extensions", Binding(get: { !prefs.hidesExtensionsDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesExtensionsDoor = !on } })),
-                          ("Bookmarks", Binding(get: { !prefs.hidesBookmarksDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesBookmarksDoor = !on } })),
-                          ("Profile", Binding(get: { !prefs.hidesProfileDoor }, set: { on in withAnimation(Motion.glide) { prefs.hidesProfileDoor = !on } }))])
+            Ticks(items: [("New tab", Binding(get: { !prefs.hidesNewTabRow }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesNewTabRow = !on } })),
+                          ("Extensions", Binding(get: { !prefs.hidesExtensionsDoor }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesExtensionsDoor = !on } })),
+                          ("Bookmarks", Binding(get: { !prefs.hidesBookmarksDoor }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesBookmarksDoor = !on } })),
+                          ("Profile", Binding(get: { !prefs.hidesProfileDoor }, set: { on in withAnimation(uiMotion.glide) { prefs.hidesProfileDoor = !on } }))])
         case "glyph": Segmented(options: Glyph.allCases.map { ($0, $0.title) }, selection: $prefs.glyph)
         case "tabs.highContrast": Switch(on: $prefs.highContrastText)
         case "bookmarks.bar": Switch(on: $prefs.bookmarksBar)
@@ -1203,7 +1205,7 @@ struct SettingsPanel: View {
         case "bookmarks.side":
             Switch(on: Binding(
                 get: { prefs.bookmarksInSidebar },
-                set: { on in withAnimation(Motion.glide) { prefs.bookmarksInSidebar = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.bookmarksInSidebar = on } }
             ))
         case "bookmarks.side.reuse": Switch(on: $prefs.sideBookmarksReuse)
         case "motion.instant": Switch(on: $prefs.instantMotion)
@@ -1229,7 +1231,7 @@ struct SettingsPanel: View {
         case "tabs.newRowTop":
             Switch(on: Binding(
                 get: { prefs.newTabRowOnTop },
-                set: { on in withAnimation(Motion.glide) { prefs.newTabRowOnTop = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.newTabRowOnTop = on } }
             ))
         case "tabs.privateWindow": Switch(on: $prefs.privateTabsInSeparateWindow)
         case "tabs.newPrivate": Switch(on: $prefs.newTabsArePrivate)
@@ -1291,7 +1293,7 @@ struct SettingsPanel: View {
         case "tabs.address":
             Switch(on: Binding(
                 get: { prefs.showsAddress },
-                set: { on in withAnimation(Motion.glide) { prefs.showsAddress = on } }
+                set: { on in withAnimation(uiMotion.glide) { prefs.showsAddress = on } }
             ))
         case "tabs.clickKeepsName": Switch(on: $prefs.tabClickKeepsName)
         case "tabs.clickRenames": Switch(on: $prefs.tabClickRenames)
@@ -1389,7 +1391,7 @@ struct SettingsPanel: View {
         case "arc.setup":
             if prefs.canUndoArc {
                 Pill("Undo") {
-                    withAnimation(Motion.glide) { prefs.undoArcSetup() }
+                    withAnimation(uiMotion.glide) { prefs.undoArcSetup() }
                     browser.announce("Put back as it was")
                 }
             } else if prefs.looksLikeArc {
@@ -1861,7 +1863,7 @@ struct SettingsPanel: View {
     }
 
     private func setUpLikeArc() {
-        let changed = withAnimation(Motion.glide) { prefs.applyArcSetup() }
+        let changed = withAnimation(uiMotion.glide) { prefs.applyArcSetup() }
         browser.announce(Preferences.describeArcSetup(changed))
     }
 
@@ -2065,6 +2067,7 @@ private struct ExternalLinkDestination: View {
 }
 
 struct SettingRow<Control: View>: View {
+    @Environment(\.searchMotion) private var uiMotion
     let icon: String
     let title: String
     let detail: String
@@ -2090,7 +2093,7 @@ struct SettingRow<Control: View>: View {
                             .foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         if more != nil {
-                            Button { withAnimation(Motion.quick) { open.toggle() } } label: {
+                            Button { withAnimation(uiMotion.quick) { open.toggle() } } label: {
                                 Image(systemName: open ? "info.circle.fill" : "info.circle")
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(Palette.muted.opacity(0.8))
@@ -2166,6 +2169,7 @@ struct Always: View {
 /// Choices shown as small pictures, as macOS's own Appearance pane has
 /// them: a ring around the one picked, its name under each.
 struct Pictures<Option: Hashable>: View {
+    @Environment(\.searchMotion) private var uiMotion
     let options: [(Option, String, AnyView)]
     @Binding var selection: Option
 
@@ -2173,7 +2177,7 @@ struct Pictures<Option: Hashable>: View {
         HStack(alignment: .top, spacing: 14) {
             ForEach(options, id: \.0) { option, title, picture in
                 let on = option == selection
-                Button { withAnimation(Motion.settle) { selection = option } } label: {
+                Button { withAnimation(uiMotion.settle) { selection = option } } label: {
                     VStack(spacing: 6) {
                         picture
                             .frame(width: 76, height: 50)
@@ -2354,6 +2358,7 @@ private struct LookPicture: View {
 /// A row of choices in a grey track, one of them lifted out in white. The
 /// white slides to the one you pick rather than appearing there.
 struct Segmented<Option: Hashable>: View {
+    @Environment(\.searchMotion) private var uiMotion
     let options: [(Option, String)]
     @Binding var selection: Option
     /// True when the control has the whole width to itself, so the choices
@@ -2383,13 +2388,13 @@ struct Segmented<Option: Hashable>: View {
                     }
                     .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .onTapGesture {
-                        withAnimation(Motion.settle) { selection = option }
+                        withAnimation(uiMotion.settle) { selection = option }
                     }
             }
         }
         .padding(2)
         .background(Palette.wash, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .animation(Motion.settle, value: selection)
+        .animation(uiMotion.settle, value: selection)
     }
 }
 
@@ -2411,6 +2416,7 @@ struct Ticks: View {
 }
 
 struct Switch: View {
+    @Environment(\.searchMotion) private var uiMotion
     @Binding var on: Bool
 
     var body: some View {
@@ -2424,8 +2430,8 @@ struct Switch: View {
                     .padding(2)
             }
             .contentShape(Capsule())
-            .onTapGesture { withAnimation(Motion.settle) { on.toggle() } }
-            .animation(Motion.settle, value: on)
+            .onTapGesture { withAnimation(uiMotion.settle) { on.toggle() } }
+            .animation(uiMotion.settle, value: on)
     }
 }
 
@@ -2464,6 +2470,7 @@ struct Steps: View {
     }
 
     private struct Step: View {
+        @Environment(\.searchMotion) private var uiMotion
         let icon: String
         let to: Double?
         let act: (Double) -> Void
@@ -2481,7 +2488,7 @@ struct Steps: View {
             .buttonStyle(.plain)
             .disabled(to == nil)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 }
@@ -2489,6 +2496,7 @@ struct Steps: View {
 /// A small capsule that does one thing. Outlined by default; filled in ink
 /// when it is the thing you came here to press.
 struct Pill: View {
+    @Environment(\.searchMotion) private var uiMotion
     let title: String
     var filled = false
     var tint: Color = Palette.ink
@@ -2520,7 +2528,7 @@ struct Pill: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 
     private var label: some View {

@@ -92,6 +92,7 @@ enum IPhoneAsk {
 /// joined, the form's own thanks. The field is never there before the
 /// press, so it never takes the keys from anything.
 struct IPhoneAskLine: View {
+    @Environment(\.searchMotion) private var uiMotion
     let spot: IPhoneAsk.Spot
     var centred = false
     /// For pictures: start opened.
@@ -148,7 +149,7 @@ struct IPhoneAskLine: View {
                 }
             }
             .transition(.opacity)
-            .animation(Motion.settle, value: asking)
+            .animation(uiMotion.settle, value: asking)
         }
     }
 

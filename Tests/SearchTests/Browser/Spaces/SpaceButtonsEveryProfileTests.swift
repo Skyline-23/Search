@@ -33,18 +33,18 @@ final class SpaceButtonsEveryProfileTests: WindowTestCase {
     /// profile's goes to that profile's window, with its sign-ins.
     func testEveryProfilesSpacesAsTheMenuHasThem() throws {
         let prefs = testWindows.preferences
-        let was = (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, Motion.testReduceMotion)
+        let was = (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, testWindows.preferences.motion.testReduceMotion)
         let made = testWindows.directory.profiles.add(named: "Row")
         let browser = testWindows.makeWindow(record: WindowRecord(space: Space.firstID))
         let secret = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
         var opened = [browser, secret]
         defer {
             for one in opened where testWindows.all.contains(where: { $0 === one }) { testWindows.discard(one) }
-            (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, Motion.testReduceMotion) = was
+            (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, testWindows.preferences.motion.testReduceMotion) = was
             testWindows.directory.profiles.delete(made.id)
         }
         (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons) = (true, true, true, true)
-        Motion.testReduceMotion = true
+        testWindows.preferences.motion.testReduceMotion = true
         browser.tucked = true
         testWindows.open(browser, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 

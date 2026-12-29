@@ -7,6 +7,7 @@ import AppKit
 /// shivers and says so, rather than quietly handing your keystrokes to a
 /// search engine.
 struct Omnibox: View {
+    private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject private var typing: FieldState
     @ObservedObject private var prefs: Preferences
@@ -180,9 +181,9 @@ struct Omnibox: View {
                 // an animation of its own. Its rows follow what was typed or
                 // pasted at once — sliding into place on a spring between
                 // keystrokes, they trailed behind the field.
-                .animation(Motion.quick, value: showsList)
-                .animation(Motion.quick, value: showsTiles)
-                .animation(Motion.settle, value: refused)
+                .animation(uiMotion.quick, value: showsList)
+                .animation(uiMotion.quick, value: showsTiles)
+                .animation(uiMotion.settle, value: refused)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: top == nil || high ? .center : .top)
@@ -207,7 +208,7 @@ struct Omnibox: View {
                 AddressField(browser: browser, tab: tab, size: size)
             }
         }
-            .animation(Motion.quick, value: browser.siteChip)
+            .animation(uiMotion.quick, value: browser.siteChip)
             .frame(height: 22 * scale)
             .padding(.horizontal, 22 * scale)
             .padding(.vertical, 14 * scale)
@@ -237,8 +238,8 @@ struct Omnibox: View {
             )
             // Under a see-through field the shadow would show through as a smudge.
             .shadow(color: .black.opacity(0.06 * (1 - clarity)), radius: 24, y: 8)
-            .animation(Motion.settle, value: clarity)
-            .modifier(Shake(travel: shake))
+            .animation(uiMotion.settle, value: clarity)
+            .modifier(Shake(reduced: uiMotion.reduced, travel: shake))
             .onAppear {
                 shake = 0
                 refused = false
@@ -249,7 +250,7 @@ struct Omnibox: View {
                 withAnimation(.easeOut(duration: 0.5)) { shake = 1 }
             }
             .onChange(of: browser.typed) { _, _ in
-                withAnimation(Motion.quick) { refused = false }
+                withAnimation(uiMotion.quick) { refused = false }
             }
     }
 
@@ -295,6 +296,7 @@ struct Omnibox: View {
 
     /// One row of a list of places, here and under the field in the tab.
     struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let shortcuts: ShortcutStore?
         let icons: Favicons?
         let offer: Suggestion
@@ -394,7 +396,7 @@ struct Omnibox: View {
                 }
             }
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
 
         private func symbol(_ name: String) -> some View {
@@ -554,15 +556,18 @@ private struct Breath: NSViewRepresentable {
     /// measured on pictures of both (24 Sep 2026), so 7%.
     static let strength: Swift.Float = 0.07
 
-    func makeNSView(context: Context) -> NSView { Lung() }
+    func makeNSView(context: Context) -> NSView { Lung(motion: context.environment.searchMotion) }
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Lung: NSView {
         private let glow = CALayer()
         private var breathed: CGSize = .zero
 
-        override init(frame: NSRect) {
-            super.init(frame: frame)
+        private let motion: Motion
+
+        init(motion: Motion) {
+            self.motion = motion
+            super.init(frame: .zero)
             wantsLayer = true
             glow.shadowOpacity = Breath.strength
             glow.shadowOffset = .zero
@@ -605,7 +610,7 @@ private struct Breath: NSViewRepresentable {
         /// it on stills a breath already going.
         @objc private func breathe() {
             glow.removeAnimation(forKey: "breath")
-            guard !Motion.reduced else { return }
+            guard !motion.reduced else { return }
             let size = CABasicAnimation(keyPath: "transform.scale")
             size.fromValue = 0.97
             size.toValue = 1.03

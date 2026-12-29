@@ -446,7 +446,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         // Titled for the system's round corners, shadow and edges to size it
         // by; the bar itself see-through, empty and under the page.
         panel = NSPanel(contentRect: place, styleMask: Self.style, backing: .buffered, defer: true)
-        container = MeetPiPContainerView(frame: NSRect(origin: .zero, size: fitted), web: web)
+        container = MeetPiPContainerView(frame: NSRect(origin: .zero, size: fitted), web: web, motion: browser.prefs.motion)
         super.init()
         panel.title = host
         panel.titleVisibility = .hidden
@@ -623,7 +623,10 @@ final class MeetPiPContainerView: NSView {
     private static let buttonSize: CGFloat = 28
     private static let buttonInset: CGFloat = 8
 
-    init(frame: NSRect, web: MeetPiPWebView) {
+    private let motion: Motion
+
+    init(frame: NSRect, web: MeetPiPWebView, motion: Motion) {
+        self.motion = motion
         self.web = web
         super.init(frame: frame)
         wantsLayer = true
@@ -690,7 +693,7 @@ final class MeetPiPContainerView: NSView {
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.seconds(0.16)
+            context.duration = motion.seconds(0.16)
             backButton.animator().alphaValue = alpha
         }
     }

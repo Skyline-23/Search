@@ -317,7 +317,7 @@ final class DownloadsOpeningTests: WindowTestCase {
         }
         defer { NotificationCenter.default.removeObserver(token) }
         let target = NSRect(x: -30000, y: -30000, width: 380, height: 390)
-        DownloadsFloat.move(panel, to: target, animated: true)
+        DownloadsFloat.move(panel, to: target, animated: true, motion: testWindows.preferences.motion)
         // Not there at once: an animation, not a jump.
         XCTAssertLessThan(panel.frame.height, 389.5, "one animation, not a jump")
         // Until it has arrived, however busy the Mac: the frames come from

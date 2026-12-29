@@ -518,6 +518,7 @@ final class Bookmarks {
 /// for a right-click too. Used both in the small dropdown off the button and
 /// in the full manager — the interaction is the same size either way.
 struct BookmarkOutline: View {
+    @Environment(\.searchMotion) private var uiMotion
     let bookmarks: Bookmarks
     /// The folders open, kept by whoever shows the outline, so the manager
     /// can open the way down to one it was asked to show.
@@ -620,9 +621,9 @@ struct BookmarkOutline: View {
             // and the menu below already unwraps this the same way.
             open: node.isFolder ? nil : { if let text = node.url, let url = URL(string: text) { open(url) } },
             isOpen: isOpen,
-            edit: editable ? { withAnimation(Motion.settle) { editing = node.id } } : nil,
+            edit: editable ? { withAnimation(uiMotion.settle) { editing = node.id } } : nil,
             editing: editing == node.id,
-            doneEditing: { if editing == node.id { withAnimation(Motion.settle) { editing = nil } } },
+            doneEditing: { if editing == node.id { withAnimation(uiMotion.settle) { editing = nil } } },
             save: { title, url in bookmarks.update(node.id, title: title, url: url) },
             dragging: dragging == node.id,
             aim: aimed?.id == node.id ? aimed?.zone : nil,
@@ -706,7 +707,7 @@ struct BookmarkOutline: View {
         spring = nil
         guard let target, target.zone == .into, let id = target.id, !expanded.contains(id) else { return }
         let expanded = $expanded
-        let work = DispatchWorkItem { withAnimation(Motion.settle) { _ = expanded.wrappedValue.insert(id) } }
+        let work = DispatchWorkItem { withAnimation(uiMotion.settle) { _ = expanded.wrappedValue.insert(id) } }
         spring = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
     }
@@ -736,7 +737,7 @@ struct BookmarkOutline: View {
         _ = provider.loadObject(ofClass: String.self) { text, _ in
             guard let text, let id = UUID(uuidString: text) else { return }
             DispatchQueue.main.async {
-                withAnimation(Motion.settle) { move(id) }
+                withAnimation(uiMotion.settle) { move(id) }
                 self.dragging = nil
             }
         }
@@ -810,6 +811,7 @@ struct BookmarkOutline: View {
     }
 
     private struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let icons: Favicons?
         let node: Bookmark
         let depth: Int
@@ -924,11 +926,11 @@ struct BookmarkOutline: View {
                     keepAddress()
                 }
             }
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.quick, value: dragging)
-            .animation(Motion.quick, value: aim)
-            .animation(Motion.settle, value: shown)
-            .animation(Motion.settle, value: editing)
+            .animation(uiMotion.quick, value: hovering)
+            .animation(uiMotion.quick, value: dragging)
+            .animation(uiMotion.quick, value: aim)
+            .animation(uiMotion.settle, value: shown)
+            .animation(uiMotion.settle, value: editing)
         }
 
         /// Where the name starts, past the arrow's place and the icon, so
@@ -1391,6 +1393,7 @@ struct BookmarksDropdown: View {
 
 /// The full list, for putting it in order, finding one, or bringing more in.
 struct BookmarksPanel: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
     let bookmarks: Bookmarks
 
@@ -1433,7 +1436,7 @@ struct BookmarksPanel: View {
                         .onChange(of: shown, initial: true) { _, id in
                             guard let id else { return }
                             DispatchQueue.main.async {
-                                withAnimation(Motion.settle) { scroller.scrollTo(id, anchor: .center) }
+                                withAnimation(uiMotion.settle) { scroller.scrollTo(id, anchor: .center) }
                             }
                         }
                     }
@@ -1457,7 +1460,7 @@ struct BookmarksPanel: View {
                     .foregroundStyle(Palette.muted)
             }
         }
-        .animation(Motion.settle, value: query.isEmpty)
+        .animation(uiMotion.settle, value: query.isEmpty)
         .onAppear { hunting = true }
     }
 
@@ -1503,12 +1506,13 @@ struct BookmarksPanel: View {
         if node.isFolder { expanded.insert(node.id) }
         shown = node.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-            if shown == node.id { withAnimation(Motion.settle) { shown = nil } }
+            if shown == node.id { withAnimation(uiMotion.settle) { shown = nil } }
         }
     }
 
     /// One line of what was found: its title, then where it is.
     private struct Found: View {
+        @Environment(\.searchMotion) private var uiMotion
         let icons: Favicons
         let node: Bookmark
         let path: [String]
@@ -1552,7 +1556,7 @@ struct BookmarksPanel: View {
                 if let open { Button("Open", action: open) }
                 Button("Show in Folder", action: show)
             }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
 
         /// The folders it is in, then the site.

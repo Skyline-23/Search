@@ -37,7 +37,7 @@ final class WindowCorners {
     private var natural: Double?
     private var walk: AnyCancellable?
 
-    func set(_ window: NSWindow?, square: Bool, animated: Bool) {
+    func set(_ window: NSWindow?, square: Bool, animated: Bool, reduced: Bool) {
         guard let window, window.responds(to: Self.getter), window.responds(to: Self.setter) else { return }
         if owner !== window {
             walk = nil
@@ -54,7 +54,7 @@ final class WindowCorners {
         let target = square ? Self.flat : round
         walk = nil
         guard abs(now - target) > 0.001 else { return }
-        guard animated, !Motion.reduced else {
+        guard animated, !reduced else {
             Self.apply(target, to: window)
             return
         }

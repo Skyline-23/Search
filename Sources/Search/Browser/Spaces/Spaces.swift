@@ -493,7 +493,7 @@ extension Browser {
         // else this turn, this profile's spaces included.
         guard windows.swipes.column.pending == nil else { return }
         let shown = spaceMotion.coming ?? spaceID
-        let glides = !Motion.reduced && (!NSApp.isHidden || windows.swipes.glidesHidden)
+        let glides = !self.prefs.motion.reduced && (!NSApp.isHidden || windows.swipes.glidesHidden)
         guard showsSpaces, id != shown, !makingSpace, glides,
               let to = spaces.firstIndex(where: { $0.id == id }),
               let here = spaces.firstIndex(where: { $0.id == shown })
@@ -735,7 +735,7 @@ extension Browser {
         let coming = spaceMotion.coming
         let ticket = next.isBlank ? UUID() : nil
         spaceMotion.blankFade = ticket
-        withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.spaceFade), completionCriteria: .removed) {
+        withAnimation(self.prefs.motion.reduced ? nil : .easeOut(duration: Motion.spaceFade), completionCriteria: .removed) {
             spaceMotion.aheadDrawn.value += 1
         } completion: { [weak self] in
             // Only the active tab can take the keys. Don't leave New Tab
@@ -855,7 +855,7 @@ extension Browser {
         // the card slid in once the column is back.
         if spacesSpread {
             closeSpacesSpread()
-            let gone = Motion.reduced ? 0
+            let gone = self.prefs.motion.reduced ? 0
                 : SpacesSpread.slideTime(spaces.count, going: true) + SpacesSpread.drop * SpacesSpread.goingPace + 0.35
             request.display = Just(()).delay(for: .seconds(gone), scheduler: DispatchQueue.main)
                 .sink { [weak self, weak request] in
@@ -1081,6 +1081,7 @@ extension Browser {
 /// only when the look changes, not on everything the browser announces. A
 /// change crossfades once and is done: nothing runs while it stays.
 struct SpaceWash: View {
+    @Environment(\.searchMotion) private var uiMotion
     let look: SpaceLook?
     /// The window's, for the colour to go with a swipe (WashMix.swift).
     var mix: WashMix? = nil
@@ -1097,8 +1098,8 @@ struct SpaceWash: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(Motion.quick, value: look)
-        .animation(Motion.quick, value: strength)
+        .animation(uiMotion.quick, value: look)
+        .animation(uiMotion.quick, value: strength)
     }
 
     /// A look at `weight` of its own strength (WashCrossfade).
@@ -1122,6 +1123,7 @@ struct SpaceWash: View {
 }
 
 struct SpaceDot: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
     /// How far the spaces have slid between one and the next (SpaceSwipe):
     /// the icon goes with the rows, a frame at a time, rather than turning
@@ -1266,7 +1268,7 @@ struct SpaceDot: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: space.look)
+        .animation(uiMotion.quick, value: space.look)
         .help("\(browser.space.name) — \(browser.windowTools.shortcuts.rules.spacesOnCommand ? "⌘1–⌘9" : "⌃1–⌃9"), or two fingers \(browser.prefs.sidebar ? "sideways" : "up or down") over the tabs, to switch")
         // The name comes with the space on its way in — as soon as the
         // switch is asked for, or the fingers have pulled it far enough to
@@ -1307,8 +1309,8 @@ struct SpaceDot: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: browser.prefs.sidebar ? .bottomLeading : .leading)))
             }
         }
-        .animation(Motion.quick, value: hovering)
-        .animation(Motion.quick, value: named)
+        .animation(uiMotion.quick, value: hovering)
+        .animation(uiMotion.quick, value: named)
     }
 
     /// The space on its way in, from the moment the switch is asked for, or
@@ -1401,6 +1403,7 @@ struct SpaceDot: View {
 /// switch. They stand in for the dot, with Settings › Spaces › One
 /// button per space (Preferences.spaceButtons).
 struct SpaceButtons: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     @ObservedObject var browser: Browser
     /// One above the other, in the column of icons.
     var vertical = false
@@ -1556,7 +1559,7 @@ struct SpaceButtons: View {
                 let now = Self.target(from: index, travel: travel, sizes: sizes)
                 if now != target {
                     NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                    withAnimation(Motion.settle) { target = now }
+                    withAnimation(uiMotion.settle) { target = now }
                 }
             }
             .onEnded { value in
@@ -1575,7 +1578,7 @@ struct SpaceButtons: View {
                         browser.moveSpace(space.id, to: to)
                     }
                 } else {
-                    withAnimation(Motion.settle) {
+                    withAnimation(uiMotion.settle) {
                         held = nil
                         travel = 0
                         target = index
@@ -1590,7 +1593,7 @@ struct SpaceButtons: View {
             guard event.keyCode == 53, held != nil else { return event }
             calledOff = true
             SpaceButtons.dropped = Date()
-            withAnimation(Motion.settle) {
+            withAnimation(uiMotion.settle) {
                 held = nil
                 travel = 0
                 target = index
@@ -1632,11 +1635,11 @@ struct NewSpaceButton: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !browser.prefs.motion.reduced))
         .help("New Space")
         .accessibilityLabel("New Space")
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(browser.prefs.motion.quick, value: hovering)
     }
 }
 
@@ -1705,6 +1708,7 @@ extension View {
 }
 
 private struct SpaceButton: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     private var spaceShortcut: String? {
         guard !dots else { return nil }
         // Number all spaces, including ones outside the visible row.
@@ -1789,17 +1793,17 @@ private struct SpaceButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !uiMotion.reduced))
         .background(AnchorView(anchor: anchor))
         .onHover { on in
             hovering = on
             if dots { browser.popovers.spaceTip.hover(on, space: space, over: anchor.view, beside: vertical) }
         }
         .onDisappear { if hovering { browser.popovers.spaceTip.hover(false, space: space, over: nil, beside: vertical) } }
-        .animation(Motion.quick, value: hovering)
-        .animation(Motion.quick, value: current)
-        .animation(Motion.quick, value: dots)
-        .animation(Motion.quick, value: carried)
+        .animation(uiMotion.quick, value: hovering)
+        .animation(uiMotion.quick, value: current)
+        .animation(uiMotion.quick, value: dots)
+        .animation(uiMotion.quick, value: carried)
         .shadow(color: .black.opacity(carried ? 0.16 : 0), radius: 8, y: 2)
         // Its name while it's in hand, so you know which space you hold.
         .overlay(alignment: .top) {
@@ -1862,7 +1866,10 @@ private struct AnchorView: NSViewRepresentable {
 final class SpaceTip {
     private let input: WindowInput?
 
-    init(input: WindowInput?) {
+    private let motion: Motion
+
+    init(input: WindowInput?, motion: Motion) {
+        self.motion = motion
         self.input = input
     }
 
@@ -1951,7 +1958,7 @@ final class SpaceTip {
             tip.step = along >= tip.along ? 1 : -1
             DispatchQueue.main.async { [weak self] in
                 guard let self, tip.shown else { return }
-                withAnimation(Motion.timed(.easeOut(duration: 0.2))) {
+                withAnimation(motion.timed(.easeOut(duration: 0.2))) {
                     self.tip.id = space.id
                     self.tip.name = space.name
                     self.tip.along = along
@@ -1967,7 +1974,7 @@ final class SpaceTip {
                 tip.name = space.name
                 tip.along = along
             }
-            withAnimation(Motion.timed(.easeOut(duration: 0.14))) { tip.shown = true }
+            withAnimation(motion.timed(.easeOut(duration: 0.14))) { tip.shown = true }
         }
         panel.orderFront(nil)
         self.panel = panel
@@ -1978,7 +1985,7 @@ final class SpaceTip {
     }
 
     private func make(in window: NSWindow) -> NSPanel {
-        let host = NSHostingView(rootView: SpaceTipLayer(tip: tip))
+        let host = NSHostingView(rootView: SpaceTipLayer(tip: tip).environment(\.searchMotion, motion))
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.contentView = host
@@ -1996,7 +2003,7 @@ final class SpaceTip {
         monitor = nil
         guard tip.shown else { return }
         hiddenAt = Date()
-        withAnimation(Motion.timed(.easeOut(duration: 0.12))) { tip.shown = false }
+        withAnimation(motion.timed(.easeOut(duration: 0.12))) { tip.shown = false }
         tip.id = nil
         // The panel away once the tip has gone out.
         retiring = Just(()).delay(for: .milliseconds(200), scheduler: DispatchQueue.main)
@@ -2064,6 +2071,7 @@ private struct SpaceTipLayer: View {
 
 /// The tip itself: the space's name on a small white pill.
 private struct SpaceTipLabel: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var tip: SpaceTipModel
     /// Room round it for its shadow.
     static let air: CGFloat = 8
@@ -2093,7 +2101,7 @@ private struct SpaceTipLabel: View {
     /// Along the row: sideways above it, up and down beside the strip.
     /// With Reduce Motion, the names only fade.
     private func shift(_ step: Int) -> CGSize {
-        let slide = Motion.reduced ? 0 : CGFloat(step) * Self.slide
+        let slide = uiMotion.reduced ? 0 : CGFloat(step) * Self.slide
         return tip.side == .above ? CGSize(width: slide, height: 0) : CGSize(width: 0, height: slide)
     }
 }

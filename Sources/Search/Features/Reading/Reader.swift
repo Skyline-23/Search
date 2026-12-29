@@ -624,8 +624,8 @@ struct ReaderLook: View {
         .environment(\.colorScheme, look == .dark ? .dark : look == .light ? .light : window)
         .opacity(hovering ? 1 : 0.55)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
-        .animation(Motion.quick, value: look)
+        .animation(tab.services.prefs.motion.quick, value: hovering)
+        .animation(tab.services.prefs.motion.quick, value: look)
         .padding(14)
         // An article read in another tab may have been given another look
         // since: the one kept is the one it wears when it comes back.

@@ -11,6 +11,7 @@ import SwiftUI
 /// decrypted, so nothing prompts until Bring them in is pressed. Then macOS
 /// asks once for that browser's key, if it keeps one.
 struct ImportPanel: View {
+    private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
 
     @State private var sources: [ImportSource] = []
@@ -160,7 +161,7 @@ struct ImportPanel: View {
                         // bar comes in above this page, where it is seen.
                         if marksLanded, !browser.prefs.bookmarksBar {
                             Pill("Show the bookmarks bar") {
-                                withAnimation(Motion.glide) { browser.prefs.bookmarksBar = true }
+                                withAnimation(uiMotion.glide) { browser.prefs.bookmarksBar = true }
                             }
                         }
                         Pill("Show passwords") { browser.lead(to: InternalPage(.passwords)) }
@@ -181,8 +182,8 @@ struct ImportPanel: View {
                 }
             }
         }
-        .animation(Motion.settle, value: brought)
-        .animation(Motion.settle, value: pick)
+        .animation(uiMotion.settle, value: brought)
+        .animation(uiMotion.settle, value: pick)
         .onAppear {
             if browser.bringingExtensions {
                 browser.bringingExtensions = false
@@ -262,7 +263,7 @@ struct ImportPanel: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Safari — macOS keeps its files from other apps, so it comes over from a file it exports.")
                         Spacer(minLength: 4)
-                        Pill(safariSteps ? "Hide" : "How") { withAnimation(Motion.settle) { safariSteps.toggle() } }
+                        Pill(safariSteps ? "Hide" : "How") { withAnimation(uiMotion.settle) { safariSteps.toggle() } }
                     }
                     if safariSteps {
                         Text("In Safari, choose File › Export Browsing Data to File…, keep Bookmarks, History and Passwords, and save. Then press File… below and choose the ZIP it made.")
@@ -415,7 +416,7 @@ struct ImportPanel: View {
                          "As in \(source.name): each pinned page a row with its name, under your pins. Turned on, it stays in Settings › Spaces & Pins › Pinned rows"
                          + (browser.prefs.sidebar ? "" : "; rows show with the tabs down the side")) {
                         Pill("Turn on pinned rows") {
-                            withAnimation(Motion.glide) { browser.prefs.listsPins = true }
+                            withAnimation(uiMotion.glide) { browser.prefs.listsPins = true }
                         }
                     }
                 }
@@ -426,7 +427,7 @@ struct ImportPanel: View {
                     Line("Keep its folders as folders",
                          "As in \(source.name): each folder of pinned pages a folder of rows, nested as it was, rather than a tab group. Turned on, it stays in Settings › Spaces & Pins › Folders in pinned rows") {
                         Pill("Turn on folders") {
-                            withAnimation(Motion.glide) { browser.prefs.pinFolders = true }
+                            withAnimation(uiMotion.glide) { browser.prefs.pinFolders = true }
                         }
                     }
                 }
@@ -672,12 +673,12 @@ struct ImportPanel: View {
             Spacer(minLength: 8)
             if arcSaid != nil, prefs.canUndoArc {
                 Pill("Undo") {
-                    withAnimation(Motion.glide) { prefs.undoArcSetup() }
+                    withAnimation(uiMotion.glide) { prefs.undoArcSetup() }
                     arcSaid = nil
                 }
             } else if arcSaid == nil {
                 Pill("Set Up Like Arc", filled: true) {
-                    arcSaid = Preferences.describeArcSetup(withAnimation(Motion.glide) { prefs.applyArcSetup() })
+                    arcSaid = Preferences.describeArcSetup(withAnimation(uiMotion.glide) { prefs.applyArcSetup() })
                 }
             }
         }
@@ -685,6 +686,7 @@ struct ImportPanel: View {
 
     /// One browser to choose, and what it holds.
     private struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let name: String
         let detail: String
         /// What can come from it at all (ImportSource.canBringLine).
@@ -711,7 +713,7 @@ struct ImportPanel: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: pick)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 }

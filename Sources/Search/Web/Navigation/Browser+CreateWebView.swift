@@ -330,7 +330,7 @@ extension Browser: WKUIDelegate {
     func goToAnnouncedTab() {
         guard let id = announcedTab, let tab = tabs.first(where: { $0.id == id }) else { return }
         hush?.cancel()
-        withAnimation(Browser.lineMotion) {
+        withAnimation(lineMotion) {
             announcement = nil
             announcedFile = nil
             announcedTab = nil

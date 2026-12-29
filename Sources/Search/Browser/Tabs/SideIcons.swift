@@ -109,6 +109,7 @@ enum IconTitles {
 /// with titles wears it (SideRow): in the 30 points at the end, taking
 /// the press there so the pill under it is not picked as well.
 struct PillCross: View {
+    @Environment(\.searchMotion) private var uiMotion
     let shows: Bool
     let symbol: String
     let act: () -> Void
@@ -127,7 +128,7 @@ struct PillCross: View {
         .frame(width: 30, height: 32)
         .overlay { CloseClick(armed: shows, act: act) }
         .contentShape(Rectangle())
-        .animation(Motion.quick, value: shows)
+        .animation(uiMotion.quick, value: shows)
     }
 }
 
@@ -218,7 +219,7 @@ struct IconTileRow<Content: View>: View {
         // The pill is pressed across tile and title together.
         .contentShape(Rectangle())
         .onHover { overPill = $0 }
-        .background { if pillOn { pillGround.animation(Motion.quick, value: live) } }
+        .background { if pillOn { pillGround.animation(prefs.motion.quick, value: live) } }
         .overlay {
             if pillOn, selected {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -325,7 +326,7 @@ struct PinSquareTitle: View {
             .frame(height: cellHeight)
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onHover { hovering = $0 }
-            .background { pillGround.animation(Motion.quick, value: live) }
+            .background { pillGround.animation(prefs.motion.quick, value: live) }
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -398,6 +399,7 @@ private struct IconColumnTitle: View {
 
 /// One tab as a tile of the column of icons.
 struct IconTile: View {
+    private var uiMotion: Motion { prefs.motion }
     @Environment(\.greys) private var greys
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     @ObservedObject var browser: Browser
@@ -513,7 +515,7 @@ struct IconTile: View {
         .overlay(alignment: .bottomTrailing) {
             if speaker && !pilled { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
-        .background { if !half && !pilled { ground.animation(Motion.quick, value: live) } }
+        .background { if !half && !pilled { ground.animation(uiMotion.quick, value: live) } }
         .overlay {
             if !pilled, browser.selectedTabIDs.contains(tab.id) {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -593,10 +595,10 @@ struct IconTile: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Close tab") { if interactive { close() } }
         .animation(nil, value: hovering)
-        .animation(Motion.quick, value: crossShows)
-        .animation(Motion.quick, value: nav.loading)
-        .animation(Motion.quick, value: speaker)
-        .animation(Motion.quick, value: tab.recording)
+        .animation(uiMotion.quick, value: crossShows)
+        .animation(uiMotion.quick, value: nav.loading)
+        .animation(uiMotion.quick, value: speaker)
+        .animation(uiMotion.quick, value: tab.recording)
         .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 
@@ -686,6 +688,7 @@ struct CornerSpeaker: View {
 /// deepen under the pointer, and the whole disc gives a little under the
 /// button as a tab does (Give), coming back on the settle spring.
 private struct CornerSpeakerStyle: ButtonStyle {
+    @Environment(\.searchMotion) private var uiMotion
     let hovering: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -701,8 +704,8 @@ private struct CornerSpeakerStyle: ButtonStyle {
                                       ? Palette.ink.opacity(0.18) : Palette.hairline, lineWidth: 0.5)
             }
             .scaleEffect(configuration.isPressed ? 0.9 : hovering ? 1.12 : 1)
-            .animation(configuration.isPressed ? Motion.quick : Motion.settle, value: configuration.isPressed)
-            .animation(Motion.quick, value: hovering)
+            .animation(configuration.isPressed ? uiMotion.quick : uiMotion.settle, value: configuration.isPressed)
+            .animation(uiMotion.quick, value: hovering)
     }
 }
 
@@ -730,7 +733,7 @@ struct IconPair: View {
         VStack(spacing: 0) {
             ForEach(pages) { tab in half(tab) }
         }
-        .animation(Motion.quick, value: separation.leaving)
+        .animation(prefs.motion.quick, value: separation.leaving)
         .background {
             // The split's own ground, lighter than the live grey that sits on
             // the half the keys go to.
@@ -770,7 +773,7 @@ struct IconPair: View {
                     }
                 }
                 // Its own, as a tile's ground (see SideBar's body).
-                .animation(Motion.quick, value: focused == tab.id)
+                .animation(prefs.motion.quick, value: focused == tab.id)
             }
     }
 }

@@ -112,8 +112,8 @@ extension View {
                         let rect = LiquidTab.target(geo[mark.anchor], runWidth: runWidth)
                         let aim = LensAim(rect: rect, tab: mark.tab, space: browser.spaceID)
                         LiquidPane(motion: motion, over: false)
-                            .onAppear { motion.aim(aim.rect, tab: aim.tab, space: aim.space) }
-                            .onChange(of: aim) { _, now in motion.aim(now.rect, tab: now.tab, space: now.space) }
+                            .onAppear { motion.aim(aim.rect, tab: aim.tab, space: aim.space, reduced: browser.prefs.motion.reduced) }
+                            .onChange(of: aim) { _, now in motion.aim(now.rect, tab: now.tab, space: now.space, reduced: browser.prefs.motion.reduced) }
                     }
                 }
                 .lensClip(spills)
@@ -181,7 +181,7 @@ final class LensMotion: NSObject {
     private static let pull = 320.0
     private static let damping = 27.0
 
-    func aim(_ rect: CGRect, tab: AnyHashable, space: AnyHashable) {
+    func aim(_ rect: CGRect, tab: AnyHashable, space: AnyHashable, reduced: Bool) {
         let target = SIMD4(Double(rect.midX), Double(rect.midY), Double(rect.width), Double(rect.height))
         let changedTab = self.tab != nil && self.tab != tab
         let sameSpace = self.space == space
@@ -191,7 +191,7 @@ final class LensMotion: NSObject {
         to = target
         // A scroll or resize carries a resting pane with it. During a
         // glide it changes the destination without losing the velocity.
-        if sameSpace, changedTab || link != nil, underlay != nil, !Motion.reduced {
+        if sameSpace, changedTab || link != nil, underlay != nil, !reduced {
             if link == nil { start() }
         } else {
             settle()

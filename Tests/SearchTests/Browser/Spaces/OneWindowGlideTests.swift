@@ -10,12 +10,6 @@ final class OneWindowGlideTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     private var opened: [Browser] = []
-    private var motion: Bool?
-
-    override func setUp() {
-        super.setUp()
-        motion = Motion.testReduceMotion
-    }
 
     override func tearDown() {
         // Closed as a deleted profile's are, as other tests close theirs.
@@ -23,12 +17,11 @@ final class OneWindowGlideTests: WindowTestCase {
             for browser in opened where windows.all.contains(where: { $0 === browser }) { windows.discard(browser) }
         }
         opened = []
-        Motion.testReduceMotion = motion
         super.tearDown()
     }
 
     private func goToAnotherProfile(reduced: Bool, back: Bool = false) throws -> Browser {
-        Motion.testReduceMotion = reduced
+        testWindows.preferences.motion.testReduceMotion = reduced
         let made = testWindows.directory.profiles.add(named: "Glide \(reduced)")
         let prefs = testWindows.preferences
         prefs.profilesInOneWindow = true

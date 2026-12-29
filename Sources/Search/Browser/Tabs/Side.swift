@@ -17,6 +17,7 @@ final class HeldEdges: ObservableObject {
 /// other way. The traffic lights keep their corner; the column starts under
 /// them and the page takes the whole height beside it.
 struct SideBar: View {
+    private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject private var agents: AgentControl
@@ -259,17 +260,17 @@ struct SideBar: View {
     /// once, both were half there together and the doors blinked. Short and
     /// plain, so it is seen to happen and not watched. The rows' end makes
     /// room back down at this pace too.
-    private static var doorsOut: Animation? {
-        Motion.reduced ? nil : .easeIn(duration: 0.1)
+    private var doorsOut: Animation? {
+        uiMotion.reduced ? nil : .easeIn(duration: 0.1)
     }
     /// The top fading back in, after the foot has gone.
-    private static var doorsIn: Animation? {
-        Motion.reduced ? nil : .easeOut(duration: 0.5).delay(0.1)
+    private var doorsIn: Animation? {
+        uiMotion.reduced ? nil : .easeOut(duration: 0.5).delay(0.1)
     }
     /// The foot rising from under the column's edge with the rows' end:
     /// soft to start and to stop, so the rise itself is what is seen.
-    private static var footIn: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.45)
+    private var footIn: Animation? {
+        uiMotion.reduced ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.45)
     }
     /// The foot's height in a row: its doors and the margin beneath.
     private static let footBox: CGFloat = 26 + 10
@@ -449,12 +450,12 @@ struct SideBar: View {
                     // take widening by its door, on the column's own glide: it
                     // went at once and the lights with it, a step under a
                     // pointer that was still moving.
-                    .animation(Motion.glide, value: fold)
+                    .animation(uiMotion.glide, value: fold)
                     // In full screen, the doors spreading out across the
                     // row as the edge is pulled under 176, or past where the
                     // fold door gives way, and back, on the same glide: at
                     // once, reload jumped half the row under the pointer.
-                    .animation(Motion.glide, value: spreadUp)
+                    .animation(uiMotion.glide, value: spreadUp)
                     // At the column's far end, fading out as the foot rises,
                     // and back (settleDoors). Laid over the row, the width
                     // let go at, not the one held: sized to the edge as it
@@ -464,7 +465,7 @@ struct SideBar: View {
                             SideFoot(browser: browser, prefs: prefs, gauge: browser.gauge, up: true, live: doorsTop, width: upRoom)
                                 .fixedSize()
                                 .opacity(doorsTop ? 1 : 0)
-                                .animation(doorsTop ? SideBar.doorsIn : SideBar.doorsOut, value: doorsTop)
+                                .animation(doorsTop ? doorsIn : doorsOut, value: doorsTop)
                                 .allowsHitTesting(doorsTop)
                                 .accessibilityHidden(!doorsTop)
                         }
@@ -514,12 +515,12 @@ struct SideBar: View {
             // with them: on the column's own glide, so a drag across the
             // threshold moves the buttons and the rows together, rather than
             // stepping while the pointer is still moving.
-            .animation(Motion.glide, value: helmBelow)
+            .animation(uiMotion.glide, value: helmBelow)
             // Clear of the foot, which sits over the sidebar's bottom edge,
             // and of what plays in another tab, over the foot.
             // The rows' end with the foot, as it rises and goes: this inset
             // alone animated, not the rows under it, which only take it.
-            .animation(doorsFoot ? SideBar.footIn : SideBar.doorsOut) {
+            .animation(doorsFoot ? footIn : doorsOut) {
                 $0.modifier(EndInset(bottom: footHeight))
             }
             .padding(.bottom, CGFloat(browser.players.count) * (rowHeight + SideBar.playerGap)
@@ -606,7 +607,7 @@ struct SideBar: View {
                             // As far as the rows' end moves (10 to footBox), so the
                             // two go up together, the doors just under the edge.
                             .modifier(Rise(y: doorsFoot ? 0 : SideBar.footBox - 10))
-                            .animation(SideBar.footIn, value: doorsFoot)
+                            .animation(footIn, value: doorsFoot)
                             .frame(height: icons ? nil : doorsFoot ? SideBar.footBox : 0, alignment: .top)
                             // Room above for the space's name, which shows over
                             // the rows for a moment after a switch (SpaceDot).
@@ -734,18 +735,18 @@ struct SideBar: View {
             $0.animation = nil
             $0.disablesAnimations = true
         }
-        .animation(Motion.quick, value: landing)
-        .animation(Motion.quick, value: browser.players.map(\.id))
-        .animation(Motion.quick, value: spotifyHere)
-        .animation(Motion.quick, value: prefs.spotifyRowStyle)
+        .animation(uiMotion.quick, value: landing)
+        .animation(uiMotion.quick, value: browser.players.map(\.id))
+        .animation(uiMotion.quick, value: spotifyHere)
+        .animation(uiMotion.quick, value: prefs.spotifyRowStyle)
         // Only the live ground glides on a switch, not the whole column.
-        .animation(Motion.glide, value: browser.foldedPicks)
-        .animation(Motion.glide, value: browser.editingTab)
-        .animation(Motion.settle, value: browser.tabs.map(\.id))
-        .animation(Motion.settle, value: browser.pinnedCount)
+        .animation(uiMotion.glide, value: browser.foldedPicks)
+        .animation(uiMotion.glide, value: browser.editingTab)
+        .animation(uiMotion.settle, value: browser.tabs.map(\.id))
+        .animation(uiMotion.settle, value: browser.pinnedCount)
         // The last square made the first row changes nothing in the row's
         // order; only how many of each there are.
-        .animation(Motion.settle, value: browser.listedPins.count)
+        .animation(uiMotion.settle, value: browser.listedPins.count)
     }
 
     /// The column's menu, for a right-click where nothing else has one.
@@ -823,7 +824,7 @@ struct SideBar: View {
                         .frame(width: 2)
                         .padding(.vertical, 8)
                         .allowsHitTesting(false)
-                        .animation(accented ? Motion.quick : nil, value: accented)
+                        .animation(accented ? uiMotion.quick : nil, value: accented)
                         .transition(.identity)
                 }
             }
@@ -868,7 +869,7 @@ struct SideBar: View {
                             // it. Set at once, the column went from the least
                             // width to the strip in a frame while the pointer
                             // was still pulling it.
-                            withAnimation(Motion.glide) {
+                            withAnimation(uiMotion.glide) {
                                 prefs.narrowed = held.narrow
                                 live = held.width
                                 updateWidth(live)
@@ -888,12 +889,12 @@ struct SideBar: View {
                     }
             )
             .modifier(OneClick(double: true) {
-                withAnimation(Motion.settle) {
+                withAnimation(uiMotion.settle) {
                     prefs.narrowed = false
                     prefs.sideWidth = Metrics.side
                 }
             })
-            .animation(pulling ? nil : Motion.quick, value: onEdge)
+            .animation(pulling ? nil : uiMotion.quick, value: onEdge)
     }
 
     // MARK: - the spaces, as pages
@@ -1152,7 +1153,7 @@ struct SideBar: View {
                                     // Without the glide on a test run: a hidden
                                     // probe's window draws no frames, and the
                                     // scroll stopped where its first one left it.
-                                    withAnimation(Store.testing ? nil : Motion.glide) { scroll(proxy, to: representative) }
+                                    withAnimation(Store.testing ? nil : uiMotion.glide) { scroll(proxy, to: representative) }
                                 }
                                 // A group's name to be typed: its heading in
                                 // sight, only as far as that takes. A turn
@@ -1161,7 +1162,7 @@ struct SideBar: View {
                                     guard id != nil else { return }
                                     DispatchQueue.main.async {
                                         guard browser.editingGroupID == id else { return }
-                                        withAnimation(Store.testing ? nil : Motion.glide) { proxy.scrollTo(SideBar.namingMark) }
+                                        withAnimation(Store.testing ? nil : uiMotion.glide) { proxy.scrollTo(SideBar.namingMark) }
                                     }
                                 }
                                 // A turn of the run loop later, as the row across
@@ -1985,20 +1986,20 @@ struct SideBar: View {
         let measured = measuredPinLines()
         let place = PinTree.folderPlace(y: point.y, lines: measured.lines, folders: browser.pinFolders,
                                         pinFolder: measured.folders, carrying: folder.id)
-        if folderMove != place { withAnimation(Motion.settle) { folderMove = place } }
+        if folderMove != place { withAnimation(uiMotion.settle) { folderMove = place } }
         return true
     }
 
     private func folderMoveLand(_ folder: PinFolder, _ point: CGPoint?) -> Bool {
         let place = folderMove
-        if folderMove != nil { withAnimation(Motion.settle) { folderMove = nil } }
+        if folderMove != nil { withAnimation(uiMotion.settle) { folderMove = nil } }
         guard point != nil, let place else { return true }
-        withAnimation(Motion.settle) { browser.movePinFolder(folder.id, to: place) }
+        withAnimation(uiMotion.settle) { browser.movePinFolder(folder.id, to: place) }
         return true
     }
 
     private func showFolderDrop(_ place: PinTree.Place?) {
-        if folderDrop != place { withAnimation(Motion.settle) { folderDrop = place } }
+        if folderDrop != place { withAnimation(uiMotion.settle) { folderDrop = place } }
     }
 
     /// A pinned row carried among the folders: over another block, that
@@ -2022,7 +2023,7 @@ struct SideBar: View {
         showFolderDrop(nil)
         if land(tab, point) { return true }
         guard point != nil, let place else { return false }
-        withAnimation(Motion.settle) { browser.movePin(tab, to: place) }
+        withAnimation(uiMotion.settle) { browser.movePin(tab, to: place) }
         return true
     }
 
@@ -2313,7 +2314,7 @@ struct SideBar: View {
                 }
                 // Its place: after every other group whose middle is above the hand.
                 let index = middles.filter { $0.id != id && $0.y <= y }.count
-                withAnimation(Motion.settle) { browser.moveTabGroup(id, to: index) }
+                withAnimation(uiMotion.settle) { browser.moveTabGroup(id, to: index) }
             }
         }
         return true
@@ -2544,7 +2545,7 @@ struct SideBar: View {
         let now: PinDrop.Crossing? = merging ? nil
             : PinDrop.Crossing(tab: tab.id, target: .loose(PinDrop.looseInsertion(slot: at, carrying: index)))
         guard now != crossing else { return }
-        withAnimation(now == nil ? Motion.settle : Motion.quick) { crossing = now }
+        withAnimation(now == nil ? uiMotion.settle : uiMotion.quick) { crossing = now }
     }
 
     private func destination(_ tab: Tab, at point: CGPoint) -> GroupDropTarget? {
@@ -2554,7 +2555,7 @@ struct SideBar: View {
     }
 
     private func holdRows(_ held: Bool) {
-        withAnimation(Motion.settle) {
+        withAnimation(uiMotion.settle) {
             arrangingRows = held && prefs.usesTabGroups && !browser.tabGroups.isEmpty
         }
     }
@@ -2565,7 +2566,7 @@ struct SideBar: View {
     }
 
     private func holdFolders(_ held: Bool) {
-        withAnimation(Motion.settle) { arrangingFolders = held }
+        withAnimation(uiMotion.settle) { arrangingFolders = held }
     }
 
     private func rowPlacement(tab: Tab) -> RowPlacementGesture? {
@@ -2743,8 +2744,8 @@ struct SideBar: View {
     /// left it. Everywhere else, and once crossing clears in land, the
     /// settle stands.
     private var crossingAnimation: Animation? {
-        if case .loose? = crossing?.target { return Motion.quick }
-        return Motion.settle
+        if case .loose? = crossing?.target { return uiMotion.quick }
+        return uiMotion.settle
     }
 
     /// The tab being carried across, while it is.
@@ -2853,7 +2854,7 @@ struct SideBar: View {
             if crossing == nil, now != nil {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
-            withAnimation(Motion.settle) { crossing = now }
+            withAnimation(uiMotion.settle) { crossing = now }
         }
         return now != nil
     }
@@ -2872,11 +2873,11 @@ struct SideBar: View {
             return false
         }()
         guard point != nil, let shown, !ownPlace else {
-            if crossing != nil { withAnimation(Motion.settle) { crossing = nil } }
+            if crossing != nil { withAnimation(uiMotion.settle) { crossing = nil } }
             if folderDrop != nil, crossing == nil { showFolderDrop(nil) }
             return false
         }
-        withAnimation(Motion.settle) {
+        withAnimation(uiMotion.settle) {
             crossing = nil
             switch shown {
             case .squares(let at): browser.pinDropped(tab, listed: false, at: at)
@@ -3307,19 +3308,25 @@ struct PinBorder: View {
 
     /// Animated here: the square turns its own hover's animation off.
     static func veiled(_ field: some View, _ scale: CGFloat, _ hovering: Bool, corner: CGFloat) -> some View {
-        let line = scale * 1.5 / 34
-        return field.overlay {
+        field.overlay { Veil(scale: scale, corner: corner, hovering: hovering) }
+    }
+
+    private struct Veil: View {
+        @Environment(\.searchMotion) private var motion
+        let scale: CGFloat
+        let corner: CGFloat
+        let hovering: Bool
+
+        var body: some View {
+            let line = scale * 1.5 / 34
             RoundedRectangle(cornerRadius: max(0, scale * corner - line), style: .continuous)
                 .fill(Palette.ground)
                 .padding(line)
                 .opacity(hovering ? 0.85 : 1)
-                .animation(Motion.quick, value: hovering)
+                .animation(motion.quick, value: hovering)
         }
     }
 
-    /// Watches its own icon's border only. Made where it is seen
-    /// (pageInSight); nothing until then, rather than a grey that turns to
-    /// colour.
     private struct Colours: View {
         let icon: NSImage
         @ObservedObject var border: IconBackdrop.Border
@@ -3415,6 +3422,7 @@ struct PinRing: View {
 
 /// A column row's mark, ringed when its site is kept awake on its card.
 struct KeptAwakeMark: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let icon: NSImage?
     /// The mark's own size; the ring stands 2 points off it on every side.
     let size: CGFloat
@@ -3428,7 +3436,7 @@ struct KeptAwakeMark: ViewModifier {
                     .transition(.opacity)
             }
         }
-        .animation(Motion.quick, value: shown)
+        .animation(uiMotion.quick, value: shown)
     }
 }
 
@@ -3436,6 +3444,7 @@ struct KeptAwakeMark: ViewModifier {
 /// its row asks for, but never taller than the classic square, so a row with
 /// room to spare turns into a wide, short button rather than a bigger icon.
 private struct PinSquare: View, Equatable {
+    private var uiMotion: Motion { prefs.motion }
     @Environment(\.greys) private var greys
     @Environment(\.colorScheme) private var scheme
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
@@ -3652,8 +3661,8 @@ private struct PinSquare: View, Equatable {
                         }
                 }
             }
-            .animation(Motion.quick, value: live)
-            .animation(Motion.quick, value: keptAwake)
+            .animation(uiMotion.quick, value: live)
+            .animation(uiMotion.quick, value: keptAwake)
         }
         .overlay {
             if selected && !titled {
@@ -3672,7 +3681,7 @@ private struct PinSquare: View, Equatable {
                 CaptureDot(tab: tab)
             }
         }
-        .animation(Motion.quick, value: peek?.id)
+        .animation(uiMotion.quick, value: peek?.id)
         .contentShape(RoundedRectangle(cornerRadius: tileRadius, style: .continuous))
         .modifier(TabPress(drag: browser.windows.tabDrag, enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
             // A double-click: home, from this square or another (PinDouble).
@@ -3699,7 +3708,7 @@ private struct PinSquare: View, Equatable {
         .overlay(alignment: .bottomTrailing) {
             if CornerSpeaker.shows(for: tab), !lettering, !titled { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
-        .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
+        .animation(uiMotion.quick, value: CornerSpeaker.shows(for: tab))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
         .overlay { MiddleClick { browser.close(tab) } }
         .onHover { on in
@@ -3795,6 +3804,7 @@ enum RowCross {
 }
 
 private struct SideRow: View, Equatable {
+    private var uiMotion: Motion { prefs.motion }
     @Environment(\.liquidTabs) private var liquid
     @Environment(\.greys) private var greys
     @Environment(\.colorScheme) private var scheme
@@ -3942,7 +3952,7 @@ private struct SideRow: View, Equatable {
             // It never takes a click or a hover. Keep the same layout and
             // clipping without a mask, gestures or menus for every copy.
             appearance(line.clipped())
-                .animation(Motion.quick, value: dim)
+                .animation(uiMotion.quick, value: dim)
                 .transition(.scale(scale: 0.94, anchor: .leading).combined(with: .opacity))
         }
     }
@@ -4127,11 +4137,11 @@ private struct SideRow: View, Equatable {
 
     private func appearance(_ content: some View) -> some View {
         content
-        .animation(Motion.quick, value: nav.loading)
-        .animation(Motion.quick, value: tab.blockedPopups.isEmpty)
-        .animation(Motion.quick, value: tab.translation == nil)
-        .animation(Motion.quick, value: peeking)
-        .background { ground.animation(Motion.quick, value: live) }
+        .animation(uiMotion.quick, value: nav.loading)
+        .animation(uiMotion.quick, value: tab.blockedPopups.isEmpty)
+        .animation(uiMotion.quick, value: tab.translation == nil)
+        .animation(uiMotion.quick, value: peeking)
+        .background { ground.animation(uiMotion.quick, value: live) }
         .overlay {
             if selected {
                 RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
@@ -4143,7 +4153,7 @@ private struct SideRow: View, Equatable {
 
     private func controls(_ content: some View) -> some View {
         content
-        .modifier(Shake(travel: shake))
+        .modifier(Shake(reduced: uiMotion.reduced, travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: rowCorner, style: .continuous))
         .modifier(OneClick(double: false, standsAside: { browser.popovers.speakers.hovered.contains(tab.id) }) {
@@ -4168,8 +4178,8 @@ private struct SideRow: View, Equatable {
             if tab.pin == nil && prefs.dropsOntoTabs { MergeHint(browser: browser, merge: browser.windows.tabDrag.merge, tab: tab) }
         }
         .animation(nil, value: hovering)
-        .animation(Motion.glide, value: editing)
-        .animation(Motion.quick, value: dim)
+        .animation(uiMotion.glide, value: editing)
+        .animation(uiMotion.quick, value: dim)
         .onChange(of: refusals) { _, _ in
             guard editing else { return }
             shake = 0
@@ -4245,6 +4255,7 @@ private struct SideRow: View, Equatable {
 
 /// A row that is an action rather than a page. Quiet until the pointer is on it.
 struct Quiet: View {
+    @Environment(\.searchMotion) private var uiMotion
     @Environment(\.greys) private var greys
     let icon: String
     let title: String
@@ -4283,7 +4294,7 @@ struct Quiet: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 }
 
@@ -4291,6 +4302,7 @@ struct Quiet: View {
 /// draws it over its Today tabs, with Clear at its end under the pointer:
 /// the tabs below it closed, everything above it left as it was.
 struct KeepLine: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var keys: ShortcutStore
     static let height: CGFloat = 18
     /// How many are drawn in the column, for the bench (`columnscroll`):
@@ -4341,7 +4353,7 @@ struct KeepLine: View {
         .onHover { hovering = $0 }
         .onAppear { if Store.testing, !inMap { KeepLine.drawn += 1 } }
         .onDisappear { if Store.testing, !inMap { KeepLine.drawn -= 1 } }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 }
 
@@ -4404,12 +4416,13 @@ struct Speaker: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
-        .animation(Motion.quick, value: hovering)
+        .animation(tab.services.prefs.motion.quick, value: hovering)
     }
 }
 
 /// A small square holding one symbol. Lit when what it opens is open.
 struct Door: View {
+    @Environment(\.searchMotion) private var uiMotion
     @Environment(\.greys) private var greys
     let icon: String
     var on = false
@@ -4481,8 +4494,8 @@ struct Door: View {
         .overlay { if held != nil || alternate != nil { RightClick(menu: held, alternate: alternate) } }
         .onHover { hovering = $0 }
         .shortcutHelp(shortcut?.0, help, shortcut?.1)
-        .animation(Motion.quick, value: hovering)
-        .animation(Motion.quick, value: on)
+        .animation(uiMotion.quick, value: hovering)
+        .animation(uiMotion.quick, value: on)
     }
 }
 
@@ -4546,6 +4559,7 @@ struct RightClick: NSViewRepresentable {
 /// own: only the square being carried redraws as the hand moves, and the
 /// grid only when it changes place.
 struct PinCarried: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let carries: CarryGuard
     let index: Int
     let cells: [CGRect]
@@ -4607,14 +4621,14 @@ struct PinCarried: ViewModifier {
                 if cross?(value.location) == true { return }
                 let target = PinCarried.target(travel: travel, from: from, cells: cells)
                 if target != index {
-                    withAnimation(Motion.settle) { move(target) }
+                    withAnimation(uiMotion.settle) { move(target) }
                 }
             }
             .onEnded { value in
                 guard ticket != nil else { return }
                 ticket = nil
                 _ = land?(value.location)
-                withAnimation(Motion.settle) {
+                withAnimation(uiMotion.settle) {
                     held = false
                     travel = .zero
                 }
@@ -4627,7 +4641,7 @@ struct PinCarried: ViewModifier {
         ticket = nil
         guard held else { return }
         _ = land?(nil)
-        withAnimation(Motion.settle) {
+        withAnimation(uiMotion.settle) {
             held = false
             travel = .zero
         }

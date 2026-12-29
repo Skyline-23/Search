@@ -251,7 +251,7 @@ final class NewTabFieldFocusTests: WindowTestCase {
             let home = browser.spaceID
 
             for reduced in [false, true] {
-                Motion.testReduceMotion = reduced
+                registry.preferences.motion.testReduceMotion = reduced
                 for centred in [false, true] {
                     browser.prefs.fieldOnWindow = centred
                     stroke(-160)
@@ -291,11 +291,11 @@ final class NewTabFieldFocusTests: WindowTestCase {
                 XCTAssertEqual(fade.duration, 0.15)
                 stage.layer?.removeAnimation(forKey: kCATransition)
             }
-            Motion.testReduceMotion = true
+            registry.preferences.motion.testReduceMotion = true
             stage.show(now: blank, fading: true)
             XCTAssertNil(stage.layer?.animation(forKey: kCATransition))
-            Motion.testReduceMotion = false
-            Motion.instant = true
+            registry.preferences.motion.testReduceMotion = false
+            registry.preferences.motion.instant = true
             stage.show(now: web, fading: true)
             XCTAssertNil(stage.layer?.animation(forKey: kCATransition))
         }
@@ -648,17 +648,17 @@ final class NewTabFieldFocusTests: WindowTestCase {
         let prefs = browser.prefs
         let saved = (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces, prefs.addressLine)
         let reflow = prefs.liveReflow
-        let motion = (Motion.instant, Motion.testReduceMotion, registry.swipes.glidesHidden)
+        let motion = (registry.preferences.motion.instant, registry.preferences.motion.testReduceMotion, registry.swipes.glidesHidden)
         let spaces = browser.spaces
         let other = UUID()
         defer {
             prefs.liveReflow = reflow
-            (Motion.instant, Motion.testReduceMotion, registry.swipes.glidesHidden) = motion
+            (registry.preferences.motion.instant, registry.preferences.motion.testReduceMotion, registry.swipes.glidesHidden) = motion
             (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces, prefs.addressLine) = saved
             browser.spaces = spaces
         }
         (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces) = (true, true, true, false, false)
-        (Motion.instant, Motion.testReduceMotion, registry.swipes.glidesHidden) = (false, false, true)
+        (registry.preferences.motion.instant, registry.preferences.motion.testReduceMotion, registry.swipes.glidesHidden) = (false, false, true)
         browser.spaces = [browser.space, Space(id: other, name: "Two", colour: 2)]
         let web = try XCTUnwrap(browser.active)
         web.go(to: URL(string: "about:blank")!)

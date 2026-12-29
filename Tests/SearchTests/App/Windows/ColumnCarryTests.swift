@@ -18,14 +18,14 @@ final class ColumnCarryTests: XCTestCase {
     override func setUp() {
         super.setUp()
         let prefs = registry.preferences
-        keptMotion = Motion.testReduceMotion
+        keptMotion = registry.preferences.motion.testReduceMotion
         prefs.sidebar = true
         prefs.sidePosition = .left
-        Motion.testReduceMotion = false
+        registry.preferences.motion.testReduceMotion = false
     }
 
     override func tearDown() {
-        Motion.testReduceMotion = keptMotion
+        registry.preferences.motion.testReduceMotion = keptMotion
         super.tearDown()
     }
 
@@ -232,10 +232,10 @@ final class ColumnCarryTests: XCTestCase {
         XCTAssertTrue(overlays(foldedSlot).isEmpty)
 
         let (reduced, reducedSlot) = shown()
-        Motion.testReduceMotion = true
+        registry.preferences.motion.testReduceMotion = true
         XCTAssertFalse(column.start(reduced, step: 1, speed: nil))
         XCTAssertTrue(overlays(reducedSlot).isEmpty)
-        Motion.testReduceMotion = false
+        registry.preferences.motion.testReduceMotion = false
 
         let (barred, barredSlot) = shown()
         registry.preferences.sidebar = false

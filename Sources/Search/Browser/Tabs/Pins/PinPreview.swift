@@ -154,7 +154,7 @@ final class PinPreview {
         // A snapshot: the card is short-lived and sized once. Its tooltip is empty with this card on, so the meeting is said here.
         let meeting = Meetings.shows(on: tab, in: browser) ? browser.windowTools.meetings.next?.label : nil
         let card = PinPreviewCard(tab: tab, unread: Self.glance(tab), picture: picture, meeting: meeting)
-        let host = NSHostingView(rootView: card)
+        let host = NSHostingView(rootView: card.environment(\.searchMotion, browser.prefs.motion))
         host.sizingOptions = [.intrinsicContentSize]
         let size = host.fittingSize
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
@@ -182,7 +182,7 @@ final class PinPreview {
         panel.setFrameOrigin(origin)
         panel.alphaValue = 0
         window.addChildWindow(panel, ordered: .above)
-        if Motion.reduced {
+        if browser.prefs.motion.reduced {
             panel.alphaValue = 1
         } else {
             NSAnimationContext.runAnimationGroup { context in

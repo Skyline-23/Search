@@ -18,6 +18,7 @@ final class Pulling: ObservableObject {
 /// The fill itself: the grey that grows from the left of the tab you are on
 /// as you read down its page, in a width it is given.
 struct ReadingFill: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var meter: Reading
     let width: CGFloat
 
@@ -25,6 +26,6 @@ struct ReadingFill: View {
         Rectangle()
             .fill(Palette.ink.opacity(0.055))
             .frame(width: width * meter.value)
-            .animation(Motion.timed(.easeOut(duration: 0.15)), value: meter.value)
+            .animation(uiMotion.timed(.easeOut(duration: 0.15)), value: meter.value)
     }
 }

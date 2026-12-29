@@ -120,7 +120,7 @@ final class LiveApplication: ApplicationSource {
         let icons = Favicons(folder: folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
-            input: PageInput(physical: !Store.testing), processes: processes,
+            input: PageInput(physical: !Store.testing, motion: preferences.motion), processes: processes,
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),
@@ -169,7 +169,7 @@ final class LiveApplication: ApplicationSource {
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
-            tools: WindowTools(curtain: Curtain(), floater: Float(settings: settings,
+            tools: WindowTools(curtain: Curtain(), floater: Float(settings: settings, motion: preferences.motion,
                 flicks: preferences.$floatFlicks, minimizes: preferences.$floatMinimizes), fetches: fetches,
                                assistance: assistance, screenshots: screenshots,
                                shortcuts: shortcuts, defaults: WorkspaceApplications(workspace: .shared),

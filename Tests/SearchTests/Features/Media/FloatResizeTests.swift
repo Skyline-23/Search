@@ -219,7 +219,7 @@ final class FloatResizeTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let settings = isolatedPreferences()
-        let player = Search.Float(settings: settings.store, flicks: settings.$floatFlicks,
+        let player = Search.Float(settings: settings.store, motion: settings.motion, flicks: settings.$floatFlicks,
                                   minimizes: settings.$floatMinimizes)
         player.benchAway = NSPoint(x: -25_000, y: -25_000)
         let old = PassthroughSubject<Search.Float.Update, Never>()
@@ -264,7 +264,7 @@ final class FloatResizeTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let prefs = isolatedPreferences()
-        let floater = Float(settings: prefs.store, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes)
+        let floater = Float(settings: prefs.store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes)
         floater.benchAway = NSPoint(x: -25_000, y: -25_000)
         defer { floater.drop() }
         floater.lift(NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 247)))

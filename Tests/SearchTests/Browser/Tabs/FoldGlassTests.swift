@@ -81,7 +81,7 @@ final class FoldGlassTests: WindowTestCase {
         XCTAssertTrue(browser.columnGlass, "leaving: the glass comes along")
         XCTAssertFalse(browser.columnGround, "leaving: no opaque ground mid-slide")
 
-        try await Task.sleep(for: .seconds(Motion.columnAway + 0.4))
+        try await Task.sleep(for: .seconds(testWindows.preferences.motion.columnAway + 0.4))
         XCTAssertFalse(browser.columnGlass)
         XCTAssertTrue(browser.columnGround, "gone: the folded column's own ground, for when it comes out over the page")
 

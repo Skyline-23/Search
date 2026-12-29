@@ -34,7 +34,7 @@ extension PageView {
         // the jump to the corner and the scroll that follows it.
         let shot = WKSnapshotConfiguration()
         shot.afterScreenUpdates = false
-        let before = Motion.reduced ? nil : try? await takeSnapshot(configuration: shot)
+        let before = self.pageServices.prefs.motion.reduced ? nil : try? await takeSnapshot(configuration: shot)
         guard !Task.isCancelled, allowsMagnification, bounds.size == size,
               magnification == scale, pageZoom == zoom else { return }
         if let image = before?.cgImage(forProposedRect: nil, context: nil, hints: nil), let layer {
@@ -72,7 +72,7 @@ extension PageView {
         let move = CABasicAnimation(keyPath: "contentsRect")
         move.fromValue = inward ? full : crop
         move.toValue = inward ? crop : full
-        move.duration = Motion.light ? 0.16 : 0.24
+        move.duration = self.pageServices.prefs.motion.light ? 0.16 : 0.24
         move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         CATransaction.begin()
         CATransaction.setDisableActions(true)

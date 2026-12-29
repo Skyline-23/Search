@@ -53,7 +53,7 @@ extension XCTestCase {
                                     downloads: OfflineFilters(), sites: .init())
         let processes = PageProcesses.isolated()
         let pages = PageDependencies(
-            input: PageInput(physical: false), processes: processes,
+            input: PageInput(physical: false, motion: prefs.motion), processes: processes,
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: OfflineDescriptions()),
             connections: connections,
@@ -80,7 +80,7 @@ extension XCTestCase {
         let cards = CardKeeper(shelf: MemoryShelf(), proof: CardProof(owner: owner, locks: locks), settings: store)
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
-            floater: Search.Float(settings: store, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes),
+            floater: Search.Float(settings: store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes),
                 fetches: Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),

@@ -128,7 +128,7 @@ struct BookmarksBar: View {
                 set: { browser.prefs.bookmarksIconsOnly = $0 }))
             Button("Show Bookmarks…") { browser.bookmarking = true }
             Button("Hide Bookmarks Bar") {
-                withAnimation(Motion.glide) { browser.prefs.bookmarksBar = false }
+                withAnimation(browser.prefs.motion.glide) { browser.prefs.bookmarksBar = false }
             }
         }
         .background {
@@ -530,7 +530,7 @@ struct SideBookmarks: View {
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onTapGesture {
                 if node.isFolder && tree {
-                    withAnimation(Motion.glide) { bookmarks.toggleSideOpen(node.id) }
+                    withAnimation(prefs.motion.glide) { bookmarks.toggleSideOpen(node.id) }
                 } else if node.isFolder {
                     browser.windows.bookmarkMenu.popUp(node)
                 } else if let url {

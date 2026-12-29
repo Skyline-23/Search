@@ -117,7 +117,7 @@ struct FindBar: View {
         .frame(maxWidth: availableWidth == nil ? nil : .infinity,
                maxHeight: availableWidth == nil ? nil : .infinity, alignment: .topTrailing)
         .coordinateSpace(name: "find")
-        .animation(Motion.quick, value: browser.missed)
+        .animation(browser.prefs.motion.quick, value: browser.missed)
         .onAppear(perform: focus)
         .onChange(of: browser.findFocus) { _, _ in focus() }
     }

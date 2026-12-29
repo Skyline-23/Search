@@ -90,6 +90,7 @@ struct AccountList: View {
         }
         .frame(width: max(240, min(360, asked.spot.width)), alignment: .leading)
         }
+        .environment(\.searchMotion, browser.prefs.motion)
         .environment(\.onAccountGlass, onGlass)
         .background {
             PanelGround(glassy: onGlass, style: browser.prefs.glassStyle, cornerRadius: 10)
@@ -239,6 +240,7 @@ struct AccountList: View {
     /// A row at the foot that does something rather than fill an account:
     /// smaller and greyer than one, so it never reads as one.
     struct QuietRow: View {
+        @Environment(\.searchMotion) private var uiMotion
         let title: String
         /// Come to with ↓ and ↑: Return takes it, as a click on it.
         var lit = false
@@ -266,7 +268,7 @@ struct AccountList: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 
@@ -274,6 +276,7 @@ struct AccountList: View {
     /// an account, so it never reads as one. A click turns Apple Passwords
     /// on and pairs; the ✕ says don't offer again.
     struct OfferRow: View {
+        @Environment(\.searchMotion) private var uiMotion
         /// Come to with ↓ and ↑: Return takes it, as a click on it.
         var lit = false
         let use: () -> Void
@@ -317,12 +320,13 @@ struct AccountList: View {
             .padding(.vertical, 6)
             .background(hovering || lit ? Palette.hover : .clear)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.quick, value: onCross)
+            .animation(uiMotion.quick, value: hovering)
+            .animation(uiMotion.quick, value: onCross)
         }
     }
 
     private struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let mark: Mark
         let name: String
         let detail: String
@@ -363,7 +367,7 @@ struct AccountList: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 }

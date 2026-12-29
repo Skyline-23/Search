@@ -380,6 +380,7 @@ extension Preferences {
 final class Preferences: ObservableObject {
     let store: UserDefaults
     private let environment: PreferenceEnvironment
+    let motion: Motion
     var homeImages: HomeImages { environment.homeImages }
 
     /// Settings, Welcome and Import share one Undo for these preferences.
@@ -514,7 +515,10 @@ final class Preferences: ObservableObject {
     /// The column slides out and back in a longer, eased slide (Motion.slidesColumn),
     /// where it otherwise snaps out on a short spring. Off unless asked for.
     @Published var slidesColumn: Bool {
-        didSet { store.set(slidesColumn, forKey: Motion.slidesKey) }
+        didSet {
+            store.set(slidesColumn, forKey: Motion.slidesKey)
+            motion.slides = slidesColumn
+        }
     }
     /// The page reflows on every frame as the column slides, as a window
     /// resize does, rather than keeping its old size and taking the new room
@@ -1662,14 +1666,17 @@ final class Preferences: ObservableObject {
     /// Preferences.idleWait). On unless turned off, and even then nothing
     /// changes until the Mac is asked to save power.
     @Published var lightMotion: Bool {
-        didSet { store.set(lightMotion, forKey: Motion.lightKey) }
+        didSet {
+            store.set(lightMotion, forKey: Motion.lightKey)
+            motion.lightOn = lightMotion
+        }
     }
     /// Every transition immediate, whatever the Mac's Reduce Motion says
     /// (see Motion.instant). Off unless turned on.
     @Published var instantMotion: Bool {
         didSet {
             store.set(instantMotion, forKey: Motion.instantKey)
-            environment.effects.send(.instant(instantMotion))
+            motion.instant = instantMotion
         }
     }
     /// A new download's file arcs from the click into the downloads button,
@@ -2444,6 +2451,8 @@ final class Preferences: ObservableObject {
     init(store: UserDefaults, environment: PreferenceEnvironment) {
         self.store = store
         self.environment = environment
+        let policy = Motion(system: environment.motion)
+        motion = policy
         let earlier = environment.readsEarlierChoices ? store : nil
 
         // First of all: whether this is a new install, before anything here
@@ -2493,7 +2502,8 @@ final class Preferences: ObservableObject {
             ?? SidebarDefault.fresh(testing: environment.testing)
         sidePosition = store.string(forKey: "sidebar.position").flatMap(SidebarPosition.init) ?? .left
         sideHides = store.bool(forKey: "sidebar.hides")
-        slidesColumn = store.bool(forKey: Motion.slidesKey)
+        policy.slides = store.bool(forKey: Motion.slidesKey)
+        slidesColumn = policy.slides
         liveReflow = store.bool(forKey: Preferences.liveReflowKey)
         roomyTabs = store.bool(forKey: "sidebar.roomy")
         showsGroupColourBelowTabs = store.bool(forKey: "tabs.groupColourBelow")
@@ -2857,12 +2867,12 @@ final class Preferences: ObservableObject {
             ?? .never
         fastPages = fast
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
-        lightMotion = Retired.on(Motion.lightKey, earlier)
+        policy.lightOn = Retired.on(Motion.lightKey, earlier)
+        lightMotion = policy.lightOn
         animatesDownloads = store.bool(forKey: "motion.downloads")
         snappySpaces = store.bool(forKey: SwipeGlide.snappyKey)
-        let instant = store.bool(forKey: Motion.instantKey)
-        instantMotion = instant
-        environment.effects.send(.instant(instant))
+        policy.instant = store.bool(forKey: Motion.instantKey)
+        instantMotion = policy.instant
         // Left behind by the Web Inspector's switch, from before it was
         // always there.
         store.removeObject(forKey: "inspector")

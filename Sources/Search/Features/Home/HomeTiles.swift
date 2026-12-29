@@ -915,6 +915,7 @@ private struct TileActions: ViewModifier {
 /// A tile dragged among the others: they make room as it passes, and the
 /// new order is kept once, on the drop.
 private struct TileDragging: ViewModifier {
+    @Environment(\.searchMotion) private var motion
     let on: Bool
     let id: Bookmark.ID
     @Binding var dragged: Bookmark.ID?
@@ -930,7 +931,7 @@ private struct TileDragging: ViewModifier {
                     order = tiles().map(\.id)
                     return NSItemProvider(object: id.uuidString as NSString)
                 }
-                .onDrop(of: [.plainText], delegate: Drop(id: id, dragged: $dragged, order: $order, put: put))
+                .onDrop(of: [.plainText], delegate: Drop(id: id, dragged: $dragged, order: $order, put: put, animation: motion.quick))
         } else {
             content
         }
@@ -941,6 +942,7 @@ private struct TileDragging: ViewModifier {
         @Binding var dragged: Bookmark.ID?
         @Binding var order: [Bookmark.ID]?
         let put: (Bookmark.ID, Int) -> Void
+        let animation: Animation?
 
         func validateDrop(info: DropInfo) -> Bool { dragged != nil }
 
@@ -948,7 +950,7 @@ private struct TileDragging: ViewModifier {
             guard let dragged, dragged != id, var now = order,
                   let from = now.firstIndex(of: dragged), let to = now.firstIndex(of: id) else { return }
             now.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-            withAnimation(Motion.quick) { order = now }
+            withAnimation(animation) { order = now }
         }
 
         func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }

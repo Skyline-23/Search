@@ -6,14 +6,14 @@ extension Browser {
 
     /// How the Saved line comes and goes: its spring, or with Reduce Motion
     /// a short fade, which moves nothing.
-    static var lineMotion: Animation { Motion.settle ?? .easeOut(duration: 0.2) }
+    var lineMotion: Animation { self.prefs.motion.settle ?? .easeOut(duration: 0.2) }
 
     func announce(_ text: String, file: URL? = nil, tab: Tab.ID? = nil, symbol: String? = nil, seconds: Double? = nil) {
         // Its coming and going animated here, where it is put up and taken
         // away: an animation on the line itself began only once it was
         // there, so it came in half-animated, juddering, and went with none.
         // One already up takes the new words at once.
-        withAnimation(announcement == nil ? Browser.lineMotion : nil) {
+        withAnimation(announcement == nil ? self.lineMotion : nil) {
             announcement = text
             announcedFile = file
             announcedTab = tab
@@ -21,11 +21,12 @@ extension Browser {
         }
         hush?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            withAnimation(Browser.lineMotion) {
-                self?.announcement = nil
-                self?.announcedFile = nil
-                self?.announcedTab = nil
-                self?.announcedSymbol = nil
+            guard let self else { return }
+            withAnimation(self.lineMotion) {
+                self.announcement = nil
+                self.announcedFile = nil
+                self.announcedTab = nil
+                self.announcedSymbol = nil
             }
         }
         hush = work

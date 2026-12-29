@@ -30,7 +30,7 @@ struct AgentBar: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(Motion.settle, value: agents.sessions.map(\.id))
+        .animation(browser.prefs.motion.settle, value: agents.sessions.map(\.id))
     }
 }
 
@@ -165,7 +165,7 @@ private struct AgentStatusFace: View {
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onHover { hovering = $0 }
         .help(AgentWords.short(session) + ". Stop disconnects it; its tabs stay.")
-        .animation(Motion.quick, value: hovering)
+        .animation(prefs.motion.quick, value: hovering)
     }
 
     private var words: some View {
@@ -203,7 +203,7 @@ private struct AgentStatusFace: View {
         .fixedSize()
         .onHover { hovering = $0 }
         .help(AgentWords.short(session) + ". Stop disconnects it; its tabs stay.")
-        .animation(Motion.quick, value: hovering)
+        .animation(prefs.motion.quick, value: hovering)
     }
 }
 

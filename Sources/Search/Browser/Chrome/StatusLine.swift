@@ -117,6 +117,7 @@ final class LinkStatus: ObservableObject {
 /// A small, click-through address card at the page's bottom edge. If the
 /// pointer is there, it sits at the other corner instead.
 struct LinkBubble: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var status: LinkStatus
     /// With two pages up, the one this bubble stands over: it shows only a
     /// link on that page.
@@ -155,7 +156,7 @@ struct LinkBubble: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(Motion.timed(.easeOut(duration: 0.12)), value: status.destination == nil)
-        .animation(Motion.quick, value: leadingRoom + trailingRoom)
+        .animation(uiMotion.timed(.easeOut(duration: 0.12)), value: status.destination == nil)
+        .animation(uiMotion.quick, value: leadingRoom + trailingRoom)
     }
 }

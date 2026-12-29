@@ -33,11 +33,11 @@ final class WindowCornersTests: WindowTestCase {
         let corners = WindowCorners()
         let natural = WindowCorners.radius(of: window)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
-        corners.set(window, square: true, animated: false)
+        corners.set(window, square: true, animated: false, reduced: testWindows.preferences.motion.reduced)
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "square")
-        corners.set(window, square: true, animated: false)
+        corners.set(window, square: true, animated: false, reduced: testWindows.preferences.motion.reduced)
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "asked again, still square")
-        corners.set(window, square: false, animated: false)
+        corners.set(window, square: false, animated: false, reduced: testWindows.preferences.motion.reduced)
         XCTAssertEqual(WindowCorners.radius(of: window), natural, accuracy: 0.001, "round as macOS had it")
     }
 
@@ -46,13 +46,13 @@ final class WindowCornersTests: WindowTestCase {
         let corners = WindowCorners()
         let natural = WindowCorners.radius(of: window)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
-        try XCTSkipIf(Motion.reduced, "Reduce Motion jumps")
-        corners.set(window, square: true, animated: true)
+        try XCTSkipIf(testWindows.preferences.motion.reduced, "Reduce Motion jumps")
+        corners.set(window, square: true, animated: true, reduced: testWindows.preferences.motion.reduced)
         XCTAssertEqual(WindowCorners.radius(of: window), natural, accuracy: 0.001, "not jumped")
         try await Task.sleep(for: .seconds(0.4))
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "square once walked")
         // Called back half way: it turns from where it is.
-        corners.set(window, square: false, animated: true)
+        corners.set(window, square: false, animated: true, reduced: testWindows.preferences.motion.reduced)
         try await Task.sleep(for: .seconds(0.05))
         let between = WindowCorners.radius(of: window)
         XCTAssertGreaterThan(between, 0.1)
@@ -68,12 +68,12 @@ final class WindowCornersTests: WindowTestCase {
         let corners = WindowCorners()
         let natural = WindowCorners.radius(of: window)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
-        let previous = Motion.testReduceMotion
-        Motion.testReduceMotion = true
-        defer { Motion.testReduceMotion = previous }
-        corners.set(window, square: true, animated: true)
+        let previous = testWindows.preferences.motion.testReduceMotion
+        testWindows.preferences.motion.testReduceMotion = true
+        defer { testWindows.preferences.motion.testReduceMotion = previous }
+        corners.set(window, square: true, animated: true, reduced: testWindows.preferences.motion.reduced)
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "square at once")
-        corners.set(window, square: false, animated: true)
+        corners.set(window, square: false, animated: true, reduced: testWindows.preferences.motion.reduced)
         XCTAssertEqual(WindowCorners.radius(of: window), natural, accuracy: 0.001, "round at once")
     }
 
@@ -81,16 +81,16 @@ final class WindowCornersTests: WindowTestCase {
         let first = window(), second = window()
         let natural = WindowCorners.radius(of: first)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
-        try XCTSkipIf(Motion.reduced, "Reduce Motion jumps")
+        try XCTSkipIf(testWindows.preferences.motion.reduced, "Reduce Motion jumps")
         weak var retired: WindowCorners?
         do {
             let corners = WindowCorners()
             retired = corners
-            corners.set(first, square: true, animated: true)
+            corners.set(first, square: true, animated: true, reduced: testWindows.preferences.motion.reduced)
         }
         XCTAssertNil(retired)
         let active = WindowCorners()
-        active.set(second, square: true, animated: true)
+        active.set(second, square: true, animated: true, reduced: testWindows.preferences.motion.reduced)
         try await Task.sleep(for: .seconds(0.4))
         XCTAssertEqual(WindowCorners.radius(of: first), natural, accuracy: 0.001)
         XCTAssertLessThan(WindowCorners.radius(of: second), 0.1)

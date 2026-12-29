@@ -571,8 +571,8 @@ struct SpotifyRow: View {
         .onTapGesture { player.activate() }
         .onHover { hovering = $0 }
         .help("Go to Spotify")
-        .animation(Motion.quick, value: hovering)
-        .animation(Motion.quick, value: player.pausedFromHere)
+        .animation(prefs.motion.quick, value: hovering)
+        .animation(prefs.motion.quick, value: player.pausedFromHere)
     }
 
     private var artworkLine: some View {
@@ -642,6 +642,7 @@ struct SpotifyRow: View {
 /// A transport button on the Spotify row: a 20-point target for a 9-point
 /// glyph, with a quiet disc under the pointer and a small press response.
 private struct SpotifyControlButton: View {
+    @Environment(\.searchMotion) private var uiMotion
     let symbol: String
     let help: String
     let act: () -> Void
@@ -660,7 +661,7 @@ private struct SpotifyControlButton: View {
         .buttonStyle(SpotifyPressStyle())
         .onHover { hovering = $0 }
         .help(help)
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 }
 
@@ -668,6 +669,7 @@ private struct SpotifyControlButton: View {
 /// pointer. Its ground, hairline and shadow keep it legible over the column
 /// and over light or dark album art alike.
 private struct SpotifyCloseBadge: View {
+    @Environment(\.searchMotion) private var uiMotion
     let action: () -> Void
 
     @State private var hovering = false
@@ -688,7 +690,7 @@ private struct SpotifyCloseBadge: View {
         .buttonStyle(SpotifyPressStyle())
         .onHover { hovering = $0 }
         .help("Close")
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 }
 
@@ -795,6 +797,7 @@ final class SpotifyArtwork {
 /// longer than the room it has, so a whole song and artist can be read in
 /// the column. Still by Reduce animations: the cut-off line stays then.
 struct MarqueeText: View {
+    @Environment(\.searchMotion) private var uiMotion
     let text: String
     let size: CGFloat
     var weight: Font.Weight = .regular
@@ -810,7 +813,7 @@ struct MarqueeText: View {
     @State private var backTask: Task<Void, Never>?
 
     private var overflow: CGFloat { max(0, textWidth - boxWidth) }
-    private var slides: Bool { hovering && overflow > 0.5 && !Motion.reduced }
+    private var slides: Bool { hovering && overflow > 0.5 && !uiMotion.reduced }
 
     var body: some View {
         // A clear, flexible placeholder gives the row its room; the text
@@ -870,7 +873,7 @@ struct MarqueeText: View {
             return
         }
         guard showsSliding else { return }
-        if Motion.reduced || overflow <= 0.5 {
+        if uiMotion.reduced || overflow <= 0.5 {
             var reset = Transaction()
             reset.disablesAnimations = true
             withTransaction(reset) {

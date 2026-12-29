@@ -400,7 +400,7 @@ final class Browsers {
     private(set) lazy var mail = Mail(options: preferences, probe: linkProbe)
     private(set) lazy var stayBehind = StayBehind(windows: self)
     private(set) lazy var tabDrag = TabDrag(input: input)
-    private(set) lazy var popovers = WindowPopovers(input: input)
+    private(set) lazy var popovers = WindowPopovers(input: input, motion: preferences.motion)
     let undo = TabUndo()
     let focus = Front()
 
@@ -768,7 +768,7 @@ final class Browsers {
     /// out in.
     func host(for browser: Browser) -> NSView {
         if browser.isPopup {
-            let view = NSHostingView(rootView: PopupWindowView(browser: browser).frame(minWidth: 200, minHeight: 150))
+            let view = NSHostingView(rootView: PopupWindowView(browser: browser).environment(\.searchMotion, browser.prefs.motion).frame(minWidth: 200, minHeight: 150))
             view.sizingOptions = [.minSize]
             return view
         }

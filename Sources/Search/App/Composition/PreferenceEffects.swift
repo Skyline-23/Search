@@ -45,6 +45,11 @@ extension PreferenceEnvironment {
                             bench: any SwitchApproval, windows: Browsers?) -> Self {
         let approvals = PreferenceApprovals(bench: bench)
         var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
+                         motion: .init(reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+                                       conservePower: {
+                                           let system = ProcessInfo.processInfo
+                                           return system.isLowPowerModeEnabled || system.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+                                       }),
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
                          permitted: approvals.permitted, authorize: approvals.authorize,
                          forgetAgents: { agents.trust.forgetAll() },
@@ -81,7 +86,6 @@ extension PreferenceEnvironment {
         case .spotify(let value): windows?.spotify.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
         case .wheelGlide(let value): WheelGlide.on = value
-        case .instant(let value): Motion.instant = value
         case .forgetPasswords: windows?.passwordProtection.forget()
         case .forgetCards: windows?.cardKeeper.proof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)

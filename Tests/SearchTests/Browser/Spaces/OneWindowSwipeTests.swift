@@ -15,17 +15,10 @@ import XCTest
 final class OneWindowSwipeTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
-    private var motion: Bool?
 
     override func setUp() {
         super.setUp()
-        motion = Motion.testReduceMotion
-        Motion.testReduceMotion = false
-    }
-
-    override func tearDown() {
-        Motion.testReduceMotion = motion
-        super.tearDown()
+        testWindows.preferences.motion.testReduceMotion = false
     }
 
     /// Two new profiles, the last two in the list, and a window of the first

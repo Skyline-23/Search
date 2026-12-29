@@ -17,6 +17,7 @@ import WebKit
 
 @MainActor
 final class Float {
+    fileprivate let motion: Motion
     private let settings: UserDefaults
     private var preferences = Set<AnyCancellable>()
     private var panel: NSPanel?
@@ -107,7 +108,8 @@ final class Float {
         didSet { controls?.offerMinimize(minimizes) }
     }
 
-    init(settings: UserDefaults, flicks: some Publisher<Bool, Never>, minimizes: some Publisher<Bool, Never>) {
+    init(settings: UserDefaults, motion: Motion, flicks: some Publisher<Bool, Never>, minimizes: some Publisher<Bool, Never>) {
+        self.motion = motion
         self.settings = settings
         flicks.removeDuplicates().sink { [weak self] in self?.flicks = $0 }.store(in: &preferences)
         minimizes.removeDuplicates().sink { [weak self] in self?.minimizes = $0 }.store(in: &preferences)
@@ -481,7 +483,7 @@ final class Float {
         guard let cover else { return }
         self.cover = nil
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Motion.seconds(0.12)
+            context.duration = motion.seconds(0.12)
             cover.animator().alphaValue = 0
         }, completionHandler: {
             cover.removeFromSuperview()
@@ -553,7 +555,10 @@ final class Float {
         /// Whether the pointer is over the window, where the controls show.
         var isNear: Bool { near }
 
-        init(frame: NSRect, player: Float) {
+        private let motion: Motion
+
+    init(frame: NSRect, player: Float) {
+        motion = player.motion
             self.player = player
             super.init(frame: frame)
             wantsLayer = true
@@ -685,12 +690,12 @@ final class Float {
         private func fade(to value: CGFloat) {
             near = value > 0
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.seconds(0.16)
+                context.duration = motion.seconds(0.16)
                 buttons.forEach { $0.animator().alphaValue = value }
                 line.animator().alphaValue = value
             }
             CATransaction.begin()
-            CATransaction.setAnimationDuration(Motion.seconds(0.16))
+            CATransaction.setAnimationDuration(motion.seconds(0.16))
             scrim.opacity = Swift.Float(value)
             CATransaction.commit()
         }
@@ -1283,7 +1288,7 @@ final class Float {
             tuck.image = glyph("plus", 11)
             hideTransport(true)
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.reduced ? 0 : 0.18
+                context.duration = motion.reduced ? 0 : 0.18
                 window.animator().setFrame(target, display: false)
             }
         }
@@ -1296,7 +1301,7 @@ final class Float {
             tuck.image = glyph("minus", 11)
             hideTransport(false)
             NSAnimationContext.runAnimationGroup({ context in
-                context.duration = Motion.reduced ? 0 : 0.18
+                context.duration = motion.reduced ? 0 : 0.18
                 window.animator().setFrame(home, display: false)
             }, completionHandler: {
                 window.minSize = min

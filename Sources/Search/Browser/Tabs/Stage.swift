@@ -25,6 +25,7 @@ private struct BlankWall: View {
 }
 
 struct Page: View {
+    private var uiMotion: Motion { tab.services.prefs.motion }
     @ObservedObject var tab: Tab
     /// False where the page itself is held elsewhere (see PaneStage.swift)
     /// and only what goes over it is wanted here.
@@ -144,18 +145,19 @@ struct Page: View {
 
             Swiping(pulling: tab.pulling, icons: tab.services.display.icons)
         }
-        .animation(Motion.quick, value: tab.page?.kind)
-        .animation(Motion.quick, value: tab.failure)
-        .animation(Motion.quick, value: tab.floating)
-        .animation(Motion.quick, value: tab.away)
-        .animation(Motion.quick, value: tab.reader)
-        .animation(Motion.timed(.easeOut(duration: 0.2)), value: tab.cover == nil)
+        .animation(uiMotion.quick, value: tab.page?.kind)
+        .animation(uiMotion.quick, value: tab.failure)
+        .animation(uiMotion.quick, value: tab.floating)
+        .animation(uiMotion.quick, value: tab.away)
+        .animation(uiMotion.quick, value: tab.reader)
+        .animation(uiMotion.timed(.easeOut(duration: 0.2)), value: tab.cover == nil)
     }
 }
 
 /// What a sideways swipe puts over the page: the disc, or the list a held
 /// one opens. The page's own stage, and a small window's (Little.swift).
 struct Swiping: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var pulling: Pulling
     let icons: Favicons
 
@@ -184,7 +186,7 @@ struct Swiping: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.85)))
             }
         }
-        .animation(Motion.timed(.easeOut(duration: 0.16)), value: pull == nil)
+        .animation(uiMotion.timed(.easeOut(duration: 0.16)), value: pull == nil)
     }
 }
 
@@ -198,6 +200,7 @@ struct Swiping: View {
 /// It follows the fingers directly, with no spring between: a spring reads
 /// as lag on a quick flick, and a quick flick is how most people swipe.
 private struct Disc: View {
+    @Environment(\.searchMotion) private var uiMotion
     let pull: Pull
 
     var body: some View {
@@ -245,7 +248,7 @@ private struct Disc: View {
         .offset(x: (pull.back ? 1 : -1) * (10 + reach * 0.2 + (pull.going ? 12 : 0)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: pull.back ? .leading : .trailing)
         .allowsHitTesting(false)
-        .animation(Motion.timed(.easeOut(duration: 0.22)), value: pull.going)
+        .animation(uiMotion.timed(.easeOut(duration: 0.22)), value: pull.going)
     }
 }
 
@@ -254,6 +257,7 @@ private struct Disc: View {
 /// disc was while the list slides under it with the fingers (see
 /// PageView.climb). Let go, it fades where it is.
 private struct HistoryList: View {
+    @Environment(\.searchMotion) private var uiMotion
     let icons: Favicons
     let pull: Pull
 
@@ -300,8 +304,8 @@ private struct HistoryList: View {
         .offset(x: (pull.back ? 1 : -1) * (10 + reach * 0.2), y: slide)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: pull.back ? .leading : .trailing)
         .allowsHitTesting(false)
-        .animation(Motion.timed(.spring(response: 0.22, dampingFraction: 0.9)), value: pull.picked)
-        .animation(Motion.timed(.easeOut(duration: 0.26)), value: pull.going)
+        .animation(uiMotion.timed(.spring(response: 0.22, dampingFraction: 0.9)), value: pull.picked)
+        .animation(uiMotion.timed(.easeOut(duration: 0.26)), value: pull.going)
     }
 
     @ViewBuilder

@@ -24,10 +24,10 @@ final class LiquidLensTests: WindowTestCase {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.welcoming = false
-        let original = (Motion.instant, Motion.testReduceMotion, browser.prefs.sidebar)
-        defer { (Motion.instant, Motion.testReduceMotion, browser.prefs.sidebar) = original }
-        Motion.instant = false
-        Motion.testReduceMotion = false
+        let original = (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion, browser.prefs.sidebar)
+        defer { (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion, browser.prefs.sidebar) = original }
+        testWindows.preferences.motion.instant = false
+        testWindows.preferences.motion.testReduceMotion = false
         browser.prefs.sidebar = false
         let next = try XCTUnwrap(browser.active)
         let first = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
@@ -66,17 +66,17 @@ final class LiquidLensTests: WindowTestCase {
             XCTAssertEqual(glass.cornerRadius, 9)
             XCTAssertEqual(glass.style, .clear)
             let scrolled = CGRect(x: 10, y: -8, width: 160, height: 32)
-            motion.aim(scrolled, tab: tab, space: space)
+            motion.aim(scrolled, tab: tab, space: space, reduced: self.testWindows.preferences.motion.reduced)
             XCTAssertEqual(glass.frame, scrolled)
 
             let other = CGRect(x: 0, y: 0, width: 36, height: 36)
             let nextSpace = UUID()
-            motion.aim(other, tab: UUID(), space: nextSpace)
+            motion.aim(other, tab: UUID(), space: nextSpace, reduced: self.testWindows.preferences.motion.reduced)
             XCTAssertEqual(glass.frame, other)
 
-            Motion.testReduceMotion = true
+            testWindows.preferences.motion.testReduceMotion = true
             let target = CGRect(x: 40, y: 0, width: 36, height: 36)
-            motion.aim(target, tab: UUID(), space: nextSpace)
+            motion.aim(target, tab: UUID(), space: nextSpace, reduced: self.testWindows.preferences.motion.reduced)
             XCTAssertEqual(glass.frame, target)
             XCTAssertEqual(panes(host), [glass])
         }
@@ -85,7 +85,7 @@ final class LiquidLensTests: WindowTestCase {
     func testRetargetAndResizeMidGlideLeaveOnePaneAtTheLastTab() async throws {
         guard #available(macOS 26, *) else { throw XCTSkip("Liquid Glass needs macOS 26") }
         try await withLens { motion, glass, _, space, host in
-            motion.aim(glass.frame.offsetBy(dx: 0, dy: 90), tab: UUID(), space: space)
+            motion.aim(glass.frame.offsetBy(dx: 0, dy: 90), tab: UUID(), space: space, reduced: self.testWindows.preferences.motion.reduced)
             motion.advance(by: 1.0 / 120)
             let travelling = panes(host)
             XCTAssertEqual(travelling.count, 2)
@@ -100,9 +100,9 @@ final class LiquidLensTests: WindowTestCase {
             XCTAssertEqual(above.frame.height, below.frame.height, accuracy: 0.01)
 
             let last = UUID()
-            motion.aim(CGRect(x: 10, y: 0, width: 160, height: 32), tab: last, space: space)
+            motion.aim(CGRect(x: 10, y: 0, width: 160, height: 32), tab: last, space: space, reduced: self.testWindows.preferences.motion.reduced)
             let target = CGRect(x: 8, y: -4, width: 140, height: 28)
-            motion.aim(target, tab: last, space: space)
+            motion.aim(target, tab: last, space: space, reduced: self.testWindows.preferences.motion.reduced)
             XCTAssertEqual(panes(host), travelling)
             for _ in 0..<120 { motion.advance(by: 1.0 / 120) }
             XCTAssertEqual(glass.frame, target)
@@ -116,7 +116,7 @@ final class LiquidLensTests: WindowTestCase {
         try await withLens { motion, glass, _, space, host in
             let window = try XCTUnwrap(host.window)
             let target = glass.frame.offsetBy(dx: 90, dy: 0)
-            motion.aim(target, tab: UUID(), space: space)
+            motion.aim(target, tab: UUID(), space: space, reduced: self.testWindows.preferences.motion.reduced)
             motion.advance(by: 1.0 / 60)
             let moving = try XCTUnwrap(glass.layer?.affineTransform())
             XCTAssertGreaterThan(moving.a, 1)
@@ -156,10 +156,10 @@ final class LiquidLensTests: WindowTestCase {
         host.layoutSubtreeIfNeeded()
         for _ in 0..<50 where panes(host).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         let glass = try XCTUnwrap(panes(host).first)
-        let original = (Motion.instant, Motion.testReduceMotion)
-        defer { (Motion.instant, Motion.testReduceMotion) = original }
-        Motion.instant = false
-        Motion.testReduceMotion = false
+        let original = (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion)
+        defer { (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion) = original }
+        testWindows.preferences.motion.instant = false
+        testWindows.preferences.motion.testReduceMotion = false
         try check(motion, glass, tab, browser.spaceID, host)
     }
 }

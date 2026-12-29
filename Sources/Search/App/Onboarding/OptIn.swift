@@ -246,6 +246,7 @@ enum OptIn {
 /// line and the same button again. Used by the card, the welcome and
 /// Settings, each with its own source.
 struct OptInForm: View {
+    @Environment(\.searchMotion) private var uiMotion
     enum Phase: Equatable { case idle, sending, failed(OptIn.Failure), done }
 
     let source: OptIn.Source
@@ -312,7 +313,7 @@ struct OptInForm: View {
                 }
             }
         }
-        .animation(Motion.settle, value: phase)
+        .animation(uiMotion.settle, value: phase)
         .onChange(of: email) { _, now in
             if now.trimmingCharacters(in: .whitespacesAndNewlines) != suggestedFor {
                 suggestion = nil

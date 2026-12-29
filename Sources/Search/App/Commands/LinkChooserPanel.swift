@@ -213,7 +213,7 @@ final class LinkChooserPanel: ObservableObject {
 
     /// As tall as what it shows: the window follows the view.
     private func makePanel() -> LauncherPanel {
-        let view = NSHostingView(rootView: LinkChooserView(chooser: self))
+        let view = NSHostingView(rootView: LinkChooserView(chooser: self).environment(\.searchMotion, preferences.motion))
         return LauncherPanel(size: view.fittingSize, content: view)
     }
 
@@ -392,6 +392,7 @@ private struct LinkChooserView: View {
 /// A space as the Launcher draws a row, its icon on its colour's wash as
 /// the space's dot wears it, and the digit that opens the link there.
 private struct SpaceRow: View {
+    @Environment(\.searchMotion) private var uiMotion
     let row: LinkChooser.Row
     /// Where Return opens it. The pointer gets its own, quieter mark.
     let marked: Bool
@@ -421,6 +422,6 @@ private struct SpaceRow: View {
         .background(marked ? Palette.wash : hovering ? Palette.hover : .clear,
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
     }
 }

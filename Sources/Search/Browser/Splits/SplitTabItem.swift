@@ -120,7 +120,7 @@ struct SplitTabItem: View {
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Split tabs")
-        .animation(Motion.quick, value: hovered)
+        .animation(prefs.motion.quick, value: hovered)
     }
 
     /// A half wearing a grey: the live one, a selected one, the one under
@@ -161,7 +161,7 @@ struct SplitTabItem: View {
         )
         .frame(maxWidth: .infinity, maxHeight: stacked ? height : .infinity)
         .opacity(staying(tab) ? 0.35 : 1)
-        .animation(Motion.quick, value: separation.leaving)
+        .animation(prefs.motion.quick, value: separation.leaving)
     }
 
     /// The other pages of the one a carried split is letting go of.
@@ -246,7 +246,7 @@ private struct SplitTabHalf: View {
                 // fills. Leave that tiny seam on the column's own ground,
                 // just like the explicit divider in the side-by-side row.
                 ground.padding(.vertical, stacked && !prefs.splitsInOneLine ? 0.5 : 0)
-                    .animation(stacked ? Motion.quick : Motion.glide, value: focused).animation(Motion.quick, value: joined)
+                    .animation(stacked ? prefs.motion.quick : prefs.motion.glide, value: focused).animation(prefs.motion.quick, value: joined)
             }
             .frame(height: height)
             .contentShape(Rectangle())

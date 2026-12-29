@@ -6,6 +6,7 @@ import TabPolicy
 /// slides from the tab you left to the tab you picked rather than blinking out
 /// of one and into the other.
 struct TabBar: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     /// The room kept at the start for the window's buttons: none to speak of
     /// in full screen, where macOS takes them away (idea 184), unless Search
     /// draws its own there (idea 1679).
@@ -185,7 +186,7 @@ struct TabBar: View {
                                         }
                                     }
                                     .frame(height: TabBar.band)
-                                    .animation(Motion.quick, value: runGap)
+                                    .animation(uiMotion.quick, value: runGap)
                                     .overlay(alignment: .leading) {
                                         if let line = insertion?.line,
                                            let frame = groupFrames[line.id]?.rect ?? looseFrames.rects[line.id] {
@@ -305,7 +306,7 @@ struct TabBar: View {
                     .opacity(nearby ? 1 : 0)
                     .scaleEffect(nearby ? 1 : 0.7, anchor: .leading)
                     .allowsHitTesting(nearby)
-                    .animation(Motion.settle, value: nearby)
+                    .animation(uiMotion.settle, value: nearby)
 
                     Spacer(minLength: 0)
 
@@ -388,15 +389,15 @@ struct TabBar: View {
             $0.animation = nil
             $0.disablesAnimations = true
         }
-        .animation(Motion.quick, value: landing)
+        .animation(uiMotion.quick, value: landing)
         // Only the live ground glides on a switch: the whole strip redrew
         // every pill on each frame of the spring.
         // The row makes room for the field on the same spring as everything
         // else. Without this the widths changed between one frame and the next
         // and the tabs appeared to jump aside.
-        .animation(Motion.glide, value: browser.foldedPicks)
-        .animation(Motion.glide, value: browser.editingTab)
-        .animation(Motion.settle, value: browser.tabs.map(\.id))
+        .animation(uiMotion.glide, value: browser.foldedPicks)
+        .animation(uiMotion.glide, value: browser.editingTab)
+        .animation(uiMotion.settle, value: browser.tabs.map(\.id))
     }
 
     // MARK: - the spaces, one above the other
@@ -510,7 +511,7 @@ struct TabBar: View {
         }
         DispatchQueue.main.async {
             if gliding {
-                withAnimation(Motion.glide) { reader.scrollTo(id) }
+                withAnimation(uiMotion.glide) { reader.scrollTo(id) }
             } else {
                 reader.scrollTo(id)
             }
@@ -632,7 +633,7 @@ struct TabBar: View {
         let ticket = holding
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard ticket == holding else { return }
-            withAnimation(Motion.settle) { held = nil }
+            withAnimation(uiMotion.settle) { held = nil }
         }
     }
 
@@ -926,6 +927,7 @@ struct Helm: View {
     }
 
     private struct Wheel: View {
+        private var uiMotion: Motion { browser.prefs.motion }
         @ObservedObject var browser: Browser
         @ObservedObject var tab: Tab
         @ObservedObject var nav: Navigation
@@ -999,9 +1001,9 @@ struct Helm: View {
                     }
                 }
             }
-            .animation(Motion.quick, value: back)
-            .animation(Motion.quick, value: forward)
-            .animation(Motion.quick, value: nav.loading)
+            .animation(uiMotion.quick, value: back)
+            .animation(uiMotion.quick, value: forward)
+            .animation(uiMotion.quick, value: nav.loading)
         }
 
         /// A split page's door, pressed: that page to the front first, as a
@@ -1170,6 +1172,7 @@ struct StripKey: Equatable {
 
 /// It doesn't watch the Browser, as a row in the column doesn't (SideRow).
 private struct TabPill: View, Equatable {
+    private var uiMotion: Motion { prefs.motion }
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     /// Black or white with alpha, so on a space's colour the pills take its
     /// tint rather than sit on it as grey patches (see Greys).
@@ -1334,7 +1337,7 @@ private struct TabPill: View, Equatable {
         }
         // The live ground's glide from pill to pill, on the ground alone
         // (see the strip's body).
-        .background { ground.animation(Motion.quick, value: rowCarrying).animation(Motion.glide, value: live) }
+        .background { ground.animation(uiMotion.quick, value: rowCarrying).animation(uiMotion.glide, value: live) }
         .overlay {
             if selected {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -1342,7 +1345,7 @@ private struct TabPill: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
-        .modifier(Shake(travel: shake))
+        .modifier(Shake(reduced: uiMotion.reduced, travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         // The press brings the tab forward, as a row down the column's does:
@@ -1385,7 +1388,7 @@ private struct TabPill: View, Equatable {
         .overlay(alignment: .bottomTrailing) {
             if pinned, CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
-        .animation(Motion.quick, value: pinned && CornerSpeaker.shows(for: tab))
+        .animation(uiMotion.quick, value: pinned && CornerSpeaker.shows(for: tab))
         .overlay { MiddleClick(act: close) }
         .onHover { hovering = $0 }
         // The dwell starts again each time the tab becomes the one you're
@@ -1408,9 +1411,9 @@ private struct TabPill: View, Equatable {
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !pinned && !compact && !editing && !lettering,
                         hovering: hovering, memory: $memory)
         .animation(nil, value: hovering)
-        .animation(Motion.glide, value: editing)
-        .animation(Motion.glide, value: tab.pin)
-        .animation(Motion.quick, value: dim)
+        .animation(uiMotion.glide, value: editing)
+        .animation(uiMotion.glide, value: tab.pin)
+        .animation(uiMotion.quick, value: dim)
         .onChange(of: refusals) { _, _ in
             guard editing else { return }
             shake = 0
@@ -1580,14 +1583,14 @@ private struct TabPill: View, Equatable {
                 }
             }
             .animation(nil, value: hovering)
-            .animation(Motion.quick, value: nav.loading)
+            .animation(uiMotion.quick, value: nav.loading)
         }
         .padding(.leading, Metrics.tabLead)
         .padding(.trailing, editing ? Metrics.tabLead : Metrics.tabTrail)
         .padding(.vertical, 6)
         .frame(width: span, alignment: .leading)
-        .animation(Motion.quick, value: tab.blockedPopups.isEmpty)
-        .animation(Motion.quick, value: tab.translation == nil)
+        .animation(uiMotion.quick, value: tab.blockedPopups.isEmpty)
+        .animation(uiMotion.quick, value: tab.translation == nil)
     }
 
     @ViewBuilder
@@ -1661,6 +1664,7 @@ private struct TabPill: View, Equatable {
 /// of three spaces, each frame, and the tab trailed behind the hand). The row
 /// only redraws when the tab actually changes place.
 struct Carried: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let drag: TabDrag
     let index: Int
     /// Every place in the row, in its order now: each item's length and the
@@ -1850,7 +1854,7 @@ struct Carried: ViewModifier {
                             showPlace(target)
                         } else if target != index {
                             reordered = true
-                            withAnimation(Motion.settle) { move(target) }
+                            withAnimation(uiMotion.settle) { move(target) }
                         }
                     }
                     .onEnded { value in
@@ -1915,7 +1919,7 @@ struct Carried: ViewModifier {
                             else if let onDropTab, let tab { onDropTab(tab, value.location) }
                             else { onDrop?(value.location) }
                         }
-                        withAnimation(Motion.settle) {
+                        withAnimation(uiMotion.settle) {
                             holding?(false)
                             held = false
                             travel = 0
@@ -2103,7 +2107,7 @@ struct Carried: ViewModifier {
         if let browser, let tab, browser.prefs.splitView { drag.callOff(tab) }
         _ = land?(nil)
         placement?.preview(nil)
-        withAnimation(Motion.settle) {
+        withAnimation(uiMotion.settle) {
             held = false
             travel = 0
             reordered = false
@@ -2743,11 +2747,12 @@ struct TabPress: ViewModifier {
 /// scale is animated, so the selection the press makes isn't slowed with
 /// it. Nothing moves with Reduce Motion on.
 struct Give: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let pressed: Bool
 
     func body(content: Content) -> some View {
-        content.animation(pressed ? Motion.quick : Motion.settle) {
-            $0.scaleEffect(pressed && !Motion.reduced ? Motion.give : 1)
+        content.animation(pressed ? uiMotion.quick : uiMotion.settle) {
+            $0.scaleEffect(pressed && !uiMotion.reduced ? Motion.give : 1)
         }
     }
 }

@@ -35,6 +35,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     private weak var windows: Browsers?
     private let profiles: ProfileDirectory
     private let processes: PageProcesses
+    private let motion: Motion
     private let storage: any ExtensionStorage
     var safariApplications: [URL] { storage.safariApplications }
     private let watch: ExtensionWatch
@@ -59,10 +60,10 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
         let popup: ExtensionPopup
         let ports: ExtensionNative
         let fetch: ExtensionFetch
-        init(settings: UserDefaults, hosts: NativeHosts, folders: [URL]) {
+        init(settings: UserDefaults, hosts: NativeHosts, folders: [URL], motion: Motion) {
             ports = ExtensionNative(hosts: hosts, folders: folders)
             fetch = ExtensionFetch(settings: settings)
-            popup = ExtensionPopup(settings: settings)
+            popup = ExtensionPopup(settings: settings, motion: motion)
         }
     }
 
@@ -79,7 +80,7 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     private var surfaces: Surfaces {
         if let surface = surface as? Surfaces { return surface }
         let surface = Surfaces(settings: storage.preferences(for: Profile.personalID), hosts: processes.hosts,
-                               folders: storage.nativeHostFolders)
+                               folders: storage.nativeHostFolders, motion: motion)
         self.surface = surface
         return surface
     }
@@ -90,7 +91,8 @@ final class ExtensionDirectory: ExtensionCommandSource, ExtensionIconSource {
     @available(macOS 15.4, *)
     var ports: ExtensionNative { surfaces.ports }
 
-    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage, processes: PageProcesses) {
+    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage, processes: PageProcesses, motion: Motion) {
+        self.motion = motion
         self.processes = processes
         self.windows = windows
         self.profiles = profiles

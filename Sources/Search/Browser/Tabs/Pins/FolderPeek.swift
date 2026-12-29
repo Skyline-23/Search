@@ -113,7 +113,7 @@ final class FolderPeek {
         hide()
         let tabs = Self.listed(id, in: browser)
         let name = browser.pinFolders.first { $0.id == id }?.name ?? browser.tabGroups.first { $0.id == id }?.name ?? ""
-        let host = Host(rootView: AnyView(FolderPeekList(browser: browser, name: name, pages: tabs)))
+        let host = Host(rootView: AnyView(FolderPeekList(browser: browser, name: name, pages: tabs).environment(\.searchMotion, browser.prefs.motion)))
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
         let panel = Panel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

@@ -14,7 +14,7 @@ struct SpaceList: View {
                     SpaceRow(space: space, ownsStore: browser.directory.ownsStore(space.id),
                              index: index(of: space), count: browser.spaces.count,
                              dragging: $dragging) { step in
-                        withAnimation(Motion.settle) {
+                        withAnimation(browser.prefs.motion.settle) {
                             browser.moveSpace(space.id, to: index(of: space) + step)
                         }
                     }
@@ -22,7 +22,7 @@ struct SpaceList: View {
                                                                   dragging: $dragging))
                 }
             }
-            .animation(Motion.settle, value: browser.spaces.map(\.id))
+            .animation(browser.prefs.motion.settle, value: browser.spaces.map(\.id))
         }
     }
 
@@ -35,6 +35,7 @@ struct SpaceList: View {
 /// and the handle to carry it. One view per space, so a change of order moves
 /// the row.
 private struct SpaceRow: View {
+    @Environment(\.searchMotion) private var uiMotion
     let space: Space
     let ownsStore: Bool
     let index: Int
@@ -91,7 +92,7 @@ private struct SpaceRow: View {
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
         .help("Drag to reorder")
         .accessibilityLabel("Reorder \(space.name)")
         .onDrag {
@@ -124,7 +125,7 @@ private struct SpaceOrderDrop: DropDelegate {
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging != target,
               let to = browser.spaces.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(Motion.settle) {
+        withAnimation(browser.prefs.motion.settle) {
             browser.moveSpace(dragging, to: to)
         }
     }
@@ -134,7 +135,7 @@ private struct SpaceOrderDrop: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        withAnimation(Motion.quick) { dragging = nil }
+        withAnimation(browser.prefs.motion.quick) { dragging = nil }
         return true
     }
 }

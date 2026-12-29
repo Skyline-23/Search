@@ -270,7 +270,7 @@ final class SpaceSwipe {
         // beside these (PeekBeyond), its window came in with nothing left
         // to glide and the switch read as a jump (Browser.drawsBeyond,
         // OneWindowSwipeTests).
-        guard !Motion.reduced else { return finishSwipe(browser, to: space, step: step) }
+        guard !browser.prefs.motion.reduced else { return finishSwipe(browser, to: space, step: step) }
         let glide = SwipeGlide(browser, to: CGFloat(-step) * width, speed: letGoSpeed)
         slides.play(glide, observing: glide.phases.sink { [weak self, weak browser] phase in
             guard phase == .finished, let browser else { return }
@@ -331,7 +331,7 @@ final class SpaceSwipe {
     /// With Reduce Motion they stay where they are.
     static func ready(_ next: Browser, step: Int) {
         next.spaceMotion.step = step
-        guard !Motion.reduced else { return }
+        guard !next.prefs.motion.reduced else { return }
         next.spaceSwipe = CGFloat(step) * page(next) * profileGap
     }
 
@@ -394,7 +394,7 @@ final class SpaceSwipe {
         } else {
             slides.stop()
         }
-        if browser.spaceHeading != id { withAnimation(Motion.quick) { browser.spaceHeading = id } }
+        if browser.spaceHeading != id { withAnimation(browser.prefs.motion.quick) { browser.spaceHeading = id } }
         let width = SpaceSwipe.page(browser)
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
@@ -888,7 +888,7 @@ final class SpaceSwipe {
             cardComing(browser, false)
             // Resume a reversal too. Its halfway callback restores the
             // original page even though no new space is coming.
-            if Motion.reduced {
+            if browser.prefs.motion.reduced {
                 browser.spaceSwipe = 0
             } else if !browser.makingSpace,
                       browser.spaceMotion.coming != nil || browser.spaceHeading == browser.spaceID {
@@ -987,7 +987,7 @@ final class SpaceSwipe {
         // its rows carried on into place from where they left them, and the
         // space taken once they stand there (bring). The card for a new
         // space, as before.
-        if target < browser.spaces.count, !Motion.reduced {
+        if target < browser.spaces.count, !browser.prefs.motion.reduced {
             bring(browser, browser.spaces[target].id, step: step)
             return
         }
@@ -1012,7 +1012,7 @@ final class SpaceSwipe {
                 browser.spaceSwipe = 0
             }
         }
-        if Motion.reduced { return arrived() }
+        if browser.prefs.motion.reduced { return arrived() }
         let glide = SwipeGlide(browser, to: away * width, speed: letGoSpeed)
         slides.play(glide, observing: glide.phases.sink { phase in
             if phase == .finished { arrived() }
@@ -1210,7 +1210,7 @@ struct NewSpaceCard: View {
                     )
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(Motion.quick) { icon = symbol }
+                        withAnimation(browser.prefs.motion.quick) { icon = symbol }
                         choosing = false
                         typing = true
                     }
@@ -1248,6 +1248,7 @@ final class CardPull: ObservableObject {
 /// brings the card, it fills, the + turned to white on ink, as the
 /// trackpad taps (SpaceSwipe.arm).
 struct CardRing: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var pull: CardPull
     /// The edge the card comes in from.
     var edge: Alignment = .trailing
@@ -1274,11 +1275,11 @@ struct CardRing: View {
                 }
                 .frame(width: 40, height: 40)
                 .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-                .scaleEffect(Motion.reduced ? 1 : armed ? 1.06 : 0.86 + 0.14 * grown)
-                .animation(Motion.timed(.easeOut(duration: 0.16)), value: armed)
+                .scaleEffect(uiMotion.reduced ? 1 : armed ? 1.06 : 0.86 + 0.14 * grown)
+                .animation(uiMotion.timed(.easeOut(duration: 0.16)), value: armed)
                 // Out of focus as it goes, smaller and clear, as the Saved
                 // line; with Reduce Motion it only fades.
-                .transition(Motion.reduced ? .opacity
+                .transition(uiMotion.reduced ? .opacity
                             : .modifier(active: RingFocus(blur: 6, scale: 0.85, opacity: 0),
                                         identity: RingFocus(blur: 0, scale: 1, opacity: 1)))
             }
@@ -1286,7 +1287,7 @@ struct CardRing: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
         .allowsHitTesting(false)
-        .animation(Motion.timed(.easeOut(duration: 0.26)), value: pull.value == nil)
+        .animation(uiMotion.timed(.easeOut(duration: 0.26)), value: pull.value == nil)
     }
 }
 
@@ -1304,6 +1305,7 @@ private struct RingFocus: ViewModifier {
 /// brought it, each a beat after the one above, out of focus to sharp; with
 /// nothing drawn while the fingers are still on the way.
 private struct CardPiece: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let shown: Bool
     let step: Int
 
@@ -1313,7 +1315,7 @@ private struct CardPiece: ViewModifier {
             .scaleEffect(shown ? 1 : 0.94)
             .offset(y: shown ? 0 : 6)
             .opacity(shown ? 1 : 0)
-            .animation(shown ? Motion.settle?.delay(Double(step) * 0.05) : nil, value: shown)
+            .animation(shown ? uiMotion.settle?.delay(Double(step) * 0.05) : nil, value: shown)
     }
 }
 

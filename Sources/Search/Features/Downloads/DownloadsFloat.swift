@@ -15,7 +15,10 @@ import SwiftUI
 final class DownloadsFloat {
     private let input: WindowInput?
 
-    init(input: WindowInput?) {
+    private let motion: Motion
+
+    init(input: WindowInput?, motion: Motion) {
+        self.motion = motion
         self.input = input
     }
 
@@ -80,8 +83,8 @@ final class DownloadsFloat {
             .store(in: &listening)
         // Draw the first frame at the button before the card grows.
         DispatchQueue.main.async { [weak self] in
-            guard self?.presence === presence else { return }
-            withAnimation(Motion.settle) { presence.shown = true }
+            guard let self, self.presence === presence else { return }
+            withAnimation(motion.settle) { presence.shown = true }
         }
 
         let center = NotificationCenter.default
@@ -124,7 +127,7 @@ final class DownloadsFloat {
         if let leaving { take(leaving) }
         leaving = nil
         if let panel {
-            if animated, let presence, let out = Motion.quick {
+            if animated, let presence, let out = motion.quick {
                 // Clicks go through it while it fades: it is already gone.
                 panel.ignoresMouseEvents = true
                 leaving = panel
@@ -212,20 +215,20 @@ final class DownloadsFloat {
         let spot = Self.layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
                           windowHeight: windowHeight, content: Self.height(of: owner, width: widest.card.width),
                           hanging: hanging)
-        Self.move(panel, to: spot.window, animated: animated)
+        Self.move(panel, to: spot.window, animated: animated, motion: motion)
     }
 
     /// One animation of the window's frame, by Core Animation, while the
     /// card inside only follows the window's size: its content has no
     /// animation of its own to compete with it (a height animated by
     /// SwiftUI and a frame set every pass together was the jank).
-    static func move(_ panel: NSWindow, to frame: NSRect, animated: Bool) {
-        guard animated, !Motion.reduced, panel.isVisible, panel.frame != frame else {
+    static func move(_ panel: NSWindow, to frame: NSRect, animated: Bool, motion: Motion) {
+        guard animated, !motion.reduced, panel.isVisible, panel.frame != frame else {
             panel.setFrame(frame, display: true)
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.light ? 0.16 : 0.22
+            context.duration = motion.light ? 0.16 : 0.22
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             panel.animator().setFrame(frame, display: true)
         }
@@ -295,6 +298,7 @@ final class DownloadsFloat {
                        close: { browser.downloadsHanging = false })
             // As tall as the card, as the side panel's list is.
             .environment(\.asTab, true)
+            .environment(\.searchMotion, browser.prefs.motion)
             .background(Palette.ground)
             .modifier(CardEdge(on: true))
     }

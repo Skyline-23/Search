@@ -462,7 +462,7 @@ struct WindowKeys {
             }
             if browser.makingSpace {
                 browser.cancelSpaceCreation()
-                withAnimation(Motion.glide) { browser.makingSpace = false }
+                withAnimation(browser.prefs.motion.glide) { browser.makingSpace = false }
                 return true
             }
             // The same panels in the same order as ⌘W (Browser.closeFront).

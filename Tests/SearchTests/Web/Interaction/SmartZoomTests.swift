@@ -14,10 +14,10 @@ final class SmartZoomTests: WindowTestCase {
 
     private func withPage(zoom: CGFloat = 1, _ check: (PageView) async throws -> Void) async throws {
         _ = NSApplication.shared
-        let motion = (Motion.instant, Motion.testReduceMotion)
-        Motion.instant = false
-        Motion.testReduceMotion = false
-        defer { (Motion.instant, Motion.testReduceMotion) = motion }
+        let motion = (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion)
+        testWindows.preferences.motion.instant = false
+        testWindows.preferences.motion.testReduceMotion = false
+        defer { (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion) = motion }
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -93,8 +93,8 @@ final class SmartZoomTests: WindowTestCase {
     func testBothMotionSettingsSkipTheAnimation() async throws {
         try await withPage { page in
             for scale in [CGFloat(2), 1] {
-                Motion.instant = scale == 2
-                Motion.testReduceMotion = !Motion.instant
+                testWindows.preferences.motion.instant = scale == 2
+                testWindows.preferences.motion.testReduceMotion = !testWindows.preferences.motion.instant
                 page.smartZoom(at: tap)
                 for _ in 0..<200 where page.magnification != scale {
                     try await Task.sleep(for: .milliseconds(10))

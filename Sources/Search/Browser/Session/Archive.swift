@@ -272,6 +272,7 @@ struct ArchivePanel: View {
 
     /// A title, its site, and when it closed: History's row.
     private struct Row: View {
+        @Environment(\.searchMotion) private var uiMotion
         let icons: Favicons
         let tab: Archived
         let go: () -> Void
@@ -310,7 +311,7 @@ struct ArchivePanel: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: go)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: hovering)
             .help("Open again in this space")
         }
     }

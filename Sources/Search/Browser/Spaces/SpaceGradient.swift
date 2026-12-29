@@ -676,7 +676,7 @@ struct SpaceLookPicker: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 Button {
-                    withAnimation(Motion.quick) { customOpen.toggle() }
+                    withAnimation(browser.prefs.motion.quick) { customOpen.toggle() }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right")
@@ -934,12 +934,12 @@ enum SpaceLookPopover {
         shown?.close()
         let space = browser.space
         let before = (colour: space.colour, gradient: space.gradient, strength: space.strength)
-        let host = NSHostingController(rootView: SpaceLookPicker(browser: browser, id: space.id))
+        let host = NSHostingController(rootView: SpaceLookPicker(browser: browser, id: space.id).environment(\.searchMotion, browser.prefs.motion))
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.contentViewController = host
         popover.behavior = .transient
-        popover.animates = !Motion.instant
+        popover.animates = !browser.prefs.motion.instant
         popover.delegate = watch
         shown = popover
         // Escape puts back what the space had; a click elsewhere keeps it.

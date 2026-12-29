@@ -180,28 +180,31 @@ private enum DevTool: Hashable {
 
 /// The bar's own timings: quick off the mark, gliding to a stop, and none
 /// of it with Reduce Motion on.
-private enum DevMotion {
-    static var hover: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
+@MainActor
+private struct DevMotion {
+    let motion: Motion
+    var hover: Animation? {
+        motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
     }
 
-    static var tip: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.14)
+    var tip: Animation? {
+        motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.14)
     }
 
-    static var press: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.12)
+    var press: Animation? {
+        motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.12)
     }
 
     /// One turn of the reload arrow, quick off the mark and easing into rest.
-    static var spin: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.45)
+    var spin: Animation? {
+        motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.45)
     }
 }
 
 /// The bar, over the page's bottom corner while its site is in Developer
 /// Mode: the whole address, then the tools.
 struct DevBar: View {
+    private var uiMotion: Motion { browser.prefs.motion }
     let browser: Browser
     @ObservedObject var tab: Tab
     @ObservedObject private var mode: DevMode
@@ -280,19 +283,19 @@ struct DevBar: View {
             .onHover { inside in
                 barHovered = inside
                 if !inside {
-                    withAnimation(DevMotion.tip) {
+                    withAnimation(DevMotion(motion: uiMotion).tip) {
                         hoveredTool = nil
                         tipShown = false
                     }
                 }
             }
-            .animation(DevMotion.hover, value: barHovered)
+            .animation(DevMotion(motion: uiMotion).hover, value: barHovered)
             .transition(.opacity)
             .task(id: hoveredTool) {
                 guard let tool = hoveredTool, !tipShown else { return }
                 try? await Task.sleep(for: .milliseconds(420))
                 guard !Task.isCancelled, hoveredTool == tool else { return }
-                withAnimation(DevMotion.tip) { tipShown = true }
+                withAnimation(DevMotion(motion: uiMotion).tip) { tipShown = true }
             }
             .task(id: copied) {
                 guard copied else { return }
@@ -376,7 +379,7 @@ struct DevBar: View {
                 .transition(.devTip)
             }
         }
-        .animation(DevMotion.hover, value: copied)
+        .animation(DevMotion(motion: uiMotion).hover, value: copied)
     }
 
     private func tool(_ kind: DevTool, symbol: String, activeSymbol: String? = nil,
@@ -396,6 +399,7 @@ struct DevBar: View {
 /// while the pointer is on it, gives a little under a press, and its
 /// tooltip says what it does above the bar.
 private struct DevToolButton: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var shortcuts: ShortcutStore
     let symbol: String
     var activeSymbol: String? = nil
@@ -428,8 +432,8 @@ private struct DevToolButton: View {
                 .transition(.devTip)
             }
         }
-        .animation(DevMotion.hover, value: hovered)
-        .animation(DevMotion.hover, value: on)
+        .animation(DevMotion(motion: uiMotion).hover, value: hovered)
+        .animation(DevMotion(motion: uiMotion).hover, value: on)
     }
 
     /// Rounded squares like the other tools; the close button's trailing
@@ -505,6 +509,7 @@ private struct DevTipContent: View {
 /// tile's fill, so the black and the icon arrive together; the reload arrow
 /// turns a whole turn on each pulse, even if the bar was rebuilt.
 private struct DevToolIcon: View {
+    @Environment(\.searchMotion) private var uiMotion
     let symbol: String
     var activeSymbol: String? = nil
     let on: Bool
@@ -526,7 +531,7 @@ private struct DevToolIcon: View {
             .rotationEffect(.degrees(angle))
             .background(fill, in: shape)
             .contentShape(shape)
-            .animation(DevMotion.spin, value: angle)
+            .animation(DevMotion(motion: uiMotion).spin, value: angle)
             .onAppear { followSpin() }
             .onChange(of: spinCount) { _, _ in followSpin() }
     }
@@ -606,12 +611,13 @@ private struct DevTipAnchor<Content: View>: View {
 
 /// A tool gives a little while pressed, like the app's other controls.
 private struct DevPress: ButtonStyle {
+    @Environment(\.searchMotion) private var uiMotion
     var scale: CGFloat = 0.92
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(DevMotion.press, value: configuration.isPressed)
+            .animation(DevMotion(motion: uiMotion).press, value: configuration.isPressed)
     }
 }
 

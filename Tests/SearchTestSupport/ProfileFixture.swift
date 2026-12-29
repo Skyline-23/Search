@@ -144,6 +144,7 @@ extension PreferenceEnvironment {
 
     static func isolated(in folder: URL, profiles: Profiles? = nil, testing: Bool = true) -> Self {
         Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
+             motion: .init(reduceMotion: { false }, conservePower: { false }),
              testing: testing, ranBefore: false, permitted: { _ in false }, authorize: { _, _ in },
              forgetAgents: {},
              downloads: { _ in folder.appendingPathComponent("Downloads", isDirectory: true) },

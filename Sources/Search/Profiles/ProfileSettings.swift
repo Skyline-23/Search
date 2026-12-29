@@ -45,6 +45,7 @@ struct OrderButtons: View {
 /// One arrow: a wash under the pointer and a small press, ruined by neither
 /// when it is the one that can't be used.
 private struct OrderButton: View {
+    @Environment(\.searchMotion) private var uiMotion
     let symbol: String
     let label: String
     let enabled: Bool
@@ -68,17 +69,18 @@ private struct OrderButton: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.3)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
         .help(label)
         .accessibilityLabel(label)
     }
 }
 
 private struct OrderPress: ButtonStyle {
+    @Environment(\.searchMotion) private var uiMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(Motion.quick, value: configuration.isPressed)
+            .animation(uiMotion.quick, value: configuration.isPressed)
     }
 }
 

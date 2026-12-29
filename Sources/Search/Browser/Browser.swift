@@ -167,7 +167,7 @@ final class Browser: NSObject, ObservableObject {
         didSet {
             guard !peeking else { return }
             columnMotion.held = false
-            if oldValue { columnMotion.goneAt = ProcessInfo.processInfo.systemUptime + Motion.columnAway }
+            if oldValue { columnMotion.goneAt = ProcessInfo.processInfo.systemUptime + self.prefs.motion.columnAway }
         }
     }
     var columnMotion = ColumnMotion()

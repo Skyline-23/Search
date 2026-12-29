@@ -55,7 +55,7 @@ extension Browser {
         // History comes up on its list, not its clearing controls, as a
         // History tab opening afresh does (Browser.show).
         if place == .history { recallMode = .history }
-        withAnimation(Motion.glide) { spreadShows = place }
+        withAnimation(self.prefs.motion.glide) { spreadShows = place }
     }
 
     /// Settings, Bookmarks, Downloads, History or Archived Tabs asked for (the menus, their keys,
@@ -79,7 +79,7 @@ extension Browser {
         if !spacesSpread {
             spreadClosing = false
             spreadShows = .spaces
-            withAnimation(Motion.glide) { spacesSpread = true }
+            withAnimation(self.prefs.motion.glide) { spacesSpread = true }
         } else if spreadClosing {
             spreadClosing = false
         } else {
@@ -92,7 +92,7 @@ extension Browser {
     /// Reduce Motion.
     func closeSpacesSpread() {
         guard spacesSpread, !spreadClosing else { return }
-        if Motion.reduced { return finishClosingSpread() }
+        if self.prefs.motion.reduced { return finishClosingSpread() }
         spreadClosing = true
     }
 
@@ -100,7 +100,7 @@ extension Browser {
     /// panels, hearing the end of their going, don't take it for a change of
     /// mind and come back out on their way off.
     func finishClosingSpread() {
-        withAnimation(Motion.glide) { spacesSpread = false }
+        withAnimation(self.prefs.motion.glide) { spacesSpread = false }
         spreadClosing = false
         spreadShows = .spaces
     }
@@ -509,7 +509,7 @@ struct SpacesSpread: View {
         // later, so that is where they are seen to come from. At once with
         // Reduce Motion.
         .onAppear {
-            if Motion.reduced { phase = .out } else { DispatchQueue.main.async { comeOut() } }
+            if browser.prefs.motion.reduced { phase = .out } else { DispatchQueue.main.async { comeOut() } }
         }
         .onChange(of: browser.spreadClosing) { _, closing in
             // Back out only if still wanted: pressed again while going.
@@ -726,6 +726,7 @@ private struct CarriedTab: Equatable {
 /// taking `step + 1` slides to get there, so they fan out one by one. Going
 /// away, the same backwards, the furthest setting off first.
 private struct StaggerOut: ViewModifier {
+    @Environment(\.searchMotion) private var uiMotion
     let step: Int
     let count: Int
     let phase: SpacesSpread.Phase
@@ -742,7 +743,7 @@ private struct StaggerOut: ViewModifier {
             .shadow(color: .black.opacity(lifted ? 0.16 : 0), radius: lifted ? 18 : 0, y: lifted ? 10 : 0)
             .offset(x: phase == .out ? 0 : (onRight ? away : -away))
             .zIndex(-Double(step))
-            .animation(Motion.reduced ? nil
+            .animation(uiMotion.reduced ? nil
                        : .timingCurve(0.2, 0.8, 0.2, 1, duration: SpacesSpread.slide * Double(step + 1) * pace).delay(wait),
                        value: phase == .out)
     }
@@ -775,33 +776,33 @@ private struct SpreadDrop: DropDelegate {
                 if let target, carried.from == target {
                     let other = onGroup ?? onTab.flatMap { browser.spreadGroupOf($0, in: target) }
                     if let other, other != carried.tab {
-                        withAnimation(Motion.settle) { browser.reorderGroupInSpread(carried.tab, onto: other, in: target) }
+                        withAnimation(browser.prefs.motion.settle) { browser.reorderGroupInSpread(carried.tab, onto: other, in: target) }
                     }
                 } else {
-                    withAnimation(Motion.quick) { over = target }
+                    withAnimation(browser.prefs.motion.quick) { over = target }
                 }
                 return
             }
             if let onGroup {
-                withAnimation(Motion.quick) {
+                withAnimation(browser.prefs.motion.quick) {
                     overGroup = onGroup
                     over = carried.from == target ? nil : target
                 }
             } else if let onTab, carried.from == target {
-                withAnimation(Motion.settle) { browser.reorderInSpread(carried.tab, onto: onTab, in: carried.from) }
+                withAnimation(browser.prefs.motion.settle) { browser.reorderInSpread(carried.tab, onto: onTab, in: carried.from) }
             } else {
-                withAnimation(Motion.quick) { over = target }
+                withAnimation(browser.prefs.motion.quick) { over = target }
             }
             return
         }
         guard let dragging, let target else { return }
-        withAnimation(Motion.settle) { browser.moveSpaceInSpread(dragging, onto: target) }
+        withAnimation(browser.prefs.motion.settle) { browser.moveSpaceInSpread(dragging, onto: target) }
     }
 
     func dropExited(info: DropInfo) {
-        if let onGroup, overGroup == onGroup { withAnimation(Motion.quick) { overGroup = nil } }
+        if let onGroup, overGroup == onGroup { withAnimation(browser.prefs.motion.quick) { overGroup = nil } }
         // Off a tab or a heading, the pointer is still on its panel, which keeps it.
-        if onTab == nil, onGroup == nil, over == target { withAnimation(Motion.quick) { over = nil } }
+        if onTab == nil, onGroup == nil, over == target { withAnimation(browser.prefs.motion.quick) { over = nil } }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -823,24 +824,24 @@ private struct SpreadDrop: DropDelegate {
         if carried.group {
             // Along its own panel it has already taken its place.
             guard target != carried.from else { return onTab != nil || onGroup != nil }
-            withAnimation(Motion.settle) { browser.moveGroup(carried.tab, from: carried.from, toSpace: target) }
+            withAnimation(browser.prefs.motion.settle) { browser.moveGroup(carried.tab, from: carried.from, toSpace: target) }
             return true
         }
         // Onto a group's heading, on any panel: into the group.
         if let onGroup {
-            withAnimation(Motion.settle) { browser.groupFromSpread(carried.tab, from: carried.from, into: onGroup, in: target) }
+            withAnimation(browser.prefs.motion.settle) { browser.groupFromSpread(carried.tab, from: carried.from, into: onGroup, in: target) }
             return true
         }
         // Over its own panel's tabs it has already taken its place.
         if carried.from == target { return onTab != nil }
         // Onto a tab in a group on another panel: into that group, there.
         if let onTab, let group = browser.spreadGroupOf(onTab, in: target) {
-            withAnimation(Motion.settle) {
+            withAnimation(browser.prefs.motion.settle) {
                 browser.groupFromSpread(carried.tab, from: carried.from, into: group, in: target, before: onTab)
             }
             return true
         }
-        withAnimation(Motion.settle) { browser.moveFromSpread(carried.tab, from: carried.from, to: target) }
+        withAnimation(browser.prefs.motion.settle) { browser.moveFromSpread(carried.tab, from: carried.from, to: target) }
         return true
     }
 
@@ -908,6 +909,7 @@ private struct SpreadTray: View {
 
 /// A place in the tray: a large icon, its name under it.
 private struct TrayButton: View {
+    @Environment(\.searchMotion) private var uiMotion
     let icon: String
     let label: String
     var on = false
@@ -945,7 +947,7 @@ private struct TrayButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(uiMotion.quick, value: hovering)
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -1158,7 +1160,7 @@ extension SpreadPanel {
         .buttonStyle(.plain)
         .opacity(hoveringPanel ? 1 : 0)
         .allowsHitTesting(hoveringPanel)
-        .animation(Motion.quick, value: hoveringPanel)
+        .animation(browser.prefs.motion.quick, value: hoveringPanel)
         .help("A new group, for tabs to be dragged into")
     }
 
@@ -1282,6 +1284,7 @@ extension SpreadPanel {
 /// a double-click names it, as a new one is named the moment it is made.
 /// Return or a click elsewhere keeps the name, Escape leaves it.
 private struct SpreadGroupHeading: View {
+    @Environment(\.searchMotion) private var uiMotion
     let group: TabGroup
     let count: Int
     /// A tab carried onto it, to go in.
@@ -1346,7 +1349,7 @@ private struct SpreadGroupHeading: View {
                 .strokeBorder((tint ?? Palette.ink).opacity(over ? 0.6 : renaming == group.id ? 0.35 : 0), lineWidth: 1)
         )
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: group.collapsed)
+        .animation(uiMotion.quick, value: group.collapsed)
     }
 
     private func line<Name: View>(@ViewBuilder _ name: () -> Name) -> some View {
@@ -1434,7 +1437,7 @@ private struct SpreadRow: View {
             }
         }
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(tab.services.prefs.motion.quick, value: hovering)
         .help(tab.label)
         .accessibilityAddTraits(live ? .isSelected : [])
         .accessibilityAction(named: "Close Tab") { close?() }

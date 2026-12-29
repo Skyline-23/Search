@@ -81,6 +81,7 @@ struct AtRestLine: View {
 /// about itself is where it came from. With memory shown, the number takes
 /// the title's place once the pointer has rested on the tab for a moment.
 struct TitleAtRest: View {
+    @Environment(\.searchMotion) private var uiMotion
     let label: String
     let rest: AtRest?
     /// The setting is on, this is the tab you're on, and it isn't being edited.
@@ -142,10 +143,10 @@ struct TitleAtRest: View {
             }
         }
         .opacity(dim ? 0.45 : 1)
-        .animation(Motion.reduced ? nil : .easeInOut(duration: 0.22), value: on)
-        .animation(Motion.quick, value: dim)
+        .animation(uiMotion.reduced ? nil : .easeInOut(duration: 0.22), value: on)
+        .animation(uiMotion.quick, value: dim)
         .animation(nil, value: hovering)
-        .animation(Motion.reduced ? nil : .easeInOut(duration: 0.16), value: memory)
+        .animation(uiMotion.reduced ? nil : .easeInOut(duration: 0.16), value: memory)
         .pullRequestSign(pullRequestStatus, spacing: badgeSpacing, idealTitleWidth: nil, trailingClearance: badgeClearance)
     }
 }

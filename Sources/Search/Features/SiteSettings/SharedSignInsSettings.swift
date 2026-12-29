@@ -69,6 +69,7 @@ enum SharedSignInsListing {
 /// page is opened or refreshed.
 @MainActor
 struct SharedSignInsSettings: View {
+    private var uiMotion: Motion { prefs.motion }
     private var sharing: SharedSignIns { browser.pageServices.sessions.sharing }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
@@ -211,7 +212,7 @@ struct SharedSignInsSettings: View {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(Palette.ink.opacity(showsLoading ? 0.16 : 0), lineWidth: 1)
             )
-            .animation(Motion.quick, value: showsLoading)
+            .animation(uiMotion.quick, value: showsLoading)
     }
 
     /// Refresh, one fixed width. The reading shows on the list's edge, not in
@@ -229,9 +230,9 @@ struct SharedSignInsSettings: View {
         .buttonStyle(.plain)
         .disabled(reading)
         .opacity(reading ? 0.55 : 1)
-        .animation(Motion.quick, value: reading)
+        .animation(uiMotion.quick, value: reading)
         .onHover { hoveringRefresh = $0 }
-        .animation(Motion.quick, value: hoveringRefresh)
+        .animation(uiMotion.quick, value: hoveringRefresh)
         .help("Read the sites with cookies again")
         .accessibilityLabel("Refresh sites")
     }
@@ -337,7 +338,7 @@ struct SharedSignInsSettings: View {
     /// in the other stores, and reading at once would replace the list while
     /// the row is still crossing.
     private func reloadAfterMove() {
-        let delay = Motion.settle == nil ? 0 : 0.55
+        let delay = uiMotion.settle == nil ? 0 : 0.55
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { reload += 1 }
     }
 
@@ -372,7 +373,7 @@ struct SharedSignInsSettings: View {
     /// going to comes up over the other; the row itself is matched from where
     /// it was to where it lands.
     private func settle(moving id: String, to shared: Bool, _ change: () -> Void) {
-        guard let animation = Motion.settle else {
+        guard let animation = uiMotion.settle else {
             change()
             order()
             return
@@ -386,7 +387,7 @@ struct SharedSignInsSettings: View {
             order()
         } completion: {
             guard turn == moveTurn else { return }
-            withAnimation(Motion.quick) {
+            withAnimation(uiMotion.quick) {
                 moving = nil
                 movingTo = nil
             }
@@ -445,11 +446,11 @@ struct SharedSignInsSettings: View {
         let cue = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(140))
             guard !Task.isCancelled else { return }
-            withAnimation(Motion.quick) { showsLoading = true }
+            withAnimation(uiMotion.quick) { showsLoading = true }
         }
         defer {
             cue.cancel()
-            withAnimation(Motion.quick) { showsLoading = false }
+            withAnimation(uiMotion.quick) { showsLoading = false }
             reading = false
         }
         guard prefs.usesSpaces else {

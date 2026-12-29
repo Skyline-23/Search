@@ -112,7 +112,7 @@ struct RowPlacementGesture {
         }
         commit = {
             guard let place = shown.wrappedValue, !browser.isPastEdge(browser.windows.tabDrag.pointer(in: browser)) else { return }
-            withAnimation(Motion.settle) {
+            withAnimation(browser.prefs.motion.settle) {
                 browser.placeTab(tab, at: place.destination)
             }
         }

@@ -888,7 +888,7 @@ struct TranslateSign: View {
             .popover(isPresented: $showing, hangingFrom: .bottom) {
                 TranslateMenu(tab: tab, prefs: tab.services.prefs, showing: $showing)
             }
-            .animation(Motion.quick, value: hovering)
+            .animation(tab.services.prefs.motion.quick, value: hovering)
             .transition(.scale(scale: 0.5).combined(with: .opacity))
         }
     }

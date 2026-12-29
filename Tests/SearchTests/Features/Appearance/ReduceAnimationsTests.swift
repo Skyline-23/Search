@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -16,20 +15,46 @@ final class ReduceAnimationsTests: XCTestCase {
 
     func testTheSwitchIsKeptAndReadAgainAtLaunch() {
         let store = isolatedSettings()
-        var effects = [Bool]()
-        var environment = PreferenceEnvironment.isolated
-        environment.delivery = environment.effects.sink { effect in
-            if case .instant(let value) = effect { effects.append(value) }
-        }
+        let environment = PreferenceEnvironment.isolated
         let first = isolatedPreferences(store: store, environment: environment)
         first.instantMotion = true
         XCTAssertTrue(store.bool(forKey: Motion.instantKey))
         let next = isolatedPreferences(store: store, environment: environment)
         XCTAssertTrue(next.instantMotion)
         next.instantMotion = false
-        XCTAssertEqual(effects, [false, true, true, false])
+        XCTAssertFalse(next.motion.instant)
+        XCTAssertTrue(first.motion.instant)
         XCTAssertFalse(store.bool(forKey: Motion.instantKey))
         XCTAssertTrue(first.instantMotion)
+    }
+
+    func testWindowAnimationsFollowOnlyTheirOwnApplication() {
+        var input = PreferenceEnvironment.isolated
+        input.motion = .init(reduceMotion: { true }, conservePower: { true })
+        let first = isolatedPreferences(environment: input)
+        let second = isolatedPreferences()
+        let policy = first.motion
+        first.slidesColumn = true
+        first.lightMotion = true
+        XCTAssertTrue(policy.light)
+        XCTAssertTrue(policy.reduced)
+        XCTAssertTrue(policy.fadesColumn)
+        XCTAssertEqual(policy.slide(out: true), 0.26)
+        XCTAssertEqual(policy.seconds(0.2), 0.2)
+        first.instantMotion = true
+        first.lightMotion = false
+        XCTAssertFalse(policy.light)
+        XCTAssertFalse(policy.fadesColumn)
+        XCTAssertEqual(policy.seconds(0.2), 0)
+        XCTAssertFalse(second.motion.reduced)
+        XCTAssertFalse(second.motion.light)
+        XCTAssertNil(second.motion.slide(out: false))
+        XCTAssertEqual(second.motion.seconds(0.2), 0.2)
+        policy.testReduceMotion = false
+        first.instantMotion = false
+        XCTAssertFalse(policy.reduced)
+        XCTAssertNotNil(policy.folding(out: true))
+        XCTAssertEqual(policy.columnAway, 0.22)
     }
 
     /// ⌘1–⌘9's highlight moves on glide and quick, a space on its own

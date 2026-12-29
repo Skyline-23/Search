@@ -113,7 +113,7 @@ struct UpdateNoticeRow: View {
             .help(shown.kind == .ready
                   ? "A new version of Search is ready. Restart to use it, or it starts the next time you open Search."
                   : "A new version of Search is out. Install fetches it; it starts at the next launch.")
-            .animation(Motion.quick, value: hovering)
+            .animation(prefs.motion.quick, value: hovering)
         }
     }
 
@@ -166,7 +166,7 @@ struct UpdateNoticeTile: View {
                   ? "Update ready: a new version of Search is waiting. Click to restart and use it."
                   : "Update available: a new version of Search is out. Click to install it.")
             .accessibilityLabel(UpdateNotice.title(shown.kind))
-            .animation(Motion.quick, value: hovering)
+            .animation(prefs.motion.quick, value: hovering)
         }
     }
 }
@@ -207,7 +207,7 @@ struct UpdateNoticePill: View {
             .help(shown.kind == .ready
                   ? "A new version of Search is ready. Click to restart and use it."
                   : "A new version of Search is out. Click to install it.")
-            .animation(Motion.quick, value: hovering)
+            .animation(prefs.motion.quick, value: hovering)
         }
     }
 }

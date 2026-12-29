@@ -98,19 +98,19 @@ import XCTest
     }
 
     func testMotionReducedHonoursReduceAnimations() {
-        let wasInstant = Motion.instant
-        let wasTestReduce = Motion.testReduceMotion
+        let wasInstant = testWindows.preferences.motion.instant
+        let wasTestReduce = testWindows.preferences.motion.testReduceMotion
         defer {
-            Motion.instant = wasInstant
-            Motion.testReduceMotion = wasTestReduce
+            testWindows.preferences.motion.instant = wasInstant
+            testWindows.preferences.motion.testReduceMotion = wasTestReduce
         }
-        Motion.testReduceMotion = false
-        Motion.instant = false
-        XCTAssertFalse(Motion.reduced)
-        XCTAssertNotNil(Motion.glide)
-        Motion.instant = true
-        XCTAssertTrue(Motion.reduced)
-        XCTAssertNil(Motion.glide)
-        XCTAssertNil(Motion.quick)
+        testWindows.preferences.motion.testReduceMotion = false
+        testWindows.preferences.motion.instant = false
+        XCTAssertFalse(testWindows.preferences.motion.reduced)
+        XCTAssertNotNil(testWindows.preferences.motion.glide)
+        testWindows.preferences.motion.instant = true
+        XCTAssertTrue(testWindows.preferences.motion.reduced)
+        XCTAssertNil(testWindows.preferences.motion.glide)
+        XCTAssertNil(testWindows.preferences.motion.quick)
     }
 }

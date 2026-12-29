@@ -43,6 +43,6 @@ struct CaptivePortalBar: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(Motion.settle, value: portal.portalURL)
+        .animation(browser.prefs.motion.settle, value: portal.portalURL)
     }
 }

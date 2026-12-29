@@ -12,6 +12,7 @@ import SwiftUI
 /// leaves without having seen them. They take effect when the welcome is
 /// left, however it is; nothing goes anywhere while it is up.
 struct WelcomePanel: View {
+    private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
 
@@ -99,7 +100,7 @@ struct WelcomePanel: View {
                     ScrollView(.vertical) { shown }
                 }
                 .id(page)
-                .transition(Self.turn(forward: forward, reduced: Motion.reduced).transition)
+                .transition(Self.turn(forward: forward, reduced: uiMotion.reduced).transition)
                 Spacer(minLength: 16)
                 foot
             }
@@ -149,7 +150,7 @@ struct WelcomePanel: View {
     }
 
     private var pageMotion: Animation? {
-        Motion.instant ? nil : Motion.reduced ? .easeOut(duration: 0.18) : Motion.glide
+        uiMotion.instant ? nil : uiMotion.reduced ? .easeOut(duration: 0.18) : uiMotion.glide
     }
 
     // MARK: - the pages
@@ -324,7 +325,7 @@ struct WelcomePanel: View {
             }
         }
         .opacity(row == .leftOut ? 0.45 : 1)
-        .animation(Motion.settle, value: row)
+        .animation(uiMotion.settle, value: row)
     }
 
     private var hold: some View {
@@ -332,10 +333,10 @@ struct WelcomePanel: View {
             heading("Two ways to hold it.", "Titles down the side, or across the top. The grey slides to the tab you pick either way, and you can change your mind with ⇧⌘S.")
             HStack(spacing: 12) {
                 Way(title: "Sidebar", sidebar: true, glyph: prefs.glyph, chosen: prefs.sidebar) {
-                    withAnimation(Motion.glide) { prefs.sidebar = true }
+                    withAnimation(uiMotion.glide) { prefs.sidebar = true }
                 }
                 Way(title: "Tab strip", sidebar: false, glyph: prefs.glyph, chosen: !prefs.sidebar) {
-                    withAnimation(Motion.glide) { prefs.sidebar = false }
+                    withAnimation(uiMotion.glide) { prefs.sidebar = false }
                 }
             }
             HStack(spacing: 12) {
@@ -364,7 +365,7 @@ struct WelcomePanel: View {
             Spacer(minLength: 8)
             if arcSaid != nil, prefs.canUndoArc {
                 Big("Undo") {
-                    withAnimation(Motion.glide) { prefs.undoArcSetup() }
+                    withAnimation(uiMotion.glide) { prefs.undoArcSetup() }
                     arcSaid = nil
                 }
             } else if prefs.looksLikeArc {
@@ -373,14 +374,14 @@ struct WelcomePanel: View {
                     .foregroundStyle(Palette.faint)
             } else {
                 Big("Set Up Like Arc") {
-                    arcSaid = Preferences.describeArcSetup(withAnimation(Motion.glide) { prefs.applyArcSetup() })
+                    arcSaid = Preferences.describeArcSetup(withAnimation(uiMotion.glide) { prefs.applyArcSetup() })
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
-        .animation(Motion.settle, value: arcSaid)
+        .animation(uiMotion.settle, value: arcSaid)
     }
 
     private var links: some View {
@@ -413,7 +414,7 @@ struct WelcomePanel: View {
             .padding(.vertical, 12)
             .frame(minHeight: 58)
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
-            .animation(Motion.settle, value: isDefault)
+            .animation(uiMotion.settle, value: isDefault)
 
             // Every tip, the first few in sight and the rest a press away.
             let tips = Self.tips(translator: PageTranslator.available, ai: AI.shipped)
@@ -430,7 +431,7 @@ struct WelcomePanel: View {
                 }
                 if !moreTips, tips.count > Self.tipsInSight {
                     Button {
-                        withAnimation(Motion.settle) { moreTips = true }
+                        withAnimation(uiMotion.settle) { moreTips = true }
                     } label: {
                         HStack(spacing: 4) {
                             Text("\(tips.count - Self.tipsInSight) more")
@@ -541,7 +542,7 @@ struct WelcomePanel: View {
             }
         }
         .frame(height: 18)
-        .animation(Motion.settle, value: page)
+        .animation(uiMotion.settle, value: page)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(page + 1) of \(pages)")
     }
@@ -569,7 +570,7 @@ struct WelcomePanel: View {
         // Each row ticks as its own kind comes back, not all at the end.
         func said(_ kind: Kind, _ line: String, ok: Bool = true) {
             lines.append(line)
-            withAnimation(Motion.settle) { got[kind] = Got(line: line, ok: ok) }
+            withAnimation(uiMotion.settle) { got[kind] = Got(line: line, ok: ok) }
         }
         if wantsPasswords && source.importsPasswords {
             group.enter()
@@ -614,7 +615,7 @@ struct WelcomePanel: View {
     private func finish() {
         SyncDefault.welcomeLeft(sync: syncs, handoff: handsOff, prefs: prefs, icloud: browser.windows.synchronization.cloud)
         prefs.welcomed = true
-        withAnimation(Motion.settle) { browser.welcoming = false }
+        withAnimation(uiMotion.settle) { browser.welcoming = false }
     }
 
     private func heading(_ title: String, _ line: String) -> some View {
@@ -717,6 +718,7 @@ struct WelcomePanel: View {
 
     /// One of the two ways, as a small drawing of the window.
     private struct Way: View {
+        @Environment(\.searchMotion) private var uiMotion
         let title: String
         let sidebar: Bool
         let glyph: Glyph
@@ -792,8 +794,8 @@ struct WelcomePanel: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.settle, value: chosen)
+            .animation(uiMotion.quick, value: hovering)
+            .animation(uiMotion.settle, value: chosen)
         }
 
         private var lights: some View {
@@ -812,6 +814,7 @@ struct WelcomePanel: View {
     /// where a site's own icon would be. Seen before it is chosen: letters
     /// were taken for icons that hadn't loaded (#1271).
     private struct Wear: View {
+        @Environment(\.searchMotion) private var uiMotion
         let glyph: Glyph
         let tab: Int
 
@@ -829,7 +832,7 @@ struct WelcomePanel: View {
                             .foregroundStyle(Palette.muted)
                     }
                 }
-                .animation(Motion.quick, value: glyph)
+                .animation(uiMotion.quick, value: glyph)
         }
     }
 

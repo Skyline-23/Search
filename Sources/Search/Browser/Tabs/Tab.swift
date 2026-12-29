@@ -1323,7 +1323,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             // WebKit restores the scroll position before this frame. Let
             // the page fade in under the old picture, so the window ground
             // never shows through both. See Browser.didCommit for fallback.
-            uncover(after: Motion.seconds(PageView.fadeIn))
+            uncover(after: services.prefs.motion.seconds(PageView.fadeIn))
         case .attached:
             arrive(in: web)
             refreshPageColor()

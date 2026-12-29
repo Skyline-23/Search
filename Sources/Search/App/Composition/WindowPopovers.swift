@@ -7,12 +7,12 @@ final class WindowPopovers {
     private(set) lazy var speakers = TabSpeakers()
     private(set) lazy var folderPeek = FolderPeek(input: input)
     private(set) lazy var pinPreview = PinPreview(input: input)
-    private(set) lazy var spaceTip = SpaceTip(input: input)
+    private(set) lazy var spaceTip = SpaceTip(input: input, motion: motion)
 
     private var presentedDownloads: DownloadsFloat?
     var downloads: DownloadsFloat {
         if let presentedDownloads { return presentedDownloads }
-        let presenter = DownloadsFloat(input: input)
+        let presenter = DownloadsFloat(input: input, motion: motion)
         presentedDownloads = presenter
         return presenter
     }
@@ -21,7 +21,10 @@ final class WindowPopovers {
         presentedDownloads?.hide(for: browser)
     }
 
-    init(input: WindowInput?) {
+    private let motion: Motion
+
+    init(input: WindowInput?, motion: Motion) {
+        self.motion = motion
         self.input = input
     }
 }

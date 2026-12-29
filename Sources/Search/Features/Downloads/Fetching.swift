@@ -901,6 +901,7 @@ final class Fetches: ObservableObject {
 /// wherever Settings says (see Browser.showDownloads) — beside it, as the
 /// side panel's card floating there (DownloadsFloat), among them.
 struct FetchDoor: View {
+    private var uiMotion: Motion { prefs.motion }
     /// How far the icon swells when a download starts, and how long it takes
     /// each way. Under Reduce Motion it goes nowhere, for the same length: a
     /// keyframe of no length comes out as not a number, and AppKit stops the
@@ -949,7 +950,7 @@ struct FetchDoor: View {
         gauge.showing || gauge.listed || prefs.alwaysShowsDownloads || hanging
     }
 
-    private var wantsCheck: Bool { prefs.animatesDownloads && !Motion.reduced }
+    private var wantsCheck: Bool { prefs.animatesDownloads && !uiMotion.reduced }
     private var checking: Bool { gauge.done && wantsCheck && !checkGone }
 
     private func float(_ on: Bool) {
@@ -975,7 +976,7 @@ struct FetchDoor: View {
                 .keyframeAnimator(initialValue: CGFloat(1), trigger: browser.doorBeat) { icon, scale in
                     icon.scaleEffect(scale)
                 } keyframes: { _ in
-                    let pulse = Self.pulse(reduced: Motion.reduced, light: Motion.light)
+                    let pulse = Self.pulse(reduced: uiMotion.reduced, light: uiMotion.light)
                     CubicKeyframe(pulse.peak, duration: pulse.up)
                     CubicKeyframe(1, duration: pulse.down)
                 }
@@ -1019,10 +1020,10 @@ struct FetchDoor: View {
                 if browser.doorSpot.view === spot.view { browser.doorSpot.view = nil }
             }
             .transition(.scale(scale: 0.6).combined(with: .opacity))
-            .animation(Motion.quick, value: gauge.done)
+            .animation(uiMotion.quick, value: gauge.done)
             .animation(.easeOut(duration: DownloadFlight.checkFade), value: checkGone)
-            .animation(Motion.quick, value: gauge.showing)
-            .animation(Motion.quick, value: hovering)
+            .animation(uiMotion.quick, value: gauge.showing)
+            .animation(uiMotion.quick, value: hovering)
         }
     }
 }
@@ -1032,6 +1033,7 @@ struct FetchDoor: View {
 /// Animate downloads, a check for a moment. Also the tab at the window's
 /// edge, the column folded away (DownloadsEdge).
 struct FetchGlyph: View {
+    @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var gauge: FetchGauge
     /// The resting arrow's colour.
     var rest: Color = Palette.muted
@@ -1064,7 +1066,7 @@ struct FetchGlyph: View {
                     .trim(from: 0, to: max(0.02, fraction))
                     .stroke(ink.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(Motion.timed(.easeOut(duration: 0.2)), value: fraction)
+                    .animation(uiMotion.timed(.easeOut(duration: 0.2)), value: fraction)
             } else {
                 // No size given: turning, on Core Animation's time.
                 Ring(size: 12)
