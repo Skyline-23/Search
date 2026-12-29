@@ -2,6 +2,14 @@ import Combine
 import WebKit
 
 extension Browser {
+    func finishFill(_ request: AnyPublisher<Bool, Never>, missing: String) {
+        pageReads.observe(request) { result in
+            result.sink { [weak self] worked in
+                if !worked { self?.announce(missing) }
+            }
+        }
+    }
+
     /// One of the rows from your card in Contacts: its details into the
     /// boxes of the form, if the page is still the one it was offered on.
     /// `alone` (shift held as it was clicked): into the box with the caret
@@ -13,9 +21,8 @@ extension Browser {
         suggesting = nil
         guard let page = list.page, let origin = Tab.origin(of: page), Tab.origin(of: tab.pageAddress) == origin else { return }
         credentials.pickedInto = tab.id
-        tab.fillContact(contact.fields, alone: alone, box: list.box, onlyOn: page, flash: !Motion.reduced) { [weak self] worked in
-            if !worked { self?.announce("Couldn't find the form's boxes anymore") }
-        }
+        finishFill(tab.fillContact(contact.fields, alone: alone, box: list.box, onlyOn: page, flash: !Motion.reduced),
+                   missing: "Couldn't find the form's boxes anymore")
     }
 
     /// A frame as CardGate weighs it; nil for the page itself.
@@ -44,28 +51,33 @@ extension Browser {
         else { return }
         let origin = Self.gateFrame(frame)?.origin ?? pageOrigin
         credentials.pickedInto = tab.id
-        let proof = signIn.cards.proof.ask(.site(Vault.registrable(host)), reason: "fill your \(card.title)")
-        pageReads.observe(proof) { answer in
-            answer.sink { [weak self] context in
-                guard let self, let context else { return }
-                // Touch ID can take a while: still the same page, in front.
-                guard tabs.contains(where: { $0 === tab }), tab.id == activeID, Tab.origin(of: tab.pageAddress) == pageOrigin else { return }
-                tab.cardKinds(box: list.box, frame: frame, origin: origin) { [weak self] kinds in
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
-                        guard !kinds.isEmpty else { self.announce("Couldn't find the card's boxes anymore"); return }
-                        guard let secret = self.signIn.cards.shelf.secret(of: card.id, context: context) else {
-                            self.announce("The keychain didn't hand the card over")
-                            return
-                        }
-                        tab.fillCard(secret.fields(for: Set(kinds)), box: list.box, frame: frame, origin: origin,
-                                     flash: !Motion.reduced) { [weak self] filled in
-                            MainActor.assumeIsolated {
-                                if filled <= 0 { self?.announce("Couldn't find the card's boxes anymore") }
-                            }
-                        }
-                    }
-                }
+        let site = CardProof.Place.site(Vault.registrable(host))
+        let proof = signIn.cards.proof.ask(site, reason: "fill your \(card.title)")
+        let boxes = proof.compactMap { $0 }.filter { [weak self] _ in
+            guard let self else { return false }
+            return activeID == tab.id && tabs.contains(where: { $0 === tab }) && Tab.origin(of: tab.pageAddress) == pageOrigin
+        }.flatMap { context in
+            tab.cardKinds(box: list.box, frame: frame, origin: origin).map { (context, $0) }
+        }
+        // The document, active tab, settings or approval can change while
+        // WebKit finds the fields. Check them again before reading a number.
+        let fill = boxes.flatMap { [weak self] context, kinds -> AnyPublisher<Int, Never> in
+            guard let self, prefs.fillsCards, activeID == tab.id, tabs.contains(where: { $0 === tab }),
+                  Tab.origin(of: tab.pageAddress) == pageOrigin, signIn.cards.proof.fresh(site) === context,
+                  CardGate.offers(page: tab.pageAddress, privateTab: tab.shy, agent: tab.agent, frame: Self.gateFrame(frame),
+                                  extra: pageServices.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
+            else { return Empty().eraseToAnyPublisher() }
+            guard !kinds.isEmpty else { return Just(0).eraseToAnyPublisher() }
+            guard let secret = signIn.cards.shelf.secret(of: card.id, context: context) else {
+                announce("The keychain didn't hand the card over")
+                return Empty().eraseToAnyPublisher()
+            }
+            return tab.fillCard(secret.fields(for: Set(kinds)), box: list.box, frame: frame,
+                                origin: origin, flash: !Motion.reduced)
+        }
+        pageReads.observe(fill) { result in
+            result.sink { [weak self] filled in
+                if filled <= 0 { self?.announce("Couldn't find the card's boxes anymore") }
             }
         }
     }
@@ -85,9 +97,8 @@ extension Browser {
         else { return }
         credentials.pickedInto = tab.id
         if list.nameOnly {
-            tab.fillName(apple.user, in: frame) { [weak self] worked in
-                if !worked { self?.announce("Couldn't find the sign-in fields anymore") }
-            }
+            finishFill(tab.fillName(apple.user, in: frame),
+                       missing: "Couldn't find the sign-in fields anymore")
             return
         }
         Task { [weak self] in
@@ -108,9 +119,8 @@ extension Browser {
             tab.appleFill = AppleFill(host: appleHost, user: apple.user, password: found.password)
             // Over https only, on that host (just checked), and in the page
             // or same-site frame at that very origin, port and all (Tab.fill).
-            tab.fill(user: apple.user, password: found.password, apple: true, onlyOn: tab.pageAddress, in: frame) { [weak self] worked in
-                if !worked { self?.announce("Couldn't find the sign-in fields anymore") }
-            }
+            finishFill(tab.fill(user: apple.user, password: found.password, apple: true, onlyOn: tab.pageAddress, in: frame),
+                       missing: "Couldn't find the sign-in fields anymore")
         }
     }
 
@@ -143,9 +153,8 @@ extension Browser {
                   frame.map({ FormRelay.sameSiteFrame(scheme: $0.securityOrigin.protocol, host: $0.securityOrigin.host, as: tab.pageAddress) }) ?? true,
                   let page = tab.pageAddress
             else { return }
-            tab.fillCode(value, onlyOn: page, in: frame) { [weak self] worked in
-                if !worked { self?.announce("Couldn't find the box for the code anymore") }
-            }
+            finishFill(tab.fillCode(value, onlyOn: page, in: frame),
+                       missing: "Couldn't find the box for the code anymore")
         }
     }
 
@@ -166,9 +175,8 @@ extension Browser {
         credentials.pickedInto = tab.id
         // A first step: the name alone, the password waits for its page.
         if list.nameOnly {
-            tab.fillName(login.user, in: frame) { [weak self] worked in
-                if !worked { self?.announce("Couldn't find the sign-in fields anymore") }
-            }
+            finishFill(tab.fillName(login.user, in: frame),
+                       missing: "Couldn't find the sign-in fields anymore")
             return
         }
         // Asked for Touch ID first, when Settings says so (idea 993): the
@@ -204,12 +212,15 @@ extension Browser {
             announce("The keychain refused it")
             return
         }
-        tab.fill(user: login.user, password: login.password, onlyOn: tab.pageAddress, in: frame) { [weak self, passwords = signIn.passwords] worked in
-            guard worked else {
-                self?.announce("Couldn't find the sign-in fields anymore")
-                return
+        let filling = tab.fill(user: login.user, password: login.password, onlyOn: tab.pageAddress, in: frame)
+        pageReads.observe(filling) { result in
+            result.sink { [weak self, passwords = signIn.passwords] worked in
+                guard worked else {
+                    self?.announce("Couldn't find the sign-in fields anymore")
+                    return
+                }
+                passwords.touch(kept)
             }
-            passwords.touch(kept)
         }
     }
 

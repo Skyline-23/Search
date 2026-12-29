@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 extension WKWebView {
@@ -87,6 +88,16 @@ extension WKWebView {
     func evaluateInSearch(_ js: String, in frame: WKFrameInfo? = nil, then: ((Any?) -> Void)? = nil) {
         evaluateJavaScript(js, in: frame, in: Web.world) { result in
             then?(try? result.get())
+        }
+    }
+
+    /// A WebKit call begins now and publishes one result. Its arguments
+    /// are handed straight to WebKit and aren't stored by subscribers.
+    func callResult(_ body: String, arguments: [String: Any], in frame: WKFrameInfo? = nil) -> Future<Any?, Never> {
+        Future { resolve in
+            self.callAsyncJavaScript(body, arguments: arguments, in: frame, in: Web.world) { result in
+                resolve(.success(try? result.get()))
+            }
         }
     }
 

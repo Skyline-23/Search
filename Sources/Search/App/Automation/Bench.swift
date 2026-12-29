@@ -4268,7 +4268,8 @@ final class Bench {
             // whether the page took it.
             if let on = request["fillOn"] as? String, let page = URL(string: on) {
                 guard let tab = browser.active else { answer(["error": "no tab"]); return }
-                tab.fill(user: "", password: request["fillWith"] as? String ?? "", onlyOn: page) { answer(["filled": $0]) }
+                let result = tab.fill(user: "", password: request["fillWith"] as? String ?? "", onlyOn: page)
+                channel.keep(result.sink { answer(["filled": $0]) })
                 return
             }
             if request["forget"] as? Bool == true {

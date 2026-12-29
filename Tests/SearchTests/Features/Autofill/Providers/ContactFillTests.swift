@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Contacts
 import Foundation
 import WebKit
@@ -367,9 +368,11 @@ final class ContactFillTests: WindowTestCase {
         }
         _ = try await call(tab.web, "document.getElementById('a').focus(); return true;")
         func pick(_ name: String, on page: String) async -> Bool {
-            await withCheckedContinuation { done in
-                tab.fillContact(["name": name], onlyOn: URL(string: page)) { done.resume(returning: $0) }
+            for await filled in tab.fillContact(["name": name], onlyOn: URL(string: page)).values {
+                return filled
             }
+            XCTFail("A contact fill must report success or failure")
+            return false
         }
         let value = "return document.getElementById('a').value;"
 

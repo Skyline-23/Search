@@ -211,9 +211,8 @@ extension Browser {
             announce("Couldn't generate a password")
             return
         }
-        tab.fillGeneratedPassword(password, field: field, onlyOn: page) { [weak self] filled in
-            if !filled { self?.announce("Check the password fields and the site's password rules") }
-        }
+        finishFill(tab.fillGeneratedPassword(password, field: field, onlyOn: page),
+                   missing: "Check the password fields and the site's password rules")
     }
 
     /// The caret in a box for a verification code: the accounts the Mac's

@@ -1,3 +1,4 @@
+import Combine
 import URLRules
 import WebKit
 
@@ -177,32 +178,31 @@ extension Tab {
 
     /// The kinds of card box the form of the box the list hung from has,
     /// asked of `frame` (nil: the page) still on `origin`.
-    func cardKinds(box: Int?, frame: WKFrameInfo?, origin: String, done: @escaping ([String]) -> Void) {
-        guard let built else { done([]); return }
-        built.callAsyncJavaScript("""
+    func cardKinds(box: Int?, frame: WKFrameInfo?, origin: String) -> AnyPublisher<[String], Never> {
+        guard let built else { return Just([]).eraseToAnyPublisher() }
+        return built.callResult("""
             if (location.origin !== origin) return [];
             var c = window.__searchCards;
             return c ? c.kinds(box) : [];
-            """, arguments: ["origin": origin, "box": box.map { $0 as Any } ?? NSNull()], in: frame, in: Web.world) { result in
-            done(((try? result.get()) as? [String]) ?? [])
-        }
+            """, arguments: ["origin": origin, "box": box.map { $0 as Any } ?? NSNull()], in: frame)
+            .map { ($0 as? [String]) ?? [] }
+            .eraseToAnyPublisher()
     }
 
     /// A card's details into the form of the box the list hung from, in
-    /// `frame` (nil: the page), only if it is still on `origin`. `done`
-    /// hears how many boxes took one (0 or less: none).
-    func fillCard(_ values: [String: String], box: Int?, frame: WKFrameInfo?, origin: String, flash: Bool,
-                  done: @escaping (Int) -> Void) {
-        guard let built else { done(-1); return }
+    /// `frame` (nil: the page), only if it is still on `origin`.
+    /// Reports how many boxes took one (0 or less: none).
+    func fillCard(_ values: [String: String], box: Int?, frame: WKFrameInfo?, origin: String, flash: Bool) -> AnyPublisher<Int, Never> {
+        guard let built else { return Just(-1).eraseToAnyPublisher() }
         let tint: Any = flash ? MeCard.tint : NSNull()
-        built.callAsyncJavaScript("""
+        return built.callResult("""
             if (location.origin !== origin) return -1;
             var c = window.__searchCards;
             return c ? c.fill(values, box, tint) : -1;
             """, arguments: ["origin": origin, "values": values, "box": box.map { $0 as Any } ?? NSNull(), "tint": tint],
-            in: frame, in: Web.world) { result in
-            done(((try? result.get()) as? Int) ?? -1)
-        }
+            in: frame)
+            .map { ($0 as? Int) ?? -1 }
+            .eraseToAnyPublisher()
     }
 
     /// `wide`: clearly a sign-in's box, so accounts kept for the site's
@@ -282,31 +282,31 @@ extension Tab {
 
     /// Puts a remembered name and password where a person would have typed
     /// them. Nothing is echoed back and nothing is written down here.
-    /// `done`, when given, hears back `false` for the one case worth saying
+    /// Returns `false` for the one case worth saying
     /// something about: the sign-in fields that were there a moment ago,
     /// when this was offered, are gone by the time it actually runs.
     /// With `onlyOn`, the page checks for itself, when the script runs, that
     /// it is still that origin, port and all: a document that changed after the
     /// last check on this side gets nothing.
     func fill(user: String, password: String, apple: Bool = false, onlyOn page: URL? = nil,
-              in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
+              in frame: WKFrameInfo? = nil) -> AnyPublisher<Bool, Never> {
         callForms("fill(user, password, apple)", ["user": user, "password": password, "apple": apple],
-                  in: frame, onlyOn: page, done: done)
+                  in: frame, onlyOn: page)
     }
 
-    func fillGeneratedPassword(_ password: String, field: String, onlyOn page: URL, done: @escaping (Bool) -> Void) {
-        callForms("generate(field, password)", ["field": field, "password": password], onlyOn: page, done: done)
+    func fillGeneratedPassword(_ password: String, field: String, onlyOn page: URL) -> AnyPublisher<Bool, Never> {
+        callForms("generate(field, password)", ["field": field, "password": password], onlyOn: page)
     }
 
     /// A verification code, into the box it was offered under, on that page
     /// alone (see `fill`).
-    func fillCode(_ code: String, onlyOn page: URL, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
-        callForms("code(code)", ["code": code], in: frame, onlyOn: page, done: done)
+    func fillCode(_ code: String, onlyOn page: URL, in frame: WKFrameInfo? = nil) -> AnyPublisher<Bool, Never> {
+        callForms("code(code)", ["code": code], in: frame, onlyOn: page)
     }
 
     /// A first step's name alone, picked from the accounts under its box.
-    func fillName(_ user: String, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
-        callForms("name(user)", ["user": user], in: frame, onlyOn: nil, done: done)
+    func fillName(_ user: String, in frame: WKFrameInfo? = nil) -> AnyPublisher<Bool, Never> {
+        callForms("name(user)", ["user": user], in: frame, onlyOn: nil)
     }
 
     /// One of the page script's calls, its values handed over as arguments,
@@ -314,44 +314,46 @@ extension Tab {
     /// first checks it is still that origin — scheme, host and port, as
     /// `fillContact` does; a page or frame that can't be checked gets nothing.
     private func callForms(_ call: String, _ values: [String: Any], in frame: WKFrameInfo? = nil,
-                           onlyOn page: URL?, done: ((Bool) -> Void)?) {
+                           onlyOn page: URL?) -> AnyPublisher<Bool, Never> {
         var origin = ""
         if let frame, !frame.isMainFrame {
             let frameOrigin = frame.securityOrigin
-            guard !frameOrigin.host.isEmpty else { done?(false); return }
+            guard !frameOrigin.host.isEmpty else { return Just(false).eraseToAnyPublisher() }
             origin = CardGate.origin(scheme: frameOrigin.protocol, host: frameOrigin.host, port: frameOrigin.port)
         } else if let page {
-            guard let known = Self.origin(of: page) else { done?(false); return }
+            guard let known = Self.origin(of: page) else { return Just(false).eraseToAnyPublisher() }
             origin = known
         }
         let arguments = values.merging(["origin": origin]) { own, _ in own }
-        web.callInSearch("""
+        return web.callResult("""
             if (origin && location.origin !== origin) return false;
             return !!(window.__officeForms && window.__officeForms.\(call));
-            """, arguments: arguments, in: frame) { done?(($0 as? Bool) ?? false) }
+            """, arguments: arguments, in: frame)
+            .map { ($0 as? Bool) ?? false }
+            .eraseToAnyPublisher()
     }
 
     /// Your card's details, picked from under a box for one, into the
     /// boxes of its form: `fields` by kind, as autocomplete names them.
-    /// `done` hears whether any box took one. `alone`: the box with the
+    /// Reports whether any box took one. `alone`: the box with the
     /// caret only, not the rest of its form. `box`: the page's number for
     /// the box the list hung from. `onlyOn`: the page the list was made
     /// for, whose origin, port and all, the page has to still be. `flash`:
     /// the boxes it fills flash in the accent colour (MeCard.tint).
     func fillContact(_ fields: [String: String], alone: Bool = false, box: Int? = nil, onlyOn page: URL? = nil,
-                     flash: Bool = false, done: ((Bool) -> Void)? = nil) {
+                     flash: Bool = false) -> AnyPublisher<Bool, Never> {
         var origin = ""
         if let page {
-            guard let known = Self.origin(of: page) else { done?(false); return }
+            guard let known = Self.origin(of: page) else { return Just(false).eraseToAnyPublisher() }
             origin = known
         }
         let tint: Any = flash ? MeCard.tint : NSNull()
-        web.callInSearch("""
+        return web.callResult("""
             if (origin && location.origin !== origin) return false;
             return !!(window.__officeForms && window.__officeForms.contact(card, alone, box, tint) > 0);
-            """, arguments: ["origin": origin, "card": fields, "alone": alone, "box": box.map { $0 as Any } ?? NSNull(), "tint": tint]) {
-            done?(($0 as? Bool) ?? false)
-        }
+            """, arguments: ["origin": origin, "card": fields, "alone": alone, "box": box.map { $0 as Any } ?? NSNull(), "tint": tint])
+            .map { ($0 as? Bool) ?? false }
+            .eraseToAnyPublisher()
     }
 
     /// A page's origin as the page itself gives it (location.origin):
