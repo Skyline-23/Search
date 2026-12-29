@@ -8,7 +8,7 @@ import XCTest
 /// production watcher, read a system credential or restore a real session.
 @MainActor
 extension XCTestCase {
-    func isolatedApplication(in root: URL? = nil) -> AppDependencies {
+    func isolatedApplication(in root: URL? = nil, deletion: (any ProfileDeleting)? = nil) -> AppDependencies {
         let id = UUID().uuidString
         let domain = "windows-\(id)"
         let store = UserDefaults(suiteName: domain)!
@@ -22,7 +22,7 @@ extension XCTestCase {
         let dev = DevMode(store: store)
         let media = MediaKeysKeeper(watching: false)
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
-        let directory = ProfileFixture([.first()], settings: store).make()
+        let directory = ProfileFixture([.first()], settings: store).make(deletion: deletion)
         addTeardownBlock { @MainActor in
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)

@@ -9,7 +9,7 @@ import XCTest
 private typealias BrowserTab = Search.Tab
 
 @MainActor
-final class DownloadLifecycleTests: XCTestCase {
+final class DownloadLifecycleTests: StoredPageTestCase {
     private var browser: Browser!
     private var fixture: LocalDownloadServer!
     private var downloadFolder: URL!
@@ -23,23 +23,13 @@ final class DownloadLifecycleTests: XCTestCase {
         super.setUp()
     }
 
-    override class func tearDown() {
-        Disk.drain()
-        if let world = Store.world {
-            let suite = "com.officecommun.search.test.\(world)"
-            UserDefaults.standard.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: Store.folder)
-        }
-        super.tearDown()
-    }
-
     override func setUp() async throws {
         try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
 
         fixture = try LocalDownloadServer()
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.history.forget()
         browser.loot.forgetAll()
 
@@ -80,7 +70,11 @@ final class DownloadLifecycleTests: XCTestCase {
         fixture?.stop()
         try? nothingShown()
         window?.orderOut(nil)
+        window?.contentView = nil
         window?.close()
+        browser?.closeAll()
+        browser = nil
+        page = nil
         if let downloadFolder { try? FileManager.default.removeItem(at: downloadFolder) }
         try await super.tearDown()
     }
@@ -357,7 +351,7 @@ final class DownloadLifecycleTests: XCTestCase {
     }
 
     func testAPrivateDownloadIsCountedThoughItHasNoRow() async throws {
-        let privateSource = Tab(shy: true)
+        let privateSource = Tab(services: testWindows.pageServices, shy: true)
         let tab = browser.open(URL(string: "about:blank")!, foreground: true, from: privateSource)
         page = tab
         window.contentView = tab.web
@@ -406,7 +400,7 @@ final class DownloadLifecycleTests: XCTestCase {
     }
 
     func testPrivateDownloadNeverEntersSharedEntriesHistoryOrCompletedList() async throws {
-        let privateSource = Tab(shy: true)
+        let privateSource = Tab(services: testWindows.pageServices, shy: true)
         let tab = browser.open(URL(string: "about:blank")!, foreground: true, from: privateSource)
         page = tab
         window.contentView = tab.web
@@ -455,7 +449,7 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertEqual(browser.announcedSymbol, "checkmark.circle.fill")
         browser.loot.forgetAll()
 
-        let shy = browser.open(URL(string: "about:blank")!, foreground: true, from: Tab(shy: true))
+        let shy = browser.open(URL(string: "about:blank")!, foreground: true, from: Tab(services: testWindows.pageServices, shy: true))
         browser.webView(shy.web, saveDataToFile: pdf, suggestedFilename: "shy.pdf",
                         mimeType: "application/pdf", originatingURL: address)
         XCTAssertEqual(browser.announcement, "Saved shy.pdf")
@@ -489,7 +483,7 @@ final class DownloadLifecycleTests: XCTestCase {
 
         // Gone from the file too, or the next launch would offer it again.
         Disk.drain()
-        let written = try JSONDecoder().decode([Keep].self, from: Data(contentsOf: Store.file("downloads.json")))
+        let written = try JSONDecoder().decode([Keep].self, from: Data(contentsOf: testFolder.appendingPathComponent("downloads.json")))
         XCTAssertEqual(written.count, 1)
         XCTAssertNil(written.first?.address)
     }
@@ -694,19 +688,19 @@ final class DownloadLifecycleTests: XCTestCase {
 /// #2118 review: a profile deleted while one of its downloads still comes in
 /// gets no downloads file back when it lands.
 @MainActor
-final class DeletedProfileDownloadsTests: XCTestCase {
+final class DeletedProfileDownloadsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testDeletingAProfileReleasesOnlyItsButtonEvenAfterALateLookup() {
-        let profile = Profiles.shared.add(named: "Downloads test")
-        let fetches = Shared.fetches
+        let profile = testWindows.directory.profiles.add(named: "Downloads test")
+        let fetches = testWindows.fetches
         let personal = fetches.gauge(of: Profile.personalID)
         weak var gauge = fetches.gauge(of: profile.id)
         XCTAssertNotNil(gauge)
-        Profiles.shared.delete(profile.id)
+        testWindows.directory.profiles.delete(profile.id)
         XCTAssertNil(gauge)
         gauge = fetches.gauge(of: profile.id)
         XCTAssertNil(gauge, "a late lookup cannot restore the cached button")
@@ -715,12 +709,12 @@ final class DeletedProfileDownloadsTests: XCTestCase {
 
     func testADeletedProfilesListIsNeverWrittenAgain() {
         let kept = UUID(), gone = UUID()
-        XCTAssertTrue(Shared.fetches.lists.list(for: kept).persists)
-        Shared.fetches.retire(profile: gone)
-        let late = Shared.fetches.lists.list(for: gone)
+        XCTAssertTrue(testWindows.fetches.lists.list(for: kept).persists)
+        testWindows.fetches.retire(profile: gone)
+        let late = testWindows.fetches.lists.list(for: gone)
         XCTAssertFalse(late.persists)
         late.add(Keep(name: "late.zip", from: "example.com", path: "/nowhere/late.zip", date: Date(), address: nil))
-        XCTAssertTrue(Shared.fetches.lists.list(for: gone) === late)
-        XCTAssertTrue(Shared.fetches.lists.list(for: Profile.personalID).persists)
+        XCTAssertTrue(testWindows.fetches.lists.list(for: gone) === late)
+        XCTAssertTrue(testWindows.fetches.lists.list(for: Profile.personalID).persists)
     }
 }

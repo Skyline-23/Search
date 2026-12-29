@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
     let prefix = UUID().uuidString
-    let personal = WKWebsiteDataStore.nonPersistent()
+    let personal: WKWebsiteDataStore
     var settings: UserDefaults
     var saved: [Space]
     var profiles: [Profile] = [.personal]
@@ -17,14 +17,16 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     var announcements = [[Space]]()
     var acceptsSave = true
 
-    init(_ spaces: [Space], settings: UserDefaults = Store.settings) {
+    init(_ spaces: [Space], settings: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!,
+         personal: WKWebsiteDataStore? = nil) {
+        self.personal = personal ?? .nonPersistent()
         saved = spaces
         self.settings = settings
     }
 
     func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
     func attach(_ store: WKWebsiteDataStore, profile: UUID) {}
-    func isPersonal(_ id: UUID) -> Bool { false }
+    func isPersonal(_ id: UUID) -> Bool { personal.identifier == id }
     func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
     func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
     func openHistory(_ file: String) -> History { History(file: prefix + file, read: { _ in nil }) }
@@ -48,9 +50,9 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
 
     func remove(_ id: UUID) { XCTFail("Unexpected profile removal") }
 
-    func make() -> ProfileDirectory {
+    func make(deletion: (any ProfileDeleting)? = nil) -> ProfileDirectory {
         let directory = ProfileDirectory(websites: WebsiteStores(data: self), libraries: ProfileLibraries(files: self),
-                                         storage: self, deletion: self)
+                                         storage: self, deletion: deletion ?? self)
         receipt = directory.changes.sink { [weak self] in self?.announcements.append($0) }
         return directory
     }
@@ -88,4 +90,23 @@ func benchmarkBookmarks(pageCount: Int) throws -> [Bookmark] {
         }
         return Bookmark.folder("Folder \(folder)", pages)
     }
+}
+
+/// Run real profile retirement against the fixture's windows and stores.
+/// System integrations and on-disk backups are outside this graph.
+@MainActor
+final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
+    weak var windows: Browsers?
+
+    func remove(_ id: UUID) {
+        guard let windows else { return XCTFail("Profile removal lost its test registry") }
+        ProfileRemoval(windows: windows, cleanup: self).remove(id)
+    }
+
+    func discardPanels() { windows?.all.first?.windowTools.panels().forgetKept() }
+    func eraseSpace(_ id: UUID) {}
+    func eraseBackups(_ spaces: [UUID]) {}
+    func eraseExtensions(_ profile: UUID) {}
+    func forgetSignIns(_ profile: UUID) {}
+    func eraseClosedTabs(_ profile: UUID) {}
 }

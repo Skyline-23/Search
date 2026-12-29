@@ -6,7 +6,7 @@ import XCTest
 /// Files a page makes itself and saves by clicking a link of its own, as a
 /// bank's statement does: a blob: address let go the moment it was clicked.
 @MainActor
-final class PageMadeDownloadTests: XCTestCase {
+final class PageMadeDownloadTests: StoredPageTestCase {
     private var browser: Browser!
     private var server: LocalDownloadServer!
     private var window: NSWindow!
@@ -24,7 +24,7 @@ final class PageMadeDownloadTests: XCTestCase {
         for name in ["downloads", "picked"] {
             try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
         }
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.downloads = root.appendingPathComponent("downloads")
         browser.prefs.asksWhereToSave = false
         browser.loot.forgetAll()
@@ -45,7 +45,11 @@ final class PageMadeDownloadTests: XCTestCase {
         Browser.picksForTest = nil
         Browser.checksFolderForTest = nil
         server.stop()
+        window.contentView = nil
         window.close()
+        browser.closeAll()
+        tab = nil
+        browser = nil
         try? refuse(false)
         try? FileManager.default.removeItem(at: root)
         try await super.tearDown()

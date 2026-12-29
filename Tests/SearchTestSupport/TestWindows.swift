@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
@@ -19,9 +20,11 @@ extension Browsers {
 extension XCTestCase {
     func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil, folder: URL? = nil,
                          configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
-        var app = isolatedApplication(in: folder)
+        let deletion = TestProfileDeletion()
+        var app = isolatedApplication(in: folder, deletion: deletion)
         configure(&app)
         let registry = Browsers.isolated(records: records, input: input, application: app)
+        deletion.windows = registry
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
             for browser in registry.all.reversed() { registry.discard(browser) }
@@ -98,8 +101,8 @@ extension XCTestCase {
 
 /// Share services only between windows created by the same test.
 class WindowTestCase: XCTestCase {
-    private let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    private var registry: Browsers?
+    let testFolder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    fileprivate var registry: Browsers?
 
     // XCTest runs teardown blocks *before* tearDown(). A case closing a
     // window there still needs its registry, even after its blocks ran.
@@ -114,13 +117,42 @@ class WindowTestCase: XCTestCase {
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()
-        let windows = isolatedWindows(folder: folder, configure: configure)
+        let windows = isolatedWindows(folder: testFolder, configure: configure)
         registry = windows
         return windows
     }
 
     /// Simulate a relaunch with a new model reading the same defaults.
     @MainActor final func reloadedPreferences() -> Preferences {
-        Preferences(store: testWindows.preferences.store, environment: .isolated(in: folder))
+        Preferences(store: testWindows.preferences.store, environment: .isolated(in: testFolder))
+    }
+}
+
+/// A nonpersistent WKWebsiteDataStore is intentionally treated as private
+/// by downloads. Use a unique store only for tests of normal browsing.
+@MainActor
+class StoredPageTestCase: WindowTestCase {
+    private let storeID = UUID()
+
+    override func configure(_ app: inout AppDependencies) {
+        app.directory = ProfileFixture([.first()], settings: app.defaults,
+                                       personal: WKWebsiteDataStore(forIdentifier: storeID)).make()
+    }
+
+    override func tearDown() async throws {
+        registry = nil
+        try await super.tearDown()
+        // Closing the last view returns before WebKit has retired its
+        // network connection. Keep a bound and report any removal error.
+        let deadline = ContinuousClock.now + .seconds(3)
+        while true {
+            do {
+                try await WKWebsiteDataStore.remove(forIdentifier: storeID)
+                return
+            } catch {
+                guard .now < deadline else { throw error }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
     }
 }
