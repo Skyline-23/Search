@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 
 // Live folders, as Arc's: a pin folder filled from a web feed — a blog's
@@ -21,11 +22,11 @@ import AppKit
 @MainActor
 final class LiveFolders {
     private let library: PinLibrary
-    private let enabled: () -> Bool
+    private let preferences: Preferences
 
-    init(library: PinLibrary, enabled: @escaping () -> Bool) {
+    init(library: PinLibrary, preferences: Preferences) {
         self.library = library
-        self.enabled = enabled
+        self.preferences = preferences
     }
 
     /// Arc keeps a live folder short; a column 260 points wide wants it so.
@@ -35,25 +36,22 @@ final class LiveFolders {
     private(set) var failed: Set<UUID> = []
     /// Folders being fetched now: a second Refresh waits for the first.
     private var fetching: Set<UUID> = []
-    private var timer: Timer?
+    private var refreshes: AnyCancellable?
 
     /// At launch: a first fetch once the windows are up, then every half
     /// hour.
     func start() {
-        guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: Self.every, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self else { timer.invalidate(); return }
-                self.refreshAll()
-            }
-        }
-        timer?.tolerance = 5 * 60 // Lets macOS batch this wakeup with others.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.refreshAll() }
+        guard refreshes == nil else { return }
+        let launch = Just(()).delay(for: .seconds(5), scheduler: DispatchQueue.main)
+        let ticks = Timer.publish(every: Self.every, tolerance: 5 * 60, on: .main, in: .default)
+            .autoconnect()
+            .map { _ in () }
+        refreshes = launch.merge(with: ticks).sink { [weak self] in self?.refreshAll() }
     }
 
     /// Every live folder of every space, while the switch is on.
     func refreshAll() {
-        guard enabled() else { return }
+        guard preferences.showsPinFolders else { return }
         for (space, folders) in library.allFolders {
             for folder in folders where folder.isLive { refresh(folder.id, in: space) }
         }
