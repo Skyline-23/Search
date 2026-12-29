@@ -4,6 +4,7 @@ import WebKit
 /// so a window does not start notifications, script control or Contacts.
 @MainActor
 struct WebServices {
+    var articles: any ArticleRendering
     let shield: Shield
     var signIns: any PageSignIns
     var passkeys: any PasskeyHandling

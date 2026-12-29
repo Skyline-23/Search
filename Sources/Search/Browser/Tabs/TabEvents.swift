@@ -11,11 +11,22 @@ protocol TabEventRecipient: AnyObject {
     func pictureItems(for tab: Tab, at url: URL) -> [NSMenuItem]
 }
 
+enum TabNotice {
+    case zoom(Int), noArticle
+
+    var text: String {
+        switch self {
+        case .zoom(let value): return "\(value)%"
+        case .noArticle: return "Nothing to read on this page"
+        }
+    }
+}
+
 enum TabEvent {
     case playback(noisy: Bool, stilled: Bool)
     case remember, blankChanged, twins
     case title(String)
-    case keys, link(String?), zoom(CGFloat)
+    case keys, link(String?), notice(TabNotice)
     case pictureMenu(URL), image(URL, copy: Bool), bookmark, ground, addExtension
     case search(String), goTo(URL), history(URL, foreground: Bool)
     case openLink(URL, Tab.LinkClick), fileLink(URL, blank: Bool), cross(URL)

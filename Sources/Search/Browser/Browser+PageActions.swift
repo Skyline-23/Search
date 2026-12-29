@@ -35,11 +35,7 @@ extension Browser {
 
     func toggleReader() {
         if toLittle("view.reader") { return }
-        guard let tab = active else { return }
-        tab.toggleReader { [weak self] worked in
-            guard !worked else { return }
-            self?.announce("Nothing to read on this page")
-        }
+        active?.toggleReader()
     }
 
     func reloadTargets(fromOrigin: Bool = false) -> [Tab] {

@@ -4,7 +4,7 @@ extension Browser: TabEventRecipient {
     func prepare(_ tab: Tab) {
         tab.delegate = self
         tab.events = tabEvents
-        tab.localZoom = nil
+        tab.localFeedback = nil
         armSwipeClose(tab)
     }
 
@@ -33,11 +33,12 @@ extension Browser: TabEventRecipient {
         case .link(let address):
             guard prefs.showsLinks, visibleTabIDs.contains(tab.id) else { return }
             linkStatus.show(address, over: tab.built)
-        case .zoom(let value):
-            let percent = Int((value * 100).rounded())
-            guard percent != zoomShown else { return }
-            zoomShown = percent
-            announce("\(percent)%")
+        case .notice(let notice):
+            if case .zoom(let percent) = notice {
+                guard percent != zoomShown else { return }
+                zoomShown = percent
+            }
+            announce(notice.text)
         case .pictureMenu(let url): showImageMenu(for: tab, at: url)
         case .image(let url, let copy):
             guard let web = tab.built else { return }

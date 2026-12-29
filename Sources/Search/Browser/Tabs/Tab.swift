@@ -1,6 +1,5 @@
 import Combine
 import ImageIO
-import MarkdownRendering
 import SwiftUI
 import WebKit
 
@@ -220,6 +219,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private(set) var documentGeneration: UInt64 = 0
 
     func didCommit() {
+        readerRequest = nil
         documentGeneration &+= 1
         needsTopColor = true
         // The last page's colour stays until this one's is read: from one
@@ -343,73 +343,29 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// True while the page has been stripped back to its article.
     @Published private(set) var reader = false
 
-    /// Asking the site for its markdown, which can take a moment; a second
-    /// ⇧⌘R meanwhile is the same request, not another.
-    private var seekingTwin = false
+    /// One outstanding request per document. Its subscription is also the
+    /// lifetime of the work if the tab closes, sleeps or leaves this page.
+    private var readerRequest: AnyCancellable?
 
-    /// Leaving reading mode reloads rather than putting the old markup back:
-    /// restoring the HTML gives you a page that looks right and does nothing,
-    /// because every listener the page had was thrown away with it.
-    func toggleReader(_ done: @escaping (Bool) -> Void) {
-        guard isWeb else {
-            done(false)
-            return
-        }
+    func toggleReader() {
+        guard isWeb else { return notify(.noArticle) }
+        // Exiting restores the page's event listeners by reloading it.
         guard !reader else {
             reader = false
             web.reload()
-            done(true)
             return
         }
-        guard !seekingTwin else { return }
-        guard services.prefs.readsTwins else {
-            guess(done)
-            return
-        }
-        seekingTwin = true
-        let view = web
-        let token = loadGeneration
-        let page = view.url
-        view.callAsyncJavaScript(Reader.twin, arguments: [:], in: nil, in: Web.world) { [weak self, weak view] result in
-            guard let self, let view, self.loadGeneration == token, self.built === view, self.seekingTwin else { return }
-            self.seekingTwin = false
-            // Gone somewhere else while the twin was on its way: it belongs
-            // to a page that isn't there any more, and so does the guess.
-            guard view.url == page else { return }
-            guard let found = try? result.get() as? [String: Any],
-                  let text = found["text"] as? String,
-                  let address = (found["url"] as? String).flatMap(URL.init(string:)) else {
-                self.guess(done)
-                return
+        guard readerRequest == nil else { return }
+        let renderer = services.prefs.readsTwins ? services.web.articles : nil
+        let request = ReaderRequest(view: web, renderer: renderer)
+        readerRequest = request.result.sink { [weak self] result in
+            guard let self else { return }
+            readerRequest = nil
+            switch result {
+            case .read: reader = true
+            case .unavailable: notify(.noArticle)
+            case .superseded: break
             }
-            let twin = Markdown.page(text, base: address)
-            guard !twin.html.isEmpty else {
-                self.guess(done)
-                return
-            }
-            let from = (found["from"] as? String).map { $0.isEmpty ? "markdown" : "\($0) · markdown" } ?? "markdown"
-            let arguments: [String: Any] = [
-                "html": twin.html,
-                "title": twin.title ?? found["title"] as? String ?? "",
-                "from": from,
-                "sheet": Reader.sheet,
-                "readerLook": Reader.look.rawValue,
-            ]
-            view.callAsyncJavaScript(Reader.show, arguments: arguments, in: nil, in: Web.world) { [weak self] result in
-                let worked = (try? result.get()) as? String == "read"
-                if worked { self?.reader = true }
-                done(worked)
-            }
-        }
-    }
-
-    /// The page's own article, worked out from the page (see Reader.script).
-    private func guess(_ done: @escaping (Bool) -> Void) {
-        let arguments: [String: Any] = ["sheet": Reader.sheet, "readerLook": Reader.look.rawValue]
-        web.callAsyncJavaScript(Reader.script, arguments: arguments, in: nil, in: .page) { [weak self] result in
-            let worked = (try? result.get()) as? String == "read"
-            if worked { self?.reader = true }
-            done(worked)
         }
     }
 
@@ -639,11 +595,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// stays as sharp at 200% as it was at 100%.
     @Published private(set) var zoom: CGFloat = 1
 
-    /// Only a detached window has its own zoom readout.
-    weak var localZoom: PassthroughSubject<CGFloat, Never>?
+    /// A detached window shows feedback in its own status area.
+    weak var localFeedback: PassthroughSubject<TabNotice, Never>?
 
-    private func reportZoom(_ value: CGFloat) {
-        if let localZoom { localZoom.send(value) } else { report(.zoom(value)) }
+    private func notify(_ message: TabNotice) {
+        if let localFeedback { localFeedback.send(message) } else { report(.notice(message)) }
     }
 
     /// True while something on the page is making noise, so the row can say
@@ -1633,7 +1589,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // read at: kept for the site, 400% of a paper would open its
         // pages at 300%.
         if !pdf { rememberZoom() }
-        reportZoom(wanted)
+        notify(.zoom(Int((wanted * 100).rounded())))
     }
 
     /// WebKit's own limits for a PDF's scale (UnifiedPDFPlugin's minimum and
@@ -1666,14 +1622,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         magnify(to: showsPDF ? 1 : defaultZoom)
         guard web.magnification != 1 else { return }
         web.magnification = 1
-        reportZoom(1)
+        notify(.zoom(100))
     }
 
     private func magnifyOwn(to value: CGFloat) {
         let wanted = min(3, max(0.4, value))
         guard abs(wanted - zoom) > 0.004 else { return }
         zoom = wanted
-        reportZoom(wanted)
+        notify(.zoom(Int((wanted * 100).rounded())))
     }
 
     // MARK: - taking things off the page
@@ -2374,6 +2330,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private var loadGeneration: UInt64 = 0 {
         didSet {
+            readerRequest = nil
             preparingLoad = nil
             waitingForExternal = nil
             stageDeadline = nil
@@ -2823,7 +2780,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         (delegate as? Browser)?.spaceMotion.rowKeys[id] = nil
         TidyTitles.closed(self)
         events = nil
-        localZoom = nil
+        localFeedback = nil
         leave = nil
         if #available(macOS 15.4, *) { extensionOwner.closedAside(self) }
         discard(closing: true)
@@ -3049,7 +3006,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pullRequestPreference = nil
         loadGeneration &+= 1
         typedAddress = nil
-        seekingTwin = false
         currentForm?.discard()
         popupGesture.clear()
         if !blockedPopups.isEmpty { blockedPopups = [] }
