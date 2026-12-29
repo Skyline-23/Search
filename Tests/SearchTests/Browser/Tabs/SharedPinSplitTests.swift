@@ -352,7 +352,6 @@ final class SharedPinSplitTests: XCTestCase {
         XCTAssertEqual(there.tabs.compactMap { id in browser.tabs.first { $0.id == id }?.pinID }, [t[0].pinID, t[2].pinID],
                        "the same two pages")
         browser.switchSpace(to: first)
-        Disk.drain()
 
         let again = browser.loadRow(first)
         defer { again.tabs.forEach { $0.close() } }
@@ -372,7 +371,6 @@ final class SharedPinSplitTests: XCTestCase {
         let pair = try pinnedSplit(tabs[0], tabs[1], in: browser)
         browser.shareEverywhere(tabs[0])
         browser.writeSession(now: true)
-        Disk.drain()
 
         let again = browser.loadRow(first)
         let read = try XCTUnwrap(sharedSplit(again.splits, in: again.tabs), "the row read back has the split")
@@ -385,7 +383,6 @@ final class SharedPinSplitTests: XCTestCase {
         let other = addSpace("Other", to: browser)
         browser.switchSpace(to: other.id)
         browser.switchSpace(to: first)
-        Disk.drain()
         browser.parked.removeValue(forKey: other.id)?.tabs.forEach { $0.close() }
         let before = registry.pins.shared(browser.profileID)
         var heard = 0
@@ -527,7 +524,6 @@ final class SharedPinSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.id, pair.id, "the same split after a trip away")
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.sizes, [0.75, 0.25], "at its sizes")
         browser.writeSession(now: true)
-        Disk.drain()
         let again = browser.loadRow(first)
         let read = again.splits.first { split in split.tabs.allSatisfy { id in again.tabs.first { $0.id == id }?.pin != nil } }
         XCTAssertEqual(read?.sizes, [0.75, 0.25], "read back, its sizes from the session")

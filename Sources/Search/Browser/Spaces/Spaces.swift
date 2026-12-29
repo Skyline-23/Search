@@ -303,7 +303,7 @@ extension Browser {
         } ?? false
         if !returningVideo { leavingSpace() }
         // Off the main thread: the row is parked in memory just below, and
-        // quitting writes whatever is still waiting (Disk.drain). Written at
+        // quitting writes whatever is still waiting (FileWriter.drain). Written at
         // once, a long row held the switch until it was on disk.
         writeSession()
         for tab in tabs where visibleTabIDs.contains(tab.id) { tab.touch() }

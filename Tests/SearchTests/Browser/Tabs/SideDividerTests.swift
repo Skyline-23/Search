@@ -137,11 +137,6 @@ final class SideDividerTests: WindowTestCase {
             (prefs.sidebar, prefs.sideIcons, prefs.sidePosition, prefs.usesTabGroups, prefs.listsPins, prefs.usesSpaces,
              prefs.sharesPins, prefs.bookmarksBar, prefs.bookmarksInSidebar, prefs.pinFolders) = previous
         }
-        Disk.drain()
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-        where name.hasPrefix("session") && name.hasSuffix(".json") {
-            try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
-        }
         let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.tabsLayout = .left

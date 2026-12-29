@@ -276,18 +276,23 @@ final class SpeedBenchTests: WindowTestCase {
     /// A write at once on the main thread, while the history is being written
     /// in the background.
     func testWriteBehindBackground() throws {
-        let big = Store.file("speed-big.json")
-        let small = Store.file("speed-small.json")
+        struct Bytes: FileSnapshot {
+            let data: Data
+            func encoded() -> Data? { data }
+        }
+        let writer = testWindows.journals.writer
+        let big = testFolder.appendingPathComponent("speed-big.json")
+        let small = testFolder.appendingPathComponent("speed-small.json")
         let blob = Data(repeating: 0x61, count: 40_000_000)
         var times: [Double] = []
         for _ in 0..<10 {
-            Disk.write(big) { blob }
+            writer.write(Bytes(data: blob), to: big)
             // Let the background write begin.
             Thread.sleep(forTimeInterval: 0.005)
             let start = CACurrentMediaTime()
-            Disk.write(small, now: true) { Data("{}".utf8) }
+            writer.write(Bytes(data: Data("{}".utf8)), to: small, now: true)
             times.append((CACurrentMediaTime() - start) * 1000)
-            Disk.drain()
+            writer.drain()
         }
         record("writeBehindBackground", ["ms": median(times)])
     }
@@ -307,7 +312,7 @@ final class SpeedBenchTests: WindowTestCase {
         }
         first.switchSpace(to: home)
         first.flushSession()
-        Disk.drain()
+        testWindows.journals.writer.drain()
         var times: [Double] = []
         for _ in 0..<5 {
             let start = CACurrentMediaTime()

@@ -193,7 +193,6 @@ final class LeaveSplitTests: WindowTestCase {
         XCTAssertEqual(order(browser.tabs.filter { $0.pin != nil }), [1, 3, 2], "after the other two among the pins")
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[3].id], "the other two still a pinned split")
         browser.writeSession(now: true)
-        Disk.drain()
         let defs = testWindows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.map(\.id), [t[1].pinID, t[3].pinID, t[2].pinID], "pins.json has them in the row's order")
         XCTAssertEqual(defs.map(\.pair), [pair.id, pair.id, nil], "the first two one split, the third a pin alone")
@@ -222,7 +221,6 @@ final class LeaveSplitTests: WindowTestCase {
         XCTAssertEqual(order(browser.tabs.filter { $0.pin != nil }), [1, 3, 2, 4], "the middle pin between the others and the lone one")
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[3].id], "the other two still a pinned split")
         browser.writeSession(now: true)
-        Disk.drain()
         let defs = testWindows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.map(\.id), [t[1].pinID, t[3].pinID, t[2].pinID, t[4].pinID], "pins.json in the row's order")
         XCTAssertEqual(defs.map(\.pair), [pair.id, pair.id, nil, nil], "the other two one split, the others pins alone")
@@ -340,7 +338,6 @@ final class LeaveSplitTests: WindowTestCase {
     /// its file (and pins.json), its tabs closed after the test.
     private func relaunch(_ browser: Browser) -> Parked {
         browser.writeSession(now: true)
-        Disk.drain()
         let row = browser.loadRow(browser.spaceID)
         read += row.tabs
         return row

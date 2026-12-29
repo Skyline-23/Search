@@ -55,7 +55,6 @@ enum TestWorld {
     /// which macOS keeps in ~/Library/Preferences whatever the home.
     private final class Cleanup: NSObject, XCTestObservation {
         func testBundleDidFinish(_ testBundle: Bundle) {
-            Disk.drain()
             try? FileManager.default.removeItem(at: home)
             if let world = Store.world {
                 let suite = "com.officecommun.search.test.\(world)"

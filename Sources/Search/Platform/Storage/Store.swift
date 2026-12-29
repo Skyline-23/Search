@@ -255,7 +255,7 @@ enum Backups {
         }
     }
 
-    // A write killed before its rename (Disk.write) leaves
+    // A write killed before its rename (FileWriter.write) leaves
     // `.<name>.<turn>.writing` with the same rows, and Clear History should
     // take it too. One untouched for a minute is a dead run's: a
     // write of this one fills its own in well under that, and losing it
@@ -465,82 +465,5 @@ extension Store {
             fresh.set(frame, forKey: "NSWindow Frame search")
         }
         fresh.set(true, forKey: "carried")
-    }
-}
-
-/// Files written in the background, one at a time and the newest last.
-///
-/// Each save used to go to a concurrent queue on its own: two saves of the
-/// same file a moment apart could land in either order, and the session
-/// written at quit could be overwritten by an older one still on its way —
-/// yesterday's tabs coming back instead of today's. Here every write joins
-/// one serial queue, and a write that a newer one of the same file has
-/// overtaken is dropped, including when the newer one was written at once
-/// on the way out.
-enum Disk {
-    private static let queue = DispatchQueue(label: "search.disk", qos: .utility)
-    private static let lock = NSLock()
-    /// The newest write asked for, by file.
-    nonisolated(unsafe) private static var newest: [URL: Int] = [:]
-    nonisolated(unsafe) private static var count = 0
-
-    /// `encode` runs where the write does. `now` writes on the calling
-    /// thread: quitting doesn't wait for a queue.
-    static func write(_ file: URL, now: Bool = false, _ encode: @escaping @Sendable () -> Data?) {
-        lock.lock()
-        count += 1
-        let turn = count
-        newest[file] = turn
-        lock.unlock()
-        // Overtaken: something newer of this file was asked for since.
-        let current: @Sendable () -> Bool = {
-            lock.lock()
-            defer { lock.unlock() }
-            return newest[file] == turn
-        }
-        let put: @Sendable () -> Void = {
-            guard current(), let data = encode() else { return }
-            // Written beside it with no lock held, and only put in its place
-            // under the lock: held for the whole write, a write at once on the
-            // main thread waited for whatever was being written in the
-            // background — the whole history, say.
-            let folder = file.deletingLastPathComponent()
-            let aside = folder.appendingPathComponent(".\(file.lastPathComponent).\(turn).writing")
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard (try? data.write(to: aside)) != nil else { return }
-            // What it replaces, kept first (idea 1458).
-            Backups.before(replacing: file, with: data.count)
-            lock.lock()
-            defer { lock.unlock() }
-            if newest[file] == turn, rename(aside.path, file.path) == 0 {
-                // Under the lock, so the latest copy is the newest write's;
-                // only the few small files Backups keeps.
-                Backups.wrote(file, data)
-                return
-            }
-            try? FileManager.default.removeItem(at: aside)
-        }
-        if now { put() } else { queue.async(execute: put) }
-    }
-
-    /// The file gone, after any write of it already asked for — and none
-    /// asked for before this lands it again.
-    static func remove(_ file: URL) {
-        lock.lock()
-        count += 1
-        let turn = count
-        newest[file] = turn
-        lock.unlock()
-        queue.async {
-            lock.lock()
-            defer { lock.unlock() }
-            guard newest[file] == turn else { return }
-            try? FileManager.default.removeItem(at: file)
-        }
-    }
-
-    /// Everything asked for so far, written — for the way out.
-    static func drain() {
-        queue.sync {}
     }
 }

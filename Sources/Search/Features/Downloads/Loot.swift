@@ -120,7 +120,7 @@ final class Loot: ObservableObject {
     private func save() {
         guard persists else { return }
         let snapshot = kept
-        // One after another, the newest last (see Disk).
+        // One after another, the newest last (see FileWriter).
         writer.writeJSON(snapshot, to: file)
     }
 }

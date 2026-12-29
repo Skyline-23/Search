@@ -410,7 +410,7 @@ final class ImportFileTests: WindowTestCase {
             }
             if let previousRecords { testWindows.preferences.store.set(previousRecords, forKey: "import.records") }
             else { testWindows.preferences.store.removeObject(forKey: "import.records") }
-            Disk.drain()
+            testWindows.journals.writer.drain()
         }
 
         let source = ImportSource.chromium(Chromium.Source(

@@ -160,7 +160,7 @@ final class BookmarkFolderMemoryTests: WindowTestCase {
         XCTAssertEqual(a.lastFolder, work.id)
         XCTAssertNil(b.lastFolder)
         b.lastFolder = home.id
-        // Read back from its file, once the write of it on the Disk queue
+        // Read back from its file, once the write of it on the file writer
         // has landed: behind a slow write of another file, it hadn't yet.
         library.writer.drain()
         XCTAssertEqual(library.bookmarks("bookmarks-a.json").lastFolder, work.id, "kept across launches")

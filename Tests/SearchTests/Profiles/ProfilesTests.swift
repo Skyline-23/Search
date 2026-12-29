@@ -178,12 +178,12 @@ final class ProfilesTests: ProfileFileTestCase {
         testWindows.directory.libraries.history(.profile(made.id)).record(url, title: "Gone")
         testWindows.directory.libraries.history(.profile(made.id)).settle()
         testWindows.directory.profiles.delete(made.id)
-        Disk.drain()
+        testWindows.journals.writer.drain()
         // The save waits a moment (History.save); it must not bring the file back.
         let pause = expectation(description: "save window")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { pause.fulfill() }
         wait(for: [pause], timeout: 4)
-        Disk.drain()
+        testWindows.journals.writer.drain()
         XCTAssertFalse(testWindows.directory.profiles.list.contains { $0.id == made.id })
         XCTAssertTrue(testWindows.directory.spaces(of: made.id).isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file("history-\(made.id.uuidString).json").path))

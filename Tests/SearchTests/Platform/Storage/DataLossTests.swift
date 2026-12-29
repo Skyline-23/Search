@@ -178,7 +178,7 @@ final class DataLossTests: ProfileFileTestCase {
         testWindows.directory.replace(testWindows.directory.allSpaces())
         testWindows.directory.replace(testWindows.directory.allSpaces())
         testWindows.directory.profiles.delete(made.id)
-        Disk.drain()
+        testWindows.journals.writer.drain()
         let left = (files.enumerator(atPath: Backups.folder.path)?.allObjects as? [String]) ?? []
         XCTAssertFalse(left.contains { $0.contains(theirs.uuidString) }, "\(left)")
         XCTAssertTrue(left.contains { $0.hasSuffix("session-\(other.uuidString).json") }, "\(left)")

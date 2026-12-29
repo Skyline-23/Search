@@ -47,7 +47,6 @@ final class UpdateQuitTabsTests: WindowTestCase {
     /// What applicationWillTerminate does for this window, then the app gone.
     private func quit(_ browser: Browser) {
         browser.flushSession()
-        Disk.drain()
         browser.closeAll()
     }
 
