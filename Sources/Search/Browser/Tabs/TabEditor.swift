@@ -1,5 +1,5 @@
 import Combine
-import Foundation
+import AppKit
 
 /// The editable tab can differ from the selected one, especially while a menu or
 /// delayed double click is pending.
@@ -7,6 +7,7 @@ import Foundation
 final class TabEditor {
     // These follow the edit across replacement fields. Keep them with
     // this browser so a later window cannot inherit a stale subscription.
+    weak var field: NSView?
     var offersWatch: AnyCancellable?
     var siteCardWatch: AnyCancellable?
     /// The address the edit began with: nothing is offered for that.

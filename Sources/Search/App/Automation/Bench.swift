@@ -3629,10 +3629,10 @@ final class Bench {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     let selected = editor.selectedRange()
                     var shot = ""
-                    if let path = request["picture"] as? String, TabOffersPanel.picture(to: path) { shot = path }
+                    if let path = request["picture"] as? String, browser.popovers.tabOffers.picture(to: path, in: browser) { shot = path }
                     answer(["field": field.stringValue, "selected": [selected.location, selected.length],
                             "offers": browser.tabOffers.map { "\($0.key) | \($0.url.absoluteString)" },
-                            "picked": browser.tabPicked ?? -1, "listShown": TabOffersPanel.isShown,
+                            "picked": browser.tabPicked ?? -1, "listShown": browser.popovers.tabOffers.isShown(in: browser),
                             "editing": browser.editingTab != nil, "draft": browser.tabDraft,
                             "active": browser.active?.address?.absoluteString ?? "", "picture": shot])
                 }

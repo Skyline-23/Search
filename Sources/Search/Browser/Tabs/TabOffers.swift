@@ -13,56 +13,66 @@ import SwiftUI
 // row is only a click.
 
 @MainActor
-enum TabOffersPanel {
-    private static var panel: Panel?
-    private static var host: Host?
-    private static weak var anchor: NSView?
+final class TabOffersPanel {
+    private var panel: TabEditPanel?
+    private weak var owner: Browser?
+    private var waiting: AnyCancellable?
 
-    /// The field the address is being typed in. SwiftUI can make it more
-    /// than once as the edit begins, so the list follows the latest one.
-    static func follow(_ browser: Browser, anchor field: NSView) {
-        anchor = field
+    /// Follow an edit across field replacements (#2676). If a second
+    /// window starts a search, the first window's late empty result may
+    /// only dismiss its own list.
+    func follow(_ browser: Browser, anchor field: NSView) {
+        browser.tabEditor.field = field
         guard browser.tabEditor.offersWatch == nil else { return }
         browser.tabEditor.offersWatch = browser.$tabOffers
             .map(\.isEmpty)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak browser] empty in
-                MainActor.assumeIsolated {
-                    guard let browser else { return }
-                    if empty || browser.editingTab == nil { hide() } else { show(browser, tries: 0) }
+            .sink { [weak self, weak browser] empty in
+                guard let self, let browser, empty == browser.tabOffers.isEmpty else { return }
+                guard !empty, browser.editingTab != nil else { return self.hide(for: browser) }
+                if self.owner !== browser {
+                    self.dismiss()
+                    self.owner = browser
                 }
+                if self.panel == nil, self.waiting == nil { self.show(browser, tries: 0) }
             }
     }
 
-    static var isShown: Bool { panel != nil }
+    func isShown(in browser: Browser) -> Bool { owner === browser && panel != nil }
 
     /// The list as drawn, for the bench: never on a screen it wasn't already on.
-    static func picture(to path: String) -> Bool {
+    func picture(to path: String, in browser: Browser) -> Bool {
+        guard owner === browser else { return false }
         guard let view = panel?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: URL(fileURLWithPath: path))) != nil
     }
 
-    private static func show(_ browser: Browser, tries: Int) {
-        guard panel == nil, !browser.tabOffers.isEmpty, browser.editingTab != nil else { return }
+    private func show(_ browser: Browser, tries: Int) {
+        guard owner === browser, panel == nil, !browser.tabOffers.isEmpty, browser.editingTab != nil else { return }
         // The field with the caret in it is the one on screen; failing that,
         // the latest one made, once it is in its window.
         let focused = (browser.window?.firstResponder as? NSTextView)?.delegate as? NSTextField
-        guard let field = focused ?? anchor, let window = field.window else {
+        guard let field = focused ?? browser.tabEditor.field, let window = field.window else {
             if tries < 15 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { show(browser, tries: tries + 1) }
+                waiting = Just(()).delay(for: .milliseconds(30), scheduler: DispatchQueue.main)
+                    .sink { [weak self, weak browser] in
+                        guard let self, let browser else { return }
+                        self.waiting = nil
+                        self.show(browser, tries: tries + 1)
+                    }
             }
             return
         }
         let spot = window.convertToScreen(field.convert(field.bounds, to: nil))
         // As wide as the field and the card's margin either side, within reason.
         let width = min(max(spot.width + 24, 320), 460)
-        let host = Host(rootView: AnyView(TabOffersList(browser: browser).environment(\.searchMotion, browser.prefs.motion).frame(width: width)))
+        let host = TabPanelContent(rootView: AnyView(TabOffersList(browser: browser).environment(\.searchMotion, browser.prefs.motion).frame(width: width)))
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
-        let panel = Panel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = TabEditPanel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = host
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -83,43 +93,20 @@ enum TabOffersPanel {
         }
         panel.setFrameOrigin(origin)
         // Fewer rows or more as you type, the edge nearest the field kept.
-        host.onResize = { [weak panel] fitted in
-            guard let panel, fitted.height > 0, panel.frame.size != fitted else { return }
-            var frame = panel.frame
-            if !above { frame.origin.y += frame.height - fitted.height }
-            frame.size = fitted
-            panel.setFrame(frame, display: true)
-        }
+        panel.follow(host, above: above)
         window.addChildWindow(panel, ordered: .above)
         self.panel = panel
-        self.host = host
     }
 
-    static func hide() {
-        guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
-        self.panel = nil
-        host = nil
+    func hide(for browser: Browser) {
+        if owner === browser { dismiss() }
     }
 
-    private final class Panel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
-    }
-
-    /// Takes the first click though its window never becomes key, and says
-    /// when the list changes size.
-    private final class Host: NSHostingView<AnyView> {
-        var onResize: ((NSSize) -> Void)?
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func layout() {
-            super.layout()
-            let fitted = fittingSize
-            let size = NSSize(width: ceil(fitted.width), height: ceil(fitted.height))
-            guard size != frame.size else { return }
-            DispatchQueue.main.async { [weak self] in self?.onResize?(size) }
-        }
+    private func dismiss() {
+        waiting = nil
+        owner = nil
+        panel?.dismiss()
+        panel = nil
     }
 }
 
