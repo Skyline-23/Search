@@ -108,6 +108,27 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertEqual(first.permissions(source)[site] as? Bool, true)
     }
 
+    func testPreferenceEffectsAreSynchronousLocalAndCancellable() {
+        let first = PreferenceEnvironment.isolated
+        let other = PreferenceEnvironment.isolated
+        let one = isolatedPreferences(environment: first)
+        let two = isolatedPreferences(environment: other)
+        var sent = [Bool]()
+        let subscription = first.effects.sink {
+            if case .spotify(let on) = $0 {
+                XCTAssertEqual(one.store.bool(forKey: SpotifyPlayer.settingKey), on)
+                sent.append(on)
+            }
+        }
+        two.showsSpotifyPlayer = true
+        XCTAssertTrue(sent.isEmpty)
+        one.showsSpotifyPlayer = true
+        XCTAssertEqual(sent, [true])
+        subscription.cancel()
+        one.showsSpotifyPlayer = false
+        XCTAssertEqual(sent, [true])
+    }
+
     func testCaptureEventsDoNotReachTheNextApplicationOrReplayAPage() {
         let first = isolatedWindows(), next = isolatedWindows()
         var calls = 0

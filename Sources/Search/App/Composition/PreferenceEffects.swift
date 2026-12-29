@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 extension Preferences {
     convenience init() {
@@ -14,14 +15,16 @@ extension PreferenceEnvironment {
     private static let addressMark = SwitchMark(service: "com.officecommun.search.scripting.setURL")
 
     static var live: Self {
-        Self(testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: Store.folder),
-             permitted: permitted, authorize: authorize, forgetAgents: { AgentAccess.live.trust.forgetAll() },
-             downloads: downloads,
-             darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
-             multipleProfiles: { Profiles.shared.several },
-             entitledToPasskeys: { Preferences.entitledToPasskeys },
-             spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
-             inlinePredictions: { Preferences.macPredicts }, apply: apply)
+        var input = Self(testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: Store.folder),
+                         permitted: permitted, authorize: authorize, forgetAgents: { AgentAccess.live.trust.forgetAll() },
+                         downloads: downloads,
+                         darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
+                         multipleProfiles: { Profiles.shared.several },
+                         entitledToPasskeys: { Preferences.entitledToPasskeys },
+                         spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
+                         inlinePredictions: { Preferences.macPredicts })
+        input.delivery = input.effects.sink(receiveValue: apply)
+        return input
     }
 
     private static func permitted(_ permission: Permission) -> Bool {

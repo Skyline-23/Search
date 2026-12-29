@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Inputs that cannot be read from the preference domain. Checking an
@@ -18,7 +19,10 @@ struct PreferenceEnvironment {
     var entitledToPasskeys: () -> Bool
     var spellingCorrection: () -> Bool
     var inlinePredictions: () -> Bool
-    var apply: (Effect) -> Void
+    /// An owner observes only the events from its own preferences.
+    /// Delivery stays synchronous so the effect follows the stored change.
+    let effects = PassthroughSubject<Effect, Never>()
+    var delivery: AnyCancellable?
 
     /// Typed outputs, delivered synchronously. Some must reach WebKit
     /// before the first page exists. Changes to the same setting later

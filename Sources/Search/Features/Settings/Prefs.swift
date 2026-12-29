@@ -442,7 +442,7 @@ final class Preferences: ObservableObject {
     @Published var look: Look {
         didSet {
             store.set(look.rawValue, forKey: "look")
-            environment.apply(.appearance(look))
+            environment.effects.send(.appearance(look))
         }
     }
     /// View › Toggle Dark Mode: from what is on screen now to the other, so
@@ -721,7 +721,7 @@ final class Preferences: ObservableObject {
     @Published var showsSpotifyPlayer: Bool {
         didSet {
             store.set(showsSpotifyPlayer, forKey: SpotifyPlayer.settingKey)
-            environment.apply(.spotify(showsSpotifyPlayer))
+            environment.effects.send(.spotify(showsSpotifyPlayer))
         }
     }
     /// Thin, or taller with the album cover and two lines (Spotify.swift).
@@ -825,7 +825,7 @@ final class Preferences: ObservableObject {
     @Published var scrollbarsFade: Bool {
         didSet {
             store.set(scrollbarsFade, forKey: "scrollbars.fade")
-            environment.apply(.scrollbars(scrollbarsFade))
+            environment.effects.send(.scrollbars(scrollbarsFade))
         }
     }
     /// How wide it is before the tabs across the top.
@@ -1271,7 +1271,7 @@ final class Preferences: ObservableObject {
     @Published var screenshotsInDownloads: Bool {
         didSet {
             store.set(screenshotsInDownloads, forKey: Screenshots.key)
-            environment.apply(.screenshots(screenshotsInDownloads))
+            environment.effects.send(.screenshots(screenshotsInDownloads))
         }
     }
     /// Tab titles in full ink (black or white) instead of the soft greys
@@ -1339,7 +1339,7 @@ final class Preferences: ObservableObject {
     @Published var keepsSignIns: Bool {
         didSet {
             store.set(keepsSignIns, forKey: "sites.keep")
-            environment.apply(.cookies(keepsSignIns))
+            environment.effects.send(.cookies(keepsSignIns))
         }
     }
     /// Global Privacy Control sent with every request (see Privacy.swift).
@@ -1352,7 +1352,7 @@ final class Preferences: ObservableObject {
     @Published var triesHTTPSFirst: Bool {
         didSet {
             store.set(triesHTTPSFirst, forKey: "privacy.httpsFirst")
-            environment.apply(.https(triesHTTPSFirst))
+            environment.effects.send(.https(triesHTTPSFirst))
         }
     }
     /// Wi-Fi that wants a sign-in first (see CaptivePortal.swift): a bar at
@@ -1361,7 +1361,7 @@ final class Preferences: ObservableObject {
     @Published var detectsCaptivePortals: Bool {
         didSet {
             store.set(detectsCaptivePortals, forKey: "network.captivePortal")
-            environment.apply(.portal(detectsCaptivePortals))
+            environment.effects.send(.portal(detectsCaptivePortals))
         }
     }
     /// Ad-click IDs taken off links before the page loads (see
@@ -1369,7 +1369,7 @@ final class Preferences: ObservableObject {
     @Published var removesClickIDs: Bool {
         didSet {
             store.set(removesClickIDs, forKey: "privacy.clickIDs")
-            environment.apply(.clickIDs(removesClickIDs))
+            environment.effects.send(.clickIDs(removesClickIDs))
         }
     }
     /// Whether sites may ask for a passkey here. Off sends them to the
@@ -1460,7 +1460,7 @@ final class Preferences: ObservableObject {
     @Published var asksBeforeFilling: Bool {
         didSet {
             store.set(asksBeforeFilling, forKey: "passwords.fill.prove")
-            environment.apply(.forgetPasswords)
+            environment.effects.send(.forgetPasswords)
         }
     }
     /// Your card in Contacts under the boxes for your name, email, phone and
@@ -1468,7 +1468,7 @@ final class Preferences: ObservableObject {
     @Published var fillsContacts: Bool {
         didSet {
             store.set(fillsContacts, forKey: "contacts.fill")
-            environment.apply(.contacts(fillsContacts))
+            environment.effects.send(.contacts(fillsContacts))
         }
     }
     /// Cards and addresses saved in Search, under a checkout's boxes
@@ -1476,8 +1476,8 @@ final class Preferences: ObservableObject {
     @Published var fillsCards: Bool {
         didSet {
             store.set(fillsCards, forKey: "cards.fill")
-            environment.apply(.cards(fillsCards))
-            if !fillsCards { environment.apply(.forgetCards) }
+            environment.effects.send(.cards(fillsCards))
+            if !fillsCards { environment.effects.send(.forgetCards) }
         }
     }
     /// Accounts from the Mac's Passwords app under the sign-in box too, by
@@ -1510,7 +1510,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(autocorrect, forKey: "autocorrect")
             // Every page, open and to come: WebKit's one switch for them all.
-            environment.apply(.autocorrect(autocorrect))
+            environment.effects.send(.autocorrect(autocorrect))
         }
     }
     /// macOS's inline predictive text: the grey rest of a word or phrase
@@ -1524,7 +1524,7 @@ final class Preferences: ObservableObject {
     @Published var inlinePredictions: Bool {
         didSet {
             store.set(inlinePredictions, forKey: "inlinePredictions")
-            environment.apply(.predictions(inlinePredictions))
+            environment.effects.send(.predictions(inlinePredictions))
         }
     }
     /// How big every site is drawn until it has been zoomed on its own.
@@ -1546,7 +1546,7 @@ final class Preferences: ObservableObject {
     @Published var darkensPages: Bool {
         didSet {
             store.set(darkensPages, forKey: "pages.dusk")
-            environment.apply(.darkPages(darkensPages))
+            environment.effects.send(.darkPages(darkensPages))
         }
     }
 
@@ -1589,7 +1589,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(inspectorChrome, forKey: "inspector.chrome")
             guard inspectorChrome != oldValue else { return }
-            environment.apply(.inspectors)
+            environment.effects.send(.inspectors)
         }
     }
 
@@ -1599,7 +1599,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(inspectorDark, forKey: "inspector.dark")
             guard inspectorDark != oldValue else { return }
-            environment.apply(.inspectors)
+            environment.effects.send(.inspectors)
         }
     }
 
@@ -1608,7 +1608,7 @@ final class Preferences: ObservableObject {
     @Published var autoScroll: Bool {
         didSet {
             store.set(autoScroll, forKey: "autoscroll")
-            environment.apply(.autoScroll(autoScroll))
+            environment.effects.send(.autoScroll(autoScroll))
         }
     }
     /// Space and ← → play, pause and seek a clicked video showing the
@@ -1616,7 +1616,7 @@ final class Preferences: ObservableObject {
     @Published var videoKeys: Bool {
         didSet {
             store.set(videoKeys, forKey: "video.keys")
-            environment.apply(.videoKeys(videoKeys))
+            environment.effects.send(.videoKeys(videoKeys))
         }
     }
     /// Google Meet's own little window, as Chrome shows it, when you go to
@@ -1631,7 +1631,7 @@ final class Preferences: ObservableObject {
     @Published var wheelGlides: Bool {
         didSet {
             store.set(wheelGlides, forKey: "wheel.smooth")
-            environment.apply(.wheelGlide(wheelGlides))
+            environment.effects.send(.wheelGlide(wheelGlides))
         }
     }
     /// Pages bounce at their top and bottom, as in Safari, rather than stop
@@ -1663,7 +1663,7 @@ final class Preferences: ObservableObject {
     @Published var instantMotion: Bool {
         didSet {
             store.set(instantMotion, forKey: Motion.instantKey)
-            environment.apply(.instant(instantMotion))
+            environment.effects.send(.instant(instantMotion))
         }
     }
     /// A new download's file arcs from the click into the downloads button,
@@ -1754,7 +1754,7 @@ final class Preferences: ObservableObject {
     @Published var keepsMediaKeys: Bool {
         didSet {
             store.set(keepsMediaKeys, forKey: "media.keepKeys")
-            if !keepsMediaKeys { environment.apply(.mediaKeys) }
+            if !keepsMediaKeys { environment.effects.send(.mediaKeys) }
         }
     }
     /// Pins as in Arc: a link from a pinned tab to another site opens in a
@@ -1970,7 +1970,7 @@ final class Preferences: ObservableObject {
     @Published var showsLinks: Bool {
         didSet {
             store.set(showsLinks, forKey: "links.show")
-            environment.apply(.hover(showsLinks))
+            environment.effects.send(.hover(showsLinks))
         }
     }
     /// A back or forward swipe held once armed shows the pages that way to
@@ -1985,7 +1985,7 @@ final class Preferences: ObservableObject {
     @Published var floatFlicks: Bool {
         didSet {
             store.set(floatFlicks, forKey: "float.flicks")
-            environment.apply(.flicks(floatFlicks))
+            environment.effects.send(.flicks(floatFlicks))
         }
     }
     /// A button on the floating video tucks it into a corner (see Float.swift).
@@ -1993,7 +1993,7 @@ final class Preferences: ObservableObject {
     @Published var floatMinimizes: Bool {
         didSet {
             store.set(floatMinimizes, forKey: "float.minimize")
-            environment.apply(.minimizes(floatMinimizes))
+            environment.effects.send(.minimizes(floatMinimizes))
         }
     }
     /// A video playing floats out when another app comes to the front, and
@@ -2006,7 +2006,7 @@ final class Preferences: ObservableObject {
     @Published var floatsScrolled: Bool {
         didSet {
             store.set(floatsScrolled, forKey: ScrolledPast.key)
-            environment.apply(.pictureInPicture)
+            environment.effects.send(.pictureInPicture)
         }
     }
     /// Videos wait for a click instead of starting by themselves, as Safari's
@@ -2072,7 +2072,7 @@ final class Preferences: ObservableObject {
     @Published var floatStyle: FloatStyle {
         didSet {
             store.set(floatStyle.rawValue, forKey: "float.style")
-            environment.apply(.pictureInPicture)
+            environment.effects.send(.pictureInPicture)
         }
     }
     @Published var floatYouTubeSkipAd: Bool {
@@ -2099,7 +2099,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(fullScreenInWindow, forKey: InWindowFullScreen.key)
             if fullScreenInWindow, keepsWindow { keepsWindow = false }
-            environment.apply(.fullScreen)
+            environment.effects.send(.fullScreen)
         }
     }
     /// A newer build is fetched, checked and put in place on its own, as it
@@ -2109,7 +2109,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(installsUpdates, forKey: Updater.installKey)
             // Switched back on with one waiting: it goes in now.
-            if installsUpdates { environment.apply(.installUpdates) }
+            if installsUpdates { environment.effects.send(.installUpdates) }
         }
     }
     /// "Update ready" at the foot of the column, or a pill at the far end
@@ -2144,7 +2144,7 @@ final class Preferences: ObservableObject {
     @Published var profilesInOneWindow: Bool {
         didSet {
             store.set(profilesInOneWindow, forKey: "profiles.oneWindow")
-            if oldValue, !profilesInOneWindow { environment.apply(.unmerge) }
+            if oldValue, !profilesInOneWindow { environment.effects.send(.unmerge) }
         }
     }
     /// Named, collapsible sections in the sidebar.
@@ -2164,7 +2164,7 @@ final class Preferences: ObservableObject {
     @Published var skippedMeetingCalendars: [String] {
         didSet {
             store.set(skippedMeetingCalendars, forKey: "pins.meetings.skip")
-            environment.apply(.skippedCalendars(skippedMeetingCalendars))
+            environment.effects.send(.skippedCalendars(skippedMeetingCalendars))
         }
     }
     /// The next meeting from the Mac's Calendar on a pinned calendar site's
@@ -2173,7 +2173,7 @@ final class Preferences: ObservableObject {
     @Published var showsMeetingCountdown: Bool {
         didSet {
             store.set(showsMeetingCountdown, forKey: "pins.meetings")
-            environment.apply(.meetings(showsMeetingCountdown))
+            environment.effects.send(.meetings(showsMeetingCountdown))
         }
     }
     /// With Pinned rows on, the space's own pins (outside folders) draw as
@@ -2492,7 +2492,7 @@ final class Preferences: ObservableObject {
         // to be made should be made in the right appearance. Through `shared`
         // rather than `NSApp`: on macOS 14 SwiftUI builds this before it has
         // made the application, and `NSApp` is still nil here.
-        environment.apply(.initialAppearance(chosen))
+        environment.effects.send(.initialAppearance(chosen))
         sidePanelWidth = min(max(CGFloat(store.object(forKey: "sidepanel.width") as? Double ?? 380),
                                  Preferences.sidePanelWidths.lowerBound), Preferences.sidePanelWidths.upperBound)
         SidebarDefault.settle(store, testing: environment.testing, ranBefore: environment.ranBefore)
@@ -2550,7 +2550,7 @@ final class Preferences: ObservableObject {
         floatingAddressOnClick = store.bool(forKey: "address.floatingOnClick")
         let fades = store.bool(forKey: "scrollbars.fade")
         scrollbarsFade = fades
-        environment.apply(.scrollbars(fades))
+        environment.effects.send(.scrollbars(fades))
         addressWidth = store.string(forKey: "address.width").flatMap(AddressWidth.init) ?? .small
         addressPlace = store.string(forKey: "address.place").flatMap(AddressPlace.init) ?? .side
         glass = store.bool(forKey: "window.glass")
@@ -2657,18 +2657,18 @@ final class Preferences: ObservableObject {
         let keeps = store.object(forKey: "sites.keep") as? Bool ?? true
         keepsSignIns = keeps
         // Before the first page is loaded into the store.
-        environment.apply(.cookies(keeps))
-        environment.apply(.followCookies)
+        environment.effects.send(.cookies(keeps))
+        environment.effects.send(.followCookies)
         let signals = store.object(forKey: "privacy.gpc") as? Bool ?? true
         sendsPrivacySignal = signals
         // On for everyone who never touched it (Drice, 25 Nov 2026).
         let https = store.object(forKey: "privacy.httpsFirst") as? Bool ?? true
         triesHTTPSFirst = https
-        environment.apply(.https(https))
+        environment.effects.send(.https(https))
         detectsCaptivePortals = store.bool(forKey: "network.captivePortal")
         let removes = store.object(forKey: "privacy.clickIDs") as? Bool ?? true
         removesClickIDs = removes
-        environment.apply(.clickIDs(removes))
+        environment.effects.send(.clickIDs(removes))
         // Offered by default only in a build that can actually do them —
         // one with Apple's browser entitlement and its profile embedded. A
         // choice made under the other kind of build is not a choice about
@@ -2691,7 +2691,7 @@ final class Preferences: ObservableObject {
             offers = store.object(forKey: "passkeys") as? Bool ?? entitled
         }
         passkeys = offers
-        environment.apply(.passkeys(offers))
+        environment.effects.send(.passkeys(offers))
         store.set(entitled, forKey: "passkeys.for")
         store.set(entitled, forKey: "passkeys.entitled")
         // A test run downloads into its own folder: ~/Downloads would have
@@ -2711,10 +2711,10 @@ final class Preferences: ObservableObject {
         appleStaysConnected = store.bool(forKey: "passwords.apple.keep")
         let contacts = store.bool(forKey: "contacts.fill")
         fillsContacts = contacts
-        environment.apply(.contacts(contacts))
+        environment.effects.send(.contacts(contacts))
         let cards = store.bool(forKey: "cards.fill")
         fillsCards = cards
-        environment.apply(.cards(cards))
+        environment.effects.send(.cards(cards))
         // Anyone who already has a session was here before the welcome
         // existed; they are not asked to sit through it.
         welcomed = store.bool(forKey: "welcomed") || store.object(forKey: "glyph") != nil
@@ -2768,11 +2768,11 @@ final class Preferences: ObservableObject {
         // 27 Sep 2026); a choice made before stands.
         let flicks = store.object(forKey: "float.flicks") as? Bool ?? true
         floatFlicks = flicks
-        environment.apply(.flicks(flicks))
+        environment.effects.send(.flicks(flicks))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         let minimizes = Retired.on("float.minimize", store)
         floatMinimizes = minimizes
-        environment.apply(.minimizes(minimizes))
+        environment.effects.send(.minimizes(minimizes))
         floatsAway = store.bool(forKey: "float.away")
         floatsScrolled = store.bool(forKey: ScrolledPast.key)
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
@@ -2845,10 +2845,10 @@ final class Preferences: ObservableObject {
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links
-        environment.apply(.hover(links))
+        environment.effects.send(.hover(links))
         let dusk = store.bool(forKey: "pages.dusk")
         darkensPages = dusk
-        environment.apply(.darkPages(dusk))
+        environment.effects.send(.darkPages(dusk))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         capturesPages = Retired.on("pages.capture", store)
         copiesCapturesOnly = store.bool(forKey: "pages.capture.copyOnly")
@@ -2860,11 +2860,11 @@ final class Preferences: ObservableObject {
         inspectorDark = store.bool(forKey: "inspector.dark")
         let scrolls = store.bool(forKey: "autoscroll")
         autoScroll = scrolls
-        environment.apply(.autoScroll(scrolls))
+        environment.effects.send(.autoScroll(scrolls))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         let videoKeys = Retired.on("video.keys", store)
         self.videoKeys = videoKeys
-        environment.apply(.videoKeys(videoKeys))
+        environment.effects.send(.videoKeys(videoKeys))
         meetPiP = Retired.on("meet.pip", store)
         // Off unless turned on (27 Nov 2026, for 1.0.23): on for everyone
         // from 25 Nov, but each notch cost about four times the CPU and a
@@ -2872,7 +2872,7 @@ final class Preferences: ObservableObject {
         // line saying on, written by someone who turned it on, stands.
         let glides = store.object(forKey: "wheel.smooth") as? Bool ?? false
         wheelGlides = glides
-        environment.apply(.wheelGlide(glides))
+        environment.effects.send(.wheelGlide(glides))
         bounces = store.bool(forKey: "pages.bounce")
         // "pages.120" was a switch before it was three choices: on is now
         // always, an explicit off never. Never touched: Never. It was On
@@ -2888,7 +2888,7 @@ final class Preferences: ObservableObject {
         snappySpaces = store.bool(forKey: SwipeGlide.snappyKey)
         let instant = store.bool(forKey: Motion.instantKey)
         instantMotion = instant
-        environment.apply(.instant(instant))
+        environment.effects.send(.instant(instant))
         // Left behind by the Web Inspector's switch, from before it was
         // always there.
         store.removeObject(forKey: "inspector")
@@ -2896,23 +2896,23 @@ final class Preferences: ObservableObject {
             ?? environment.spellingCorrection()
         autocorrect = corrects
         // Before the first web view exists: WebKit reads these once.
-        environment.apply(.initialAutocorrect(corrects))
+        environment.effects.send(.initialAutocorrect(corrects))
         // Follows the Mac's own setting (System Settings › Keyboard › Text
         // Input) for everyone who never touched it (Drice, 25 Nov 2026);
         // only a choice made here is written into Search's defaults, so the
         // Mac's keeps counting until then.
         let chosePredictions = store.object(forKey: "inlinePredictions") as? Bool
         inlinePredictions = chosePredictions ?? environment.inlinePredictions()
-        environment.apply(.predictions(chosePredictions))
-        environment.apply(.substitutions)
+        environment.effects.send(.predictions(chosePredictions))
+        environment.effects.send(.substitutions)
         pageZoom = store.object(forKey: "pageZoom") as? Double ?? 1
         // Left behind by an assistant this browser no longer has.
         for key in ["mind.model", "mind.effort", "mind.acting", "mind.width", "mind.open"] {
             store.removeObject(forKey: key)
         }
-        environment.apply(.spotify(showsSpotifyPlayer))
-        environment.apply(.skippedCalendars(skipped))
-        if meetings { environment.apply(.meetings(true)) }
+        environment.effects.send(.spotify(showsSpotifyPlayer))
+        environment.effects.send(.skippedCalendars(skipped))
+        if meetings { environment.effects.send(.meetings(true)) }
     }
 
     /// The folder the settings file is in, watched for as long as the app

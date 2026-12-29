@@ -116,7 +116,27 @@ extension PreferenceEnvironment {
              forgetAgents: {},
              downloads: { _ in folder.appendingPathComponent("Downloads", isDirectory: true) },
              darkAppearance: { false }, multipleProfiles: { profiles?.several ?? false }, entitledToPasskeys: { false },
-             spellingCorrection: { false }, inlinePredictions: { true }, apply: { _ in })
+             spellingCorrection: { false }, inlinePredictions: { true })
+    }
+}
+
+extension XCTestCase {
+    @MainActor
+    func isolatedSettings() -> UserDefaults {
+        let domain = "fixture-\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: domain)!
+        addTeardownBlock { @MainActor in store.removePersistentDomain(forName: domain) }
+        return store
+    }
+
+    /// Settings-only tests need neither a registry nor its platform adapters.
+    @MainActor
+    func isolatedPreferences(store: UserDefaults? = nil,
+                             environment: PreferenceEnvironment? = nil) -> Preferences {
+        TestWorld.enter()
+        let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return Preferences(store: store ?? isolatedSettings(), environment: environment ?? .isolated(in: folder))
     }
 }
 
