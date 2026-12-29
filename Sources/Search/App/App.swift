@@ -16,22 +16,23 @@ package enum Start {
 }
 
 struct SearchApp: App {
+    private let windows: Browsers
     /// The window in front's browser, for the menus (see Windows.swift).
-    @StateObject private var front = Shared.windows.focus
+    @StateObject private var front: Front
     /// Your own keys (Settings › Shortcuts): the menus are drawn again when
     /// one changes, and show it.
-    @ObservedObject private var shortcuts = Shared.windows.shortcuts
+    @ObservedObject private var shortcuts: ShortcutStore
     /// Only for the File menu's Profile list, once there is a second one.
-    @ObservedObject private var profiles = Shared.directory.profiles
+    @ObservedObject private var profiles: Profiles
     /// Only for History's tabs on your other devices (Sync with iCloud).
-    @ObservedObject private var icloud = Shared.windows.synchronization.cloud
+    @ObservedObject private var icloud: ICloudSync
     /// Only for Help › Search for iPhone…, for now (IPhoneAsk.swift).
-    @StateObject private var iphoneAsk = IPhoneAskWatch(store: Shared.prefs.store, notifications: .default)
+    @StateObject private var iphoneAsk: IPhoneAskWatch
     /// Links from other apps, and the Dock icon.
     @NSApplicationDelegateAdaptor(Links.self) private var links
 
     /// What the menus act on: the window in front's browser.
-    private var browser: Browser { front.browser ?? Shared.windows.scene.browser }
+    private var browser: Browser { front.browser ?? windows.scene.browser }
 
     private var markdownTab: Tab? {
         guard !browser.peekInFront, let tab = browser.active, tab.markdown != nil else { return nil }
@@ -57,6 +58,14 @@ struct SearchApp: App {
     }
 
     init() {
+        let registry = _links.wrappedValue.windows
+        windows = registry
+        _front = StateObject(wrappedValue: registry.focus)
+        _shortcuts = ObservedObject(wrappedValue: registry.shortcuts)
+        _profiles = ObservedObject(wrappedValue: registry.directory.profiles)
+        _icloud = ObservedObject(wrappedValue: registry.synchronization.cloud)
+        _iphoneAsk = StateObject(wrappedValue: IPhoneAskWatch(store: registry.preferences.store, notifications: .default))
+
         // AppKit's guess at password fields (#1458): every time a native
         // field takes the keyboard (the address field, ⌘L, ⌘T…), it walks
         // the window's key views back from it, and through SwiftUI that is
@@ -68,8 +77,9 @@ struct SearchApp: App {
         UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
         // Settings › General › Start with a fresh window: the files are cut
         // down before any window reads its row from them.
-        if Store.settings.bool(forKey: Preferences.freshKey) {
-            Shared.windows.startFresh(spaces: Shared.directory.allSpaces(), settings: Store.settings)
+        let settings = registry.preferences.store
+        if settings.bool(forKey: Preferences.freshKey) {
+            registry.startFresh(spaces: registry.directory.allSpaces(), settings: settings)
         }
     }
 
@@ -85,7 +95,7 @@ struct SearchApp: App {
         // real window came back at. The other windows' frames are in
         // windows.json (see Windows.swift).
         Window("Search", id: Browsers.sceneID) {
-            SceneRoot(slot: Shared.windows.scene)
+            SceneRoot(slot: windows.scene)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 780)
@@ -101,7 +111,7 @@ struct SearchApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 // Another window, with tabs of its own (see Windows.swift).
-                Button("New Window") { Shared.windows.newWindow() }
+                Button("New Window") { windows.newWindow() }
                     .shortcut(shortcuts, "file.newWindow")
                 // The profiles, once there is more than one (see Profiles.swift):
                 // each one's window, brought forward or opened.
@@ -109,7 +119,7 @@ struct SearchApp: App {
                     Menu("Profile") {
                         ForEach(profiles.list) { profile in
                             Button(profile.id == browser.profileID ? "\(profile.name) ✓" : profile.name) {
-                                Shared.windows.open(profile: profile.id)
+                                windows.open(profile: profile.id)
                             }
                         }
                         Divider()
@@ -639,8 +649,8 @@ struct SearchApp: App {
             // (About.swift); then Check for Updates…, as in any Mac app, and
             // What's New…, this version's card again (idea 968).
             CommandGroup(replacing: .appInfo) {
-                Button("About Search") { browser.windows.about.show() }
-                UpdateMenuItem(updater: Shared.windows.updater)
+                Button("About Search") { windows.about.show() }
+                UpdateMenuItem(updater: windows.updater)
                 Button("What's New…") { WhatsNew.showAgain(in: browser) }
                     .disabled(WhatsNew.current == nil)
             }
@@ -702,7 +712,7 @@ private struct QuitAndHelp: Commands {
             Button("Search Website") { Links.openWebsite(in: browser.windows) }
             // For now, until the iPhone beta opens (IPhoneAsk.swift).
             if iphoneAsk {
-                Button(IPhoneAsk.menuTitle) { Shared.windows.frontBrowser.iphoneAsking = true }
+                Button(IPhoneAsk.menuTitle) { browser.windows.frontBrowser.iphoneAsking = true }
             }
         }
     }
@@ -2097,7 +2107,7 @@ struct SceneRoot: View {
         Slot(slot: slot)
             .ignoresSafeArea()
             .frame(minWidth: 640, minHeight: 420)
-            .onAppear { Shared.windows.restoreOnce() }
+            .onAppear { slot.browser.windows.restoreOnce() }
     }
 
     /// A view of its own around the one slot: SwiftUI making its window
