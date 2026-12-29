@@ -40,9 +40,6 @@ import WebKit
 public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     public static var apiVersion: Int { SearchDevToolsAPI.version }
 
-    /// The one instance, once Search has started it.
-    static var current: LitePlugin?
-
     private(set) var host: SearchDevToolsHost?
     /// Each tab with a tool open on it.
     private var sessions: [ObjectIdentifier: DevToolsSession] = [:]
@@ -53,7 +50,6 @@ public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
 
     public func start(host: SearchDevToolsHost) {
         self.host = host
-        Self.current = self
     }
 
     public func shutdown() {
