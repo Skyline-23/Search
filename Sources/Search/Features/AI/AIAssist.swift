@@ -112,10 +112,10 @@ final class Assistant: ObservableObject, Identifiable {
             turns.append(Turn(question: question))
         }
         // The key, read now and let go with the request.
-        let key = provider.isLocal ? nil : AIKeys.key(for: provider)
+        let key = provider.isLocal ? nil : assistance.account.keys.key(for: provider)
         let stream = provider == .thisMac
             ? assistance.engine.stream(system: AIPage.system(fence: fence), messages: messages)
-            : AIClient.shared.stream(provider, model: model, system: AIPage.system(fence: fence), messages: messages, key: key)
+            : assistance.account.client.stream(provider, model: model, system: AIPage.system(fence: fence), messages: messages, key: key)
         task = Task { @MainActor [weak self] in
             do {
                 for try await piece in stream {
@@ -142,12 +142,12 @@ final class Assistant: ObservableObject, Identifiable {
         turns[turns.count - 1] = turn
         // Checked away from the window's thread: a long answer is a long look.
         let id = turn.id, answer = turn.answer
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let strays = AIPage.strays(in: answer, from: read)
-            await MainActor.run {
-                guard let self, let index = self.turns.firstIndex(where: { $0.id == id }) else { return }
-                self.turns[index].strays = strays
-            }
+        Task { [weak self] in
+            let strays = await Task.detached(priority: .userInitiated) {
+                AIPage.strays(in: answer, from: read)
+            }.value
+            guard let self, let index = self.turns.firstIndex(where: { $0.id == id }) else { return }
+            self.turns[index].strays = strays
         }
         if failed == nil, !turn.answer.isEmpty {
             messages.append(AIMessage(role: .assistant, text: turn.answer))
@@ -219,7 +219,7 @@ extension Browser {
             announce("Choose a model for \(provider.name)")
             return
         }
-        guard provider.isLocal || AIKeys.hint(for: provider) != nil else {
+        guard provider.isLocal || windows.assistance.account.keys.hint(for: provider) != nil else {
             settingsPage = .ai
             tuning = true
             announce("No key for \(provider.name) yet")
@@ -416,6 +416,7 @@ struct AISettings: View {
     @State private var models: [String] = []
     @State private var looking = false
     @ObservedObject private var engine: AIEngine
+    private var account: AIAccount { browser.windows.assistance.account }
 
     init(browser: Browser, prefs: Preferences, drawn: Bool = false) {
         self.browser = browser
@@ -460,10 +461,13 @@ struct AISettings: View {
                     refresh()
                 }
                 .onAppear(perform: refresh)
+                .onReceive(account.signIn.saved) { kept in
+                    if kept, prefs.aiProvider == .openRouter { refresh() }
+                }
                 Card {
                     Line("Forget every key", "Deletes them from this Mac's keychain. A key made by signing in with OpenRouter still works until you delete it on openrouter.ai") {
                         Pill("Forget") {
-                            AIKeys.forgetAll()
+                            account.keys.forgetAll()
                             refresh()
                             browser.announce("Keys forgotten")
                         }
@@ -515,11 +519,11 @@ struct AISettings: View {
         if let hint {
             Line("Key", "\(hint), in this Mac's keychain") {
                 Pill("Forget") {
-                    AIKeys.forget(provider)
+                    account.keys.forget(provider)
                     refresh()
                 }
             }
-        } else if !AIKeys.available {
+        } else if !account.keys.available {
             Line("Key", "This copy of Search can't keep keys safely — it isn't the signed release. An app on this Mac still works") { EmptyView() }
         } else {
             Line("Key", provider == .openRouter ? "Paste one, or sign in and OpenRouter makes one for you" : "Paste your API key") {
@@ -535,7 +539,7 @@ struct AISettings: View {
                     Pill("Save") { save(provider) }
                     if provider == .openRouter {
                         Pill("Sign In…") {
-                            AISignIn.start(in: browser)
+                            account.signIn.start(in: browser)
                         }
                     }
                 }
@@ -602,7 +606,7 @@ struct AISettings: View {
     private func save(_ provider: AIProvider) {
         let key = pasted
         pasted = ""
-        switch AIKeys.save(key, for: provider) {
+        switch account.keys.save(key, for: provider) {
         case .kept: browser.announce("Key kept in the keychain")
         case .unavailable: browser.announce("This copy of Search can't keep keys")
         case .failed: browser.announce("The key wasn't kept")
@@ -614,12 +618,12 @@ struct AISettings: View {
     /// now, never in the background.
     private func refresh() {
         guard let provider = prefs.aiProvider else { return }
-        hint = provider.isLocal ? nil : AIKeys.hint(for: provider)
+        hint = provider.isLocal ? nil : account.keys.hint(for: provider)
         models = []
         guard provider.isLocal else { return }
         looking = true
         Task { @MainActor in
-            models = await AIClient.shared.localModels(provider)
+            models = await account.client.localModels(provider)
             looking = false
         }
     }

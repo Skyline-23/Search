@@ -49,7 +49,6 @@ enum AIProvider: String, CaseIterable, Identifiable {
     /// The one address requests go to. A key is kept for this host and is
     /// never sent to any other (see AIClient.request).
     var base: URL {
-        if Store.testing, let mock = AIProvider.mock { return mock.appendingPathComponent(rawValue + "/") }
         switch self {
         // Never asked over the network: the engine is a program of its own.
         case .thisMac: return URL(string: "http://127.0.0.1:1/")!
@@ -63,11 +62,6 @@ enum AIProvider: String, CaseIterable, Identifiable {
     }
 
     var host: String { self == .thisMac ? "this Mac" : base.host() ?? "" }
-
-    /// A test run's stand-in for every provider: a server on this Mac that
-    /// answers the way they do (bench ai-mock). Never outside a test run,
-    /// and only ever on the loopback address.
-    nonisolated(unsafe) static var mock: URL?
 
     /// Cheap and quick, for a summary; each can be changed in Settings.
     /// The local apps have no default: the list comes from the app.
@@ -107,16 +101,20 @@ enum AIProvider: String, CaseIterable, Identifiable {
 /// A key is read the moment a request needs it and let go with the request:
 /// never in the settings file, a published value, a log line or an error.
 @MainActor
-enum AIKeys {
+final class AIKeys {
+    private let temporary: Bool
+
+    init(temporary: Bool) { self.temporary = temporary }
+
     enum Saved { case kept, unavailable, failed }
 
-    private static let service = "com.officecommun.search.ai"
+    private let service = "com.officecommun.search.ai"
     /// A test run's, by account, gone when it quits.
-    private static var rehearsal: [String: String] = [:]
+    private var rehearsal: [String: String] = [:]
 
-    private static func account(_ provider: AIProvider) -> String { "\(provider.rawValue)@\(provider.host)" }
+    private func account(_ provider: AIProvider) -> String { "\(provider.rawValue)@\(provider.host)" }
 
-    private static func query(_ provider: AIProvider) -> [String: Any] {
+    private func query(_ provider: AIProvider) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecUseDataProtectionKeychain as String: true,
          kSecAttrService as String: service,
@@ -124,17 +122,17 @@ enum AIKeys {
     }
 
     /// Whether a key can be kept at all by this copy of Search.
-    static var available: Bool {
-        if Store.testing { return true }
+    var available: Bool {
+        if temporary { return true }
         var asked = query(.anthropic)
         asked[kSecReturnAttributes as String] = true
         return SecItemCopyMatching(asked as CFDictionary, nil) != errSecMissingEntitlement
     }
 
-    static func save(_ key: String, for provider: AIProvider) -> Saved {
+    func save(_ key: String, for provider: AIProvider) -> Saved {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, !provider.isLocal else { return .failed }
-        if Store.testing {
+        if temporary {
             rehearsal[account(provider)] = key
             return .kept
         }
@@ -154,8 +152,8 @@ enum AIKeys {
     }
 
     /// The key, for the request about to go out. Nil when there is none.
-    static func key(for provider: AIProvider) -> String? {
-        if Store.testing { return rehearsal[account(provider)] }
+    func key(for provider: AIProvider) -> String? {
+        if temporary { return rehearsal[account(provider)] }
         var asked = query(provider)
         asked[kSecReturnData as String] = true
         asked[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -165,8 +163,8 @@ enum AIKeys {
     }
 
     /// "••••1a2b" for one that is kept, without reading the key itself.
-    static func hint(for provider: AIProvider) -> String? {
-        if Store.testing { return rehearsal[account(provider)].map { "••••" + $0.suffix(4) } }
+    func hint(for provider: AIProvider) -> String? {
+        if temporary { return rehearsal[account(provider)].map { "••••" + $0.suffix(4) } }
         var asked = query(provider)
         asked[kSecReturnAttributes as String] = true
         var found: CFTypeRef?
@@ -176,12 +174,12 @@ enum AIKeys {
         return "••••" + (attributes[kSecAttrComment as String] as? String ?? "")
     }
 
-    static func forget(_ provider: AIProvider) {
-        if Store.testing { rehearsal[account(provider)] = nil; return }
+    func forget(_ provider: AIProvider) {
+        if temporary { rehearsal[account(provider)] = nil; return }
         SecItemDelete(query(provider) as CFDictionary)
     }
 
-    static func forgetAll() {
+    func forgetAll() {
         AIProvider.allCases.forEach(forget)
     }
 }

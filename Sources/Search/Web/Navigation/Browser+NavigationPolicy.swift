@@ -116,7 +116,9 @@ extension Browser: WKNavigationDelegate {
         // answer, handed to the extension, and never loaded.
         if ExtensionAuth.intercept(url, mainFrame: action.targetFrame?.isMainFrame == true, browser: self, from: webView)
             || ExtensionAuth.handOver(url, mainFrame: action.targetFrame?.isMainFrame == true, browser: self, from: webView)
-            || AISignIn.intercept(url, mainFrame: action.targetFrame?.isMainFrame == true, in: tab(for: webView), browser: self) {
+            || ((AI.shipped || Store.testing) && url.path == AISignIn.callback.path
+                && windows.assistance.account.signIn.intercept(url, mainFrame: action.targetFrame?.isMainFrame == true,
+                                                                in: tab(for: webView), browser: self)) {
             decisionHandler(.cancel)
             return
         }

@@ -15,7 +15,7 @@ final class LiveApplication: ApplicationSource {
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
     private var updateNotices: AnyCancellable?
-    private lazy var assistance = PageAssistance(settings: settings, folder: folder)
+    private lazy var assistance = PageAssistance(settings: settings, folder: folder, temporaryKeys: Store.testing)
     private var addOns: AnyCancellable?
     private(set) lazy var updater: Updater = {
         let updater = Updater(settings: settings, source: SignedUpdates())

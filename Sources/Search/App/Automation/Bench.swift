@@ -4034,27 +4034,27 @@ final class Bench {
             // whole answer or the error. Only on a SEARCH_PROBE run, and only
             // ever to the loopback address.
             guard Store.testing else { answer(["error": "ai only works on a --test run"]); return }
+            let assistance = browser.windows.assistance
             switch request["action"] as? String {
             case "mock":
                 guard let url = (request["url"] as? String).flatMap(URL.init(string:)),
-                      ["127.0.0.1", "localhost", "::1"].contains(url.host() ?? "")
+                      assistance.useTestServer(url)
                 else { answer(["error": "ai mock needs an address on this Mac"]); return }
-                AIProvider.mock = url
                 answer(["mock": url.absoluteString])
             case "key":
                 guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)),
                       let key = request["key"] as? String
                 else { answer(["error": "ai key PROVIDER KEY"]); return }
-                let saved = AIKeys.save(key, for: provider)
-                answer(["saved": "\(saved)", "hint": AIKeys.hint(for: provider) ?? ""])
+                let saved = assistance.account.keys.save(key, for: provider)
+                answer(["saved": "\(saved)", "hint": assistance.account.keys.hint(for: provider) ?? ""])
             case "ask":
                 guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)) else {
                     answer(["error": "ai ask PROVIDER MODEL TEXT"]); return
                 }
                 let model = request["model"] as? String ?? provider.defaultModel
-                let stream = AIClient.shared.stream(provider, model: model, system: "You are a test.",
+                let stream = assistance.account.client.stream(provider, model: model, system: "You are a test.",
                                                     messages: [AIMessage(role: .user, text: request["text"] as? String ?? "")],
-                                                    key: AIKeys.key(for: provider))
+                                                    key: assistance.account.keys.key(for: provider))
                 Task { @MainActor in
                     var text = "", pieces = 0
                     do {
@@ -4067,12 +4067,12 @@ final class Bench {
             case "signin":
                 // OpenRouter's sign-in, against the stand-in: the tab it opens,
                 // and a moment later whether a key is kept.
-                AISignIn.start(in: browser)
+                assistance.account.signIn.start(in: browser)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                    answer(["kept": AIKeys.hint(for: .openRouter) ?? "", "waiting": AISignIn.waiting, "tabs": browser.tabs.count])
+                    answer(["kept": assistance.account.keys.hint(for: .openRouter) ?? "", "waiting": assistance.account.signIn.waiting, "tabs": browser.tabs.count])
                 }
             case "engine":
-                let engine = browser.windows.assistance.engine
+                let engine = assistance.engine
                 // A test run's engine (engine.sh, signed ad-hoc) and a folder
                 // of models shared between test worlds; then the state.
                 if let path = request["path"] as? String {

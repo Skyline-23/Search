@@ -12,6 +12,26 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testAssistantAccountsNeverShareTheirEndpointKeysOrSignInFlow() throws {
+        let first = isolatedWindows().assistance
+        let second = isolatedWindows().assistance
+        XCTAssertFalse(first.useTestServer(try XCTUnwrap(URL(string: "https://example.org/"))))
+        let mock = try XCTUnwrap(URL(string: "http://localhost:8080/"))
+        XCTAssertTrue(first.useTestServer(mock))
+        XCTAssertFalse(first.account.signIn === second.account.signIn)
+        XCTAssertEqual(first.account.keys.save("fixture-1234", for: .openRouter), .kept)
+        XCTAssertNil(second.account.keys.hint(for: .openRouter))
+        XCTAssertNil(second.account.client.testServer)
+        XCTAssertTrue(first.account.client.allowed(mock, for: .openRouter))
+        XCTAssertFalse(second.account.client.allowed(mock, for: .openRouter))
+        XCTAssertFalse(first.account.client.allowed(AIProvider.openRouter.base, for: .openRouter))
+        XCTAssertTrue(second.account.client.allowed(AIProvider.openRouter.base, for: .openRouter))
+        XCTAssertTrue(first.useTestServer(mock))
+        XCTAssertEqual(first.account.keys.hint(for: .openRouter), "••••1234")
+        XCTAssertTrue(first.useTestServer(try XCTUnwrap(URL(string: "http://localhost:8081/"))))
+        XCTAssertNil(first.account.keys.hint(for: .openRouter))
+    }
+
     func testAssistantEngineAndModelLocationsBelongToOneApplication() {
         let a = isolatedWindows(), b = isolatedWindows()
         let engine = a.assistance.engine

@@ -56,7 +56,7 @@ extension XCTestCase {
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
-            assistance: PageAssistance(settings: store, folder: folder),
+            assistance: PageAssistance(settings: store, folder: folder, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
             shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),

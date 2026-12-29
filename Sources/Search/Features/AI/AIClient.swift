@@ -42,7 +42,20 @@ enum AIError: LocalizedError, Equatable {
 }
 
 final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    static let shared = AIClient()
+    let testServer: URL?
+
+    init(testServer: URL? = nil) {
+        precondition(testServer.map { Store.testing && Self.isLoopback($0) } ?? true)
+        self.testServer = testServer
+    }
+
+    static func isLoopback(_ url: URL) -> Bool {
+        ["127.0.0.1", "localhost", "::1"].contains(url.host()?.lowercased() ?? "")
+    }
+
+    private func base(_ provider: AIProvider) -> URL {
+        testServer?.appendingPathComponent(provider.rawValue + "/") ?? provider.base
+    }
 
     private static let log = Logger(subsystem: "com.officecommun.search", category: "AI")
 
@@ -67,15 +80,15 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 
     /// Where a provider's requests may go: its own host, over https, or
     /// this Mac over plain http for the apps that run on it.
-    static func allowed(_ url: URL, for provider: AIProvider) -> Bool {
+    func allowed(_ url: URL, for provider: AIProvider) -> Bool {
         guard let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased(),
               url.user == nil, url.password == nil
         else { return false }
-        let loopback = host == "127.0.0.1" || host == "::1" || host == "localhost"
-        if provider.isLocal || (Store.testing && AIProvider.mock != nil) {
-            return (scheme == "http" || scheme == "https") && loopback && host == provider.host
+        let expected = base(provider).host()?.lowercased()
+        if provider.isLocal || testServer != nil {
+            return (scheme == "http" || scheme == "https") && Self.isLoopback(url) && host == expected
         }
-        return scheme == "https" && host == provider.host
+        return scheme == "https" && host == expected
     }
 
     /// A key is sent only by these, and only to the provider's own host.
@@ -95,7 +108,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let request = try Self.request(provider, model: model, system: system, messages: messages, key: key)
+                    let request = try self.request(provider, model: model, system: system, messages: messages, key: key)
                     let (bytes, response) = try await session.bytes(for: request, delegate: self)
                     guard let http = response as? HTTPURLResponse else { throw AIError.unreadable }
                     guard (200..<300).contains(http.statusCode) else {
@@ -140,13 +153,13 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// The request as the provider wants it, with the key in a header — never
     /// in the address, which ends up in errors and logs — and only once the
     /// address is known to be the provider's own.
-    static func request(_ provider: AIProvider, model: String, system: String, messages: [AIMessage],
+    func request(_ provider: AIProvider, model: String, system: String, messages: [AIMessage],
                         key: String?) throws -> URLRequest {
         let url: URL
         var body: [String: Any]
         switch provider.wire {
         case .openAI:
-            url = provider.base.appendingPathComponent("chat/completions")
+            url = base(provider).appendingPathComponent("chat/completions")
             body = [
                 "model": model, "stream": true,
                 "messages": [["role": "system", "content": system]] + messages.map { ["role": $0.role.rawValue, "content": $0.text] },
@@ -157,7 +170,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             // it under its newer name.
             body[provider == .openAI ? "max_completion_tokens" : "max_tokens"] = 2048
         case .anthropic:
-            url = provider.base.appendingPathComponent("messages")
+            url = base(provider).appendingPathComponent("messages")
             body = [
                 "model": model, "stream": true, "max_tokens": 2048, "system": system,
                 "messages": messages.map { ["role": $0.role.rawValue, "content": $0.text] },
@@ -165,7 +178,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         case .gemini:
             // The model's name is part of the path; nothing of the key is.
             let name = model.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._"))) ?? ""
-            var parts = URLComponents(url: provider.base.appendingPathComponent("models/\(name):streamGenerateContent"), resolvingAgainstBaseURL: false)
+            var parts = URLComponents(url: base(provider).appendingPathComponent("models/\(name):streamGenerateContent"), resolvingAgainstBaseURL: false)
             parts?.queryItems = [URLQueryItem(name: "alt", value: "sse")]
             guard let made = parts?.url else { throw AIError.refusedHost }
             url = made
@@ -199,8 +212,8 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// OpenRouter's one-time code, and the flow's verifier, for a key of
     /// the account's own (see AISignIn).
     func exchange(code: String, verifier: String) async throws -> String {
-        let url = AIProvider.openRouter.base.appendingPathComponent("auth/keys")
-        guard Self.allowed(url, for: .openRouter) else { throw AIError.refusedHost }
+        let url = base(.openRouter).appendingPathComponent("auth/keys")
+        guard allowed(url, for: .openRouter) else { throw AIError.refusedHost }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -225,9 +238,9 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func localModels(_ provider: AIProvider) async -> [String] {
         guard provider.isLocal else { return [] }
         let url = provider == .ollama
-            ? provider.base.deletingLastPathComponent().appendingPathComponent("api/tags")
-            : provider.base.appendingPathComponent("models")
-        guard Self.allowed(url, for: provider) else { return [] }
+            ? base(provider).deletingLastPathComponent().appendingPathComponent("api/tags")
+            : base(provider).appendingPathComponent("models")
+        guard allowed(url, for: provider) else { return [] }
         var request = URLRequest(url: url)
         request.timeoutInterval = 2
         guard let (data, response) = try? await session.data(for: request, delegate: self),
