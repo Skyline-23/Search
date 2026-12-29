@@ -11,12 +11,24 @@ protocol WebsiteDataAccess {
     func isPersonal(_ id: UUID) -> Bool
     func wipe(_ store: WKWebsiteDataStore, id: UUID)
     func erase(_ store: WKWebsiteDataStore?, id: UUID)
+    func sweep()
 }
 
 /// WebKit's data stores are identity-sensitive. A parked tab and a fresh
 /// window need the same object. Private browsing stores never enter this map.
 @MainActor
 final class WebsiteStores {
+    struct Clearing {
+        let id: UUID
+        let store: WKWebsiteDataStore?
+    }
+
+    private let clearing = PassthroughSubject<Clearing, Never>()
+    var willClear: AnyPublisher<Clearing, Never> { clearing.eraseToAnyPublisher() }
+
+    private let creations = PassthroughSubject<WKWebsiteDataStore, Never>()
+    var created: AnyPublisher<WKWebsiteDataStore, Never> { creations.eraseToAnyPublisher() }
+
     private let retiring = PassthroughSubject<Void, Never>()
     var willErase: AnyPublisher<Void, Never> { retiring.eraseToAnyPublisher() }
 
@@ -25,6 +37,8 @@ final class WebsiteStores {
     private var spaces = [UUID: WKWebsiteDataStore]()
 
     init(data: any WebsiteDataAccess) { self.data = data }
+
+    func sweep() { data.sweep() }
 
     var all: [WKWebsiteDataStore] { [data.personal] + profiles.values + spaces.values }
 
@@ -36,6 +50,7 @@ final class WebsiteStores {
         }
         if let made = profiles[id] { return made }
         let store = data.create(id)
+        creations.send(store)
         data.attach(store, profile: id)
         profiles[id] = store
         return store
@@ -44,6 +59,7 @@ final class WebsiteStores {
     func own(_ id: UUID, profile: UUID) -> WKWebsiteDataStore {
         if let made = spaces[id] { return made }
         let store = data.create(id)
+        creations.send(store)
         data.attach(store, profile: profile)
         spaces[id] = store
         return store
@@ -70,7 +86,9 @@ final class WebsiteStores {
     /// for a future sign-out. Deletion also schedules its removal on disk.
     func clearSpace(_ id: UUID, profile: UUID) {
         guard id != Space.firstID else { return }
-        data.wipe(own(id, profile: profile), id: id)
+        let store = own(id, profile: profile)
+        clearing.send(Clearing(id: id, store: store))
+        data.wipe(store, id: id)
     }
 
     func eraseSpace(_ id: UUID, profile: UUID) {
@@ -78,12 +96,15 @@ final class WebsiteStores {
         let store = own(id, profile: profile)
         spaces[id] = nil
         retiring.send(())
+        clearing.send(Clearing(id: id, store: store))
         data.erase(store, id: id)
     }
 
     func eraseProfile(_ id: UUID) {
         guard id != Profile.personalID else { return }
         retiring.send(())
-        data.erase(profiles.removeValue(forKey: id), id: id)
+        let store = profiles.removeValue(forKey: id)
+        clearing.send(Clearing(id: id, store: store))
+        data.erase(store, id: id)
     }
 }

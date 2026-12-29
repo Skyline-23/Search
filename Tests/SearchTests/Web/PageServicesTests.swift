@@ -152,6 +152,60 @@ final class PageServicesTests: XCTestCase {
         }
     }
 
+    func testColdNetworkRestoresOnlyItsOwnSurvivingStoresAndOnlyOnce() {
+        let a = ProfileFixture([.first()]).make().websites
+        let b = ProfileFixture([.first()]).make().websites
+        let left = WebsiteNetwork(stores: a)
+        let right = WebsiteNetwork(stores: b)
+        let choices = CurrentValueSubject<Bool, Never>(false)
+        left.follow(choices.eraseToAnyPublisher())
+        right.follow(Just(false).eraseToAnyPublisher())
+        let removed = UUID()
+        let retained = a.profile(removed)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = retained
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        let survivor = a.profile(UUID())
+        let personal = a.profile(Profile.personalID)
+        var restored = [ObjectIdentifier]()
+        let watch = left.restorations.sink { restored.append(ObjectIdentifier($0)) }
+        let outside = right.restorations.sink { _ in XCTFail("The second network must stay idle") }
+        defer { watch.cancel(); outside.cancel() }
+        choices.send(true)
+        a.eraseProfile(removed)
+        XCTAssertTrue(restored.isEmpty)
+        XCTAssertFalse(left.networking)
+        XCTAssertTrue(left.keepsSignIns)
+        XCTAssertFalse(right.keepsSignIns)
+        left.prepareNetwork()
+        left.prepareNetwork()
+        XCTAssertTrue(left.networking)
+        XCTAssertFalse(right.networking)
+        XCTAssertTrue(page.configuration.websiteDataStore === retained)
+        XCTAssertFalse(restored.contains(ObjectIdentifier(retained)))
+        XCTAssertEqual(restored.count, 2)
+        XCTAssertEqual(Set(restored), Set([ObjectIdentifier(personal), ObjectIdentifier(survivor)]))
+        let later = a.profile(UUID())
+        XCTAssertEqual(restored.last, ObjectIdentifier(later))
+        XCTAssertEqual(restored.count, 3)
+    }
+
+    func testDiscardingANetworkReleasesItsPreferencesAndStoreObservers() {
+        let stores = ProfileFixture([.first()]).make().websites
+        let choices = CurrentValueSubject<Bool, Never>(false)
+        weak var observed: WebsiteNetwork?
+        do {
+            let network = WebsiteNetwork(stores: stores)
+            network.follow(choices.eraseToAnyPublisher())
+            network.prepareOnFirstInput()
+            observed = network
+            XCTAssertNotNil(observed)
+        }
+        XCTAssertNil(observed)
+        choices.send(true)
+        _ = stores.profile(UUID())
+    }
+
     func testOnlyConstructingAViewPreparesItsOwnNetwork() throws {
         let a = isolatedWindows()
         let b = isolatedWindows()

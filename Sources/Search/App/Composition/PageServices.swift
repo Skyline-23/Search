@@ -102,6 +102,10 @@ final class PageServices {
         }.store(in: &switches)
         // A parked site can still write to a store after the window closes.
         // Release it before deleting a space, including a remote deletion.
+        directory.websites.willClear
+            .compactMap(\.store)
+            .sink { [weak windows] store in windows?.all.first?.forgetDownloads(of: store) }
+            .store(in: &switches)
         erasure = directory.websites.willErase.sink { [weak panels] in panels?.forgetKept() }
     }
 

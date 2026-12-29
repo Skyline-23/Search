@@ -14,7 +14,7 @@ import WebKit
 // the last change, in a file of their own in Search's folder (readable by
 // this user alone, left out of backups, never synced). What is brought back:
 // the same cookies, as session cookies still, before the first page is
-// loaded into the store (Store.network). Private tabs have no store on disk
+// loaded into the store (WebsiteNetwork). Private tabs have no store on disk
 // and keep nothing; "Sign out of everything" and a deleted space or profile
 // take the file with the cookies.
 //
@@ -291,7 +291,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     /// A store of tabs that stay: its session cookies come back now, and are
     /// kept from here on. Called when the store is first told something
-    /// (Store.followCookies), which is before anything is loaded into it.
+    /// (WebsiteNetwork.followCookies), which is before anything is loaded into it.
     func keep(_ store: WKWebsiteDataStore) {
         guard store.isPersistent else { return }
         watch(store)

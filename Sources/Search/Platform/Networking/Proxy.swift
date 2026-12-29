@@ -358,7 +358,7 @@ final class BrowserProxy: ObservableObject {
         names[profile] = nil
     }
 
-    /// Called where a store is made, not where one is read: `Store.websites`
+    /// Called where a store is made, not where one is read: the personal store
     /// hands out WebKit's default store on every read, and attaching there
     /// meant hopping to the main actor inside a getter that is read off it.
     ///

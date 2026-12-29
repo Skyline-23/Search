@@ -196,7 +196,8 @@ final class SiteNotifications: NSObject {
             return PageNotifications.clicked(id)
         }
         guard info["search.kind"] as? String == "worker", let data = info["search.data"] as? NSDictionary else { return }
-        SiteNotifications.tell(from ?? Store.websites, "_processPersistentNotificationClick:completionHandler:", data)
+        guard let store = from ?? windows?.directory.websites.profile(Profile.personalID) else { return }
+        SiteNotifications.tell(store, "_processPersistentNotificationClick:completionHandler:", data)
     }
 
     /// Dismissed: the worker hears its notification closed.
@@ -207,7 +208,8 @@ final class SiteNotifications: NSObject {
             return PageNotifications.closed(id)
         }
         guard info["search.kind"] as? String == "worker", let data = info["search.data"] as? NSDictionary else { return }
-        SiteNotifications.tell(from ?? Store.websites, "_processPersistentNotificationClose:completionHandler:", data)
+        guard let store = from ?? windows?.directory.websites.profile(Profile.personalID) else { return }
+        SiteNotifications.tell(store, "_processPersistentNotificationClose:completionHandler:", data)
     }
 
     private typealias Deliver = @convention(c) (AnyObject, Selector, NSDictionary, @escaping @convention(block) (Bool) -> Void) -> Void

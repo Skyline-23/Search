@@ -872,8 +872,8 @@ final class Extensions: NSObject, ObservableObject {
 
     @discardableResult
     private func load(_ item: Installed) async -> Bool {
-        // Its pages and worker load into the websites' store (Store.network).
-        Store.network()
+        // Its pages and worker load into the websites' store (NetworkStartup).
+        registry?.pageServices.connections.prepareNetwork()
         let ticket = loadTickets[item.id, default: 0] + 1
         loadTickets[item.id] = ticket
         // Loaded by someone (launch, switched on, Reload): its fresh starts
@@ -1476,7 +1476,7 @@ final class Extensions: NSObject, ObservableObject {
     /// it can't be read within a few seconds. Never written anywhere.
     static func sessionStorage(of context: WKWebExtensionContext) async -> [String: Any]? {
         guard context.isLoaded, let configuration = context.webViewConfiguration else { return nil }
-        let page = HiddenPage(configuration)
+        let page = HiddenPage(configuration, network: owner(of: context)?.registry?.pageServices.connections)
         guard await page.loadBlank(at: context.baseURL, within: 3) else { return nil }
         let value = try? await page.web.callAsyncJavaScript(
             "return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session ? await chrome.storage.session.get(null) : null",
@@ -1488,7 +1488,7 @@ final class Extensions: NSObject, ObservableObject {
     /// have been written there since: keys it has set again meanwhile win.
     static func restoreSessionStorage(_ kept: [String: Any], in context: WKWebExtensionContext) async {
         guard context.isLoaded, let configuration = context.webViewConfiguration else { return }
-        let page = HiddenPage(configuration)
+        let page = HiddenPage(configuration, network: owner(of: context)?.registry?.pageServices.connections)
         guard await page.loadBlank(at: context.baseURL, within: 3) else { return }
         _ = try? await page.web.callAsyncJavaScript(
             """
@@ -1781,7 +1781,7 @@ final class Extensions: NSObject, ObservableObject {
             try controller.load(standIn)
             defer { try? controller.unload(standIn) }
             guard let configuration = standIn.webViewConfiguration else { return false }
-            let page = HiddenPage(configuration)
+            let page = HiddenPage(configuration, network: registry?.pageServices.connections)
             guard await page.loadBlank(at: base) else {
                 NSLog("Extensions: couldn't open %@ to clear what it kept", id)
                 return false
@@ -3760,8 +3760,8 @@ private final class HiddenPage: NSObject, WKNavigationDelegate {
     let web: WKWebView
     private var loaded: CheckedContinuation<Bool, Never>?
 
-    init(_ configuration: WKWebViewConfiguration) {
-        Store.network()
+    init(_ configuration: WKWebViewConfiguration, network: (any NetworkStartup)?) {
+        network?.prepareNetwork()
         web = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         web.navigationDelegate = self

@@ -83,6 +83,7 @@ final class TestPageConnections: NSObject, PageConnections, WKURLSchemeHandler {
     private(set) var prepared = false
     private(set) var interactions = [ObjectIdentifier]()
     func prepareNetwork() { prepared = true }
+    func prepareOnFirstInput() {}
     func interacted(with page: WKWebView) { interactions.append(ObjectIdentifier(page)) }
 
     private(set) var proxies = [ObjectIdentifier: UUID]()

@@ -3,12 +3,6 @@ import Combine
 import Network
 import WebKit
 
-struct LiveCookiePolicy: PageLoadPrerequisite {
-    func beforeLoad(in store: WKWebsiteDataStore) -> AnyPublisher<Void, Never> {
-        Store.cookiesReady(in: store)
-    }
-}
-
 /// The registry retains the source, which constructs one set of adapters
 /// for this launch. Keep the catalogue, preferences and sync independently
 /// lazy so menu creation cannot start page or download services.
@@ -23,8 +17,13 @@ final class LiveApplication: ApplicationSource {
                                                vault: KeychainVault.agents)
     private(set) lazy var shortcuts = ShortcutStore(settings: settings)
     private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder, deletion: deletion)
-    private(set) lazy var preferences = Preferences(
-        store: settings, environment: .application(directory: directory, agents: agentAccess, windows: registry))
+    private lazy var network = WebsiteNetwork(stores: directory.websites)
+    private(set) lazy var preferences: Preferences = {
+        let preferences = Preferences(
+            store: settings, environment: .application(directory: directory, agents: agentAccess, windows: registry))
+        network.follow(preferences.$keepsSignIns.eraseToAnyPublisher())
+        return preferences
+    }()
 
     init(settings: UserDefaults, folder: URL) {
         self.settings = settings
@@ -50,6 +49,9 @@ final class LiveApplication: ApplicationSource {
         precondition(registry === windows)
         let notifications = SiteNotifications(preferences: preferences, windows: windows,
                                               deliver: !Store.testing)
+        let sessions = WebsiteSessions(settings: settings, directory: directory, folder: folder,
+                                       policy: network, observeInput: true, restorations: network.restorations)
+        let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: DownloadPicker(), network: network)
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
@@ -57,14 +59,14 @@ final class LiveApplication: ApplicationSource {
         let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork())
         let pages = PageDependencies(
-            connections: LivePageConnections(sites: notifications, servers: LocalServers(mode: dev)),
+            connections: LivePageConnections(network: network, sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(settings: preferences.store),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
                 meter: ProcessFootprints()),
-            sessions: Shared.sessions,
-            loading: PageLoading(signIns: Shared.sessions.sharing, blocking: blocking, dev: dev),
+            sessions: sessions,
+            loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev),
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: icons, articles: ArticleRenderer(),
@@ -86,7 +88,7 @@ final class LiveApplication: ApplicationSource {
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
-            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: Shared.fetches,
+            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: fetches,
                                shortcuts: shortcuts, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,
@@ -129,7 +131,7 @@ final class LiveApplication: ApplicationSource {
         // each puts on its own page's, or its nearest neighbour's.
         window.windows.observeIconSites(window.pageServices.display.icons.changedSites)
         // What a deleted space left behind, if WebKit wouldn't let it go then.
-        Spaces.sweep()
+        window.directory.websites.sweep()
     }
 }
 

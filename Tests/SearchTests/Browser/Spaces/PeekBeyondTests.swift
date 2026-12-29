@@ -15,7 +15,7 @@ final class PeekBeyondTests: WindowTestCase {
         let one = Tab(services: testWindows.pageServices, drawing: ()), two = Tab(services: testWindows.pageServices, drawing: ())
         XCTAssertFalse(one.store.isPersistent)
         XCTAssertTrue(one.store === two.store)
-        XCTAssertFalse(one.store === Store.websites)
+        XCTAssertFalse(one.store === testWindows.directory.websites.profile(Profile.personalID))
     }
 
     func testTheFileRowIsMadeOfDrawnTabsOnly() throws {

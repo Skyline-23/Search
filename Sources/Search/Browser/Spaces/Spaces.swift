@@ -120,68 +120,6 @@ enum Spaces {
 
     /// The list of spaces changed, in one window or another.
     static let changed = Notification.Name("SearchSpacesChanged")
-
-    /// Empty a signed-out space as it rejoins its profile. Keep the store
-    /// for a future sign-out since WebKit can still hold this one.
-    @MainActor static func wipe(_ store: WKWebsiteDataStore, id: UUID) {
-        Shared.sessions.cookies.forget(identifier: id)
-        Shared.sessions.sharing.forget(identifier: id)
-        Shared.windows.all.first?.forgetDownloads(of: store)
-        let everything = WKWebsiteDataStore.allWebsiteDataTypes()
-        store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
-        }
-    }
-
-    /// A store made by identifier, emptied now and removed once WebKit lets
-    /// it go: a space's own, or a profile's (see Profiles.delete).
-    /// `store`: nil for one never opened this run, removed by its id alone.
-    @MainActor static func eraseStore(_ store: WKWebsiteDataStore?, id: UUID) {
-        // Its saved session cookies, by id: the store may never have been opened.
-        Shared.sessions.cookies.forget(identifier: id)
-        Shared.sessions.sharing.forget(identifier: id)
-        if let store {
-            guard store !== Store.websites else { return }
-            Shared.windows.all.first?.forgetDownloads(of: store)
-            let everything = WKWebsiteDataStore.allWebsiteDataTypes()
-            store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
-            }
-        }
-        let pending = Set(Store.settings.stringArray(forKey: "spaces.erasing") ?? []).union([id.uuidString])
-        Store.settings.set(pending.sorted(), forKey: "spaces.erasing")
-        sweep()
-        for delay in [3.0, 15.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { sweep() }
-        }
-    }
-
-    /// Every store of a deleted space that is still there, tried again.
-    @MainActor static func sweep() {
-        let pending = Store.settings.stringArray(forKey: "spaces.erasing") ?? []
-        guard !pending.isEmpty else { return }
-        // WebKit's removal answers on its main run loop, which only its own
-        // objects set up: asked first thing in a run — a deleted profile's
-        // store never opened, or what the last run left at launch — it
-        // crashed the app (EXC_BAD_ACCESS in RunLoop::dispatch). A store
-        // kept in memory only sets it up, and writes nothing.
-        _ = WKWebsiteDataStore.nonPersistent()
-        for text in pending {
-            guard let id = UUID(uuidString: text) else { continue }
-            Task { @MainActor in
-                do { try await WKWebsiteDataStore.remove(forIdentifier: id) } catch {
-                    // Gone already is as good as removed; anything else is
-                    // tried again later.
-                    let left = await WKWebsiteDataStore.allDataStoreIdentifiers
-                    guard !left.contains(id) else { return }
-                }
-                let now = (Store.settings.stringArray(forKey: "spaces.erasing") ?? []).filter { $0 != text }
-                Store.settings.set(now, forKey: "spaces.erasing")
-            }
-        }
-    }
 }
 
 /// A space's row of tabs while another space is on screen.

@@ -60,7 +60,6 @@ extension PreferenceEnvironment {
         case .spotify(let value): SpotifyPlayer.shared.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
         case .screenshots(let value): Screenshots.shared.watch(value)
-        case .cookies(let value): Store.keepsSignIns = value
         case .https(let value): HTTPSFirst.on = value
         case .clickIDs(let value): ClickIDs.on = value
         case .contacts(let value): FormRelay.contacts = value
@@ -72,7 +71,6 @@ extension PreferenceEnvironment {
         case .hover(let value): HoveredLink.on = value
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
-        case .followCookies: Shared.directory.websites.all.forEach(Store.followCookies)
         case .forgetPasswords: Vault.FillProof.forget()
         case .forgetCards: CardProof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value)

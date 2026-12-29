@@ -1335,13 +1335,12 @@ final class Preferences: ObservableObject {
     }
     /// Settings › Privacy › Prevent cross-site tracking, turned off: WebKit's
     /// tracking prevention off, as Safari's same switch does (see
-    /// Store.keepsSignIns). Off by default since 29 Nov 2026 (Drice): with it
+    /// WebsiteNetwork.keepsSignIns). Off by default since 29 Nov 2026 (Drice): with it
     /// on, YouTube asked for consent on every visit and sites reached from a
     /// Google link lost their sign-in; a choice made before stands.
     @Published var keepsSignIns: Bool {
         didSet {
             store.set(keepsSignIns, forKey: "sites.keep")
-            environment.effects.send(.cookies(keepsSignIns))
         }
     }
     /// Global Privacy Control sent with every request (see Privacy.swift).
@@ -2648,9 +2647,6 @@ final class Preferences: ObservableObject {
         shielded = store.object(forKey: "shield") as? Bool ?? true
         let keeps = store.object(forKey: "sites.keep") as? Bool ?? true
         keepsSignIns = keeps
-        // Before the first page is loaded into the store.
-        environment.effects.send(.cookies(keeps))
-        environment.effects.send(.followCookies)
         let signals = store.object(forKey: "privacy.gpc") as? Bool ?? true
         sendsPrivacySignal = signals
         // On for everyone who never touched it (Drice, 25 Nov 2026).

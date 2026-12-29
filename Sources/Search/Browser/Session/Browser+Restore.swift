@@ -27,7 +27,7 @@ extension Browser {
         }
         activeID = first.id
         // Its page loads at once: WebKit's network process is started now,
-        // as early as it always was, rather than with the page (Store.network).
+        // as early as it always was, rather than with the page (WebsiteNetwork).
         if first.isWeb { pageServices.connections.prepareNetwork() }
         // Only the panes in view load. Started hidden, they wait for the
         // extensions' early scripts (#199). On either launch, wake() waits

@@ -37,7 +37,6 @@ struct PreferenceEnvironment {
         case iCloudSync(Bool)
         case scrollbars(Bool)
         case screenshots(Bool)
-        case cookies(Bool)
         case https(Bool)
         case clickIDs(Bool)
         case contacts(Bool)
@@ -49,7 +48,6 @@ struct PreferenceEnvironment {
         case hover(Bool)
         case flicks(Bool)
         case minimizes(Bool)
-        case followCookies
         case forgetPasswords
         case forgetCards
         case autocorrect(Bool)

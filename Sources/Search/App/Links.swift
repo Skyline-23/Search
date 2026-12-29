@@ -54,7 +54,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // shutdown isn't held up: cancelled, it would be cancelled too;
             // the stores are read every few seconds while in use anyway.
             if !Links.systemQuit {
-                if let saved = MainActor.assumeIsolated({ Shared.sessions.cookies.saveBeforeQuit() }) {
+                if let saved = MainActor.assumeIsolated({ Shared.windows.pageServices.sessions.cookies.saveBeforeQuit() }) {
                     sessionSave = saved.firstSignal(within: SessionCookies.quitLimit)
                         .sink { [weak sender] in sender?.terminate(nil) }
                     return .terminateCancel
@@ -182,7 +182,7 @@ final class Links: NSObject, NSApplicationDelegate {
         DispatchQueue.global(qos: .utility).async { ImportFile.sweepScratch() }
         Trim.start()
         MainActor.assumeIsolated {
-            Store.networkOnFirstInput()
+            Shared.windows.pageServices.connections.prepareOnFirstInput()
             Shared.prefs.followFile()
             // The address field from any app, once asked for (Launcher.swift).
             Shared.windows.launcher.start()
@@ -227,8 +227,8 @@ final class Links: NSObject, NSApplicationDelegate {
               let url = URL(string: text), Links.takes(url)
         else { return }
         // A page is coming: WebKit's network process starts before its tab
-        // is made (Store.network).
-        MainActor.assumeIsolated { Store.network() }
+        // is made (NetworkStartup).
+        MainActor.assumeIsolated { Shared.windows.pageServices.connections.prepareNetwork() }
         let sender = Self.sender(of: event)
         Links.take(url, sender: sender?.localizedName, pid: sender?.processIdentifier)
     }

@@ -393,7 +393,7 @@ final class Bench {
             // A test run's own store: each cookie's name, where it goes and
             // how it was set — never its value, only how long it is.
             guard Store.testing else { answer(["error": "cookies is for test runs"]); return }
-            let store = browser.tabs.first?.web.configuration.websiteDataStore ?? Store.websites
+            let store = browser.tabs.first?.web.configuration.websiteDataStore ?? browser.directory.websites.profile(Profile.personalID)
             Task { @MainActor in
                 let all = await store.httpCookieStore.allCookies()
                 answer(["cookies": all.map { c -> [String: Any] in

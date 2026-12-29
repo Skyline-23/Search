@@ -2,19 +2,77 @@ import Combine
 import WebKit
 
 @MainActor
-private struct WebKitData: WebsiteDataAccess {
-    var personal: WKWebsiteDataStore { Store.websites }
+private final class WebKitData: WebsiteDataAccess {
+    private let settings: UserDefaults
 
-    func create(_ id: UUID) -> WKWebsiteDataStore {
-        let store = WKWebsiteDataStore(forIdentifier: id)
-        if Store.keepsSignIns { Store.followSignIns(store) } else { Store.followCookies(store) }
-        return store
-    }
+    init(settings: UserDefaults) { self.settings = settings }
+
+    /// Cookies, sign-ins, caches. WebKit keeps its default store per bundle,
+    /// not per folder, so a test run got every site already signed in — and
+    /// "sign out of everything" in a test run signed the real browser out.
+    /// A test run gets a store of its own, under a fixed name so it persists
+    /// between probes the way the real one does. Wiping the test store is
+    /// then as safe as wiping its folder.
+    private(set) lazy var personal: WKWebsiteDataStore = {
+        guard Store.testing, !Store.ownContainer else { return .default() }
+        return WKWebsiteDataStore(forIdentifier: Store.probeStore(1))
+    }()
+
+    func create(_ id: UUID) -> WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: id) }
 
     func attach(_ store: WKWebsiteDataStore, profile: UUID) { BrowserProxy.shared.attach(store, profile: profile) }
     func isPersonal(_ id: UUID) -> Bool { Store.testing && !Store.ownContainer && id == Store.probeStore(1) }
-    func wipe(_ store: WKWebsiteDataStore, id: UUID) { Spaces.wipe(store, id: id) }
-    func erase(_ store: WKWebsiteDataStore?, id: UUID) { Spaces.eraseStore(store, id: id) }
+
+    /// Empty a signed-out space as it rejoins its profile. Keep the store
+    /// for a future sign-out since WebKit can still hold this one.
+    func wipe(_ store: WKWebsiteDataStore, id: UUID) {
+        let everything = WKWebsiteDataStore.allWebsiteDataTypes()
+        store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
+        }
+    }
+
+    /// A store made by identifier, emptied now and removed once WebKit lets
+    /// it go: a space's own, or a profile's (see Profiles.delete).
+    /// `store`: nil for one never opened this run, removed by its id alone.
+    func erase(_ store: WKWebsiteDataStore?, id: UUID) {
+        if let store {
+            guard store !== personal else { return }
+            wipe(store, id: id)
+        }
+        let pending = Set(settings.stringArray(forKey: "spaces.erasing") ?? []).union([id.uuidString])
+        settings.set(pending.sorted(), forKey: "spaces.erasing")
+        sweep()
+        for delay in [3.0, 15.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.sweep() }
+        }
+    }
+
+    /// Every store of a deleted space that is still there, tried again.
+    func sweep() {
+        let pending = settings.stringArray(forKey: "spaces.erasing") ?? []
+        guard !pending.isEmpty else { return }
+        // WebKit's removal answers on its main run loop, which only its own
+        // objects set up: asked first thing in a run — a deleted profile's
+        // store never opened, or what the last run left at launch — it
+        // crashed the app (EXC_BAD_ACCESS in RunLoop::dispatch). A store
+        // kept in memory only sets it up, and writes nothing.
+        _ = WKWebsiteDataStore.nonPersistent()
+        for text in pending {
+            guard let id = UUID(uuidString: text) else { continue }
+            Task { @MainActor [settings] in
+                do { try await WKWebsiteDataStore.remove(forIdentifier: id) } catch {
+                    // Gone already is as good as removed; anything else is
+                    // tried again later.
+                    let left = await WKWebsiteDataStore.allDataStoreIdentifiers
+                    guard !left.contains(id) else { return }
+                }
+                let now = (settings.stringArray(forKey: "spaces.erasing") ?? []).filter { $0 != text }
+                settings.set(now, forKey: "spaces.erasing")
+            }
+        }
+    }
 }
 
 @MainActor
@@ -35,7 +93,7 @@ struct ProfileArchives: ProfileFileBackups {
 extension ProfileDirectory {
     static func production(settings: UserDefaults, folder: URL, deletion: any ProfileDeleting) -> ProfileDirectory {
         let files = ProfileFiles(folder: folder, backups: ProfileArchives())
-        let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData()),
+        let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings)),
                                          libraries: ProfileLibraries(files: DiskLibraries()),
                                          storage: DiskProfiles(files: files, settings: settings),
                                          deletion: deletion)

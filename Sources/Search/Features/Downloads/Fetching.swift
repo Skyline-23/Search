@@ -415,7 +415,10 @@ final class Fetches: ObservableObject {
     /// Other WebKit refusals can arrive while the first panel is modal.
     var waitingAfterRefusal: [(Browser, FetchEntry)]?
 
-    init(lists: DownloadDirectory, picker: any DownloadPicking) {
+    private let network: (any NetworkStartup)?
+
+    init(lists: DownloadDirectory, picker: any DownloadPicking, network: (any NetworkStartup)? = nil) {
+        self.network = network
         self.lists = lists
         self.picker = picker
     }
@@ -662,7 +665,7 @@ final class Fetches: ObservableObject {
             entry.lostPartialFile()
             return nil
         }
-        let (webView, helper) = Self.view(for: entry, store: store)
+        let (webView, helper) = view(for: entry, store: store)
         let token = entry.preparingToStart()
         return StartOperation(entry: entry, webView: webView, helper: helper, request: entry.request, resumeData: data, operationID: token)
     }
@@ -693,7 +696,7 @@ final class Fetches: ObservableObject {
     func beginRetry(_ entry: FetchEntry, destination: RetryDestination) -> StartOperation? {
         guard entry.canRetry, let request = entry.request, let store = entry.store else { return nil }
         entry.discardOwnedPartialFile()
-        let (webView, helper) = Self.view(for: entry, store: store)
+        let (webView, helper) = view(for: entry, store: store)
         let file: URL
         switch destination {
         case .automatic(let folder):
@@ -711,9 +714,9 @@ final class Fetches: ObservableObject {
     /// The page's view while its tab is open; once it has closed, a view of
     /// the attempt's own on the same store, so the same cookies go with it
     /// and no others. It shows no page and runs no extension.
-    private static func view(for entry: FetchEntry, store: WKWebsiteDataStore) -> (WKWebView, Bool) {
+    private func view(for entry: FetchEntry, store: WKWebsiteDataStore) -> (WKWebView, Bool) {
         if let page = entry.webView, page.configuration.websiteDataStore === store { return (page, false) }
-        Store.network()
+        network?.prepareNetwork()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         configuration.processPool = Web.pool
