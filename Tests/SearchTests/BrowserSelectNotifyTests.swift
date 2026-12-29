@@ -5,6 +5,7 @@ import XCTest
 @MainActor
 final class BrowserSelectNotifyTests: XCTestCase {
     private var browsers: [Browser] = []
+    private var previous: (groups: Bool, split: Bool)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -16,6 +17,10 @@ final class BrowserSelectNotifyTests: XCTestCase {
         for browser in browsers {
             browser.window = nil
             browser.closeAll()
+        }
+        if let prefs = browsers.first?.prefs, let previous {
+            prefs.usesTabGroups = previous.groups
+            prefs.splitView = previous.split
         }
         browsers.removeAll()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -50,6 +55,7 @@ final class BrowserSelectNotifyTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.closeAll()
+        previous = previous ?? (browser.prefs.usesTabGroups, browser.prefs.splitView)
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = false
         for word in ["one", "two"] {
