@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -11,7 +12,7 @@ import XCTest
 @MainActor
 final class HistoryClickTests: WindowTestCase {
     override var testWindowInput: WindowInput? { .application }
-    private var profile: Profile?
+    private var profiles: [Profile] = []
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var activationPolicy: NSApplication.ActivationPolicy?
@@ -28,7 +29,7 @@ final class HistoryClickTests: WindowTestCase {
             browser.cancelTabEdit()
             browser.closeAll()
         }
-        if let profile { existingTestWindows?.directory.profiles.delete(profile.id) }
+        for profile in profiles { existingTestWindows?.directory.profiles.delete(profile.id) }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -73,7 +74,8 @@ final class HistoryClickTests: WindowTestCase {
     /// Delete then removes it, and only it.
     func testTheCheckPicksARowAndDeleteRemovesIt() async throws {
         let (browser, first) = try await listed()
-        let window = try await panel(browser)
+        let picks = HistoryPick()
+        let window = try await panel(browser, picks: picks)
         browser.window = window
         window.contentView?.layoutSubtreeIfNeeded()
         let list = try XCTUnwrap(listBounds(in: window), "the list of pages")
@@ -81,14 +83,79 @@ final class HistoryClickTests: WindowTestCase {
         // nothing, and the click after the row's would be the second row's.
         for y in stride(from: list.maxY - 10, through: list.minY + 10, by: -8) {
             try await click(NSPoint(x: list.minX + 24, y: y), in: window, command: false)
-            if HistoryPickKeys.handlers.picked() { break }
+            if !picks.selection.keys.isEmpty { break }
         }
-        XCTAssertTrue(HistoryPickKeys.handlers.picked(), "a row is picked")
+        XCTAssertFalse(picks.selection.keys.isEmpty, "a row is picked")
         XCTAssertEqual(browser.active?.page?.kind, .history, "nothing opened")
-        HistoryPickKeys.handlers.remove()
+        // A second list must not take the first list's modifier state,
+        // selection or Delete command. Send the key through AppKit.
+        let (second, _) = try await listed()
+        second.window = try await panel(second)
+        window.makeFirstResponder(nil)
         try await Task.sleep(for: .milliseconds(100))
+        let event = try key(in: window, code: 51, characters: "\u{7f}")
+        NSApp.sendEvent(event)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(second.history.everything().count, 2, "the other list is untouched")
         XCTAssertEqual(browser.history.everything().count, 1, "one page gone")
         XCTAssertNotEqual(browser.history.everything().first?.url, first, "the one picked")
+    }
+
+    func testHistoryListensOnlyWhileItsPanelsAreMounted() {
+        let events = PassthroughSubject<WindowInput.Event, Never>()
+        var installed = 0, removed = 0
+        let stream = events.handleEvents(receiveSubscription: { _ in installed += 1 },
+                                         receiveCancel: { removed += 1 })
+        let windows = isolatedWindows(input: .events(stream.eraseToAnyPublisher()))
+        let keys = windows.historyKeys
+        XCTAssertEqual(installed, 0)
+        let first = keys.sink { _ in }
+        let second = keys.sink { _ in }
+        XCTAssertEqual(installed, 1)
+        first.cancel()
+        XCTAssertEqual(removed, 0)
+        second.cancel()
+        XCTAssertEqual(removed, 1)
+        let again = keys.sink { _ in }
+        XCTAssertEqual(installed, 2)
+        again.cancel()
+        XCTAssertEqual(removed, 2)
+    }
+
+    func testAListOnlyClaimsItsOwnSelectionKeysOutsideTheSearchField() throws {
+        _ = NSApplication.shared
+        let first = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        let second = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        for window in [first, second] {
+            window.isReleasedWhenClosed = false
+            windows.append(window)
+        }
+        let picks = HistoryPick()
+        let all = WindowInput.Event(try key(in: first, code: 0, characters: "a", flags: .command))
+        let escape = WindowInput.Event(try key(in: first, code: 53, characters: "\u{1b}"))
+        let forward = WindowInput.Event(try key(in: first, code: 117, characters: "\u{f728}"))
+        XCTAssertNil(picks.command(all, in: second, searchFocused: false))
+        XCTAssertNil(picks.command(all, in: first, searchFocused: true))
+        XCTAssertEqual(picks.command(all, in: first, searchFocused: false), .selectAll)
+        XCTAssertNil(picks.command(escape, in: first, searchFocused: false))
+        XCTAssertNil(picks.command(forward, in: first, searchFocused: false))
+        picks.selection.selectAll(["one", "two"])
+        XCTAssertEqual(picks.command(escape, in: first, searchFocused: false), .cancel)
+        XCTAssertEqual(picks.command(forward, in: first, searchFocused: false), .remove)
+        forward.consume()
+        XCTAssertNil(picks.command(forward, in: first, searchFocused: false))
+        let editor = NSTextView()
+        first.contentView = editor
+        XCTAssertTrue(first.makeFirstResponder(editor))
+        XCTAssertNil(picks.command(escape, in: first, searchFocused: false))
+    }
+
+    private func key(in window: NSWindow, code: UInt16, characters: String,
+                     flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                       context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                                       isARepeat: false, keyCode: code))
     }
 
     // MARK: - the panel under the hand
@@ -96,11 +163,11 @@ final class HistoryClickTests: WindowTestCase {
     /// A browser with History open on it, and two pages listed today.
     private func listed() async throws -> (Browser, URL) {
         _ = NSApplication.shared
-        activationPolicy = NSApp.activationPolicy()
+        if activationPolicy == nil { activationPolicy = NSApp.activationPolicy() }
         NSApp.setActivationPolicy(.prohibited)
         // Other windows in this test process can still record visits.
         let profile = testWindows.directory.profiles.add(named: "History clicks")
-        self.profile = profile
+        profiles.append(profile)
         let browser = testWindows.makeWindow(record: WindowRecord(space: profile.home))
         browsers.append(browser)
         browser.recalling = true
@@ -120,13 +187,13 @@ final class HistoryClickTests: WindowTestCase {
         return (browser, first)
     }
 
-    private func panel(_ browser: Browser) async throws -> NSWindow {
+    private func panel(_ browser: Browser, picks: HistoryPick? = nil) async throws -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 600, height: 700),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         // Flexible, so the hosting view fills the window: the card keeps its
         // own height, its list the 420 points it asks for.
-        let host = NSHostingView(rootView: HistoryPanel(browser: browser)
+        let host = NSHostingView(rootView: HistoryPanel(browser: browser, picks: picks ?? HistoryPick())
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
         host.frame = NSRect(x: 0, y: 0, width: 600, height: 700)
         window.contentView = host

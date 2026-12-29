@@ -168,15 +168,12 @@ struct HistoryPanel: View {
         .onAppear {
             hunting = true
             refresh()
-            syncPickKeys()
-            HistoryPickKeys.began()
         }
         .onDisappear {
             pending?.cancel()
             pending = nil
             list = nil
             page = nil
-            HistoryPickKeys.ended()
         }
         .onChange(of: browser.recallHunt) { _, _ in refresh() }
         // Another space may keep a history of its own (ProfileDirectory.history).
@@ -189,23 +186,17 @@ struct HistoryPanel: View {
         .onReceive(browser.history.objectWillChange) { _ in refresh() }
         .onChange(of: clearing) { _, clearing in
             if clearing { clearSelection() }
-            syncPickKeys()
         }
-        .onChange(of: picked) { _, _ in syncPickKeys() }
-        .onChange(of: traces.count) { _, _ in syncPickKeys() }
-        .onChange(of: hunting) { _, _ in syncPickKeys() }
-    }
-
-    private func syncPickKeys() {
-        HistoryPickKeys.handlers = HistoryPickKeys.Handlers(
-            active: { !clearing && !traces.isEmpty },
-            window: { [weak browser] in browser?.window },
-            picked: { !picked.isEmpty },
-            searchFocused: { hunting },
-            selectAll: { picks.selection.selectAll(traces.map(\.key)) },
-            remove: { forgetPicked() },
-            cancel: { clearSelection() }
-        )
+        .onReceive(browser.windows.historyKeys) { input in
+            guard !clearing, !traces.isEmpty,
+                  let command = picks.command(input, in: browser.window, searchFocused: hunting) else { return }
+            input.consume()
+            switch command {
+            case .selectAll: picks.selection.selectAll(traces.map(\.key))
+            case .remove: forgetPicked()
+            case .cancel: clearSelection()
+            }
+        }
     }
 
     private func togglePick(_ key: String) {
