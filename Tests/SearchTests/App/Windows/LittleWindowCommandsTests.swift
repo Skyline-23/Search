@@ -42,6 +42,43 @@ final class LittleWindowCommandsTests: WindowTestCase {
         return (0..<128).map(UInt16.init).first { layout.type($0, modifiers: 0) == letter.lowercased() } ?? qwerty
     }
 
+    func testSmallWindowAndBrowserShareOnlyTheirApplicationsClipboard() throws {
+        let other = isolatedWindows()
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let (little, tab) = try little(over: browser, at: "https://example.test/aside?utm_source=feed")
+        defer { little.close(); browser.closeAll() }
+        let here = testWindows.pageServices.clipboard.board
+        let there = other.pageServices.clipboard.board
+        XCTAssertNotEqual(here.name, .general)
+        XCTAssertNotEqual(there.name, .general)
+        XCTAssertNotEqual(here.name, there.name)
+        there.setString("untouched", forType: .string)
+
+        XCTAssertTrue(press("c", 8, [.command, .shift, .option], in: little))
+        XCTAssertEqual(here.string(forType: .string), "https://example.test/aside")
+        browser.copyAddress(of: tab)
+        XCTAssertEqual(here.string(forType: .string), "https://example.test/aside?utm_source=feed")
+        XCTAssertEqual(there.string(forType: .string), "untouched")
+    }
+
+    private final class Field: NSTextView {
+        private(set) var pastes = 0
+        override func pasteAsPlainText(_ sender: Any?) { pastes += 1 }
+    }
+
+    func testPasteAndGoLeavesPlainTextPastingToTheActiveEditor() throws {
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let (little, tab) = try little(over: browser, at: "https://example.test/aside")
+        defer { little.close(); browser.closeAll() }
+        let window = try XCTUnwrap(little.contentView?.window)
+        let field = Field(frame: NSRect(x: 0, y: 0, width: 120, height: 30))
+        window.contentView?.addSubview(field)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        XCTAssertTrue(press("v", 9, [.command, .shift], in: little))
+        XCTAssertEqual(field.pastes, 1)
+        XCTAssertEqual(tab.address?.absoluteString, "https://example.test/aside")
+    }
+
     func testEachPageCommandHasAKeyTheSmallWindowTakes() throws {
         for id in LittleWindow.pageCommands {
             XCTAssertTrue(Command.all.contains { $0.id == id }, "\(id) is a command Settings › Shortcuts knows")
