@@ -233,7 +233,7 @@ extension PageView {
     /// nothing while the switch is off.
     func translateItem() -> NSMenuItem? {
         guard PageTranslator.enabled, let on = surfaceOwner?.pageIsTranslated else { return nil }
-        let language = PageTranslator.name(PageTranslator.code(PageTranslator.preferredTarget))
+        let language = PageTranslator.name(PageTranslator.code(PageTranslator.preferredTarget(pageServices.prefs.translateTarget)))
         let item = NSMenuItem(title: on ? "Show Original" : "Translate Page to \(language)", action: #selector(translatePage(_:)), keyEquivalent: "")
         item.target = self
         return item

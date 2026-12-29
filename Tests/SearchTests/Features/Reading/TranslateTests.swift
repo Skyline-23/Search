@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -61,10 +62,9 @@ final class TranslateTests: XCTestCase {
 
 /// A translation run against a real page, with the stand-in translator.
 @MainActor
-final class TranslateRunTests: XCTestCase {
+final class TranslateRunTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
-        setenv("SEARCH_TRANSLATE_FAKE", "1", 1)
         super.setUp()
     }
 
@@ -76,7 +76,7 @@ final class TranslateRunTests: XCTestCase {
 
     private func frenchTab() async throws -> Tab {
         _ = NSApplication.shared
-        let tab = Tab(bench: true)
+        let tab = Tab(services: testWindows.pageServices, bench: true)
         tab.web.loadHTMLString(Self.french, baseURL: URL(string: "https://translate-run.invalid/"))
         for _ in 0..<200 {
             if (try? await tab.web.evaluateJavaScript("window.fixtureReady")) as? Bool == true { return tab }
@@ -87,25 +87,50 @@ final class TranslateRunTests: XCTestCase {
     }
 
     func testExistingRulesSurviveAnExplicitPause() {
-        let store = Store.settings
+        let store = testWindows.preferences.store
         let keys = ["translate.automatic", PageTranslator.alwaysKey]
         let saved = keys.map { store.object(forKey: $0) }
         defer { for (key, value) in zip(keys, saved) { store.set(value, forKey: key) } }
         keys.forEach(store.removeObject(forKey:))
-        XCTAssertFalse(Preferences().automaticTranslation)
+        XCTAssertFalse(reloadedPreferences().automaticTranslation)
         store.set(["ja"], forKey: PageTranslator.alwaysKey)
-        let migrated = Preferences()
+        let migrated = reloadedPreferences()
         XCTAssertTrue(migrated.automaticTranslation)
         migrated.automaticTranslation = false
-        let restored = Preferences()
+        let restored = reloadedPreferences()
         XCTAssertFalse(restored.automaticTranslation)
         XCTAssertEqual(restored.translateAlways, ["ja"])
+    }
+
+    func testTranslationRulesAndCompletionStayWithTheRequestingApplication() async throws {
+        guard PageTranslator.enabled else { throw XCTSkip("Translate Page needs macOS 15 or later") }
+        let other = isolatedWindows()
+        let tab = try await frenchTab()
+        tab.didCommit()
+        testWindows.preferences.translateTarget = "en"
+        other.preferences.translateTarget = "de"
+        let second = Tab(services: other.pageServices, bench: true)
+        tab.setAlwaysTranslates("fr", true)
+        XCTAssertFalse(second.alwaysTranslates("fr"))
+        XCTAssertTrue(tab.alwaysTranslates("fr"))
+        var reports = [[String: Any]]()
+        let reply = PageReply<[String: Any]>(dismissed: ["error": "dropped"]) { publisher in
+            publisher.sink { reports.append($0) }
+        }
+        let run = try XCTUnwrap(PageTranslator.start(tab, reply: reply))
+        XCTAssertEqual(PageTranslator.code(run.target), "en")
+        XCTAssertEqual(other.preferences.translateTarget, "de")
+        run.end(restore: false)
+        run.end(restore: false)
+        await Task.yield()
+        XCTAssertEqual(reports.count, 1)
+        XCTAssertNil(reports.first?["error"])
     }
 
     func testAutomaticTranslationHonorsRulesAndPause() async throws {
         let tab = try await frenchTab()
         tab.didCommit()
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.automaticTranslation, prefs.translateAlways, prefs.translateTarget)
         defer {
             tab.translationGone(sleeping: false)
@@ -116,7 +141,7 @@ final class TranslateRunTests: XCTestCase {
         prefs.automaticTranslation = false
         tab.translateIfWanted()
         XCTAssertNil(tab.translator)
-        let privateTab = Tab(shy: true, bench: true)
+        let privateTab = Tab(services: testWindows.pageServices, shy: true, bench: true)
         privateTab.setAlwaysTranslates("ja", true)
         XCTAssertTrue(privateTab.alwaysTranslates("ja"))
         XCTAssertFalse(prefs.automaticTranslation)

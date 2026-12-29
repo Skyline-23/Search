@@ -4010,12 +4010,15 @@ final class Bench {
                 tab.setAlwaysTranslates(code, action == "always")
                 answer(state())
             default:
-                let target = (request["lang"] as? String).map(Locale.Language.init(identifier:)) ?? PageTranslator.preferredTarget
-                if PageTranslator.start(tab, to: target, done: { report in
-                    var reply = state()
-                    reply["report"] = report
-                    answer(reply)
-                }) == nil { return }
+                let target = (request["lang"] as? String).map(Locale.Language.init(identifier:))
+                let reply = PageReply<[String: Any]>(dismissed: ["error": "page closed"]) { reports in
+                    reports.sink { report in
+                        var result = state()
+                        result["report"] = report
+                        answer(result)
+                    }
+                }
+                PageTranslator.start(tab, to: target, reply: reply)
             }
 
         case "visible":

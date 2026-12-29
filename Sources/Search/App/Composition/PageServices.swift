@@ -16,6 +16,7 @@ struct PageDependencies {
     var display: PageDisplay
     let panels: SidePanelPages
     let capture: WebCaptureEvents
+    let translation: PageTranslator.Engine
     let handlers: PageHandlers
 }
 
@@ -33,6 +34,7 @@ final class PageServices {
     let passkeys: any PasskeyHandling
     let panels: SidePanelPages
     let capture: WebCaptureEvents
+    let translation: PageTranslator.Engine
     let handlers: PageHandlers
     let directory: ProfileDirectory
     let turns: LoadTurns
@@ -58,6 +60,7 @@ final class PageServices {
         connections = inputs.connections
         panels = inputs.panels
         capture = inputs.capture
+        translation = inputs.translation
         handlers = inputs.handlers
         turns = LoadTurns(settings: prefs.store)
         memory = PageMemory(windows: windows, prefs: prefs, views: views, input: inputs.memory)

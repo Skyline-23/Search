@@ -66,18 +66,17 @@ final class PageTranslator {
         }
     }
 
-    /// Test runs only: a stand-in that marks each string instead of
-    /// translating it, to test the page side without a language downloaded.
-    static var fake: Bool { Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil }
+    /// The bench and window fixtures can exercise the page side without
+    /// downloading language models or changing another window's translator.
+    enum Engine { case system, markers }
 
     /// The language you read: the Mac's first preferred language.
     nonisolated static var reader: Locale.Language {
         Locale.Language(identifier: Locale.preferredLanguages.first ?? "en")
     }
 
-    static var preferredTarget: Locale.Language {
-        let choice = Shared.prefs.translateTarget
-        return choice.isEmpty ? reader : Locale.Language(identifier: choice)
+    nonisolated static func preferredTarget(_ choice: String) -> Locale.Language {
+        choice.isEmpty ? reader : Locale.Language(identifier: choice)
     }
 
     /// A language as Search's menus name it ("French"): in English, as the
@@ -120,26 +119,29 @@ final class PageTranslator {
     private var cache: [String: String] = [:]
     /// What the last run measured, for the bench.
     private(set) var report: [String: Any] = [:]
-    private var done: (([String: Any]) -> Void)?
+    private var reportReply: PageReply<[String: Any]>?
+    private let engine: Engine
 
     private init(tab: Tab, target: Locale.Language) {
         self.tab = tab
         self.web = tab.built
+        engine = tab.services.translation
         self.target = target
     }
 
     /// Translates the tab's page into `target`, and keeps translating what
     /// the page adds until Show Original or the page goes.
     @discardableResult
-    static func start(_ tab: Tab, to requested: Locale.Language? = nil, done: (([String: Any]) -> Void)? = nil) -> PageTranslator? {
-        let target = requested ?? preferredTarget
+    static func start(_ tab: Tab, to requested: Locale.Language? = nil,
+                      reply: PageReply<[String: Any]>? = nil) -> PageTranslator? {
+        let target = requested ?? preferredTarget(tab.services.prefs.translateTarget)
         tab.translator?.end(restore: true)
         guard enabled, tab.built != nil else {
-            done?(["error": enabled ? "no page" : "off"])
+            reply?.answer(["error": enabled ? "no page" : "off"])
             return nil
         }
         let translator = PageTranslator(tab: tab, target: target)
-        translator.done = done
+        translator.reportReply = reply
         tab.translator = translator
         tab.translation = TranslationMark(from: nil, to: code(target), phase: .working)
         let (stream, continuation) = AsyncStream<WKFrameInfo?>.makeStream()
@@ -179,10 +181,9 @@ final class PageTranslator {
     func arrived(_ frame: WKFrameInfo) { jobs?.yield(frame) }
 
     private func finish() {
-        if let done {
-            self.done = nil
-            done(report)
-        }
+        let reply = reportReply
+        reportReply = nil
+        reply?.answer(report)
     }
 
     // MARK: - the run
@@ -497,7 +498,7 @@ final class PageTranslator {
     /// the session comes from SwiftUI's translationTask, in a 1×1 view in
     /// the tab's window, which is where the system's download sheet shows.
     private func session(from: Locale.Language, main: Bool) async throws -> Translate? {
-        if PageTranslator.fake {
+        if engine == .markers {
             let tag = "[\(PageTranslator.code(from))→\(PageTranslator.code(target))] "
             return { strings in strings.map { tag + $0 } }
         }
@@ -981,7 +982,7 @@ extension Tab {
     /// (Settings), or in this private tab only.
     func alwaysTranslates(_ code: String) -> Bool {
         if shy && translateLanguages.contains(code) { return true }
-        return Shared.prefs.automaticTranslation && Shared.prefs.translateAlways.contains(code)
+        return services.prefs.automaticTranslation && services.prefs.translateAlways.contains(code)
     }
 
     /// Always Translate <language>, on or off. A private tab keeps it to
@@ -991,10 +992,10 @@ extension Tab {
             if on { translateLanguages.insert(code) } else { translateLanguages.remove(code) }
         } else {
             if on {
-                Shared.prefs.translateAlways.insert(code)
-                Shared.prefs.automaticTranslation = true
+                services.prefs.translateAlways.insert(code)
+                services.prefs.automaticTranslation = true
             } else {
-                Shared.prefs.translateAlways.remove(code)
+                services.prefs.translateAlways.remove(code)
             }
         }
     }
@@ -1011,7 +1012,7 @@ extension Tab {
                 return
             }
         }
-        guard (Shared.prefs.automaticTranslation && !Shared.prefs.translateAlways.isEmpty)
+        guard (services.prefs.automaticTranslation && !services.prefs.translateAlways.isEmpty)
                 || (shy && !translateLanguages.isEmpty) else { return }
         web.callAsyncJavaScript(
             "return [document.documentElement.lang || '', document.body ? document.body.innerText.slice(0, 3000) : '']",
@@ -1021,7 +1022,7 @@ extension Tab {
                 guard let self, self.translator == nil, self.built === web, self.pageAddress == url,
                       let pair = (try? result.get()) as? [String], pair.count == 2,
                       let language = PageTranslator.detect(pair[1], hint: pair[0]),
-                      !PageTranslator.same(language, PageTranslator.preferredTarget),
+                      !PageTranslator.same(language, PageTranslator.preferredTarget(self.services.prefs.translateTarget)),
                       self.alwaysTranslates(PageTranslator.code(language)) else { return }
                 PageTranslator.start(self)
             }
@@ -1059,7 +1060,7 @@ struct TranslateSign: View {
             .help(TranslateMenu.heading(mark))
             .accessibilityLabel(TranslateMenu.heading(mark))
             .popover(isPresented: $showing, hangingFrom: .bottom) {
-                TranslateMenu(tab: tab) { showing = false }
+                TranslateMenu(tab: tab, prefs: tab.services.prefs, showing: $showing)
             }
             .animation(Motion.quick, value: hovering)
             .transition(.scale(scale: 0.5).combined(with: .opacity))
@@ -1071,8 +1072,8 @@ struct TranslateSign: View {
 /// language (in a private tab, for that tab only).
 struct TranslateMenu: View {
     @ObservedObject var tab: Tab
-    @ObservedObject var prefs = Shared.prefs
-    let done: () -> Void
+    @ObservedObject var prefs: Preferences
+    @Binding var showing: Bool
 
     static func heading(_ mark: TranslationMark) -> String {
         let from = mark.from.map(PageTranslator.name)
@@ -1097,7 +1098,7 @@ struct TranslateMenu: View {
                 VStack(spacing: 1) {
                     Item(symbol: "arrow.uturn.backward", title: "Show Original") {
                         tab.translator?.end(restore: true)
-                        done()
+                        showing = false
                     }
                     if let from = mark.from {
                         let on = tab.alwaysTranslates(from)

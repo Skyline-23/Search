@@ -23,6 +23,8 @@ struct LiveApplication: ApplicationSource {
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower()),
             panels: SidePanelPages(preferences: preferences),
             capture: .observingExtensions(),
+            translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
+                ? .markers : .system,
             handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: { .shared })
         )
         let signIn = SignInProviders(

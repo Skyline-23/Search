@@ -38,6 +38,7 @@ extension XCTestCase {
                                  articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero, power: TestPagePower()),
             panels: SidePanelPages(preferences: prefs),
             capture: WebCaptureEvents(),
+            translation: .markers,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media })
         )
         let tools = WindowTools(
