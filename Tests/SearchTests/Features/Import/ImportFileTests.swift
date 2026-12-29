@@ -393,7 +393,7 @@ final class ImportFileTests: WindowTestCase {
             testWindows.directory.profiles.rehome(browser.profileID, to: previousHome)
             for space in testWindows.directory.allSpaces() where space.name == workName || space.name == personalName {
                 testWindows.pins.forget(space.id)
-                Session.erase(space: space.id, .forGood)
+                testWindows.sessions.erase(space.id, .forGood)
             }
             // The profile Arc's second one became, and everything in it.
             for profile in testWindows.directory.profiles.list where !previousProfiles.contains(profile.id) {

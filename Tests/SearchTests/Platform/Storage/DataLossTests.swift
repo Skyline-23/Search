@@ -14,6 +14,7 @@ final class DataLossTests: ProfileFileTestCase {
     }
 
     private let files = FileManager.default
+    private lazy var sessions = DiskSessionRows(folder: Store.folder, writer: FileWriter(backups: ProfileArchives()))
 
     override func setUp() {
         super.setUp()
@@ -39,36 +40,36 @@ final class DataLossTests: ProfileFileTestCase {
     /// as the day's copy and as the one before it shrank.
     func testAFileReplacedIsKeptAndAShrinkIsKeptApart() throws {
         let space = UUID()
-        Session.write(now: true, space: space, row(30))
+        sessions.write(space, row(30), true)
         XCTAssertTrue(copies("").filter { $0.first?.isNumber == true }.isEmpty, "nothing to keep before the first write")
-        Session.write(now: true, space: space, row(31))
+        sessions.write(space, row(31), true)
         let day = try XCTUnwrap(copies("").first { $0.first?.isNumber == true })
         let kept = Backups.folder.appendingPathComponent(day).appendingPathComponent("session-\(space.uuidString).json")
         XCTAssertEqual(try JSONDecoder().decode(Session.Shape.self, from: Data(contentsOf: kept)).tabs.count, 30)
         // The day's copy is the first of the day: later writes leave it.
-        Session.write(now: true, space: space, row(32))
+        sessions.write(space, row(32), true)
         XCTAssertEqual(try JSONDecoder().decode(Session.Shape.self, from: Data(contentsOf: kept)).tabs.count, 30)
         XCTAssertTrue(copies("shrunk").isEmpty)
         // Emptied: kept apart, whatever the day's copy holds.
-        Session.write(now: true, space: space, Session.Shape(tabs: [], active: 0))
+        sessions.write(space, Session.Shape(tabs: [], active: 0), true)
         let shrunk = copies("shrunk")
         XCTAssertEqual(shrunk.count, 1)
         XCTAssertTrue(shrunk[0].hasPrefix("session-\(space.uuidString)."))
         let before = try Data(contentsOf: Backups.folder.appendingPathComponent("shrunk").appendingPathComponent(shrunk[0]))
         XCTAssertEqual(try JSONDecoder().decode(Session.Shape.self, from: before).tabs.count, 32)
-        XCTAssertEqual(Session.read(space: space).tabs.count, 0, "an empty row written on purpose still reads as empty")
+        XCTAssertEqual(sessions.read(space).tabs.count, 0, "an empty row written on purpose still reads as empty")
     }
 
     /// A session file cut short (a disk full, a copy interrupted): set aside,
     /// and the newest kept copy that reads comes back, not an empty row.
     func testATruncatedSessionComesBackFromItsCopy() throws {
         let space = UUID()
-        Session.write(now: true, space: space, row(12))
-        Session.write(now: true, space: space, row(13))
+        sessions.write(space, row(12), true)
+        sessions.write(space, row(13), true)
         let file = Store.file("session-\(space.uuidString).json")
         let whole = try Data(contentsOf: file)
         try whole.prefix(whole.count / 2).write(to: file)
-        XCTAssertEqual(Session.read(space: space).tabs.count, 13, "what was last written, from Backups/latest")
+        XCTAssertEqual(sessions.read(space).tabs.count, 13, "what was last written, from Backups/latest")
         XCTAssertEqual(try JSONDecoder().decode(Session.Shape.self, from: Data(contentsOf: file)).tabs.count, 13,
                        "and put back in its place")
         let aside = try files.contentsOfDirectory(atPath: Store.folder.path)
@@ -82,7 +83,7 @@ final class DataLossTests: ProfileFileTestCase {
         let space = UUID()
         let file = Store.file("session-\(space.uuidString).json")
         try Data(#"{"tabs":[{"url":"https://a.exa"#.utf8).write(to: file)
-        XCTAssertEqual(Session.read(space: space).tabs.count, 0)
+        XCTAssertEqual(sessions.read(space).tabs.count, 0)
         XCTAssertFalse(files.fileExists(atPath: file.path))
         let aside = try files.contentsOfDirectory(atPath: Store.folder.path)
             .filter { $0.hasPrefix("session-\(space.uuidString).unreadable-") }
@@ -120,8 +121,8 @@ final class DataLossTests: ProfileFileTestCase {
     /// A deleted space's tabs are set aside, not removed.
     func testADeletedSpacesSessionIsSetAside() throws {
         let space = UUID()
-        Session.write(now: true, space: space, row(3))
-        Session.erase(space: space, .bySync)
+        sessions.write(space, row(3), true)
+        sessions.erase(space, .bySync)
         XCTAssertFalse(files.fileExists(atPath: Store.file("session-\(space.uuidString).json").path))
         let removed = copies("removed")
         XCTAssertEqual(removed.count, 1)
@@ -132,16 +133,16 @@ final class DataLossTests: ProfileFileTestCase {
     /// its profile, not kept at all.
     func testASpaceYouDeletedIsKeptAWeek() throws {
         let mine = UUID(), profiles = UUID()
-        Session.write(now: true, space: mine, row(3))
-        Session.erase(space: mine, .byYou)
+        sessions.write(mine, row(3), true)
+        sessions.erase(mine, .byYou)
         XCTAssertEqual(copies("deleted").count, 1)
         XCTAssertTrue(copies("removed").isEmpty)
         Backups.expire(now: Date().addingTimeInterval(6 * 24 * 3600))
         XCTAssertEqual(copies("deleted").count, 1, "six days on: still there")
         Backups.expire(now: Date().addingTimeInterval(7 * 24 * 3600 + 60))
         XCTAssertTrue(copies("deleted").isEmpty, "a week on: gone")
-        Session.write(now: true, space: profiles, row(3))
-        Session.erase(space: profiles, .forGood)
+        sessions.write(profiles, row(3), true)
+        sessions.erase(profiles, .forGood)
         XCTAssertFalse(files.fileExists(atPath: Store.file("session-\(profiles.uuidString).json").path))
         XCTAssertTrue(copies("deleted").isEmpty && copies("removed").isEmpty)
     }
@@ -152,8 +153,8 @@ final class DataLossTests: ProfileFileTestCase {
         let browser = testWindows.makeWindow(record: WindowRecord())
         for clear in [{ browser.clearHistory() }, { browser.clearHistory(in: Space.firstID) }, { browser.clearSites() }] {
             let space = UUID()
-            Session.write(now: true, space: space, row(3))
-            Session.write(now: true, space: space, row(4))
+            sessions.write(space, row(3), true)
+            sessions.write(space, row(4), true)
             let aside = Store.file("session-\(space.uuidString).unreadable-1.json")
             try Data("{".utf8).write(to: aside)
             XCTAssertTrue(files.fileExists(atPath: Backups.folder.path))
@@ -171,8 +172,8 @@ final class DataLossTests: ProfileFileTestCase {
         let theirs = try XCTUnwrap(testWindows.directory.spaces(of: made.id).first?.id)
         let other = UUID()
         for space in [theirs, other] {
-            Session.write(now: true, space: space, row(3))
-            Session.write(now: true, space: space, row(4))
+            sessions.write(space, row(3), true)
+            sessions.write(space, row(4), true)
         }
         testWindows.directory.replace(testWindows.directory.allSpaces())
         testWindows.directory.replace(testWindows.directory.allSpaces())
@@ -233,12 +234,12 @@ final class DataLossTests: ProfileFileTestCase {
     /// morning): what was last written comes first.
     func testTheLatestWinsOverAnOlderDayCopy() throws {
         let space = UUID()
-        Session.write(now: true, space: space, Session.Shape(tabs: [], active: 0))
-        Session.write(now: true, space: space, row(4))
-        Session.write(now: true, space: space, row(6))
+        sessions.write(space, Session.Shape(tabs: [], active: 0), true)
+        sessions.write(space, row(4), true)
+        sessions.write(space, row(6), true)
         let file = Store.file("session-\(space.uuidString).json")
         try Data("{".utf8).write(to: file)
-        XCTAssertEqual(Session.read(space: space).tabs.count, 6)
+        XCTAssertEqual(sessions.read(space).tabs.count, 6)
         try? files.contentsOfDirectory(atPath: Store.folder.path)
             .filter { $0.hasPrefix("session-\(space.uuidString).unreadable-") }
             .forEach { try? files.removeItem(at: Store.file($0)) }
@@ -265,12 +266,12 @@ final class DataLossTests: ProfileFileTestCase {
     /// half written: it goes beside it and is renamed into place.
     func testAWriteNeverLandsHalfWritten() throws {
         let space = UUID()
-        Session.write(now: true, space: space, row(5))
+        sessions.write(space, row(5), true)
         let file = Store.file("session-\(space.uuidString).json")
         // What a write killed before its rename leaves: a stray beside it.
         let stray = Store.folder.appendingPathComponent(".session-\(space.uuidString).json.99999.writing")
         try Data(#"{"tabs":["#.utf8).write(to: stray)
-        XCTAssertEqual(Session.read(space: space).tabs.count, 5)
+        XCTAssertEqual(sessions.read(space).tabs.count, 5)
         try? files.removeItem(at: stray)
         try? files.removeItem(at: file)
     }

@@ -75,12 +75,6 @@ enum Session {
         var across: [Double]? = nil
     }
 
-    /// The first space's is the session there always was; each other space
-    /// keeps its own beside it.
-    private static func file(_ space: UUID) -> URL {
-        Store.file(space == Space.firstID ? "session.json" : "session-\(space.uuidString).json")
-    }
-
     /// What a readable session file says after a fresh start. Its window's
     /// copy in windows.json may be older, even when this file is now empty.
     struct FreshRow {
@@ -112,40 +106,6 @@ enum Session {
             return kept
         }
         return Shape(tabs: tabs, active: -1, groups: keptGroups.isEmpty ? nil : keptGroups, splits: splits)
-    }
-
-    /// A space deleted: its file set aside in Backups (see Backups.Going),
-    /// so tabs a sync took away, or a slip, can still be found.
-    static func erase(space: UUID, _ going: Backups.Going) {
-        guard space != Space.firstID else { return }
-        Backups.setAside(file(space), going)
-    }
-
-    static func read(space: UUID = Space.firstID) -> Shape {
-        readIfPresent(space: space) ?? Shape(tabs: [], active: 0)
-    }
-
-    static func readIfPresent(space: UUID) -> Shape? {
-        let file = file(space)
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        guard let shape = try? JSONDecoder().decode(Shape.self, from: data) else {
-            // A file that's there but won't decode is not the same as no
-            // file: something wrote it, and overwriting it on the next save
-            // without a trace is how yesterday's tabs actually disappear.
-            // Set aside, and the newest copy kept that reads (Backups)
-            // brought back in its place.
-            let kept = Store.recover(file) { (try? JSONDecoder().decode(Shape.self, from: $0)) != nil }
-            return kept.flatMap { try? JSONDecoder().decode(Shape.self, from: $0) }
-        }
-        return shape
-    }
-
-    /// `now` writes on the calling thread. Quitting doesn't wait for a
-    /// background queue, and a session handed to one on the way out is a
-    /// session that may never reach the disk.
-    static func write(now: Bool = false, space: UUID = Space.firstID, _ shape: Shape) {
-        // One after another, the newest last (see Disk).
-        Disk.write(file(space), now: now) { try? JSONEncoder().encode(shape) }
     }
 }
 

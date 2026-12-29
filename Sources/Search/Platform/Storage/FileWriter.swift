@@ -109,6 +109,17 @@ final class FileWriter: Sendable {
         if !saved { try? FileManager.default.removeItem(at: scratch) }
     }
 
+    /// Set a session aside before the owning space disappears. A pending
+    /// encoder may finish later, but can no longer publish to this path.
+    func retire(_ file: URL, removing remove: (URL) -> Void) {
+        let ticket = reserve(file)
+        defer { finish(file) }
+        ticket.commit.withLock {
+            guard current(ticket, at: file) else { return }
+            remove(file)
+        }
+    }
+
     func remove(_ file: URL) {
         let ticket = reserve(file)
         queue.async { [self] in

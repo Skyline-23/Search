@@ -22,6 +22,24 @@ final class FileWriterTests: XCTestCase {
         FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 
+    @MainActor
+    func testErasingASpacePreventsAnInFlightSaveFromRecreatingItsSession() throws {
+        let folder = root
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let space = UUID()
+        let file = folder.appendingPathComponent("session-\(space.uuidString).json")
+        let writer = FileWriter(backups: nil)
+        let rows = DiskSessionRows(folder: folder, writer: writer)
+        let old = Paused()
+        writer.write(old, to: file)
+        XCTAssertEqual(old.started.wait(timeout: .now() + 3), .success)
+        rows.erase(space, .forGood)
+        old.resume.signal()
+        writer.drain()
+        XCTAssertEqual(writer.pendingFileCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testQuitSaveOvertakesAStalledEncoderWithoutResurrectingItsTicket() throws {
         let folder = root
         defer { try? FileManager.default.removeItem(at: folder) }

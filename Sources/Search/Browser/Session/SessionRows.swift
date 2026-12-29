@@ -11,11 +11,43 @@ protocol SessionRows {
 }
 
 struct DiskSessionRows: SessionRows {
-    func readIfPresent(_ space: UUID) -> Session.Shape? { Session.readIfPresent(space: space) }
-    func write(_ space: UUID, _ value: Session.Shape, _ immediately: Bool) {
-        Session.write(now: immediately, space: space, value)
+    let folder: URL
+    let writer: FileWriter
+
+    /// The first space's is the session there always was; each other space
+    /// keeps its own beside it.
+    private func file(_ space: UUID) -> URL {
+        folder.appendingPathComponent(space == Space.firstID ? "session.json" : "session-\(space.uuidString).json")
     }
-    func erase(_ space: UUID, _ reason: Backups.Going) { Session.erase(space: space, reason) }
+
+    /// A space deleted: its file set aside in Backups (see Backups.Going),
+    /// so tabs a sync took away, or a slip, can still be found.
+    func erase(_ space: UUID, _ going: Backups.Going) {
+        guard space != Space.firstID else { return }
+        writer.retire(file(space)) { Backups.setAside($0, going) }
+    }
+
+    func readIfPresent(_ space: UUID) -> Session.Shape? {
+        let file = file(space)
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let shape = try? JSONDecoder().decode(Session.Shape.self, from: data) else {
+            // A file that's there but won't decode is not the same as no
+            // file: something wrote it, and overwriting it on the next save
+            // without a trace is how yesterday's tabs actually disappear.
+            // Set aside, and the newest copy kept that reads (Backups)
+            // brought back in its place.
+            let kept = writer.recover(file) { (try? JSONDecoder().decode(Session.Shape.self, from: $0)) != nil }
+            return kept.flatMap { try? JSONDecoder().decode(Session.Shape.self, from: $0) }
+        }
+        return shape
+    }
+
+    /// `now` writes on the calling thread. Quitting doesn't wait for a
+    /// background queue, and a session handed to one on the way out is a
+    /// session that may never reach the disk.
+    func write(_ space: UUID, _ value: Session.Shape, _ immediately: Bool) {
+        writer.writeJSON(value, to: file(space), now: immediately)
+    }
 }
 
 extension SessionRows {
