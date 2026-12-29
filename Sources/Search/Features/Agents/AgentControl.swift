@@ -398,10 +398,10 @@ enum AgentRules {
     /// it named one, or that profile's home when it named no space. Nil
     /// when there is no such space or profile; the agent isn't told which
     /// until you have answered (see AgentControl.arrive).
-    @MainActor static func space(named: String, profile owner: String) -> Space? {
-        let profileID = owner.isEmpty ? nil : Scripting.profileID(for: owner)
+    @MainActor static func space(named: String, profile owner: String, in directory: ProfileDirectory) -> Space? {
+        let profileID = owner.isEmpty ? nil : Scripting.profileID(for: owner, in: directory.profiles.list)
         if !owner.isEmpty, profileID == nil { return nil }
-        let spaces = Spaces.read().filter { profileID == nil || $0.profileID == profileID }
+        let spaces = directory.allSpaces().filter { profileID == nil || $0.profileID == profileID }
         if named.isEmpty, let profileID {
             let home = Spaces.home(of: profileID)
             return spaces.first { $0.id == home } ?? spaces.first
@@ -413,10 +413,10 @@ enum AgentRules {
 
     /// What the question says was asked for: the space found, as Search
     /// names it; or the words the agent gave, for one that isn't there.
-    @MainActor static func place(_ space: Space?, named: String, profile owner: String) -> String {
+    @MainActor static func place(_ space: Space?, named: String, profile owner: String, in profiles: Profiles) -> String {
         if let space {
-            let profile = Profiles.shared.profile(space.profileID).name
-            return "the space “\(space.name)”" + (Profiles.shared.several ? " of profile “\(profile)”" : "")
+            let profile = profiles.profile(space.profileID).name
+            return "the space “\(space.name)”" + (profiles.several ? " of profile “\(profile)”" : "")
         }
         let of = owner.isEmpty ? "" : "profile “\(clientName(owner))”"
         return named.isEmpty ? "the " + of : "the space “\(clientName(named))”" + (of.isEmpty ? "" : " of " + of)
@@ -1174,7 +1174,7 @@ final class AgentControl: ObservableObject {
     /// The profile of the window the agent works in, said in hello's
     /// answer so a client can check it is the one it meant (#1910).
     private static func profileName(_ session: AgentSession) -> String {
-        session.browser.map { Profiles.shared.profile($0.profileID).name } ?? ""
+        session.browser.map { $0.directory.profiles.profile($0.profileID).name } ?? ""
     }
 
     /// And its space, for the same check.
@@ -1421,8 +1421,8 @@ final class AgentControl: ObservableObject {
             // are, and gone to only once it is let in (arrive).
             let named = AgentRules.asked(request["space"]), owner = AgentRules.asked(request["profile"])
             if !named.isEmpty || !owner.isEmpty {
-                session.wanted = AgentRules.space(named: named, profile: owner)
-                session.askedFor = AgentRules.place(session.wanted, named: named, profile: owner)
+                session.wanted = AgentRules.space(named: named, profile: owner, in: registry.directory)
+                session.askedFor = AgentRules.place(session.wanted, named: named, profile: owner, in: registry.directory.profiles)
             }
             // Never the private window, whose tabs an agent can't use: the
             // regular window you were last in, brought forward for the

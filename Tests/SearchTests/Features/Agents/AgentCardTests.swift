@@ -9,7 +9,7 @@ import XCTest
 /// Drawn in borderless windows far off every screen, never activated.
 /// SEARCH_RENDER_DIR, when set, keeps every picture there as a PNG.
 @MainActor
-final class AgentCardTests: XCTestCase {
+final class AgentCardTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -80,7 +80,7 @@ final class AgentCardTests: XCTestCase {
 
     func testDrawn() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides,
                       prefs.sidePosition, prefs.sideWidth)
         restore = {
@@ -91,7 +91,7 @@ final class AgentCardTests: XCTestCase {
         prefs.sidePosition = .left
         prefs.showsUpdateReady = true
         prefs.updateHiddenBuild = 0
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let updater = Updater.shared, agents = browser.automation.agents
         browsers.append(browser)
         browser.welcoming = false

@@ -10,7 +10,7 @@ import XCTest
 /// AppleScript's set command does: no Apple event is sent, so no running
 /// Search is ever spoken to. Tests/script_sets_url.py loads real pages.
 @MainActor
-final class ScriptSetsAddressTests: XCTestCase {
+final class ScriptSetsAddressTests: WindowTestCase {
     private var was = false
 
     override class func setUp() {
@@ -21,18 +21,17 @@ final class ScriptSetsAddressTests: XCTestCase {
     override func setUp() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        was = Shared.prefs.scriptsSetAddress
+        was = testWindows.preferences.scriptsSetAddress
     }
 
     override func tearDown() async throws {
-        Shared.prefs.scriptsSetAddress = was
+        testWindows.preferences.scriptsSetAddress = was
     }
 
     /// A browser window, opened, with one page a script can see.
     private func window(private secret: Bool = false) throws -> (Browser, NSWindow, Tab) {
-        let browser = Browser(record: WindowRecord(), privateWindow: secret)
-        Shared.windows.open(browser, frame: nil)
-        addTeardownBlock { @MainActor in Shared.windows.discard(browser) }
+        let browser = testWindows.makeWindow(record: WindowRecord(), privateWindow: secret)
+        testWindows.open(browser, frame: nil)
         let tab = browser.open(URL(string: "http://127.0.0.1:9/start")!, foreground: true)
         return (browser, try XCTUnwrap(browser.window), tab)
     }
@@ -63,7 +62,7 @@ final class ScriptSetsAddressTests: XCTestCase {
 
     func testRefusedWhileTheSwitchIsOff() throws {
         let (_, window, tab) = try window()
-        Shared.prefs.scriptsSetAddress = false
+        testWindows.preferences.scriptsSetAddress = false
         let before = tab.address
         window.scriptTabs.last?.setValue("https://example.com/", forKey: "url")
         XCTAssertEqual(tab.address, before)
@@ -72,7 +71,7 @@ final class ScriptSetsAddressTests: XCTestCase {
 
     func testOnTheTabGoesThereAndAnythingElseLeavesItWhereItWas() throws {
         let (_, window, tab) = try window()
-        Shared.prefs.scriptsSetAddress = true
+        testWindows.preferences.scriptsSetAddress = true
         let shown = try XCTUnwrap(window.scriptTabs.last)
         for text in ["javascript:alert(1)", "file:///etc/hosts", "data:text/html,hi", "search://settings", "ftp://example.com/"] {
             let before = tab.address
@@ -87,10 +86,10 @@ final class ScriptSetsAddressTests: XCTestCase {
     }
 
     func testNeverAPrivateTabOrWindow() throws {
-        Shared.prefs.scriptsSetAddress = true
+        testWindows.preferences.scriptsSetAddress = true
         let (browser, window, tab) = try window()
         // A private tab in the same window: not one a script can see.
-        let secret = browser.open(URL(string: "http://127.0.0.1:9/secret")!, foreground: true, from: Tab(shy: true))
+        let secret = browser.open(URL(string: "http://127.0.0.1:9/secret")!, foreground: true, from: Tab(services: testWindows.pageServices, shy: true))
         XCTAssertTrue(secret.shy)
         XCTAssertFalse(window.scriptTabs.map(\.url).contains("http://127.0.0.1:9/secret"))
         XCTAssertNotNil(Scripting.go(secret, in: window, to: "https://example.com/"))
@@ -104,9 +103,9 @@ final class ScriptSetsAddressTests: XCTestCase {
     }
 
     func testNeverASmallWindowsPage() throws {
-        Shared.prefs.scriptsSetAddress = true
-        let browser = Browser(record: WindowRecord())
-        let page = Tab()
+        testWindows.preferences.scriptsSetAddress = true
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let page = Tab(services: testWindows.pageServices)
         LittleWindow.show(page, for: browser, front: false)
         let little = try XCTUnwrap(LittleWindow.holding(page.id))
         defer { little.close() }

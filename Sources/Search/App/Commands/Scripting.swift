@@ -94,7 +94,8 @@ extension NSWindow {
     /// The name of the profile the window is in: Personal's, while it is the
     /// only one.
     @MainActor @objc var scriptProfile: String? {
-        Scripting.front(of: self)?.profile.map { Profiles.shared.profile($0).name }
+        guard let active = Scripting.front(of: self), let id = active.profile else { return nil }
+        return active.tab.services.directory.profiles.profile(id).name
     }
 }
 
@@ -105,10 +106,14 @@ extension NSWindow {
 final class ScriptProfile: NSObject {
     let profileID: UUID
 
-    init(_ id: UUID) { profileID = id }
+    private let profiles: Profiles
+    init(_ id: UUID, in profiles: Profiles) {
+        profileID = id
+        self.profiles = profiles
+    }
 
     @objc var uniqueID: String { profileID.uuidString }
-    @objc var name: String { Profiles.shared.profile(profileID).name }
+    @objc var name: String { profiles.profile(profileID).name }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
         guard let app = NSScriptClassDescription(for: NSApplication.self) else { return nil }
@@ -117,22 +122,44 @@ final class ScriptProfile: NSObject {
     }
 }
 
+// Cocoa starts its object specifiers at the application. Keep that
+// boundary here and use the receiving app for the entire lookup.
 extension NSApplication {
+    @MainActor private var scripts: ScriptProfiles { ScriptProfiles(windows: Shared.windows) }
+
+    @MainActor @objc var scriptProfiles: [ScriptProfile] { scripts.scriptProfiles }
+    @MainActor @objc(valueInScriptProfilesWithName:)
+    func scriptProfile(named name: String) -> ScriptProfile? { scripts.scriptProfile(named: name) }
+    @MainActor @objc(valueInScriptProfilesWithUniqueID:)
+    func scriptProfile(id: String) -> ScriptProfile? { scripts.scriptProfile(id: id) }
+    @MainActor @objc var scriptCurrentProfile: Any? {
+        get { scripts.scriptCurrentProfile }
+        set { scripts.scriptCurrentProfile = newValue }
+    }
+}
+
+@MainActor
+final class ScriptProfiles: NSObject {
+    private let windows: Browsers
+    private var profiles: Profiles { windows.directory.profiles }
+
+    init(windows: Browsers) { self.windows = windows }
+
     /// Every profile, in File › Profile's order.
-    @MainActor @objc var scriptProfiles: [ScriptProfile] {
-        Profiles.shared.list.map { ScriptProfile($0.id) }
+    @objc var scriptProfiles: [ScriptProfile] {
+        profiles.list.map { ScriptProfile($0.id, in: profiles) }
     }
 
     /// `profile "Work"` and `profile id "…"`, which Cocoa scripting asks
     /// for by these names; nil is AppleScript's "Can't get profile".
-    @MainActor @objc(valueInScriptProfilesWithName:)
+    @objc(valueInScriptProfilesWithName:)
     func scriptProfile(named name: String) -> ScriptProfile? {
-        Profiles.shared.list.first { $0.name == name }.map { ScriptProfile($0.id) }
+        profiles.list.first { $0.name == name }.map { ScriptProfile($0.id, in: profiles) }
     }
 
-    @MainActor @objc(valueInScriptProfilesWithUniqueID:)
+    @objc(valueInScriptProfilesWithUniqueID:)
     func scriptProfile(id: String) -> ScriptProfile? {
-        Profiles.shared.list.first { $0.id.uuidString == id.uppercased() }.map { ScriptProfile($0.id) }
+        profiles.list.first { $0.id.uuidString == id.uppercased() }.map { ScriptProfile($0.id, in: profiles) }
     }
 
     /// The profile of the window in front, the one File › Profile ticks;
@@ -140,19 +167,19 @@ extension NSApplication {
     /// `profile` is. Set to a profile, or to a profile's name or id, it does
     /// what choosing that profile in File › Profile does. One that isn't
     /// there is AppleScript's "Can't get" error, and nothing changes.
-    @MainActor @objc var scriptCurrentProfile: Any? {
+    @objc var scriptCurrentProfile: Any? {
         get {
-            guard let browser = Shared.windows.front, browser.active?.shy != true else { return nil }
-            return ScriptProfile(browser.profileID)
+            guard let browser = windows.front, browser.active?.shy != true else { return nil }
+            return ScriptProfile(browser.profileID, in: profiles)
         }
         set {
-            guard let id = Scripting.profileID(for: newValue) else {
+            guard let id = Scripting.profileID(for: newValue, in: profiles.list) else {
                 let command = NSScriptCommand.current()
                 command?.scriptErrorNumber = Int(errAENoSuchObject)
                 command?.scriptErrorString = (newValue as? String).map { "Can't get profile \"\($0)\"." } ?? "Can't get that profile."
                 return
             }
-            Shared.windows.open(profile: id)
+            windows.open(profile: id)
         }
     }
 }
@@ -161,8 +188,7 @@ extension NSApplication {
 enum Scripting {
     /// The profile a script means: a profile it got, or one's id or name
     /// (the id first, then the name as typed, then in any case).
-    static func profileID(for value: Any?) -> UUID? {
-        let list = Profiles.shared.list
+    static func profileID(for value: Any?, in list: [Profile]) -> UUID? {
         if let profile = value as? ScriptProfile {
             return list.contains { $0.id == profile.profileID } ? profile.profileID : nil
         }
@@ -185,11 +211,11 @@ enum Scripting {
 
     /// Why `go` would refuse, or nil when it would go.
     static func refusal(_ tab: Tab, in window: NSWindow?, to text: String) -> String? {
-        guard let window, LittleWindow.owning(window) == nil, let browser = Shared.windows.browser(for: window)
+        guard let window, LittleWindow.owning(window) == nil, let browser = tab.services.windows?.browser(for: window)
         else { return "Only a browser window's tabs can be sent somewhere." }
         guard browser.prefs.scriptsSetAddress
         else { return "Turn on Settings › Developer › Let scripts change a tab's address first." }
-        guard !browser.privateWindow, !tab.shy, shown(in: window).contains(where: { $0 === tab })
+        guard !browser.privateWindow, !tab.shy, browser.tabs.contains(where: { $0 === tab })
         else { return "Can't get that tab." }
         guard address(text) != nil else { return "Only an http or https address, or about:blank." }
         return nil
@@ -208,8 +234,15 @@ enum Scripting {
 
     /// The tabs a script may see in a window: its browser's, or a small
     /// window's page, without the private ones.
+    private static func browser(in window: NSWindow) -> Browser? {
+        // A regular window carries its registry with its slot, including
+        // during a full-screen swap. SwiftUI owns the first scene's host.
+        let registry = (window.contentView as? WindowSlot)?.browser.windows ?? Shared.windows
+        return registry.browser(for: window)
+    }
+
     static func shown(in window: NSWindow) -> [Tab] {
-        (LittleWindow.owning(window).map { [$0.tab] } ?? Shared.windows.browser(for: window)?.tabs ?? []).filter { !$0.shy }
+        (LittleWindow.owning(window).map { [$0.tab] } ?? browser(in: window)?.tabs ?? []).filter { !$0.shy }
     }
 
     /// A window's tab in front, with its place among the ones shown, the
@@ -222,16 +255,16 @@ enum Scripting {
             guard !little.tab.shy else { return nil }
             // The space its page loaded with, never the one on screen in
             // the window in front; `profile` is that space's.
-            let space = Spaces.known[little.loadedSpace]
+            let space = little.tab.services.directory.known[little.loadedSpace]
             return (little.tab, 0, space?.name, space?.profileID)
         }
-        guard let browser = Shared.windows.browser(for: window), let active = browser.active, !active.shy,
+        guard let browser = browser(in: window), let active = browser.active, !active.shy,
               let index = shown(in: window).firstIndex(where: { $0 === active })
         else { return nil }
         // With spaces off, the space is the profile's first, whose tabs and
-        // sign-ins the window has. Its name is read from `Spaces.known`: a
+        // sign-ins the window has. Its name is read from the tab’s directory: a
         // popup window never refreshes its own list, so it would keep a
         // space's old name after a rename.
-        return (active, index, Spaces.known[browser.spaceID]?.name ?? browser.space.name, browser.profileID)
+        return (active, index, browser.directory.known[browser.spaceID]?.name ?? browser.space.name, browser.profileID)
     }
 }

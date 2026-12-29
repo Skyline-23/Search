@@ -9,7 +9,7 @@ import XCTest
 /// socket's permissions. Pages are laid out in the bench's room, off every
 /// screen; nothing is shown.
 @MainActor
-final class AgentControlTests: XCTestCase {
+final class AgentControlTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -166,8 +166,8 @@ final class AgentControlTests: XCTestCase {
         consent.answer(allow: true, seesTabs: true)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let shy = Tab(shy: true, configuration: configuration)
-        let yours = Tab(configuration: configuration)
+        let shy = Tab(services: testWindows.pageServices, shy: true, configuration: configuration)
+        let yours = Tab(services: testWindows.pageServices, configuration: configuration)
         XCTAssertEqual(AgentRules.refusal(for: shy, own: false, consent: consent, use: .read), "stale_page")
         XCTAssertEqual(AgentRules.refusal(for: shy, own: true, consent: consent, use: .read), "stale_page")
         XCTAssertNil(AgentRules.refusal(for: yours, own: false, consent: consent, use: .read))
