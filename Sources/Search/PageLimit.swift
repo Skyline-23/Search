@@ -52,8 +52,10 @@ enum PageLimit: String, CaseIterable, Identifiable {
     }
 
     /// The one chosen, Off until someone chooses.
-    nonisolated static var chosen: PageLimit {
-        Store.settings.string(forKey: key).flatMap(PageLimit.init) ?? .off
+    nonisolated static var chosen: PageLimit { chosen(in: Store.settings) }
+
+    nonisolated static func chosen(in store: UserDefaults) -> PageLimit {
+        store.string(forKey: key).flatMap(PageLimit.init) ?? .off
     }
 
     // MARK: - which process goes next

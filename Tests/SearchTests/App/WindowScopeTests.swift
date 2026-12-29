@@ -18,7 +18,7 @@ final class WindowScopeTests: XCTestCase {
         let signIn = AppDependencies.live.signIn()
         var starts = 0
         var configuration = AppDependencies.live
-        configuration.defaults = store
+        configuration.preferences = Preferences(store: store, environment: .isolated)
         configuration.signIn = { signIn }
         configuration.launch = .init { _ in starts += 1 }
         let windows = Browsers { configuration }
@@ -99,7 +99,7 @@ final class WindowScopeTests: XCTestCase {
                                write: { id, row, _ in files[id] = row })
         var app = AppDependencies.live
         app.launch = .init { _ in }
-        app.defaults = store
+        app.preferences = Preferences(store: store, environment: .isolated)
         let windows = Browsers(records: records, sessions: rows) { app }
         let first = windows.makeWindow(record: WindowRecord())
         windows.register(first)

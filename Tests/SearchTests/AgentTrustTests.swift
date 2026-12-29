@@ -181,11 +181,22 @@ final class AgentTrustTests: XCTestCase {
     }
 
     func testTheSwitchForgetsWhenTurnedOffOrOn() throws {
-        // Preferences' switch calls AgentTrust.shared.forgetAll(): checked
-        // in its source, as a unit test has no keychain of Search's own.
-        let source = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/AgentTrustTests.swift",
-                                                                                 with: "Sources/Search/Prefs.swift"), encoding: .utf8)
-        XCTAssertTrue(source.contains("if agents != oldValue { AgentTrust.shared.forgetAll() }"))
+        let suite = "agents-\(UUID())"
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        let vault = MemoryVault()
+        let trust = AgentTrust(vault: vault)
+        var environment = PreferenceEnvironment.isolated
+        environment.forgetAgents = trust.forgetAll
+        let prefs = Preferences(store: store, environment: environment)
+        for on in [true, false] {
+            XCTAssertTrue(trust.remember(client: "Claude Code", launcher: Self.signed()))
+            prefs.agents = !on
+            XCTAssertEqual(trust.remembered.count, 1, "No change preserves the approval")
+            prefs.agents = on
+            XCTAssertTrue(trust.remembered.isEmpty)
+            XCTAssertNil(vault.data)
+        }
     }
 
     /// Written by some other program, where it can write: the defaults, a

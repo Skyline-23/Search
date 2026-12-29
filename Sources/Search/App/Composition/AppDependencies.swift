@@ -6,7 +6,7 @@ import WebKit
 @MainActor
 struct AppDependencies {
     var preferences: Preferences
-    var defaults: UserDefaults
+    var defaults: UserDefaults { preferences.store }
     let curtain: Curtain
     let floater: Float
     let fetches: Fetches
@@ -16,12 +16,11 @@ struct AppDependencies {
     var makeAddressWorker: () -> any AddressSearching
     var makePageFind: () -> any PageFinding
     var profile: (UUID) -> ProfileDependencies
-    var lastSpace: () -> UUID
     let otherDevices: (String) -> [Suggestion]
     var launch: FirstWindow
 
     static let live = AppDependencies(
-        preferences: Shared.prefs, defaults: Store.settings,
+        preferences: Shared.prefs,
         curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
         web: WebServices(shield: .shared, portal: .shared, icons: .shared, appearance: .shared,
                          styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
@@ -31,7 +30,6 @@ struct AppDependencies {
         automation: AutomationServices(bench: { .shared }, agents: { .shared }),
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
         profile: { ProfileDependencies.live(for: Spaces.profile(of: $0)) },
-        lastSpace: { Store.settings.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID },
         otherDevices: { ICloudSync.shared.offers(for: $0) },
         launch: FirstWindow(start: startServices)
     )
