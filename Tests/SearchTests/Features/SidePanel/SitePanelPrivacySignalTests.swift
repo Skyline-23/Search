@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SitePanelPrivacySignalTests: XCTestCase {
+final class SitePanelPrivacySignalTests: StoredPageTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,8 +13,8 @@ final class SitePanelPrivacySignalTests: XCTestCase {
     func testOpenPanelFollowsGlobalPrivacyControlOnItsNextLoad() async throws {
         try XCTSkipUnless(PrivacySignal.possible, "WebKit does not support Global Privacy Control")
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let panels = SidePanelPages.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let panels = browser.pageServices.panels
         let wasOn = browser.prefs.sendsPrivacySignal
         defer {
             panels.drop(in: browser)

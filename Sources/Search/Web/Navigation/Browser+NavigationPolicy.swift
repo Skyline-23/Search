@@ -51,7 +51,7 @@ extension Browser: WKNavigationDelegate {
                 let shy = self?.tab(for: webView)?.shy == true || !webView.configuration.websiteDataStore.isPersistent
                 autoplay.apply(to: preferences, for: url, shy: shy,
                                made: webView.configuration.mediaTypesRequiringUserActionForPlayback)
-                PrivacySignal.apply(to: preferences, shy: shy)
+                PrivacySignal.apply(to: preferences, on: self?.prefs.sendsPrivacySignal ?? true, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
             decisionHandler(Browser.staying(policy), preferences)

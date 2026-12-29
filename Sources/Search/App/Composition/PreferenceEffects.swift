@@ -61,7 +61,6 @@ extension PreferenceEnvironment {
         case .stopMIDI: WebMIDI.endAll()
         case .screenshots(let value): Screenshots.shared.watch(value)
         case .cookies(let value): Store.keepsSignIns = value
-        case .privacySignal(let value): PrivacySignal.on = value
         case .https(let value): HTTPSFirst.on = value
         case .clickIDs(let value): ClickIDs.on = value
         case .passkeys(let value): FormRelay.passkeysOffered = value

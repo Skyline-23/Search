@@ -30,19 +30,17 @@ import WebKit
 
 /// Settings › Privacy › Tell sites not to sell or share your data.
 enum PrivacySignal {
-    @MainActor static var on = true
-
     /// Whether this Mac's WebKit can send it at all: the setter is there.
     static let possible = WKWebpagePreferences.instancesRespond(to: setter)
 
     /// For one navigation, from the page's policy decision, so a switch
     /// moved in Settings reaches open tabs and website panels from their next load.
-    @MainActor static func apply(to preferences: WKWebpagePreferences, shy: Bool) {
+    @MainActor static func apply(to preferences: WKWebpagePreferences, on: Bool, shy: Bool) {
         set(on || shy, in: preferences)
     }
 
     /// What a view starts with, before its first navigation is decided.
-    @MainActor static func apply(to configuration: WKWebViewConfiguration, shy: Bool) {
+    @MainActor static func apply(to configuration: WKWebViewConfiguration, on: Bool, shy: Bool) {
         set(on || shy, in: configuration.defaultWebpagePreferences)
     }
 

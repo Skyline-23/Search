@@ -884,7 +884,8 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         // Settings › Privacy › Tell sites not to sell or share your data,
         // as for a tab: from this navigation, a switch moved since included
         // (#2666). A store that keeps nothing always has it, as private tabs.
-        PrivacySignal.apply(to: preferences, shy: !webView.configuration.websiteDataStore.isPersistent)
+        PrivacySignal.apply(to: preferences, on: browser?.prefs.sendsPrivacySignal ?? true,
+                            shy: !webView.configuration.websiteDataStore.isPersistent)
         decisionHandler(.allow, preferences)
     }
 

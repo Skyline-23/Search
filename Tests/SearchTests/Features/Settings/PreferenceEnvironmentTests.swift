@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -21,13 +22,10 @@ final class PreferenceEnvironmentTests: XCTestCase {
         first.set(SleepPace.sooner.rawValue, forKey: SleepPace.key)
         first.set(false, forKey: "privacy.gpc")
         second.set(true, forKey: "privacy.gpc")
-        let live = PrivacySignal.on
+        let a = Preferences(store: first, environment: .isolated)
         var changes = [Bool]()
-        var environment = PreferenceEnvironment.isolated
-        environment.apply = {
-            if case let .privacySignal(value) = $0 { changes.append(value) }
-        }
-        let a = Preferences(store: first, environment: environment)
+        let monitor = a.$sendsPrivacySignal.sink { changes.append($0) }
+        defer { monitor.cancel() }
         let b = Preferences(store: second, environment: .isolated)
         XCTAssertEqual(a.pageLimit, .half)
         XCTAssertEqual(b.pageLimit, .off)
@@ -40,7 +38,8 @@ final class PreferenceEnvironmentTests: XCTestCase {
         XCTAssertEqual(changes, [false, true])
         XCTAssertTrue(first.bool(forKey: "privacy.gpc"))
         XCTAssertFalse(second.bool(forKey: "privacy.gpc"))
-        XCTAssertEqual(PrivacySignal.on, live)
+        XCTAssertTrue(a.sendsPrivacySignal)
+        XCTAssertFalse(b.sendsPrivacySignal)
     }
 
     func testAnUnapprovedFileCannotEnableAutomationOrCreateAMark() throws {

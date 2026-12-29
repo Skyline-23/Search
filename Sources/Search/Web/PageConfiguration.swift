@@ -54,7 +54,7 @@ extension PageServices {
         // Sound waits for a click, as everywhere; video too when Settings
         // says videos wait (Never Auto-Play, in Safari's words).
         config.mediaTypesRequiringUserActionForPlayback = playback
-        PrivacySignal.apply(to: config, shy: shy)
+        PrivacySignal.apply(to: config, on: prefs.sendsPrivacySignal, shy: shy)
         ClickIDs.apply(to: config.preferences, shy: shy)
         HTTPSFirst.apply(to: config)
         // Answers nothing but a site let reach this Mac's servers; it can't

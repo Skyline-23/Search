@@ -32,7 +32,6 @@ struct PreferenceEnvironment {
         case stopMIDI
         case screenshots(Bool)
         case cookies(Bool)
-        case privacySignal(Bool)
         case https(Bool)
         case clickIDs(Bool)
         case passkeys(Bool)
