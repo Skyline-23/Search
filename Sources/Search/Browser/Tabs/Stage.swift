@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import WebKit
 
@@ -446,7 +447,7 @@ final class StageView: NSView {
     /// Chrome keep sending. Kept in the window, the page carries on as it
     /// did in front. Only pages on a call: any other tab still leaves the
     /// window, and is slowed and put to sleep as before.
-    private var calls: [ObjectIdentifier: CallWatch] = [:]
+    private var calls: [ObjectIdentifier: CallWatch.Observation] = [:]
 
     /// Whether this page is using the camera, the microphone or the screen.
     /// Muted counts: a camera turned off from the call's own button is a
@@ -472,7 +473,7 @@ final class StageView: NSView {
 
     /// Whether this page is one kept here unseen for its call.
     func holdsCall(_ view: NSView) -> Bool {
-        calls[ObjectIdentifier(view)]?.web === view
+        calls[ObjectIdentifier(view)]?.watch.web === view
     }
 
     /// Whether this page is kept here unseen for macOS picture in picture.
@@ -877,9 +878,8 @@ final class StageView: NSView {
             window.makeFirstResponder(wanted)
         }
         // Calls that ended, or pages that went elsewhere, are watched no more.
-        for (key, watch) in calls {
-            guard let web = watch.web, web.superview === self, web !== wanted, Self.onCall(web) else {
-                watch.stop()
+        for (key, observation) in calls {
+            guard let web = observation.watch.web, web.superview === self, web !== wanted, Self.onCall(web) else {
                 calls[key] = nil
                 continue
             }
@@ -943,9 +943,10 @@ final class StageView: NSView {
         SecureInput.scheduleRelease()
         guard Self.onCall(view) else { return }
         let key = ObjectIdentifier(view)
-        guard calls[key]?.web !== view, let web = view as? WKWebView else { return }
-        calls[key]?.stop()
-        calls[key] = CallWatch(web) { [weak self] in self?.settle() }
+        guard calls[key]?.watch.web !== view, let web = view as? WKWebView else { return }
+        let captureWatch = CallWatch(web)
+        let updates = captureWatch.changes.sink { [weak self] in self?.settle() }
+        calls[key] = CallWatch.Observation(watch: captureWatch, updates: updates)
     }
 
     /// A page come home from full screen, kept: unseen, and never the one
@@ -1031,11 +1032,18 @@ final class CallWatch: NSObject {
     private static let keys = ["cameraCaptureState", "microphoneCaptureState", "_displayCaptureState"]
     private(set) weak var web: WKWebView?
     private var watching: [String] = []
-    private let changed: () -> Void
+    private let events = PassthroughSubject<Void, Never>()
+    var changes: AnyPublisher<Void, Never> { events.eraseToAnyPublisher() }
 
-    init(_ web: WKWebView, changed: @escaping () -> Void) {
+    /// The owner drops its KVO registration and subscription together.
+    /// Neither keeps the page alive.
+    struct Observation {
+        let watch: CallWatch
+        let updates: AnyCancellable
+    }
+
+    init(_ web: WKWebView) {
         self.web = web
-        self.changed = changed
         super.init()
         for key in Self.keys where key.hasPrefix("_") == false || web.responds(to: NSSelectorFromString(key)) {
             web.addObserver(self, forKeyPath: key, options: [], context: nil)
@@ -1043,16 +1051,13 @@ final class CallWatch: NSObject {
         }
     }
 
-    func stop() {
+    deinit {
         if let web { for key in watching { web.removeObserver(self, forKeyPath: key) } }
-        watching = []
     }
-
-    deinit { stop() }
 
     override func observeValue(forKeyPath keyPath: String?, of object: Any?,
                                change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
-        DispatchQueue.main.async { [weak self] in self?.changed() }
+        DispatchQueue.main.async { [weak self] in self?.events.send(()) }
     }
 }
 

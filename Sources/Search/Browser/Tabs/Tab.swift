@@ -461,7 +461,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// not in use: what the tab's marks show (CaptureSign), kept current by
     /// `callWatch` with `onCall`.
     @Published private(set) var capture = Capture()
-    private var callWatch: CallWatch?
+    private var callWatch: CallWatch.Observation?
 
     struct Capture: Equatable {
         var camera: WKMediaCaptureState = .none
@@ -1382,8 +1382,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.navigationDelegate = delegate
         web.uiDelegate = uiDelegate(delegate)
         services.capture.send(.screen(web))
-        callWatch?.stop()
-        callWatch = CallWatch(web) { [weak self, weak web] in
+        let captureWatch = CallWatch(web)
+        let updates = captureWatch.changes.sink { [weak self, weak web] in
             guard let self, let web, web === self.built else { return }
             let now = StageView.onCall(web)
             if self.onCall != now { self.onCall = now }
@@ -1391,6 +1391,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             if self.capture != held { self.capture = held }
             self.settleAwake()
         }
+        callWatch = CallWatch.Observation(watch: captureWatch, updates: updates)
         if !shy { services.connections.notifications(web) }
 
         // Each name is cleared before being claimed — registering one twice is
@@ -3012,7 +3013,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pictureInPictureGrace?.cancel()
         pictureInPictureGrace = nil
         if inPictureInPicture { inPictureInPicture = false }
-        callWatch?.stop()
         callWatch = nil
         if onCall { onCall = false }
         if capture.any { capture = Capture() }
