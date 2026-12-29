@@ -8,7 +8,7 @@ import XCTest
 /// and two windows of one profile following each other. Nothing is loaded:
 /// every tab is made asleep at its page.
 @MainActor
-final class TwinsTests: XCTestCase {
+final class TwinsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -68,7 +68,7 @@ final class TwinsTests: XCTestCase {
     }
 
     func testDeletingASpaceReleasesOnlyItsSharedRowAndGroups() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let other = UUID(), group = UUID()
         defer { Twins.forget(other) }
@@ -154,10 +154,10 @@ final class TwinsTests: XCTestCase {
     }
 
     func testOffByDefaultAndFindable() {
-        let saved = Store.settings.object(forKey: "tabs.mirror")
-        defer { Store.settings.set(saved, forKey: "tabs.mirror") }
-        Store.settings.removeObject(forKey: "tabs.mirror")
-        XCTAssertFalse(Preferences().mirrorsTabs)
+        let saved = testWindows.preferences.store.object(forKey: "tabs.mirror")
+        defer { testWindows.preferences.store.set(saved, forKey: "tabs.mirror") }
+        testWindows.preferences.store.removeObject(forKey: "tabs.mirror")
+        XCTAssertFalse(reloadedPreferences().mirrorsTabs)
         for words in ["same tabs", "every window", "mirror", "tabs in all windows"] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "tabs.mirror" }, words)
         }
@@ -168,14 +168,14 @@ final class TwinsTests: XCTestCase {
     /// window, not a row of its own, and off unless asked for.
     func testLivePagesIsALineOfSameTabsOffByDefault() throws {
         let key = "tabs.livePages"
-        let saved = Store.settings.object(forKey: key)
-        let savedMirror = Store.settings.object(forKey: "tabs.mirror")
+        let saved = testWindows.preferences.store.object(forKey: key)
+        let savedMirror = testWindows.preferences.store.object(forKey: "tabs.mirror")
         defer {
-            Store.settings.set(saved, forKey: key)
-            Store.settings.set(savedMirror, forKey: "tabs.mirror")
+            testWindows.preferences.store.set(saved, forKey: key)
+            testWindows.preferences.store.set(savedMirror, forKey: "tabs.mirror")
         }
-        Store.settings.removeObject(forKey: key)
-        let prefs = Preferences()
+        testWindows.preferences.store.removeObject(forKey: key)
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.movesLivePages)
 
         let item = try XCTUnwrap(SettingsIndex.item(key))
@@ -190,9 +190,9 @@ final class TwinsTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.applies(item, prefs))
 
         prefs.movesLivePages = true
-        XCTAssertTrue(Preferences().movesLivePages)
+        XCTAssertTrue(reloadedPreferences().movesLivePages)
         prefs.movesLivePages = false
-        XCTAssertFalse(Preferences().movesLivePages)
+        XCTAssertFalse(reloadedPreferences().movesLivePages)
     }
 
     /// A tab left behind, its page in another window (Twins.takeLivePage),
@@ -202,7 +202,7 @@ final class TwinsTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: "https://mail.example/")!)
         _ = tab.web
         tab.sleep(picture: Data([1, 2, 3]))
@@ -234,13 +234,13 @@ final class TwinsTests: XCTestCase {
     func testTwoWindowsListTheSameTabs() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.mirrorsTabs, prefs.usesTabGroups, prefs.splitView)
         prefs.mirrorsTabs = false
         prefs.usesTabGroups = false
         prefs.splitView = false
-        let one = Browser(record: WindowRecord())
-        let two = Browser(record: WindowRecord())
+        let one = testWindows.makeWindow(record: WindowRecord())
+        let two = testWindows.makeWindow(record: WindowRecord())
         defer {
             one.closeAll()
             two.closeAll()
@@ -290,14 +290,14 @@ final class TwinsTests: XCTestCase {
     func testAPinsPageGoesOnlyToTheSamePinOnTheSameSpace() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.mirrorsTabs, prefs.movesLivePages)
         prefs.mirrorsTabs = false
-        let one = Browser(record: WindowRecord())
-        let two = Browser(record: WindowRecord())
+        let one = testWindows.makeWindow(record: WindowRecord())
+        let two = testWindows.makeWindow(record: WindowRecord())
         // Windows the others can see; closed, they are retired, and seen no more.
-        Shared.windows.register(one)
-        Shared.windows.register(two)
+        testWindows.register(one)
+        testWindows.register(two)
         defer {
             one.closeAll()
             two.closeAll()

@@ -9,7 +9,7 @@ import XCTest
 /// through NSApp, as a hand's do, so the ⌘ they carry is the one the row
 /// reads (TabClick.flags), and hosted as OptionClickTests hosts the column.
 @MainActor
-final class HistoryClickTests: XCTestCase {
+final class HistoryClickTests: WindowTestCase {
     private var profile: Profile?
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
@@ -28,7 +28,7 @@ final class HistoryClickTests: XCTestCase {
             browser.cancelTabEdit()
             browser.closeAll()
         }
-        if let profile { Profiles.shared.delete(profile.id) }
+        if let profile { testWindows.directory.profiles.delete(profile.id) }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -99,9 +99,9 @@ final class HistoryClickTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         // Other windows in this test process can still record visits.
-        let profile = Profiles.shared.add(named: "History clicks")
+        let profile = testWindows.directory.profiles.add(named: "History clicks")
         self.profile = profile
-        let browser = Browser(record: WindowRecord(space: profile.home))
+        let browser = testWindows.makeWindow(record: WindowRecord(space: profile.home))
         browsers.append(browser)
         browser.recalling = true
         browser.select(try XCTUnwrap(browser.pageTab(.history), "History, in a tab"))

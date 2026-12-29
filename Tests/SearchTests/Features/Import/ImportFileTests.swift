@@ -4,7 +4,7 @@ import Darwin
 import AppKit
 @testable import Search
 
-final class ImportFileTests: XCTestCase {
+final class ImportFileTests: WindowTestCase {
     override class func setUp() {
         super.setUp()
         TestWorld.enter()
@@ -372,8 +372,8 @@ final class ImportFileTests: XCTestCase {
 
     @MainActor
     func testArcImportKeepsSpacesFoldersPinsAndImportRecordCounts() throws {
-        let browser = makeImportTestBrowser()
-        let previousRecords = Store.settings.data(forKey: "import.records")
+        let browser = makeImportTestBrowser(in: testWindows)
+        let previousRecords = testWindows.preferences.store.data(forKey: "import.records")
         let previousUsesSpaces = browser.prefs.usesSpaces
         let previousUsesTabGroups = browser.prefs.usesTabGroups
         let previousSpaces = browser.spaces
@@ -384,23 +384,23 @@ final class ImportFileTests: XCTestCase {
         let oldArcFolderExisted = FileManager.default.fileExists(atPath: oldArcFolder.path)
         let oldArcFile = try? Data(contentsOf: Arc.file)
         try FileManager.default.createDirectory(at: oldArcFolder, withIntermediateDirectories: true)
-        let previousProfiles = Set(Profiles.shared.list.map(\.id))
+        let previousProfiles = Set(testWindows.directory.profiles.list.map(\.id))
         let previousHome = browser.homeSpaceID
         defer {
             // Arc's spaces replace this window's untouched home (deleted as
             // Delete does, the next space made the home): put back, or the
             // profiles list, shared by every test, keeps the moved home.
-            Profiles.shared.rehome(browser.profileID, to: previousHome)
-            for space in Spaces.read() where space.name == workName || space.name == personalName {
-                Shared.windows.pins.forget(space.id)
+            testWindows.directory.profiles.rehome(browser.profileID, to: previousHome)
+            for space in testWindows.directory.allSpaces() where space.name == workName || space.name == personalName {
+                testWindows.pins.forget(space.id)
                 Session.erase(space: space.id, .forGood)
             }
             // The profile Arc's second one became, and everything in it.
-            for profile in Profiles.shared.list where !previousProfiles.contains(profile.id) {
-                Profiles.shared.delete(profile.id)
+            for profile in testWindows.directory.profiles.list where !previousProfiles.contains(profile.id) {
+                testWindows.directory.profiles.delete(profile.id)
             }
             browser.spaces = previousSpaces
-            Spaces.write(previousSpaces, profile: browser.profileID)
+            testWindows.directory.save(previousSpaces, profile: browser.profileID)
             browser.prefs.usesSpaces = previousUsesSpaces
             browser.prefs.usesTabGroups = previousUsesTabGroups
             if let oldArcFile { try? oldArcFile.write(to: Arc.file, options: .atomic) }
@@ -408,8 +408,8 @@ final class ImportFileTests: XCTestCase {
                 try? FileManager.default.removeItem(at: Arc.file)
                 if !oldArcFolderExisted { try? FileManager.default.removeItem(at: oldArcFolder) }
             }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
+            if let previousRecords { testWindows.preferences.store.set(previousRecords, forKey: "import.records") }
+            else { testWindows.preferences.store.removeObject(forKey: "import.records") }
             Disk.drain()
         }
 
@@ -452,18 +452,18 @@ final class ImportFileTests: XCTestCase {
         XCTAssertFalse(browser.spaces.contains { $0.id == previousHome }, "an untouched home is replaced by Arc's spaces")
         XCTAssertEqual(browser.homeSpaceID, work.id)
         XCTAssertNil(browser.spaces.first { $0.name == personalName }, "another profile's space never shows in this window")
-        let personal = try XCTUnwrap(Spaces.read().first { $0.name == personalName })
+        let personal = try XCTUnwrap(testWindows.directory.allSpaces().first { $0.name == personalName })
         XCTAssertEqual(work.sharesSignIns, true)
         XCTAssertEqual(work.profileID, browser.profileID)
         XCTAssertEqual(personal.sharesSignIns, true)
         XCTAssertNotEqual(personal.profileID, browser.profileID)
-        XCTAssertEqual(Profiles.shared.profile(personal.profileID).name, "Profile 1")
-        XCTAssertEqual(Profiles.shared.profile(personal.profileID).home, personal.id)
-        XCTAssertEqual(Shared.windows.pins.defs(work.id).map(\.home), ["https://favorite-work.example/"])
-        XCTAssertEqual(Shared.windows.pins.defs(work.id).map(\.name), ["Work inbox"])
-        XCTAssertEqual(Shared.windows.pins.defs(work.id).map(\.title), ["Work favourite"])
-        XCTAssertEqual(Shared.windows.pins.defs(personal.id).map(\.home), ["https://favorite-personal.example/"])
-        XCTAssertEqual(Shared.windows.pins.defs(personal.id).map(\.name), [nil])
+        XCTAssertEqual(testWindows.directory.profiles.profile(personal.profileID).name, "Profile 1")
+        XCTAssertEqual(testWindows.directory.profiles.profile(personal.profileID).home, personal.id)
+        XCTAssertEqual(testWindows.pins.defs(work.id).map(\.home), ["https://favorite-work.example/"])
+        XCTAssertEqual(testWindows.pins.defs(work.id).map(\.name), ["Work inbox"])
+        XCTAssertEqual(testWindows.pins.defs(work.id).map(\.title), ["Work favourite"])
+        XCTAssertEqual(testWindows.pins.defs(personal.id).map(\.home), ["https://favorite-personal.example/"])
+        XCTAssertEqual(testWindows.pins.defs(personal.id).map(\.name), [nil])
         // The window is in that space now: its pin is open beside the tabs.
         let workSession = browser.readRow(work.id)
         let workTabs = workSession.tabs.filter { $0.pin == nil }
@@ -472,7 +472,7 @@ final class ImportFileTests: XCTestCase {
         XCTAssertEqual(workTabs.map(\.title), ["One", "Two"])
         let research = try XCTUnwrap(workSession.groups?.first { $0.name == "Research" })
         XCTAssertEqual(workTabs.map(\.groupID), [research.id, research.id])
-        let personalTabs = Session.read(space: personal.id).tabs
+        let personalTabs = testWindows.sessions.read(personal.id).tabs
         XCTAssertEqual(personalTabs.map(\.url), ["https://personal.example/"])
         XCTAssertEqual(personalTabs.map(\.name), ["Personal reading"])
         XCTAssertEqual(personalTabs.map(\.title), ["Personal page"])
@@ -528,10 +528,10 @@ private func makeTemporaryDirectory() throws -> URL {
 }
 
 @MainActor
-private func makeImportTestBrowser() -> Browser {
+private func makeImportTestBrowser(in windows: Browsers) -> Browser {
     _ = NSApplication.shared
     NSApp.setActivationPolicy(.prohibited)
-    return Browser(record: WindowRecord())
+    return windows.makeWindow(record: WindowRecord())
 }
 
 private func makeChromiumSource(name: String) throws -> (Chromium.Source, URL) {

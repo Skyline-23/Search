@@ -14,13 +14,15 @@ final class HistoryQuitTests: XCTestCase {
 
     func testAVisitJustBeforeQuittingIsWritten() throws {
         let profile = UUID()
-        let file = Store.file("history-\(profile.uuidString).json")
+        let storage = ProfileFixture([.first()])
+        let windows = isolatedWindows { $0.directory = storage.make() }
+        let file = Store.file(storage.prefix + "history-\(profile.uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
-        let history = Profiles.history(profile)
+        let history = windows.directory.libraries.history(.profile(profile))
 
         history.record(try XCTUnwrap(URL(string: "https://example.com/")), title: "Last page")
         // What applicationWillTerminate runs, well inside the 1.5 s pause.
-        Shared.windows.flush()
+        windows.flush()
 
         let data = try Data(contentsOf: file)
         let written = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])

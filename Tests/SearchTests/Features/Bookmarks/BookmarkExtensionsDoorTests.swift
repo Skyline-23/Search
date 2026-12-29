@@ -8,7 +8,7 @@ import XCTest
 /// Settings › Extensions, closing either button's dropdown if it was open.
 /// Plain single clicks keep opening the dropdown with no delay (idea 1007, #1426).
 @MainActor
-final class BookmarkExtensionsDoorTests: XCTestCase {
+final class BookmarkExtensionsDoorTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var activationPolicy: NSApplication.ActivationPolicy?
 
@@ -20,7 +20,7 @@ final class BookmarkExtensionsDoorTests: XCTestCase {
     override func tearDown() async throws {
         for browser in browsers {
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         browsers.removeAll()
@@ -120,7 +120,7 @@ final class BookmarkExtensionsDoorTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         return browser
     }

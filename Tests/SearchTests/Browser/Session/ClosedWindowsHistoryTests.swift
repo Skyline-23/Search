@@ -6,7 +6,7 @@ import XCTest
 /// it, so History can show "Multiple Tabs (N)" and bring it back — as its
 /// own window, its tabs (pins included, pinned, never duplicated).
 @MainActor
-final class ClosedWindowsHistoryTests: XCTestCase {
+final class ClosedWindowsHistoryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -107,16 +107,16 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         // The space's pins are authoritative. Only the first window in a
         // fresh store seeds them from its session. Other tests may already
         // have opened a window and loaded the shared definitions.
-        let profile = Profiles.shared.add(named: "Window restore")
-        defer { Profiles.shared.delete(profile.id) }
+        let profile = testWindows.directory.profiles.add(named: "Window restore")
+        defer { testWindows.directory.profiles.delete(profile.id) }
         let pin = PinDef(id: UUID(), letter: "p", home: "https://pinned.example", title: "Pinned", name: nil)
-        Shared.windows.pins.adopt([profile.home: [pin]], in: [profile.home], shared: [], profile: profile.id)
+        testWindows.pins.adopt([profile.home: [pin]], in: [profile.home], shared: [], profile: profile.id)
         let shape = row([pin.home, "https://ordinary.example"], pinned: [pin.home])
         ClosedWindows.remember(record(space: profile.home, shape), profileID: profile.id)
         guard let entry = ClosedWindows.all(profileID: profile.id).first else {
             return XCTFail("expected a closed window to restore")
         }
-        let restored = Browser(record: entry.record)
+        let restored = testWindows.makeWindow(record: entry.record)
         defer { restored.closeAll() }
         XCTAssertEqual(restored.tabs.filter { $0.address?.absoluteString == "https://ordinary.example" }.count, 1)
         XCTAssertEqual(restored.tabs.first { $0.address?.absoluteString == pin.home }?.pinID, pin.id)

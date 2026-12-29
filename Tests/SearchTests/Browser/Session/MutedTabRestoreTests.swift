@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class MutedTabRestoreTests: XCTestCase {
+final class MutedTabRestoreTests: WindowTestCase {
     override class func setUp() {
         // Store.world is read once. Start the suite in a world of its own;
         // every method below keeps its state in WindowRecord.rows.
@@ -100,7 +100,7 @@ final class MutedTabRestoreTests: XCTestCase {
     }
 
     func testToggleSavesMuteAndUnmuteClearsItWithoutAnotherAct() throws {
-        let browser = Browser(record: nil)
+        let browser = testWindows.makeWindow(record: nil)
         defer { browser.closeAll() }
         let tab = browser.tabs.first { !$0.isBlank } ?? {
             browser.newTab()
@@ -143,7 +143,7 @@ final class MutedTabRestoreTests: XCTestCase {
     private func makeBrowser() -> Browser {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.leaveFiles()
         browser.closeAll()
         browser.record.rows = [:]
@@ -164,7 +164,7 @@ final class MutedTabRestoreTests: XCTestCase {
     }
 
     private func savedShape(_ browser: Browser) throws -> Session.Shape {
-        browser.usesFiles ? Session.read(space: browser.spaceID) : browser.allRows()[browser.spaceID.uuidString]
+        browser.usesFiles ? testWindows.sessions.read(browser.spaceID) : browser.allRows()[browser.spaceID.uuidString]
             ?? Session.Shape(tabs: [], active: 0)
     }
 

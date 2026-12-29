@@ -7,7 +7,7 @@ import XCTest
 /// History clearing removes visits and archived tabs at or after the
 /// cutoff while keeping older visits intact (#1835).
 @MainActor
-final class ClearHistorySpanTests: XCTestCase {
+final class ClearHistorySpanTests: WindowTestCase {
     private var browsers: [Browser] = []
 
     override class func setUp() {
@@ -42,7 +42,7 @@ final class ClearHistorySpanTests: XCTestCase {
         for browser in browsers {
             browser.clearHistory()
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         browsers.removeAll()
         try await super.tearDown()
@@ -50,7 +50,7 @@ final class ClearHistorySpanTests: XCTestCase {
 
     func testClearHistoryRangesRemoveOnlyMatchingVisitsAndArchivedTabs() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.clearHistory()
 
@@ -139,7 +139,7 @@ final class ClearHistorySpanTests: XCTestCase {
 
     func testCustomRangeClearsFromTheChosenStart() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.clearHistory()
         let now = Date(timeIntervalSince1970: 1_796_049_000)
@@ -158,7 +158,7 @@ final class ClearHistorySpanTests: XCTestCase {
 
     func testFutureOrMissingCustomStartClearsNothing() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.clearHistory()
         let now = Date(timeIntervalSince1970: 1_796_049_000)
@@ -202,7 +202,7 @@ final class ClearHistorySpanTests: XCTestCase {
     /// Clearing the last hour through the browser takes today's copies too.
     func testClearingTheLastHourTakesTodaysBackups() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let files = FileManager.default
         let today = Backups.folder.appendingPathComponent(Backups.day(of: Date()), isDirectory: true)
@@ -219,7 +219,7 @@ final class ClearHistorySpanTests: XCTestCase {
     /// A partial clear forgets where the files fetched since the cutoff came
     /// from; older downloads keep their address. All history forgets every one.
     func testPartialClearForgetsOnlyRecentDownloadAddresses() throws {
-        let loot = Shared.fetches.lists.list(for: Profile.personalID)
+        let loot = testWindows.fetches.lists.list(for: Profile.personalID)
         loot.forgetAll()
         defer { loot.forgetAll() }
         let now = Date()

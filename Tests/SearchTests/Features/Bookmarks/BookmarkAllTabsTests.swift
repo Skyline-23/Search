@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class BookmarkAllTabsTests: XCTestCase {
+final class BookmarkAllTabsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -11,9 +11,9 @@ final class BookmarkAllTabsTests: XCTestCase {
 
     func testSavesTheWindowTabsInOrderInTheChosenFolder() throws {
         _ = NSApplication.shared
-        let profile = Profiles.shared.add(named: "Work")
-        defer { Profiles.shared.delete(profile.id) }
-        let browser = Browser(record: WindowRecord(space: profile.home))
+        let profile = testWindows.directory.profiles.add(named: "Work")
+        defer { testWindows.directory.profiles.delete(profile.id) }
+        let browser = testWindows.makeWindow(record: WindowRecord(space: profile.home))
         let prefs = browser.prefs
         let previous = (prefs.privateTabsInSeparateWindow, prefs.newTabPlace)
         prefs.privateTabsInSeparateWindow = false
@@ -35,7 +35,7 @@ final class BookmarkAllTabsTests: XCTestCase {
         browser.newShyTab().restore(url: privateURL, title: "Private")
 
         let books = browser.bookmarks
-        let personal = Profiles.bookmarks(Profile.personalID)
+        let personal = testWindows.directory.libraries.bookmarks(Profile.personalID)
         let personalBefore = personal.roots
         let reading = books.insert(.folder("Reading", []), into: nil)
         let existing = books.insert(.site("Already bookmarked", one), into: nil)
@@ -64,7 +64,7 @@ final class BookmarkAllTabsTests: XCTestCase {
 
     func testDoesNotAskWithoutPagesAndDoesNotWriteWhenCancelled() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let before = browser.bookmarks.roots
 
