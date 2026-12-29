@@ -5,7 +5,7 @@ import XCTest
 
 /// The window's glass: its blur must follow the view's size at once.
 @MainActor
-final class GlassPanesTests: XCTestCase {
+final class GlassPanesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -63,11 +63,11 @@ final class GlassPanesTests: XCTestCase {
         XCTAssertFalse((folded["hole"] as? [Double] ?? []).isEmpty,
                        "the page fills the window, so the hole is cut: \(folded["why"] ?? "?")")
 
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = prefs.sidebar
         defer { prefs.sidebar = previous }
         prefs.sidebar = true
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.window = window
         browser.moveColumn(out: true) {}

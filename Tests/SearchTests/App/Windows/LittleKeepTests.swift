@@ -6,7 +6,7 @@ import XCTest
 /// window lets go of its page before the browser takes it, so its stage,
 /// left behind in the closed window, can't take the page back (#2477).
 @MainActor
-final class LittleKeepTests: XCTestCase {
+final class LittleKeepTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -18,8 +18,8 @@ final class LittleKeepTests: XCTestCase {
     }
 
     func testKeptTheClosedWindowHoldsNothingThatCouldTakeThePageBack() throws {
-        let browser = Browser(record: WindowRecord())
-        let tab = Tab()
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let tab = Tab(services: testWindows.pageServices)
         LittleWindow.show(tab, for: browser, front: false)
         let little = try XCTUnwrap(LittleWindow.holding(tab.id))
         let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))

@@ -6,7 +6,7 @@ import XCTest
 /// Settings › Tabs › Swipe back closes a tab a link opened: which tabs a
 /// swipe back from the first page closes, and where it lands.
 @MainActor
-final class SwipeBackClosesTests: XCTestCase {
+final class SwipeBackClosesTests: WindowTestCase {
     private var browser: Browser!
     private var oldSplitView = false
     private var oldCloseGoesBack = false
@@ -21,7 +21,7 @@ final class SwipeBackClosesTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         oldSplitView = browser.prefs.splitView
         oldCloseGoesBack = browser.prefs.closeGoesBack
         oldSwipeBackCloses = browser.prefs.swipeBackCloses
@@ -41,7 +41,7 @@ final class SwipeBackClosesTests: XCTestCase {
     }
 
     private func tab(_ name: String, from opener: Tab? = nil) -> Tab {
-        let tab = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.opener = opener?.id
         tab.restore(url: URL(string: "about:blank#\(name)")!, title: name)
         return tab

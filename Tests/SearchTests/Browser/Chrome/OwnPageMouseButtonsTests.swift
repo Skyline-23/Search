@@ -5,7 +5,7 @@ import XCTest
 /// The mouse's back and forward buttons on Settings, History and Search's
 /// other own pages step between them, as the arrows by reload do.
 @MainActor
-final class OwnPageMouseButtonsTests: XCTestCase {
+final class OwnPageMouseButtonsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -38,6 +38,6 @@ final class OwnPageMouseButtonsTests: XCTestCase {
     private func make() -> Browser {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        return Browser(record: WindowRecord())
+        return testWindows.makeWindow(record: WindowRecord())
     }
 }

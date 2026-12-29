@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class TypedAddressHistoryTests: XCTestCase {
+final class TypedAddressHistoryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,7 +12,7 @@ final class TypedAddressHistoryTests: XCTestCase {
 
     func testOnlyTheTypedNavigationCanCreditItsSource() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = try XCTUnwrap(browser.active)
         let page = LocalPageServer.Page(type: "text/html", body: "<title>Done</title>")

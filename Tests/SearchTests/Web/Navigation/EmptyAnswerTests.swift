@@ -4,7 +4,7 @@ import WebKit
 
 /// An answer with nothing in it and no type is no file (#1387, #2874).
 @MainActor
-final class EmptyAnswerTests: XCTestCase {
+final class EmptyAnswerTests: WindowTestCase {
     private func verdict(_ address: String? = "https://www.linkedin.com/dtag", mime: String? = "application/octet-stream",
                          status: Int? = 200, length: Int64 = 0, type: String? = nil, disposition: String? = nil,
                          main: Bool = false, showable: Bool = false) -> EmptyAnswer.Verdict {
@@ -57,7 +57,7 @@ final class EmptyAnswerTests: XCTestCase {
         TestWorld.enter()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let retry = Tab(shy: true, configuration: configuration).dnsRetry
+        let retry = Tab(services: testWindows.pageServices, shy: true, configuration: configuration).dnsRetry
         let url = URL(string: "https://example.com/send")!
         XCTAssertFalse(retry.askedByForm(url))
         retry.going(to: url, method: "GET", form: false)

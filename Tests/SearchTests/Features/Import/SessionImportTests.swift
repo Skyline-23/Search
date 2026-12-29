@@ -8,7 +8,7 @@ import AppKit
 /// writes them, so a wrong offset fails here rather than in someone's
 /// browser. Only synthetic files: no real browser's session is read here.
 /// First written by @timwuhaotian (#841).
-final class SessionImportTests: XCTestCase {
+final class SessionImportTests: WindowTestCase {
     // MARK: - writing the vectors
 
     private func w16(_ v: UInt16, into data: inout Data) {
@@ -331,9 +331,9 @@ final class SessionImportTests: XCTestCase {
         TestWorld.enter()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
-        let pinsBefore = Shared.windows.pins.defs(browser.spaceID)
-        defer { Shared.windows.pins.set(browser.spaceID, pinsBefore, from: browser) }
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let pinsBefore = testWindows.pins.defs(browser.spaceID)
+        defer { testWindows.pins.set(browser.spaceID, pinsBefore, from: browser) }
 
         let read = SessionImport.read(session(
             frame(id: 0, body: raw(7, 100)),
@@ -360,7 +360,7 @@ final class SessionImportTests: XCTestCase {
         let group = try XCTUnwrap(browser.tabGroups.first { $0.name == "Reading 841" })
         XCTAssertTrue(group.collapsed)
         XCTAssertEqual(added.first { $0.pending?.host() == "grouped-841.example" }?.groupID, group.id)
-        XCTAssertTrue(Shared.windows.pins.defs(browser.spaceID).contains { $0.home == "https://pinned-841.example/" })
+        XCTAssertTrue(testWindows.pins.defs(browser.spaceID).contains { $0.home == "https://pinned-841.example/" })
 
         let again = browser.takeSession(read)
         XCTAssertEqual(again.pins + again.tabs + again.groups, 0, "nothing twice")

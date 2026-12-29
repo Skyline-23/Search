@@ -5,7 +5,7 @@ import XCTest
 /// Keep the card in full screen (#1152): off, the page goes edge to edge
 /// when the window fills the screen (#607); on, it stays a card there too.
 @MainActor
-final class CardFullScreenTests: XCTestCase {
+final class CardFullScreenTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class CardFullScreenTests: XCTestCase {
 
     func testCardInFullScreenOnlyWhenTurnedOn() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         let saved = (prefs.sidebar, prefs.cards, prefs.cardsInFullScreen)
@@ -53,7 +53,7 @@ final class CardFullScreenTests: XCTestCase {
 
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let savedGlass = browser.prefs.glass
         defer { browser.prefs.glass = savedGlass }

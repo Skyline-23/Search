@@ -8,7 +8,7 @@ import XCTest
 /// found, so it was never looked at and stayed light. Small windows' pages
 /// are checked the same way in Tests/dark_pages_peek.py.
 @MainActor
-final class DuskApartTests: XCTestCase {
+final class DuskApartTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -16,7 +16,7 @@ final class DuskApartTests: XCTestCase {
 
     func testThePeeksPageIsFoundAndLookedAfter() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }

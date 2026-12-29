@@ -7,7 +7,7 @@ import XCTest
 /// that live inside History (#749).
 @available(macOS 15.4, *)
 @MainActor
-final class ClearBrowsingDataTests: XCTestCase {
+final class ClearBrowsingDataTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class ClearBrowsingDataTests: XCTestCase {
 
     private func fresh() -> Browser {
         _ = NSApplication.shared
-        return Browser(record: WindowRecord())
+        return testWindows.makeWindow(record: WindowRecord())
     }
 
     /// Asked for with History closed, which is how it is usually asked for:

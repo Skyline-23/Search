@@ -7,7 +7,7 @@ import XCTest
 /// again every time, for ever — the page "refreshing itself" until Search
 /// was quit. Now: twice, then it says so, and Try again brings it back.
 @MainActor
-final class CrashLoopTests: XCTestCase {
+final class CrashLoopTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -20,7 +20,7 @@ final class CrashLoopTests: XCTestCase {
             "/": .init(type: "text/html; charset=utf-8", body: "<!doctype html><title>Alive</title><p>alive</p>"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = try XCTUnwrap(browser.active)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
@@ -61,7 +61,7 @@ final class CrashLoopTests: XCTestCase {
             "/": .init(type: "text/html; charset=utf-8", body: "<!doctype html><title>Alive</title><p>alive</p>"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let splitView = browser.prefs.splitView
         browser.prefs.splitView = true
@@ -124,7 +124,7 @@ final class CrashLoopTests: XCTestCase {
     /// its page's crashes are that one's to hear, or nobody heard them.
     func testASmallWindowMovedToAnotherWindowStillComesBack() async throws {
         let (server, leaving) = try start()
-        let heir = Browser(record: WindowRecord())
+        let heir = testWindows.makeWindow(record: WindowRecord())
         defer { server.stop(); leaving.closeAll(); heir.closeAll() }
         LittleWindow.show(server.url("/"), for: leaving, front: false)
         let little = try XCTUnwrap(LittleWindow.all.last)
@@ -220,7 +220,7 @@ final class CrashLoopTests: XCTestCase {
     func testWebKitSaysWhyThroughThePrivateCallback() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        XCTAssertTrue(Browser(record: WindowRecord()).responds(to: NSSelectorFromString("_webView:webContentProcessDidTerminateWithReason:")))
+        XCTAssertTrue(testWindows.makeWindow(record: WindowRecord()).responds(to: NSSelectorFromString("_webView:webContentProcessDidTerminateWithReason:")))
 
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         let witness = Witness()
@@ -240,7 +240,7 @@ final class CrashLoopTests: XCTestCase {
         let server = try LocalPageServer([
             "/": .init(type: "text/html; charset=utf-8", body: "<!doctype html><title>Alive</title><p>alive</p>"),
         ])
-        return (server, Browser(record: WindowRecord()))
+        return (server, testWindows.makeWindow(record: WindowRecord()))
     }
 
     /// A window, never shown, for a page to draw in: WebKit holds back a

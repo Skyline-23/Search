@@ -5,7 +5,7 @@ import XCTest
 /// What the bookmarks bar's right-click menu does, without the menu: a
 /// real one is an NSMenu that a hidden run can't open (#439).
 @MainActor
-final class BookmarksBarMenuTests: XCTestCase {
+final class BookmarksBarMenuTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class BookmarksBarMenuTests: XCTestCase {
 
     func testOpenInPrivateTabIsPrivateAndInFront() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let before = browser.tabs.count
         browser.openShy(URL(string: "https://example.com/a")!)
@@ -25,7 +25,7 @@ final class BookmarksBarMenuTests: XCTestCase {
 
     func testOpenAllInTabGroupNamesTheGroupAfterTheFolder() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = prefs.usesTabGroups
         defer { browser.closeAll(); prefs.usesTabGroups = saved }
@@ -48,7 +48,7 @@ final class BookmarksBarMenuTests: XCTestCase {
 
     func testOpenInSplitNeedsSplitView() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = prefs.splitView
         defer { browser.closeAll(); prefs.splitView = saved }

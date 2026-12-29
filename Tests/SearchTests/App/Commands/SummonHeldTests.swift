@@ -6,7 +6,7 @@ import XCTest
 /// afresh it puts the switcher away. Raised from the menu with the mouse, ⌘
 /// was never down, so the next ⌘K is a fresh press.
 @MainActor
-final class SummonHeldTests: XCTestCase {
+final class SummonHeldTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -41,7 +41,7 @@ final class SummonHeldTests: XCTestCase {
 
     private func twoPages() throws -> Browser {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         for path in ["a", "b"] {

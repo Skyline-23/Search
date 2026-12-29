@@ -7,7 +7,7 @@ import XCTest
 /// nothing put that mark away: the next ⌘T came up in the line instead of
 /// floating, and with Always show the address bar turned off, nowhere.
 @MainActor
-final class AddressLineLaunchTests: XCTestCase {
+final class AddressLineLaunchTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,11 +15,11 @@ final class AddressLineLaunchTests: XCTestCase {
 
     private func page() throws -> (Browser, () -> Void) {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.floatingNewTab, prefs.addressLine)
         prefs.floatingNewTab = true
         prefs.addressLine = true
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         browser.newTab()
@@ -131,13 +131,13 @@ final class AddressLineLaunchTests: XCTestCase {
     /// A window with the bar in `place`, on a new tab's blank page.
     private func blank(sidebar: Bool, place: AddressPlace = .side, line: Bool = true) throws -> (Browser, () -> Void) {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.sideIcons)
         prefs.sidebar = sidebar
         prefs.addressLine = line
         prefs.addressPlace = place
         prefs.sideIcons = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         browser.newTab()

@@ -7,7 +7,7 @@ import XCTest
 /// then the bar stays under it. Reported by email: the bar was switched on
 /// and never showed, under an address row with the column folded.
 @MainActor
-final class BookmarksBarFoldTests: XCTestCase {
+final class BookmarksBarFoldTests: WindowTestCase {
     private var browser: Browser?
     private var restore: (() -> Void)?
 
@@ -24,7 +24,7 @@ final class BookmarksBarFoldTests: XCTestCase {
 
     func testTheBarStaysUnderTheAddressRowWhenFolded() {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.bookmarksBar, prefs.bookmarksNewTabOnly, prefs.addressLine, prefs.addressPlace, prefs.sidebar)
         restore = {
             (prefs.bookmarksBar, prefs.bookmarksNewTabOnly, prefs.addressLine, prefs.addressPlace, prefs.sidebar) = previous
@@ -32,7 +32,7 @@ final class BookmarksBarFoldTests: XCTestCase {
         prefs.sidebar = true
         prefs.bookmarksBar = true
         prefs.bookmarksNewTabOnly = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
 
         // No row above the page: folded, the bar goes with the tabs.

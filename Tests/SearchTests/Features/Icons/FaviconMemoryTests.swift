@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class FaviconMemoryTests: XCTestCase {
+final class FaviconMemoryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class FaviconMemoryTests: XCTestCase {
         await icons.adopt(png, for: "favicon-memory.example")
         let cache = try XCTUnwrap(Mirror(reflecting: icons).children.first { $0.label == "memory" }?.value as? NSCache<NSString, NSImage>)
         cache.removeAllObjects()
-        let tab = Tab(bench: true)
+        let tab = Tab(services: testWindows.pageServices, bench: true)
         tab.icon = try XCTUnwrap(icons.cached("favicon-memory.example"))
         let ident = SHA256.hash(data: Data("adopted:favicon-memory.example".utf8))
             .prefix(16).map { String(format: "%02x", $0) }.joined()

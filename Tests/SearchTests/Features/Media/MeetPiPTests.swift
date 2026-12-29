@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class MeetPiPTests: XCTestCase {
+final class MeetPiPTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,12 +13,12 @@ final class MeetPiPTests: XCTestCase {
     func testBackButtonChromeLayoutAndHoverReveal() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             MeetPiPWindow.all.forEach { $0.close() }
             browser.closeAll()
         }
-        let call = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let call = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         browser.showRow([call], active: call.id)
 
         let pip = MeetPiPWindow(
@@ -70,7 +70,7 @@ final class MeetPiPTests: XCTestCase {
     func testBackButtonClosesPanelAndReturnsToMeetingTabAcrossSpaces() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldFloatsOnLeave = browser.prefs.floatsOnLeave
         let oldSpaces = browser.spaces
@@ -91,8 +91,8 @@ final class MeetPiPTests: XCTestCase {
         ]
         browser.closeAll()
 
-        let call = Tab(configuration: Web.configuration(space: first))
-        let other = Tab(configuration: Web.configuration(space: first))
+        let call = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: first))
+        let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: first))
         browser.showRow([call, other], active: other.id)
         browser.switchSpace(to: second)
         XCTAssertEqual(browser.spaceID, second)

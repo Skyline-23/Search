@@ -5,7 +5,7 @@ import XCTest
 /// Move to Space on the page in front takes the window with it, so that page
 /// stays on screen in the space it went to; a background tab goes quietly.
 @MainActor
-final class MoveToSpaceFollowsTests: XCTestCase {
+final class MoveToSpaceFollowsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,7 +14,7 @@ final class MoveToSpaceFollowsTests: XCTestCase {
     func testMovingThePageInFrontFollowsItAndABackgroundTabDoesNot() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldEveryTime = browser.prefs.newTabEveryTime
         let oldSpaces = browser.spaces

@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class WindowMoveDraftTests: XCTestCase {
+final class WindowMoveDraftTests: WindowTestCase {
     private var source: Browser!
     private var destination: Browser!
     private var answer: Bool?
@@ -18,8 +18,8 @@ final class WindowMoveDraftTests: XCTestCase {
         _ = NSApplication.shared
         answer = Ask.testing
         Ask.testing = false
-        source = Browser(record: WindowRecord())
-        destination = Browser(record: WindowRecord(space: source.spaceID))
+        source = testWindows.makeWindow(record: WindowRecord())
+        destination = testWindows.makeWindow(record: WindowRecord(space: source.spaceID))
     }
 
     override func tearDown() {
@@ -34,8 +34,8 @@ final class WindowMoveDraftTests: XCTestCase {
     // when the answers arrive, including after a window has gone away.
     private func page(shared: Bool = false, shy: Bool = false) throws -> Tab {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = shared ? Spaces.store(for: destination.spaceID) : .nonPersistent()
-        let tab = Tab(shy: shy, configuration: config)
+        config.websiteDataStore = shared ? testWindows.directory.store(for: destination.spaceID) : .nonPersistent()
+        let tab = Tab(services: testWindows.pageServices, shy: shy, configuration: config)
         source.insert(tab, at: source.tabs.count)
         _ = tab.web
         tab.setAddressOptimistically(try XCTUnwrap(URL(string: "about:blank#draft")))
@@ -69,7 +69,7 @@ final class WindowMoveDraftTests: XCTestCase {
         source.moveToWindow([clean, draft], destination) { Just($0 === draft).eraseToAnyPublisher() }
         XCTAssertTrue(destination.tabs.contains { $0 === clean })
         XCTAssertTrue(destination.tabs.contains { $0 === draft })
-        XCTAssertTrue(draft.store === Spaces.store(for: destination.spaceID))
+        XCTAssertTrue(draft.store === testWindows.directory.store(for: destination.spaceID))
         XCTAssertFalse(draft.built === original)
     }
 

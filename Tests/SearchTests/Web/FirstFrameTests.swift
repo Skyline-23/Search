@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class FirstFrameTests: XCTestCase {
+final class FirstFrameTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class FirstFrameTests: XCTestCase {
     override func setUp() { _ = NSApplication.shared }
 
     func testCreatingAHeldViewDoesNotPublishTheInitialValueDuringLayout() throws {
-        let tab = Tab(space: Space.firstID)
+        let tab = Tab(services: testWindows.pageServices, space: Space.firstID)
         defer { tab.close() }
         var reports: [Bool] = []
         let watch = tab.$painted.dropFirst().sink { reports.append($0) }
@@ -29,7 +29,7 @@ final class FirstFrameTests: XCTestCase {
     }
 
     func testAFrameFromASleepingPageCannotRevealItsReplacement() throws {
-        let tab = Tab(space: Space.firstID)
+        let tab = Tab(services: testWindows.pageServices, space: Space.firstID)
         defer { tab.close() }
         tab.restore(url: try XCTUnwrap(URL(string: "https://frame.example.test/")), title: "Frame")
         let old = tab.web

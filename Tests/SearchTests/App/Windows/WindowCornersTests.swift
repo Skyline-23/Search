@@ -6,7 +6,7 @@ import XCTest
 /// corners go square from the moment ⌘S gives the page the column's room,
 /// and come back as macOS had them once the column is out again.
 @MainActor
-final class WindowCornersTests: XCTestCase {
+final class WindowCornersTests: WindowTestCase {
     private var browser: Browser?
     private var restore: (() -> Void)?
 
@@ -75,13 +75,13 @@ final class WindowCornersTests: XCTestCase {
     }
 
     func testOnlyFoldedWithTheSwitchOn() {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.squareFolded, prefs.tabsLayout, prefs.sideHides)
         restore = { (prefs.squareFolded, prefs.tabsLayout, prefs.sideHides) = previous }
         prefs.tabsLayout = .left
         prefs.sideHides = false
         prefs.squareFolded = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
         browser.folded = true
         XCTAssertFalse(browser.squareCorners, "off unless turned on")

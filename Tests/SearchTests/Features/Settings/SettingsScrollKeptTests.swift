@@ -7,7 +7,7 @@ import XCTest
 /// by email): only the tab on screen is drawn, and it came back at the top
 /// of its section. Headless: a window off screen, never shown.
 @MainActor
-final class SettingsScrollKeptTests: XCTestCase {
+final class SettingsScrollKeptTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -62,7 +62,7 @@ final class SettingsScrollKeptTests: XCTestCase {
 
     func testClosingSettingsForgetsOnlyThatTabsState() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let first = try XCTUnwrap(browser.active)
         first.restore(url: URL(string: "about:blank#page")!, title: "Page")
@@ -92,7 +92,7 @@ final class SettingsScrollKeptTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         defer { NSApp.setActivationPolicy(policy) }
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }

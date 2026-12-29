@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PageDraftTests: XCTestCase {
+final class PageDraftTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class PageDraftTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         defer { tab.close() }
         let web = tab.web
         let url = try XCTUnwrap(URL(string: "https://draft.example/"))
@@ -53,7 +53,7 @@ final class PageDraftTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         defer { tab.close() }
         let web = tab.web
         let url = try XCTUnwrap(URL(string: "https://draft.example/"))
@@ -89,7 +89,7 @@ final class PageDraftTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         defer { tab.close() }
         let web = tab.web
         let url = try XCTUnwrap(URL(string: "https://draft.example/"))
@@ -124,10 +124,10 @@ final class PageDraftTests: XCTestCase {
 
     func testEmbeddedDraftsKeepTabAwakeUntilClearedOrRemoved() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         defer { tab.close(); browser.closeAll() }
         let web = tab.web
         let url = try XCTUnwrap(URL(string: "https://draft.example/"))

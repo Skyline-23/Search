@@ -6,7 +6,7 @@ import XCTest
 /// 1334): the line goes at once, not only the offered ending, which the
 /// field put straight back.
 @MainActor
-final class AddressDeleteLineTests: XCTestCase {
+final class AddressDeleteLineTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -20,7 +20,7 @@ final class AddressDeleteLineTests: XCTestCase {
     override func setUp() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         coordinator = AddressField.Coordinator(browser: browser)
         editor.isFieldEditor = true
     }

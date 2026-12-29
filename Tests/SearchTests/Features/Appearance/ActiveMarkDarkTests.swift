@@ -11,7 +11,7 @@ import XCTest
 /// in, never activated. SEARCH_RENDER_DIR, when set, keeps the strip's
 /// pictures there as PNGs.
 @MainActor
-final class ActiveMarkDarkTests: XCTestCase {
+final class ActiveMarkDarkTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -36,18 +36,18 @@ final class ActiveMarkDarkTests: XCTestCase {
     /// The strip itself, a dozen tabs down to their marks, light and dark.
     func testStripPictures() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.glass, prefs.liquidTabs, prefs.glyph)
         defer { (prefs.sidebar, prefs.glass, prefs.liquidTabs, prefs.glyph) = before }
         prefs.sidebar = false
         prefs.glass = false
         prefs.liquidTabs = false
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         defer { browser.closeAll() }
         let tabs = (0..<12).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#mark\(i)")!)
             browser.prepare(tab)
             browser.insert(tab, at: i)

@@ -6,7 +6,7 @@ import XCTest
 /// A tab whose page is let go of stops saying it plays sound: the speaker
 /// went with the view, and a tab still "playing sound" never sleeps.
 @MainActor
-final class NoisyRehomeTests: XCTestCase {
+final class NoisyRehomeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,7 +17,7 @@ final class NoisyRehomeTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: "https://sound.example/")!)
         _ = tab.web
         tab.noisy = true

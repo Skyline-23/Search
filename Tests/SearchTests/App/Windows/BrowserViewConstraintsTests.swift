@@ -10,11 +10,11 @@ import XCTest
 /// opened, changed or had their address typed in (#2139). Nothing reaches
 /// the screen.
 @MainActor
-final class BrowserViewConstraintsTests: XCTestCase {
+final class BrowserViewConstraintsTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     private func view() throws -> BrowserView {
-        let slot = WindowSlot(Browser(record: WindowRecord()))
+        let slot = WindowSlot(testWindows.makeWindow(record: WindowRecord()))
         let view = try XCTUnwrap(slot.shown.first)
         view.updateConstraintsForSubtreeIfNeeded()
         return view

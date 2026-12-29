@@ -10,7 +10,7 @@ import XCTest
 /// Forms.script in Search's own world, as a tab runs it; no window, no
 /// network, and a made-up card, never the Mac's own.
 @MainActor
-final class ContactFillTests: XCTestCase {
+final class ContactFillTests: WindowTestCase {
     private var holding: [NSObject] = []
 
     override class func setUp() {
@@ -323,7 +323,7 @@ final class ContactFillTests: XCTestCase {
     /// What a pick hands a real tab goes over as arguments, quotes and all,
     /// and only to the origin it was offered on: another port gets nothing.
     func testAPickGoesToItsOwnOriginAlone() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.newTab()
         let tab = try XCTUnwrap(browser.tabs.last)
         tab.web.frame = NSRect(x: 0, y: 0, width: 1200, height: 900)

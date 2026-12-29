@@ -12,7 +12,7 @@ import XCTest
 /// grouped page) all take it out so; the first or last page out leaves the
 /// row as it was.
 @MainActor
-final class LeaveSplitTests: XCTestCase {
+final class LeaveSplitTests: WindowTestCase {
     private var browsers: [Browser] = []
     /// The tabs each test made, in order: one session serves every suite
     /// in the process, so a window may open with tabs left from another.
@@ -194,7 +194,7 @@ final class LeaveSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[3].id], "the other two still a pinned split")
         browser.writeSession(now: true)
         Disk.drain()
-        let defs = Shared.windows.pins.defs(browser.spaceID)
+        let defs = testWindows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.map(\.id), [t[1].pinID, t[3].pinID, t[2].pinID], "pins.json has them in the row's order")
         XCTAssertEqual(defs.map(\.pair), [pair.id, pair.id, nil], "the first two one split, the third a pin alone")
 
@@ -202,7 +202,7 @@ final class LeaveSplitTests: XCTestCase {
         XCTAssertEqual(order(back.tabs.filter { $0.pin != nil }), [1, 3, 2], "after a relaunch, the pins in that order")
         XCTAssertEqual(ours(back.splits, in: back.tabs), [[1, 3]], "and the other two one split")
 
-        let other = Browser(record: WindowRecord())
+        let other = testWindows.makeWindow(record: WindowRecord())
         browsers.append(other)
         XCTAssertEqual(ours(other.splits, in: other.tabs), [[1, 3]], "a window opened after has the split too")
     }
@@ -223,7 +223,7 @@ final class LeaveSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[3].id], "the other two still a pinned split")
         browser.writeSession(now: true)
         Disk.drain()
-        let defs = Shared.windows.pins.defs(browser.spaceID)
+        let defs = testWindows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.map(\.id), [t[1].pinID, t[3].pinID, t[2].pinID, t[4].pinID], "pins.json in the row's order")
         XCTAssertEqual(defs.map(\.pair), [pair.id, pair.id, nil, nil], "the other two one split, the others pins alone")
         let back = relaunch(browser)
@@ -374,7 +374,7 @@ final class LeaveSplitTests: XCTestCase {
     private func makeBrowser(_ name: String) -> Browser {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let prefs = browser.prefs
         if restorePreferences == nil {

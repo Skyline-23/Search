@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SpaceFloatTests: XCTestCase {
+final class SpaceFloatTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -27,7 +27,7 @@ final class SpaceFloatTests: XCTestCase {
     func testSpaceSwitchWithNoVideoAndDisabledFloating() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldFloatsOnLeave = browser.prefs.floatsOnLeave
         let oldSpaces = browser.spaces
@@ -70,7 +70,7 @@ final class SpaceFloatTests: XCTestCase {
     func testPictureReturnFindsTheTabInAnotherSpace() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldFloatsOnLeave = browser.prefs.floatsOnLeave
         let oldSpaces = browser.spaces
@@ -87,8 +87,8 @@ final class SpaceFloatTests: XCTestCase {
         browser.spaces = [Space(id: first, name: "First", colour: 0),
                           Space(id: second, name: "Second", colour: 1)]
         browser.closeAll()
-        let video = Tab(configuration: Web.configuration(space: first))
-        let other = Tab(configuration: Web.configuration(space: first))
+        let video = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: first))
+        let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: first))
         let web = video.web
         browser.showRow([video, other], active: other.id)
         browser.switchSpace(to: second)

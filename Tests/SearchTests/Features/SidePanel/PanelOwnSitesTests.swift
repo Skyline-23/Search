@@ -6,7 +6,7 @@ import XCTest
 /// page you're on, under the offered ones; once per site, only the web,
 /// never a private tab's; kept across launches; none until you keep one.
 @MainActor
-final class PanelOwnSitesTests: XCTestCase {
+final class PanelOwnSitesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -39,17 +39,17 @@ final class PanelOwnSitesTests: XCTestCase {
     }
 
     func testKeptAcrossLaunchesAndNoneByDefault() {
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         let saved = prefs.panelOwnSites
         defer { prefs.panelOwnSites = saved }
         prefs.panelOwnSites = []
-        XCTAssertEqual(Preferences().panelOwnSites, [], "none until you keep one")
+        XCTAssertEqual(reloadedPreferences().panelOwnSites, [], "none until you keep one")
         prefs.panelOwnSites = [PanelSites.Own(name: "DeepSeek", url: deepSeek)]
-        XCTAssertEqual(Preferences().panelOwnSites, [PanelSites.Own(name: "DeepSeek", url: deepSeek)])
+        XCTAssertEqual(reloadedPreferences().panelOwnSites, [PanelSites.Own(name: "DeepSeek", url: deepSeek)])
     }
 
     func testKeepThisPageTakesTheTabInFrontButNeverAPrivateOne() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.prefs.panelOwnSites
         defer {
             browser.prefs.panelOwnSites = saved

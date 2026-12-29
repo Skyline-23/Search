@@ -7,7 +7,7 @@ import XCTest
 /// Draw the actual split item offscreen, not a reconstruction of its colours
 /// or geometry. Both halves remain separate under simultaneous focus/hover.
 @MainActor
-final class SplitSidebarChromeTests: XCTestCase {
+final class SplitSidebarChromeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -59,7 +59,7 @@ final class SplitSidebarChromeTests: XCTestCase {
 
     private func fixtureBrowser(_ words: [String]) -> (Browser, () -> Void) {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.sidebar, prefs.arcSidebar, prefs.roomyTabs, prefs.splitView,
                      prefs.splitsOnDrop, prefs.splitsSideBySide, prefs.showsAddress, prefs.showsReading)

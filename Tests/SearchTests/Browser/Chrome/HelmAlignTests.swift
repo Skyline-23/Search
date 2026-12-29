@@ -8,7 +8,7 @@ import XCTest
 /// the centres of the window's three buttons, and with nowhere to go they are
 /// dimmed but still plain to see.
 @MainActor
-final class HelmAlignTests: XCTestCase {
+final class HelmAlignTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     /// Rows of ink, darkest ink, drawn on white in a band as tall as the
@@ -38,7 +38,7 @@ final class HelmAlignTests: XCTestCase {
     func testOnTheLightsLineAndDimmedNotGone() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.closeAll()
         // A new tab: nowhere to go back or forward to, so all three dimmed.
         let band = Lights.centre.y * 2

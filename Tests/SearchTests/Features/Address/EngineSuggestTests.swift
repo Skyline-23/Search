@@ -5,7 +5,7 @@ import XCTest
 
 /// Settings › General › Suggestions from your search engine (idea 347).
 @MainActor
-final class EngineSuggestTests: XCTestCase {
+final class EngineSuggestTests: WindowTestCase {
     /// Shaped like a GitHub token, made up, and put together here so no
     /// secret scanner takes the file for one.
     private let fakeToken = "gh" + "p_" + "0000Fake1111Token2222Shape3333Only44"
@@ -133,7 +133,7 @@ final class EngineSuggestTests: XCTestCase {
 
     func testTheFieldAsksOnlyWhenOnAndNeverInPrivate() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.prefs.engineSuggests = false
             browser.prefs.customSuggest = ""
@@ -164,7 +164,7 @@ final class EngineSuggestTests: XCTestCase {
 
     func testAKeywordIsNotAskedAbout() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let kept = browser.prefs.keywords
         defer {
             browser.prefs.keywords = kept
@@ -182,7 +182,7 @@ final class EngineSuggestTests: XCTestCase {
 
     func testAChipIsAskedOnlyWhenItIsYourEngine() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.siteChip = nil
             browser.prefs.engineSuggests = false

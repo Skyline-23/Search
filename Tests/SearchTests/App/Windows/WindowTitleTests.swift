@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class WindowTitleTests: XCTestCase {
+final class WindowTitleTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -20,7 +20,7 @@ final class WindowTitleTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.title = "The page before"
-        let tab = Search.Tab(configuration: Web.configuration())
+        let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration())
         tab.restore(url: URL(string: "https://example.com/")!, title: "")
         WindowTitle.soon(tab, in: window)
         tab.restore(url: URL(string: "https://example.com/")!, title: "Example Domain")

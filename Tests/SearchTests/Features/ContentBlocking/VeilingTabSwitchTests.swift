@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class VeilingTabSwitchTests: XCTestCase {
+final class VeilingTabSwitchTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -41,7 +41,7 @@ final class VeilingTabSwitchTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {

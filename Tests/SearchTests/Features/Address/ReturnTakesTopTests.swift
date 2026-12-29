@@ -6,7 +6,7 @@ import XCTest
 /// top of the address field's list is picked as you type, so Return goes to
 /// it instead of searching for the words. Off, as it ships, Return searches.
 @MainActor
-final class ReturnTakesTopTests: XCTestCase {
+final class ReturnTakesTopTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -73,7 +73,7 @@ final class ReturnTakesTopTests: XCTestCase {
     private func withBrowser(on: Bool, _ body: (Browser) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = prefs.returnTakesTop
         browser.history.record(page, title: "Kettlebell club")

@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class OwnPageZoomTests: XCTestCase {
+final class OwnPageZoomTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -43,6 +43,6 @@ final class OwnPageZoomTests: XCTestCase {
     private func make() -> Browser {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        return Browser(record: WindowRecord())
+        return testWindows.makeWindow(record: WindowRecord())
     }
 }

@@ -6,7 +6,7 @@ import XCTest
 /// File › Save Page As…: one web archive of the tab it was asked for, that
 /// opens again.
 @MainActor
-final class PageSaveTests: XCTestCase {
+final class PageSaveTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var pages: [URL] = []
 
@@ -31,7 +31,7 @@ final class PageSaveTests: XCTestCase {
     }
 
     func testSaveKeepsRequestedTabAfterActiveTabChanges() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let requested = try await page("Requested page", in: browser)
         let other = try await page("Different active page", in: browser)
@@ -49,7 +49,7 @@ final class PageSaveTests: XCTestCase {
     }
 
     func testSavedArchiveOpensAgain() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let tab = try await page("Kept for later", in: browser)
         let file = try await save(tab, in: browser)

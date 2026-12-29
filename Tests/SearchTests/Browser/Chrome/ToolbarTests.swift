@@ -7,12 +7,12 @@ import XCTest
 /// sight, put there, and the tabs down a side; while it is, the column
 /// gives up back, forward, reload and the extensions, so each is drawn once.
 @MainActor
-final class ToolbarTests: XCTestCase {
+final class ToolbarTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     func testOnlyAboveThePageWithTheTabsDownASide() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         let saved = (prefs.addressLine, prefs.sidebar, prefs.addressPlace, prefs.hidesExtensionsDoor)
@@ -49,7 +49,7 @@ final class ToolbarTests: XCTestCase {
     /// is over a ground.
     func testHairlineAtTheFootOnGlass() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         let saved = prefs.glass
@@ -91,7 +91,7 @@ final class ToolbarTests: XCTestCase {
     /// The Sidebar button stays at the row's start while the column is
     /// folded away, as Arc's does, so a click brings the column back.
     func testSidebarButtonStaysWhileFolded() {
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         let saved = prefs.foldButton
         defer { prefs.foldButton = saved }
         prefs.foldButton = true

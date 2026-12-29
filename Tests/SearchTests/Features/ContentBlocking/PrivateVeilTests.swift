@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PrivateVeilTests: XCTestCase {
+final class PrivateVeilTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,7 +12,7 @@ final class PrivateVeilTests: XCTestCase {
 
     func testPicksEndWithTheirDocument() {
         _ = NSApplication.shared
-        let tab = Tab(shy: true)
+        let tab = Tab(services: testWindows.pageServices, shy: true)
         defer { tab.close() }
         let card = Veil(selector: "#card", label: "Card", date: Date())
         tab.passingVeils.append(card)

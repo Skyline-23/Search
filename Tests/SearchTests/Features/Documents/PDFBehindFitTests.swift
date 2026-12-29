@@ -9,7 +9,7 @@ import XCTest
 /// fitted nothing and stayed a thin strip in the middle of the window. A
 /// tab's page now starts at the size pages last had in a window.
 @MainActor
-final class PDFBehindFitTests: XCTestCase {
+final class PDFBehindFitTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -63,7 +63,7 @@ final class PDFBehindFitTests: XCTestCase {
         XCTAssertEqual(PageView.lastSize, size)
         page.removeFromSuperview()
 
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         XCTAssertEqual(tab.web.frame.size, size, "a tab's page is born at the last page size, not at none")
     }
 
@@ -79,7 +79,7 @@ final class PDFBehindFitTests: XCTestCase {
 
         let url = try pdf()
         defer { try? FileManager.default.removeItem(at: url) }
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         let web = tab.web
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         try await Task.sleep(nanoseconds: 2_500_000_000)

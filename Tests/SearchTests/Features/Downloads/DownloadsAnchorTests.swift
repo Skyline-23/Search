@@ -9,7 +9,7 @@ import XCTest
 /// heard the list being asked for, and the hidden one at the top won, so the
 /// card hung from the column's top instead of its foot (#1350).
 @MainActor
-final class DownloadsAnchorTests: XCTestCase {
+final class DownloadsAnchorTests: WindowTestCase {
     private var window: NSWindow?
     private var browser: Browser?
     private var restore: (() -> Void)?
@@ -48,12 +48,12 @@ final class DownloadsAnchorTests: XCTestCase {
     private func hang(columnWidth: CGFloat) async throws -> NSWindow {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.doorsUp, prefs.alwaysShowsDownloads, prefs.downloadsOpening, prefs.sideWidth)
         restore = {
             (prefs.sidebar, prefs.doorsUp, prefs.alwaysShowsDownloads, prefs.downloadsOpening, prefs.sideWidth) = before
         }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
         browser.prefs.sidebar = true
         browser.prefs.doorsUp = true

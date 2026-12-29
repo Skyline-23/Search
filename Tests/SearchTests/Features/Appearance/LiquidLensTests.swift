@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class LiquidLensTests: XCTestCase {
+final class LiquidLensTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class LiquidLensTests: XCTestCase {
     func testClosingFirstOfTwoTabsKeepsGlassInTheVacatedPlace() async throws {
         guard #available(macOS 26, *) else { throw XCTSkip("Liquid Glass needs macOS 26") }
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.welcoming = false
         let original = (Motion.instant, Motion.testReduceMotion, browser.prefs.sidebar)
@@ -30,7 +30,7 @@ final class LiquidLensTests: XCTestCase {
         Motion.testReduceMotion = false
         browser.prefs.sidebar = false
         let next = try XCTUnwrap(browser.active)
-        let first = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+        let first = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         browser.prepare(first)
         browser.insert(first, at: 0)
         browser.select(first)
@@ -139,7 +139,7 @@ final class LiquidLensTests: XCTestCase {
     @available(macOS 26, *)
     private func withLens(_ check: (LensMotion, NSGlassEffectView, UUID, UUID, NSView) throws -> Void) async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = UUID()
         let motion = LensMotion()

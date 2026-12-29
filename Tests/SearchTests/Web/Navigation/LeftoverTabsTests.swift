@@ -6,7 +6,7 @@ import XCTest
 /// Close the leftover tab when a link opens an app (LeftoverTabs.swift):
 /// which links leave their page over, and which tabs may go.
 @MainActor
-final class LeftoverTabsTests: XCTestCase {
+final class LeftoverTabsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class LeftoverTabsTests: XCTestCase {
     private func tab(bench: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        return Tab(bench: bench, configuration: configuration)
+        return Tab(services: testWindows.pageServices, bench: bench, configuration: configuration)
     }
 
     func testAppLinksLeaveTheirPageOverButEmailAndPhoneLinksDont() {
@@ -48,7 +48,7 @@ final class LeftoverTabsTests: XCTestCase {
     /// The page itself goes, never another; from behind, it moves nobody.
     func testThePageThatHandedItsLinkOnGoesAndNothingElse() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let was = browser.prefs.closesLeftoverTabs
         browser.prefs.closesLeftoverTabs = true
         defer {

@@ -7,7 +7,7 @@ import XCTest
 /// not the browser's window with WebKit's placeholder in it. No window here
 /// is ever ordered in: one that says it is on screen stands in.
 @MainActor
-final class FullScreenReturnTests: XCTestCase {
+final class FullScreenReturnTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -60,7 +60,7 @@ final class FullScreenReturnTests: XCTestCase {
     /// is never taken for WebKit's full-screen window.
     func testABrowsersOwnWindowIsNeverTheFullScreenOne() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(window()))
         if let own = browser.window { XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(own)) }
@@ -77,7 +77,7 @@ final class FullScreenReturnTests: XCTestCase {
     /// is the key pressed in the full-screen window itself.
     func testChosenAgainOnlyForAPageInFullScreen() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         guard let tab = browser.active else { return XCTFail("no tab") }
         XCTAssertFalse(FullScreenReturn.front(tab))

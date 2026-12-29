@@ -7,7 +7,7 @@ import XCTest
 /// taller than the room under the box, or goes above it when there is more
 /// room there, and scrolls. Drawn off screen, in no window.
 @MainActor
-final class AccountListRoomTests: XCTestCase {
+final class AccountListRoomTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -28,7 +28,7 @@ final class AccountListRoomTests: XCTestCase {
     /// Where the card is drawn on a page of `page`'s size, and a picture of
     /// it when SEARCH_ACCOUNT_SHOTS names a folder.
     private func drawn(_ asked: Browser.Suggesting, name: String) -> CGRect {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         var card = CGRect.zero
         var view = AccountList(browser: browser, asked: asked)
@@ -49,7 +49,7 @@ final class AccountListRoomTests: XCTestCase {
     }
 
     func testSignInListFollowsWindowGlass() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let previous = prefs.glass
         defer { prefs.glass = previous; browser.closeAll() }
@@ -105,7 +105,7 @@ final class AccountListRoomTests: XCTestCase {
     }
 
     func testTheSmallWindowsBarIsAllowedFor() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         var card = CGRect.zero
         var view = AccountList(browser: browser, asked: list(3, at: 120), top: 34)
@@ -120,7 +120,7 @@ final class AccountListRoomTests: XCTestCase {
     /// ↓ past the foot of a long list scrolls it to the row lit. In a window
     /// that is never put on screen: a scroller scrolls only in one.
     func testALitRowIsScrolledTo() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         var asked = list(40, at: 120)
         func root() -> some View { FromTopLeft(content: AccountList(browser: browser, asked: asked)).frame(width: page.width, height: page.height) }

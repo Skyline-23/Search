@@ -5,7 +5,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PDFExportTests: XCTestCase {
+final class PDFExportTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -23,7 +23,7 @@ final class PDFExportTests: XCTestCase {
     }
 
     func testExportKeepsRequestedTabAfterActiveTabChanges() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let requested = try await page("Requested page", in: browser)
         let other = try await page("Different active page", in: browser)
         browser.activeID = requested.id
@@ -45,7 +45,7 @@ final class PDFExportTests: XCTestCase {
     /// scrolling in a box inside it. The PDF has every line, and the page
     /// is left as it was, the box scrolled where it was (idea 1762).
     func testExportTakesAllOfABoxThatScrolls() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let lines = (1...300).map { "<p>Statement line \($0)</p>" }.joined()
         let html = """
         <html><body style="margin:0;height:100vh;overflow:hidden">
@@ -87,7 +87,7 @@ final class PDFExportTests: XCTestCase {
     /// A page that scrolls itself is exported as before, its styles never
     /// touched.
     func testExportLeavesAPageThatScrollsItself() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let lines = (1...200).map { "<p>Article line \($0)</p>" }.joined()
         let html = "<html><body><div id=\"side\" style=\"height:200px;overflow:auto\">\((1...50).map { "<p>side \($0)</p>" }.joined())</div>\(lines)<p>The end</p></body></html>"
         let tab = try await page("The end", html: html, in: browser)
@@ -105,7 +105,7 @@ final class PDFExportTests: XCTestCase {
     /// A PDF open in a tab (a bill, a statement) is saved whole, as it
     /// came, not as the part of WebKit's viewer that was on screen.
     func testExportOfAnOpenPDFKeepsEveryPage() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Search-PDF-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

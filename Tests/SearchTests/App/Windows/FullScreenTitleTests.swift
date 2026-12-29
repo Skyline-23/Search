@@ -9,7 +9,7 @@ import XCTest
 /// screen can't be entered in a test run; a window never ordered in stands in
 /// for WebKit's own.
 @MainActor
-final class FullScreenTitleTests: XCTestCase {
+final class FullScreenTitleTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -54,7 +54,7 @@ final class FullScreenTitleTests: XCTestCase {
     /// A page not in full screen renames nothing, nor a browser's own window.
     func testAPageNotInFullScreenRenamesNothing() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let before = browser.window?.title
         let page = WKWebView(frame: .zero)

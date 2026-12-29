@@ -8,7 +8,7 @@ import XCTest
 /// every tip kept with the rest folded, and slides that turn to fades with
 /// Reduce Motion.
 @MainActor
-final class WelcomeTests: XCTestCase {
+final class WelcomeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -60,7 +60,7 @@ final class WelcomeTests: XCTestCase {
     /// Every page draws, in light and dark (the probe draws each as a
     /// picture, at the smallest window too).
     func testEveryPageDraws() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         defer { browser.closeAll() }
         for page in 0..<4 {

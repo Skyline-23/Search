@@ -5,14 +5,14 @@ import XCTest
 /// One full-screen reveal to a window (FullScreenReveal.of), rebound to
 /// whichever browser a trade puts in it.
 @MainActor
-final class FullScreenRevealRebindTests: XCTestCase {
+final class FullScreenRevealRebindTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     func testOneRevealPerWindowRebound() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
                               styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let a = Browser(record: WindowRecord()), b = Browser(record: WindowRecord())
+        let a = testWindows.makeWindow(record: WindowRecord()), b = testWindows.makeWindow(record: WindowRecord())
         let first = FullScreenReveal.of(window, browser: a)
         first.entering()
         a.revealInset = 24
@@ -33,7 +33,7 @@ final class FullScreenRevealRebindTests: XCTestCase {
             return window
         }
         let one = window(), two = window()
-        let a = Browser(record: WindowRecord()), b = Browser(record: WindowRecord())
+        let a = testWindows.makeWindow(record: WindowRecord()), b = testWindows.makeWindow(record: WindowRecord())
         _ = FullScreenReveal.of(one, browser: a)
         _ = FullScreenReveal.of(two, browser: b)
         _ = FullScreenReveal.of(one, browser: b)

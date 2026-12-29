@@ -5,7 +5,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class FindStageTests: XCTestCase {
+final class FindStageTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,9 +13,9 @@ final class FindStageTests: XCTestCase {
 
     func testFindBarFollowsFocusedPaneAndStageLayout() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let left = Tab(bench: true)
-        let right = Tab(bench: true)
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let left = Tab(services: testWindows.pageServices, bench: true)
+        let right = Tab(services: testWindows.pageServices, bench: true)
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 1000, height: 500))
         var pair = TabSplit(left: left.id, right: right.id)
         stage.show([left, right], split: pair, focused: right.id)
@@ -50,7 +50,7 @@ final class FindStageTests: XCTestCase {
 
     func testCloseButtonClearsFindWithoutClickingPageAfterStatusChanges() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.activeID = tab.id
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
@@ -112,7 +112,7 @@ final class FindStageTests: XCTestCase {
 
     func testControlMatchesKeepFindFieldFocusAndCaret() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.activeID = tab.id
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
@@ -165,7 +165,7 @@ final class FindStageTests: XCTestCase {
 
     func testLeavingControlMatchDoesNotRefocusPreviousPane() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let savedSplit = browser.prefs.splitView
         browser.prefs.splitView = true
         let left = try XCTUnwrap(browser.tabs.last)

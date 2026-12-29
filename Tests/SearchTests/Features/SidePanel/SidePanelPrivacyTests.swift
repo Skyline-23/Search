@@ -8,7 +8,7 @@ import XCTest
 /// ever shown, and no extension is loaded, so the panel here belongs to one
 /// that is gone, which is held back for the same reason as one shut out.
 @MainActor
-final class SidePanelPrivacyTests: XCTestCase {
+final class SidePanelPrivacyTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -27,7 +27,7 @@ final class SidePanelPrivacyTests: XCTestCase {
     /// blank tabs behind a tab that arrives, and a pair wants both halves
     /// still in the row.
     private func page(_ name: String, shy: Bool = false) -> Tab {
-        let tab = Tab(shy: shy)
+        let tab = Tab(services: testWindows.pageServices, shy: shy)
         tab.restore(url: URL(string: "about:blank#\(name)")!, title: name)
         return tab
     }
@@ -45,30 +45,30 @@ final class SidePanelPrivacyTests: XCTestCase {
     }
 
     func testAPrivateTabInFrontHoldsThePanelBack() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         panelUp(in: browser)
-        browser.receive(Tab())
+        browser.receive(Tab(services: testWindows.pageServices))
         XCTAssertFalse(browser.sidePanelHeld, "an ordinary tab: the panel stays")
-        browser.receive(Tab(shy: true))
+        browser.receive(Tab(services: testWindows.pageServices, shy: true))
         XCTAssertTrue(browser.sidePanelHeld, "a private tab in front: the panel is held back")
         XCTAssertNotNil(browser.sidePanel, "held back, not closed")
         XCTAssertTrue(browser.sidePanelShown, "the panel is still the one you opened")
     }
 
     func testBackOnAnOrdinaryTabThePanelComesThrough() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         panelUp(in: browser)
-        let plain = Tab()
+        let plain = Tab(services: testWindows.pageServices)
         browser.receive(plain)
-        browser.receive(Tab(shy: true))
+        browser.receive(Tab(services: testWindows.pageServices, shy: true))
         XCTAssertTrue(browser.sidePanelHeld)
         browser.select(plain)
         XCTAssertFalse(browser.sidePanelHeld, "the tab it may see is in front again")
     }
 
     func testNoPanelIsNeverHeldBack() {
-        let browser = Browser(record: WindowRecord())
-        browser.receive(Tab(shy: true))
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        browser.receive(Tab(services: testWindows.pageServices, shy: true))
         XCTAssertNil(browser.sidePanel)
         XCTAssertFalse(browser.sidePanelHeld, "nothing to hold back")
     }
@@ -77,7 +77,7 @@ final class SidePanelPrivacyTests: XCTestCase {
     /// `first.shy == second.shy`, so a private page never stands beside an
     /// ordinary one. The panel is held back for the pair as it is for a tab.
     func testAPairOfPrivatePagesHoldsThePanelBack() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.splitView = true
         panelUp(in: browser)
         let first = page("one", shy: true), second = page("two", shy: true)
@@ -89,7 +89,7 @@ final class SidePanelPrivacyTests: XCTestCase {
     }
 
     func testAPrivatePageIsNeverPairedWithAnOrdinaryOne() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.splitView = true
         let plain = page("plain"), shy = page("shy", shy: true)
         browser.receive(plain)
@@ -100,7 +100,7 @@ final class SidePanelPrivacyTests: XCTestCase {
     }
 
     func testAPairOfOrdinaryPagesKeepsThePanel() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.splitView = true
         panelUp(in: browser)
         let first = page("one"), second = page("two")
@@ -111,9 +111,9 @@ final class SidePanelPrivacyTests: XCTestCase {
     }
 
     func testClosingThePanelLetsTheHoldGo() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         panelUp(in: browser)
-        browser.receive(Tab(shy: true))
+        browser.receive(Tab(services: testWindows.pageServices, shy: true))
         XCTAssertTrue(browser.sidePanelHeld)
         browser.closeSidePanel()
         XCTAssertFalse(browser.sidePanelHeld)

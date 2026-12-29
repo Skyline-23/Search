@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class MarkdownRoutingTests: XCTestCase {
+final class MarkdownRoutingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -53,7 +53,7 @@ final class MarkdownRoutingTests: XCTestCase {
             "/login.md": .init(type: "text/html", body: "<title>Sign in</title><pre># Sign in</pre>"),
         ])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
         defer { browser.prefs.localMarkdown = original; browser.closeAll() }
@@ -95,7 +95,7 @@ final class MarkdownRoutingTests: XCTestCase {
     }
 
     func testHistoryAcrossLocalMarkdownLink() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
         defer { browser.prefs.localMarkdown = original; browser.closeAll() }
@@ -192,7 +192,7 @@ final class MarkdownRoutingTests: XCTestCase {
 
     func testOpeningRestoringAndDisablingWithDraft() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         defer { browser.prefs.localMarkdown = original; browser.closeAll() }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).markdown")
@@ -236,7 +236,7 @@ final class MarkdownRoutingTests: XCTestCase {
 
     func testInvalidFileNeverBecomesAnEmptyEditor() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
         defer { browser.prefs.localMarkdown = original; browser.closeAll() }
@@ -255,7 +255,7 @@ final class MarkdownRoutingTests: XCTestCase {
 
     func testFileDeliveryDropAndSupersededOpen() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
         defer { browser.prefs.localMarkdown = original; browser.closeAll() }
@@ -290,7 +290,7 @@ final class MarkdownRoutingTests: XCTestCase {
 
     func testSaveAsRetargetsOnlyTheRequestedTabAfterSuccess() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let wasEnabled = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
         defer { browser.prefs.localMarkdown = wasEnabled; browser.closeAll() }
@@ -320,7 +320,7 @@ final class MarkdownRoutingTests: XCTestCase {
 
     func testIndirectTeardownKeepsTheDraftWithoutReopeningTheFile() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
         defer { browser.prefs.localMarkdown = original; browser.closeAll() }

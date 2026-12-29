@@ -6,7 +6,7 @@ import XCTest
 /// of the site, in another profile or the same window, doesn't put it on,
 /// and doesn't take it off (#2211, #1533).
 @MainActor
-final class LiveIconTests: XCTestCase {
+final class LiveIconTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -20,7 +20,7 @@ final class LiveIconTests: XCTestCase {
 
     private func tab(at address: String) -> Tab {
         _ = NSApplication.shared
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         tab.restore(url: URL(string: address)!, title: "Inbox")
         return tab
     }

@@ -5,7 +5,7 @@ import XCTest
 /// Bookmarks go to their open tab (#2764): a sidebar bookmark selects the
 /// tab of this space already on it. A redirect is loaded from a local server.
 @MainActor
-final class SideBookmarkReuseTests: XCTestCase {
+final class SideBookmarkReuseTests: WindowTestCase {
     private var browser: Browser!
     private var saved = false
     private let marked = URL(string: "https://marked.example/")!
@@ -18,7 +18,7 @@ final class SideBookmarkReuseTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         saved = browser.prefs.sideBookmarksReuse
         browser.prefs.sideBookmarksReuse = true
         for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
@@ -32,7 +32,7 @@ final class SideBookmarkReuseTests: XCTestCase {
     }
 
     private func add(_ url: URL) -> Tab {
-        let tab = Tab(configuration: Web.configuration(space: browser.spaceID))
+        let tab = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
         tab.setAddressOptimistically(url)
         browser.prepare(tab)
         browser.insert(tab, at: browser.tabs.count)

@@ -5,7 +5,7 @@ import XCTest
 /// ⇧⌘B (Add This Page) files a new bookmark in the folder picked last on
 /// its card, per profile, instead of the top level every time.
 @MainActor
-final class BookmarkFolderMemoryTests: XCTestCase {
+final class BookmarkFolderMemoryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -13,7 +13,7 @@ final class BookmarkFolderMemoryTests: XCTestCase {
 
     func testNextBookmarkGoesToTheFolderPickedLast() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let bookmarks = browser.bookmarks
         let saved = bookmarks.lastFolder
         var made: [Bookmark.ID] = []
@@ -70,7 +70,7 @@ final class BookmarkFolderMemoryTests: XCTestCase {
     /// or not, kept as ⇧⌘B keeps the one in front; kept already, its card.
     func testBookmarkingATabBehindKeepsThatTabsPage() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let bookmarks = browser.bookmarks
         let saved = bookmarks.lastFolder
         var made: [Bookmark.ID] = []
@@ -105,7 +105,7 @@ final class BookmarkFolderMemoryTests: XCTestCase {
     /// the typed address is kept, not the page under the field (#2210).
     func testAddressTypedInTheNewTabFieldIsTheOneKept() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let bookmarks = browser.bookmarks
         let prefs = browser.prefs
         let saved = (bookmarks.lastFolder, prefs.floatingNewTab, prefs.newTabsArePrivate)

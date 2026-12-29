@@ -6,7 +6,7 @@ import XCTest
 /// The bookmark folder called Home fills a blank tab's grid: its sites by
 /// their saved titles, sixteen at most, and nothing without the folder.
 @MainActor
-final class HomeGridTests: XCTestCase {
+final class HomeGridTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -51,7 +51,7 @@ final class HomeGridTests: XCTestCase {
     /// on near white. A chosen picture that can't be read is no theme.
     func testABackingGoesUnderTheTilesOverATheme() throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let was = (prefs.homeTheme, prefs.homeThemeImage)
         defer { (prefs.homeTheme, prefs.homeThemeImage) = was }
         prefs.homeTheme = .off
@@ -71,7 +71,7 @@ final class HomeGridTests: XCTestCase {
 
     func testGridIsDrawnOnABlankTabOnlyWithSites() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.bookmarks.roots
         defer { browser.bookmarks.adopt(saved); browser.closeAll() }
         let was = browser.prefs.homeGrid
@@ -97,7 +97,7 @@ final class HomeGridTests: XCTestCase {
     /// the grid there too, they go under its tiles rather than over them.
     func testGridHeightIsWhatItDraws() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.bookmarks.roots
         defer { browser.bookmarks.adopt(saved); browser.closeAll() }
         let was = browser.prefs.homeGrid

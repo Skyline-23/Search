@@ -6,7 +6,7 @@ import XCTest
 /// made the split takes it away, as ⌘T, ⌘L and ⌘K each put away what they
 /// raised (#912). On a pair it used to go to the right-hand page.
 @MainActor
-final class SplitKeyTests: XCTestCase {
+final class SplitKeyTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -70,7 +70,7 @@ final class SplitKeyTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {

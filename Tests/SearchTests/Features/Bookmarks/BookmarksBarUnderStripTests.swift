@@ -13,7 +13,7 @@ import XCTest
 /// down, and with the shorter strip. Beside the column, which has no strip,
 /// the bar stays at the top. A window off every screen: nothing is seen.
 @MainActor
-final class BookmarksBarUnderStripTests: XCTestCase {
+final class BookmarksBarUnderStripTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(300)) }
@@ -36,7 +36,7 @@ final class BookmarksBarUnderStripTests: XCTestCase {
     /// top, with the strip's height and what the menu bar pushed down.
     private func laidOut(_ setup: Case) async throws -> (tops: [CGFloat], strip: CGFloat, push: CGFloat, page: CGFloat) {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.sidebar, prefs.bookmarksBar, prefs.bookmarksNewTabOnly, prefs.bookmarksIconsOnly,
                      prefs.addressLine, prefs.showsAddress, prefs.compactStrip, prefs.lightsInFullScreen)
         let savedRow = (prefs.addressPlace, prefs.sideHides, prefs.cards, prefs.welcomed)
@@ -53,7 +53,7 @@ final class BookmarksBarUnderStripTests: XCTestCase {
         prefs.welcomed = true
         prefs.compactStrip = setup.compact
         prefs.lightsInFullScreen = setup.lightsInFullScreen
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.folded = setup.folded
         browser.fullScreen = setup.fullScreen
         browser.revealInset = setup.reveal

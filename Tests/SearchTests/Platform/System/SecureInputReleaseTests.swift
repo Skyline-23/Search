@@ -9,7 +9,7 @@ import XCTest
 /// (#1911). Verify first-responder resignation, focus classification, and
 /// Carbon refcount cleanup.
 @MainActor
-final class SecureInputReleaseTests: XCTestCase {
+final class SecureInputReleaseTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -188,8 +188,8 @@ final class SecureInputReleaseTests: XCTestCase {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let first = Tab(configuration: config)
-        let second = Tab(configuration: config)
+        let first = Tab(services: testWindows.pageServices, configuration: config)
+        let second = Tab(services: testWindows.pageServices, configuration: config)
         defer {
             first.close()
             second.close()

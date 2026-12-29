@@ -8,7 +8,7 @@ import WebKit
 /// for a form or a POST, never for an address that was only a guess at
 /// what was typed, and no more once you go elsewhere.
 @MainActor
-final class DNSRetryTests: XCTestCase {
+final class DNSRetryTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -72,7 +72,7 @@ final class DNSRetryTests: XCTestCase {
     private func tab(inSight: Bool = true) -> (Tab, DNSRetry, Counter) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: true, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: true, configuration: configuration)
         let retry = tab.dnsRetry
         let counter = Counter()
         retry.sight = { _ in counter.inSight }

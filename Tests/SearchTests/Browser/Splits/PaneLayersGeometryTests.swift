@@ -11,7 +11,7 @@ import XCTest
 /// a hundred times in a row before the Update Constraints loop that quit
 /// Search on macOS 15 (#2139). In a window that is never seen (Tests/NoWindows).
 @MainActor
-final class PaneLayersGeometryTests: XCTestCase {
+final class PaneLayersGeometryTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     nonisolated(unsafe) static var negative: [String] = []
@@ -26,7 +26,7 @@ final class PaneLayersGeometryTests: XCTestCase {
         defer { method_exchangeImplementations(real, watch) }
         Self.negative = []
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let slot = WindowSlot(browser)
         // As in SwiftUI's own window: the slot in a representable (SceneRoot).
         let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1710, height: 1069),

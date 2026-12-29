@@ -5,7 +5,7 @@ import XCTest
 /// Wrap spaces at the ends: off by default the New Space card still comes
 /// past the last; on, the spaces go round (#2271, idea 449).
 @MainActor
-final class SpacesWrapTests: XCTestCase {
+final class SpacesWrapTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -58,7 +58,7 @@ final class SpacesWrapTests: XCTestCase {
     private func withSpaces(_ count: Int, _ body: (Browser) -> Void) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldWrap = browser.prefs.wrapSpaces
         let oldSpaces = browser.spaces

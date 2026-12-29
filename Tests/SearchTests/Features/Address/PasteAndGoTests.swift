@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class PasteAndGoTests: XCTestCase {
+final class PasteAndGoTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -50,7 +50,7 @@ final class PasteAndGoTests: XCTestCase {
     }
 
     func testStartTabMenuNavigatesTheExistingTabToClipboardAddress() async throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer { browser.closeAll() }

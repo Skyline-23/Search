@@ -139,7 +139,7 @@ final class AddressTests: XCTestCase {
 }
 
 @MainActor
-final class FileDestinationTests: XCTestCase {
+final class FileDestinationTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -147,7 +147,7 @@ final class FileDestinationTests: XCTestCase {
 
     func testOnlyCommittedDestinationsResolvePathsAndSiteSearchKeepsPrecedence() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).html")
         try Data("fixture".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }

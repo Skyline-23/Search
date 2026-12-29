@@ -6,7 +6,7 @@ import XCTest
 /// View › Hidden on This Site… (idea 1064): a row restored leaves the list at
 /// once, and the panel opens away from where the hidden things sat.
 @MainActor
-final class HiddenPanelTests: XCTestCase {
+final class HiddenPanelTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,7 +14,7 @@ final class HiddenPanelTests: XCTestCase {
 
     func testRestoredRowLeavesTheListAtOnce() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.active?.restore(url: URL(string: "https://hidden-panel.example/")!, title: "x")
         let host = "hidden-panel.example"

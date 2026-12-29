@@ -9,7 +9,7 @@ import XCTest
 /// window of the same browser beside it answers, so the private one's
 /// nothing is its privacy, not a window scripts can't see.
 @MainActor
-final class ScriptLittleWindowTests: XCTestCase {
+final class ScriptLittleWindowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,15 +21,15 @@ final class ScriptLittleWindowTests: XCTestCase {
     }
 
     func testAPrivatePageInASmallWindowShowsNothing() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         func open(_ tab: Tab) throws -> (LittleWindow, NSWindow) {
             LittleWindow.show(tab, for: browser, front: false)
             let little = try XCTUnwrap(LittleWindow.holding(tab.id))
             return (little, try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber)))
         }
-        let (plain, seen) = try open(Tab())
+        let (plain, seen) = try open(Tab(services: testWindows.pageServices))
         defer { plain.close() }
-        let (shy, unseen) = try open(Tab(shy: true))
+        let (shy, unseen) = try open(Tab(services: testWindows.pageServices, shy: true))
         defer { shy.close() }
 
         XCTAssertEqual(seen.scriptTabs.count, 1)

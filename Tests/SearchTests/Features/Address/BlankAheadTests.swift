@@ -5,7 +5,7 @@ import XCTest
 /// An empty space's blank tab is made when the swipe first draws it, and
 /// frontBlank takes that same tab when the space lands (#2222).
 @MainActor
-final class BlankAheadTests: XCTestCase {
+final class BlankAheadTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -45,7 +45,7 @@ final class BlankAheadTests: XCTestCase {
     func testARowWithATabInFrontIsDrawnAsItIs() {
         withSpaces(2) { browser in
             let other = browser.spaces[1].id
-            let tab = Tab()
+            let tab = Tab(services: testWindows.pageServices)
             defer { tab.close() }
             browser.parked[other] = Parked(tabs: [tab], active: tab.id)
             let drawn = browser.arrivingRow(other)
@@ -60,7 +60,7 @@ final class BlankAheadTests: XCTestCase {
             let home = browser.spaceID
             let other = browser.spaces[1].id
             browser.active?.setAddressOptimistically(URL(string: "https://example.org")!)
-            let settings = Tab()
+            let settings = Tab(services: testWindows.pageServices)
             settings.show(InternalPage(.settings))
             browser.parked[other] = Parked(tabs: [settings], active: settings.id)
             let start = browser.spaceMotion.aheadDrawn.value
@@ -79,7 +79,7 @@ final class BlankAheadTests: XCTestCase {
             let home = browser.active
             home?.setAddressOptimistically(URL(string: "https://example.org")!)
             let other = browser.spaces[1].id
-            let web = Tab()
+            let web = Tab(services: testWindows.pageServices)
             web.setAddressOptimistically(URL(string: "https://example.com")!)
             web.failure = "Offline"
             browser.parked[other] = Parked(tabs: [web], active: web.id)
@@ -104,7 +104,7 @@ final class BlankAheadTests: XCTestCase {
             defer { browser.prefs.addressLine = saved }
             browser.prefs.addressLine = true
             let other = browser.spaces[1].id, last = browser.spaces[2].id
-            let settings = Tab(), web = Tab()
+            let settings = Tab(services: testWindows.pageServices), web = Tab(services: testWindows.pageServices)
             settings.show(InternalPage(.settings))
             web.setAddressOptimistically(URL(string: "https://example.org")!)
             web.failure = "Offline"
@@ -128,11 +128,11 @@ final class BlankAheadTests: XCTestCase {
             defer { (browser.prefs.splitView, browser.prefs.addressLine) = saved }
             (browser.prefs.splitView, browser.prefs.addressLine) = (true, true)
             let home = browser.spaceID, paired = browser.spaces[1].id
-            let left = Tab(), right = Tab()
+            let left = Tab(services: testWindows.pageServices), right = Tab(services: testWindows.pageServices)
             left.setAddressOptimistically(URL(string: "https://example.org")!)
             right.setAddressOptimistically(URL(string: "https://example.net")!)
             for tab in [left, right] { tab.failure = "Offline" }
-            let web = Tab()
+            let web = Tab(services: testWindows.pageServices)
             web.setAddressOptimistically(URL(string: "https://example.com")!)
             web.failure = "Offline"
             browser.parked[paired] = Parked(tabs: [left, right], active: left.id,
@@ -156,7 +156,7 @@ final class BlankAheadTests: XCTestCase {
         withSpaces(2) { browser in
             for hidden in [false, true] {
                 browser.active?.setAddressOptimistically(URL(string: "https://example.org")!)
-                let next = Tab(shy: hidden), going = browser.spaces.first { $0.id != browser.spaceID }!.id
+                let next = Tab(services: testWindows.pageServices, shy: hidden), going = browser.spaces.first { $0.id != browser.spaceID }!.id
                 browser.parked[going] = Parked(tabs: [next], active: next.id)
                 browser.edit(inAddressLine: true)
                 browser.typed = "secret words"
@@ -179,7 +179,7 @@ final class BlankAheadTests: XCTestCase {
             browser.active?.setAddressOptimistically(URL(string: "https://example.org")!)
             let other = browser.spaces[1].id, last = browser.spaces[2].id
             browser.parked[other] = Parked(tabs: [], active: nil)
-            let left = Tab(), right = Tab()
+            let left = Tab(services: testWindows.pageServices), right = Tab(services: testWindows.pageServices)
             let split = TabSplit(left: left.id, right: right.id)
             browser.parked[last] = Parked(tabs: [left, right], active: left.id, splits: [split])
 
@@ -215,7 +215,7 @@ final class BlankAheadTests: XCTestCase {
     func testBlankToWebAndOnToAnotherBlankBeforeLanding() {
         withSpaces(3) { browser in
             let blank = browser.active
-            let web = Tab()
+            let web = Tab(services: testWindows.pageServices)
             web.setAddressOptimistically(URL(string: "https://example.org")!)
             // A failed page still draws as a web tab, without revive() starting
             // a WebKit load that outlives this synchronous test.
@@ -253,7 +253,7 @@ final class BlankAheadTests: XCTestCase {
         let policy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         defer { NSApp.setActivationPolicy(policy) }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {

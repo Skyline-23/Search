@@ -11,7 +11,7 @@ import XCTest
 /// NSHostingView that is never put in a window; the cross is the AppKit
 /// view (CloseClick.Cross) that takes its click.
 @MainActor
-final class SplitTabCrossTests: XCTestCase {
+final class SplitTabCrossTests: WindowTestCase {
     private var browsers: [Browser] = []
 
     override class func setUp() {
@@ -41,7 +41,7 @@ final class SplitTabCrossTests: XCTestCase {
 
     private func pages() -> (Browser, [Search.Tab]) {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         for word in ["a-rather-long-left-title", "a-rather-long-right-title"] {
             if browser.tabs.last?.isBlank == false { browser.newTab() }

@@ -5,7 +5,7 @@ import XCTest
 
 /// chrome://extensions, which an extension opens to send you to its own
 /// settings there, is Settings › Extensions here.
-final class ChromeExtensionsPageTests: XCTestCase {
+final class ChromeExtensionsPageTests: WindowTestCase {
     func testChromesExtensionsPageIsSettingsExtensions() throws {
         let extensions = InternalPage(.settings, SettingsPanel.Page.extensions.rawValue)
         let addresses = ["chrome://extensions", "chrome://extensions/",
@@ -39,7 +39,7 @@ final class ChromeExtensionsPageTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         for address in ["chrome://extensions", "search://settings/extensions"] {
-            let browser = Browser(record: WindowRecord())
+            let browser = testWindows.makeWindow(record: WindowRecord())
             defer { browser.closeAll() }
             let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
             tab.web.loadHTMLString("<title>page</title>", baseURL: URL(string: "https://page.example/"))

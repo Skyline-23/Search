@@ -6,14 +6,14 @@ import XCTest
 /// An extension's downloads.download never goes through a private tab.
 @available(macOS 15.4, *)
 @MainActor
-final class ExtensionDownloadPageTests: XCTestCase {
+final class ExtensionDownloadPageTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testAPrivateTabInFrontIsPassedOver() {
-        let shy = Tab(shy: true), plain = Tab()
+        let shy = Tab(services: testWindows.pageServices, shy: true), plain = Tab(services: testWindows.pageServices)
         _ = shy.web
         _ = plain.web
         XCTAssertTrue(ExtensionShims.downloadPage(active: shy, tabs: [shy, plain]) === plain.built)
