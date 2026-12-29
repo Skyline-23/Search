@@ -60,7 +60,8 @@ extension XCTestCase {
             panels: SidePanelPages(preferences: prefs),
             observeCapture: false,
             translation: .markers,
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media, paymentFrames: TestPaymentFrames())
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media,
+                                   dialogs: PageDialogs(probe: .init()), paymentFrames: TestPaymentFrames())
         )
         let owner = ProbeOwner()
         let locks = Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()

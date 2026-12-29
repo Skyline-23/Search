@@ -76,16 +76,18 @@ extension Browser {
             } else {
                 let name = windows.mail.webmail.title
                 ask(from: webView) { actions in
-                    actions.sink { action in
-                        guard action == .present else { return }
+                    actions.sink { [weak self, weak source] action in
+                        guard action == .present, let self else { return }
                         let alert = NSAlert()
                         alert.messageText = "Write an email in \u{201C}\(name)\u{201D}?"
                         alert.informativeText = "\(webView.url?.host() ?? "This page") wants to start an email."
                         alert.addButton(withTitle: "Write")
                         alert.addButton(withTitle: "Cancel")
-                        Dialogs.show(alert, over: webView) { [weak self, weak source] answer in
-                            guard answer == .alertFirstButtonReturn else { return }
-                            self?.openCompose(compose, beside: source)
+                        self.pageDialogs.show(alert, over: webView) { answers in
+                            answers.sink { [weak self, weak source] answer in
+                                guard answer == .alertFirstButtonReturn else { return }
+                                self?.openCompose(compose, beside: source)
+                            }
                         }
                     }
                 }
@@ -129,8 +131,8 @@ extension Browser {
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
         // Over its own tab only, as a page's own questions are (see ask).
         ask(from: webView) { actions in
-            actions.sink { action in
-                guard action == .present else { return }
+            actions.sink { [weak self] action in
+                guard action == .present, let self else { return }
                 let alert = NSAlert()
                 alert.messageText = "Open \u{201C}\(name)\u{201D}?"
                 alert.informativeText = "\(webView.url?.host() ?? "This page") wants to open \(name)."
@@ -144,13 +146,15 @@ extension Browser {
                     alert.suppressionButton?.title = AppSites.offer(site: site, app: name, shy: shy)
                     alert.suppressionButton?.state = .off
                 }
-                Dialogs.show(alert, over: webView) { answer in
-                    guard answer == .alertFirstButtonReturn else { return }
-                    if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
-                        self.allowApp(appID, site: site, in: page, shy: shy)
+                self.pageDialogs.show(alert, over: webView) { answers in
+                    answers.sink { [weak self] answer in
+                        guard answer == .alertFirstButtonReturn, let self else { return }
+                        if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
+                            self.allowApp(appID, site: site, in: page, shy: shy)
+                        }
+                        NSWorkspace.shared.open(url)
+                        self.closeLeftover(webView, scheme: scheme)
                     }
-                    NSWorkspace.shared.open(url)
-                    self.closeLeftover(webView, scheme: scheme)
                 }
             }
         }

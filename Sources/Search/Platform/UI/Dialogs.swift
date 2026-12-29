@@ -180,7 +180,7 @@ extension Browser {
                 guard let self else { return done() }
                 let alert = Dialogs.alert(from: frame, saying: message)
                 alert.addButton(withTitle: "OK")
-                self.showAsked(alert, over: webView) { _ in done() }
+                self.showAsked(alert, over: webView) { $0.sink { _ in done() } }
             }
         }
     }
@@ -210,8 +210,8 @@ extension Browser {
                 let alert = Dialogs.alert(from: frame, saying: message)
                 alert.addButton(withTitle: "OK")
                 alert.addButton(withTitle: "Cancel")
-                self.showAsked(alert, over: webView) { answer in
-                    completionHandler(answer == .alertFirstButtonReturn)
+                self.showAsked(alert, over: webView) { answers in
+                    answers.map { $0 == .alertFirstButtonReturn }.sink(receiveValue: completionHandler)
                 }
             }
         }
@@ -240,8 +240,8 @@ extension Browser {
                 field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
                 alert.accessoryView = field
                 alert.window.initialFirstResponder = field
-                self.showAsked(alert, over: webView) { answer in
-                    completionHandler(answer == .alertFirstButtonReturn ? field.stringValue : nil)
+                self.showAsked(alert, over: webView) { answers in
+                    answers.map { $0 == .alertFirstButtonReturn ? field.stringValue : nil }.sink(receiveValue: completionHandler)
                 }
             }
         }
@@ -257,14 +257,15 @@ extension Browser {
     /// dismissed until it has let a second go by. Never without the tick: a
     /// guessing game or a form made of prompts asks just as fast.
     private func showAsked(
-        _ alert: NSAlert, over webView: WKWebView, then finish: @escaping (NSApplication.ModalResponse) -> Void
+        _ alert: NSAlert, over webView: WKWebView,
+        connect: (AnyPublisher<PageDialogs.Response, Never>) -> AnyCancellable
     ) {
         let page = ObjectIdentifier(webView)
         var inARow = 1
         if let last = prompts.askedLast, last.page == page, Date().timeIntervalSince(last.at) < 1 {
             guard !last.stopped else {
                 prompts.askedLast?.at = Date()
-                return finish(.cancel)
+                return pageDialogs.replies.observe(Just(.cancel), using: connect)
             }
             inARow = last.inARow + 1
         }
@@ -274,12 +275,12 @@ extension Browser {
         }
         let tab = (tabs + parkedTabs).first { $0.built === webView }?.id
         if let tab { prompts.askedOver[tab] = alert }
-        Dialogs.show(alert, over: webView) { [weak self] answer in
+        let response = pageDialogs.response(alert, over: webView).handleEvents(receiveOutput: { [weak self] _ in
             let stopped = alert.showsSuppressionButton && alert.suppressionButton?.state == .on
             self?.prompts.askedLast = (page, Date(), inARow, stopped)
             if let tab, self?.prompts.askedOver[tab] === alert { self?.prompts.askedOver[tab] = nil }
-            finish(answer)
-        }
+        })
+        pageDialogs.replies.observe(response, using: connect)
     }
 
     // MARK: - choosing a file
@@ -304,8 +305,8 @@ extension Browser {
         // have it chosen under the page you are looking at. A test run never
         // shows one — it would be a window on the screen of whoever is
         // working beside it — and is answered as cancelled.
-        if Store.testing {
-            Dialogs.askedInTest.append("Choose a file (\(frame.securityOrigin.host))")
+        if let probe = pageDialogs.probe {
+            probe.asked.append("Choose a file (\(frame.securityOrigin.host))")
             return choice.answer(nil)
         }
         ask(from: webView, travels: true) { actions in
@@ -424,6 +425,7 @@ extension Browser {
         // be told to soften the wording for is a name a network in the
         // middle chooses, so none is (#1990).
         func question() {
+            let dialogs = pageDialogs
             ask(from: webView) { actions in
                 actions.sink { action in
                     guard action == .present else { return answers.answer(excuse, tab: asker, ok: false) }
@@ -433,13 +435,15 @@ extension Browser {
                     alert.alertStyle = .warning
                     alert.addButton(withTitle: "Go Back")
                     alert.addButton(withTitle: "Continue Anyway")
-                    Dialogs.show(alert, over: webView) { answer in
-                        guard answer == .alertSecondButtonReturn else {
-                            answers.answer(excuse, tab: asker, ok: false)
-                            return
+                    dialogs.show(alert, over: webView) { responses in
+                        responses.sink { answer in
+                            guard answer == .alertSecondButtonReturn else {
+                                answers.answer(excuse, tab: asker, ok: false)
+                                return
+                            }
+                            answers.excused.insert(excuse)
+                            answers.answer(excuse, tab: asker, ok: true)
                         }
-                        answers.excused.insert(excuse)
-                        answers.answer(excuse, tab: asker, ok: true)
                     }
                 }
             }
@@ -549,10 +553,8 @@ extension Browser {
             }
             reply.answer(.useCredential, credential.credential)
         }
-        if Store.testing, let answer = HTTPAuthPrompt.answerInTest {
-            answer(prompt, finish)
-        } else {
-            Dialogs.show(prompt.alert, over: webView, then: finish)
+        pageDialogs.replies.observe(pageDialogs.response(prompt, over: webView)) { answers in
+            answers.sink(receiveValue: finish)
         }
     }
 
@@ -642,38 +644,6 @@ enum Dialogs {
     /// isn't on stage right now.
     static func window(for webView: WKWebView) -> NSWindow? {
         webView.window ?? NSApp.mainWindow ?? NSApp.windows.first { $0.contentView != nil && $0.isVisible }
-    }
-
-    /// A test run's questions, in the order they would have been shown.
-    static var askedInTest: [String] = []
-
-    /// For tests: "Stop this page from asking" ticked wherever it is offered.
-    static var stopsInTest = false
-
-    static func response(_ alert: NSAlert, over web: WKWebView) -> Future<NSApplication.ModalResponse, Never> {
-        Future { resolve in show(alert, over: web) { resolve(.success($0)) } }
-    }
-
-    static func show(
-        _ alert: NSAlert,
-        over webView: WKWebView,
-        then finish: @escaping (NSApplication.ModalResponse) -> Void
-    ) {
-        // A test run never shows one — a sheet, or a window of its own for a
-        // page without one, would be on the screen of whoever is working
-        // beside it. What it would have asked is written down (bench probe),
-        // and it is answered as if cancelled.
-        if Store.testing {
-            askedInTest.append(alert.messageText)
-            if stopsInTest, alert.showsSuppressionButton { alert.suppressionButton?.state = .on }
-            finish(.cancel)
-            return
-        }
-        if let window = window(for: webView) {
-            alert.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            finish(alert.runModal())
-        }
     }
 
     /// This Mac itself: a certificate here can only have been made here.

@@ -125,6 +125,7 @@ final class LiveApplication: ApplicationSource {
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences),
+                                   dialogs: PageDialogs(probe: Store.testing ? .init() : nil),
                                    paymentFrames: Store.testing ? TestPaymentFrames() : nil)
         )
         let locks = ScreenLock.events(workspace: NSWorkspace.shared.notificationCenter,

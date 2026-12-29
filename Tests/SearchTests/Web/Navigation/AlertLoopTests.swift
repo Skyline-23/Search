@@ -24,8 +24,6 @@ final class AlertLoopTests: XCTestCase {
     }
 
     private func ask(stopping: Bool, shown: Int) async throws {
-        Dialogs.stopsInTest = stopping
-        defer { Dialogs.stopsInTest = false }
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let server = try LocalPageServer([
@@ -41,14 +39,16 @@ final class AlertLoopTests: XCTestCase {
         defer { server.stop() }
         let browser = isolatedWindows().makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
-        let before = Dialogs.askedInTest.count
+        let probe = try XCTUnwrap(browser.pageDialogs.probe)
+        probe.stopRepeated = stopping
+        let before = probe.asked.count
         let tab = browser.open(server.url("/"), foreground: true)
 
         try await until { tab.web.title == "returned 6" }
-        XCTAssertEqual(Dialogs.askedInTest.count - before, shown)
+        XCTAssertEqual(probe.asked.count - before, shown)
 
         try await until { tab.web.title == "asked again" }
-        XCTAssertEqual(Dialogs.askedInTest.count - before, shown + 1, "asked again once a second has gone by")
+        XCTAssertEqual(probe.asked.count - before, shown + 1, "asked again once a second has gone by")
     }
 
     private func until(_ condition: () -> Bool) async throws {

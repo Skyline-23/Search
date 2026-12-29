@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Security
 import WebKit
 import XCTest
@@ -6,6 +7,9 @@ import XCTest
 
 @MainActor
 final class HTTPAuthenticationTests: StoredPageTestCase {
+    private var answering: AnyCancellable?
+    private var dialogs: PageDialogs.Probe { testWindows.pageServices.handlers.dialogs.probe! }
+
     override func configure(_ app: inout AppDependencies) {
         // These integration tests seed Vault in TestWorld's temporary
         // namespace and verify the exact same records through the UI.
@@ -161,6 +165,27 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         XCTAssertEqual(Vault.httpCredential(for: key)?.password, "http-fixture")
     }
 
+    func testIndependentDialogResponsesCannotCrossApplications() throws {
+        let first = dialogs
+        let other = isolatedWindows()
+        let second = try XCTUnwrap(other.pageServices.handlers.dialogs.probe)
+        var held: PageReply<PageDialogs.Response>?
+        var subscriptions = Set<AnyCancellable>()
+        first.signIns.sink { _, reply in held = reply }.store(in: &subscriptions)
+        var responses: [PageDialogs.Response] = []
+        let prompt = HTTPAuthPrompt(space: protection(), failures: 0, canRemember: false)
+        first.response(prompt).sink { responses.append($0) }.store(in: &subscriptions)
+        XCTAssertNotNil(held)
+        XCTAssertEqual(second.asked, [])
+        second.response(prompt).sink { responses.append($0) }.store(in: &subscriptions)
+        XCTAssertEqual(responses, [.cancel], "no responder means cancellation")
+        held?.answer(.alertFirstButtonReturn)
+        held?.answer(.cancel)
+        XCTAssertEqual(responses, [.cancel, .alertFirstButtonReturn])
+        XCTAssertEqual(first.asked.count, 1)
+        XCTAssertEqual(second.asked.count, 1)
+    }
+
     func testHTTPPrefillUsesVaultProtectionWithFormFillingDisabled() async throws {
         let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
@@ -174,7 +199,7 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         defer {
             prefs.fillsPasswords = fills
             prefs.asksBeforeFilling = proves
-            HTTPAuthPrompt.answerInTest = nil
+            answering = nil
         }
         prefs.fillsPasswords = false
         prefs.asksBeforeFilling = true
@@ -186,7 +211,7 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         var prompts = 0
         var expectFilled = false
         var signIn = false
-        HTTPAuthPrompt.answerInTest = { prompt, finish in
+        answering = dialogs.signIns.sink { prompt, reply in
             prompts += 1
             if expectFilled {
                 XCTAssertTrue(prompt.credential == credential, "HTTP Remember must fill both inputs even with form filling off")
@@ -194,7 +219,7 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
                 XCTAssertTrue(prompt.password.stringValue.isEmpty, "Filling must wait for vault approval")
             }
             XCTAssertEqual(prompt.remember.state, .on)
-            finish(signIn ? .alertFirstButtonReturn : .cancel)
+            reply.answer(signIn ? .alertFirstButtonReturn : .cancel)
         }
         let denied = page(in: browser, store: .default())
         denied.load(URLRequest(url: server.url("/")))
@@ -301,7 +326,7 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         defer {
             prefs.savesPasswords = saves
             prefs.fillsPasswords = fills
-            HTTPAuthPrompt.answerInTest = nil
+            answering = nil
         }
         let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let wrongCredential = HTTPAuthCredential(user: "ada", password: "wrong")
@@ -317,12 +342,12 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         defer { browser.closeAll() }
         let web = page(in: browser)
         var prompts = 0
-        HTTPAuthPrompt.answerInTest = { prompt, finish in
+        answering = dialogs.signIns.sink { prompt, reply in
             prompts += 1
             XCTAssertTrue(prompt.credential == credential)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 XCTAssertNotEqual(web.title, "Authenticated", "A challenge must wait for Sign In")
-                finish(.alertFirstButtonReturn)
+                reply.answer(.alertFirstButtonReturn)
             }
         }
         XCTAssertTrue(saveHTTP(credential, for: key))
@@ -336,10 +361,10 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         XCTAssertTrue(saveHTTP(wrongCredential, for: wrongKey))
         let wrong = page(in: browser)
         var rejectedPrompts = 0
-        HTTPAuthPrompt.answerInTest = { prompt, finish in
+        answering = dialogs.signIns.sink { prompt, reply in
             rejectedPrompts += 1
             XCTAssertTrue(prompt.credential == wrongCredential)
-            finish(rejectedPrompts == 1 ? .alertFirstButtonReturn : .cancel)
+            reply.answer(rejectedPrompts == 1 ? .alertFirstButtonReturn : .cancel)
         }
         wrong.load(URLRequest(url: server.url("/wrong")))
         try await wait { rejectedPrompts == 2 && !wrong.isLoading }
@@ -363,9 +388,9 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         config.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = browser
-        var before = Dialogs.askedInTest.count
+        var before = dialogs.asked.count
         web.load(URLRequest(url: server.url("/")))
-        try await wait { Dialogs.askedInTest.count > before }
+        try await wait { dialogs.asked.count > before }
         XCTAssertNotEqual(web.title, "Authenticated")
         XCTAssertEqual(Vault.httpCredential(for: privateKey), credential)
 
@@ -376,9 +401,9 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         let agentKey = try space(protection)
         defer { Vault.forgetHTTP(agentKey) }
         XCTAssertTrue(saveHTTP(credential, for: agentKey))
-        before = Dialogs.askedInTest.count
+        before = dialogs.asked.count
         tab.web.load(URLRequest(url: server.url("/")))
-        try await wait { Dialogs.askedInTest.count > before }
+        try await wait { dialogs.asked.count > before }
         XCTAssertNotEqual(tab.web.title, "Authenticated")
         XCTAssertEqual(Vault.httpCredential(for: agentKey), credential)
     }
@@ -399,14 +424,14 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         web.navigationDelegate = browser
         XCTAssertNil(browser.popupTab(for: web))
         var prompts = 0
-        HTTPAuthPrompt.answerInTest = { prompt, finish in
+        answering = dialogs.signIns.sink { prompt, reply in
             prompts += 1
             XCTAssertFalse(prompt.remember.isEnabled)
             XCTAssertEqual(prompt.remember.state, .off)
             XCTAssertTrue(prompt.password.stringValue.isEmpty)
-            finish(.cancel)
+            reply.answer(.cancel)
         }
-        defer { HTTPAuthPrompt.answerInTest = nil }
+        defer { answering = nil }
         web.load(URLRequest(url: server.url("/")))
         try await wait { prompts == 1 && !web.isLoading }
         XCTAssertNotEqual(web.title, "Authenticated")
@@ -438,27 +463,27 @@ final class HTTPAuthenticationTests: StoredPageTestCase {
         var stage = "first"
         var resetFilled = false
         var signedInWithoutTyping = false
-        HTTPAuthPrompt.answerInTest = { prompt, finish in
+        answering = dialogs.signIns.sink { prompt, reply in
             prompts += 1
             if stage == "first" {
                 prompt.name.stringValue = credential.user
                 prompt.password.stringValue = credential.password
                 prompt.remember.state = .on
-                finish(.alertFirstButtonReturn)
+                reply.answer(.alertFirstButtonReturn)
             } else {
                 XCTAssertEqual(prompt.remember.state, .on)
                 XCTAssertTrue(prompt.credential == credential, "The prompt must contain both saved fields with form saving and filling off")
                 if stage == "reset" {
                     resetFilled = prompt.credential == credential
-                    finish(.cancel)
+                    reply.answer(.cancel)
                 } else {
                     signedInWithoutTyping = prompt.credential == credential
-                    finish(.alertFirstButtonReturn)
+                    reply.answer(.alertFirstButtonReturn)
                 }
             }
         }
         defer {
-            HTTPAuthPrompt.answerInTest = nil
+            answering = nil
             if let rememberedSpace { Vault.forgetHTTP(rememberedSpace) }
         }
         let savesPasswords = testWindows.preferences.savesPasswords

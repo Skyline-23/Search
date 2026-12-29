@@ -65,8 +65,6 @@ enum HTTPAuthentication {
 
 @MainActor
 final class HTTPAuthPrompt {
-    static var answerInTest: ((HTTPAuthPrompt, @escaping (NSApplication.ModalResponse) -> Void) -> Void)?
-
     let alert = NSAlert()
     let name = NSTextField(frame: NSRect(x: 0, y: 60, width: 260, height: 24))
     let password = NSSecureTextField(frame: NSRect(x: 0, y: 28, width: 260, height: 24))

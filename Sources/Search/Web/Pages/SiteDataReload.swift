@@ -46,9 +46,7 @@ final class SiteDataReload {
     /// reset a page that replaced the one that asked.
     func run(site: String, in store: WKWebsiteDataStore, over web: WKWebView,
              stillThere: @MainActor () -> Bool,
-             present: @MainActor (NSAlert, WKWebView) -> Future<NSApplication.ModalResponse, Never> = {
-                 Dialogs.response($0, over: $1)
-             }) async -> Bool {
+             present: @MainActor (NSAlert, WKWebView) -> Future<NSApplication.ModalResponse, Never>) async -> Bool {
         let key: StoreKey = store.isPersistent ? .persistent(store.identifier) : .ephemeral(ObjectIdentifier(store))
         guard !Task.isCancelled, stillThere(), web.window?.attachedSheet == nil,
               clearing.insert(key).inserted else { return false }

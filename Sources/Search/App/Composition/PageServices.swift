@@ -6,6 +6,7 @@ struct PageHandlers {
     let drafts: PageDrafts
     let ambient: YouTubeAmbient
     let mediaKeys: MediaKeysKeeper
+    let dialogs: PageDialogs
     /// Only test compositions accept local stand-ins for payment frames.
     var paymentFrames: TestPaymentFrames?
 }

@@ -251,12 +251,14 @@ extension Browser {
         menu.selectItem(at: 0)
         alert.accessoryView = menu
         ask.alert = alert
-        Dialogs.show(alert, over: webView) { answer in
-            let index = menu.selectedItem?.tag ?? -1
-            guard answer == .alertFirstButtonReturn, found.indices.contains(index) else {
-                return choice.answer(.declined)
+        self.pageDialogs.show(alert, over: webView) { answers in
+            answers.sink { answer in
+                let index = menu.selectedItem?.tag ?? -1
+                guard answer == .alertFirstButtonReturn, found.indices.contains(index) else {
+                    return choice.answer(.declined)
+                }
+                choice.answer(.chose(found[index]))
             }
-            choice.answer(.chose(found[index]))
         }
     }
 

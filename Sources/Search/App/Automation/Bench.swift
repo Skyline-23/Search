@@ -893,7 +893,7 @@ final class Bench {
             let entries = browser.fetches.entries
             // The answer the question about a file downloaded before gets
             // (idea 512): "again", "finder", or "cancel".
-            if let twice = request["twice"] as? String { Browser.twiceAnswerForTest = twice }
+            if let twice = request["twice"] as? String { browser.pageDialogs.probe?.downloadAgain = twice }
             if let press = request["press"] as? String {
                 let index = request["index"] as? Int ?? 0
                 guard entries.indices.contains(index) else { answer(["error": "no row \(index)"]); return }
@@ -912,8 +912,8 @@ final class Bench {
                 },
                 "completed": browser.loot.kept.map { ["name": $0.name, "path": $0.path] },
                 "started": browser.gauge.started,
-                "asked": Dialogs.askedInTest,
-                "revealed": Browser.revealedForTest,
+                "asked": browser.pageDialogs.probe?.asked ?? [],
+                "revealed": browser.pageDialogs.probe?.revealed ?? [],
                 "showing": browser.hoarding || browser.downloadsHanging || (browser.sidePanelShown && browser.sidePanel == .downloads),
             ])
 
@@ -1760,7 +1760,7 @@ final class Bench {
             case .denied: out["passkeyAccess"] = "denied"
             default: out["passkeyAccess"] = "notDetermined"
             }
-            out["dialogs"] = Dialogs.askedInTest
+            out["dialogs"] = browser.pageDialogs.probe?.asked ?? []
             out["asking"] = browser.asking.map { "\($0.host) \($0.wants)" + ($0.once ? " once" : "") + ($0.keeps ? "" : " unkept") } ?? ""
             out["locationAnswered"] = Browser.locationAnswered ?? ""
             out["passkeyAsks"] = browser.signIn.passkeys.activity.asked

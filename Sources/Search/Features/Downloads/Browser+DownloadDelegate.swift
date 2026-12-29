@@ -1,5 +1,6 @@
 import Security
 import AppKit
+import Combine
 import WebKit
 
 extension Browser: WKDownloadDelegate {
@@ -10,16 +11,19 @@ extension Browser: WKDownloadDelegate {
         completionHandler: @escaping (URL?) -> Void
     ) {
         if let twice = twice(download) {
-            return answerTwice(twice, download: download) { [weak self] again in
-                guard let self else { return completionHandler(nil) }
-                if again {
-                    self.fetches.entry(for: download)?.heldForAnswer = true
-                    self.place(download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
-                } else {
-                    self.dropBeforePlacing(download)
-                    completionHandler(nil)
+            let choice = PageReply<Bool>(dismissed: false) { answers in
+                answers.sink { [weak self] again in
+                    guard let self else { return completionHandler(nil) }
+                    if again {
+                        self.fetches.entry(for: download)?.heldForAnswer = true
+                        self.place(download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+                    } else {
+                        self.dropBeforePlacing(download)
+                        completionHandler(nil)
+                    }
                 }
             }
+            return answerTwice(twice, download: download, choice: choice)
         }
         place(download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
     }
@@ -40,46 +44,38 @@ extension Browser: WKDownloadDelegate {
                              entries: fetches.entries, kept: loot.kept)
     }
 
-    /// The probe's answer to the question, a test run having none to show:
-    /// "again", "finder" or nothing (cancelled). Never set in the app.
-    static var twiceAnswerForTest: String?
-
     /// Still coming in: Downloads, that row lit, and no second one. Already
-    /// here: asked, over the page that asked for it. `go` is told whether
-    /// to download it after all.
-    private func answerTwice(_ twice: Fetches.Twice, download: WKDownload, go: @escaping (Bool) -> Void) {
+    /// here: ask over the page that requested it.
+    private func answerTwice(_ twice: Fetches.Twice, download: WKDownload, choice: PageReply<Bool>) {
         switch twice {
         case let .underWay(going):
-            go(false)
+            choice.answer(false)
             showDownloads()
             going.spotlit = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak going] in going?.spotlit = false }
             announce("Already downloading \(going.name)")
         case let .kept(keep):
-            guard let webView = fetches.entry(for: download)?.webView ?? download.webView else { return go(true) }
+            guard let webView = fetches.entry(for: download)?.webView ?? download.webView else { return choice.answer(true) }
             let alert = NSAlert()
             alert.messageText = "Download \u{201C}\(keep.name)\u{201D} again?"
             alert.informativeText = "It's already in \(keep.url.deletingLastPathComponent().lastPathComponent), downloaded \(keep.date.formatted(.relative(presentation: .named)))."
             alert.addButton(withTitle: "Download Again")
             alert.addButton(withTitle: "Show in Finder")
             alert.addButton(withTitle: "Cancel")
-            if Store.testing, let answer = Browser.twiceAnswerForTest {
-                Dialogs.askedInTest.append(alert.messageText)
-                if answer == "finder" { Browser.revealedForTest.append(keep.path) }
-                return go(answer == "again")
+            if let probe = pageDialogs.probe, let answer = probe.downloadAgain {
+                probe.asked.append(alert.messageText)
+                if answer == "finder" { probe.revealed.append(keep.path) }
+                return choice.answer(answer == "again")
             }
-            Dialogs.show(alert, over: webView) { [weak self] answer in
-                if answer == .alertSecondButtonReturn { self?.loot.reveal(keep) }
-                go(answer == .alertFirstButtonReturn)
+            pageDialogs.show(alert, over: webView) { answers in
+                answers.sink { [weak self] answer in
+                    if answer == .alertSecondButtonReturn { self?.loot.reveal(keep) }
+                    choice.answer(answer == .alertFirstButtonReturn)
+                }
             }
         }
     }
 
-    /// Files Show in Finder would have shown, on a test run.
-    static var revealedForTest: [String] = []
-
-    /// A download let go before it had anywhere to go: no row left, nothing
-    /// written, the button's circle settled.
     private func dropBeforePlacing(_ download: WKDownload) {
         forgetAsked(download)
         if let ended = fetches.destinationCancelled(download) {
