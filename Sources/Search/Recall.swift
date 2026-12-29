@@ -43,10 +43,12 @@ struct HistoryPanel: View {
     @ObservedObject var browser: Browser
 
     @FocusState private var hunting: Bool
-    @State private var traces: [History.Trace] = []
-    /// The list as drawn: each day's name, then its pages. Worked out when
-    /// the history or the search changes, not each time the panel is drawn.
-    @State private var lines: [Listed] = []
+    @State private var list: HistoryListWorker?
+    @State private var pending: Task<Void, Never>?
+    @State private var page = HistoryListWorker.Page()
+    private var traces: [History.Trace] { page.traces }
+    private var lines: [HistoryListWorker.Line] { page.lines }
+
     /// Which history Clear takes: nil for every space's, as Safari's All
     /// Profiles; shown only when a signed-out space keeps one of its own.
     @State private var clearsIn: UUID?
@@ -77,7 +79,7 @@ struct HistoryPanel: View {
                             ForEach(lines) { line in
                                 switch line.kind {
                                 case .day(let day):
-                                    Caption(day)
+                                    Caption(When.day(day))
                                         .padding(.top, line.id == lines.first?.id ? 0 : 14)
                                         .padding(.bottom, 6)
                                 case .trace(let trace, let first, let last):
@@ -164,10 +166,22 @@ struct HistoryPanel: View {
             syncPickKeys()
             HistoryPickKeys.began()
         }
-        .onDisappear { HistoryPickKeys.ended() }
+        .onDisappear {
+            pending?.cancel()
+            pending = nil
+            list = nil
+            page = HistoryListWorker.Page()
+            HistoryPickKeys.ended()
+        }
         .onChange(of: browser.recallHunt) { _, _ in refresh() }
         // Another space may keep a history of its own (Spaces.history).
-        .onChange(of: browser.spaceID) { _, _ in refresh() }
+        .onChange(of: browser.spaceID) { _, _ in
+            clearSelection()
+            page = HistoryListWorker.Page()
+            list = nil
+            refresh()
+        }
+        .onReceive(browser.history.objectWillChange) { _ in refresh() }
         .onChange(of: clearing) { _, clearing in
             if clearing { clearSelection() }
             syncPickKeys()
@@ -295,31 +309,24 @@ struct HistoryPanel: View {
     }
 
     private func refresh() {
-        traces = browser.history.everything(matching: browser.recallHunt)
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: traces) { calendar.startOfDay(for: $0.last) }
-        var made: [Listed] = []
-        for day in grouped.keys.sorted(by: >) {
-            let rows = grouped[day]!.sorted { $0.last > $1.last }
-            made.append(Listed(id: "day " + day.description, kind: .day(When.day(day))))
-            for (index, trace) in rows.enumerated() {
-                made.append(Listed(id: trace.id, kind: .trace(trace, first: index == 0, last: index == rows.count - 1)))
+        pending?.cancel()
+        let worker = list ?? HistoryListWorker()
+        list = worker
+        let history = browser.history
+        let query = browser.recallHunt
+        pending = Task { @MainActor in
+            // The history may still be updating its title index when its
+            // change notification arrives. Read it after that actor turn.
+            guard !Task.isCancelled, history === browser.history else { return }
+            let snapshot = history.listSnapshot()
+            guard let next = await worker.page(snapshot, matching: query),
+                  !Task.isCancelled, history === browser.history,
+                  history.listVersion == snapshot.version, browser.recallHunt == query else { return }
+            page = next
+            if !picked.isEmpty {
+                picked.formIntersection(next.traces.map(\.key))
             }
         }
-        lines = made
-        if !picked.isEmpty {
-            picked = picked.intersection(Set(traces.map(\.key)))
-        }
-    }
-
-    /// One line of the list: a day's name, or a page under it.
-    struct Listed: Identifiable {
-        enum Kind {
-            case day(String)
-            case trace(History.Trace, first: Bool, last: Bool)
-        }
-        let id: String
-        let kind: Kind
     }
 
     /// A slice of a card: rounded at the top on its first line and at the

@@ -140,6 +140,7 @@ private final class HistoryLoad: @unchecked Sendable {
 final class History: ObservableObject {
     private var visits: [String: Visit] = [:] {
         didSet {
+            listVersion.revision &+= 1
             recentCache = nil
             guard !publishingLoad else { return }
             objectWillChange.send()
@@ -585,7 +586,7 @@ final class History: ObservableObject {
     }
 
     /// Everywhere you have been, newest first, for the window that shows it.
-    struct Trace: Identifiable, Equatable {
+    struct Trace: Identifiable, Equatable, Sendable {
         let key: String
         /// A reversible address for display; `key` is the stable URL identity.
         let address: String
@@ -597,33 +598,73 @@ final class History: ObservableObject {
         var id: String { key }
     }
 
-    func everything(matching typed: String = "") -> [Trace] {
-        let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
-        return visits.values
-            // Every visit to a page also credits its domain, so the address
-            // field can offer the front door. Those credits have no title of
-            // their own, and in a list of where you have been they are a second
-            // copy of every line.
-            .filter { visit in
-                !(visit.title.isEmpty && pageText[visit.key]?.homepage == true)
+    struct ListVersion: Equatable, Sendable {
+        fileprivate let store = UUID()
+        fileprivate var revision: UInt64 = 0
+    }
+
+    private(set) var listVersion = ListVersion()
+
+    struct ListEntry: Sendable {
+        let trace: Trace
+        fileprivate let address: String?
+        fileprivate let title: Substring?
+
+        func matches(_ needle: String) -> Bool {
+            address?.contains(needle) == true || title?.contains(needle) == true
+        }
+    }
+
+    /// Copy-on-write inputs for one read. The panel keeps only the fields
+    /// needed for filtering once the worker has built its index.
+    struct ListSnapshot: Sendable {
+        let version: ListVersion
+        fileprivate let visits: [String: Visit]
+        fileprivate let pageText: [String: PageText]
+
+        func entries() -> [ListEntry] {
+            everything().map { trace in
+                let text = pageText[trace.key]
+                return ListEntry(trace: trace, address: text?.searchable, title: text?.title)
             }
-            .filter {
-                needle.isEmpty
-                    || pageText[$0.key].map { $0.searchable.contains(needle) || $0.title.contains(needle) } == true
-            }
-            .sorted { $0.last > $1.last }
-            .compactMap { visit in
-                URL(string: visit.url).map {
-                    Trace(
-                        key: visit.key,
-                        address: pageText[visit.key]?.address ?? visit.key,
-                        title: visit.title,
-                        url: $0,
-                        last: visit.last,
-                        count: visit.count
-                    )
+        }
+
+        func everything(matching typed: String = "") -> [Trace] {
+            let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
+            return visits.values
+                // Every visit to a page also credits its domain, so the address
+                // field can offer the front door. Those credits have no title of
+                // their own, and in a list of where you have been they are a second
+                // copy of every line.
+                .filter { visit in
+                    !(visit.title.isEmpty && pageText[visit.key]?.homepage == true)
                 }
-            }
+                .filter {
+                    needle.isEmpty
+                        || pageText[$0.key].map { $0.searchable.contains(needle) || $0.title.contains(needle) } == true
+                }
+                .sorted { $0.last > $1.last }
+                .compactMap { visit in
+                    URL(string: visit.url).map {
+                        Trace(
+                            key: visit.key,
+                            address: pageText[visit.key]?.address ?? visit.key,
+                            title: visit.title,
+                            url: $0,
+                            last: visit.last,
+                            count: visit.count
+                        )
+                    }
+                }
+        }
+    }
+
+    func listSnapshot() -> ListSnapshot {
+        ListSnapshot(version: listVersion, visits: visits, pageText: pageText)
+    }
+
+    func everything(matching typed: String = "") -> [Trace] {
+        listSnapshot().everything(matching: typed)
     }
 
     /// The page `everything()` lists at exactly this address, found by its
