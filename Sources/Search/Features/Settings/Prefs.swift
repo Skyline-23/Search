@@ -1690,10 +1690,7 @@ final class Preferences: ObservableObject {
     /// A snappier spring when changing space by click or shortcut (SwipeGlide,
     /// #2216). Off unless turned on; trackpad swipes keep the default spring.
     @Published var snappySpaces: Bool {
-        didSet {
-            store.set(snappySpaces, forKey: SwipeGlide.snappyKey)
-            environment.apply(.snappy(snappySpaces))
-        }
+        didSet { store.set(snappySpaces, forKey: SwipeGlide.snappyKey) }
     }
     /// The modifier chosen in Settings › Shortcuts; Shift-click by default.
     @Published var peekClick: PeekClick {
@@ -2922,9 +2919,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         lightMotion = Retired.on(Motion.lightKey, store)
         animatesDownloads = store.bool(forKey: "motion.downloads")
-        let snappy = store.bool(forKey: SwipeGlide.snappyKey)
-        snappySpaces = snappy
-        environment.apply(.snappy(snappy))
+        snappySpaces = store.bool(forKey: SwipeGlide.snappyKey)
         let instant = store.bool(forKey: Motion.instantKey)
         instantMotion = instant
         environment.apply(.instant(instant))

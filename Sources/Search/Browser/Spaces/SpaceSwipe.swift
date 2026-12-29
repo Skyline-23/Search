@@ -18,6 +18,8 @@ import SwiftUI
 /// long row of them sideways) goes on as it would have.
 @MainActor
 final class SpaceSwipe {
+    let slides = SwipeGlide.Player()
+    private var arrivals: [UUID: AnyCancellable] = [:]
     private weak var windows: Browsers?
     private let input: WindowInput?
     private var subscription: AnyCancellable?
@@ -276,7 +278,11 @@ final class SpaceSwipe {
         // beside these (PeekBeyond), its window came in with nothing left
         // to glide and the switch read as a jump (Browser.drawsBeyond,
         // OneWindowSwipeTests).
-        carry(browser, to: CGFloat(-step) * width, then: arrived)
+        guard !Motion.reduced else { return arrived() }
+        let glide = SwipeGlide(browser, to: CGFloat(-step) * width, speed: letGoSpeed)
+        slides.play(glide, observing: glide.phases.sink { phase in
+            if phase == .finished { arrived() }
+        })
     }
 
     /// `browser` gone to another profile's space `space`, its rows `step`'s
@@ -331,7 +337,10 @@ final class SpaceSwipe {
         let slot = next.window.flatMap(next.windows.slot(of:))
         // Once the window's first frame with it is drawn: the glide's first
         // steps came after that frame's long work, and stood still through it.
-        NextFrame.after(next.window?.contentView) {
+        let swipes = next.windows.swipes
+        let id = UUID()
+        swipes.arrivals[id] = NextFrame.ready(in: next.window?.contentView).sink { [weak swipes] in
+            swipes?.arrivals[id] = nil
             slot?.revealComing()
             // Switched away again meanwhile: nothing to glide.
             guard !next.tucked else {
@@ -339,7 +348,10 @@ final class SpaceSwipe {
                 return
             }
             // Then the view left in its window goes (Browsers.rehost).
-            SwipeGlide.start(next, to: 0) { slot?.endMove() }
+            let glide = SwipeGlide(next, to: 0)
+            swipes?.slides.play(glide, observing: glide.phases.sink { phase in
+                if phase == .finished { slot?.endMove() }
+            })
         }
     }
 
@@ -361,14 +373,14 @@ final class SpaceSwipe {
         // Landing clears the heading and preview. Finish the previous
         // switch before giving the next one its colour and address.
         if browser.prefs.sidebar {
-            SwipeGlide.pause()
+            slides.pause()
             // One that came from further along is taken before going on.
             if let coming = browser.spaceMotion.coming, let at = browser.spaces.firstIndex(where: { $0.id == coming }),
                !browser.naturalSlot(browser.spaceMotion.comingSlot, of: at, from: taken(browser)) {
                 land(browser)
             }
         } else {
-            SwipeGlide.stop()
+            slides.stop()
         }
         if browser.spaceHeading != id { withAnimation(Motion.quick) { browser.spaceHeading = id } }
         let width = SpaceSwipe.page(browser)
@@ -381,14 +393,14 @@ final class SpaceSwipe {
         let jumps = browser.spaces.firstIndex { $0.id == id } != browser.spaceIndex(taken(browser), step: step)
         if jumps { browser.spaceMotion.mapDrawn.value += 1 }
         browser.showAhead(id)
-        SwipeGlide.start(browser, to: -CGFloat(step) * width, speed: letGoSpeed, land: {
+        let glide = SwipeGlide(browser, to: -CGFloat(step) * width, speed: letGoSpeed, landing: 0)
+        slides.play(glide, observing: glide.phases.sink { phase in
+            guard phase == .landing else { return }
             if jumps { browser.spaceMotion.mapDrawn.value += 1 }
             browser.spaceMotion.coming = nil
             browser.spaceMotion.pageAhead = nil
             browser.makingSpace = false
             browser.switchSpace(to: id)
-            // Its rows are the column's own now, and their place is its.
-            return 0
         })
     }
 
@@ -415,11 +427,11 @@ final class SpaceSwipe {
         // stage's work (and a page asleep woken) stalled the slide's first
         // frames, and on a run across the spaces each one's page was loaded
         // on the way; put there as they stopped, the page fell behind them.
-        SwipeGlide.start(browser, to: -CGFloat(slot) * width, speed: letGoSpeed, halfway: { [weak browser] in
-            guard let browser, browser.spaceMotion.coming == id || id == browser.spaceID else { return }
-            browser.showAhead(id)
-        }) { [weak self, weak browser] in
+        let glide = SwipeGlide(browser, to: -CGFloat(slot) * width, speed: letGoSpeed)
+        slides.play(glide, observing: glide.phases.sink { [weak self, weak browser] phase in
             guard let self, let browser, browser.spaceMotion.coming == id || id == browser.spaceID else { return }
+            if phase == .halfway { browser.showAhead(id) }
+            guard phase == .finished else { return }
             // Back on its own space: its heading was only the way back; at
             // rest spaceID is its own heading (switchSpace clears it on a
             // real switch).
@@ -429,7 +441,7 @@ final class SpaceSwipe {
             // Settings page held the slide a third of a second.
             browser.spaceMotion.aheadDrawn.value += 1
             self.landSoon(browser)
-        }
+        })
     }
 
     /// The space on its way in taken once the hand has been still a moment,
@@ -460,7 +472,7 @@ final class SpaceSwipe {
     /// The pointer moved: the space on its way in taken, once its rows
     /// stand still and no fingers are on them.
     private func reached() {
-        guard let browser, browser.spaceMotion.coming != nil, SwipeGlide.idle, !fingersDown, !tracking else { return }
+        guard let browser, browser.spaceMotion.coming != nil, slides.idle, !fingersDown, !tracking else { return }
         land(browser)
     }
 
@@ -483,13 +495,13 @@ final class SpaceSwipe {
         if browser.makingSpace { browser.makingSpace = false }
         browser.switchSpace(to: id)
         browser.spaceSwipe += shift
-        SwipeGlide.rebase(by: shift)
+        slides.rebase(by: shift)
         base += shift
         // Its rows in the map a turn longer, a hair off their place and drawn
         // on it: the column's own scroll to its tab in front can come a pass
         // after the space, and shown at once, they were where the last space
         // left them for a frame, and then jumped.
-        if browser.spaceSwipe == 0, SwipeGlide.idle, !holding {
+        if browser.spaceSwipe == 0, slides.idle, !holding {
             browser.spaceSwipe = SpaceSwipe.hair
             DispatchQueue.main.async { [weak browser] in
                 guard let browser, browser.spaceSwipe == SpaceSwipe.hair else { return }
@@ -512,16 +524,6 @@ final class SpaceSwipe {
     /// For the bench: ⌃1–⌃9 slide in a hidden window too, where they'd
     /// otherwise switch at once (Browser.goToSpace).
     var glidesHidden = false
-
-    /// The rows carried on to `offset`, where the next space's lie, and then
-    /// `arrived`. With Reduce Motion on nothing travels: `arrived` at once,
-    /// and the space is simply there, as a swipe let go short already
-    /// snaps back without moving (Motion.settle).
-    private func carry(_ browser: Browser, to offset: CGFloat, then arrived: @escaping () -> Void) {
-        guard !Motion.reduced else { return arrived() }
-        // A frame at a time: animated by SwiftUI, the rows made for where the map parks a page a whole page away, off to the right.
-        SwipeGlide.start(browser, to: offset, speed: letGoSpeed, done: arrived)
-    }
 
     /// Where the tabs are: the column, or the bar across the top.
     private func overTabs(_ event: NSEvent, in browser: Browser) -> Bool {
@@ -671,7 +673,7 @@ final class SpaceSwipe {
         case .ended, .cancelled:
             fingersDown = false
             // Fingers lifted without going anywhere: the space can come.
-            if !tracking, SwipeGlide.idle { landSoon(browser) }
+            if !tracking, slides.idle { landSoon(browser) }
             if ignoring {
                 ignoring = false
                 gliding = true
@@ -693,7 +695,7 @@ final class SpaceSwipe {
         // The fingers take the rows from wherever a slide has them: in the
         // column, once they move them (moved), the space on its way in not
         // taken yet; in the bar, taken now.
-        if browser?.prefs.sidebar != true { SwipeGlide.stop() }
+        if browser?.prefs.sidebar != true { slides.stop() }
         holding = false
         axis = .undecided
         gathered = .zero
@@ -817,7 +819,7 @@ final class SpaceSwipe {
             // Scrolled since the map drew this space: drawn again, as the
             // column is now.
             if browser.mapScroll(fits: browser.spaceMotion.mapDrew.fits) != browser.spaceMotion.mapDrew.scrolled { browser.spaceMotion.mapDrawn.value += 1 }
-            SwipeGlide.pause()
+            slides.pause()
             // From where they are, not jumping the few points it took to
             // tell which way the fingers go.
             base = browser.spaceSwipe == 0 ? 0 : browser.spaceSwipe - resisted(gathered.width, in: browser)
@@ -882,7 +884,7 @@ final class SpaceSwipe {
                 bring(browser, browser.spaceMotion.coming ?? browser.spaceID, step: lastStep)
                 letGoSpeed = nil
             } else {
-                SwipeGlide.start(browser, to: 0, speed: speed)
+                slides.play(SwipeGlide(browser, to: 0, speed: speed))
             }
             return
         }
@@ -962,7 +964,7 @@ final class SpaceSwipe {
             }
             let shift = CGFloat(browser.spaces.count - taken(browser)) * width
             browser.spaceSwipe -= shift
-            SwipeGlide.rebase(by: -shift)
+            slides.rebase(by: -shift)
             base -= shift
         }
         let away = CGFloat(-step)
@@ -999,7 +1001,10 @@ final class SpaceSwipe {
             }
         }
         if Motion.reduced { return arrived() }
-        SwipeGlide.start(browser, to: away * width, speed: letGoSpeed, done: arrived)
+        let glide = SwipeGlide(browser, to: away * width, speed: letGoSpeed)
+        slides.play(glide, observing: glide.phases.sink { phase in
+            if phase == .finished { arrived() }
+        })
     }
 
     /// The card on its way in, or not: the map drawn again, going round or
@@ -1402,205 +1407,6 @@ struct SwipeShift: ViewModifier {
     }
 }
 
-/// The rows carried the rest of the way into place after a space has come
-/// — let go of mid-swipe, or with ⌃1–⌃9 — on a spring, a frame at a time,
-/// set as the fingers set them. Not a SwiftUI animation: in one, the rows
-/// just given another space's tabs (Browser.rowKey) were caught changing —
-/// their titles faded over, and the ground of the tab in front glided after
-/// its row, out of step with it.
-///
-/// Critically damped, as Arc's and Dia's spaces move: under way gently with
-/// ⌃1–⌃9, or on at the fingers' own speed as they let go, slowing into place
-/// and never past it, settled in about a fifth of a second. Eased out over
-/// a fixed 0.22 s, it set off at its fastest whatever the fingers had been
-/// doing, and the rows whipped across rather than travelled.
-@MainActor
-final class SwipeGlide: NSObject {
-    private static var current: SwipeGlide?
-
-    private let browser: Browser
-    private var from: CGFloat
-    private var to: CGFloat
-    private let speed: CGFloat?
-    /// What to do as the rows come within a few points of their place,
-    /// once: the space taken there (SpaceSwipe.bring), its rows' place
-    /// handed back. Taken only once they stood still, the step that takes
-    /// it fell late — a stroke begun before had to wait for it first.
-    private var land: (() -> CGFloat)?
-    /// What to do once the rows are halfway there, once (SpaceSwipe.glide).
-    private var halfway: (() -> Void)?
-    private let done: () -> Void
-    private var began: CFTimeInterval?
-    private var stepped: CFTimeInterval = 0
-    private var link: CADisplayLink?
-    /// Steps it on when no frame comes: a window that isn't drawn — a hidden
-    /// one, as the bench's — gets none, and the rows stayed out of place.
-    private var watch: Timer?
-    /// Preference key for Settings › Appearance › Motion › Snappier space switches (#2216).
-    nonisolated static let snappyKey = "motion.snappySpaces"
-
-    /// Off by default; when on, click/shortcut space switches use the tighter spring.
-    static var snappy = false
-
-    /// How quickly the spring pulls, a second: most of the way in a tenth
-    /// of a second, within a point of its place in a fifth. At 20, a slide
-    /// took 0.4 s, and at 26 a third of a second: it felt slow, and the
-    /// next stroke often had to wait for it.
-    nonisolated static let defaultPull: Double = 34
-    nonisolated static let snappyPull: Double = 42
-    nonisolated static let defaultKick: Double = 0.5
-    nonisolated static let snappyKick: Double = 0.8
-
-    /// Spring stiffness `w` and starting velocity `v0` for a glide of distance `x0`.
-    /// Trackpad swipes (`speed != nil`) always keep the default spring; click and
-    /// key switches (`speed == nil`) use the tighter spring when `snappy` is on (#2216).
-    nonisolated static func spring(x0: Double, speed: CGFloat?, snappy: Bool) -> (w: Double, v0: Double) {
-        if let speed {
-            return (defaultPull, Double(speed))
-        }
-        let w = snappy ? snappyPull : defaultPull
-        let kick = snappy ? snappyKick : defaultKick
-        return (w, -kick * w * x0)
-    }
-
-    /// Remaining distance at elapsed time `t` along the critically-damped spring.
-    nonisolated static func offset(at t: Double, x0: Double, speed: CGFloat?, snappy: Bool) -> Double {
-        let (w, v0) = spring(x0: x0, speed: speed, snappy: snappy)
-        let x = (x0 + (v0 + w * x0) * t) * exp(-w * t)
-        return x * x0 < 0 ? 0 : x
-    }
-
-    private init(_ browser: Browser, to: CGFloat, speed: CGFloat?, land: (() -> CGFloat)?,
-                 halfway: (() -> Void)?, done: @escaping () -> Void) {
-        self.browser = browser
-        from = browser.spaceSwipe
-        self.to = to
-        self.speed = speed
-        self.land = land
-        self.halfway = halfway
-        self.done = done
-    }
-
-    /// How many slides have set off, for the bench ("spacestroke").
-    static var started = 0
-
-    /// From where the rows are now to `to`, setting off at `speed` points a
-    /// second — the fingers' own; without, at half the spring's own pace —
-    /// `halfway` once half the way is behind them, `land` as they come
-    /// within a few points of it, and then `done`.
-    static func start(_ browser: Browser, to: CGFloat = 0, speed: CGFloat? = nil,
-                      land: (() -> CGFloat)? = nil, halfway: (() -> Void)? = nil, done: @escaping () -> Void = {}) {
-        stop()
-        started += 1
-        let glide = SwipeGlide(browser, to: to, speed: speed, land: land, halfway: halfway, done: done)
-        guard let view = browser.window?.contentView else {
-            glide.finish()
-            return
-        }
-        current = glide
-        let link = view.displayLink(target: glide, selector: #selector(frame))
-        // As fast as the screen goes, for the moment it lasts:
-        // left to choose, the system stepped it at 60 or less on a 120 Hz
-        // screen, and the rows moved in visible steps.
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-        glide.link = link
-        link.add(to: .main, forMode: .common)
-        let watch = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak glide] _ in
-            MainActor.assumeIsolated {
-                guard let glide, CACurrentMediaTime() - glide.stepped > 0.05 else { return }
-                glide.step(at: CACurrentMediaTime())
-            }
-        }
-        glide.watch = watch
-        RunLoop.main.add(watch, forMode: .common)
-    }
-
-    /// The fingers have the rows now, or another slide does: this one
-    /// done at once, where it was going — a space on its way in comes.
-    static func stop() {
-        guard let glide = current else { return }
-        current = nil
-        glide.end()
-        glide.finish()
-    }
-
-    /// No slide under way.
-    static var idle: Bool { current == nil }
-
-    /// The fingers have the rows: this one stopped where it had them, and
-    /// nothing more done.
-    static func pause() {
-        current?.end()
-        current = nil
-    }
-
-    /// The rows' place moved by `shift` under it, the same frame as the
-    /// rows: a space taken while it slides (SpaceSwipe.land).
-    static func rebase(by shift: CGFloat) {
-        guard let glide = current else { return }
-        glide.from += shift
-        glide.to += shift
-    }
-
-    /// In its place: landed, if it hadn't, and done.
-    private func finish() {
-        if let halfway {
-            self.halfway = nil
-            halfway()
-        }
-        if let land {
-            self.land = nil
-            to = land()
-        }
-        browser.spaceSwipe = to
-        done()
-    }
-
-    private func end() {
-        link?.invalidate()
-        watch?.invalidate()
-    }
-
-    @objc private func frame(_ link: CADisplayLink) { step(at: link.timestamp) }
-
-    private func step(at now: CFTimeInterval) {
-        stepped = CACurrentMediaTime()
-        // Timed from the first frame, not from the call: the frame that
-        // brings a space comes late, and timed from before it, the rows
-        // jumped most of the way in at once.
-        let began = self.began ?? now
-        self.began = began
-        let t = now - began
-        // How far from its place, and how fast it closes in: x(t) =
-        // (x0 + (v0 + ωx0)t)e^(−ωt), its speed (v0 − ω(v0 + ωx0)t)e^(−ωt).
-        // Not set off by the fingers (⌃1–⌃9, the menu, the mouse's
-        // buttons): under way at once, gently. From rest, the first moment
-        // barely moved and the key seemed not to have been taken; at the
-        // spring's whole pace, the rows whipped off.
-        let x0 = Double(from - to)
-        let (w, v0) = Self.spring(x0: x0, speed: speed, snappy: Self.snappy)
-        let fade = exp(-w * t)
-        var x = (x0 + (v0 + w * x0) * t) * fade
-        let v = (v0 - w * (v0 + w * x0) * t) * fade
-        // A flick faster than the spring would have it goes all the way and
-        // stops there, rather than past its place and back.
-        if x * x0 < 0 { x = 0 }
-        if abs(x) <= abs(x0) / 2, let halfway {
-            self.halfway = nil
-            halfway()
-        }
-        if abs(x) < 3, let land {
-            self.land = nil
-            to = land()
-        }
-        browser.spaceSwipe = to + CGFloat(x)
-        guard x == 0 || (abs(x) < 1 && abs(v) < 30) || t > 0.8 else { return }
-        end()
-        if Self.current === self { Self.current = nil }
-        finish()
-    }
-}
-
 /// Something to do once a view's window draws at its own pace again: two
 /// frames in a row a frame apart, the long one after a switch behind them —
 /// or a quarter of a second on if none come (a window not drawn, the
@@ -1608,20 +1414,18 @@ final class SwipeGlide: NSObject {
 /// still came after it, and a glide begun there stood still through it.
 @MainActor
 private final class NextFrame: NSObject {
-    private static var waiting: [NextFrame] = []
-    private var then: (() -> Void)?
+    private let frames = PassthroughSubject<Void, Never>()
     private var link: CADisplayLink?
     private var last: CFTimeInterval?
 
-    static func after(_ view: NSView?, then: @escaping () -> Void) {
+    static func ready(in view: NSView?) -> AnyPublisher<Void, Never> {
         let wait = NextFrame()
-        wait.then = then
-        waiting.append(wait)
         if let link = view?.displayLink(target: wait, selector: #selector(tick)) {
             link.add(to: .main, forMode: .common)
             wait.link = link
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak wait] in wait?.done() }
+        return wait.frames.handleEvents(receiveCancel: { wait.stop() }).eraseToAnyPublisher()
     }
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -1632,12 +1436,14 @@ private final class NextFrame: NSObject {
         done()
     }
 
-    private func done() {
+    private func stop() {
         link?.invalidate()
         link = nil
-        let run = then
-        then = nil
-        NextFrame.waiting.removeAll { $0 === self }
-        run?()
+    }
+
+    private func done() {
+        stop()
+        frames.send(())
+        frames.send(completion: .finished)
     }
 }

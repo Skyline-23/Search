@@ -6,33 +6,17 @@ import XCTest
 /// switches (`speed == nil`), and trackpad swipes (`speed != nil`) unchanged.
 @MainActor
 final class SnappySpacesTests: XCTestCase {
-    private var savedKey: Any?
-    private var savedSnappy = false
-
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
-    override func setUp() {
-        super.setUp()
-        savedKey = Store.settings.object(forKey: SwipeGlide.snappyKey)
-        savedSnappy = SwipeGlide.snappy
-        Store.settings.removeObject(forKey: SwipeGlide.snappyKey)
-        SwipeGlide.snappy = false
-    }
-
-    override func tearDown() {
-        Store.settings.set(savedKey, forKey: SwipeGlide.snappyKey)
-        SwipeGlide.snappy = savedSnappy
-        super.tearDown()
-    }
-
     func testOffByDefaultAndFindableInMotionSettings() {
-        let prefs = Preferences()
+        let settings = isolatedWindows().application
+        let prefs = settings.preferences
+        let other = isolatedWindows().application.preferences
         XCTAssertFalse(prefs.snappySpaces)
-        XCTAssertFalse(SwipeGlide.snappy)
-        XCTAssertNil(Store.settings.object(forKey: SwipeGlide.snappyKey), "nothing written until turned on")
+        XCTAssertNil(settings.defaults.object(forKey: SwipeGlide.snappyKey), "nothing written until turned on")
 
         let row = SettingsIndex.item("motion.snappySpaces")
         XCTAssertEqual(row?.keys, [SwipeGlide.snappyKey])
@@ -47,11 +31,11 @@ final class SnappySpacesTests: XCTestCase {
 
         XCTAssertTrue(SettingsIndex.apply("motion.snappySpaces", true, to: prefs))
         XCTAssertTrue(prefs.snappySpaces)
-        XCTAssertTrue(SwipeGlide.snappy)
-        XCTAssertTrue(Preferences().snappySpaces)
+        XCTAssertFalse(other.snappySpaces)
+        XCTAssertTrue(Preferences(store: settings.defaults, environment: .isolated).snappySpaces)
 
         prefs.snappySpaces = false
-        XCTAssertFalse(SwipeGlide.snappy)
+        XCTAssertFalse(settings.defaults.bool(forKey: SwipeGlide.snappyKey))
     }
 
     func testSpringUsesSnappierParametersOnlyWithoutFingerSpeed() {

@@ -2524,7 +2524,7 @@ final class Bench {
                 let kept = browser.windows.swipes.feed(event, in: window, at: inWindow)
                 taken.append("\(phase)/\(momentum):\(kept ? "taken" : "let")")
             }
-            let starts = SwipeGlide.started
+            let starts = browser.windows.swipes.slides.started
             let index = { (id: UUID?) -> Int in id.flatMap { id in browser.spaces.firstIndex { $0.id == id } } ?? -1 }
             var samples: [[Double]] = []
             let began = CACurrentMediaTime()
@@ -2599,7 +2599,7 @@ final class Bench {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + total + (swipeAfter ?? 0)) {
                 sampler.invalidate()
-                answer(["slides": SwipeGlide.started - starts, "samples": samples, "events": taken, "making": browser.makingSpace,
+                answer(["slides": browser.windows.swipes.slides.started - starts, "samples": samples, "events": taken, "making": browser.makingSpace,
                         "space": index(browser.spaceID), "width": Double(SpaceSwipe.page(browser))])
             }
 

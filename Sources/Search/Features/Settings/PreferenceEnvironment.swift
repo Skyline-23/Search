@@ -48,7 +48,6 @@ struct PreferenceEnvironment {
         case wheelGlide(Bool)
         case bounce(Bool)
         case instant(Bool)
-        case snappy(Bool)
         case swipeTaps(Bool)
         case hover(Bool)
         case history(Bool)

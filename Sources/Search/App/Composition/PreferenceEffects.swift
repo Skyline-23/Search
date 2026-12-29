@@ -77,7 +77,6 @@ extension PreferenceEnvironment {
         case .wheelGlide(let value): WheelGlide.on = value
         case .bounce(let value): Swipe.bounces = value
         case .instant(let value): Motion.instant = value
-        case .snappy(let value): SwipeGlide.snappy = value
         case .swipeTaps(let value): PageView.swipeTaps = value
         case .hover(let value): HoveredLink.on = value
         case .history(let value): PageView.holdsHistory = value

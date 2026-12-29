@@ -235,17 +235,17 @@ final class NewTabFieldFocusTests: XCTestCase {
                 for centred in [false, true] {
                     browser.prefs.fieldOnWindow = centred
                     stroke(-160)
-                    try await until { browser.activeID == blank.id && fieldHasTheKeys(window) && SwipeGlide.idle }
+                    try await until { browser.activeID == blank.id && fieldHasTheKeys(window) && self.registry.swipes.slides.idle }
 
                     // Seeing the edge of the card must not take the keys.
                     stroke(-30)
-                    try await until { SwipeGlide.idle }
+                    try await until { self.registry.swipes.slides.idle }
                     XCTAssertFalse(browser.makingSpace)
                     XCTAssertTrue(fieldHasTheKeys(window))
 
                     try await openNewSpace(browser, in: window)
                     stroke(160)
-                    try await until { !browser.makingSpace && fieldHasTheKeys(window) && SwipeGlide.idle }
+                    try await until { !browser.makingSpace && fieldHasTheKeys(window) && self.registry.swipes.slides.idle }
                     XCTAssertEqual(browser.activeID, blank.id)
                     try typeFirstKey(in: window, browser: browser)
                     browser.switchSpace(to: home)
@@ -356,7 +356,7 @@ final class NewTabFieldFocusTests: XCTestCase {
 
             // Stop at halfway so only the fade can give the new field the keys.
             stroke(-160)
-            SwipeGlide.pause()
+            registry.swipes.slides.pause()
             browser.showAhead(other)
             try await until { browser.activeID == blank.id && fieldHasTheKeys(window) }
             XCTAssertEqual((window.firstResponder as? NSTextView)?.string, "")
@@ -372,11 +372,11 @@ final class NewTabFieldFocusTests: XCTestCase {
             browser.parked[last.id] = Parked(tabs: [next], active: next.id)
 
             stroke(-160)
-            SwipeGlide.pause()
+            registry.swipes.slides.pause()
             browser.showAhead(browser.spaces[1].id)
             XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             stroke(-160)
-            SwipeGlide.stop()
+            registry.swipes.slides.stop()
             XCTAssertEqual(browser.activeID, next.id)
             try await until { fieldHasTheKeys(window) }
             try typeFirstKey(in: window, browser: browser)
@@ -395,7 +395,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             XCTAssertNotEqual(browser.activeID, blank.id)
             swipe.ended(cancelled: true)
-            SwipeGlide.stop()
+            registry.swipes.slides.stop()
             XCTAssertEqual(browser.activeID, blank.id)
             try await until { fieldHasTheKeys(window) }
             try typeFirstKey(in: window, browser: browser)
@@ -410,7 +410,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             try await until { fieldHasTheKeys(window) }
             try typeFirstKey(in: window, browser: browser)
             browser.goToSpace(other)
-            SwipeGlide.pause()
+            registry.swipes.slides.pause()
             browser.showAhead(other)
             XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             browser.goToSpace(home)
@@ -420,7 +420,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             swipe.moved(along: 15)
             XCTAssertTrue(swipe.fingersHold(browser))
             swipe.ended(cancelled: true)
-            SwipeGlide.stop()
+            registry.swipes.slides.stop()
             XCTAssertNil(browser.spaceMotion.pageAhead)
             XCTAssertNil(browser.spaceHeading)
             XCTAssertEqual(browser.spaceID, home)
@@ -444,7 +444,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             XCTAssertEqual(browser.spaceHeading, home)
             XCTAssertEqual(browser.washColour, 1)
             XCTAssertTrue(AddressLine(browser: browser).displayedTab === original)
-            SwipeGlide.stop()
+            registry.swipes.slides.stop()
             XCTAssertEqual(browser.spaceID, home)
             XCTAssertNil(browser.spaceHeading)
             XCTAssertEqual(browser.washColour, 1)
@@ -479,7 +479,7 @@ final class NewTabFieldFocusTests: XCTestCase {
                     // Drive the halfway callback without scheduling the column's
                     // delayed landing. Only the fade can then activate New Tab.
                     XCTAssertEqual(browser.spaceMotion.coming, other)
-                    SwipeGlide.pause()
+                    registry.swipes.slides.pause()
                     browser.spaceSwipe = -CGFloat(browser.spaceMotion.comingSlot) * SpaceSwipe.page(browser)
                     browser.showAhead(other)
                     XCTAssertTrue(browser.spaceMotion.pageAhead === blank)

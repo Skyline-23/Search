@@ -108,7 +108,7 @@ enum ColumnCarry {
         CATransaction.commit()
 
         // The rows themselves out of sight under it, the same turn.
-        SwipeGlide.pause()
+        browser.windows.swipes.slides.pause()
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) { browser.spaceSwipe = SpaceSwipe.parked(browser, step: step) }
