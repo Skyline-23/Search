@@ -25,6 +25,7 @@ extension XCTestCase {
         var app = AppDependencies.live
         app.preferences = Preferences(store: store, environment: .isolated)
         app.launch = .init()
+        app.web.trust = TrustAnswers()
         app.exports = FileExports()
         app.imports = FileImports()
         app.importRecords = ImportRecords(store: store)

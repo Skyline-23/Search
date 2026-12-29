@@ -1,4 +1,16 @@
+import Combine
+import CryptoKit
 import Foundation
+import Security
+
+/// Supply the protection space to the checking queue. The underlying
+/// SecTrust is obtained, evaluated and inspected only on that queue.
+protocol ServerTrustSource: Sendable {
+    var host: String { get }
+    var serverTrust: SecTrust? { get }
+}
+
+extension URLProtectionSpace: ServerTrustSource {}
 
 /// One question per bad certificate at a time (#2054). A page opens several
 /// connections to its own site at once, and each one that meets a
@@ -18,12 +30,56 @@ import Foundation
 /// anything through.
 @MainActor
 final class TrustAnswers {
-    static let shared = TrustAnswers()
+    /// The exact site and leaf shown, only for this application lifetime.
+    var excused = Set<String>()
+
+    private struct Question: Hashable {
+        let tab: UUID
+        let excuse: String
+    }
+
+    struct Rejection: Sendable {
+        let host: String
+        let excuse: String
+        let credential: URLCredential
+    }
+
+    struct Check: Sendable {
+        let rejection: Rejection?
+        let ranOnMain: Bool
+    }
+
+    // System evaluation may wait for the network. Unrelated connections
+    // must still progress in parallel, without blocking a browser window.
+    private let checks = DispatchQueue(label: "Search.trust", qos: .userInitiated, attributes: .concurrent)
+
+    func evaluate(_ source: some ServerTrustSource) async -> Check {
+        await withCheckedContinuation { continuation in
+            checks.async {
+                let rejection: Rejection?
+                if let trust = source.serverTrust, !SecTrustEvaluateWithError(trust, nil) {
+                    let host = source.host.lowercased()
+                    rejection = Rejection(host: host, excuse: Self.excuse(host, trust),
+                                          credential: URLCredential(trust: trust))
+                } else {
+                    rejection = nil
+                }
+                continuation.resume(returning: Check(rejection: rejection, ranOnMain: Thread.isMainThread))
+            }
+        }
+    }
+
+    /// A site and the SHA-256 of the leaf certificate it showed.
+    nonisolated static func excuse(_ host: String, _ trust: SecTrust) -> String {
+        let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first
+        let der = leaf.map { SecCertificateCopyData($0) as Data } ?? Data()
+        return host + "|" + SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
+    }
 
     /// How long an answer stands for the connections that come after it.
     static let lingers: TimeInterval = 5
 
-    private var waiting: [String: [(Bool) -> Void]] = [:]
+    private var waiting: [Question: [PageReply<Bool>]] = [:]
     private var accepted: [String: Date] = [:]
     private var refused: [String: Date] = [:]
 
@@ -31,34 +87,23 @@ final class TrustAnswers {
         String(excuse.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
     }
 
-    /// A question waited on: the tab it is over, and the certificate.
-    private static func key(_ excuse: String, _ tab: UUID) -> String {
-        tab.uuidString + "#" + excuse
-    }
-
-    private static func parts(_ key: String) -> (tab: Substring, excuse: Substring) {
-        let split = key.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
-        return (split.first ?? "", split.count > 1 ? split[1] : "")
-    }
-
-    /// Whether the caller should ask. If not, `then` has its answer: now,
-    /// from one just given, or later, when the question up already is answered.
-    func join(_ excuse: String, tab: UUID, now: Date = Date(), then: @escaping (Bool) -> Void) -> Bool {
+    /// Only the first connection presents a question. Deliver a recent
+    /// answer immediately, or keep this connection with the others waiting
+    /// for the same leaf in this tab.
+    func join(_ excuse: String, tab: UUID, now: Date = Date(),
+              connect: (AnyPublisher<Bool, Never>) -> AnyCancellable) -> Bool {
+        let reply = PageReply(dismissed: false, connect: connect)
         if let at = refused[Self.host(of: excuse)], now.timeIntervalSince(at) < Self.lingers {
-            then(false)
+            reply.answer(false)
             return false
         }
         if let at = accepted[excuse], now.timeIntervalSince(at) < Self.lingers {
-            then(true)
+            reply.answer(true)
             return false
         }
-        let key = Self.key(excuse, tab)
-        if waiting[key] != nil {
-            waiting[key]?.append(then)
-            return false
-        }
-        waiting[key] = [then]
-        return true
+        let question = Question(tab: tab, excuse: excuse)
+        waiting[question, default: []].append(reply)
+        return waiting[question]?.count == 1
     }
 
     /// The question for `excuse` was answered: everyone waiting on it has
@@ -66,25 +111,26 @@ final class TrustAnswers {
     /// that tab too.
     func answer(_ excuse: String, tab: UUID, ok: Bool, now: Date = Date()) {
         let host = Self.host(of: excuse)
-        var handlers = waiting.removeValue(forKey: Self.key(excuse, tab)) ?? []
+        var replies = waiting.removeValue(forKey: Question(tab: tab, excuse: excuse)) ?? []
         if ok {
             accepted[excuse] = now
         } else {
             refused[host] = now
-            let mine = Substring(tab.uuidString)
-            for key in Array(waiting.keys) {
-                let (owner, other) = Self.parts(key)
-                guard owner == mine, Self.host(of: String(other)) == host else { continue }
-                handlers += waiting.removeValue(forKey: key) ?? []
+            for key in waiting.keys where key.tab == tab && Self.host(of: key.excuse) == host {
+                replies += waiting.removeValue(forKey: key) ?? []
             }
         }
-        handlers.forEach { $0(ok) }
+        for reply in replies { reply.answer(ok) }
     }
 
-    /// For tests.
     func reset() {
+        let pending = waiting
         waiting = [:]
+        excused = []
         accepted = [:]
         refused = [:]
+        for replies in pending.values {
+            for reply in replies { reply.answer(false) }
+        }
     }
 }

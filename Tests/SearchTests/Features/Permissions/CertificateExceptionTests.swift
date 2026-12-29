@@ -20,40 +20,51 @@ final class CertificateExceptionTests: XCTestCase {
     }
 
     func testContinueAnywayCoversOnlyTheCertificateShown() throws {
-        let saved = Dialogs.excused
-        defer { Dialogs.excused = saved }
+        let answers = TrustAnswers()
         let a = try trust(Self.a), b = try trust(Self.b)
         XCTAssertFalse(SecTrustEvaluateWithError(a, nil), "a bad certificate: the question is asked")
 
         // Continue Anyway on A.
-        Dialogs.excused.insert(Dialogs.excuse("bad.test", a))
-        XCTAssertTrue(Dialogs.excused.contains(Dialogs.excuse("bad.test", try trust(Self.a))), "A again: not asked again this launch")
-        XCTAssertFalse(Dialogs.excused.contains(Dialogs.excuse("bad.test", b)), "another bad certificate on the same name: asked again")
-        XCTAssertFalse(Dialogs.excused.contains(Dialogs.excuse("other.test", a)), "A on another name: asked again")
-        XCTAssertFalse(Dialogs.excused.contains("bad.test"), "the name alone is never what is trusted")
+        answers.excused.insert(TrustAnswers.excuse("bad.test", a))
+        XCTAssertTrue(answers.excused.contains(TrustAnswers.excuse("bad.test", try trust(Self.a))), "A again: not asked again this launch")
+        XCTAssertFalse(answers.excused.contains(TrustAnswers.excuse("bad.test", b)), "another bad certificate on the same name: asked again")
+        XCTAssertFalse(answers.excused.contains(TrustAnswers.excuse("other.test", a)), "A on another name: asked again")
+        XCTAssertFalse(answers.excused.contains("bad.test"), "the name alone is never what is trusted")
+    }
+
+    private struct Example: ServerTrustSource {
+        let host = "bad.test"
+        let leaf: SecCertificate
+
+        var serverTrust: SecTrust? {
+            var result: SecTrust?
+            let status = SecTrustCreateWithCertificates(leaf, SecPolicyCreateSSL(true, host as CFString), &result)
+            return status == errSecSuccess ? result : nil
+        }
     }
 
     /// A site's certificate is checked away from the main thread, which the
     /// check can hold up while it waits on the network (idea 1456), and the
     /// answer comes back on the main thread.
-    func testCertificateCheckedOffTheMainThread() throws {
-        let checked = expectation(description: "answered")
-        Dialogs.lastCheckOnMain = nil
-        Dialogs.evaluate(try trust(Self.a)) { trusted in
-            XCTAssertTrue(Thread.isMainThread, "answered on the main thread")
-            XCTAssertFalse(trusted, "a self-signed certificate is not trusted")
-            checked.fulfill()
-        }
-        wait(for: [checked], timeout: 10)
-        XCTAssertEqual(Dialogs.lastCheckOnMain, false, "checked off the main thread")
+    func testCertificateCheckedOffTheMainThread() async throws {
+        let answers = TrustAnswers()
+        let a = try trust(Self.a), b = try trust(Self.b)
+        let left = Example(leaf: try XCTUnwrap((SecTrustCopyCertificateChain(a) as? [SecCertificate])?.first))
+        let right = Example(leaf: try XCTUnwrap((SecTrustCopyCertificateChain(b) as? [SecCertificate])?.first))
+        async let first = answers.evaluate(left)
+        async let second = answers.evaluate(right)
+        let checks = await [first, second]
+        XCTAssertTrue(Thread.isMainThread)
+        XCTAssertTrue(checks.allSatisfy { !$0.ranOnMain })
+        XCTAssertEqual(checks.compactMap { $0.rejection?.excuse },
+                       [TrustAnswers.excuse("bad.test", a), TrustAnswers.excuse("bad.test", b)])
     }
 
     func testContinuingPastAWarningDoesNotAuthorizeAMessageCode() async throws {
         let server = try trust(Self.a)
-        let excuse = Dialogs.excuse("bad.test", server)
-        let saved = Dialogs.excused
-        defer { Dialogs.excused = saved }
-        Dialogs.excused.insert(excuse)
+        let excuse = TrustAnswers.excuse("bad.test", server)
+        let answers = TrustAnswers()
+        answers.excused.insert(excuse)
         let trusted = await MessageCodeTarget.trusts(server, host: "bad.test")
         XCTAssertFalse(trusted)
     }

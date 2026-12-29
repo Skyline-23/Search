@@ -5,6 +5,7 @@ import WebKit
 @MainActor
 struct WebServices {
     var articles: any ArticleRendering
+    var trust: TrustAnswers
     let shield: Shield
     var signIns: any PageSignIns
     var passkeys: any PasskeyHandling

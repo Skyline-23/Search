@@ -1,6 +1,5 @@
 import Combine
 import AppKit
-import CryptoKit
 import os
 import WebKit
 
@@ -372,34 +371,33 @@ extension Browser {
         _ challenge: URLAuthenticationChallenge,
         _ reply: AuthenticationReply
     ) {
-        guard let trust = challenge.protectionSpace.serverTrust else {
-            reply.answer(.performDefaultHandling)
-            return
-        }
+        let source = challenge.protectionSpace
         // Checked away from the main thread: the check may go to the network
         // (a missing intermediate, revocation) and wait on trustd, and a page
         // like Gmail or YouTube opens dozens of connections as it loads, each
         // one asking. On the main thread every wait was the window's.
-        Dialogs.evaluate(trust) { [weak self] trusted in
-            if trusted { return reply.answer(.performDefaultHandling) }
-            guard let self else { return reply.answer(.cancelAuthenticationChallenge) }
-            self.untrusted(webView, challenge, trust, reply)
+        let answers = webServices.trust
+        Task { @MainActor [weak self, weak webView] in
+            let result = await answers.evaluate(source)
+            guard let rejection = result.rejection else { return reply.answer(.performDefaultHandling) }
+            guard let self, let webView else { return reply.answer(.cancelAuthenticationChallenge) }
+            self.untrusted(webView, rejection, reply)
         }
     }
 
     /// A certificate the system doesn't hold up (see `trust`).
     private func untrusted(
         _ webView: WKWebView,
-        _ challenge: URLAuthenticationChallenge,
-        _ trust: SecTrust,
+        _ rejection: TrustAnswers.Rejection,
         _ reply: AuthenticationReply
     ) {
-        let host = challenge.protectionSpace.host.lowercased()
+        let host = rejection.host
         // The exact certificate that was shown, not the site: another bad one
         // on the same name asks again.
-        let excuse = Dialogs.excuse(host, trust)
-        if Dialogs.isLoopback(host) || Dialogs.excused.contains(excuse) {
-            reply.answer(.useCredential, URLCredential(trust: trust))
+        let answers = webServices.trust
+        let excuse = rejection.excuse
+        if Dialogs.isLoopback(host) || answers.excused.contains(excuse) {
+            reply.answer(.useCredential, rejection.credential)
             return
         }
         // A picture, a script, a font from a site with a bad certificate is
@@ -414,11 +412,10 @@ extension Browser {
         // certificate at once (TrustAnswers, #2054): this one waits on it if
         // it is up already, or takes the answer given a moment ago.
         let asker = tab.id
-        let asks = TrustAnswers.shared.join(excuse, tab: asker) { ok in
-            if ok {
-                reply.answer(.useCredential, URLCredential(trust: trust))
-            } else {
-                reply.answer(.cancelAuthenticationChallenge)
+        let asks = answers.join(excuse, tab: asker) { values in
+            values.sink { ok in
+                if ok { reply.answer(.useCredential, rejection.credential) }
+                else { reply.answer(.cancelAuthenticationChallenge) }
             }
         }
         guard asks else { return }
@@ -429,7 +426,7 @@ extension Browser {
         func question() {
             ask(from: webView) { actions in
                 actions.sink { action in
-                    guard action == .present else { return TrustAnswers.shared.answer(excuse, tab: asker, ok: false) }
+                    guard action == .present else { return answers.answer(excuse, tab: asker, ok: false) }
                     let alert = NSAlert()
                     alert.messageText = "\(host) can't prove who it is"
                     alert.informativeText = "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
@@ -438,11 +435,11 @@ extension Browser {
                     alert.addButton(withTitle: "Continue Anyway")
                     Dialogs.show(alert, over: webView) { answer in
                         guard answer == .alertSecondButtonReturn else {
-                            TrustAnswers.shared.answer(excuse, tab: asker, ok: false)
+                            answers.answer(excuse, tab: asker, ok: false)
                             return
                         }
-                        Dialogs.excused.insert(excuse)
-                        TrustAnswers.shared.answer(excuse, tab: asker, ok: true)
+                        answers.excused.insert(excuse)
+                        answers.answer(excuse, tab: asker, ok: true)
                     }
                 }
             }
@@ -453,14 +450,15 @@ extension Browser {
         // Wi-Fi sign-in on): if a sign-in network is what this is, the page is
         // let go and the bar at the foot of the window says what to do. The
         // sign-in's own name, and local and private ones, still get the question.
-        guard CaptivePortal.shared.isOn, CaptivePortal.shared.mayBeIntercepted(host) else {
+        let portal = webServices.portal
+        guard portal.isOn, portal.mayBeIntercepted(host) else {
             question()
             return
         }
         Task { @MainActor in
-            if await CaptivePortal.shared.confirm() {
+            if await portal.confirm() {
                 tab.failure = "This Wi-Fi needs you to sign in first."
-                TrustAnswers.shared.answer(excuse, tab: asker, ok: false)
+                answers.answer(excuse, tab: asker, ok: false)
             } else {
                 question()
             }
@@ -630,37 +628,6 @@ enum Dialogs {
     static func stopsCall(process: pid_t?, calls: [pid_t]) -> Bool {
         guard let process else { return false }
         return calls.contains(process)
-    }
-
-    /// Bad certificates that were accepted, each with its site, for this
-    /// launch only. See `excuse`.
-    static var excused = Set<String>()
-
-    /// Where a site's certificate is checked: never the main thread, which
-    /// Apple's own documentation warns against, since the check can wait on
-    /// the network.
-    private static let trustQueue = DispatchQueue(label: "Search.trust", qos: .userInitiated, attributes: .concurrent)
-
-    /// For tests: whether the last check ran on the main thread.
-    nonisolated(unsafe) static var lastCheckOnMain: Bool?
-
-    /// Whether the system trusts `trust`, checked on `trustQueue`, answered
-    /// on the main thread.
-    static func evaluate(_ trust: SecTrust, then answer: @escaping @MainActor (Bool) -> Void) {
-        nonisolated(unsafe) let trust = trust
-        nonisolated(unsafe) let answer = answer
-        trustQueue.async {
-            lastCheckOnMain = Thread.isMainThread
-            let trusted = SecTrustEvaluateWithError(trust, nil)
-            DispatchQueue.main.async { MainActor.assumeIsolated { answer(trusted) } }
-        }
-    }
-
-    /// A site and the SHA-256 of the leaf certificate it showed.
-    static func excuse(_ host: String, _ trust: SecTrust) -> String {
-        let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first
-        let der = leaf.map { SecCertificateCopyData($0) as Data } ?? Data()
-        return host + "|" + SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
     }
 
     static func alert(from frame: WKFrameInfo, saying message: String) -> NSAlert {
