@@ -7,6 +7,18 @@ import Security
 import SwiftUI
 import WebKit
 
+private extension CaptureSession.Outcome {
+    var report: [String: Any] {
+        switch self {
+        case .failure(let message): return ["error": message]
+        case .copied(let result, let rect):
+            return ["path": result.file?.path ?? "", "width": result.width, "height": result.height,
+                    "points": [result.size.width, result.size.height], "cropped": result.cropped,
+                    "rect": [rect.minX, rect.minY, rect.width, rect.height]]
+        }
+    }
+}
+
 // A way for a script on this Mac to drive the browser you already have open,
 // in tabs of its own, without ever taking the window from you.
 //
@@ -1512,40 +1524,49 @@ final class Bench {
             // the menu does; area X Y W H, element X Y and page choose as a
             // drag, a click or Whole Page would, the picture going to `path`
             // and to a pasteboard of the bench's own, never the Mac's.
-            guard Store.testing else { answer(["error": "snap only works on a --test run"]); return }
+            guard Store.testing, let probe = browser.capture.probe else {
+                answer(["error": "snap only works on a --test run"])
+                return
+            }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             let mode = request["mode"] as? String ?? "state"
             func number(_ key: String) -> Double { (request[key] as? NSNumber)?.doubleValue ?? 0 }
             switch mode {
             case "start", "stop", "state":
                 if mode == "start" {
-                    SnapGeometry.taken = nil
-                    NSPasteboard(name: NSPasteboard.Name("search.bench.snap")).clearContents()
+                    probe.last = nil
+                    probe.board.clearContents()
                 }
                 if mode == "start", !browser.snapping { browser.toggleSnap() }
                 if mode == "stop" { browser.stopSnapping() }
                 // "taken": what the layer itself last took, from a press
                 // handed to the page (split mouse … to view), and the PNG
                 // on the bench's own pasteboard, never the Mac's.
-                let board = NSPasteboard(name: NSPasteboard.Name("search.bench.snap"))
-                let copied = board.data(forType: .png).flatMap(NSBitmapImageRep.init(data:))
-                tab.web.evaluateInSearch("!!(window.__officeCapture && window.__officeCapture.live())") { live in
+                var taken = probe.last?.outcome.report ?? [:]
+                taken["kind"] = probe.last?.kind.rawValue
+                let copied = probe.board.data(forType: .png).flatMap(NSBitmapImageRep.init(data:))
+                let reading = tab.web.evaluation("!!(window.__officeCapture && window.__officeCapture.live())")
+                channel.keep(reading.sink { live in
                     answer(["snapping": browser.snapping, "live": (live as? Bool) ?? false,
-                            "on": browser.prefs.capturesPages, "taken": SnapGeometry.taken ?? [:],
+                            "on": browser.prefs.capturesPages, "taken": taken,
                             "copied": copied.map { [$0.pixelsWide, $0.pixelsHigh] } ?? []])
-                }
+                })
             case "area", "element", "page":
                 house(tab)
                 let path = (request["path"] as? String)
                     ?? NSTemporaryDirectory() + "search-bench-snap-\(Bench.short(tab)).png"
                 let choose = mode == "area" ? "window.__officeCapture.area(x, y, w, h);"
                     : mode == "element" ? "window.__officeCapture.element(x, y);" : "window.__officeCapture.page();"
-                tab.web.callInSearch(SnapGeometry.script + "\nreturn await new Promise(function (answer) { window.__officeCapture.on(answer); \(choose) });",
-                                     arguments: ["x": number("x"), "y": number("y"), "w": number("w"), "h": number("h")]) { value in
+                let request = tab.web.callResult(SnapGeometry.script + "\nreturn await new Promise(function (answer) { window.__officeCapture.on(answer); \(choose) });",
+                                                 arguments: ["x": number("x"), "y": number("y"), "w": number("w"), "h": number("h")])
+                channel.keep(request.sink { value in
                     guard let choice = SnapGeometry.Choice(value) else { answer(["error": "nothing chosen"]); return }
-                    browser.snap(choice, in: tab, to: URL(fileURLWithPath: path),
-                                 board: NSPasteboard(name: NSPasteboard.Name("search.bench.snap")), finished: answer)
-                }
+                    let task = Task {
+                        let outcome = await browser.snap(choice, in: tab, to: URL(fileURLWithPath: path))
+                        answer(outcome.report)
+                    }
+                    channel.keep(AnyCancellable { task.cancel() })
+                })
             default:
                 answer(["error": "snap start|stop|state|area|element|page"])
             }

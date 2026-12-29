@@ -285,8 +285,13 @@ final class Browser: NSObject, ObservableObject {
     weak var picking: Tab?
     /// True while Capture…'s layer is over a page (see Snap.swift).
     @Published var snapping = false
-    /// The tab it is over.
-    weak var snapTab: Tab?
+    private(set) var activeCapture: CaptureSession?
+    var capture: CaptureSession {
+        if let activeCapture { return activeCapture }
+        let session = windowTools.captures.makeSession()
+        activeCapture = session
+        return session
+    }
     /// True while the list of what is hidden here is up.
     @Published var reviewing = false {
         didSet { if !reviewing { stopPeeking() } }

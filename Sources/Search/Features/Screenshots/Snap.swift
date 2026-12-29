@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import WebGeometry
 
@@ -18,31 +19,6 @@ import WebGeometry
 typealias SnapGeometry = WebGeometry.SnapGeometry
 
 extension SnapGeometry {
-    /// The first page of a PDF, its top `size` points, as a bitmap at
-    /// `scale` pixels a point, on white as the page's own ground is.
-    static func draw(pdf data: Data, page: CGSize? = nil, backing: CGFloat) -> (image: NSImage, cropped: Bool)? {
-        guard let provider = CGDataProvider(data: data as CFData),
-              let document = CGPDFDocument(provider), let first = document.page(at: 1) else { return nil }
-        let box = first.getBoxRect(.mediaBox)
-        guard let plan = raster(page ?? box.size, backing: backing) else { return nil }
-        let (size, scale, cropped) = plan
-        let wide = Int((size.width * scale).rounded(.down)), high = Int((size.height * scale).rounded(.down))
-        guard wide > 0, high > 0, let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: wide, height: high))
-        context.interpolationQuality = .high
-        context.scaleBy(x: scale, y: scale)
-        // PDF space runs up from the bottom: the page's top is lined up with
-        // the bitmap's, so a page cut short keeps its top.
-        context.translateBy(x: -box.minX, y: size.height - box.maxY)
-        context.drawPDFPage(first)
-        guard let cg = context.makeImage() else { return nil }
-        return (NSImage(cgImage: cg, size: size), cropped)
-    }
-
     /// "Capture 2026-11-17 at 14.03.22.png": a time, as the Mac names its
     /// own screenshots, and not the site, which a private tab's would give
     /// away in the Downloads folder.
@@ -52,22 +28,6 @@ extension SnapGeometry {
         format.timeZone = zone
         format.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         return "Capture \(format.string(from: date)).png"
-    }
-
-    /// Where a capture is saved in `folder`: nowhere with Copy captures
-    /// only on, when the clipboard is all it goes to.
-    static func file(copyOnly: Bool, in folder: URL, at date: Date = Date()) -> URL? {
-        copyOnly ? nil : Browser.free(fileName(date), in: folder)
-    }
-
-    /// The picture as a PNG at its full resolution, tagged with its size in
-    /// points so a Retina capture opens at the size it was on screen.
-    static func png(_ image: NSImage) -> (png: Data, tiff: Data)? {
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        if image.size.width > 0, image.size.height > 0 { rep.size = image.size }
-        guard let png = rep.representation(using: .png, properties: [:]), let tiff = rep.tiffRepresentation else { return nil }
-        return (png, tiff)
     }
 
     /// On the clipboard of this Mac only — Universal Clipboard would hand it
@@ -81,10 +41,6 @@ extension SnapGeometry {
             board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         }
     }
-
-    /// The last picture the layer took on a test run, as the bench's
-    /// `snap` answers it, and what it was: for `snap state`. Test runs only.
-    @MainActor static var taken: [String: Any]?
 
     /// The Mac's accent colour (System Settings › Appearance) as "r, g, b",
     /// for the layer's outline.
@@ -386,113 +342,54 @@ extension Browser {
         // One pointing mode at a time.
         if veiling { toggleHiding() }
         snapping = true
-        snapTab = tab
-        tab.web.callInSearch(SnapGeometry.script + """
-
-        return await new Promise(function (answer) { window.__officeCapture.on(answer, accent); });
-        """, arguments: ["accent": SnapGeometry.accent]) { [weak self, weak tab] value in
-            guard let self, let tab, snapTab === tab else { return }
+        capture.selection = capture.choices(in: tab).sink { [weak self, weak tab] choice in
+            guard let self else { return }
+            capture.finishSelection()
             snapping = false
-            snapTab = nil
-            guard let choice = SnapGeometry.Choice(value) else { return }
-            // A test run keeps out of the Mac's clipboard and Downloads.
-            if Store.testing {
-                let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("search-bench-snap")
-                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                snap(choice, in: tab, folder: folder,
-                     board: NSPasteboard(name: NSPasteboard.Name("search.bench.snap"))) { taken in
-                    SnapGeometry.taken = taken.merging(["kind": choice.kind.rawValue]) { $1 }
-                }
-            } else {
-                snap(choice, in: tab)
+            guard let tab, let choice else { return }
+            let id = UUID()
+            capture.requests[id] = Task { [weak self, weak tab] in
+                guard let self else { return }
+                defer { capture.requests[id] = nil }
+                guard let tab, !Task.isCancelled else { return }
+                let outcome = await snap(choice, in: tab)
+                if !Task.isCancelled { capture.probe?.last = (choice.kind, outcome) }
             }
         }
     }
 
-    /// Escape, another tab, or Hide Elements: the layer comes down and
-    /// nothing is taken.
+    /// Escape, another tab, or Hide Elements dismisses the layer.
     func stopSnapping() {
-        let tab = snapTab
         snapping = false
-        snapTab = nil
-        tab?.built?.evaluateInSearch("window.__officeCapture && window.__officeCapture.off()")
+        capture.cancel()
     }
 
-    /// The bench's way in, past the layer: the same picture, written to
-    /// `file` (or into `folder`, unless Copy captures only is on) and
-    /// copied to `board` rather than to Downloads and the Mac's clipboard.
-    func snap(_ choice: SnapGeometry.Choice, in tab: Tab, to file: URL? = nil, folder: URL? = nil,
-              board destination: NSPasteboard? = nil, finished: (([String: Any]) -> Void)? = nil) {
-        let board = destination ?? pageServices.clipboard.board
+    /// A hidden run may request an exact file. In ordinary use the
+    /// copy-only setting decides whether there is a destination at all.
+    func snap(_ choice: SnapGeometry.Choice, in tab: Tab, to file: URL? = nil) async -> CaptureSession.Outcome {
         let web = tab.web
         let backing = web.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         guard let plan = SnapGeometry.plan(choice, zoom: web.pageZoom, backing: backing) else {
             announce("Nothing there to capture")
-            finished?(["error": "nothing there"])
-            return
+            return .failure("nothing there")
         }
-        let passing = tab.shy
-        let file = file ?? SnapGeometry.file(copyOnly: prefs.copiesCapturesOnly, in: folder ?? downloadsFolder)
-        let failed: (String?) -> Void = { [weak self] reason in
-            self?.announce("Couldn't capture this page")
-            finished?(["error": reason ?? "no picture"])
-        }
-        let done: (NSImage, Bool) -> Void = { [weak self] image, cropped in
-            self?.keep(image, cropped: cropped, rect: plan.rect, passing: passing, file: file, board: board,
-                       failed: failed, finished: finished)
-        }
-        // The whole page: as a PDF, which has all of it, drawn at the
-        // screen's scale. takeSnapshot leaves white what is off screen.
-        if choice.kind == .page {
-            web.createPDF(configuration: WKPDFConfiguration()) { result in
-                MainActor.assumeIsolated {
-                    switch result {
-                    case .success(let pdf):
-                        guard let drawn = SnapGeometry.draw(pdf: pdf, backing: backing) else { return failed("no page in the PDF") }
-                        done(drawn.image, drawn.cropped)
-                    case .failure(let error):
-                        failed(error.localizedDescription)
-                    }
-                }
+        let destination = file.map(CaptureRenderer.Destination.file)
+            ?? .init(copyOnly: prefs.copiesCapturesOnly, in: capture.probe?.folder ?? downloadsFolder)
+        do {
+            let result = try await capture.take(choice, plan: plan, web: web, backing: backing,
+                                                passing: tab.shy, destination: destination)
+            let copied = result.cropped ? "The top of the page copied" : "Copied"
+            if let file = result.file {
+                announce("\(copied) and saved to \(file.deletingLastPathComponent().lastPathComponent)", file: file)
+            } else if case .clipboard = destination {
+                announce(copied)
+            } else {
+                announce("\(copied), but couldn't save it")
             }
-            return
-        }
-        let config = WKSnapshotConfiguration()
-        config.rect = plan.rect
-        // After the layer has gone from the screen, so it is never in it.
-        config.afterScreenUpdates = true
-        if let width = plan.width { config.snapshotWidth = NSNumber(value: Double(width)) }
-        web.takeSnapshot(with: config) { image, error in
-            MainActor.assumeIsolated {
-                guard let image else { return failed(error?.localizedDescription) }
-                done(image, plan.cropped)
-            }
-        }
-    }
-
-    /// The picture on the clipboard and in its file, if it has one, and said so.
-    private func keep(_ image: NSImage, cropped: Bool, rect: CGRect, passing: Bool, file: URL?, board: NSPasteboard,
-                      failed: (String?) -> Void, finished: (([String: Any]) -> Void)?) {
-        guard let data = SnapGeometry.png(image) else { return failed("no PNG") }
-        SnapGeometry.copy(png: data.png, tiff: data.tiff, passing: passing, to: board)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let wrote = file.map { (try? data.png.write(to: $0, options: .atomic)) != nil } ?? false
-            DispatchQueue.main.async {
-                guard let self else { return }
-                let copied = cropped ? "The top of the page copied" : "Copied"
-                if let file, wrote {
-                    self.announce("\(copied) and saved to \(file.deletingLastPathComponent().lastPathComponent)", file: file)
-                } else if file == nil {
-                    self.announce(copied)
-                } else {
-                    self.announce("\(copied), but couldn't save it")
-                }
-                let rep = NSBitmapImageRep(data: data.png)
-                finished?(["path": wrote ? file?.path ?? "" : "", "width": rep?.pixelsWide ?? 0,
-                           "height": rep?.pixelsHigh ?? 0, "points": [image.size.width, image.size.height],
-                           "rect": [rect.minX, rect.minY, rect.width, rect.height],
-                           "cropped": cropped])
-            }
+            return .copied(result, rect: plan.rect)
+        } catch {
+            if !Task.isCancelled { announce("Couldn't capture this page") }
+            return .failure(error.localizedDescription)
         }
     }
 }
