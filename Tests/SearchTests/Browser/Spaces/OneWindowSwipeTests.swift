@@ -46,15 +46,15 @@ final class OneWindowSwipeTests: XCTestCase {
             Profiles.shared.delete(first.id)
         }
         let prefs = Shared.prefs
-        let (oneWindow, spaces, glides) = (prefs.profilesInOneWindow, prefs.usesSpaces, SpaceSwipe.glidesHidden)
+        let (oneWindow, spaces, glides) = (prefs.profilesInOneWindow, prefs.usesSpaces, Shared.windows.swipes.glidesHidden)
         addTeardownBlock {
             prefs.profilesInOneWindow = oneWindow
             prefs.usesSpaces = spaces
-            SpaceSwipe.glidesHidden = glides
+            Shared.windows.swipes.glidesHidden = glides
         }
         prefs.profilesInOneWindow = true
         prefs.usesSpaces = true
-        SpaceSwipe.glidesHidden = true
+        Shared.windows.swipes.glidesHidden = true
         let window = Browser(record: WindowRecord(space: first.home))
         window.tucked = true
         Shared.windows.open(window, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
@@ -107,8 +107,8 @@ final class OneWindowSwipeTests: XCTestCase {
         let shown = Browser(record: WindowRecord(space: Space.firstID))
         let hidden = Browser(record: WindowRecord(space: Space.firstID))
         hidden.tucked = true
-        SpaceSwipe.shared.start(for: shown)
-        SpaceSwipe.shared.start(for: hidden)
-        XCTAssertTrue(SpaceSwipe.shared.browser === shown)
+        shown.windows.swipes.start(for: shown)
+        shown.windows.swipes.start(for: hidden)
+        XCTAssertTrue(shown.windows.swipes.browser === shown)
     }
 }

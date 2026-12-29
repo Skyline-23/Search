@@ -638,13 +638,13 @@ extension Browser {
         // else this turn, this profile's spaces included.
         guard ColumnCarry.pending == nil else { return }
         let shown = spaceMotion.coming ?? spaceID
-        let glides = !Motion.reduced && (!NSApp.isHidden || SpaceSwipe.glidesHidden)
+        let glides = !Motion.reduced && (!NSApp.isHidden || windows.swipes.glidesHidden)
         guard showsSpaces, id != shown, !makingSpace, glides,
               let to = spaces.firstIndex(where: { $0.id == id }),
               let here = spaces.firstIndex(where: { $0.id == shown })
         else {
             // The switch under a picture still to come (ColumnCarry.afterTurn).
-            SpaceSwipe.shared.land(self)
+            windows.swipes.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
             let step = forced ?? from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
@@ -659,7 +659,7 @@ extension Browser {
             switchSpace(to: id, arriving: step)
             return
         }
-        SpaceSwipe.shared.bring(self, id, step: forced ?? (to > here ? 1 : -1))
+        windows.swipes.bring(self, id, step: forced ?? (to > here ? 1 : -1))
     }
 
     private typealias SharedPinSources = [UUID: (space: UUID, tab: Tab)]
@@ -892,8 +892,8 @@ extension Browser {
             self.spaceMotion.blankFade = nil
             guard let coming, self.spaceMotion.coming == coming, self.prefs.sidebar,
                   self.spaceMotion.pageAhead?.isBlank == true,
-                  !SpaceSwipe.shared.fingersHold(self) else { return }
-            SpaceSwipe.shared.land(self)
+                  !self.windows.swipes.fingersHold(self) else { return }
+            self.windows.swipes.land(self)
         }
     }
 
@@ -1003,8 +1003,8 @@ extension Browser {
         // bar alike; a question only while the tabs are folded out of sight.
         if !folded || peeking {
             let here = spaces.firstIndex { $0.id == spaceID } ?? 0
-            SpaceSwipe.shared.start(for: self)
-            SpaceSwipe.shared.slide(self, to: spaces.count, from: here)
+            windows.swipes.start(for: self)
+            windows.swipes.slide(self, to: spaces.count, from: here)
         } else {
             Ask.newSpace(
                 folder: spaceFromFolder?.title,
@@ -1443,7 +1443,7 @@ struct SpaceDot: View {
         let spaces = browser.spaces
         if let id = browser.spaceMotion.coming, spaces.contains(where: { $0.id == id }) { return id }
         if let id = browser.spaceHeading, spaces.contains(where: { $0.id == id }) { return id }
-        guard SpaceSwipe.shared.fingersHold(browser),
+        guard browser.windows.swipes.fingersHold(browser),
               abs(offset.value) >= SpaceSwipe.enough(for: browser),
               let at = spaces.firstIndex(where: { $0.id == browser.spaceID }) else { return nil }
         let step = offset.value < 0 ? 1 : -1

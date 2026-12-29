@@ -66,7 +66,7 @@ extension Browser {
         // little they gave past the one coming in, springing back, is no
         // hint of the one after it.
         let shown = spaceMotion.coming.flatMap { id in spaces.firstIndex { $0.id == id } } ?? here
-        let range = SpaceSwipe.shared.fingersHold(self) || shown == here
+        let range = windows.swipes.fingersHold(self) || shown == here
             ? (shown - 1, shown + 1) : (min(here, shown), max(here, shown))
         let at = min(max(CGFloat(here) - offset / page, CGFloat(range.0)), CGFloat(range.1))
         let lower = Int(at.rounded(.down))

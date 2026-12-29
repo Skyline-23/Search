@@ -17,13 +17,20 @@ import SwiftUI
 /// long row of them sideways) goes on as it would have.
 @MainActor
 final class SpaceSwipe {
-    static let shared = SpaceSwipe()
-
+    private weak var windows: Browsers?
+    private var input: SpaceInput?
+    private var cancelInput: SpaceInput.Cancel?
     private(set) weak var browser: Browser?
-    private var monitor: Any?
-    private var buttons: Any?
-    private var interrupts: Any?
-    private var pointer: Any?
+
+    init(windows: Browsers, input: SpaceInput?) {
+        self.windows = windows
+        self.input = input
+    }
+
+    deinit {
+        if let cancelInput { Task { @MainActor in cancelInput() } }
+    }
+
     private enum Axis { case undecided, across, along }
     private var axis = Axis.undecided
     private var tracking = false
@@ -98,35 +105,39 @@ final class SpaceSwipe {
     }
 
     func start(for browser: Browser) {
+        guard windows === browser.windows else { return }
+
         // Not a window made out of sight (Browser.makeBeyond): its column,
         // appearing mid-stroke, took the stroke from the window on screen,
         // whose rows stayed out and its colour mixed (OneWindowSwipeTests).
         if !browser.tucked || self.browser == nil { self.browser = browser }
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            MainActor.assumeIsolated { SpaceSwipe.shared.turnsRun(event) || SpaceSwipe.shared.takes(event) } ? nil : event
+        guard let input else { return }
+        self.input = nil
+        cancelInput = input.observe { [weak self] event in
+            self?.consumes(event) == true
         }
-        buttons = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .swipe]) { event in
-            MainActor.assumeIsolated { SpaceSwipe.shared.pressed(event) } ? nil : event
+    }
+
+    private func consumes(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .scrollWheel:
+            return turnsRun(event) || takes(event)
+        case .otherMouseDown, .swipe:
+            return pressed(event)
+        case .mouseMoved:
+            // Once the rows stand still, a moving pointer is going for a tab.
+            PenPan.note(event)
+            if abs(event.deltaX) + abs(event.deltaY) > 2 { reached() }
+        case .tabletProximity:
+            PenPan.note(event)
+        case .keyDown, .leftMouseDown, .rightMouseDown:
+            PenPan.note(event)
+            // ⌃1–⌃9 go on from the space on its way in (Browser.goToSpace).
+            if event.type != .keyDown || !event.modifierFlags.contains(.control) { interrupted() }
+        default:
+            break
         }
-        // ⌃1–⌃9 go on from the space on its way in (Browser.goToSpace).
-        interrupts = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .tabletProximity]) { event in
-            MainActor.assumeIsolated { PenPan.note(event) }
-            if event.type == .tabletProximity { return event }
-            if event.type != .keyDown || !event.modifierFlags.contains(.control) {
-                MainActor.assumeIsolated { SpaceSwipe.shared.interrupted() }
-            }
-            return event
-        }
-        // The pointer setting off once the rows stand still: the hand is
-        // going for a tab, not on to another space (landSoon).
-        pointer = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
-            MainActor.assumeIsolated { PenPan.note(event) }
-            if abs(event.deltaX) + abs(event.deltaY) > 2 {
-                MainActor.assumeIsolated { SpaceSwipe.shared.reached() }
-            }
-            return event
-        }
+        return false
     }
 
     /// The mouse's back and forward buttons over the tabs: the space before,
@@ -142,11 +153,11 @@ final class SpaceSwipe {
     private func pressed(_ event: NSEvent) -> Bool {
         switch event.type {
         case .otherMouseDown where event.buttonNumber == 3:
-            return go(-1, event) || Self.ownPageStep(Shared.windows.browser(for: window(of: event)), back: true)
+            return go(-1, event) || Self.ownPageStep(windows?.browser(for: window(of: event)), back: true)
         case .otherMouseDown where event.buttonNumber == 4:
-            return go(1, event) || Self.ownPageStep(Shared.windows.browser(for: window(of: event)), back: false)
+            return go(1, event) || Self.ownPageStep(windows?.browser(for: window(of: event)), back: false)
         case .swipe where event.deltaX != 0:
-            return swiped(event.deltaX, event) || Self.ownPageStep(Shared.windows.browser(for: window(of: event)), back: event.deltaX > 0)
+            return swiped(event.deltaX, event) || Self.ownPageStep(windows?.browser(for: window(of: event)), back: event.deltaX > 0)
         default: return false
         }
     }
@@ -190,7 +201,7 @@ final class SpaceSwipe {
 
     /// One space on (1) or back (-1), from a button or a swipe over the tabs.
     private func go(_ step: Int, _ event: NSEvent) -> Bool {
-        guard let browser = Shared.windows.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
+        guard let browser = windows?.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
               !browser.spacesSpread,
               !browser.folded || browser.peeking, overTabs(event, in: browser), !overEditing(event) else { return false }
         self.browser = browser
@@ -277,7 +288,7 @@ final class SpaceSwipe {
         withTransaction(still) {
             let window = browser.window
             browser.switchSpace(to: space, arriving: step)
-            let revealing = window.flatMap(Shared.windows.slot(of:))?.revealing == true
+            let revealing = window.flatMap(browser.windows.slot(of:))?.revealing == true
             if !rowsStayOut(tucked: browser.tucked, revealing: revealing) { browser.spaceSwipe = 0 }
         }
     }
@@ -500,7 +511,7 @@ final class SpaceSwipe {
 
     /// For the bench: ⌃1–⌃9 slide in a hidden window too, where they'd
     /// otherwise switch at once (Browser.goToSpace).
-    static var glidesHidden = false
+    var glidesHidden = false
 
     /// The rows carried on to `offset`, where the next space's lie, and then
     /// `arrived`. With Reduce Motion on nothing travels: `arrived` at once,
@@ -528,7 +539,7 @@ final class SpaceSwipe {
     /// it holds more than it shows: given to the run's scroll view sideways
     /// (WheelSteps.sideways, idea 1702). True when it was.
     func turnsRun(_ event: NSEvent) -> Bool {
-        guard let window = window(of: event), let over = Shared.windows.browser(for: window) else { return false }
+        guard let window = window(of: event), let over = windows?.browser(for: window) else { return false }
         let point = point(of: event)
         let run = over.topRun
         // The run's frame is SwiftUI's, from the window's top left.
@@ -594,7 +605,7 @@ final class SpaceSwipe {
         // The window the fingers are over, at the start of a gesture or a
         // turn of the wheel; the rest of a gesture stays with it.
         let wheeled = WheelSteps.isWheel(precise: event.hasPreciseScrollingDeltas, phase: event.phase, momentum: event.momentumPhase)
-        if event.phase == .began || wheeled, let over = Shared.windows.browser(for: window(of: event)) {
+        if event.phase == .began || wheeled, let over = windows?.browser(for: window(of: event)) {
             browser = over
         }
         guard let browser, browser.showsSpaces, !browser.folded || browser.peeking else { return false }
@@ -1202,7 +1213,7 @@ struct NewSpaceCard: View {
     private func cancel() {
         browser.cancelSpaceCreation()
         let back = browser.spaces.firstIndex { $0.id == browser.spaceID } ?? 0
-        SpaceSwipe.shared.slide(browser, to: back, from: browser.spaces.count)
+        browser.windows.swipes.slide(browser, to: back, from: browser.spaces.count)
     }
 }
 

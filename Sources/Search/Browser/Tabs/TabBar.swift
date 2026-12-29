@@ -355,7 +355,7 @@ struct TabBar: View {
         }
         .frame(height: Metrics.strip)
         .onHover { nearby = $0 }
-        .onAppear { SpaceSwipe.shared.start(for: browser) }
+        .onAppear { browser.windows.swipes.start(for: browser) }
         // A link dragged onto the row opens there.
         .onDrop(of: [.url, .text], isTargeted: $landing) { providers in
             browser.take(providers)

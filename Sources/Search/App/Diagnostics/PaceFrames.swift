@@ -127,17 +127,17 @@ enum PaceFrames {
             }
             if kind == "swipe" {
                 let t0 = CFAbsoluteTimeGetCurrent()
-                SpaceSwipe.shared.start(for: browser)
-                SpaceSwipe.shared.began()
+                browser.windows.swipes.start(for: browser)
+                browser.windows.swipes.began()
                 stepMs.append((CFAbsoluteTimeGetCurrent() - t0) * 1000)
                 @MainActor func step(_ n: Int) {
                     let t = CFAbsoluteTimeGetCurrent()
                     guard n < steps else {
-                        SpaceSwipe.shared.ended()
+                        browser.windows.swipes.ended()
                         stepMs.append((CFAbsoluteTimeGetCurrent() - t) * 1000)
                         finish(); return
                     }
-                    _ = SpaceSwipe.shared.moved(along: dx / Double(steps))
+                    _ = browser.windows.swipes.moved(along: dx / Double(steps))
                     stepMs.append((CFAbsoluteTimeGetCurrent() - t) * 1000)
                     later(every) { step(n + 1) }
                 }

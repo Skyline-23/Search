@@ -32,7 +32,7 @@ enum ColumnCarry {
                 var still = Transaction()
                 still.disablesAnimations = true
                 // Not while a trade still shows its view (SpaceSwipe.rowsStayOut).
-                let revealing = browser.window.flatMap(Shared.windows.slot(of:))?.revealing == true
+                let revealing = browser.window.flatMap(browser.windows.slot(of:))?.revealing == true
                 if !SpaceSwipe.rowsStayOut(tucked: browser.tucked, revealing: revealing) {
                     withTransaction(still) { browser.spaceSwipe = 0 }
                 }
@@ -51,7 +51,7 @@ enum ColumnCarry {
         let prefs = browser.prefs
         guard let window = browser.window, window.styleMask.contains(.fullScreen),
               prefs.sidebar, !browser.folded, !browser.peeking, !Motion.reduced,
-              let slot = Shared.windows.slot(of: window), let layer = slot.layer,
+              let slot = browser.windows.slot(of: window), let layer = slot.layer,
               let view = slot.shown.first(where: { $0.browser === browser }) else { return false }
         let width = prefs.columnWidth
         // Only the rows move, in full screen too (SwipeShift): the strip with

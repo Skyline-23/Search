@@ -649,11 +649,11 @@ final class Bench {
             if let dx = request["swipe"] as? Double {
                 func step(_ n: Int) {
                     if n == 0 {
-                        SpaceSwipe.shared.start(for: browser)
-                        SpaceSwipe.shared.began()
+                        browser.windows.swipes.start(for: browser)
+                        browser.windows.swipes.began()
                     }
-                    guard n < 12 else { SpaceSwipe.shared.ended(); return }
-                    SpaceSwipe.shared.moved(along: dx / 12)
+                    guard n < 12 else { browser.windows.swipes.ended(); return }
+                    browser.windows.swipes.moved(along: dx / 12)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 120) { step(n + 1) }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + (request["after"] as? Double ?? 0.5)) { step(0) }
@@ -2302,7 +2302,7 @@ final class Bench {
             }
             let observers = [wake, sleep].compactMap { $0 }
             for o in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes) }
-            SpaceSwipe.glidesHidden = request["glide"] as? Bool ?? false
+            browser.windows.swipes.glidesHidden = request["glide"] as? Bool ?? false
             if let step = request["step"] as? Int {
                 browser.stepSpace(step)
             } else if let code = request["code"] as? Int, let chars = request["chars"] as? String {
@@ -2342,7 +2342,7 @@ final class Bench {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-                SpaceSwipe.glidesHidden = false
+                browser.windows.swipes.glidesHidden = false
                 for o in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
                 answer(["landedMs": landed.map { $0 as Any } ?? NSNull(), "pageMs": page.map { $0 as Any } ?? NSNull(),
                         "aheadMs": ahead.map { $0 as Any } ?? NSNull(), "settledMs": settled, "longestMs": (longest * 10).rounded() / 10, "busyMs": (busy * 10).rounded() / 10,
@@ -2383,9 +2383,9 @@ final class Bench {
             let pressed = CFAbsoluteTimeGetCurrent()
             let done = Bench.timePasses(for: 1.8, from: pressed, watching: browser)
             // "glide": slid in as on screen, where a hidden window switches at once.
-            SpaceSwipe.glidesHidden = request["glide"] as? Bool ?? false
+            browser.windows.swipes.glidesHidden = request["glide"] as? Bool ?? false
             browser.switchSpace(index: index)
-            SpaceSwipe.glidesHidden = false
+            browser.windows.swipes.glidesHidden = false
             let call = ((CFAbsoluteTimeGetCurrent() - pressed) * 10000).rounded() / 10
             done { passes in
                 answer(["space": browser.space.name, "tabs": browser.tabs.count, "callMs": call, "passes": passes])
@@ -2405,13 +2405,13 @@ final class Bench {
             let from = browser.spaceID
             let start = CFAbsoluteTimeGetCurrent()
             let done = Bench.timePasses(for: Double(steps) * every + 1.5, from: start, watching: browser)
-            SpaceSwipe.shared.start(for: browser)
-            SpaceSwipe.shared.began()
+            browser.windows.swipes.start(for: browser)
+            browser.windows.swipes.began()
             func step(_ n: Int) {
                 guard n < steps else {
                     // Where the rows coming in were drawn, as the fingers let go.
                     let previews = browser.spaceMotion.mapScrolled
-                    SpaceSwipe.shared.ended()
+                    browser.windows.swipes.ended()
                     done { passes in
                         answer(["landed": browser.spaceID != from, "space": browser.space.name,
                                 "tabs": browser.tabs.count, "passes": passes,
@@ -2419,7 +2419,7 @@ final class Bench {
                     }
                     return
                 }
-                SpaceSwipe.shared.moved(along: dx / Double(steps))
+                browser.windows.swipes.moved(along: dx / Double(steps))
                 DispatchQueue.main.asyncAfter(deadline: .now() + every) { step(n + 1) }
             }
             step(0)
@@ -2432,7 +2432,7 @@ final class Bench {
             guard Store.testing else { answer(["error": "spacenotch is for test runs"]); return }
             guard let window = browser.window else { answer(["error": "no window"]); return }
             let dx = Int32(request["dx"] as? Int ?? -1), dy = Int32(request["dy"] as? Int ?? 0)
-            SpaceSwipe.shared.start(for: browser)
+            browser.windows.swipes.start(for: browser)
             let inWindow = browser.prefs.sidebar
                 ? NSPoint(x: min(60, browser.prefs.columnWidth / 2), y: window.frame.height / 2)
                 : NSPoint(x: window.frame.width / 2, y: window.frame.height - Metrics.strip / 2)
@@ -2468,7 +2468,7 @@ final class Bench {
             var taken = 0
             for n in 0..<count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * every) {
-                    if let event = n == 0 ? first : notch(), SpaceSwipe.shared.feed(event, in: window, at: inWindow) { taken += 1 }
+                    if let event = n == 0 ? first : notch(), browser.windows.swipes.feed(event, in: window, at: inWindow) { taken += 1 }
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(count - 1) * every + 0.8) {
@@ -2498,7 +2498,7 @@ final class Bench {
             // A swipe between pages told this long after the glide's last
             // event, as the trackpad's settings can send one for the stroke.
             let swipeAfter = request["swipeAfter"] as? Double
-            SpaceSwipe.shared.start(for: browser)
+            browser.windows.swipes.start(for: browser)
             // Over the column, halfway down; or over the bar across the top;
             // or, "overField", over the middle of the field being typed in.
             var inWindow = browser.prefs.sidebar
@@ -2521,7 +2521,7 @@ final class Bench {
                 cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: x)
                 cg.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(x))
                 guard let event = NSEvent(cgEvent: cg) else { return }
-                let kept = SpaceSwipe.shared.feed(event, in: window, at: inWindow)
+                let kept = browser.windows.swipes.feed(event, in: window, at: inWindow)
                 taken.append("\(phase)/\(momentum):\(kept ? "taken" : "let")")
             }
             let starts = SwipeGlide.started
@@ -2593,7 +2593,7 @@ final class Bench {
                 DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000 + every * Double(glide) + swipeAfter) {
                     guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0),
                           let carrier = NSEvent(cgEvent: cg) else { return }
-                    let kept = SpaceSwipe.shared.feedSwipe(dx < 0 || dy < 0 ? -1 : 1, carrier: carrier, in: window, at: inWindow)
+                    let kept = browser.windows.swipes.feedSwipe(dx < 0 || dy < 0 ? -1 : 1, carrier: carrier, in: window, at: inWindow)
                     taken.append("swipe:\(kept ? "taken" : "let")")
                 }
             }
@@ -4808,7 +4808,7 @@ final class Bench {
                 cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(y))
                 cg.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(x))
                 guard let event = NSEvent(cgEvent: cg) else { return }
-                if !SpaceSwipe.shared.feed(event, in: window, at: point) {
+                if !browser.windows.swipes.feed(event, in: window, at: point) {
                     frame.hitTest(frame.convert(point, from: nil))?.scrollWheel(with: event)
                 }
                 look()
@@ -6098,18 +6098,18 @@ final class Bench {
                             }
                         }
                         // Slid in through the map, as on screen.
-                        SpaceSwipe.glidesHidden = true
+                        browser.windows.swipes.glidesHidden = true
                         browser.switchSpace(index: (request["index"] as? Int ?? 1) - 1)
-                        SpaceSwipe.glidesHidden = false
+                        browser.windows.swipes.glidesHidden = false
                         if atLanding { return }
                     case "swipe":
                         let dx = request["dx"] as? Double ?? -160
-                        SpaceSwipe.shared.start(for: browser)
-                        SpaceSwipe.shared.began()
+                        browser.windows.swipes.start(for: browser)
+                        browser.windows.swipes.began()
                         for step in 0..<8 {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) / 60) { SpaceSwipe.shared.moved(along: dx / 8) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) / 60) { browser.windows.swipes.moved(along: dx / 8) }
                         }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 8.0 / 60) { SpaceSwipe.shared.ended() }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 8.0 / 60) { browser.windows.swipes.ended() }
                     default: break
                     }
                 }
@@ -6282,20 +6282,20 @@ final class Bench {
                 // first eight, then let go: the next space coming in, as a
                 // hand brings it (dx, default -160).
                 let dx = request["dx"] as? Double ?? -160
-                SpaceSwipe.shared.start(for: browser)
-                SpaceSwipe.shared.began()
+                browser.windows.swipes.start(for: browser)
+                browser.windows.swipes.began()
                 for step in 0..<8 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + every * Double(step)) {
-                        SpaceSwipe.shared.moved(along: dx / 8)
+                        browser.windows.swipes.moved(along: dx / 8)
                     }
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + every * 8) { SpaceSwipe.shared.ended() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + every * 8) { browser.windows.swipes.ended() }
             case "space":
                 // ⌃N to the Nth space ("index", from 1), as the key makes it,
                 // slid in as on screen.
-                SpaceSwipe.glidesHidden = true
+                browser.windows.swipes.glidesHidden = true
                 browser.switchSpace(index: (request["index"] as? Int ?? 1) - 1)
-                SpaceSwipe.glidesHidden = false
+                browser.windows.swipes.glidesHidden = false
             default: break
             }
 
@@ -7158,24 +7158,24 @@ final class Bench {
                 guard browser.makingSpace else { answer(["error": "no card for a new space"]); return }
                 browser.cancelSpaceCreation()
                 let back = browser.spaces.firstIndex { $0.id == browser.spaceID } ?? 0
-                SpaceSwipe.shared.slide(browser, to: back, from: browser.spaces.count)
+                browser.windows.swipes.slide(browser, to: back, from: browser.spaces.count)
             case "swipe":
                 // Two fingers sideways over the column, as the swipe reads
                 // them — the trackpad's own events can't reach a probe in the back.
                 let dx = request["dx"] as? Double ?? -120
-                SpaceSwipe.shared.start(for: browser)
-                SpaceSwipe.shared.began()
-                for _ in 0..<12 { SpaceSwipe.shared.moved(along: dx / 12) }
-                SpaceSwipe.shared.ended()
+                browser.windows.swipes.start(for: browser)
+                browser.windows.swipes.began()
+                for _ in 0..<12 { browser.windows.swipes.moved(along: dx / 12) }
+                browser.windows.swipes.ended()
             case "hold":
                 // The fingers down and DX along, not yet let go — for a look
                 // at the column mid-swipe.
                 let dx = request["dx"] as? Double ?? -120
-                SpaceSwipe.shared.start(for: browser)
-                SpaceSwipe.shared.began()
-                for _ in 0..<12 { SpaceSwipe.shared.moved(along: dx / 12) }
+                browser.windows.swipes.start(for: browser)
+                browser.windows.swipes.began()
+                for _ in 0..<12 { browser.windows.swipes.moved(along: dx / 12) }
             case "release":
-                SpaceSwipe.shared.ended()
+                browser.windows.swipes.ended()
             case "move":
                 if let index = request["index"] as? Int { browser.moveSpace(browser.spaceID, to: index - 1) }
             case "signins":

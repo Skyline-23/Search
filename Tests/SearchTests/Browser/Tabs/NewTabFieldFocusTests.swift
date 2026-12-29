@@ -386,7 +386,7 @@ final class NewTabFieldFocusTests: XCTestCase {
     func testCancellingAStrokeAfterTheBlankFadeRestoresFocusWhenTheRowsStop() async throws {
         try await withBlankInLastSpace { browser, window, blank in
             stroke(-160)
-            let swipe = SpaceSwipe.shared
+            let swipe = registry.swipes
             swipe.began()
             swipe.moved(along: -15)
             XCTAssertTrue(swipe.fingersHold(browser))
@@ -415,7 +415,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             browser.goToSpace(home)
             // Take the rows before the return glide reaches halfway.
-            let swipe = SpaceSwipe.shared
+            let swipe = registry.swipes
             swipe.began()
             swipe.moved(along: 15)
             XCTAssertTrue(swipe.fingersHold(browser))
@@ -628,17 +628,17 @@ final class NewTabFieldFocusTests: XCTestCase {
         let prefs = browser.prefs
         let saved = (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces, prefs.addressLine)
         let reflow = prefs.liveReflow
-        let motion = (Motion.instant, Motion.testReduceMotion, SpaceSwipe.glidesHidden)
+        let motion = (Motion.instant, Motion.testReduceMotion, registry.swipes.glidesHidden)
         let spaces = browser.spaces
         let other = UUID()
         defer {
             prefs.liveReflow = reflow
-            (Motion.instant, Motion.testReduceMotion, SpaceSwipe.glidesHidden) = motion
+            (Motion.instant, Motion.testReduceMotion, registry.swipes.glidesHidden) = motion
             (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces, prefs.addressLine) = saved
             browser.spaces = spaces
         }
         (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces) = (true, true, true, false, false)
-        (Motion.instant, Motion.testReduceMotion, SpaceSwipe.glidesHidden) = (false, false, true)
+        (Motion.instant, Motion.testReduceMotion, registry.swipes.glidesHidden) = (false, false, true)
         browser.spaces = [browser.space, Space(id: other, name: "Two", colour: 2)]
         let web = try XCTUnwrap(browser.active)
         web.go(to: URL(string: "about:blank")!)
@@ -656,7 +656,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             window.contentView = nil
             window.close()
         }
-        SpaceSwipe.shared.start(for: browser)
+        registry.swipes.start(for: browser)
         let blank = Tab()
         browser.parked[other] = Parked(tabs: [blank], active: blank.id)
         content.layoutSubtreeIfNeeded()
@@ -705,7 +705,7 @@ final class NewTabFieldFocusTests: XCTestCase {
     }
 
     private func stroke(_ distance: CGFloat) {
-        let swipe = SpaceSwipe.shared
+        let swipe = registry.swipes
         // Each test stroke is deliberate, outside the previous stroke’s
         // interval for ignoring the hand coming back.
         swipe.began(at: .distantFuture)

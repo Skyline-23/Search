@@ -30,15 +30,15 @@ final class OneWindowGlideTests: XCTestCase {
         let made = Profiles.shared.add(named: "Glide \(reduced)")
         addTeardownBlock { Profiles.shared.delete(made.id) }
         let prefs = Shared.prefs
-        let (oneWindow, spaces, glides) = (prefs.profilesInOneWindow, prefs.usesSpaces, SpaceSwipe.glidesHidden)
+        let (oneWindow, spaces, glides) = (prefs.profilesInOneWindow, prefs.usesSpaces, Shared.windows.swipes.glidesHidden)
         addTeardownBlock {
             prefs.profilesInOneWindow = oneWindow
             prefs.usesSpaces = spaces
-            SpaceSwipe.glidesHidden = glides
+            Shared.windows.swipes.glidesHidden = glides
         }
         prefs.profilesInOneWindow = true
         prefs.usesSpaces = true
-        SpaceSwipe.glidesHidden = true
+        Shared.windows.swipes.glidesHidden = true
         // Back: from the new profile, the last, to the first's space.
         let (from, to) = back ? (made.home, Space.firstID) : (Space.firstID, made.home)
         let a = Browser(record: WindowRecord(space: from))
