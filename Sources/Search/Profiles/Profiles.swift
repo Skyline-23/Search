@@ -100,71 +100,12 @@ final class Profiles: ObservableObject {
         if (try? data.write(to: Profiles.file, options: .atomic)) != nil { Backups.wrote(Profiles.file, data) }
     }
 
-    // MARK: - what each holds
-
-    /// Each profile's own store, made once: WebKit shares processes between
-    /// views that ask for the same store object.
-    private static var stores: [UUID: WKWebsiteDataStore] = [:]
-
-    /// The cookies and sign-ins its spaces share. Personal's is the store
-    /// there always was; any other's is WebKit's store under the profile's
-    /// own identifier.
-    static func store(_ id: UUID) -> WKWebsiteDataStore {
-        if id == Profile.personalID {
-            let shared = Store.websites
-            BrowserProxy.shared.attach(shared, profile: id)
-            return shared
-        }
-        if let made = stores[id] { return made }
-        let made = WKWebsiteDataStore(forIdentifier: id)
-        if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
-        BrowserProxy.shared.attach(made, profile: id)
-        stores[id] = made
-        return made
-    }
-
-    /// The profile stores made so far, Personal's aside.
-    static var madeStores: [WKWebsiteDataStore] { Array(stores.values) }
-
-    /// The profile whose own store this is, if it is one: Personal's is the
-    /// store there always was, any other's is held by identifier. A test
-    /// run's Personal store is made by identifier each time it is asked for,
-    /// so it is recognised by that too, not by the object alone.
-    static func profile(of store: WKWebsiteDataStore) -> UUID? {
-        guard store.isPersistent else { return nil }
-        if let id = store.identifier {
-            if Store.testing, !Store.ownContainer, id == Store.probeStore(1) { return Profile.personalID }
-            if let profile = stores.first(where: { $0.value === store })?.key { return profile }
-            return Profiles.shared.list.first { $0.id == id }?.id
-        }
-        // The default store: there was one before profiles, and it is
-        // Personal's still.
-        return Profile.personalID
-    }
-
-    private static var histories: [UUID: History] = [:]
-    private static var bookmarkLists: [UUID: Bookmarks] = [:]
-
-    /// Its history: Personal's in history.json, as always; another's in a
-    /// file of its own.
-    static func history(_ id: UUID) -> History {
-        if let made = histories[id] { return made }
-        let made = History(file: id == Profile.personalID ? "history.json" : "history-\(id.uuidString).json")
-        histories[id] = made
-        return made
-    }
-
-    /// Quitting: every history made so far, written now.
-    static func flushHistories() {
-        for history in histories.values { history.flush() }
-    }
-
-    static func bookmarks(_ id: UUID) -> Bookmarks {
-        if let made = bookmarkLists[id] { return made }
-        let made = Bookmarks(file: id == Profile.personalID ? "bookmarks.json" : "bookmarks-\(id.uuidString).json")
-        bookmarkLists[id] = made
-        return made
-    }
+    // Process entry points used by app commands, sync and WebKit.
+    // Windows and tabs receive their directory when they are made.
+    static func store(_ id: UUID) -> WKWebsiteDataStore { Shared.directory.websites.profile(id) }
+    static func profile(of store: WKWebsiteDataStore) -> UUID? { Shared.directory.profile(of: store) }
+    static func history(_ id: UUID) -> History { Shared.directory.libraries.history(.profile(id)) }
+    static func bookmarks(_ id: UUID) -> Bookmarks { Shared.directory.libraries.bookmarks(id) }
 
     // MARK: - making, renaming, deleting
 
@@ -241,16 +182,11 @@ final class Profiles: ObservableObject {
         // Their tabs and pins as Backups kept them go too.
         Backups.forget(spaces: gone.map(\.id))
         if #available(macOS 15.4, *) { Extensions.forgetProfile(id) }
-        Spaces.eraseStore(Profiles.stores.removeValue(forKey: id), id: id)
+        Shared.directory.websites.eraseProfile(id)
         SharedSignIns.forget(profile: id)
-        Profiles.histories.removeValue(forKey: id)?.retire()
-        Profiles.bookmarkLists.removeValue(forKey: id)?.retire()
+        Shared.directory.libraries.retire(profile: id)
         Archive.forget(profile: id)
         ClosedWindows.forget(profileID: id)
-        // Never opened this run: their files go all the same.
-        for name in ["history-\(id.uuidString).json", "bookmarks-\(id.uuidString).json"] {
-            Disk.remove(Store.file(name))
-        }
         Shared.fetches.retire(profile: id)
         Store.settings.removeObject(forKey: "space.current.\(id.uuidString)")
         list.removeAll { $0.id == id }

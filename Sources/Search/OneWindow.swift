@@ -404,7 +404,7 @@ extension Browser {
     /// profiles in one window every profile's, profile by profile.
     var everySpace: [Space] {
         guard merges else { return spaces }
-        let rows = windows.spaceRows.fresh()
+        let rows = directory.rows.fresh()
         return profileStores.profiles.list.flatMap { $0.id == profileID ? spaces : rows[$0.id] ?? [] }
     }
 
@@ -415,7 +415,7 @@ extension Browser {
         guard prefs.spaceButtonsEveryProfile, merges else { return spaces }
         // everySpace's list, but the other profiles' from what was last read:
         // the row is drawn on every hover, and everySpace reads the file.
-        return profileStores.profiles.list.flatMap { $0.id == profileID ? spaces : windows.spaceRows.spaces(for: $0.id) }
+        return profileStores.profiles.list.flatMap { $0.id == profileID ? spaces : directory.rows.spaces(for: $0.id) }
     }
 
     /// With profiles in one window, the profile before this window's (-1) or

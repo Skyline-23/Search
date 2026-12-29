@@ -12,12 +12,12 @@ extension PageServices {
         // shy tab gets its own store, which exists only while it does — its own
         // cookies, its own sign-ins, and nothing left behind when it closes.
         // With spaces on, each space's tabs share a store of that space's.
-        config.websiteDataStore = store ?? (shy ? .nonPersistent() : Spaces.store(for: space ?? Spaces.current))
+        config.websiteDataStore = store ?? (shy ? .nonPersistent() : directory.store(for: space ?? directory.current))
         // A private tab's store is made right here and is in no list, so the
         // proxy is put on it here too, or a private tab alone would go direct.
         if shy {
             let own = config.websiteDataStore
-            web.proxy().attach(own, profile: Spaces.profile(of: space ?? Spaces.current), private: true)
+            web.proxy().attach(own, profile: directory.profile(of: space ?? directory.current), private: true)
         }
         // Web notifications go through the store (see Notifications.swift);
         // a private tab's is left without, and a page there is refused.
@@ -30,10 +30,10 @@ extension PageServices {
         // The controller has to be there when the view is made; it can't be
         // added after.
         if #available(macOS 15.4, *) {
-            let id = space.map(Spaces.profile(of:))
-                ?? store.flatMap(Profiles.profile(of:))
-                ?? store?.identifier.map(Spaces.profile(of:))
-                ?? Spaces.profile(of: Spaces.current)
+            let id = space.map(directory.profile(of:))
+                ?? store.flatMap(directory.profile(of:))
+                ?? store?.identifier.map(directory.profile(of:))
+                ?? directory.profile(of: directory.current)
             let owner = Extensions.of(id)
             if !shy || owner.contexts.values.contains(where: \.hasAccessToPrivateData) { owner.attach(config) }
         }

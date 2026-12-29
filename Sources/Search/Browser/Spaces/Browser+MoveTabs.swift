@@ -31,7 +31,7 @@ extension Browser {
             if front { self.switchSpace(to: id) }
             then?()
         }
-        guard !tab.shy, tab.store !== Spaces.store(for: id) else {
+        guard !tab.shy, tab.store !== directory.store(for: id) else {
             complete()
             return
         }
@@ -72,7 +72,7 @@ extension Browser {
             guard let self, self.spaceID == from else { return }
             self.finishGroupMove(group, members.filter { tab in self.tabs.contains { $0.id == tab.id } }, to: destination)
         }
-        let store = Spaces.store(for: target)
+        let store = directory.store(for: target)
         guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
         // Any page with something typed and not sent, asked once.
         var unsaved = false
@@ -153,7 +153,7 @@ extension Browser {
             self.announce("Moved \(folder.name) to \(destination.name)")
             then?()
         }
-        let store = Spaces.store(for: target)
+        let store = directory.store(for: target)
         guard movable.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
         var unsaved = false
         let asked = DispatchGroup()
@@ -204,7 +204,7 @@ extension Browser {
             self.announce("Moved \(going.count) tabs to \(destination.name)")
             then?()
         }
-        let store = Spaces.store(for: id)
+        let store = directory.store(for: id)
         guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
         var unsaved = false
         let asked = DispatchGroup()
@@ -242,7 +242,7 @@ extension Browser {
             self.finishParkedMove(tab, from: source, to: destination)
             then?()
         }
-        guard !tab.shy, tab.store !== Spaces.store(for: target) else { return complete() }
+        guard !tab.shy, tab.store !== directory.store(for: target) else { return complete() }
         tab.unsaved { unsaved in
             guard unsaved else { return complete() }
             Ask.sure(
@@ -359,7 +359,7 @@ extension Browser {
             }
             self.announce("Moved \(group.name) to \(destination.name)")
         }
-        let store = Spaces.store(for: target)
+        let store = directory.store(for: target)
         guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
         var unsaved = false
         let asked = DispatchGroup()
@@ -474,7 +474,7 @@ extension Browser {
     func followHome(from old: UUID) {
         let home = homeSpaceID
         guard !isPopup, !websitePopup, !prefs.usesSpaces, spaceID == old, home != old,
-              spaces.contains(where: { $0.id == home }), Spaces.store(for: home) === Spaces.store(for: old)
+              spaces.contains(where: { $0.id == home }), directory.store(for: home) === directory.store(for: old)
         else { return }
         let front = activeID
         let groups = tabGroups

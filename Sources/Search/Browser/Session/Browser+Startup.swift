@@ -54,7 +54,7 @@ extension Browser {
             // The space you were in, when there are spaces (see Spaces.swift).
             spaceID = shown
         }
-        if record == nil { Spaces.current = spaceID }
+        if record == nil { directory.current = spaceID }
         // A website pop-up holds only the page WebKit hands over: no pins,
         // restored tabs or warm pages from other spaces.
         guard !websitePopup, !privateWindow else { return }

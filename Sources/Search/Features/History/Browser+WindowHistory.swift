@@ -88,7 +88,7 @@ extension Browser {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
-        for store in Spaces.stores(of: profileID) {
+        for store in directory.stores(of: profileID) {
             SessionCookies.forget(store)
             cleared.enter()
             store.removeData(ofTypes: types, modifiedSince: .distantPast) {
@@ -117,7 +117,7 @@ extension Browser {
             WKWebsiteDataTypeFetchCache,
         ]
         let cleared = DispatchGroup()
-        for store in Spaces.stores(of: profileID) {
+        for store in directory.stores(of: profileID) {
             cleared.enter()
             store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
@@ -144,11 +144,11 @@ extension Browser {
         if let space {
             profileStores.history(space).forget(since: cutoff)
             // The spaces that write to that history: it alone, or the ones signed in together.
-            forgotten = Spaces.ownsStore(space) ? [space] : all.filter { !Spaces.ownsStore($0) }
+            forgotten = directory.ownsStore(space) ? [space] : all.filter { !directory.ownsStore($0) }
         } else {
             forgotten = all
             // Everywhere you have been: the signed-out spaces' own histories too.
-            for history in Spaces.histories(of: profileID) { history.forget(since: cutoff) }
+            for history in directory.histories(of: profileID) { history.forget(since: cutoff) }
             // The tabs Search closed by itself are pages you have been to.
             archive.clear(since: cutoff)
             // And so are the tabs and windows you closed (#749): this
@@ -195,9 +195,9 @@ extension Browser {
     /// the one history, so nothing is shown to choose from.
     var historyScopes: [(space: UUID, name: String)] {
         guard prefs.usesSpaces else { return [] }
-        let apart = spaces.filter { Spaces.ownsStore($0.id) }
+        let apart = spaces.filter { directory.ownsStore($0.id) }
         guard !apart.isEmpty else { return [] }
-        let shared = spaces.filter { !Spaces.ownsStore($0.id) }
+        let shared = spaces.filter { !directory.ownsStore($0.id) }
         let first = shared.first.map { [(space: $0.id, name: shared.map(\.name).joined(separator: ", "))] } ?? []
         return first + apart.map { (space: $0.id, name: $0.name) }
     }

@@ -52,7 +52,7 @@ struct WindowDependencies {
 extension AppDependencies {
     func window(for record: WindowRecord?, in windows: Browsers) -> WindowDependencies {
         let shown = record?.space ?? defaults.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID
-        return WindowDependencies(windows: windows, shown: shown, profile: profile(shown), preferences: preferences,
+        return WindowDependencies(windows: windows, shown: shown, profile: profile(directory, shown), preferences: preferences,
                                   defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
                                   automation: automation, signIn: signIn(), addressWorker: makeAddressWorker(),
                                   pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)

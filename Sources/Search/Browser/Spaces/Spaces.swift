@@ -130,12 +130,12 @@ enum Spaces {
     static func read(profile: UUID) -> [Space] { layout().spaces(for: profile) }
 
     @MainActor static func cached(profile: UUID) -> [Space] {
-        Shared.spaceRows.spaces(for: profile)
+        Shared.directory.rows.spaces(for: profile)
     }
 
     /// A profile made, deleted or given another home can change the
     /// order without a write to the spaces file.
-    @MainActor static func forgetCached() { Shared.spaceRows.invalidate() }
+    @MainActor static func forgetCached() { Shared.directory.rows.invalidate() }
 
     /// spaces.json as it is. One that is there but doesn't read is not no
     /// spaces (idea 1458): read as none, every space but the first was gone
@@ -156,72 +156,53 @@ enum Spaces {
             ?? (profile == Profile.personalID ? Space.firstID : other ?? Space.firstID)
     }
 
-    /// The whole list, every profile's spaces.
-    static func write(_ spaces: [Space]) {
-        guard let data = try? JSONEncoder().encode(spaces) else { return }
+    static func persist(_ spaces: [Space]) -> Bool {
+        guard let data = try? JSONEncoder().encode(spaces) else { return false }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         Backups.before(replacing: file, with: data.count)
         if (try? data.write(to: file, options: .atomic)) != nil { Backups.wrote(file, data) }
-        MainActor.assumeIsolated {
-            known = Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            forgetCached()
-        }
-        // Every window's list follows (see Browser.init).
-        NotificationCenter.default.post(name: changed, object: spaces)
+        return true
     }
 
-    /// One profile's spaces as a window now has them, in their order: the
-    /// other profiles' are kept as the file has them.
+    static func write(_ spaces: [Space]) {
+        MainActor.assumeIsolated { Shared.directory.replace(spaces) }
+    }
+
     static func write(_ spaces: [Space], profile: UUID) {
-        let mine = spaces.map { space -> Space in
-            var space = space
-            space.profile = profile == Profile.personalID ? nil : profile
-            return space
-        }
-        write(read().filter { $0.profileID != profile } + mine)
+        MainActor.assumeIsolated { Shared.directory.save(spaces, profile: profile) }
     }
 
     /// The list of spaces changed, in one window or another.
     static let changed = Notification.Name("SearchSpacesChanged")
 
-    /// The space new tabs are made in: the one on screen.
-    @MainActor static var current = Space.firstID
-
-    /// Each space's store, made once: WebKit shares processes between views
-    /// that ask for the same store object.
-    @MainActor private static var stores: [UUID: WKWebsiteDataStore] = [:]
-    /// Every space of every profile by its id, as the file last had them:
-    /// which profile each is in, and whether it shares that profile's store.
-    @MainActor static var known: [UUID: Space] = Dictionary(read().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-
-    /// The profile a space is in: Personal for one that isn't known.
-    @MainActor static func profile(of id: UUID) -> UUID { known[id]?.profileID ?? Profile.personalID }
-
-    /// The store a space's tabs use: its profile's — Personal's being the
-    /// store there always was — for the first space of each profile and any
-    /// space made signed in with the others; a store of its own otherwise.
-    @MainActor static func store(for id: UUID) -> WKWebsiteDataStore {
-        guard ownsStore(id) else { return Profiles.store(profile(of: id)) }
-        return storeOfItsOwn(id)
+    /// Adapters for process-wide callbacks that have no window. The
+    /// directory owns the identity map used by live tabs and sync.
+    @MainActor static var current: UUID {
+        get { Shared.directory.current }
+        set { Shared.directory.current = newValue }
     }
 
-    /// The store a signed-out space keeps, made once: the same one comes
-    /// back if the space is signed out again after being signed in.
-    @MainActor static func storeOfItsOwn(_ id: UUID) -> WKWebsiteDataStore {
-        if let made = stores[id] { return made }
-        let made = WKWebsiteDataStore(forIdentifier: id)
-        if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
-        BrowserProxy.shared.attach(made, profile: profile(of: id))
-        stores[id] = made
-        return made
+    @MainActor static var known: [UUID: Space] {
+        get { Shared.directory.known }
+        set { Shared.directory.known = newValue }
     }
 
-    /// A space signed back in with the others: what it kept alone is gone,
-    /// its cookies, sign-ins, storage and caches emptied, and the store kept
-    /// for a later sign-out rather than removed — WebKit won't remove one
-    /// this run may still hold. Downloads that used it go, as Delete's do.
-    @MainActor static func wipeStoreOfItsOwn(_ id: UUID) {
-        let store = storeOfItsOwn(id)
+    @MainActor static func profile(of id: UUID) -> UUID { Shared.directory.profile(of: id) }
+    @MainActor static func store(for id: UUID) -> WKWebsiteDataStore { Shared.directory.store(for: id) }
+    @MainActor static func ownsStore(_ id: UUID) -> Bool { Shared.directory.ownsStore(id) }
+    @MainActor static func owner(of store: WKWebsiteDataStore) -> UUID? { Shared.directory.websites.owner(of: store) }
+    @MainActor static func ownStores(of profile: UUID) -> [(id: UUID, store: WKWebsiteDataStore)] {
+        Shared.directory.ownStores(of: profile)
+    }
+    @MainActor static func history(for id: UUID) -> History { Shared.directory.history(for: id) }
+    @MainActor static func histories(of profile: UUID) -> [History] { Shared.directory.histories(of: profile) }
+    @MainActor static var everyStore: [WKWebsiteDataStore] { Shared.directory.websites.all }
+    @MainActor static func stores(of profile: UUID) -> [WKWebsiteDataStore] { Shared.directory.stores(of: profile) }
+    @MainActor static func erase(_ id: UUID) { Shared.directory.eraseSpace(id) }
+
+    /// Empty a signed-out space as it rejoins its profile. Keep the store
+    /// for a future sign-out since WebKit can still hold this one.
+    @MainActor static func wipe(_ store: WKWebsiteDataStore, id: UUID) {
         SessionCookies.forget(identifier: id)
         SharedSignIns.forget(identifier: id)
         Shared.windows.all.first?.forgetDownloads(of: store)
@@ -229,119 +210,6 @@ enum Spaces {
         store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
-        }
-    }
-
-    /// Whether a space is signed out of the others, with a store of its own:
-    /// any but the first space of a profile and the ones made signed in with
-    /// it. A space that became the home when the first was deleted keeps the
-    /// store it had: one of its own is marked so (sharesSignIns false).
-    @MainActor static func ownsStore(_ id: UUID) -> Bool {
-        let space = known[id]
-        let profile = space?.profileID ?? Profile.personalID
-        return !(id == Space.firstID || space?.sharesSignIns == true
-            || (profile != Profile.personalID && Profiles.shared.profile(profile).home == id && space?.sharesSignIns == nil))
-    }
-
-    /// The space whose own store this is, if it is one.
-    @MainActor static func owner(of store: WKWebsiteDataStore) -> UUID? {
-        stores.first { $0.value === store }?.key
-    }
-
-    /// The stores of a profile's spaces signed out of the others, made so
-    /// far: the ones a shared site's cookies are copied into. A store never
-    /// opened this run isn't made here; it is seeded when its first page
-    /// loads (SharedSignIns.beforeLoad).
-    @MainActor static func ownStores(of profile: UUID) -> [(id: UUID, store: WKWebsiteDataStore)] {
-        stores.compactMap { id, store in
-            guard known[id]?.profileID == profile, ownsStore(id) else { return nil }
-            return (id, store)
-        }
-    }
-
-    @MainActor private static var histories: [UUID: History] = [:]
-
-    /// Where a space's pages are remembered: its profile's history, or for
-    /// a space signed out of the others, a history of its own, so what is
-    /// visited there never comes up in another space's suggestions (#758).
-    @MainActor static func history(for id: UUID) -> History {
-        guard ownsStore(id) else { return Profiles.history(profile(of: id)) }
-        if let made = histories[id] { return made }
-        let made = History(file: historyFile(id))
-        histories[id] = made
-        return made
-    }
-
-    /// Once, the first launch since 1.0.16 gave each signed-out space a
-    /// history of its own (#1166): what its profile's history held, copied
-    /// into each signed-out space there is now. Before, every space saw it
-    /// all, and since, those spaces started empty (#1325). Only the shared
-    /// history is copied, into them: what a signed-out space visited alone
-    /// never goes anywhere else. Spaces made after this start empty.
-    @MainActor static func seedHistories() {
-        guard !Store.settings.bool(forKey: "history.spacesSeeded") else { return }
-        Store.settings.set(true, forKey: "history.spacesSeeded")
-        for space in read() where ownsStore(space.id) {
-            history(for: space.id).takeAll(from: Profiles.history(space.profileID))
-        }
-    }
-
-    /// Every history a profile's spaces write to: its own, then each
-    /// signed-out space's.
-    @MainActor static func histories(of profile: UUID) -> [History] {
-        [Profiles.history(profile)] + read(profile: profile).filter { ownsStore($0.id) }.map { history(for: $0.id) }
-    }
-
-    /// Quitting: every space's own history made so far, written now.
-    @MainActor static func flushHistories() {
-        for history in histories.values { history.flush() }
-    }
-
-    private static func historyFile(_ id: UUID) -> String { "history-space-\(id.uuidString).json" }
-
-    /// The shared store and every space's own made so far. Not a private
-    /// tab's: each has a store of its own, out of this list on purpose, so
-    /// tracking prevention stays on there whatever the switch says.
-    @MainActor static var everyStore: [WKWebsiteDataStore] {
-        [Store.websites] + Profiles.madeStores + stores.values
-    }
-
-    /// The stores one profile's tabs use: its own and its spaces' own.
-    @MainActor static func stores(of profile: UUID) -> [WKWebsiteDataStore] {
-        var found: [WKWebsiteDataStore] = [Profiles.store(profile)]
-        for space in read(profile: profile) {
-            let store = store(for: space.id)
-            if !found.contains(where: { $0 === store }) { found.append(store) }
-        }
-        return found
-    }
-
-    /// A space's store and everything in it, gone. What it holds — cookies,
-    /// sign-ins, storage, caches — is emptied at once. The store itself
-    /// WebKit won't remove while this run still holds on to it, however
-    /// closed its tabs, so it is written down and removed at the next
-    /// launch if the tries in between don't manage.
-    @MainActor static func erase(_ id: UUID) {
-        guard id != Space.firstID else { return }
-        // And once more a moment later, for what its closing tabs were
-        // still writing — the cache of the page on screen, for one.
-        let store = store(for: id)
-        // The space's downloads would have kept its store, and asked with
-        // its cookies again: they go with it.
-        stores[id] = nil
-        eraseStore(store, id: id)
-        // Its history goes with its cookies, opened this run or not.
-        forgetHistoryOfItsOwn(id)
-    }
-
-    /// A space signed back in with the others, or deleted: the history it
-    /// kept alone is emptied and its file removed, so what was visited
-    /// signed out never comes up again.
-    @MainActor static func forgetHistoryOfItsOwn(_ id: UUID) {
-        if let history = histories.removeValue(forKey: id) {
-            history.retire()
-        } else {
-            Disk.remove(Store.file(historyFile(id)))
         }
     }
 
@@ -497,7 +365,7 @@ extension Browser {
     /// Another profile's space too, on the way to it (SpaceSwipe.leave).
     var washSpace: Space {
         spaceHeading.flatMap { id in
-            spaces.first { $0.id == id } ?? spaceMotion.beyond.values.first { $0.space.id == id }?.space ?? Spaces.known[id]
+            spaces.first { $0.id == id } ?? spaceMotion.beyond.values.first { $0.space.id == id }?.space ?? directory.known[id]
         } ?? space
     }
 
@@ -530,7 +398,7 @@ extension Browser {
         // Here now, or somewhere else after all: the wash goes by spaceID again.
         if spaceHeading != nil { spaceHeading = nil }
         guard showsSpaces else { return }
-        if merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil {
+        if merges, !spaces.contains(where: { $0.id == id }), directory.known[id] != nil {
             windows.join(space: id, from: self, arriving: step)
             // Gone to another profile's window, this one stays on screen
             // until that one is drawn — a moment, more for a window made
@@ -606,7 +474,7 @@ extension Browser {
         tabGroups = parked[id]?.groups ?? []
         // The space new pages are made in, when this is the window in front;
         // and the one to come back to, when this is the oldest window.
-        if windows.front === self || windows.front == nil { Spaces.current = id }
+        if windows.front === self || windows.front == nil { directory.current = id }
         // The oldest window's space is the one the app comes back to; each
         // profile's last space, the one a window of it opens at.
         if windows.primary === self { Store.settings.set(id.uuidString, forKey: "space.current") }
@@ -783,7 +651,7 @@ extension Browser {
             // Another profile's, in full screen: this column slides out on
             // Core Animation, and the switch comes a turn later, under it.
             // Only where switchSpace joins it: never rows parked for no switch.
-            if let step, merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil,
+            if let step, merges, !spaces.contains(where: { $0.id == id }), directory.known[id] != nil,
                ColumnCarry.start(self, step: step, speed: nil) {
                 ColumnCarry.afterTurn(self) { SpaceSwipe.switchProfile(self, to: id, arriving: step) }
                 return
@@ -852,14 +720,14 @@ extension Browser {
     }
 
     func sharesPinPages(in space: UUID) -> Bool {
-        Spaces.profile(of: space) == profileID && !Spaces.ownsStore(space)
+        directory.profile(of: space) == profileID && !directory.ownsStore(space)
     }
 
     private func pinStoresMatch(_ source: Tab, _ destination: Tab) -> Bool {
         if source.store === destination.store { return true }
         // A pin can cross between an extension and a website. Its live
         // tab then uses a different configuration from the other row's pin.
-        let profileStore = Profiles.store(profileID)
+        let profileStore = directory.websites.profile(profileID)
         func usesExpectedStore(_ tab: Tab) -> Bool {
             if tab.store === profileStore { return true }
             guard let url = tab.pending ?? tab.pageAddress,
@@ -876,7 +744,7 @@ extension Browser {
     /// the page that is running is the one to keep. That row holds it from
     /// then on, and it goes on with you from there.
     private func ownedPins(in owner: UUID, matching incoming: [UUID: Tab]) -> SharedPinSources {
-        guard sharesPinPages(in: owner) || Spaces.known[owner] == nil else { return [:] }
+        guard sharesPinPages(in: owner) || directory.known[owner] == nil else { return [:] }
         if owner != spaceID, parked[owner] == nil, spaces.contains(where: { $0.id == owner }) {
             parked[owner] = loadRow(owner)
         }
@@ -1099,7 +967,7 @@ extension Browser {
         // position. A newly made space belongs at the right-hand end, even
         // after the home has been moved away from the start.
         spaces.append(made)
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
         if let after {
             after(made)
         } else {
@@ -1112,7 +980,7 @@ extension Browser {
         guard let from = spaces.firstIndex(where: { $0.id == id }), spaces.indices.contains(index), from != index else { return }
         spaces.move(fromOffsets: IndexSet(integer: from), toOffset: index > from ? index + 1 : index)
         Store.settings.set(true, forKey: "spaces.orderKept")
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     /// "New Space…": the card for a new space, in the column or the bar.
@@ -1154,13 +1022,13 @@ extension Browser {
     func renameSpace(_ id: UUID, to name: String) {
         guard let at = spaces.firstIndex(where: { $0.id == id }), !name.isEmpty else { return }
         spaces[at].name = name
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     func setSpaceIcon(_ id: UUID, to icon: String) {
         guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[at].icon = icon
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     func setSpaceColour(_ id: UUID, to colour: Int) {
@@ -1168,7 +1036,7 @@ extension Browser {
         spaces[at].colour = colour
         // A colour picked is the colour wanted: the gradient goes.
         spaces[at].gradient = nil
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     /// The space's gradient, or none to go back to its colour. One that
@@ -1178,7 +1046,7 @@ extension Browser {
         let gradient = gradient.flatMap { $0.usable ? $0 : nil }
         guard spaces[at].gradient != gradient else { return }
         spaces[at].gradient = gradient
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     /// How strongly the space's colour or gradient washes the chrome.
@@ -1188,13 +1056,13 @@ extension Browser {
         let kept: SpaceStrength? = strength == .subtle ? nil : strength
         guard spaces[at].strength != kept else { return }
         spaces[at].strength = kept
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     func setSpaceDownloads(_ id: UUID, to folder: URL?) {
         guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[at].downloads = folder?.path
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
     }
 
     /// The space's sign-ins, changed from its menu. A store is bound to a
@@ -1205,10 +1073,10 @@ extension Browser {
     func setSpaceSignIns(_ id: UUID, to shared: Bool) {
         guard id != Space.firstID,
               let at = spaces.firstIndex(where: { $0.id == id }),
-              Spaces.ownsStore(id) != !shared
+              directory.ownsStore(id) != !shared
         else { return }
         spaces[at].sharesSignIns = shared
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
         for window in windows.all where window.profileID == profileID {
             if window.spaceID == id {
                 // The tabs on screen come back at once; the others wait,
@@ -1232,12 +1100,11 @@ extension Browser {
             }
         }
         LittleWindow.rehome(in: id)
-        SidePanelPages.shared.forgetKept()
+        webServices.panels().forgetKept()
         guard shared else { return }
         // Signed in where the others are, nothing of its own is left behind:
         // its cookies and sign-ins go, and the history it kept alone.
-        Spaces.wipeStoreOfItsOwn(id)
-        Spaces.forgetHistoryOfItsOwn(id)
+        directory.clearSeparateStore(id)
     }
 
     /// Sign-ins chosen from the space's menu, after saying what follows:
@@ -1251,7 +1118,7 @@ extension Browser {
                      detail: "It is the first space, where Search keeps the sign-ins it had before spaces. Make a space of its own to start signed out, with its own cookies.")
             return
         }
-        guard Spaces.ownsStore(id) != !shared else { return }
+        guard directory.ownsStore(id) != !shared else { return }
         Ask.sure(
             shared ? "Sign “\(space.name)” In?" : "Sign “\(space.name)” Out?",
             detail: shared
@@ -1288,7 +1155,7 @@ extension Browser {
         guard canDeleteSpace(id) else { return }
         // Asked before the list changes: whether its store is its own or
         // the profile's, which stays.
-        let shared = !Spaces.ownsStore(id)
+        let shared = !directory.ownsStore(id)
         let home = homeSpaceID
         let next = spaces.first { $0.id != id }?.id ?? home
         if spaceID == id { switchSpace(to: id == home ? next : home) }
@@ -1300,7 +1167,7 @@ extension Browser {
             profileStores.profiles.rehome(profileID, to: next)
         }
         spaces.removeAll { $0.id == id }
-        Spaces.write(spaces, profile: profileID)
+        directory.save(spaces, profile: profileID)
         // The first space's session is the one there was before spaces:
         // emptied rather than removed.
         if id == Space.firstID {
@@ -1313,10 +1180,10 @@ extension Browser {
         for other in windows.all where other !== self { other.forget(space: id) }
         windows.pins.forget(id)
         Twins.forget(id)
-        SidePanelPages.shared.forgetKept()
+        webServices.panels().forgetKept()
         // A space signed in with the others has nothing of its own to erase:
         // its cookies are theirs.
-        if !shared { Spaces.erase(id) }
+        if !shared { directory.eraseSpace(id) }
     }
 
     /// Spaces turned off: back to the first one. The others are kept, in

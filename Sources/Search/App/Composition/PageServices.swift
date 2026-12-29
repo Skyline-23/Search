@@ -9,12 +9,14 @@ final class PageServices {
     let prefs: Preferences
     var settings: UserDefaults { prefs.store }
     let web: WebServices
+    let directory: ProfileDirectory
     let turns: LoadTurns
     let views = NSHashTable<PageView>.weakObjects()
     private var reading: AnyCancellable?
 
     init(windows: Browsers, prefs: Preferences, web: WebServices) {
         self.windows = windows
+        directory = windows.application.directory
         self.prefs = prefs
         self.web = web
         turns = LoadTurns(settings: prefs.store)

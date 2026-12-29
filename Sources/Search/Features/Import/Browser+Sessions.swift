@@ -44,7 +44,8 @@ extension Browser {
         }
         if sidebar.spaces.count > 1 || (prefs.usesSpaces && !sidebar.spaces.isEmpty) {
             if !prefs.usesSpaces { prefs.usesSpaces = true }
-            var all = Spaces.read()
+            var all = directory.allSpaces()
+            let initialCount = all.count
             for arc in sidebar.spaces {
                 let profile = profileFor[arc.profile] ?? profileID
                 let mine = all.filter { $0.profileID == profile }
@@ -58,8 +59,8 @@ extension Browser {
                     made += 1
                 }
             }
-            if all.count != Spaces.read().count {
-                Spaces.write(all)
+            if all.count != initialCount {
+                directory.replace(all)
                 spaces = profileStores.spaces()
             }
         } else if let arc = sidebar.spaces.first, let profile = profileFor[arc.profile], profile != profileID {
@@ -76,7 +77,7 @@ extension Browser {
                 spaces[at].icon = arc.symbol
                 spaces[at].colour = arc.colour
                 spaces[at].gradient = arc.gradient
-                Spaces.write(spaces, profile: profileID)
+                directory.save(spaces, profile: profileID)
             }
         }
         // The pins every space showed, from a Search spaces file: shared

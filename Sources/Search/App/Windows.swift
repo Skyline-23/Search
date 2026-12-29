@@ -300,7 +300,6 @@ final class SceneSlot: WindowSlot {
 @MainActor
 final class Browsers {
     let pins: PinLibrary
-    let spaceRows: SpaceRows
     private(set) lazy var liveFolders = LiveFolders(library: pins) { [weak self] in
         self?.application.preferences.showsPinFolders ?? false
     }
@@ -309,13 +308,13 @@ final class Browsers {
     private let build: @MainActor () -> AppDependencies
     private(set) lazy var application = build()
     private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
+    var directory: ProfileDirectory { application.directory }
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 
-    init(pins: PinLibrary, spaceRows: SpaceRows? = nil, records: WindowRecords? = nil, sessions: SessionRows = .disk,
+    init(pins: PinLibrary, records: WindowRecords? = nil, sessions: SessionRows = .disk,
          application: @escaping @MainActor () -> AppDependencies) {
         self.pins = pins
-        self.spaceRows = spaceRows ?? Shared.spaceRows
         self.records = records ?? .disk
         self.sessions = sessions
         build = application
@@ -391,7 +390,7 @@ final class Browsers {
         focus.set(browser)
         // A private window's space is only its profile's home: new pages
         // stay in the space of the regular window you were in.
-        if !browser.privateWindow { Spaces.current = browser.spaceID }
+        if !browser.privateWindow { directory.current = browser.spaceID }
         if #available(macOS 15.4, *) { Extensions.of(browser.profileID).focused(browser) }
     }
 
@@ -409,7 +408,7 @@ final class Browsers {
             if let window = there.window, window.isMiniaturized { window.deminiaturize(nil) }
             return result
         }
-        let made = makeWindow(record: WindowRecord(space: Profiles.shared.profile(profile).home), privateWindow: true)
+        let made = makeWindow(record: WindowRecord(space: directory.profiles.profile(profile).home), privateWindow: true)
         let result = add(made)
         open(made, frame: nil)
         return result
@@ -464,7 +463,7 @@ final class Browsers {
     func newWindow() {
         let prefs = application.preferences
         if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
-            let profile = front?.profileID ?? Spaces.profile(of: Spaces.current)
+            let profile = front?.profileID ?? directory.profile(of: directory.current)
             privateWindow(profile: profile) { $0.newShyTab() }
             return
         }
@@ -484,7 +483,7 @@ final class Browsers {
         }
         // Folded or not as the window it came from, as in Safari and Arc.
         // From a private window, in the space you were last in.
-        var fresh = WindowRecord(space: front.map { $0.privateWindow ? Spaces.current : $0.spaceID } ?? Space.firstID)
+        var fresh = WindowRecord(space: front.map { $0.privateWindow ? directory.current : $0.spaceID } ?? Space.firstID)
         if front?.isPopup == false, front?.folded == true { fresh.folded = true }
         let browser = makeWindow(record: fresh)
         open(browser, frame: nil)
@@ -644,7 +643,7 @@ final class Browsers {
     func window(showing id: UUID) -> Browser? {
         // Before ensureWindow, which brings the windows kept away back:
         // for a choice that opens nowhere, they stay away.
-        guard application.preferences.usesSpaces, let space = Spaces.known[id] else { return nil }
+        guard application.preferences.usesSpaces, let space = directory.known[id] else { return nil }
         return SpaceRoutes.window(for: space, from: ensureWindow())
     }
 
@@ -1241,8 +1240,7 @@ final class Browsers {
         save(now: true)
         // A visit or an icon from the last second or so, still waiting to be
         // written.
-        Profiles.flushHistories()
-        Spaces.flushHistories()
+        directory.libraries.flush()
         application.web.icons.flush()
     }
 
@@ -1308,7 +1306,7 @@ extension Browser {
     var windowName: String {
         let page = active.map { $0.isBlank ? "New Tab" : $0.label } ?? "Window"
         var name = privateWindow ? "\(page) — Private" : prefs.usesSpaces ? "\(page) — \(space.name)" : page
-        if Profiles.shared.several { name += " (\(Profiles.shared.profile(profileID).name))" }
+        if profileStores.profiles.several { name += " (\(profileStores.profiles.profile(profileID).name))" }
         return name
     }
 }

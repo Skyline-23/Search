@@ -19,7 +19,8 @@ struct AppDependencies {
     var signIn: () -> SignInServices
     var makeAddressWorker: () -> any AddressSearching
     var makePageFind: () -> any PageFinding
-    var profile: (UUID) -> ProfileDependencies
+    var directory: ProfileDirectory
+    var profile: (ProfileDirectory, UUID) -> ProfileDependencies
     let otherDevices: (String) -> [Suggestion]
     var launch: FirstWindow
 
@@ -40,7 +41,7 @@ struct AppDependencies {
         historyImport: HistoryImport(worker: HistoryMergeWorker()),
         imports: FileImports(), exports: FileExports(),
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
-        profile: { ProfileDependencies.live(for: Spaces.profile(of: $0)) },
+        directory: Shared.directory, profile: { $0.dependencies(for: $1) },
         otherDevices: { ICloudSync.shared.offers(for: $0) },
         launch: FirstWindow(start: startServices)
     )
@@ -76,7 +77,7 @@ struct AppDependencies {
 
     private static func startServices(_ window: Browser) {
         let prefs = window.prefs
-        Spaces.seedHistories()
+        window.directory.seedHistories(settings: window.defaults)
         window.webServices.shield.enabled = prefs.shielded
         window.webServices.shield.compile()
         window.webServices.portal.setEnabled(prefs.detectsCaptivePortals)

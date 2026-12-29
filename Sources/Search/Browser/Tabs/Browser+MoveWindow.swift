@@ -38,7 +38,7 @@ extension Browser {
         // rebuilt with different sign-ins can lose a draft. A twin brings the
         // other window to this space instead, leaving the page here.
         let from = spaceID, to = target?.spaceID ?? spaceID
-        let store = Spaces.store(for: to)
+        let store = directory.store(for: to)
         let checking = moving.filter { tab in
             guard let target, !tab.shy, tab.store !== store, tab.built != nil else { return false }
             return !canShowTwin(tab, in: target)
@@ -51,7 +51,7 @@ extension Browser {
         // Keep the whole selection in place until the pages have answered
         // and the user has agreed. Either window might have changed by then.
         func stillHere() -> Bool {
-            spaceID == from && target.spaceID == to && Spaces.store(for: to) === store && canMove()
+            spaceID == from && target.spaceID == to && directory.store(for: to) === store && canMove()
         }
         func go() {
             guard stillHere() else { return }

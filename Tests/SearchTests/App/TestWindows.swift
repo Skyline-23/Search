@@ -36,7 +36,7 @@ extension XCTestCase {
         let windows = isolatedWindows { app in
             let history = History(file: "history-\(UUID()).json", read: { _ in nil })
             let list = Bookmarks(file: "bookmarks-\(UUID()).json", settings: app.defaults, changes: NotificationCenter())
-            app.profile = { _ in
+            app.profile = { _, _ in
                 ProfileDependencies(id: Profile.personalID, profiles: .shared, bookmarks: list,
                                     spaces: { [] }, mainHistory: { history }, histories: { [history] },
                                     history: { _ in history }, owner: { _ in nil })

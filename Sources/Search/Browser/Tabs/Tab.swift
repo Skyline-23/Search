@@ -84,8 +84,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @available(macOS 15.4, *)
     @MainActor var extensionOwner: Extensions {
         if let owner = made?.webExtensionController?.delegate as? Extensions { return owner }
-        let id = (delegate as? Browser)?.profileID ?? Profiles.profile(of: store)
-            ?? store.identifier.map(Spaces.profile(of:)) ?? Profile.personalID
+        let id = (delegate as? Browser)?.profileID ?? services.directory.profile(of: store)
+            ?? store.identifier.map(services.directory.profile(of:)) ?? Profile.personalID
         return Extensions.of(id)
     }
     @available(macOS 15.4, *)
@@ -1343,7 +1343,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         self.services = services
         shy = false
         bench = false
-        store = Spaces.store(for: space)
+        store = services.directory.store(for: space)
         if Store.testing { Tab.live.add(self) }
     }
 
@@ -2239,7 +2239,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// a page a test or agent opened follows too, for a space's sign-ins
     /// changing; every other move leaves it where it is.
     func rehome(in space: UUID, includingBench: Bool = false) {
-        guard !shy, includingBench || !bench, store !== Spaces.store(for: space) else { return }
+        guard !shy, includingBench || !bench, store !== services.directory.store(for: space) else { return }
         // Pictures of the page under the sign-ins it leaves, and a word that
         // its page is in another window (Twins.takeLivePage): neither is so
         // here, whether it had a view or was asleep.

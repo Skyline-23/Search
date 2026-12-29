@@ -17,10 +17,4 @@ struct ProfileDependencies {
     func history(of store: WKWebsiteDataStore) -> History {
         owner(store).map(history) ?? mainHistory()
     }
-
-    static func live(for id: UUID) -> Self {
-        Self(id: id, profiles: .shared, bookmarks: Profiles.bookmarks(id),
-             spaces: { Spaces.read(profile: id) }, mainHistory: { Profiles.history(id) },
-             histories: { Spaces.histories(of: id) }, history: Spaces.history(for:), owner: Spaces.owner(of:))
-    }
 }
