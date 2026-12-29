@@ -34,10 +34,12 @@ struct SettingsPanel: View {
     /// The keys rows name, as Settings › Shortcuts has them now.
     @ObservedObject private var shortcuts: ShortcutStore
     @ObservedObject private var profiles: Profiles
-    @State private var isDefault = Links.isDefault
+    @State private var isDefault: Bool
+    @State private var webRequest: AnyCancellable?
     /// Whether Search opens email links, and which app does now.
-    @State private var mailDefault = Mail.isDefault
-    @State private var mailHandler = Mail.handlerName
+    @State private var mailDefault: Bool
+    @State private var mailHandler: String?
+    @State private var mailRequest: AnyCancellable?
     /// Whether macOS lets Search use its passkeys, kept here so the row that
     /// asks goes away once it has been answered: macOS says nothing when it
     /// changes.
@@ -72,6 +74,10 @@ struct SettingsPanel: View {
          tabID: UUID? = nil, news: WhatsNew.Release? = nil) {
         self.browser = browser
         self.prefs = prefs
+        let defaults = browser.windows.defaultApps
+        _isDefault = State(initialValue: defaults.handlesWeb)
+        _mailDefault = State(initialValue: defaults.handlesMail)
+        _mailHandler = State(initialValue: defaults.mailName)
         self.asked = asked
         self.found = found
         self.tabID = tabID
@@ -954,8 +960,9 @@ struct SettingsPanel: View {
                     .frame(width: 24)
             } else {
                 Pill("Make default", filled: true) {
-                    Links.becomeDefault { worked in
-                        isDefault = Links.isDefault
+                    let defaults = browser.windows.defaultApps
+                    webRequest = defaults.requestWeb().sink { worked in
+                        isDefault = defaults.handlesWeb
                         browser.announce(worked && isDefault ? "Links now open here" : "macOS didn't change it")
                     }
                 }
@@ -979,9 +986,10 @@ struct SettingsPanel: View {
             } else {
                 // Only ever from this click: macOS asks to confirm.
                 Pill("Make default", filled: true) {
-                    Mail.becomeDefault { worked in
-                        mailDefault = Mail.isDefault
-                        mailHandler = Mail.handlerName
+                    let defaults = browser.windows.defaultApps
+                    mailRequest = defaults.request(.mailto).sink { worked in
+                        mailDefault = defaults.handlesMail
+                        mailHandler = defaults.mailName
                         browser.announce(worked && mailDefault ? "Email links now open here" : "macOS didn't change it")
                     }
                 }

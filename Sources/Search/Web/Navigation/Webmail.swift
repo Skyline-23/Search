@@ -224,32 +224,7 @@ final class Mail {
         return others.first { Bundle(url: $0)?.bundleIdentifier == "com.apple.mail" } ?? others.first
     }
 
-    // MARK: - being the email app
-
-    private static let probe = URL(string: "mailto:someone@example.com")!
-
-    /// The app the Mac sends email links to now, by name.
-    static var handlerName: String? {
-        NSWorkspace.shared.urlForApplication(toOpen: probe).map(name(of:))
-    }
-
-    /// True when this app is where email links from other apps go.
-    static var isDefault: Bool {
-        guard let handler = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
-        return handler.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
-    }
-
-    /// Asks macOS to send mailto: here. Only from the button in Settings:
-    /// macOS asks the person to confirm, and the answer comes through
-    /// `done`, on the main thread. Never from a test run.
-    static func becomeDefault(_ done: @escaping @MainActor (Bool) -> Void) {
-        guard !Store.testing else { done(false); return }
-        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
-            DispatchQueue.main.async { MainActor.assumeIsolated { done(error == nil) } }
-        }
-    }
-
-    private static func name(of app: URL) -> String {
+    static func name(of app: URL) -> String {
         FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
     }
 }

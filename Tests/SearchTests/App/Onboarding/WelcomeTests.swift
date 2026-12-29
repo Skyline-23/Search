@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import SwiftUI
 import XCTest
@@ -72,5 +73,39 @@ final class WelcomeTests: WindowTestCase {
                 XCTAssertGreaterThan(host.fittingSize.height, 0, "page \(page)")
             }
         }
+    }
+
+    func testSystemRepliesStayWithTheScreenThatRequestedThem() {
+        final class Replies: DefaultApplications {
+            let http = PassthroughSubject<Bool, Never>()
+            let https = PassthroughSubject<Bool, Never>()
+            var handlesWeb = false
+            var handlesMail = false
+            var mailName: String? { nil }
+
+            func request(_ scheme: LinkScheme) -> AnyPublisher<Bool, Never> {
+                XCTAssertNotEqual(scheme, .mailto)
+                return (scheme == .http ? http : https).eraseToAnyPublisher()
+            }
+        }
+
+        let a = Replies(), b = Replies()
+        let first = isolatedWindows { $0.tools.defaults = a }
+        let second = isolatedWindows { $0.tools.defaults = b }
+        var accepted: [Bool] = []
+        let web = first.defaultApps.requestWeb().sink { accepted.append($0) }
+        let other = second.defaultApps.requestWeb().sink { accepted.append($0) }
+        b.https.send(true)
+        a.http.send(false)
+        XCTAssertTrue(accepted.isEmpty)
+        a.https.send(true)
+        XCTAssertEqual(accepted, [false])
+        b.http.send(true)
+        XCTAssertEqual(accepted, [false, true])
+        web.cancel()
+        other.cancel()
+        b.https.send(true)
+        b.http.send(false)
+        XCTAssertEqual(accepted, [false, true])
     }
 }

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The first time. Four short pages over the window, in the app's own
@@ -33,7 +34,8 @@ struct WelcomePanel: View {
     @State private var brought: String?
 
     // The default browser.
-    @State private var isDefault = Links.isDefault
+    @State private var isDefault: Bool
+    @State private var webRequest: AnyCancellable?
     @State private var asked = false
 
     private var importsPasswords: Bool { (source ?? ImportSource.installed().first)?.importsPasswords ?? false }
@@ -68,6 +70,8 @@ struct WelcomePanel: View {
          optInStart: OptInForm.Phase = .idle, optInEmail: String = "") {
         self.browser = browser
         self.prefs = prefs
+        let defaults = browser.windows.defaultApps
+        _isDefault = State(initialValue: defaults.handlesWeb)
         self.startPage = startPage
         self.optInStart = optInStart
         self.optInEmail = optInEmail
@@ -394,7 +398,8 @@ struct WelcomePanel: View {
                 } else {
                     Big("Make Search the default", filled: true) {
                         asked = true
-                        Links.becomeDefault { _ in isDefault = Links.isDefault }
+                        let defaults = browser.windows.defaultApps
+                        webRequest = defaults.requestWeb().sink { _ in isDefault = defaults.handlesWeb }
                     }
                     if asked {
                         Text("macOS asks in its own dialog")

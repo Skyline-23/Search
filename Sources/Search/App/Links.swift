@@ -712,30 +712,4 @@ final class Links: NSObject, NSApplicationDelegate {
         land(website, in: Shared.windows)
         if !Store.testing { comeForward() }
     }
-
-    // MARK: - being the browser
-
-    private static let probe = URL(string: "https://example.com")!
-
-    /// True when this app is where links from other apps go.
-    static var isDefault: Bool {
-        guard let handler = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
-        return handler.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
-    }
-
-    /// Asks macOS to send http and https here. The system puts up its own
-    /// confirmation; the answer arrives through `done`, on the main thread.
-    static func becomeDefault(_ done: @escaping (Bool) -> Void) {
-        let app = Bundle.main.bundleURL
-        let group = DispatchGroup()
-        var worked = true
-        for scheme in ["http", "https"] {
-            group.enter()
-            NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: scheme) { error in
-                if error != nil { worked = false }
-                group.leave()
-            }
-        }
-        group.notify(queue: .main) { done(worked) }
-    }
 }

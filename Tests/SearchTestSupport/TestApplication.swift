@@ -67,7 +67,7 @@ extension XCTestCase {
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
-            shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews(),
+            shortcuts: shortcuts, defaults: TestDefaultApplications(), contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
                                    workspace: NotificationCenter(), preferences: prefs)
         )
@@ -285,4 +285,14 @@ private struct OfflineDescriptions: SiteDescriptions {
 
 extension PageProcesses {
     static func isolated() -> PageProcesses { PageProcesses(location: SiteLocation(source: nil)) }
+}
+
+@MainActor
+struct TestDefaultApplications: DefaultApplications {
+    var handlesWeb = false
+    var handlesMail = false
+    var mailName: String? { nil }
+    func request(_ scheme: LinkScheme) -> AnyPublisher<Bool, Never> {
+        Just(false).eraseToAnyPublisher()
+    }
 }
