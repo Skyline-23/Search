@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import CryptoKit
 import os
@@ -498,7 +499,13 @@ extension Browser {
                 self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, completionHandler)
             }
             if kept != nil, self.prefs.asksBeforeFilling {
-                self.signIn.passwords.ask(challenge.protectionSpace.host, false, fill)
+                // WebKit still needs an answer if the window closes during
+                // the proof. The destination is checked again in fill.
+                let approval = self.signIn.passwords.ask(challenge.protectionSpace.host, false)
+                Task { @MainActor in
+                    for await allowed in approval.values { return fill(allowed) }
+                    completionHandler(.cancelAuthenticationChallenge, nil)
+                }
             } else {
                 fill(true)
             }

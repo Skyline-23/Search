@@ -1,3 +1,4 @@
+import Combine
 import AutofillRules
 import Foundation
 import AppKit
@@ -342,28 +343,28 @@ enum Vault {
 
     /// A password is shown only to the person the Mac belongs to. Touch ID,
     /// the watch, or the account password — whatever the Mac itself takes.
-    @MainActor static func prove(_ reason: String, _ done: @escaping (Bool) -> Void) {
+    @MainActor static func prove(_ reason: String) -> AnyPublisher<Bool, Never> {
+        Deferred { proof(reason) }.eraseToAnyPublisher()
+    }
+
+    @MainActor private static func proof(_ reason: String) -> AnyPublisher<Bool, Never> {
         proofsAsked += 1
-        // A test run may stand in for the Mac saying it can't ask (bench
-        // `accounts` "proveError"), to see which of those lets it through.
         if Store.testing, let code = cannotAsk {
-            done(nothingToProve(NSError(domain: LAErrorDomain, code: code.rawValue)))
-            return
+            return Just(nothingToProve(NSError(domain: LAErrorDomain, code: code.rawValue))).eraseToAnyPublisher()
         }
-        // A test run answers as it answers Ask.sure (`ui confirm on|off`).
-        if Store.testing, let yes = Ask.testing {
-            done(yes)
-            return
-        }
+        if Store.testing, let yes = Ask.testing { return Just(yes).eraseToAnyPublisher() }
         let context = LAContext()
         var trouble: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &trouble) else {
-            done(nothingToProve(trouble))
-            return
+            return Just(nothingToProve(trouble)).eraseToAnyPublisher()
         }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
-            DispatchQueue.main.async { done(ok) }
+        return Future<Bool, Never> { reply in
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+                DispatchQueue.main.async { reply(.success(ok)) }
+            }
         }
+        .handleEvents(receiveCancel: { context.invalidate() })
+        .eraseToAnyPublisher()
     }
 
     /// How many times anything asked the Mac who you are, for the tests:
@@ -403,7 +404,8 @@ enum Vault {
         /// When the owner last said yes, by site (`key`).
         private static var provenAt: [String: Date] = [:]
         /// A question is up: a second pick meanwhile fills nothing.
-        private(set) static var asking = false
+        private static var request: UUID?
+        static var asking: Bool { request != nil }
         /// How many times a fill asked, for a test run's bench `accounts`.
         private(set) static var asked = 0
         private static var watching = false
@@ -421,23 +423,29 @@ enum Vault {
             return times.contains { now.timeIntervalSince($0) >= 0 && now.timeIntervalSince($0) < grace }
         }
 
-        /// `done(true)` once proven, or still within the grace for this site;
-        /// `false` for a cancel, a failure, or a question already up.
-        static func ask(_ host: String, shy: Bool, _ done: @escaping (Bool) -> Void) {
-            if fresh(host, shy: shy) { done(true); return }
-            guard !asking else { done(false); return }
+        /// Start only with a subscriber. A second pick cannot replace or
+        /// release a prompt belonging to a different page or window.
+        static func ask(_ host: String, shy: Bool) -> AnyPublisher<Bool, Never> {
+            Deferred { begin(host, shy: shy) }.eraseToAnyPublisher()
+        }
+
+        private static func begin(_ host: String, shy: Bool) -> AnyPublisher<Bool, Never> {
+            if fresh(host, shy: shy) { return Just(true).eraseToAnyPublisher() }
+            guard !asking else { return Just(false).eraseToAnyPublisher() }
             watch()
-            asking = true
+            let id = UUID()
+            request = id
             if Store.testing { asked += 1 }
-            let answered: (Bool) -> Void = { ok in
-                asking = false
+            // A test run never puts the Mac's own question on screen.
+            let answer = Store.testing && Ask.testing == nil ? Just(false).eraseToAnyPublisher()
+                : Vault.prove("fill your password for \(host)")
+            return answer.handleEvents(receiveOutput: { ok in
+                guard request == id else { return }
+                request = nil
                 if ok { provenAt[key(host, shy: shy)] = Date() }
-                done(ok)
-            }
-            // A test run never puts the Mac's own question on the screen: it
-            // answers as `ui confirm on|off` says, and no with nothing set.
-            if Store.testing, Ask.testing == nil { answered(false); return }
-            Vault.prove("fill your password for \(host)", answered)
+            }, receiveCancel: {
+                if request == id { request = nil }
+            }).eraseToAnyPublisher()
         }
 
         /// The yes is spent: the next fill asks again.

@@ -1,23 +1,25 @@
+import Combine
 import WebKit
 
 /// The three sources under a sign-in field. The window owns its list and
 /// pending picks. The connections can outlive it, so closing one window
 /// must not disconnect another or forget its passkey request.
 struct SignInServices {
-    let passwords: Passwords
+    let passwords: any PasswordAccess
     let library: any PasswordLibrary
     var importer = PasswordImport()
     let apple: ApplePasswords
     let passkeys: any PasskeyHandling
+}
 
-    /// Listing names never reads a secret. Keep the read separate from
-    /// the prompt so the browser can check the destination again in between.
-    struct Passwords {
-        let accounts: (String, Bool) -> [Kept]
-        let ask: @MainActor (String, Bool, @escaping (Bool) -> Void) -> Void
-        let login: (Kept) -> Login?
-        let touch: (Kept) -> Void
-    }
+/// Account lookup exposes metadata only. A proof never carries a secret:
+/// the destination must still be current when the window asks to read it.
+@MainActor
+protocol PasswordAccess {
+    func accounts(_ host: String, _ wide: Bool) -> [Kept]
+    func ask(_ host: String, _ shy: Bool) -> AnyPublisher<Bool, Never>
+    func login(_ kept: Kept) -> Login?
+    func touch(_ kept: Kept)
 }
 
 @MainActor

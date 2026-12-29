@@ -66,9 +66,7 @@ struct AppDependencies: ApplicationSource {
 
     private static func productionSignIn() -> SignInServices {
         SignInServices(
-            passwords: .init(accounts: Vault.kept(matching:wide:), ask: Vault.FillProof.ask,
-                             login: Vault.login, touch: Vault.touch),
-            library: KeychainPasswords(), importer: passwordImports,
+            passwords: KeychainPasswords(), library: KeychainPasswords(), importer: passwordImports,
             apple: Store.testing ? StandInLink.connection() : .shared, passkeys: pagePasskeys
         )
     }

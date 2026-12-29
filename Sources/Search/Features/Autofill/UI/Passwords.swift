@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Every password kept, by site. The same white-and-hairline panel as the
@@ -164,7 +165,8 @@ struct PasswordsPanel: View {
         /// The secret, from the moment it is shown to the moment it is hidden
         /// again. Read on that click rather than with the list: see `Kept`.
         @State private var secret: String?
-        @State private var hide: DispatchWorkItem?
+        @State private var proof: AnyCancellable?
+        @State private var hide: AnyCancellable?
 
         var body: some View {
             HStack(spacing: 10) {
@@ -217,24 +219,23 @@ struct PasswordsPanel: View {
         }
 
         private func reveal() {
-            library.prove("show the password for \(login.host)") { ok in
+            proof = library.prove("show the password for \(login.host)").first().sink { ok in
                 // Read after the Mac has said who this is, not before: the
                 // secret is asked for here and let go with the row.
                 guard ok, let password = library.secret(of: login) else { return }
                 secret = password
                 shown = true
                 // Long enough to read or type across, and not a minute more.
-                let work = DispatchWorkItem { conceal() }
-                hide?.cancel()
-                hide = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+                hide = Just(()).delay(for: .seconds(15), scheduler: DispatchQueue.main)
+                    .sink { conceal() }
             }
         }
 
         /// Hidden again, and the secret with it: this is the only place it is
         /// held, and only while it is on screen.
         private func conceal() {
-            hide?.cancel()
+            proof = nil
+            hide = nil
             shown = false
             secret = nil
         }

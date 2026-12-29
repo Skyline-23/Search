@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 extension Browser {
@@ -174,10 +175,17 @@ extension Browser {
             fill(login, into: tab, host: list.host, clear: list.clear, frame: frame)
             return
         }
-        signIn.passwords.ask(list.host, tab.shy) { [weak self, weak tab] ok in
-            guard ok, let self, let tab else { return }
-            self.fill(login, into: tab, host: list.host, clear: list.clear, frame: frame)
-        }
+        guard credentials.filling == nil else { return }
+        let request = CredentialSession.FillRequest()
+        let host = list.host, clear = list.clear
+        credentials.filling = request
+        request.proof = signIn.passwords.ask(host, tab.shy).first()
+            .sink { [weak self, weak tab, weak request] ok in
+                guard let self, let request, self.credentials.filling === request else { return }
+                self.credentials.filling = nil
+                guard ok, let tab else { return }
+                self.fill(login, into: tab, host: host, clear: clear, frame: frame)
+            }
     }
 
     /// A kept account's password into the page it was picked for: read from
@@ -193,12 +201,12 @@ extension Browser {
             announce("The keychain refused it")
             return
         }
-        tab.fill(user: login.user, password: login.password, onlyOn: tab.pageAddress, in: frame) { [weak self, touch = signIn.passwords.touch] worked in
+        tab.fill(user: login.user, password: login.password, onlyOn: tab.pageAddress, in: frame) { [weak self, passwords = signIn.passwords] worked in
             guard worked else {
                 self?.announce("Couldn't find the sign-in fields anymore")
                 return
             }
-            touch(kept)
+            passwords.touch(kept)
         }
     }
 

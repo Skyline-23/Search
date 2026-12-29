@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 
 extension Browser {
@@ -40,8 +41,9 @@ extension Browser {
             confirm: "Remove",
             returnCancels: true
         ) { [weak self] in
-            guard let library = self?.signIn.library else { return }
-            library.prove("remove \(many)") { ok in
+            guard let self else { return }
+            let library = self.signIn.library
+            self.credentials.removing = library.prove("remove \(many)").first().sink { [weak self] ok in
                 guard ok, let self, !self.passwordList.forgetting else { return }
                 // A keychain delete is a few milliseconds, a few hundred of
                 // them a second: off the main thread, as imports are (#380).
@@ -69,7 +71,7 @@ extension Browser {
     /// of their history, and it is taken off again after a minute and a
     /// half unless something else has been copied since.
     func copy(_ login: Kept) {
-        signIn.library.prove("copy the password for \(login.host)") { [weak self] ok in
+        credentials.copying = signIn.library.prove("copy the password for \(login.host)").first().sink { [weak self] ok in
             guard ok, let self else { return }
             // Read here, once the Mac has said who this is: what the panel
             // drew its list from holds no secrets.

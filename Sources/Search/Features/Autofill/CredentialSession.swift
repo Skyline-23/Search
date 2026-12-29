@@ -5,6 +5,19 @@ import WebKit
 /// connections have separate lifetimes.
 @MainActor
 final class CredentialSession {
+    final class FillRequest {
+        var proof: AnyCancellable?
+    }
+    var filling: FillRequest?
+    var copying: AnyCancellable?
+    var removing: AnyCancellable?
+
+    func cancelProofs() {
+        filling = nil
+        copying = nil
+        removing = nil
+    }
+
     var offerRevision = 0
     var appleOfferExpiry: UUID?
     /// The offer's row or its ✕ was clicked: not counted as unanswered.

@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 import XCTest
@@ -14,8 +15,7 @@ extension Browser {
     convenience init(testAppleLink link: AppleLink) {
         let apple = ApplePasswords(makeLink: { link })
         self.init(record: WindowRecord(), signIn: SignInServices(
-            passwords: .init(accounts: { _, _ in [] }, ask: { _, _, answer in answer(false) },
-                             login: { _ in nil }, touch: { _ in }),
+            passwords: SignInServicesTests.Accounts(),
             library: KeychainPasswords(), apple: apple, passkeys: Passkeys()
         ))
     }
@@ -32,16 +32,30 @@ final class SignInServicesTests: XCTestCase {
         _ = NSApplication.shared
     }
 
-    private final class Accounts {
-        var answer: ((Bool) -> Void)?
+    fileprivate final class Accounts: PasswordAccess {
+        var user: String?
+        var answer: PassthroughSubject<Bool, Never>?
         var reads: [String] = []
+        var cancellations = 0
 
-        func passwords(for user: String) -> SignInServices.Passwords {
-            .init(accounts: { host, _ in [Kept(host: host, user: user)] },
-                  ask: { _, _, answer in self.answer = answer },
-                  login: { self.reads.append($0.user); return nil },
-                  touch: { _ in XCTFail("An unreadable account must not be marked used") })
+        func accounts(_ host: String, _ wide: Bool) -> [Kept] {
+            user.map { [Kept(host: host, user: $0)] } ?? []
         }
+
+        func ask(_ host: String, _ shy: Bool) -> AnyPublisher<Bool, Never> {
+            let question = PassthroughSubject<Bool, Never>()
+            answer = question
+            return question.handleEvents(receiveCancel: { [weak self] in
+                self?.cancellations += 1
+            }).eraseToAnyPublisher()
+        }
+
+        func login(_ kept: Kept) -> Login? {
+            reads.append(kept.user)
+            return nil
+        }
+
+        func touch(_ kept: Kept) { XCTFail("An unreadable account must not be marked used") }
     }
 
     private final class Keys: PasskeyHandling {
@@ -66,8 +80,9 @@ final class SignInServicesTests: XCTestCase {
     }
 
     private func window(_ accounts: Accounts, _ user: String, keys: Keys) -> Browser {
-        Browser(record: WindowRecord(), signIn: SignInServices(
-            passwords: accounts.passwords(for: user),
+        accounts.user = user
+        return Browser(record: WindowRecord(), signIn: SignInServices(
+            passwords: accounts,
             library: KeychainPasswords(), apple: ApplePasswords(makeLink: { StandInLink() }), passkeys: keys
         ))
     }
@@ -105,8 +120,8 @@ final class SignInServicesTests: XCTestCase {
         first.choose(try XCTUnwrap(first.suggesting?.logins.first))
         second.choose(try XCTUnwrap(second.suggesting?.logins.first))
         XCTAssertTrue(a.reads.isEmpty && b.reads.isEmpty)
-        try XCTUnwrap(b.answer)(true)
-        try XCTUnwrap(a.answer)(false)
+        try XCTUnwrap(b.answer).send(true)
+        try XCTUnwrap(a.answer).send(false)
         XCTAssertEqual(b.reads, ["bob"])
         XCTAssertTrue(a.reads.isEmpty)
     }
@@ -125,8 +140,48 @@ final class SignInServicesTests: XCTestCase {
         let tab = try show(browser)
         browser.choose(try XCTUnwrap(browser.suggesting?.logins.first))
         tab.restore(url: try XCTUnwrap(URL(string: "https://other.example.test/")), title: "Other")
-        try XCTUnwrap(accounts.answer)(true)
+        try XCTUnwrap(accounts.answer).send(true)
         XCTAssertTrue(accounts.reads.isEmpty)
+    }
+
+    func testClosingAWindowDuringProofReleasesThePromptAndNeverReadsThePassword() throws {
+        let accounts = Accounts()
+        let browser = window(accounts, "ann", keys: Keys())
+        let prefs = browser.prefs
+        let saved = (prefs.fillsPasswords, prefs.asksBeforeFilling)
+        defer {
+            (prefs.fillsPasswords, prefs.asksBeforeFilling) = saved
+            browser.closeAll()
+        }
+        prefs.fillsPasswords = true
+        prefs.asksBeforeFilling = true
+        _ = try show(browser)
+        browser.choose(try XCTUnwrap(browser.suggesting?.logins.first))
+        let pending = try XCTUnwrap(accounts.answer)
+        XCTAssertEqual(accounts.cancellations, 0)
+        browser.closeAll()
+        XCTAssertEqual(accounts.cancellations, 1)
+        pending.send(true)
+        XCTAssertTrue(accounts.reads.isEmpty)
+    }
+
+    func testASecondDeliveryCannotReadTheAccountTwice() throws {
+        let accounts = Accounts()
+        let browser = window(accounts, "ann", keys: Keys())
+        let prefs = browser.prefs
+        let saved = (prefs.fillsPasswords, prefs.asksBeforeFilling)
+        defer {
+            (prefs.fillsPasswords, prefs.asksBeforeFilling) = saved
+            browser.closeAll()
+        }
+        prefs.fillsPasswords = true
+        prefs.asksBeforeFilling = true
+        _ = try show(browser)
+        browser.choose(try XCTUnwrap(browser.suggesting?.logins.first))
+        let pending = try XCTUnwrap(accounts.answer)
+        pending.send(true)
+        pending.send(true)
+        XCTAssertEqual(accounts.reads, ["ann"])
     }
 
     func testPasskeyChoiceUsesTheCoordinatorThatOfferedIt() throws {

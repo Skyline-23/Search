@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The local library also backs the management screen and file imports.
@@ -10,7 +11,7 @@ protocol PasswordLibrary: PasswordInventory, PasswordSaving {
     func secret(of login: Kept) -> String?
     func isNever(_ host: String) -> Bool
     @MainActor func exclude(_ hosts: Set<String>)
-    @MainActor func prove(_ reason: String, _ answer: @escaping (Bool) -> Void)
+    @MainActor func prove(_ reason: String) -> AnyPublisher<Bool, Never>
     func take(csv: String, control: ImportFile.Control) -> (kept: Int, skipped: Int)
     func remembered(in space: HTTPAuthSpace) -> Kept?
     func credential(for space: HTTPAuthSpace) -> HTTPAuthCredential?

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 struct KeychainPasswords: PasswordLibrary {
@@ -15,8 +16,8 @@ struct KeychainPasswords: PasswordLibrary {
 
     @MainActor func exclude(_ hosts: Set<String>) { Vault.never.formUnion(hosts) }
 
-    @MainActor func prove(_ reason: String, _ answer: @escaping (Bool) -> Void) {
-        Vault.prove(reason, answer)
+    @MainActor func prove(_ reason: String) -> AnyPublisher<Bool, Never> {
+        Vault.prove(reason)
     }
 
     func take(csv: String, control: ImportFile.Control) -> (kept: Int, skipped: Int) {
@@ -29,4 +30,13 @@ struct KeychainPasswords: PasswordLibrary {
     func submit(_ credential: HTTPAuthCredential, for space: HTTPAuthSpace, remember: Bool, remembered: String?) -> Bool {
         HTTPAuthentication.submit(credential, for: space, remember: remember, remembered: remembered)
     }
+}
+
+extension KeychainPasswords: PasswordAccess {
+    func accounts(_ host: String, _ wide: Bool) -> [Kept] { Vault.kept(matching: host, wide: wide) }
+    func ask(_ host: String, _ shy: Bool) -> AnyPublisher<Bool, Never> {
+        Vault.FillProof.ask(host, shy: shy)
+    }
+    func login(_ kept: Kept) -> Login? { Vault.login(kept) }
+    func touch(_ kept: Kept) { Vault.touch(kept) }
 }
