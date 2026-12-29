@@ -6,6 +6,7 @@ import WebKit
 protocol PageConnections {
     func proxy(_ store: WKWebsiteDataStore, profile: UUID)
     func notifications(_ store: WKWebsiteDataStore)
+    func notifications(_ page: WKWebView)
     var servers: any WKURLSchemeHandler { get }
 }
 
@@ -17,6 +18,8 @@ struct LivePageConnections: PageConnections {
     func notifications(_ store: WKWebsiteDataStore) {
         SiteNotifications.shared.attach(store)
     }
+
+    func notifications(_ page: WKWebView) { PageNotifications.provide(page) }
 
     var servers: any WKURLSchemeHandler { LocalServers.shared }
 }

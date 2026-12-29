@@ -69,6 +69,15 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertTrue(privatePage.urlSchemeHandler(forURLScheme: LocalServers.scheme) === network)
         XCTAssertTrue(outside.proxies.isEmpty)
         XCTAssertTrue(outside.attached.isEmpty)
+
+        let tab = Search.Tab(services: pages)
+        let privateTab = Search.Tab(services: pages, shy: true)
+        XCTAssertTrue(network.provided.isEmpty)
+        _ = privateTab.web
+        XCTAssertTrue(network.provided.isEmpty)
+        let page = tab.web
+        XCTAssertEqual(network.provided, [ObjectIdentifier(page)])
+        XCTAssertTrue(outside.provided.isEmpty)
     }
 
     func testCaptureEventsDoNotReachTheNextApplicationOrReplayAPage() {

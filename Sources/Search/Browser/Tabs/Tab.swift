@@ -1398,7 +1398,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             if self.capture != held { self.capture = held }
             self.settleAwake()
         }
-        if !shy { PageNotifications.provide(web) }
+        if !shy { services.connections.notifications(web) }
 
         // Each name is cleared before being claimed — registering one twice is
         // a hard crash rather than an error. A tab opened by a link gets a

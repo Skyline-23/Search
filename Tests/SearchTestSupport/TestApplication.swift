@@ -71,8 +71,10 @@ extension XCTestCase {
 final class TestPageConnections: NSObject, PageConnections, WKURLSchemeHandler {
     private(set) var proxies = [ObjectIdentifier: UUID]()
     private(set) var attached = Set<ObjectIdentifier>()
+    private(set) var provided = Set<ObjectIdentifier>()
     func proxy(_ store: WKWebsiteDataStore, profile: UUID) { proxies[ObjectIdentifier(store)] = profile }
     func notifications(_ store: WKWebsiteDataStore) { attached.insert(ObjectIdentifier(store)) }
+    func notifications(_ page: WKWebView) { provided.insert(ObjectIdentifier(page)) }
     var servers: any WKURLSchemeHandler { self }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
