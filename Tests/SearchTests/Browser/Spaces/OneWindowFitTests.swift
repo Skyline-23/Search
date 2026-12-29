@@ -6,13 +6,13 @@ import XCTest
 /// size and layout of the one on screen (OneWindow.fit), so a trade moves
 /// each view on as it was, and back at their own once out of full screen.
 @MainActor
-final class OneWindowFitTests: XCTestCase {
+final class OneWindowFitTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     /// Two merged windows as bring leaves them before a trade: `a` on
     /// screen, `b` tucked.
     private func merged() -> (Browser, Browser) {
-        let (a, b) = tuckedPair()
+        let (a, b) = tuckedPair(in: testWindows)
         let group = UUID()
         a.mergeID = group; b.mergeID = group
         a.tucked = false
@@ -26,7 +26,7 @@ final class OneWindowFitTests: XCTestCase {
     private func inFullScreen() throws -> (Browser, Browser, NSWindow) {
         let (a, b) = merged()
         let full = OneWindowFullScreenTests.Stand(true, full: true)
-        full.contentView = Shared.windows.host(for: a)
+        full.contentView = testWindows.host(for: a)
         let own = try XCTUnwrap(a.window)
         a.window = full
         a.fullScreen = true
@@ -38,11 +38,11 @@ final class OneWindowFitTests: XCTestCase {
     /// before the views move: neither live view is laid out again at
     /// another size as it goes.
     func testRehostSizesTheTuckedWindowAsTheShownOne() throws {
-        let (a, b) = tuckedPair()
+        let (a, b) = tuckedPair(in: testWindows)
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
         XCTAssertNotEqual(wb.contentView?.frame.size, wa.contentView?.frame.size)
         let shownFrame = wa.frame
-        Shared.windows.rehost(b, over: a)
+        testWindows.rehost(b, over: a)
         XCTAssertEqual(wb.contentView?.frame.size, wa.contentView?.frame.size)
         XCTAssertEqual(wa.frame, shownFrame, "the one on screen untouched")
         XCTAssertFalse(wb.isVisible, "never ordered in")
@@ -56,9 +56,9 @@ final class OneWindowFitTests: XCTestCase {
         let wb = try XCTUnwrap(b.window)
         let own = wb.frame
         b.tucked = false; a.tucked = true
-        Shared.windows.rehost(b, over: a)
+        testWindows.rehost(b, over: a)
         XCTAssertNotEqual(wb.frame, own, "fitted")
-        XCTAssertEqual(Shared.windows.record(of: a, rows: false).rect, own, "its own frame written down, not the fitted one")
+        XCTAssertEqual(testWindows.record(of: a, rows: false).rect, own, "its own frame written down, not the fitted one")
         OneWindow.unfitTucked(around: b)
         XCTAssertEqual(wb.frame, own)
         XCTAssertFalse(wb.isVisible)
@@ -71,9 +71,9 @@ final class OneWindowFitTests: XCTestCase {
         let wb = try XCTUnwrap(b.window)
         let own = wb.frame
         b.tucked = false; a.tucked = true
-        Shared.windows.rehost(b, over: a)
+        testWindows.rehost(b, over: a)
         XCTAssertNotEqual(wb.frame.size, own.size)
-        Shared.windows.unmerge()
+        testWindows.unmerge()
         XCTAssertEqual(wb.frame.size, own.size)
     }
 
@@ -83,13 +83,13 @@ final class OneWindowFitTests: XCTestCase {
     func testTheComingBrowserIsLaidOutForFullScreen() throws {
         let (a, b, full) = try inFullScreen()
         XCTAssertFalse(b.fullScreen)
-        XCTAssertNotNil(Shared.windows.slot(of: full)?.shown.first)
+        XCTAssertNotNil(testWindows.slot(of: full)?.shown.first)
         b.tucked = false; a.tucked = true
-        Shared.windows.rehost(b, over: a)
-        XCTAssertNotNil(Shared.windows.slot(of: full)?.shown.first { $0.browser === b })
+        testWindows.rehost(b, over: a)
+        XCTAssertNotNil(testWindows.slot(of: full)?.shown.first { $0.browser === b })
         XCTAssertTrue(b.fullScreen, "full-screen layout as it is laid out")
         XCTAssertTrue(a.fullScreen)
-        afterTheMove(in: full)
+        afterTheMove(in: full, registry: testWindows)
         XCTAssertTrue(a.fullScreen, "kept in the tucked window, for the way back")
         XCTAssertTrue(b.fullScreen)
     }
@@ -110,7 +110,7 @@ final class OneWindowFitTests: XCTestCase {
         let (a, b, _) = try inFullScreen()
         OneWindow.fitTucked(around: a)
         XCTAssertTrue(b.fullScreen)
-        Shared.windows.unmerge()
+        testWindows.unmerge()
         XCTAssertFalse(b.fullScreen)
         XCTAssertTrue(a.fullScreen, "the one on screen as it is")
     }
@@ -120,7 +120,7 @@ final class OneWindowFitTests: XCTestCase {
     func testBroughtInOutOfFullScreenIsLaidOutAsAWindow() throws {
         let (a, b) = merged()
         b.fullScreen = true
-        Shared.windows.bring(b, over: a)
+        testWindows.bring(b, over: a)
         XCTAssertFalse(b.fullScreen)
     }
 }

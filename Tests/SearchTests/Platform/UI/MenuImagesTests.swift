@@ -7,7 +7,7 @@ import XCTest
 /// space menu, the icon picker, the back and forward lists' sites, and the
 /// bookmark menus (BarFolderIconsTests) (idea 1644).
 @MainActor
-final class MenuImagesTests: XCTestCase {
+final class MenuImagesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -16,7 +16,7 @@ final class MenuImagesTests: XCTestCase {
     func testTheSpaceMenuShowsEachSpacesIcon() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {
@@ -64,7 +64,7 @@ final class MenuImagesTests: XCTestCase {
             XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "\(symbol) is a symbol")
         }
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let space = Space(id: UUID(), name: "Picked", colour: 0, icon: "leaf")
         let menu = SpaceMenu.icons(for: space, in: browser)

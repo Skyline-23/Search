@@ -6,7 +6,7 @@ import XCTest
 /// then last time's not yet brought back, each window once (see
 /// Browsers.carried).
 @MainActor
-final class WindowCarryTests: XCTestCase {
+final class WindowCarryTests: WindowTestCase {
     private func window(_ frame: String) -> WindowRecord {
         var record = WindowRecord()
         record.frame = frame
@@ -63,8 +63,8 @@ final class WindowCarryTests: XCTestCase {
         )
         glass.isReleasedWhenClosed = false
         defer { glass.close() }
-        XCTAssertFalse(Shared.windows.isBrowserWindow(glass))
-        XCTAssertTrue(Shared.windows.browserWindows(in: [glass]).isEmpty)
+        XCTAssertFalse(testWindows.isBrowserWindow(glass))
+        XCTAssertTrue(testWindows.browserWindows(in: [glass]).isEmpty)
 
         let scene = NSWindow(
             contentRect: NSRect(x: -30_000, y: -30_000, width: 800, height: 600),
@@ -75,9 +75,9 @@ final class WindowCarryTests: XCTestCase {
         scene.isReleasedWhenClosed = false
         scene.setFrameAutosaveName(Browsers.sceneID)
         defer { scene.close() }
-        XCTAssertTrue(Shared.windows.isBrowserWindow(scene))
-        XCTAssertEqual(Shared.windows.browserWindows(in: [glass, scene]).count, 1)
-        XCTAssertFalse(Shared.windows.hasShownBrowserWindow(in: [glass, scene]))
+        XCTAssertTrue(testWindows.isBrowserWindow(scene))
+        XCTAssertEqual(testWindows.browserWindows(in: [glass, scene]).count, 1)
+        XCTAssertFalse(testWindows.hasShownBrowserWindow(in: [glass, scene]))
     }
 
     /// Cold launch recovery summons a missing browser window or fronts an

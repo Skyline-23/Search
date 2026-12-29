@@ -309,8 +309,7 @@ extension XCTestCase {
     /// Two tucked browsers: `open` makes their windows without showing them.
     /// Closed once the test is over as a deleted profile's are, after any
     /// teardown block added later.
-    @MainActor func tuckedPair(in scope: Browsers? = nil) -> (Browser, Browser) {
-        let windows = scope ?? Shared.windows
+    @MainActor func tuckedPair(in windows: Browsers) -> (Browser, Browser) {
         let a = windows.makeWindow(record: WindowRecord()), b = windows.makeWindow(record: WindowRecord())
         a.tucked = true; b.tucked = true
         windows.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
@@ -323,8 +322,7 @@ extension XCTestCase {
 
     /// Past the leaving view's move (Browsers.rehost): the window on screen
     /// down to one view again.
-    @MainActor func afterTheMove(in window: NSWindow, registry: Browsers? = nil) {
-        let windows = registry ?? Shared.windows
+    @MainActor func afterTheMove(in window: NSWindow, registry windows: Browsers) {
         let done = expectation(description: "the move over")
         func check() {
             if (windows.slot(of: window)?.shown.count ?? 0) <= 1 { return done.fulfill() }

@@ -7,18 +7,10 @@ import XCTest
 /// lightness so the chrome stays as legible as with a colour, and synced
 /// as an item a Search from before gradients carries along untouched.
 @MainActor
-final class SpaceGradientTests: XCTestCase {
+final class SpaceGradientTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("space-gradient-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
     }
 
     private let blue = "#4285F5", orange = "#F59E33", violet = "#9E66E6"
@@ -220,7 +212,7 @@ final class SpaceGradientTests: XCTestCase {
     func testTheStrengthIsSetAndFollowsTheSpaceOnScreen() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {
@@ -417,7 +409,7 @@ final class SpaceGradientTests: XCTestCase {
     func testTheWashFollowsTheGradientAndFallsBackToTheColour() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {
@@ -465,7 +457,7 @@ final class SpaceGradientTests: XCTestCase {
     func testThePickerChoosesAndNamesTheLook() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {

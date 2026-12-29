@@ -12,7 +12,7 @@ import XCTest
 /// These fail if that comes back; change them only with a new way of
 /// switching that has been watched on a trackpad.
 @MainActor
-final class OneWindowSwipeTests: XCTestCase {
+final class OneWindowSwipeTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     private var motion: Bool?
@@ -20,14 +20,6 @@ final class OneWindowSwipeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         motion = Motion.testReduceMotion
-        // A profile switch can open a Personal window as well as the
-        // two being exercised. Run last, after the profiles are removed.
-        let existing = Set(Shared.windows.all.map(ObjectIdentifier.init))
-        addTeardownBlock {
-            for browser in Shared.windows.all where !existing.contains(ObjectIdentifier(browser)) {
-                Shared.windows.discard(browser)
-            }
-        }
         Motion.testReduceMotion = false
     }
 
@@ -39,30 +31,20 @@ final class OneWindowSwipeTests: XCTestCase {
     /// Two new profiles, the last two in the list, and a window of the first
     /// at its only space: the last one, with the second profile past it.
     private func atTheLastSpace() -> (window: Browser, next: Profile) {
-        let first = Profiles.shared.add(named: "Swipe from")
-        let next = Profiles.shared.add(named: "Swipe to")
-        addTeardownBlock {
-            Profiles.shared.delete(next.id)
-            Profiles.shared.delete(first.id)
-        }
-        let prefs = Shared.prefs
-        let (oneWindow, spaces, glides) = (prefs.profilesInOneWindow, prefs.usesSpaces, Shared.windows.swipes.glidesHidden)
-        addTeardownBlock {
-            prefs.profilesInOneWindow = oneWindow
-            prefs.usesSpaces = spaces
-            Shared.windows.swipes.glidesHidden = glides
-        }
+        let first = testWindows.directory.profiles.add(named: "Swipe from")
+        let next = testWindows.directory.profiles.add(named: "Swipe to")
+        let prefs = testWindows.preferences
         prefs.profilesInOneWindow = true
         prefs.usesSpaces = true
-        Shared.windows.swipes.glidesHidden = true
-        let window = Browser(record: WindowRecord(space: first.home))
+        testWindows.swipes.glidesHidden = true
+        let window = testWindows.makeWindow(record: WindowRecord(space: first.home))
         window.tucked = true
-        Shared.windows.open(window, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        testWindows.open(window, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         return (window, next)
     }
 
     private func windows(of profile: Profile) -> [Browser] {
-        Shared.windows.all.filter { $0.profileID == profile.id }
+        testWindows.all.filter { $0.profileID == profile.id }
     }
 
     /// Drawn past the last space, the other profile's rows were carried into
@@ -104,8 +86,8 @@ final class OneWindowSwipeTests: XCTestCase {
     /// The window made out of sight sets up its column mid-stroke; had it
     /// taken the stroke, the window on screen kept its rows out.
     func testAWindowOutOfSightDoesNotTakeTheStroke() {
-        let shown = Browser(record: WindowRecord(space: Space.firstID))
-        let hidden = Browser(record: WindowRecord(space: Space.firstID))
+        let shown = testWindows.makeWindow(record: WindowRecord(space: Space.firstID))
+        let hidden = testWindows.makeWindow(record: WindowRecord(space: Space.firstID))
         hidden.tucked = true
         shown.windows.swipes.start(for: shown)
         shown.windows.swipes.start(for: hidden)

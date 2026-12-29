@@ -9,7 +9,7 @@ import XCTest
 /// with three spaces of loose tabs and pins, and check every space keeps
 /// every tab, whichever spaces were brought into memory before the quit.
 @MainActor
-final class UpdateQuitTabsTests: XCTestCase {
+final class UpdateQuitTabsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -22,7 +22,7 @@ final class UpdateQuitTabsTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.usesSpaces, prefs.tabLife, prefs.sharesPins)
         restorePrefs = { (prefs.usesSpaces, prefs.tabLife, prefs.sharesPins) = before }
         prefs.usesSpaces = true
@@ -39,7 +39,7 @@ final class UpdateQuitTabsTests: XCTestCase {
 
     /// The first window of a launch: the session files' (record nil).
     private func launch() -> Browser {
-        let browser = Browser(record: nil)
+        let browser = testWindows.makeWindow(record: nil)
         made.append(browser)
         return browser
     }
@@ -63,7 +63,7 @@ final class UpdateQuitTabsTests: XCTestCase {
     /// other suites of the run, so a space is checked for holding its tabs
     /// (none lost), not for holding only them.
     private func saved(_ space: UUID) -> [String] {
-        Session.read(space: space).tabs.map(\.url)
+        testWindows.sessions.read(space).tabs.map(\.url)
     }
 
     /// Three spaces, each with a pin and loose tabs, written as a running
@@ -140,7 +140,7 @@ final class UpdateQuitTabsTests: XCTestCase {
         XCTAssertEqual(second.spaceID, home)
         second.preloadSpaces()
         let other = try XCTUnwrap(spaces.keys.first { $0 != home })
-        let extra = Tab(space: other)
+        let extra = Tab(services: testWindows.pageServices, space: other)
         extra.restore(url: URL(string: "https://brought-in.example/")!, title: "Brought in")
         second.parked[other]?.tabs.append(extra)
         quit(second)

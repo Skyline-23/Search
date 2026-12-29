@@ -5,7 +5,7 @@ import XCTest
 /// A space's colour washes the chrome behind the tabs; a space without one
 /// leaves it exactly as it was.
 @MainActor
-final class SpaceWashTests: XCTestCase {
+final class SpaceWashTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -38,7 +38,7 @@ final class SpaceWashTests: XCTestCase {
     func testWashFollowsTheSpaceShown() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {

@@ -5,14 +5,14 @@ import XCTest
 /// Another profile's tabs drawn for a swipe (PeekBeyond.swift) are pictures:
 /// they never open that profile's store, with its cookies.
 @MainActor
-final class PeekBeyondTests: XCTestCase {
+final class PeekBeyondTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testADrawnTabHasAnEmptyStoreOfNoProfile() {
-        let one = Tab(drawing: ()), two = Tab(drawing: ())
+        let one = Tab(services: testWindows.pageServices, drawing: ()), two = Tab(services: testWindows.pageServices, drawing: ())
         XCTAssertFalse(one.store.isPersistent)
         XCTAssertTrue(one.store === two.store)
         XCTAssertFalse(one.store === Store.websites)

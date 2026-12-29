@@ -9,7 +9,7 @@ import XCTest
 /// as JSON, so the same file can be run against two builds and compared.
 /// Hosted as RowCarryTests does, in a borderless window far off every screen.
 @MainActor
-final class SpeedBenchTests: XCTestCase {
+final class SpeedBenchTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private static var results: [String: [String: Double]] = [:]
@@ -23,10 +23,6 @@ final class SpeedBenchTests: XCTestCase {
         if let out = ProcessInfo.processInfo.environment["SPEED_OUT"],
            let data = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: URL(fileURLWithPath: out))
-        }
-        if let world = Store.world, world.hasPrefix("speed-bench-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
         }
         super.tearDown()
     }
@@ -161,7 +157,7 @@ final class SpeedBenchTests: XCTestCase {
     /// and written while it is held, and the rows of both windows built.
     /// Timed: each main run-loop pass that carried a step (LoopClock).
     func testColumnEdge() async throws {
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         prefs.sideIcons = false
         prefs.sideHides = false
         prefs.sideWidth = Metrics.side
@@ -315,7 +311,7 @@ final class SpeedBenchTests: XCTestCase {
         var times: [Double] = []
         for _ in 0..<5 {
             let start = CACurrentMediaTime()
-            let opened = Browser(record: nil)
+            let opened = testWindows.makeWindow(record: nil)
             times.append((CACurrentMediaTime() - start) * 1000)
             browsers.append(opened)
         }
@@ -371,7 +367,7 @@ final class SpeedBenchTests: XCTestCase {
     private func makeBrowser(tabs count: Int, record: WindowRecord? = WindowRecord()) -> Browser {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: record)
+        let browser = testWindows.makeWindow(record: record)
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false

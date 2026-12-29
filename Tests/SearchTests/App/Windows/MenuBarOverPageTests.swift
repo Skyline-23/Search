@@ -6,25 +6,25 @@ import XCTest
 /// down (FullScreenReveal, ideas 854 and 926); on, nothing moves and the menu
 /// bar lies over them, as before 1.0.17.
 @MainActor
-final class MenuBarOverPageTests: XCTestCase {
+final class MenuBarOverPageTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testOffByDefaultPushesAndOnKeepsThePageStill() {
-        let saved = Store.settings.object(forKey: "window.menuBarOver")
-        defer { Store.settings.set(saved, forKey: "window.menuBarOver") }
-        Store.settings.removeObject(forKey: "window.menuBarOver")
+        let saved = testWindows.preferences.store.object(forKey: "window.menuBarOver")
+        defer { testWindows.preferences.store.set(saved, forKey: "window.menuBarOver") }
+        testWindows.preferences.store.removeObject(forKey: "window.menuBarOver")
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         XCTAssertFalse(browser.prefs.menuBarOverPage)
         browser.revealInset = 24
         XCTAssertEqual(browser.revealPush, 24, "off, the bars move down with the menu bar, as since 1.0.17")
 
         XCTAssertTrue(SettingsIndex.apply("window.menuBarOver", true, to: browser.prefs))
-        XCTAssertTrue(Preferences().menuBarOverPage, "kept")
+        XCTAssertTrue(reloadedPreferences().menuBarOverPage, "kept")
         XCTAssertEqual(browser.revealPush, 0, "on, the page stays where it is")
         XCTAssertEqual(browser.revealInset, 24, "the reveal is still measured, only not followed")
 

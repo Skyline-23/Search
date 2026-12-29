@@ -9,7 +9,7 @@ import XCTest
 /// is compared is the picture itself, against the same view with no update.
 /// SEARCH_RENDER_DIR, when set, keeps every picture there as a PNG.
 @MainActor
-final class UpdateNoticeTests: XCTestCase {
+final class UpdateNoticeTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -62,7 +62,7 @@ final class UpdateNoticeTests: XCTestCase {
     /// dark; put away, a newer build, and the switch off.
     func testDrawnOnlyWhileAnUpdateWaits() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition)
         restore = {
             (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition) = before
@@ -73,7 +73,7 @@ final class UpdateNoticeTests: XCTestCase {
         prefs.updateHiddenBuild = 0
         let updater = Updater.shared
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
@@ -145,7 +145,7 @@ final class UpdateNoticeTests: XCTestCase {
     /// under the lights' band and never in it.
     func testIconColumnHasATileAndTheStripItsDoors() async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition,
                       prefs.sideIcons, prefs.narrowsToIcons, prefs.narrowed, prefs.stripHelm, prefs.addressLine)
         restore = {
@@ -160,9 +160,9 @@ final class UpdateNoticeTests: XCTestCase {
         prefs.addressLine = false
         prefs.stripHelm = false
         let updater = Updater.shared
-        XCTAssertFalse(Preferences().stripHelm, "off unless turned on")
+        XCTAssertFalse(reloadedPreferences().stripHelm, "off unless turned on")
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false

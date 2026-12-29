@@ -6,7 +6,7 @@ import XCTest
 /// then that profile's rows glide in from the side of the step, as a space
 /// of the same profile's do (SpaceSwipe.arrive).
 @MainActor
-final class OneWindowGlideTests: XCTestCase {
+final class OneWindowGlideTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     private var opened: [Browser] = []
@@ -19,7 +19,7 @@ final class OneWindowGlideTests: XCTestCase {
 
     override func tearDown() {
         // Closed as a deleted profile's are, as other tests close theirs.
-        for browser in opened where Shared.windows.all.contains(where: { $0 === browser }) { Shared.windows.discard(browser) }
+        for browser in opened where testWindows.all.contains(where: { $0 === browser }) { testWindows.discard(browser) }
         opened = []
         Motion.testReduceMotion = motion
         super.tearDown()
@@ -27,28 +27,21 @@ final class OneWindowGlideTests: XCTestCase {
 
     private func goToAnotherProfile(reduced: Bool, back: Bool = false) throws -> Browser {
         Motion.testReduceMotion = reduced
-        let made = Profiles.shared.add(named: "Glide \(reduced)")
-        addTeardownBlock { Profiles.shared.delete(made.id) }
-        let prefs = Shared.prefs
-        let (oneWindow, spaces, glides) = (prefs.profilesInOneWindow, prefs.usesSpaces, Shared.windows.swipes.glidesHidden)
-        addTeardownBlock {
-            prefs.profilesInOneWindow = oneWindow
-            prefs.usesSpaces = spaces
-            Shared.windows.swipes.glidesHidden = glides
-        }
+        let made = testWindows.directory.profiles.add(named: "Glide \(reduced)")
+        let prefs = testWindows.preferences
         prefs.profilesInOneWindow = true
         prefs.usesSpaces = true
-        Shared.windows.swipes.glidesHidden = true
+        testWindows.swipes.glidesHidden = true
         // Back: from the new profile, the last, to the first's space.
         let (from, to) = back ? (made.home, Space.firstID) : (Space.firstID, made.home)
-        let a = Browser(record: WindowRecord(space: from))
+        let a = testWindows.makeWindow(record: WindowRecord(space: from))
         a.tucked = true
-        Shared.windows.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        testWindows.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         opened.append(a)
         a.goToSpace(to)
         let next = try XCTUnwrap(OneWindow.head(of: a))
         opened.append(next)
-        XCTAssertTrue(next !== a && next.profileID == Spaces.profile(of: to) && next.spaceID == to, "switched at once")
+        XCTAssertTrue(next !== a && next.profileID == testWindows.directory.profile(of: to) && next.spaceID == to, "switched at once")
         XCTAssertEqual(next.spaceMotion.step, back ? -1 : 1, "the profile after from the right, the one before from the left")
         return next
     }

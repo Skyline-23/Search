@@ -6,7 +6,7 @@ import XCTest
 /// there fills the screen and back, as on any window's. The page's view took
 /// the clicks the title bar would have had, and a double-click did nothing.
 @MainActor
-final class LittleTitleBarTests: XCTestCase {
+final class LittleTitleBarTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -24,10 +24,10 @@ final class LittleTitleBarTests: XCTestCase {
     }
 
     func testTheLineIsTitleBarAndOpenInIsNot() throws {
-        let saved = Store.settings.object(forKey: "little.frame")
-        defer { Store.settings.set(saved, forKey: "little.frame") }
-        Store.settings.removeObject(forKey: "little.frame")
-        let browser = Browser(record: WindowRecord())
+        let saved = testWindows.preferences.store.object(forKey: "little.frame")
+        defer { testWindows.preferences.store.set(saved, forKey: "little.frame") }
+        testWindows.preferences.store.removeObject(forKey: "little.frame")
+        let browser = testWindows.makeWindow(record: WindowRecord())
         LittleWindow.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
         let little = try XCTUnwrap(LittleWindow.all.last)
         defer { little.close() }
@@ -52,7 +52,7 @@ final class LittleTitleBarTests: XCTestCase {
     /// While the spaces menu under Open in's chevron is open, a click on the
     /// line closes it, as a click anywhere off it does: no strip to take it.
     func testNoStripWhileTheSpacesMenuIsOpen() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         LittleWindow.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
         let little = try XCTUnwrap(LittleWindow.all.last)
         defer { little.close() }

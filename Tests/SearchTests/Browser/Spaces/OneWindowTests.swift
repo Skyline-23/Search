@@ -5,7 +5,7 @@ import XCTest
 /// Profiles in one window (OneWindow.swift): what windows.json keeps of a
 /// merged window, and the switch in Settings.
 @MainActor
-final class OneWindowTests: XCTestCase {
+final class OneWindowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -36,10 +36,10 @@ final class OneWindowTests: XCTestCase {
     }
 
     func testOffByDefaultAndFindable() {
-        let saved = Store.settings.object(forKey: "profiles.oneWindow")
-        defer { Store.settings.set(saved, forKey: "profiles.oneWindow") }
-        Store.settings.removeObject(forKey: "profiles.oneWindow")
-        XCTAssertFalse(Preferences().profilesInOneWindow)
+        let saved = testWindows.preferences.store.object(forKey: "profiles.oneWindow")
+        defer { testWindows.preferences.store.set(saved, forKey: "profiles.oneWindow") }
+        testWindows.preferences.store.removeObject(forKey: "profiles.oneWindow")
+        XCTAssertFalse(reloadedPreferences().profilesInOneWindow)
         for words in ["profiles in one window", "one window", "single window"] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "profiles.oneWindow" }, words)
         }
@@ -81,7 +81,7 @@ final class OneWindowTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let window = NSWindow(
             contentRect: NSRect(x: -30_000, y: -30_000, width: 640, height: 400),
             styleMask: [.titled],

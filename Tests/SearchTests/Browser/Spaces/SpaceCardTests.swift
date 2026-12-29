@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SpaceCardTests: XCTestCase {
+final class SpaceCardTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,7 +14,7 @@ final class SpaceCardTests: XCTestCase {
     func testGoingToAnotherSpacePutsTheNewSpaceCardAway() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldSpaces = browser.spaces
         defer {

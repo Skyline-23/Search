@@ -6,7 +6,7 @@ import XCTest
 /// unless turned on, and on, the room for the buttons stays in full screen
 /// and Search lays its own there.
 @MainActor
-final class FullScreenLightsTests: XCTestCase {
+final class FullScreenLightsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,11 +14,11 @@ final class FullScreenLightsTests: XCTestCase {
 
     func testOffByDefaultAndKeepsTheRoomOnlyWhenTurnedOn() {
         let keys = ["sidebar", "window.lightsFullScreen"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
-        keys.forEach(Store.settings.removeObject(forKey:))
+        let saved = keys.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
+        defer { for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) } }
+        keys.forEach(testWindows.preferences.store.removeObject(forKey:))
 
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         XCTAssertFalse(browser.prefs.lightsInFullScreen)
         XCTAssertFalse(browser.lightsAway, "out of full screen the room is there")
@@ -30,7 +30,7 @@ final class FullScreenLightsTests: XCTestCase {
         XCTAssertEqual(SideBar.lights(240, lightsAway: browser.lightsAway, fold: false, prefs: browser.prefs), 0)
 
         XCTAssertTrue(SettingsIndex.apply("window.lightsFullScreen", true, to: browser.prefs))
-        XCTAssertTrue(Preferences().lightsInFullScreen, "kept")
+        XCTAssertTrue(reloadedPreferences().lightsInFullScreen, "kept")
         XCTAssertFalse(browser.lightsAway)
         XCTAssertTrue(browser.ownLights)
         XCTAssertEqual(SideBar.lights(240, lightsAway: browser.lightsAway, fold: false, prefs: browser.prefs),

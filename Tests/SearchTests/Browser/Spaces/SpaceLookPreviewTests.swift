@@ -9,7 +9,7 @@ import XCTest
 /// strength, in light and dark, the preview's ground is the column's.
 /// Rendered offscreen in an NSHostingView that is never put in a window.
 @MainActor
-final class SpaceLookPreviewTests: XCTestCase {
+final class SpaceLookPreviewTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -32,7 +32,7 @@ final class SpaceLookPreviewTests: XCTestCase {
 
     func testThePreviewIsTheColumnsColour() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let previous = (browser.prefs.usesSpaces, browser.prefs.glass)
         defer { (browser.prefs.usesSpaces, browser.prefs.glass) = previous }
