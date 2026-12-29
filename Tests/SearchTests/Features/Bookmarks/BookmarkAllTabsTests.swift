@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import XCTest
 @testable import Search
@@ -39,19 +40,21 @@ final class BookmarkAllTabsTests: WindowTestCase {
         let personalBefore = personal.roots
         let reading = books.insert(.folder("Reading", []), into: nil)
         let existing = books.insert(.site("Already bookmarked", one), into: nil)
-        var save: ((String, Bookmark.ID?) -> Void)?
+        let save = PassthroughSubject<(String, Bookmark.ID?), Never>()
 
         XCTAssertTrue(browser.canBookmarkAllTabs)
-        browser.bookmarkAllTabs { count, roots, confirmed in
+        browser.bookmarkAllTabs { count, roots in
             XCTAssertEqual(count, 3)
             XCTAssertEqual(roots, [reading, existing])
-            save = confirmed
+            return save.eraseToAnyPublisher()
         }
         XCTAssertEqual(books.roots, [reading, existing])
 
         // The saved pages are those present when the menu command was used.
         first.restore(url: two, title: "Changed")
-        try XCTUnwrap(save)("Window Tabs", reading.id)
+        save.send(("Window Tabs", reading.id))
+        save.send(("Ignored", nil))
+        XCTAssertEqual(browser.windows.questions.replies.count, 0)
 
         let folder = try XCTUnwrap(books.bookmark(reading.id)?.children?.first)
         XCTAssertEqual(folder.title, "Window Tabs")
@@ -69,13 +72,17 @@ final class BookmarkAllTabsTests: WindowTestCase {
         let before = browser.bookmarks.roots
 
         XCTAssertFalse(browser.canBookmarkAllTabs)
-        browser.bookmarkAllTabs { _, _, _ in XCTFail("An empty window has no tabs to bookmark") }
+        browser.bookmarkAllTabs { _, _ in
+            XCTFail("An empty window has no tabs to bookmark")
+            return Empty().eraseToAnyPublisher()
+        }
 
         browser.newTab().restore(url: try XCTUnwrap(URL(string: "https://example.com/")), title: "Home")
         var asked = false
-        browser.bookmarkAllTabs { count, _, _ in
+        browser.bookmarkAllTabs { count, _ in
             asked = true
             XCTAssertEqual(count, 1)
+            return Empty().eraseToAnyPublisher()
         }
         XCTAssertTrue(asked)
         XCTAssertEqual(browser.bookmarks.roots, before)

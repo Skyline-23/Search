@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 extension Browser {
@@ -52,15 +53,17 @@ extension Browser {
 
     /// Take the window's row and profile before asking, so the folder
     /// holds the same pages even if a tab changes while the sheet is open.
-    func bookmarkAllTabs(asking: @MainActor (Int, [Bookmark], @escaping (String, Bookmark.ID?) -> Void) -> Void) {
+    func bookmarkAllTabs(asking: @MainActor (Int, [Bookmark]) -> AnyPublisher<(String, Bookmark.ID?), Never>) {
         let pages = tabs.compactMap { tab -> Bookmark? in
             guard !tab.shy, !tab.bench, let url = tab.address else { return nil }
             return .site(tab.title, url)
         }
         guard !pages.isEmpty else { return }
         let bookmarks = bookmarks
-        asking(pages.count, bookmarks.roots) { name, folder in
-            bookmarks.insert(.folder(name, pages), into: folder)
+        windows.questions.replies.observe(asking(pages.count, bookmarks.roots)) { choice in
+            choice.sink { name, folder in
+                bookmarks.insert(.folder(name, pages), into: folder)
+            }
         }
     }
 

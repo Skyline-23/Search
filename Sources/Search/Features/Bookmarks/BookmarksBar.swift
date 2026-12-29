@@ -121,7 +121,7 @@ struct BookmarksBar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .contextMenu {
-            Button("New Folder…") { bookmarks.askNewFolder(in: nil) }
+            Button("New Folder…") { browser.bookmarkCommands(for: bookmarks).addFolder(in: nil) }
             Divider()
             Toggle("Show Icons Only", isOn: Binding(
                 get: { browser.prefs.bookmarksIconsOnly },
@@ -274,15 +274,15 @@ struct BookmarkActions: View {
             browsers.menu
         }
         Divider()
-        Button("Rename…") { bookmarks.askRename(node) }
-        Button("Edit Address…") { bookmarks.askAddress(node) }
+        Button("Rename…") { browser.bookmarkCommands(for: bookmarks).rename(node) }
+        Button("Edit Address…") { browser.bookmarkCommands(for: bookmarks).editAddress(node) }
         Button("Copy Link") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url.absoluteString, forType: .string)
         }
         Divider()
         moveMenu(node)
-        Button("Remove", role: .destructive) { bookmarks.askRemove(node) }
+        Button("Remove", role: .destructive) { browser.bookmarkCommands(for: bookmarks).remove(node) }
     }
 
     @ViewBuilder
@@ -297,15 +297,15 @@ struct BookmarkActions: View {
                 .disabled(urls.isEmpty)
         }
         Divider()
-        Button("Rename…") { bookmarks.askRename(node) }
-        Button("New Folder Inside…") { bookmarks.askNewFolder(in: node.id) }
+        Button("Rename…") { browser.bookmarkCommands(for: bookmarks).rename(node) }
+        Button("New Folder Inside…") { browser.bookmarkCommands(for: bookmarks).addFolder(in: node.id) }
         // Its links as a space's pinned rows (SpaceFolders.swift).
         if browser.convertsFolders {
             Button("Convert to Space…") { browser.askSpaceFromFolder(node) }
         }
         Divider()
         moveMenu(node)
-        Button("Remove", role: .destructive) { bookmarks.askRemove(node) }
+        Button("Remove", role: .destructive) { browser.bookmarkCommands(for: bookmarks).remove(node) }
     }
 
     @ViewBuilder

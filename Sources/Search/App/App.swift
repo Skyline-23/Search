@@ -550,7 +550,7 @@ struct SearchApp: App {
                 Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Add This Page") { browser.bookmarkCurrent() }
                     .shortcut(shortcuts, "bookmarks.add")
                     .disabled(!(browser.active?.isWeb ?? false))
-                Button("Bookmark All Tabs…") { browser.bookmarkAllTabs(asking: Ask.bookmarkTabs) }
+                Button("Bookmark All Tabs…") { browser.bookmarkAllTabs(asking: browser.windows.questions.bookmarkTabs) }
                     .disabled(!browser.canBookmarkAllTabs)
                 if browser.prefs.homeTiles {
                     // Settings › Site tiles on a new tab (HomeTiles.swift).

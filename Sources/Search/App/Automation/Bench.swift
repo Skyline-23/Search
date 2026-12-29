@@ -1414,7 +1414,8 @@ final class Bench {
             }
             // "name": what a Rename… sheet the pick asks for is answered with.
             Ask.testingName = request["name"] as? String
-            defer { Ask.testingName = nil }
+            browser.windows.questions.testingName = request["name"] as? String
+            defer { Ask.testingName = nil; browser.windows.questions.testingName = nil }
             // "pick": an item, or one in a submenu as "Parent › Item".
             if let pick = request["pick"] as? String, var at = menu {
                 let path = pick.components(separatedBy: " › ")
@@ -3252,7 +3253,7 @@ final class Bench {
             if let id = (request["askRename"] as? String).flatMap(UUID.init), let name = request["name"] as? String {
                 guard let node = browser.bookmarks.bookmark(id), let window = browser.window, browser.windows.frontWindow === window
                 else { answer(["error": "no bookmark or window for Rename"]); return }
-                browser.bookmarks.askRename(node)
+                browser.bookmarkCommands(for: browser.bookmarks).rename(node)
                 guard let sheet = window.attachedSheet, let field = sheet.initialFirstResponder as? NSTextField
                 else { answer(["error": "no Rename field"]); return }
                 let initial = field.stringValue
@@ -3471,7 +3472,7 @@ final class Bench {
             guard let title = request["title"] as? String,
                   let folder = browser.bookmarks.roots.first(where: { $0.isFolder && $0.title == title })
             else { answer(["error": "no top-level folder by that title"]); return }
-            browser.bookmarks.askRemove(folder)
+            browser.bookmarkCommands(for: browser.bookmarks).remove(folder)
             answer(["asked": title])
         case "passwords":
             // The passwords panel's list, narrowed as its search box would
@@ -7387,9 +7388,15 @@ final class Bench {
             if let on = request["swipepages"] as? Bool, Store.testing { browser.pageServices.swipe.testing = on }
             // Ask.sure answered without a sheet: yes or no to every question
             // from now on, until "ask".
-            if let yes = request["confirm"] as? Bool, Store.testing { Ask.testing = yes }
+            if let yes = request["confirm"] as? Bool, Store.testing {
+                browser.windows.questions.testing = yes
+                Ask.testing = yes
+            }
             // "ask": the real question again, as a person gets it.
-            if request["confirm"] as? String == "ask" { Ask.testing = nil }
+            if request["confirm"] as? String == "ask" {
+                browser.windows.questions.testing = nil
+                Ask.testing = nil
+            }
             if let on = request["spaces"] as? Bool { browser.prefs.usesSpaces = on }
             if let on = request["spacesOnCommand"] as? Bool { browser.prefs.spacesOnCommand = on }
             if let on = request["groups"] as? Bool, Store.testing { browser.prefs.usesTabGroups = on }

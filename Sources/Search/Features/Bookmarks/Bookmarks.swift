@@ -458,75 +458,6 @@ final class Bookmarks {
 
     /// A folder of your own, its name asked for as a rename's is: inside
     /// `parent`, or at the top level for nil. An empty name makes none.
-    func askNewFolder(in parent: Bookmark.ID?, made: @escaping (Bookmark.ID) -> Void = { _ in }) {
-        Ask.name("New Folder", placeholder: "Folder name", confirm: "Make") { name in
-            made(self.insert(.folder(name, []), into: parent).id)
-        }
-    }
-
-    func askNewBookmark(title: String = "", address: String = "", invalid: Bool = false, made: @escaping (Bookmark) -> Void) {
-        Ask.newBookmark(title: title, address: address, invalid: invalid) { title, address in
-            guard let node = self.add(address: address, title: title) else {
-                DispatchQueue.main.async {
-                    self.askNewBookmark(title: title, address: address, invalid: true, made: made)
-                }
-                return
-            }
-            made(node)
-        }
-    }
-
-    /// A folder with bookmarks in it asks first: they all go with it, and
-    /// there is no taking it back. Anything else goes at once.
-    func askRemove(_ node: Bookmark) {
-        guard node.isFolder, let kids = node.children, !kids.isEmpty else { return remove(node.id) }
-        let count = Bookmarks.count(kids)
-        let detail = switch count {
-        case 0: "The empty folders in it go too."
-        case 1: "The bookmark in it goes too."
-        default: "The \(count) bookmarks in it go too."
-        }
-        Ask.sure("Remove \u{201C}\(node.title)\u{201D}?", detail: detail, confirm: "Remove") {
-            self.remove(node.id)
-        }
-    }
-
-    /// A name of your own for a bookmark or a folder, asked for the way a
-    /// space's is: the page's title is what a bookmark starts with, and a
-    /// folder brought in from another browser is called after it. The name
-    /// it has arrives in the field. An empty one changes nothing for a
-    /// folder; a bookmark left without one is its icon alone on the bar.
-    func askRename(_ node: Bookmark) {
-        if node.isFolder {
-            Ask.name("Rename Folder", placeholder: node.title, initial: node.title, confirm: "Rename") {
-                self.update(node.id, title: $0, url: nil)
-            }
-        } else {
-            Ask.name("Rename Bookmark", detail: "Without a name, the bookmarks bar shows its icon alone.",
-                     placeholder: node.label, initial: node.title, confirm: "Rename", empty: true) {
-                self.update(node.id, title: $0, url: nil)
-            }
-        }
-    }
-
-    /// A bookmark's address, changed by hand and read the way the address
-    /// field reads what is typed. What that refuses, a bookmarklet or a
-    /// word, isn't saved: the question comes back with it in the field and a
-    /// line on why, and Cancel keeps the address the bookmark had.
-    func askAddress(_ node: Bookmark, typed: String? = nil) {
-        guard let current = node.url else { return }
-        let detail = typed.map { "Search can\u{2019}t open \u{201C}\($0)\u{201D} as a page. Cancel keeps the address the bookmark has." }
-        Ask.name("Edit Address", detail: detail, placeholder: "https://example.com", initial: typed ?? current, confirm: "Save") { typed in
-            guard let url = Address.url(from: typed) else {
-                DispatchQueue.main.async { self.askAddress(node, typed: typed) }
-                return
-            }
-            self.update(node.id, title: nil, url: url.absoluteString)
-        }
-    }
-
-    /// A new title or address for one that is kept. chrome.bookmarks.update,
-    /// and Rename… in the list's right-click menu.
     func update(_ id: Bookmark.ID, title: String?, url: String?) {
         func walk(_ nodes: inout [Bookmark]) -> Bool {
             for i in nodes.indices {
@@ -675,6 +606,7 @@ struct BookmarkOutline: View {
 
     private func row(_ line: Shown, arrows: Bool, folders: [(node: Bookmark, depth: Int)]) -> some View {
         let node = line.node, depth = line.depth, parent = line.parent, index = line.index, isOpen = line.isOpen
+        let commands = browser?.bookmarkCommands(for: bookmarks)
         return Row(
             icons: browser?.pageServices.display.icons,
             node: node,
@@ -696,11 +628,14 @@ struct BookmarkOutline: View {
             toggle: node.isFolder ? { toggle(node.id) } : nil,
             moveTargets: { folders.filter { !Bookmarks.holds($0.node.id, node) } },
             moveTo: { bookmarks.move(node.id, into: $0) },
-            rename: { bookmarks.askRename(node) },
+            rename: { commands?.rename(node) },
             newFolder: node.isFolder ? {
-                bookmarks.askNewFolder(in: node.id) { _ in expanded.insert(node.id) }
+                guard let commands else { return }
+                commands.replies.observe(commands.newFolder(in: node.id)) { folder in
+                    folder.sink { _ in expanded.insert(node.id) }
+                }
             } : nil,
-            remove: { bookmarks.askRemove(node) },
+            remove: { commands?.remove(node) },
             actions: browser.map { BookmarkActions(browser: $0, bookmarks: bookmarks, node: node) }
         )
         .id(node.id)
@@ -1268,8 +1203,12 @@ struct BookmarkCard: View {
             }
             Divider()
             Button("New Folder\u{2026}") {
-                Ask.name("New Folder", placeholder: "Name", confirm: "Create") { name in
-                    file(into: bookmarks.insert(.folder(name, []), into: nil).id)
+                let questions = browser.windows.questions
+                let choice = questions.name("New Folder", placeholder: "Name", confirm: "Create")
+                questions.replies.observe(choice) { answer in
+                    answer.sink { name in
+                        file(into: bookmarks.insert(.folder(name, []), into: nil).id)
+                    }
                 }
             }
         } label: {
@@ -1506,8 +1445,11 @@ struct BookmarksPanel: View {
                 Pill("Bring in…") { browser.lead(to: InternalPage(.importing)) }
                 Pill("File…") { browser.importFile() }
                 Spacer()
-                Pill("New Bookmark…") { bookmarks.askNewBookmark { show($0) } }
-                Pill("New Folder…") { bookmarks.askNewFolder(in: nil) }
+                Pill("New Bookmark…") {
+                    let commands = browser.bookmarkCommands(for: bookmarks)
+                    commands.replies.observe(commands.newBookmark()) { $0.sink(receiveValue: show) }
+                }
+                Pill("New Folder…") { browser.bookmarkCommands(for: bookmarks).addFolder(in: nil) }
                 Text(bookmarks.count == 1 ? "1 bookmark" : "\(bookmarks.count) bookmarks")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
