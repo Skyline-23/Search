@@ -2142,8 +2142,8 @@ final class Bench {
             guard Store.testing else { answer(["error": "perfwatch is for test runs"]); return }
             let seconds = min(20, request["seconds"] as? Double ?? 3)
             let cpu0 = PerfLog.cpuMs()
-            let done = Bench.timePasses(for: seconds, from: CFAbsoluteTimeGetCurrent())
-            done { passes in
+            let samples = Bench.timePasses(for: seconds, from: CFAbsoluteTimeGetCurrent())
+            channel.keep(samples.sink { passes in
                 let pages = Web.pages.allObjects
                 let pids = Set(pages.compactMap { $0.value(forKey: "_webProcessIdentifier") as? Int }.filter { $0 > 0 })
                 let ask: (NSObject?, String) -> Int = { object, name in
@@ -2162,7 +2162,7 @@ final class Bench {
                 out["asleep"] = registry.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.asleep }.count }
                 out["log"] = PerfLog.state()
                 answer(out)
-            }
+            })
 
         case "perftimed":
             // Another bench command ("inner"), with the main run loop's
@@ -2173,7 +2173,7 @@ final class Bench {
             let seconds = min(10, request["seconds"] as? Double ?? 0.8)
             let cpu0 = PerfLog.cpuMs()
             let start = CFAbsoluteTimeGetCurrent()
-            let done = Bench.timePasses(for: seconds, from: start)
+            let samples = Bench.timePasses(for: seconds, from: start)
             var reply: [String: Any] = [:]
             var call = 0.0
             let nested = AutomationReply()
@@ -2183,13 +2183,13 @@ final class Bench {
             })
             channel.keep(AnyCancellable { nested.cancel() })
             handle(inner, nested)
-            done { passes in
+            channel.keep(samples.sink { passes in
                 var out = PerfLog.summary(passes)
                 out["callMs"] = call
                 out["cpuMs"] = ((PerfLog.cpuMs() - cpu0) * 10).rounded() / 10
                 out["reply"] = reply
                 answer(out)
-            }
+            })
 
         case "perfkeyspace":
             // A space switch from the keyboard, timed from the key press until
@@ -2287,17 +2287,17 @@ final class Bench {
             let seconds = min(10, request["seconds"] as? Double ?? 0.8)
             let cpu0 = PerfLog.cpuMs()
             let start = CFAbsoluteTimeGetCurrent()
-            let done = Bench.timePasses(for: seconds, from: start)
+            let samples = Bench.timePasses(for: seconds, from: start)
             browser.select(tab)
             let call = ((CFAbsoluteTimeGetCurrent() - start) * 10000).rounded() / 10
-            done { passes in
+            channel.keep(samples.sink { passes in
                 var out = PerfLog.summary(passes)
                 out["callMs"] = call
                 out["cpuMs"] = ((PerfLog.cpuMs() - cpu0) * 10).rounded() / 10
                 out["wasBuilt"] = wasBuilt
                 out["pinned"] = tab.pin != nil
                 answer(out)
-            }
+            })
 
         case "spacetime":
             // ⌃N to the Nth space, timed as foldtime times ⌘S: the switch
@@ -2308,15 +2308,15 @@ final class Bench {
             let index = (request["index"] as? Int ?? 1) - 1
             guard browser.spaces.indices.contains(index) else { answer(["error": "no space \(index + 1)"]); return }
             let pressed = CFAbsoluteTimeGetCurrent()
-            let done = Bench.timePasses(for: 1.8, from: pressed, watching: browser)
+            let samples = Bench.timePasses(for: 1.8, from: pressed, watching: browser)
             // "glide": slid in as on screen, where a hidden window switches at once.
             browser.windows.swipes.glidesHidden = request["glide"] as? Bool ?? false
             browser.switchSpace(index: index)
             browser.windows.swipes.glidesHidden = false
             let call = ((CFAbsoluteTimeGetCurrent() - pressed) * 10000).rounded() / 10
-            done { passes in
+            channel.keep(samples.sink { passes in
                 answer(["space": browser.space.name, "tabs": browser.tabs.count, "callMs": call, "passes": passes])
-            }
+            })
 
         case "swipetime":
             // Two fingers sideways over the column, as "space swipe" moves
@@ -2331,7 +2331,7 @@ final class Bench {
             let every = request["every"] as? Double ?? 1.0 / 60
             let from = browser.spaceID
             let start = CFAbsoluteTimeGetCurrent()
-            let done = Bench.timePasses(for: Double(steps) * every + 1.5, from: start, watching: browser)
+            let samples = Bench.timePasses(for: Double(steps) * every + 1.5, from: start, watching: browser)
             browser.windows.swipes.start(for: browser)
             browser.windows.swipes.began()
             func step(_ n: Int) {
@@ -2339,11 +2339,11 @@ final class Bench {
                     // Where the rows coming in were drawn, as the fingers let go.
                     let previews = browser.spaceMotion.mapScrolled
                     browser.windows.swipes.ended()
-                    done { passes in
+                    channel.keep(samples.sink { passes in
                         answer(["landed": browser.spaceID != from, "space": browser.space.name,
                                 "tabs": browser.tabs.count, "passes": passes,
                                 "preview": previews[browser.spaceID].map(Double.init) as Any])
-                    }
+                    })
                     return
                 }
                 browser.windows.swipes.moved(along: dx / Double(steps))
@@ -2542,7 +2542,7 @@ final class Bench {
             let held = request["held"] as? Bool ?? true
             browser.prefs.sideWidth = CGFloat(from)
             let start = CFAbsoluteTimeGetCurrent()
-            let done = Bench.timePasses(for: Double(steps) * every + 0.8, from: start, watching: browser)
+            let samples = Bench.timePasses(for: Double(steps) * every + 0.8, from: start, watching: browser)
             // Where the page in front is drawn at each step, and its window's
             // width: the page's ends against the column's edge and the far one.
             var drawn: [[String: Double]] = []
@@ -2559,7 +2559,7 @@ final class Bench {
                         browser.prefs.sideWidth = CGFloat(to)
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { look(nil) }
-                    done { passes in answer(["passes": passes, "drawn": drawn]) }
+                    channel.keep(samples.sink { passes in answer(["passes": passes, "drawn": drawn]) })
                     return
                 }
                 if n > 1 { look(CGFloat(from + (to - from) * Double(n - 1) / Double(steps))) }
@@ -2858,23 +2858,23 @@ final class Bench {
                         out["submittedAt"] = Date().timeIntervalSince1970 * 1000
                         browser.submit()
                         out["returned"] = (CACurrentMediaTime() - start) * 1000
-                        Bench.whenResting(since: start) { rested in
+                        channel.keep(Bench.whenResting(since: start).sink { rested in
                             out["rested"] = rested
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                                 watch.cancel()
                                 out["loading"] = loading ?? -1
                                 answer(out)
                             }
-                        }
+                        })
                         return
                     }
                     let start = CACurrentMediaTime()
                     editor.insertText(pieces[index], replacementRange: NSRange(location: NSNotFound, length: 0))
                     let inserted = (CACurrentMediaTime() - start) * 1000
-                    Bench.whenResting(since: start) { rested in
+                    channel.keep(Bench.whenResting(since: start).sink { rested in
                         times.append([inserted, rested])
                         DispatchQueue.main.async { next(index + 1) }
-                    }
+                    })
                 }
                 next(0)
             }
@@ -3090,13 +3090,13 @@ final class Bench {
             let watch = tab.nav.$loading.first(where: { $0 }).sink { _ in loading = (CACurrentMediaTime() - start) * 1000 }
             browser.pickBookmark(url)
             let returned = (CACurrentMediaTime() - start) * 1000
-            Bench.whenResting(since: start) { rested in
+            channel.keep(Bench.whenResting(since: start).sink { rested in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     watch.cancel()
                     answer(["returned": returned, "loading": loading ?? -1, "rested": rested,
                             "viewWasBuilt": built, "listStillOpen": browser.bookmarksOpen, "sameTab": browser.active?.id == tab.id])
                 }
-            }
+            })
 
         case "dropdown":
             // The bookmark button's list, laid out off every screen, never in
@@ -4492,10 +4492,10 @@ final class Bench {
                 // Down and back, half a percent at a time.
                 let at = Double(n % 200 < 100 ? n % 100 : 100 - n % 100) / 100
                 tab.scrolled(to: at * 4000, of: 4000)
-                Bench.whenResting(since: start) { ms in
+                channel.keep(Bench.whenResting(since: start).sink { ms in
                     times.append(ms)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { step(n + 1) }
-                }
+                })
             }
             step(0)
 
@@ -8540,14 +8540,14 @@ final class Bench {
 
     /// Milliseconds from `start` to the run loop's next rest — after every
     /// observer that runs before it sleeps, Core Animation's commit included.
-    static func whenResting(since start: CFTimeInterval, _ then: @escaping @MainActor (Double) -> Void) {
-        var observer: CFRunLoopObserver?
-        observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
-            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
-            let rested = (CACurrentMediaTime() - start) * 1000
-            MainActor.assumeIsolated { then(rested) }
+    static func whenResting(since start: CFTimeInterval) -> Future<Double, Never> {
+        Future { resolve in
+            let once = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue,
+                                                          false, CFIndex.max) { _, _ in
+                resolve(.success((CACurrentMediaTime() - start) * 1000))
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), once, .commonModes)
         }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     /// Once the page has stopped loading, or the time is up.
@@ -8829,9 +8829,10 @@ extension Bench {
     /// Each pass of the main run loop for `seconds`, from waking to going
     /// back to sleep: when it started after `start`, how long it took and
     /// the rows built in it ("spacetime", "swipetime"). The passes are
-    /// handed over when the time is up and the call given is made.
+    /// observed immediately and delivered once the caller is ready and
+    /// the sampling period is over.
     @MainActor static func timePasses(for seconds: Double, from start: CFAbsoluteTime,
-                                      watching browser: Browser? = nil) -> (@escaping ([[String: Any]]) -> Void) -> Void {
+                                      watching browser: Browser? = nil) -> AnyPublisher<[[String: Any]], Never> {
         var passes: [[String: Any]] = []
         var woke: CFAbsoluteTime = 0
         var rows = 0
@@ -8858,12 +8859,14 @@ extension Bench {
         let observers = [wake, sleep].compactMap { $0 }
         for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
         let ends = Date().addingTimeInterval(seconds)
-        return { finish in
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ends.timeIntervalSinceNow)) {
-                for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-                finish(passes)
+        return Deferred {
+            Future { resolve in
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ends.timeIntervalSinceNow)) {
+                    for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+                    resolve(.success(passes))
+                }
             }
-        }
+        }.eraseToAnyPublisher()
     }
 }
 
