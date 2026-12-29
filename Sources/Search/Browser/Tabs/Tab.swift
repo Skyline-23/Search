@@ -1386,6 +1386,30 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
     }
 
+    private func observeFirstFrame(of web: PageView) {
+        web.onFirstFrame = { [weak self, weak web] in
+            // A presentation requested before sleep can finish after a new
+            // view has taken over this same tab. Leave its cover alone.
+            guard let self, let web, self.built === web else { return }
+            if !self.painted { self.painted = true }
+            self.takeColor()
+            // A tab waking from sleep: this view is the page coming back.
+            // WebKit puts a page back where it was scrolled to as it first
+            // lays it out, which is ahead of this, so nothing moves under the
+            // picture of the old page once it goes. It goes when the page has
+            // faded in under it, not as that starts: both would be part
+            // see-through, and the window's ground would show between them.
+            // The half second after the commit (see Browser.didCommit) is
+            // for a page that never says.
+            self.uncover(after: Motion.seconds(PageView.fadeIn))
+        }
+        web.holdForFirstFrame()
+        // SwiftUI can ask for a view during layout. Publishing the initial
+        // false again would invalidate the very update creating the view.
+        let ready = !web.unpainted
+        if painted != ready { painted = ready }
+    }
+
     private func build() -> PageView {
         // Here rather than in Web.configuration: a tab's configuration is
         // made with the tab, often long before its page, and a site or an
@@ -1446,21 +1470,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             self.onOpenHistory?(self, url, foreground)
         }
         web.onAttached = { [weak self] in self?.refreshPageColor() }
-        web.onFirstFrame = { [weak self] in
-            self?.painted = true
-            self?.takeColor()
-            // A tab waking from sleep: this view is the page coming back.
-            // WebKit puts a page back where it was scrolled to as it first
-            // lays it out, which is ahead of this, so nothing moves under the
-            // picture of the old page once it goes. It goes when the page has
-            // faded in under it, not as that starts: both would be part
-            // see-through, and the window's ground would show between them.
-            // The half second after the commit (see Browser.didCommit) is
-            // for a page that never says.
-            self?.uncover(after: Motion.seconds(PageView.fadeIn))
-        }
-        web.holdForFirstFrame()
-        painted = !web.unpainted
+        observeFirstFrame(of: web)
         // Pages follow the appearance of the window they are drawn in, and the
         // window follows Settings › Appearance — so a site that honours
         // prefers-color-scheme goes dark with the frame, and not otherwise.
@@ -3116,7 +3126,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         DevToolsPackages.unload(web)
         (delegate as? Browser)?.cancelDisplay(for: web)
+        web.onFirstFrame = nil
         built = nil
+        if painted { painted = false }
         // A process too busy to hear the view go would outlive it (#1264).
         Stuck.watch(web)
         // Back and Forward said what the view let go of could do. The next
