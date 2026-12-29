@@ -7,14 +7,17 @@ let package = Package(
     products: [
         .library(name: "BookmarkFormat", targets: ["BookmarkFormat"]),
         .library(name: "URLRules", targets: ["URLRules"]),
-        .library(name: "HistorySearch", targets: ["HistorySearch"])
+        .library(name: "HistorySearch", targets: ["HistorySearch"]),
+        .library(name: "SyncModels", targets: ["SyncModels"])
     ],
     targets: [
         .target(name: "BookmarkFormat"),
         .target(name: "URLRules"),
         .target(name: "HistorySearch", dependencies: ["URLRules"]),
+        .target(name: "SyncModels"),
         .testTarget(name: "BookmarkFormatTests", dependencies: ["BookmarkFormat"]),
         .testTarget(name: "URLRulesTests", dependencies: ["URLRules"]),
-        .testTarget(name: "HistorySearchTests", dependencies: ["HistorySearch"])
+        .testTarget(name: "HistorySearchTests", dependencies: ["HistorySearch"]),
+        .testTarget(name: "SyncModelsTests", dependencies: ["SyncModels"])
     ]
 )

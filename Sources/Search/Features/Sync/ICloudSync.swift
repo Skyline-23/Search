@@ -1,3 +1,4 @@
+import SyncModels
 import BookmarkFormat
 import AppKit
 import CloudKit
@@ -53,63 +54,6 @@ import IOKit
 // profile does; a build without them says so in Settings and never touches
 // CloudKit (creating a CKContainer there would end the app). Test runs
 // (SEARCH_PROBE) never do either.
-
-// MARK: - the shapes SYNC.md adds to the Mac's own (PinDef, Bookmark, Space)
-
-/// One device's open tabs, as the other devices see them.
-struct DeviceTabs: Codable, Equatable {
-    struct Page: Codable, Equatable, Hashable {
-        var url: String
-        var title: String
-        /// The tab group it is in on that device (idea 1093), one of
-        /// `groups`. Absent for a tab in none, and from a device that has
-        /// no groups or a Search from before them, which reads it as none.
-        var group: UUID? = nil
-    }
-
-    /// A tab group on that device: its tabs are the pages that name it, in
-    /// the order `tabs` has them.
-    struct Group: Codable, Equatable, Hashable {
-        var id: UUID
-        var name: String
-        /// Its colour's number, as the Mac's TabGroup keeps it; absent: none.
-        var colour: Int? = nil
-        var collapsed: Bool? = nil
-    }
-
-    var name: String
-    /// "ios" or "macos".
-    var platform: String
-    var at: Date
-    var tabs: [Page]
-    /// Absent while no tab is in a group (or groups are off there), so a
-    /// device without them writes the same JSON it always has.
-    var groups: [Group]? = nil
-
-    /// The pages by group, in the groups' order, then those in none; a
-    /// page naming a group the list doesn't have is in none.
-    var sections: [(group: Group?, pages: [Page])] {
-        let known = groups ?? []
-        let ids = Set(known.map(\.id))
-        let grouped = known.map { group in (group: Optional(group), pages: tabs.filter { $0.group == group.id }) }
-            .filter { !$0.pages.isEmpty }
-        let loose = tabs.filter { $0.group.map { !ids.contains($0) } ?? true }
-        return grouped + (loose.isEmpty ? [] : [(group: nil, pages: loose)])
-    }
-}
-
-/// The settings every device shares, and only these.
-struct SharedSettings: Codable, Equatable {
-    /// Engine's raw value.
-    var engine: String?
-    /// The custom engine's template.
-    var custom: String?
-    /// The custom engine's suggestions address: https, with %s where the
-    /// words go. Nil or empty, and it has none, as before.
-    var suggest: String? = nil
-    /// Look's raw value.
-    var look: String?
-}
 
 // MARK: - what is kept between launches
 
@@ -252,18 +196,7 @@ enum ThisMac {
 // MARK: - the rules, worked out
 
 enum ICloudMerge {
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        return encoder
-    }
-
-    static func encode<T: Encodable>(_ value: T) -> Data? { try? encoder.encode(value) }
-
-    /// What a record holds, for passing through what this Mac doesn't know.
-    enum Shape {
-        case device, pins, folders, bookmarks, spaces, settings
-    }
+    typealias Shape = SyncRecord.Shape
 
     /// The fields each shape's Mac type writes: its own, which it sets or
     /// clears. Any other field in a record is someone else's and rides
@@ -277,82 +210,8 @@ enum ICloudMerge {
         .settings: ["engine", "custom", "suggest", "look"],
     ]
 
-    /// JSON as both apps compare it: sorted keys, by one writer, so what was
-    /// read and what goes up are alike byte for byte when they say the same.
-    static func canonical(_ data: Data) -> Data? {
-        guard let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
-        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
-    }
-
-    /// This Mac's value as it goes up: its own fields as it has them, laid
-    /// over the last version written or read, so fields it doesn't know
-    /// stay as they were. A pin, a bookmark or a space is matched by id;
-    /// a bookmark wherever it now is in the tree.
     static func outgoing<T: Encodable>(_ value: T, over last: Data?, shape: Shape) -> Data? {
-        guard let data = encode(value) else { return nil }
-        guard shape != .device, let keys = known[shape], let last,
-              let before = try? JSONSerialization.jsonObject(with: last),
-              let mine = try? JSONSerialization.jsonObject(with: data)
-        else { return canonical(data) }
-
-        func keep(_ mine: [String: Any], _ before: [String: Any]?) -> [String: Any] {
-            var out = mine
-            for (key, value) in before ?? [:] where !keys.contains(key) { out[key] = value }
-            return out
-        }
-        func byID(_ list: Any?) -> [String: [String: Any]] {
-            var out: [String: [String: Any]] = [:]
-            func walk(_ nodes: [[String: Any]]) {
-                for node in nodes {
-                    if let id = node["id"] as? String { out[id] = node }
-                    if shape == .bookmarks, let children = node["children"] as? [[String: Any]] { walk(children) }
-                }
-            }
-            walk(list as? [[String: Any]] ?? [])
-            return out
-        }
-        let merged: Any
-        switch shape {
-        case .settings:
-            merged = keep(mine as? [String: Any] ?? [:], before as? [String: Any])
-        case .pins, .folders, .spaces, .bookmarks:
-            let old = byID(before)
-            func each(_ nodes: [[String: Any]]) -> [[String: Any]] {
-                nodes.map { node in
-                    var out = keep(node, (node["id"] as? String).flatMap { old[$0] })
-                    if shape == .bookmarks, let children = node["children"] as? [[String: Any]] { out["children"] = each(children) }
-                    return out
-                }
-            }
-            merged = each(mine as? [[String: Any]] ?? [])
-        case .device:
-            merged = mine
-        }
-        guard let out = try? JSONSerialization.data(withJSONObject: merged, options: [.sortedKeys, .withoutEscapingSlashes])
-        else { return canonical(data) }
-        return out
-    }
-
-    static func decode<T: Decodable>(_ type: T.Type, _ data: Data) -> T? { try? JSONDecoder().decode(type, from: data) }
-
-    // MARK: bookmarks in parts (idea 1423)
-
-    /// The tabs that go up: ordinary web pages, no pin, never a private tab,
-    /// each address once.
-    static func pages(_ tabs: [(url: URL?, title: String, shy: Bool, pinned: Bool)]) -> [DeviceTabs.Page] {
-        pages(tabs.map { (url: $0.url, title: $0.title, shy: $0.shy, pinned: $0.pinned, group: nil) })
-    }
-
-    /// The same, each with the group it is in (idea 1093).
-    static func pages(_ tabs: [(url: URL?, title: String, shy: Bool, pinned: Bool, group: UUID?)]) -> [DeviceTabs.Page] {
-        var seen = Set<String>()
-        return tabs.compactMap { tab in
-            guard !tab.shy, !tab.pinned, let url = tab.url,
-                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-                  seen.insert(url.absoluteString).inserted
-            else { return nil }
-            return DeviceTabs.Page(url: url.absoluteString, title: tab.title, group: tab.group)
-        }
+        SyncRecord.outgoing(value, over: last, shape: shape, fields: known[shape])
     }
 
     /// The groups that go up with the pages: those a page that goes up is
@@ -376,16 +235,21 @@ enum ICloudMerge {
     /// doesn't know them, or one that had them flat, never takes a pin out
     /// of its folder on a Mac joining.
     static func union(pins theirs: [PinDef], _ ours: [PinDef]) -> [PinDef] {
+        // Prefer an exact ID over a home match. The first such pin in
+        // each row wins, including when multiple pins share an address.
+        let byID = Dictionary(ours.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byHome = Dictionary(ours.map { ($0.home, $0) }, uniquingKeysWith: { first, _ in first })
+        let ids = Set(theirs.map(\.id))
+        let homes = Set(theirs.map(\.home))
         let kept = theirs.map { def -> PinDef in
-            guard def.folder == nil || def.listed == nil,
-                  let mine = ours.first(where: { $0.id == def.id }) ?? ours.first(where: { $0.home == def.home })
+            guard def.folder == nil || def.listed == nil, let mine = byID[def.id] ?? byHome[def.home]
             else { return def }
             var def = def
             if def.listed == nil, mine.listed == true { def.listed = true }
             if def.folder == nil, def.listed == true, let folder = mine.folder { def.folder = folder }
             return def
         }
-        return kept + ours.filter { mine in !theirs.contains { $0.id == mine.id || $0.home == mine.home } }
+        return kept + ours.filter { !ids.contains($0.id) && !homes.contains($0.home) }
     }
 
     /// Joining: iCloud's spaces, then ours it doesn't have.
@@ -1126,7 +990,7 @@ final class ICloudSync: ObservableObject {
         // iCloud yet, none: nothing has been agreed, and another Mac joining
         // at the same time, its list up first, would delete ours. Once ours
         // is saved, that list is agreed (`saved`).
-        ledger.spacesAgreed = (ledger.values["spaces"].flatMap { ICloudMerge.decode([Space].self, $0) } ?? []).map(\.id)
+        ledger.spacesAgreed = (ledger.values["spaces"].flatMap { SyncRecord.decode([Space].self, $0) } ?? []).map(\.id)
         ledger.folders = true
         problem = nil
         synced()
@@ -1205,7 +1069,7 @@ final class ICloudSync: ObservableObject {
         // the JSON would otherwise make every look a change.
         let pages = local.openTabs()
         let groups = local.openGroups(for: pages)
-        let last = ledger.values[ledger.deviceKey].flatMap { ICloudMerge.decode(DeviceTabs.self, $0) }
+        let last = ledger.values[ledger.deviceKey].flatMap { SyncRecord.decode(DeviceTabs.self, $0) }
         if last?.tabs != pages || last?.groups != groups || last?.name != local.deviceName || last?.platform != "macos",
            let data = ICloudMerge.outgoing(DeviceTabs(name: local.deviceName, platform: "macos", at: now, tabs: pages,
                                                       groups: groups),
@@ -1244,7 +1108,7 @@ final class ICloudSync: ObservableObject {
     /// isn't the first space.
     private func settleHome() {
         guard !local.spacesOn, let data = ledger.values["spaces"],
-              let cloud = ICloudMerge.decode([Space].self, data) else { return }
+              let cloud = SyncRecord.decode([Space].self, data) else { return }
         let local = self.local
         guard let space = ICloudMerge.home(here: local.home(), cloud: cloud, local: local.spaces(),
                                            holds: { !local.pins($0).isEmpty || !local.pinFolders($0).isEmpty })
@@ -1404,7 +1268,7 @@ final class ICloudSync: ObservableObject {
             apply(key, joining: false)
             // Taken, not refused (an empty list, one several short): agreed.
             if key == "spaces", ledger.values[key] == canonical {
-                ledger.spacesAgreed = ICloudMerge.decode([Space].self, canonical)?.map(\.id)
+                ledger.spacesAgreed = SyncRecord.decode([Space].self, canonical)?.map(\.id)
             }
         }
         save()
@@ -1422,7 +1286,7 @@ final class ICloudSync: ObservableObject {
         // only one side has can't be told added from deleted, and keeping
         // it brought a space deleted on another Mac back, there too.
         guard let agreed = ledger.spacesAgreed,
-              let theirs = ICloudMerge.decode([Space].self, canonical), !theirs.isEmpty else { return false }
+              let theirs = SyncRecord.decode([Space].self, canonical), !theirs.isEmpty else { return false }
         let before = local.spaces()
         let ours = before.map(ICloudMerge.forCloud)
         let (winner, loser) = oursWins ? (ours, theirs) : (theirs, ours)
@@ -1449,22 +1313,22 @@ final class ICloudSync: ObservableObject {
     private func canonical(_ key: String, _ data: Data) -> Data? {
         let readable: Bool
         if key.hasPrefix("device.") {
-            readable = ICloudMerge.decode(DeviceTabs.self, data) != nil
+            readable = SyncRecord.decode(DeviceTabs.self, data) != nil
         } else if key.hasPrefix("pins.") {
-            readable = ICloudMerge.decode([PinDef].self, data) != nil
+            readable = SyncRecord.decode([PinDef].self, data) != nil
         } else if key.hasPrefix("pinfolders.") {
-            readable = ICloudMerge.decode([PinFolder].self, data) != nil
+            readable = SyncRecord.decode([PinFolder].self, data) != nil
         } else if key == "spaces" {
-            readable = ICloudMerge.decode([Space].self, data) != nil
+            readable = SyncRecord.decode([Space].self, data) != nil
         } else if BookmarkFormat.bookmarksPart(key) != nil {
-            readable = ICloudMerge.decode([Bookmark].self, data) != nil
+            readable = SyncRecord.decode([Bookmark].self, data) != nil
         } else if key == "settings" {
-            readable = ICloudMerge.decode(SharedSettings.self, data) != nil
+            readable = SyncRecord.decode(SharedSettings.self, data) != nil
         } else {
             // A record a newer Search writes: kept, never applied.
             return data
         }
-        return readable ? ICloudMerge.canonical(data) : nil
+        return readable ? SyncRecord.canonical(data) : nil
     }
 
     /// The value kept for a key, made this Mac's.
@@ -1473,11 +1337,11 @@ final class ICloudSync: ObservableObject {
         let came = raw.removeValue(forKey: key) ?? data
         if key.hasPrefix("device.") {
             let id = String(key.dropFirst("device.".count))
-            guard id != ledger.device, let tabs = ICloudMerge.decode(DeviceTabs.self, data) else { return }
+            guard id != ledger.device, let tabs = SyncRecord.decode(DeviceTabs.self, data) else { return }
             others[id] = tabs
         } else if key.hasPrefix("pins."), let space = UUID(uuidString: String(key.dropFirst("pins.".count))) {
             guard local.spaces().contains(where: { $0.id == space }),
-                  var defs = ICloudMerge.decode([PinDef].self, data) else { return }
+                  var defs = SyncRecord.decode([PinDef].self, data) else { return }
             let mine = local.pins(space)
             // An empty list over pins this Mac has (#1764): kept, and put
             // back in iCloud over it (`refuseEmpty`).
@@ -1494,7 +1358,7 @@ final class ICloudSync: ObservableObject {
             if ICloudMerge.bringsRows(defs) { local.showRows() }
         } else if key.hasPrefix("pinfolders."), let space = UUID(uuidString: String(key.dropFirst("pinfolders.".count))) {
             guard local.spaces().contains(where: { $0.id == space }),
-                  let theirs = ICloudMerge.decode([PinFolder].self, data) else { return }
+                  let theirs = SyncRecord.decode([PinFolder].self, data) else { return }
             let mine = local.pinFolders(space)
             // Every folder here, or several at once, taken away by another
             // device's list (idea 1608): kept, and put back in iCloud.
@@ -1505,7 +1369,7 @@ final class ICloudSync: ObservableObject {
             let folders = ICloudMerge.adopt(folders: theirs, local: mine, joining: joining)
             if folders != mine { local.adopt(pinFolders: folders, space: space) }
         } else if key == "spaces" {
-            guard let theirs = ICloudMerge.decode([Space].self, data) else { return }
+            guard let theirs = SyncRecord.decode([Space].self, data) else { return }
             let before = local.spaces()
             // No spaces at all is never a choice (there is always one): a
             // list that didn't read on the device that wrote it.
@@ -1540,7 +1404,7 @@ final class ICloudSync: ObservableObject {
             } catch { bookmarkFailure(error) }
         } else if key == "settings" {
             // iCloud's win, joining or not.
-            if let settings = ICloudMerge.decode(SharedSettings.self, data), settings != local.settings() {
+            if let settings = SyncRecord.decode(SharedSettings.self, data), settings != local.settings() {
                 local.adopt(settings: settings)
             }
         }
@@ -1606,7 +1470,7 @@ final class ICloudSync: ObservableObject {
             ledger.bookmarks?.saved(key, data, sending: sending)
         }
         if key == "spaces", let data = data ?? ledger.values[key] {
-            ledger.spacesAgreed = ICloudMerge.decode([Space].self, data)?.map(\.id)
+            ledger.spacesAgreed = SyncRecord.decode([Space].self, data)?.map(\.id)
         }
         save()
     }
@@ -1758,7 +1622,7 @@ final class ICloudSync: ObservableObject {
         // Copied from another Mac: its tabs are that Mac's, not this one's.
         let own = saved.claimed(by: mac).deviceKey
         for (key, value) in saved.values where key.hasPrefix("device.") && key != own {
-            if let tabs = ICloudMerge.decode(DeviceTabs.self, value) { others[String(key.dropFirst("device.".count))] = tabs }
+            if let tabs = SyncRecord.decode(DeviceTabs.self, value) { others[String(key.dropFirst("device.".count))] = tabs }
         }
         return saved
     }
@@ -1868,7 +1732,7 @@ final class MacSide: ICloudLocal {
                 rows.append((url: tab.address, title: tab.title, shy: tab.shy, pinned: tab.pin != nil, group: group))
             }
         }
-        return ICloudMerge.pages(rows)
+        return DeviceTabs.pages(rows)
     }
 
     /// Every group of every window's spaces, the one on screen and the

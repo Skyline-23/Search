@@ -1,3 +1,4 @@
+import SyncModels
 import BookmarkFormat
 import Foundation
 
@@ -15,7 +16,7 @@ struct BookmarkPublication: Equatable, Sendable {
         // Cut again if a part is missing, even when the remaining parts
         // happen to describe the local tree.
         guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks),
-              whole != last.flatMap(ICloudMerge.canonical) || !BookmarkSync.whole(records),
+              whole != last.flatMap(SyncRecord.canonical) || !BookmarkSync.whole(records),
               !BookmarkSync.says(records, roots) else { return [] }
         return BookmarkFormat.splitBookmarks(whole)
     }

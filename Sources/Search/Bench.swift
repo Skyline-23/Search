@@ -1,3 +1,4 @@
+import SyncModels
 import Combine
 import AppKit
 import AuthenticationServices
@@ -3754,7 +3755,7 @@ final class Bench {
                 }
                 if let sync = Bench.pair?.sync {
                     out["mine"] = sync.ledger.values[sync.ledger.deviceKey]
-                        .flatMap { ICloudMerge.decode(DeviceTabs.self, $0) }.map(sections) ?? []
+                        .flatMap { SyncRecord.decode(DeviceTabs.self, $0) }.map(sections) ?? []
                     out["others"] = sync.devices.map { ["name": ICloudSync.title($0.tabs), "sections": sections($0.tabs)] }
                 }
                 for (key, value) in extra { out[key] = value }

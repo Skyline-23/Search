@@ -1,3 +1,4 @@
+import SyncModels
 import BookmarkFormat
 import Foundation
 import XCTest
@@ -132,9 +133,9 @@ final class BookmarkStormTests: XCTestCase {
         var skew: TimeInterval = 0
         override var roots: [Bookmark] { get { tree } set { tree = newValue } }
         override func publish() {
-            guard !tree.isEmpty, let whole = ICloudMerge.encode(tree).flatMap(ICloudMerge.canonical) else { return }
+            guard !tree.isEmpty, let whole = SyncRecord.encode(tree).flatMap(SyncRecord.canonical) else { return }
             let kept = BookmarkFormat.bookmarksParts(in: values)
-            if BookmarkFormat.joinBookmarks(kept.map(\.data)).flatMap(ICloudMerge.canonical) == whole { return }
+            if BookmarkFormat.joinBookmarks(kept.map(\.data)).flatMap(SyncRecord.canonical) == whole { return }
             let parts = BookmarkFormat.splitBookmarks(whole)
             for (n, data) in parts.enumerated() where values[BookmarkFormat.bookmarksKey(n + 1)] != data {
                 let key = BookmarkFormat.bookmarksKey(n + 1)
@@ -150,7 +151,7 @@ final class BookmarkStormTests: XCTestCase {
         override func out(_ key: String) -> (data: Data, at: Date, fields: Data?)? { values[key].map { ($0, at[key] ?? Date(), fields[key]) } }
         private func adopt() {
             if let whole = BookmarkFormat.joinBookmarks(BookmarkFormat.bookmarksParts(in: values).map(\.data)),
-               let roots = ICloudMerge.decode([Bookmark].self, whole) { tree = roots }
+               let roots = SyncRecord.decode([Bookmark].self, whole) { tree = roots }
         }
         override func came(_ arrivals: [(String, Data, Date, Data)], gone: [String]) {
             for (key, data, stamp, field) in arrivals {
@@ -368,7 +369,7 @@ final class BookmarkStormTests: XCTestCase {
             try JSONEncoder().encode(ledger).write(to: file)
             // Meanwhile the first was deleted elsewhere, and one added.
             let other = Bookmark(title: "Other", url: "https://other.test")
-            _ = cloud.put("bookmarks", ICloudMerge.encode(Array(sites.dropFirst()) + [other])!, Date().addingTimeInterval(60))
+            _ = cloud.put("bookmarks", SyncRecord.encode(Array(sites.dropFirst()) + [other])!, Date().addingTimeInterval(60))
 
             let updated = MacDevice(cloud)
             updated.mac.marks = old.roots

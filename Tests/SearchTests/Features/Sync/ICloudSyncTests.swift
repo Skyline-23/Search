@@ -1,3 +1,4 @@
+import SyncModels
 import BookmarkFormat
 import Foundation
 import XCTest
@@ -148,7 +149,7 @@ final class ICloudSyncTests: XCTestCase {
         return sync
     }
 
-    private func json<T: Encodable>(_ value: T) -> Data { ICloudMerge.encode(value)! }
+    private func json<T: Encodable>(_ value: T) -> Data { SyncRecord.encode(value)! }
     private func text(_ data: Data?) -> String { data.map { String(decoding: $0, as: UTF8.self) } ?? "nil" }
 
     private let first = Space.firstID
@@ -321,6 +322,22 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(Look.allCases.map(\.rawValue), ["light", "dark", "system"])
     }
 
+    func testPinJoinPrefersMatchingIDThenFirstMatchingAddress() {
+        let home = "https://same.example/"
+        func local(_ home: String) -> PinDef {
+            PinDef(id: UUID(), letter: "P", home: home, title: "Pin", name: nil, listed: true, folder: UUID())
+        }
+        let first = local(home), second = local(home), onlyHere = local("https://local.example/")
+        var sameID = second
+        sameID.folder = nil
+        sameID.listed = nil
+        let sameHome = PinDef(id: UUID(), letter: "Q", home: home, title: "New", name: nil)
+        let joined = ICloudMerge.union(pins: [sameID, sameHome], [first, second, onlyHere])
+        XCTAssertEqual(joined.map(\.id), [second.id, sameHome.id, onlyHere.id])
+        XCTAssertEqual(joined.map(\.folder), [second.folder, first.folder, onlyHere.folder])
+        XCTAssertEqual(joined.map(\.listed), [true, true, true])
+    }
+
     // MARK: - fields this Mac doesn't know ride along
 
     /// The fields the merge treats as the Mac's own are exactly what its
@@ -328,7 +345,7 @@ final class ICloudSyncTests: XCTestCase {
     /// be mistaken for someone else's.
     func testKnownFieldsAreTheTypesOwn() throws {
         func keys<T: Encodable>(_ value: T) throws -> Set<String> {
-            let object = try JSONSerialization.jsonObject(with: ICloudMerge.encode(value)!)
+            let object = try JSONSerialization.jsonObject(with: SyncRecord.encode(value)!)
             return Set(((object as? [String: Any]) ?? [:]).keys)
         }
         let pin = PinDef(id: UUID(), letter: "a", home: "h", title: "t", name: "n", listed: true, folder: UUID(), pair: UUID())
@@ -375,7 +392,7 @@ final class ICloudSyncTests: XCTestCase {
         let marks = #"[{"id":"\#(folder.uuidString)","title":"F","colour":"red","children":[{"id":"\#(site.uuidString)","title":"S","url":"https://s.example/","tags":["x"]}]}]"#
         var tree = try JSONDecoder().decode([Bookmark].self, from: Data(marks.utf8))
         tree[0].children![0].title = "Site"
-        let outMarks = try XCTUnwrap(object(ICloudMerge.outgoing(tree, over: ICloudMerge.canonical(Data(marks.utf8)), shape: .bookmarks)) as? [[String: Any]])
+        let outMarks = try XCTUnwrap(object(ICloudMerge.outgoing(tree, over: SyncRecord.canonical(Data(marks.utf8)), shape: .bookmarks)) as? [[String: Any]])
         XCTAssertEqual(outMarks[0]["colour"] as? String, "red")
         let child = (outMarks[0]["children"] as? [[String: Any]])?.first
         XCTAssertEqual(child?["title"] as? String, "Site")
@@ -384,13 +401,13 @@ final class ICloudSyncTests: XCTestCase {
         let spaces = #"[{"id":"\#(space.uuidString)","name":"W","colour":2,"wallpaper":"dunes"}]"#
         var list = try JSONDecoder().decode([Space].self, from: Data(spaces.utf8))
         list[0].name = "Work"
-        let outSpaces = try XCTUnwrap(object(ICloudMerge.outgoing(list, over: ICloudMerge.canonical(Data(spaces.utf8)), shape: .spaces)) as? [[String: Any]])
+        let outSpaces = try XCTUnwrap(object(ICloudMerge.outgoing(list, over: SyncRecord.canonical(Data(spaces.utf8)), shape: .spaces)) as? [[String: Any]])
         XCTAssertEqual(outSpaces[0]["name"] as? String, "Work")
         XCTAssertEqual(outSpaces[0]["wallpaper"] as? String, "dunes")
 
         let settings = #"{"engine":"kagi","look":"dark","zoom":1.25}"#
         let outSettings = try XCTUnwrap(object(ICloudMerge.outgoing(SharedSettings(engine: "bing", custom: "", look: "dark"),
-                                                                     over: ICloudMerge.canonical(Data(settings.utf8)), shape: .settings)) as? [String: Any])
+                                                                     over: SyncRecord.canonical(Data(settings.utf8)), shape: .settings)) as? [String: Any])
         XCTAssertEqual(outSettings["engine"] as? String, "bing")
         XCTAssertEqual(outSettings["zoom"] as? Double, 1.25)
     }
@@ -398,7 +415,7 @@ final class ICloudSyncTests: XCTestCase {
     // MARK: - open tabs
 
     func testPrivatePinnedAndOtherTabsNeverGo() {
-        let pages = ICloudMerge.pages([
+        let pages = DeviceTabs.pages([
             (url: URL(string: "https://a.example/"), title: "A", shy: false, pinned: false),
             (url: URL(string: "https://secret.example/"), title: "Private", shy: true, pinned: false),
             (url: URL(string: "https://pinned.example/"), title: "Pinned", shy: false, pinned: true),
@@ -447,7 +464,7 @@ final class ICloudSyncTests: XCTestCase {
         let work = TabGroup(id: UUID(), name: "Work", collapsed: true, colour: 3)
         let read = TabGroup(id: UUID(), name: "Read", collapsed: false)
         let unused = TabGroup(id: UUID(), name: "Empty", collapsed: false)
-        let pages = ICloudMerge.pages([
+        let pages = DeviceTabs.pages([
             (url: URL(string: "https://b.example/"), title: "B", shy: false, pinned: false, group: read.id),
             (url: URL(string: "https://a.example/"), title: "A", shy: false, pinned: false, group: work.id),
             (url: URL(string: "https://secret.example/"), title: "Private", shy: true, pinned: false, group: work.id),
@@ -2096,7 +2113,7 @@ final class ICloudSyncTests: XCTestCase {
         old.joined = true
         old.folders = nil
         let record = json([ICloudMerge.CloudFolder(id: theirs, name: "From A")])
-        old.values[ICloudMerge.foldersKey(first)] = ICloudMerge.canonical(record)
+        old.values[ICloudMerge.foldersKey(first)] = SyncRecord.canonical(record)
         old.at[ICloudMerge.foldersKey(first)] = Date(timeIntervalSinceNow: -60)
         // As 1.0.16 wrote it: no "folders" key at all.
         var written = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
