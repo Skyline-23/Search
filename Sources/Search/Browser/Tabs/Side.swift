@@ -19,7 +19,7 @@ final class HeldEdges: ObservableObject {
 struct SideBar: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var agents = AgentControl.shared
+    @ObservedObject private var agents: AgentControl
     @ObservedObject private var updater = Updater.shared
     @ObservedObject private var spotify = SpotifyPlayer.shared
     @Environment(\.colorScheme) private var colourScheme
@@ -66,6 +66,17 @@ struct SideBar: View {
     /// beside the column to follow (see HeldEdges).
     var edges: HeldEdges?
     var pointer: ColumnPointer?
+
+    init(browser: Browser, prefs: Preferences, onFrame: Bool = false, corner: CGFloat = 0,
+         edges: HeldEdges? = nil, pointer: ColumnPointer? = nil) {
+        self.browser = browser
+        self.prefs = prefs
+        self.onFrame = onFrame
+        self.corner = corner
+        self.edges = edges
+        self.pointer = pointer
+        agents = browser.automation.agents
+    }
 
     private func updateWidth(_ width: CGFloat?) {
         pointer?.edgeHeld = width != nil
@@ -4006,7 +4017,7 @@ private struct SideRow: View, Equatable {
                     if tab.capture.any { CaptureSign(tab: tab, colour: colour) }
                     if !tab.blockedPopups.isEmpty { PopupSign(browser: browser, tab: tab, colour: colour) }
                     if tab.translation != nil { TranslateSign(tab: tab, colour: colour) }
-                    if tab.agent { AgentTabName(tab: tab, colour: ink) }
+                    if tab.agent { AgentTabName(tab: tab, colour: ink, agents: browser.automation.agents) }
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                                 size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory,
                                 tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus, badgeSpacing: 8,

@@ -147,7 +147,7 @@ extension Browser {
             .dropFirst()
             .removeDuplicates()
             .sink { [automation] on in
-                if on { automation.agents().start() } else { automation.agents().stop() }
+                if on { automation.agents.start() } else { automation.agents.stop() }
             }
             .store(in: &bag)
 

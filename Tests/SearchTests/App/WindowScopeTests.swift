@@ -12,6 +12,32 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testAgentMarksAndControlsFollowOnlyTheirOwnApplication() throws {
+        let first = isolatedWindows(), second = isolatedWindows()
+        let one = first.makeWindow(record: WindowRecord())
+        let two = first.makeWindow(record: WindowRecord())
+        let other = second.makeWindow(record: WindowRecord())
+        first.register(one)
+        let control = one.automation.agents
+        let separate = other.automation.agents
+        defer {
+            control.showForTest(nil)
+            first.discard(one); two.closeAll(); other.closeAll()
+        }
+        XCTAssertTrue(two.automation.agents === control)
+        XCTAssertFalse(separate === control)
+        control.showForTest("Test", in: one)
+        let session = try XCTUnwrap(control.shown(in: one).first)
+        XCTAssertTrue(control.shown(in: two).isEmpty)
+        XCTAssertTrue(separate.shown(in: one).isEmpty)
+        separate.stopSession(session)
+        XCTAssertTrue(control.shown(in: one).first === session)
+        let tab = try XCTUnwrap(one.tabs.last)
+        tab.agentWorking = true
+        XCTAssertEqual(control.state["marked"] as? [String], [Bench.short(tab)])
+        XCTAssertEqual(separate.state["marked"] as? [String], [])
+    }
+
     func testChildWindowsInheritProvidersAndDefaultsWithoutSharingInputOrOffers() throws {
         let suite = "windows-\(UUID())"
         let store = try XCTUnwrap(UserDefaults(suiteName: suite))

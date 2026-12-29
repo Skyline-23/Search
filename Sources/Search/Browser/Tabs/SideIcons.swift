@@ -79,7 +79,7 @@ enum IconTiles {
         var lines = [tab.label.isEmpty ? "New Tab" : tab.label]
         if let address { lines.append(address.text) }
         var marks: [String] = []
-        if let name = AgentControl.shared.ownerName(of: tab) { marks.append("Agent: \(name)") }
+        if let name = tab.services.windows?.automation.agents.ownerName(of: tab) { marks.append("Agent: \(name)") }
         if tab.shy { marks.append("Private") }
         if tab.recording { marks.append("Recording") }
         marks += CaptureSign.words(tab)

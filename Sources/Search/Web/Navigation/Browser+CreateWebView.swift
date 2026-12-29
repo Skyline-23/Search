@@ -109,7 +109,7 @@ extension Browser: WKUIDelegate {
             prepare(tab)
             tabs.append(tab)
             if let url = action.request.url { tab.setAddressOptimistically(url) }
-            automation.agents().adopted(tab, from: opener)
+            automation.agents.adopted(tab, from: opener)
             return tab.web
         }
         // A new window the peek in front asks for on a click — a

@@ -54,7 +54,7 @@ final class AgentCardTests: XCTestCase {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
         restore?()
-        AgentControl.shared.showForTest(nil)
+        browsers.first?.automation.agents.showForTest(nil)
         Updater.shared.setStageForTest(.none)
         windows.removeAll()
         browsers.removeAll()
@@ -91,9 +91,8 @@ final class AgentCardTests: XCTestCase {
         prefs.sidePosition = .left
         prefs.showsUpdateReady = true
         prefs.updateHiddenBuild = 0
-        let updater = Updater.shared, agents = AgentControl.shared
-
         let browser = Browser(record: WindowRecord())
+        let updater = Updater.shared, agents = browser.automation.agents
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false

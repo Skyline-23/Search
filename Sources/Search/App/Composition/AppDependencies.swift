@@ -108,7 +108,7 @@ struct AppDependencies: ApplicationSource {
             window.announce("“Let a script drive Search” was turned on outside Settings, and stays off")
         }
         if prefs.agents {
-            window.automation.agents().start()
+            window.automation.agents.start()
         } else if prefs.agentsRefused {
             window.announce("“Let coding agents use Search” was turned on outside Settings, and stays off")
         }

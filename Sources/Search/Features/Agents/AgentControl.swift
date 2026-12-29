@@ -595,7 +595,12 @@ final class AgentSession: ObservableObject, Identifiable {
 
 @MainActor
 final class AgentControl: ObservableObject {
-    static let shared = AgentControl()
+    private weak var registry: Browsers?
+
+    init(windows: Browsers) {
+        registry = windows
+    }
+
     nonisolated static let log = Logger(subsystem: "com.officecommun.search", category: "Agent")
 
     /// In a folder of its own beside the session file, 0700 and this
@@ -1078,6 +1083,7 @@ final class AgentControl: ObservableObject {
                      auto: Bool = false, justAdmitted: Bool = false) {
         guard Store.testing else { return }
         guard let client, let browser else { sessions = []; allowed = []; return }
+        guard registry === browser.windows else { return }
         let session = AgentSession(fd: -1, program: "test")
         session.client = client
         session.browser = browser
@@ -1170,8 +1176,8 @@ final class AgentControl: ObservableObject {
     /// Don't Allow is, after the question, so names can't be tried.
     private func arrive(_ session: AgentSession) -> Bool {
         guard session.askedFor != nil else { return true }
-        guard Self.reachable(session), let wanted = session.wanted else { return false }
-        let window = Self.window(at: wanted)
+        guard let registry, Self.reachable(session), let wanted = session.wanted else { return false }
+        let window = Self.window(at: wanted, in: registry)
         if window !== session.browser {
             session.browser = window
             watchClosing(session)
@@ -1200,15 +1206,15 @@ final class AgentControl: ObservableObject {
     /// showing it already; with profiles in one window, the window in front
     /// going there, as a click on the space would take it; otherwise a
     /// window of the space's profile, gone to it.
-    private static func window(at space: Space) -> Browser {
-        if let there = Shared.windows.all.first(where: { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }) {
-            Shared.windows.show(there)
+    private static func window(at space: Space, in registry: Browsers) -> Browser {
+        if let there = registry.all.first(where: { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }) {
+            registry.show(there)
             return there
         }
-        if let front = Shared.windows.front, front.isOpen, front.merges {
-            return Shared.windows.join(space: space.id, from: front)
+        if let front = registry.front, front.isOpen, front.merges {
+            return registry.join(space: space.id, from: front)
         }
-        let window = Shared.windows.regularWindow(profile: space.profileID, foreground: true)
+        let window = registry.regularWindow(profile: space.profileID, foreground: true)
         window.enter(space.id)
         return window
     }
@@ -1337,7 +1343,7 @@ final class AgentControl: ObservableObject {
     /// For the bench's `agents`.
     var state: [String: Any] {
         // Every tab wearing the dot, in every window.
-        let marked = Shared.windows.all.flatMap(\.tabs).filter(\.agentWorking).map { Bench.short($0) }
+        let marked = (registry?.all ?? []).flatMap(\.tabs).filter(\.agentWorking).map { Bench.short($0) }
         // The one asked about, else the newest, at the top as when there
         // was only ever one; each of them under "sessions".
         guard let session = asking ?? sessions.last else {
@@ -1382,6 +1388,11 @@ final class AgentControl: ObservableObject {
 
     private func run(_ verb: String, _ request: [String: Any], in session: AgentSession, _ answer: @escaping ([String: Any]) -> Void) {
         func refuse(_ refusal: AgentRefusal) { answer(refusal.said) }
+        guard let registry else {
+            refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
+            end(session, "no window")
+            return
+        }
         if verb == "hello" {
             session.greeted = true
             session.client = AgentRules.clientName(request["client"])
@@ -1398,12 +1409,12 @@ final class AgentControl: ObservableObject {
             // is key, and that was the first profile's window rather than
             // yours (#1910): the one last in front, which stays known (a
             // popup's never).
-            let key = Shared.windows.all.first { $0.window?.isKeyWindow == true }
-                ?? Shared.windows.front.flatMap { front in
-                    Shared.windows.all.contains { $0 === front } && front.isOpen && !front.isPopup ? front : nil
+            let key = registry.all.first { $0.window?.isKeyWindow == true }
+                ?? registry.front.flatMap { front in
+                    registry.all.contains { $0 === front } && front.isOpen && !front.isPopup ? front : nil
                 }
-            session.browser = key.map { $0.privateWindow ? Shared.windows.regularWindow(profile: $0.profileID, foreground: true) : $0 }
-                ?? Shared.windows.primary
+            session.browser = key.map { $0.privateWindow ? registry.regularWindow(profile: $0.profileID, foreground: true) : $0 }
+                ?? registry.primary
             guard session.browser != nil else {
                 refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
                 end(session, "no window")
@@ -1427,7 +1438,7 @@ final class AgentControl: ObservableObject {
             }
             return
         }
-        guard let browser = session.browser, Shared.windows.all.contains(where: { $0 === browser }) else {
+        guard let browser = session.browser, registry.all.contains(where: { $0 === browser }) else {
             refuse(AgentRefusal(code: "stopped", message: "Its window was closed"))
             end(session, "the window closed")
             return

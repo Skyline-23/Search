@@ -256,8 +256,8 @@ struct Command: Identifiable {
         Command("file.exportPDF", "Export as PDF…", .file, nil) { $0.exportPDF() },
         Command("file.print", "Print…", .file, KeyCombo("p")) { $0.printPage() },
         // A coding agent connected (AgentControl): Stop from the keyboard.
-        Command("file.stopAgent", "Stop Agent", .file, KeyCombo(".", option: true, control: true)) { _ in
-            AgentControl.shared.stopSession()
+        Command("file.stopAgent", "Stop Agent", .file, KeyCombo(".", option: true, control: true)) { browser in
+            browser.automation.agents.stopSession()
         },
 
         Command("edit.pasteMatchStyle", "Paste and Match Style", .edit, KeyCombo("v", shift: true, option: true)) { _ in

@@ -380,7 +380,7 @@ final class AgentControlTests: XCTestCase {
     // MARK: - the socket
 
     func testSocketIsThisUsersOnly() throws {
-        let control = AgentControl.shared
+        let control = isolatedWindows().automation.agents
         let path = AgentControl.socket.path, dir = AgentControl.folder.path
         try FileManager.default.createDirectory(at: AgentControl.folder, withIntermediateDirectories: true)
         // A folder left open to everyone, and a file there before, are not kept as they were.
@@ -412,19 +412,20 @@ final class AgentControlTests: XCTestCase {
 
     // L4: a folder that is a link to somewhere else is not listened in.
     func testALinkedFolderIsRefused() throws {
+        let control = isolatedWindows().automation.agents
         let elsewhere = FileManager.default.temporaryDirectory.appendingPathComponent("agent-elsewhere-\(getpid())")
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: AgentControl.folder.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: AgentControl.folder)
         try FileManager.default.createSymbolicLink(at: AgentControl.folder, withDestinationURL: elsewhere)
         defer {
-            AgentControl.shared.stop()
+            control.stop()
             try? FileManager.default.removeItem(at: AgentControl.folder)
             try? FileManager.default.removeItem(at: elsewhere)
         }
         XCTAssertNil(AgentControl.listen())
-        AgentControl.shared.start()
-        XCTAssertFalse(AgentControl.shared.running)
+        control.start()
+        XCTAssertFalse(control.running)
         XCTAssertFalse(FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent("agent.sock").path))
     }
 

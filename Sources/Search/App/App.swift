@@ -155,7 +155,7 @@ struct SearchApp: App {
                 Button("Close Window") { browser.closeWindow() }
                     .shortcut("file.closeWindow")
                 // A coding agent connected (AgentControl): Stop, one click away.
-                StopAgentMenuItem()
+                StopAgentMenuItem(agents: browser.automation.agents)
             }
             CommandGroup(replacing: .printItem) {
                 if let tab = markdownTab {
@@ -1312,7 +1312,7 @@ struct ContentView: View {
             announcement
             // A coding agent's question; never anything over the page once
             // it is answered (AgentBanner).
-            AgentBar(browser: browser)
+            AgentBar(browser: browser, agents: browser.automation.agents)
             // Wi-Fi that wants a sign-in; never in the way of the page.
             CaptivePortalBar(browser: browser)
             if let ask = browser.asking {

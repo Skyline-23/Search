@@ -19,7 +19,7 @@ import SwiftUI
 
 struct AgentBar: View {
     @ObservedObject var browser: Browser
-    @ObservedObject private var agents = AgentControl.shared
+    @ObservedObject var agents: AgentControl
 
     var body: some View {
         Group {
@@ -40,7 +40,7 @@ private struct AgentSessionBar: View {
 
     var body: some View {
         if session.browser === browser, session.consent.state == .asking {
-            AgentQuestion(session: session)
+            AgentQuestion(session: session, agents: browser.automation.agents)
         }
     }
 }
@@ -55,13 +55,20 @@ struct AgentStatus: View {
     @ObservedObject var browser: Browser
     let style: Style
     /// Between one agent's and the next's.
-    var spacing: CGFloat = 2
-    @ObservedObject private var agents = AgentControl.shared
+    let spacing: CGFloat
+    @ObservedObject private var agents: AgentControl
+
+    init(browser: Browser, style: Style, spacing: CGFloat = 2) {
+        self.browser = browser
+        self.style = style
+        self.spacing = spacing
+        agents = browser.automation.agents
+    }
 
     var body: some View {
         let shown = agents.shown(in: browser)
         if !shown.isEmpty {
-            let faces = ForEach(shown) { AgentStatusFace(session: $0, style: style, prefs: browser.prefs) }
+            let faces = ForEach(shown) { AgentStatusFace(session: $0, style: style, prefs: browser.prefs, agents: agents) }
             if style == .door {
                 HStack(spacing: spacing) { faces }
             } else {
@@ -79,6 +86,7 @@ private struct AgentStatusFace: View {
     @ObservedObject var session: AgentSession
     let style: AgentStatus.Style
     @ObservedObject var prefs: Preferences
+    let agents: AgentControl
     @Environment(\.greys) private var greys
     @State private var hovering = false
 
@@ -86,7 +94,7 @@ private struct AgentStatusFace: View {
         if session.consent.state == .allowed {
             switch style {
             case .icon:
-                Button { AgentControl.shared.stopSession(session) } label: {
+                Button { agents.stopSession(session) } label: {
                     Image(systemName: "stop.circle")
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.muted)
@@ -109,7 +117,7 @@ private struct AgentStatusFace: View {
     }
 
     private var stop: some View {
-        CardButton(title: "Stop", act: { [session] in AgentControl.shared.stopSession(session) }) {
+        CardButton(title: "Stop", act: { [session] in agents.stopSession(session) }) {
             ClickSpot { [session] in session.stopButton = $0 }
         }
         .shortcutHelp("Disconnect it. Its tabs stay where they are.", "file.stopAgent")
@@ -203,7 +211,7 @@ private struct AgentStatusFace: View {
 struct AgentTabName: View {
     let tab: Tab
     let colour: Color
-    @ObservedObject private var agents = AgentControl.shared
+    @ObservedObject var agents: AgentControl
 
     var body: some View {
         if let session = agents.owner(of: tab) {
@@ -260,12 +268,12 @@ struct AgentMark: View {
 /// File › Stop Agent: there while one is connected, and stopping every
 /// one when there are several; each card's or pill's Stop is for its own.
 struct StopAgentMenuItem: View {
-    @ObservedObject private var agents = AgentControl.shared
+    @ObservedObject var agents: AgentControl
 
     var body: some View {
         let allowed = agents.allowed
         Button(allowed.count > 1 ? "Stop All Agents" : "Stop \(allowed.first?.client ?? "Agent")") {
-            AgentControl.shared.stopSession()
+            agents.stopSession()
         }
         .shortcut("file.stopAgent")
         .disabled(allowed.isEmpty)
@@ -295,6 +303,7 @@ enum AgentWords {
 /// "Claude Code wants to use Search", Allow or Don't Allow.
 struct AgentQuestion: View {
     @ObservedObject var session: AgentSession
+    let agents: AgentControl
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -316,9 +325,9 @@ struct AgentQuestion: View {
             // Ticked only by a fresh click on it, as Allow is pressed.
             Toggle("Let it see my open tabs", isOn: Binding(
                 get: { session.wantsTabs },
-                set: { _ in AgentControl.shared.toggleTabs(event: NSApp.currentEvent) }))
+                set: { _ in agents.toggleTabs(event: NSApp.currentEvent) }))
                 .toggleStyle(.checkbox)
-                .background(ClickSpot { AgentControl.shared.tabsBox = $0 })
+                .background(ClickSpot { agents.tabsBox = $0 })
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.ink)
                 .padding(.leading, 23)
@@ -333,9 +342,9 @@ struct AgentQuestion: View {
             } else {
                 Toggle("Always allow \(session.client)", isOn: Binding(
                     get: { session.wantsAlways },
-                    set: { _ in AgentControl.shared.toggleAlways(event: NSApp.currentEvent) }))
+                    set: { _ in agents.toggleAlways(event: NSApp.currentEvent) }))
                     .toggleStyle(.checkbox)
-                    .background(ClickSpot { AgentControl.shared.alwaysBox = $0 })
+                    .background(ClickSpot { agents.alwaysBox = $0 })
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.ink)
                     .padding(.leading, 23)
@@ -346,28 +355,28 @@ struct AgentQuestion: View {
                 // This one and every agent waiting its turn, and nobody new
                 // for a few seconds: always there, for a client that asks
                 // again each time it is told no.
-                Button { AgentControl.shared.answer(session, allow: false, all: true, event: NSApp.currentEvent) } label: {
+                Button { agents.answer(session, allow: false, all: true, event: NSApp.currentEvent) } label: {
                     Text("Don't Allow All")
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                         .contentShape(Rectangle())
-                        .background(ClickSpot { AgentControl.shared.refuseAllButton = $0 })
+                        .background(ClickSpot { agents.refuseAllButton = $0 })
                 }
                 .help("Refuse this agent and every one waiting to ask, and take no new ones for a few seconds.")
-                Button { AgentControl.shared.answer(session, allow: false, event: NSApp.currentEvent) } label: {
+                Button { agents.answer(session, allow: false, event: NSApp.currentEvent) } label: {
                     Text("Don't Allow")
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                         .contentShape(Rectangle())
-                        .background(ClickSpot { AgentControl.shared.refuseButton = $0 })
+                        .background(ClickSpot { agents.refuseButton = $0 })
                 }
-                Button { AgentControl.shared.answer(session, allow: true, event: NSApp.currentEvent) } label: {
+                Button { agents.answer(session, allow: true, event: NSApp.currentEvent) } label: {
                     Text("Allow")
                         .foregroundStyle(Palette.ground)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(Palette.ink, in: Capsule())
-                        .background(ClickSpot { AgentControl.shared.allowButton = $0 })
+                        .background(ClickSpot { agents.allowButton = $0 })
                 }
             }
             .font(.system(size: 12))

@@ -887,7 +887,7 @@ final class Bench {
             // the prompt answered as its buttons would. Only on a SEARCH_PROBE
             // run: on yours, only your click answers it.
             guard Store.testing else { answer(["error": "agents only works on a --test run"]); return }
-            let agents = AgentControl.shared
+            let agents = browser.automation.agents
             switch request["action"] as? String ?? "state" {
             case "allow": agents.answerForTest(allow: true, seesTabs: request["tabs"] as? Bool ?? false,
                                                always: request["always"] as? Bool ?? false,

@@ -32,10 +32,11 @@ struct WebServices {
 @MainActor
 struct AutomationServices {
     let bench: Bench
-    let agents: () -> AgentControl = { .shared }
+    let agents: AgentControl
 
     init(windows: Browsers) {
         bench = Bench(windows: windows)
+        agents = AgentControl(windows: windows)
     }
 }
 

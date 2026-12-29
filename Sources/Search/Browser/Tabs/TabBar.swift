@@ -1480,7 +1480,7 @@ private struct TabPill: View, Equatable {
     }
 
     private var compactTip: String {
-        guard let name = AgentControl.shared.ownerName(of: tab) else { return tab.label }
+        guard let name = browser.automation.agents.ownerName(of: tab) else { return tab.label }
         return "\(tab.label)\nAgent: \(name)"
     }
 
@@ -1529,7 +1529,7 @@ private struct TabPill: View, Equatable {
                 PopupSign(browser: browser, tab: tab, colour: colour)
                 // The page is translated (Translate.swift).
                 TranslateSign(tab: tab, colour: colour)
-                if tab.agent { AgentTabName(tab: tab, colour: colour) }
+                if tab.agent { AgentTabName(tab: tab, colour: colour, agents: browser.automation.agents) }
                 TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                             size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id, memory: memory,
                             tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus)
