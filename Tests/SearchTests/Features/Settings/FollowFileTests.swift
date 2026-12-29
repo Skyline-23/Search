@@ -111,12 +111,10 @@ final class FollowFileTests: XCTestCase {
     }
 
     func testAProtectionWrittenFromOutsideWaitsForLaunch() {
-        let prefs = Preferences()
-        let keys = ["shield", "tabs.address", "sidebar.roomy"]
-        defer { keys.forEach(Store.settings.removeObject) }
-        Store.settings.set(false, forKey: "shield")
-        Store.settings.set(false, forKey: "tabs.address")
-        Store.settings.set(true, forKey: "sidebar.roomy")
+        let prefs = isolatedPreferences()
+        prefs.store.set(false, forKey: "shield")
+        prefs.store.set(false, forKey: "tabs.address")
+        prefs.store.set(true, forKey: "sidebar.roomy")
         prefs.reread()
         XCTAssertTrue(prefs.shielded)
         XCTAssertTrue(prefs.showsAddress)
@@ -124,44 +122,42 @@ final class FollowFileTests: XCTestCase {
     }
 
     func testAFileNothingChangedInSetsNothing() {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         var sets = 0
         let watching = prefs.objectWillChange.sink { sets += 1 }
-        defer { watching.cancel(); Store.settings.removeObject(forKey: "sidebar.position") }
+        defer { watching.cancel() }
         prefs.reread()
         XCTAssertEqual(sets, 0)
-        Store.settings.set("right", forKey: "sidebar.position")
+        prefs.store.set("right", forKey: "sidebar.position")
         prefs.reread()
         XCTAssertEqual(prefs.sidePosition, .right)
         XCTAssertEqual(sets, 1)
     }
 
     func testALineThisBuildCantReadIsLeftAlone() {
-        let prefs = Preferences()
-        defer { ["sidebar.position", "look"].forEach(Store.settings.removeObject) }
-        Store.settings.set("right", forKey: "sidebar.position")
-        Store.settings.set("dark", forKey: "look")
+        let prefs = isolatedPreferences()
+        prefs.store.set("right", forKey: "sidebar.position")
+        prefs.store.set("dark", forKey: "look")
         prefs.reread()
         // A place a newer build offers, and a typo.
-        Store.settings.set("middle", forKey: "sidebar.position")
-        Store.settings.set("Dark", forKey: "look")
+        prefs.store.set("middle", forKey: "sidebar.position")
+        prefs.store.set("Dark", forKey: "look")
         prefs.reread()
         XCTAssertEqual(prefs.sidePosition, .right)
         XCTAssertEqual(prefs.look, .dark)
-        XCTAssertEqual(Store.settings.string(forKey: "sidebar.position"), "middle")
-        XCTAssertEqual(Store.settings.string(forKey: "look"), "Dark")
+        XCTAssertEqual(prefs.store.string(forKey: "sidebar.position"), "middle")
+        XCTAssertEqual(prefs.store.string(forKey: "look"), "Dark")
     }
 
     func testALineTakenOutPutsTheDefaultBackAndStaysOut() {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         let keys = ["layout.cards", "look"]
-        defer { keys.forEach(Store.settings.removeObject) }
         prefs.cards = false
         prefs.look = .dark
-        keys.forEach(Store.settings.removeObject)
+        keys.forEach(prefs.store.removeObject)
         prefs.reread()
         XCTAssertTrue(prefs.cards)
         XCTAssertEqual(prefs.look, .system)
-        XCTAssertEqual(keys.filter { Store.settings.object(forKey: $0) != nil }, [])
+        XCTAssertEqual(keys.filter { prefs.store.object(forKey: $0) != nil }, [])
     }
 }

@@ -73,22 +73,36 @@ final class SettingsTransferTests: XCTestCase {
     }
 }
 
+private extension XCTestCase {
+    @MainActor
+    func isolatedFilters(_ preferences: Preferences) -> CustomFilters {
+        let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return CustomFilters(settings: preferences.store, cache: folder, store: nil,
+                             shield: Shield(store: nil, settings: preferences.store), fetch: { _ in
+            XCTFail("A settings review must not download subscriptions")
+            throw URLError(.cancelled)
+        })
+    }
+}
+
 /// A file that switches protections off says so before it is applied.
 @MainActor
 final class SettingsTransferTurnsOffTests: XCTestCase {
     func testProtectionsTheFileTurnsOffAreNamed() {
         TestWorld.enter()
         // Read against what is on in this test world, changing nothing.
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         var expected: [String] = []
         if prefs.shielded { expected.append("Block ads and trackers") }
         if prefs.sendsPrivacySignal { expected.append("Tell sites not to sell or share your data") }
         let off = SettingsTransfer(blocksAdsAndTrackers: false, sendsPrivacySignal: false)
-            .turnsOff(prefs, filters: .shared)
+            .turnsOff(prefs, filters: filters)
         XCTAssertEqual(off, expected)
         XCTAssertEqual(SettingsTransfer(blocksAdsAndTrackers: true, sendsPrivacySignal: true)
-            .turnsOff(prefs, filters: .shared), [])
-        XCTAssertEqual(SettingsTransfer().turnsOff(prefs, filters: .shared), [])
+            .turnsOff(prefs, filters: filters), [])
+        XCTAssertEqual(SettingsTransfer().turnsOff(prefs, filters: filters), [])
     }
 }
 
@@ -100,29 +114,30 @@ final class SettingsTransferLayoutTests: XCTestCase {
     }
 
     func testReviewUsesTheSameValidationAsImportAndWritesNothing() throws {
-        let prefs = Preferences()
-        let before = SettingsTransfer.capture(prefs, filters: .shared, includeFilters: true)
-        defer { before.apply(to: prefs, filters: .shared, addSubscriptions: false) }
-        XCTAssertEqual(before.plan(for: prefs, filters: .shared).changes, [])
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
+        let before = SettingsTransfer.capture(prefs, filters: filters, includeFilters: true)
+        XCTAssertEqual(before.plan(for: prefs, filters: filters).changes, [])
         let file = SettingsTransfer(look: "unknown", sidebar: !prefs.sidebar, roomyTabs: prefs.roomyTabs,
                                     sendsPrivacySignal: !prefs.sendsPrivacySignal,
                                     layout: .init(switches: ["glass": !prefs.glass, "agents": true],
                                                   sideWidth: -1, pinCorner: "unknown", glassClear: 2, homeTheme: "custom"))
-        let plan = file.plan(for: prefs, filters: .shared)
+        let plan = file.plan(for: prefs, filters: filters)
         XCTAssertEqual(plan.changes.count, 3)
         XCTAssertTrue(plan.changes.contains { $0.hasPrefix("Glass ") })
         XCTAssertTrue(plan.changes.contains { $0.hasPrefix("Privacy signal ") })
         XCTAssertTrue(plan.changes.contains { $0.hasPrefix("Vertical tabs ") })
-        XCTAssertEqual(SettingsTransfer.capture(prefs, filters: .shared, includeFilters: true), before)
+        XCTAssertEqual(SettingsTransfer.capture(prefs, filters: filters, includeFilters: true), before)
         plan.apply()
-        XCTAssertEqual(file.plan(for: prefs, filters: .shared).changes, [])
+        XCTAssertEqual(file.plan(for: prefs, filters: filters).changes, [])
     }
 
     func testEveryPortableSwitchFitsInAScrollingReviewWithSubscriptionsOutside() throws {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         let original = SettingsTransfer.Layout.capture(prefs)
         let toggled = try XCTUnwrap(original.switches).mapValues { !$0 }
-        let changes = SettingsTransfer(layout: .init(switches: toggled)).plan(for: prefs, filters: .shared).changes
+        let changes = SettingsTransfer(layout: .init(switches: toggled)).plan(for: prefs, filters: filters).changes
         XCTAssertEqual(changes.count, toggled.count)
         XCTAssertEqual(Set(changes).count, changes.count)
         XCTAssertEqual(SettingsTransfer.Layout.capture(prefs), original)
@@ -145,8 +160,8 @@ final class SettingsTransferLayoutTests: XCTestCase {
     }
 
     func testReviewDoesNotExposeRulesOrOptInToDownloads() {
-        let prefs = Preferences()
-        let filters = CustomFilters.shared
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         let rules = filters.myFilters, lists = filters.lists
         let transfer = SettingsTransfer(customFilters: rules + "\nexample.com##.private",
                                         filterSubscriptions: ["https://example.com/list.txt"])
@@ -159,9 +174,8 @@ final class SettingsTransferLayoutTests: XCTestCase {
     /// Every protection the file turns off is in the list and above it;
     /// nothing else in the file, known to Search or not, is.
     func testWhatAFileTurnsOffIsSaidAndItsOwnWordsNeverAre() throws {
-        let prefs = Preferences()
-        let saved = (prefs.shielded, prefs.removesClickIDs, prefs.sendsPrivacySignal)
-        defer { (prefs.shielded, prefs.removesClickIDs, prefs.sendsPrivacySignal) = saved }
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         (prefs.shielded, prefs.removesClickIDs, prefs.sendsPrivacySignal) = (true, true, true)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("review-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -174,12 +188,12 @@ final class SettingsTransferLayoutTests: XCTestCase {
          "layout":{"switches":{"EVIL":true,"agents":true,"developer":true},"pinSize":"EVIL","homeTheme":"EVIL"}}
         """#.utf8).write(to: file)
         let transfer = try XCTUnwrap(SettingsTransfer.read(file))
-        let changes = transfer.plan(for: prefs, filters: .shared).changes
+        let changes = transfer.plan(for: prefs, filters: filters).changes
         XCTAssertEqual(changes.count, 4, "\(changes)")
         for name in ["Block ads and trackers", "Remove click trackers", "Privacy signal"] {
             XCTAssertTrue(changes.contains("\(name)   On → Off"), name)
         }
-        XCTAssertEqual(transfer.turnsOff(prefs, filters: .shared).count, 3)
+        XCTAssertEqual(transfer.turnsOff(prefs, filters: filters).count, 3)
         XCTAssertFalse(changes.joined().contains("EVIL"))
         XCTAssertEqual(transfer.newSubscriptions(excluding: []).count, 1)
         XCTAssertTrue(prefs.shielded && prefs.removesClickIDs && prefs.sendsPrivacySignal)
@@ -193,9 +207,8 @@ final class SettingsTransferLayoutTests: XCTestCase {
     }
 
     func testLayoutSurvivesExportImportAndRelaunch() throws {
-        let prefs = Preferences()
-        let original = SettingsTransfer.Layout.capture(prefs)
-        defer { original.apply(to: prefs) }
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         prefs.sideWidth = 278
         prefs.addressPlace = .page
         prefs.pinCorner = .round
@@ -204,14 +217,15 @@ final class SettingsTransferLayoutTests: XCTestCase {
         prefs.homeTuning.gradientA = "#112233"
         prefs.floatingNewTab = true
         prefs.bookmarksIconsOnly = true
-        let sent = SettingsTransfer.capture(prefs, filters: .shared, includeFilters: false)
+        let sent = SettingsTransfer.capture(prefs, filters: filters, includeFilters: false)
         XCTAssertNil(sent.usesCustomFilters)
         XCTAssertNil(sent.customFilters)
         XCTAssertNil(sent.filterSubscriptions)
-        let full = SettingsTransfer.capture(prefs, filters: .shared, includeFilters: true)
-        XCTAssertEqual(full.customFilters, CustomFilters.shared.myFilters)
-        XCTAssertEqual(full.filterSubscriptions, CustomFilters.shared.lists)
-        let file = TestWorld.home.appendingPathComponent("settings-layout.json")
+        let full = SettingsTransfer.capture(prefs, filters: filters, includeFilters: true)
+        XCTAssertEqual(full.customFilters, filters.myFilters)
+        XCTAssertEqual(full.filterSubscriptions, filters.lists)
+        let file = TestWorld.home.appendingPathComponent("settings-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
         try sent.write(to: file)
         prefs.sideWidth = 150
         prefs.addressPlace = .side
@@ -224,8 +238,8 @@ final class SettingsTransferLayoutTests: XCTestCase {
         let received = try XCTUnwrap(SettingsTransfer.read(file))
         XCTAssertEqual(sent, received)
         // Apply just the layout, leaving the test world's filters untouched.
-        SettingsTransfer(layout: received.layout).apply(to: prefs, filters: .shared, addSubscriptions: false)
-        let restored = Preferences()
+        SettingsTransfer(layout: received.layout).apply(to: prefs, filters: filters, addSubscriptions: false)
+        let restored = isolatedPreferences(store: prefs.store)
         XCTAssertEqual(restored.sideWidth, 278)
         XCTAssertEqual(restored.addressPlace, .page)
         XCTAssertEqual(restored.pinCorner, .round)
@@ -237,10 +251,11 @@ final class SettingsTransferLayoutTests: XCTestCase {
     }
 
     func testLegacyAndUnsupportedChoicesLeaveLayoutAlone() throws {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         let original = SettingsTransfer.Layout.capture(prefs)
         let legacy = try JSONDecoder().decode(SettingsTransfer.self, from: Data(#"{"format":"search-settings","version":1}"#.utf8))
-        legacy.apply(to: prefs, filters: .shared, addSubscriptions: false)
+        legacy.apply(to: prefs, filters: filters, addSubscriptions: false)
         XCTAssertEqual(SettingsTransfer.Layout.capture(prefs), original)
         let before = prefs.bench
         var invalid = HomeTuning()
@@ -255,7 +270,8 @@ final class SettingsTransferLayoutTests: XCTestCase {
     /// Whatever a file from someone else names, only looks move: nothing
     /// that lets a program in, keeps or fills a secret, or guards a page.
     func testAFileCanTurnOnNothingSensitive() throws {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        let filters = isolatedFilters(prefs)
         let known = try XCTUnwrap(SettingsTransfer.Layout.capture(prefs).switches)
         let sensitive = ["bench", "agents", "scriptsSetAddress", "developerLocal", "savesPasswords", "savesCards", "shielded",
                          "removesClickIDs", "sendsPrivacySignal", "keepsPanelSite", "sleepsTabs"]
@@ -264,7 +280,7 @@ final class SettingsTransferLayoutTests: XCTestCase {
         let names = sensitive.map { "\"\($0)\":true,\"\($0).off\":false" }.joined(separator: ",")
         let file = try JSONDecoder().decode(SettingsTransfer.self, from: Data(
             "{\"format\":\"search-settings\",\"version\":1,\"bench\":true,\"agents\":true,\"layout\":{\"agents\":true,\"switches\":{\(names)}}}".utf8))
-        file.apply(to: prefs, filters: .shared, addSubscriptions: false)
+        file.apply(to: prefs, filters: filters, addSubscriptions: false)
         XCTAssertTrue(before == (prefs.bench, prefs.agents, prefs.savesPasswords, prefs.shielded))
         // A switch that isn't a yes or no refuses the whole file.
         XCTAssertThrowsError(try JSONDecoder().decode(SettingsTransfer.self, from: Data(
@@ -272,13 +288,8 @@ final class SettingsTransferLayoutTests: XCTestCase {
     }
 
     func testTemporaryFoldAndLocalImageStayOnThisMac() {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         let original = SettingsTransfer.Layout.capture(prefs)
-        let theme = prefs.homeTheme
-        defer {
-            original.apply(to: prefs)
-            prefs.homeTheme = theme
-        }
         prefs.homeTheme = .custom
         prefs.turnIconsByFold()
         let layout = SettingsTransfer.Layout.capture(prefs)

@@ -12,34 +12,29 @@ final class StartupModeTests: XCTestCase {
         super.setUp()
     }
 
-    override func tearDown() {
-        Store.settings.removeObject(forKey: Preferences.freshKey)
-        super.tearDown()
-    }
-
     func testContinueWhereYouLeftOffByDefault() {
-        Store.settings.removeObject(forKey: Preferences.freshKey)
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertEqual(prefs.startupMode, .continueLast)
         XCTAssertFalse(prefs.startsFresh)
     }
 
     func testTheOldSwitchesChoiceStands() {
-        Store.settings.set(true, forKey: Preferences.freshKey)
-        XCTAssertEqual(Preferences().startupMode, .newTab)
-        Store.settings.set(false, forKey: Preferences.freshKey)
-        XCTAssertEqual(Preferences().startupMode, .continueLast)
+        let store = isolatedSettings()
+        store.set(true, forKey: Preferences.freshKey)
+        XCTAssertEqual(isolatedPreferences(store: store).startupMode, .newTab)
+        store.set(false, forKey: Preferences.freshKey)
+        XCTAssertEqual(isolatedPreferences(store: store).startupMode, .continueLast)
     }
 
     func testThePickerWritesTheKeyTheLaunchReads() {
-        Store.settings.removeObject(forKey: Preferences.freshKey)
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
+        let store = prefs.store
         prefs.startupMode = .newTab
-        XCTAssertTrue(Store.settings.bool(forKey: Preferences.freshKey))
+        XCTAssertTrue(store.bool(forKey: Preferences.freshKey))
         XCTAssertTrue(prefs.startsFresh)
-        XCTAssertEqual(Preferences().startupMode, .newTab)
+        XCTAssertEqual(isolatedPreferences(store: store).startupMode, .newTab)
         prefs.startupMode = .continueLast
-        XCTAssertFalse(Store.settings.bool(forKey: Preferences.freshKey))
-        XCTAssertEqual(Preferences().startupMode, .continueLast)
+        XCTAssertFalse(store.bool(forKey: Preferences.freshKey))
+        XCTAssertEqual(isolatedPreferences(store: store).startupMode, .continueLast)
     }
 }
