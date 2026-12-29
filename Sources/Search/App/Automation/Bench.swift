@@ -5425,7 +5425,7 @@ final class Bench {
                 // What the button brought forward before the fix: the app's first window.
                 let first = NSApp.windows.first { $0.contentView != nil }
                 let firstKind = first.map { w in registry.browser(for: w) === owner ? "owner" : registry.browser(for: w) != nil ? "other browser" : "\(type(of: w))" } ?? "none"
-                browser.floater.onReturn?()
+                browser.floater.send(.returnToTab)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     let to = browser.floater.returnedTo
                     answer(["showing": browser.floater.showing, "floating": registry.all.contains { $0.floating != nil },

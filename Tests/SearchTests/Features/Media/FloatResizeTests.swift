@@ -215,6 +215,35 @@ final class FloatResizeTests: XCTestCase {
     }
 
     @MainActor
+    func testAReplyFromADroppedPlayerCannotCloseTheNextVideo() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let settings = isolatedPreferences()
+        let player = Search.Float(settings: settings.store, flicks: settings.$floatFlicks,
+                                  minimizes: settings.$floatMinimizes)
+        player.benchAway = NSPoint(x: -25_000, y: -25_000)
+        let old = PassthroughSubject<Search.Float.Update, Never>()
+        let current = PassthroughSubject<Search.Float.Update, Never>()
+        var commands: [Search.Float.Command] = []
+        var refreshes = 0
+        let input = player.commands.sink { commands.append($0) }
+        let progress = player.progressRequests.sink { refreshes += 1 }
+        defer { input.cancel(); progress.cancel(); player.drop() }
+
+        player.follow(old)
+        player.lift(NSView(frame: bounds))
+        player.drop()
+        player.follow(current)
+        player.lift(NSView(frame: bounds))
+        old.send(.ended)
+        XCTAssertTrue(commands.isEmpty)
+        player.send(.seek(3))
+        XCTAssertEqual(refreshes, 1)
+        current.send(.ended)
+        XCTAssertEqual(commands, [.seek(3), .close])
+    }
+
+    @MainActor
     func testOnlyThePlayerThatOwnsThePreferenceReceivesChanges() {
         let first = isolatedApplication()
         let second = isolatedApplication()

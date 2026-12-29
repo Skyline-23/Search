@@ -23,28 +23,56 @@ final class Float {
     private var controls: Controls?
     private weak var page: NSView?
 
-    /// Asked to go away. The browser does the bookkeeping and calls back into
-    /// `drop` — there is one way this window closes, and it is not this class
-    /// quietly tidying up behind everyone's back. Two paths to closing is how
-    /// it stayed on screen after the page had already gone home.
-    var onClose: (() -> Void)?
-    /// Bring the window forward and go to the tab it came from.
-    var onReturn: (() -> Void)?
-    /// Stop or start the video. Answers with whether it is playing now.
-    var onPlayPause: ((@escaping (Bool) -> Void) -> Void)?
-    /// Step over the bit you missed, or back to it.
-    var onSkip: ((Double) -> Void)?
-    var onSkipAd: (() -> Void)?
-    /// To a place in it, in seconds: the line along the bottom edge, dragged.
-    var onSeek: ((Double) -> Void)?
-    /// Asked every half second while the window is up, for the line along the
-    /// bottom edge. How long the video is comes last, nought if it has no end.
-    var onProgress: ((@escaping (Double, Bool, Bool, Double) -> Void) -> Void)?
-    /// Asked every half second while the window is up: whether the video
-    /// has gone from its page (Isolate.gone), and the window with it.
-    var onGone: ((@escaping (Bool) -> Void) -> Void)?
+    enum Command: Equatable {
+        case close, returnToTab, playPause, skipAd
+        case skip(Double), seek(Double)
+    }
 
-    private var ticker: Timer?
+    enum Update {
+        case playing(Bool)
+        case progress(through: Double, playing: Bool, canSkipAd: Bool, duration: Double)
+        case ended
+    }
+
+    private let actions = PassthroughSubject<Command, Never>()
+    private let refresh = PassthroughSubject<Void, Never>()
+    private let presence = PassthroughSubject<Void, Never>()
+    var commands: AnyPublisher<Command, Never> { actions.eraseToAnyPublisher() }
+    var progressRequests: AnyPublisher<Void, Never> { refresh.eraseToAnyPublisher() }
+    var presenceChecks: AnyPublisher<Void, Never> { presence.eraseToAnyPublisher() }
+    private var updates: AnyCancellable?
+    private var ticker: AnyCancellable?
+
+    /// Each lift replaces the complete connection, including any page reads
+    /// still in flight. Only the current page may repaint or close the panel.
+    func follow(_ source: some Publisher<Update, Never>) {
+        updates = source.sink { [weak self] update in
+            guard let self else { return }
+            switch update {
+            case .playing(let playing):
+                controls?.playing = playing
+            case let .progress(through, playing, canSkipAd, duration):
+                controls?.follow(through, of: duration)
+                controls?.playing = playing
+                controls?.canSkipAd = canSkipAd
+            case .ended:
+                if panel != nil { actions.send(.close) }
+            }
+        }
+    }
+
+    func send(_ command: Command) {
+        // A return with no current owner must report no destination, even
+        // when the last player successfully returned to another window.
+        if case .returnToTab = command { returnedTo = nil }
+        actions.send(command)
+        // Refresh immediately after a seek. An old read must not move
+        // the playhead back to its previous position.
+        switch command {
+        case .seek, .skipAd: refresh.send()
+        default: break
+        }
+    }
 
     var showing: Bool { panel != nil }
 
@@ -66,7 +94,7 @@ final class Float {
     /// in Bench.swift). Nil everywhere else.
     var benchAway: NSPoint?
     var benchHosts: Set<String> = []
-    /// Last window brought forward by the floating video, for the bench.
+    /// Destination of the most recent return command, for the bench.
     weak var returnedTo: Browser?
 
     /// Two fingers flick the window to a corner instead of pushing it
@@ -366,27 +394,6 @@ final class Float {
 
         let controls = Controls(frame: ground.bounds, player: self)
         controls.autoresizingMask = [.width, .height]
-        controls.onClose = { [weak self] in self?.onClose?() }
-        controls.onReturn = { [weak self] in self?.onReturn?() }
-        controls.onPlayPause = { [weak self] in
-            self?.onPlayPause? { playing in
-                self?.controls?.playing = playing
-            }
-        }
-        controls.onSkip = { [weak self] seconds in self?.onSkip?(seconds) }
-        controls.onSkipAd = { [weak self] in
-            self?.onSkipAd?()
-            self?.refreshControls()
-        }
-        // Asked again straight after: an answer already on its way is from
-        // before, and would take the line back for half a second.
-        controls.onSeek = { [weak self] seconds in
-            self?.onSeek?(seconds)
-            self?.refreshControls()
-        }
-        // Brought up to date as the pointer arrives, being asked for only
-        // while it is there.
-        controls.onEnter = { [weak self] in self?.refreshControls() }
         ground.addSubview(controls)
         self.controls = controls
 
@@ -405,43 +412,18 @@ final class Float {
             uncover()
         }
 
-        ticker = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                // Gone without drop(), the timer would otherwise tick forever.
-                guard let self else { return timer.invalidate() }
-
-                // A window that no longer holds the page has nothing to show
-                // and no reason to exist. Something else took the page back —
-                // and rather than hunt every path that could, this makes it
-                // impossible for the empty black rectangle to outlive it by
-                // more than half a second.
-                if self.page?.superview !== ground {
-                    self.onClose?()
+        ticker = Timer.publish(every: 0.5, on: .main, in: .default).autoconnect()
+            .sink { [weak self, weak ground] _ in
+                guard let self else { return }
+                // If the page was reparented, close through the browser so
+                // the tab and the panel are always released together.
+                guard let ground, self.page?.superview === ground else {
+                    self.send(.close)
                     return
                 }
-
-                // The bar and the pause button are drawn only while the
-                // pointer is over the window: asked then, not every half
-                // second for a page nobody is looking at.
-                if self.controls?.isNear == true { self.refreshControls() }
-
-                // A video that ended or went closes its window, rather than
-                // leave the page's black in it (idea 923).
-                self.onGone? { [weak self] gone in
-                    guard gone, let self, self.panel != nil, self.page?.superview === ground else { return }
-                    self.onClose?()
-                }
+                if self.controls?.isNear == true { self.refresh.send() }
+                self.presence.send()
             }
-        }
-    }
-
-    /// How far through the video is, and whether it plays, for the controls.
-    private func refreshControls() {
-        onProgress? { [weak controls] through, playing, canSkipAd, duration in
-            controls?.follow(through, of: duration)
-            controls?.playing = playing
-            controls?.canSkipAd = canSkipAd
-        }
     }
 
     /// The window's last place and size, kept across closing it and quitting,
@@ -476,14 +458,14 @@ final class Float {
     /// Puts the page down and closes. Whoever owns the page takes it back on
     /// their next layout.
     func drop() {
+        updates = nil
+        ticker = nil
         guard let panel else { return }
         settling.stop()
         reveal = nil
         cover = nil
         if let frame = restingFrame { remembered = frame }
         keeping = nil
-        ticker?.invalidate()
-        ticker = nil
         (page as? WKWebView)?.allowsMagnification = true
         page?.removeFromSuperview()
         page = nil
@@ -535,14 +517,6 @@ final class Float {
     /// this window is the picture.
     private final class Controls: NSView {
         private weak var player: Float?
-        var onClose: (() -> Void)?
-        var onReturn: (() -> Void)?
-        var onPlayPause: (() -> Void)?
-        var onSkip: ((Double) -> Void)?
-        var onSkipAd: (() -> Void)?
-        var onSeek: ((Double) -> Void)?
-        var onEnter: (() -> Void)?
-
         var playing = true {
             didSet { pause.image = glyph(playing ? "pause.fill" : "play.fill", 17) }
         }
@@ -701,7 +675,7 @@ final class Float {
 
         override func mouseEntered(with event: NSEvent) {
             fade(to: 1)
-            onEnter?()
+            player?.refresh.send()
         }
         override func mouseExited(with event: NSEvent) {
             // Dragged past the window's edge, the line stays until it is let go.
@@ -923,7 +897,7 @@ final class Float {
             if seeking {
                 seeking = false
                 time.isHidden = true
-                onSeek?(line.through * length)
+                player?.send(.seek(line.through * length))
                 // Let go outside the window, which the pointer has left already.
                 if let window, !window.frame.contains(NSEvent.mouseLocation) { fade(to: 0) }
                 return
@@ -1340,14 +1314,14 @@ final class Float {
             if tuckedFrom != nil { untuck() } else { tuckAway() }
         }
 
-        @objc private func pressedClose() { onClose?() }
-        @objc private func pressedReturn() { onReturn?() }
-        @objc private func pressedRewind() { onSkip?(-15) }
-        @objc private func pressedForward() { onSkip?(15) }
-        @objc private func pressedSkipAd() { onSkipAd?() }
+        @objc private func pressedClose() { player?.send(.close) }
+        @objc private func pressedReturn() { player?.send(.returnToTab) }
+        @objc private func pressedRewind() { player?.send(.skip(-15)) }
+        @objc private func pressedForward() { player?.send(.skip(15)) }
+        @objc private func pressedSkipAd() { player?.send(.skipAd) }
         @objc private func pressedPause() {
             playing.toggle()
-            onPlayPause?()
+            player?.send(.playPause)
         }
 
         /// How far through, along the bottom edge. Quiet enough to ignore.

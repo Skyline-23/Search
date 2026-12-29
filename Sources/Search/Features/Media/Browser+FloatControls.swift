@@ -1,116 +1,121 @@
-import Foundation
+import Combine
+import WebKit
 
 extension Browser {
-    /// The floating video's buttons answer the window whose video it is:
-    /// set as it comes out of one (see lift).
+    /// A button press can always interrupt a pending page check. At most
+    /// one presence check and the latest control-bar read are observed.
     func ownFloater() {
-        floater.onReturn = { [weak self, weak floater] in
-            // The window it came out of is gone: the little one closes, and
-            // nothing else comes up.
-            guard let self else { floater?.drop(); return }
-            // The window closes first, and unconditionally. Hanging that on
-            // finding the tab again is how a little window survives the button
-            // meant to dismiss it.
-            let came = self.floating
-            self.land()
-            self.floater.returnedTo = nil
-            guard let came else { return }
-            if let space = self.parked.first(where: { $0.value.tabs.contains { $0.id == came } })?.key {
-                self.switchSpace(to: space)
+        let commands = floater.commands.flatMap { [weak self, weak floater] command -> AnyPublisher<Float.Update, Never> in
+            guard let self else {
+                floater?.drop()
+                return Empty().eraseToAnyPublisher()
             }
-            // Its tab gone (closed, or put to sleep with its window): the
-            // little window was all there was to close.
-            guard let tab = self.tabs.first(where: { $0.id == came }) else { return }
-            self.select(tab)
-            // This window to the front, wherever it is (another desktop, behind
-            // another profile's, minimized), and no other. The first of the
-            // app's windows was brought forward before: often another browser
-            // window, a profile's tucked one or a closed one, or the launcher —
-            // "a random new window" (idea 1177).
-            guard self.isOpen || self.tucked, !self.retired else { return }
-            self.floater.returnedTo = self
-            // Never a test run's: a probe started hidden stays off every screen.
-            guard !Store.testing else { return }
-            windows.show(self)
+            return self.controlVideo(command)
         }
-        floater.onSkip = { [weak self] seconds in
-            guard let self, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
-            else { return }
-            tab.web.evaluateInSearch(Isolate.skip(seconds), in: self.playback.floatingFrame)
-            tab.services.connections.interacted(with: tab.web)
+        let progress = floater.progressRequests.map { [weak self] in
+            self?.readProgress() ?? Empty().eraseToAnyPublisher()
+        }.switchToLatest()
+        let presence = floater.presenceChecks.flatMap(maxPublishers: .max(1)) { [weak self] in
+            self?.checkVideo() ?? Empty().eraseToAnyPublisher()
         }
-        floater.onSeek = { [weak self] seconds in
-            guard let self, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
-            else { return }
-            tab.web.evaluateInSearch(Isolate.seek(to: seconds), in: self.playback.floatingFrame)
-            tab.services.connections.interacted(with: tab.web)
-        }
-        floater.onSkipAd = { [weak self] in
-            guard YouTubePiPSkip.enabled, let self, self.playback.floatingFrame == nil, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
-                  let page = tab.built, YouTubePiPSkip.isYouTube(page.url)
-            else { return }
-            page.evaluateInSearch(YouTubePiPSkip.floating(hosts: YouTubeAds.hostsThisRun, arm: true)) { [weak self, weak page] result in
-                MainActor.assumeIsolated {
+        floater.follow(Publishers.Merge3(commands, progress, presence))
+    }
+
+    private var floatingTab: Tab? {
+        guard let id = floating else { return nil }
+        return tabs.first { $0.id == id } ?? parkedTabs.first { $0.id == id }
+    }
+
+    private func controlVideo(_ command: Float.Command) -> AnyPublisher<Float.Update, Never> {
+        let nothing = Empty<Float.Update, Never>().eraseToAnyPublisher()
+        switch command {
+        case .returnToTab:
+            returnToVideo()
+        case .close:
+            land()
+        case .skipAd:
+            guard prefs.floatYouTubeSkipAd, playback.floatingFrame == nil,
+                  let tab = floatingTab, let page = tab.built, YouTubePiPSkip.isYouTube(page.url)
+            else { return nothing }
+            let id = tab.id
+            return page.evaluation(YouTubePiPSkip.floating(hosts: YouTubeAds.hostsThisRun, arm: true))
+                .handleEvents(receiveOutput: { [weak self, weak page] result in
                     guard let page, self?.floating == id else { return }
                     YouTubePiPSkip.activate(page, armed: result)
-                }
-            }
-        }
-        floater.onProgress = { [weak self] answer in
-            guard let self, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
-                  let page = tab.built
-            else { return }
-            let hosts = self.playback.floatingFrame == nil && YouTubePiPSkip.enabled && YouTubePiPSkip.isYouTube(page.url)
-                ? YouTubeAds.hostsThisRun : []
-            page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts), in: self.playback.floatingFrame) { found in
-                MainActor.assumeIsolated {
-                    guard let state = found as? [Any], state.count == 4,
-                          let through = state[0] as? Double,
-                          let playing = state[1] as? Bool
-                    else { return }
-                    answer(through, playing, state[2] as? Bool == true, state[3] as? Double ?? 0)
-                }
-            }
-        }
-        floater.onPlayPause = { [weak self] answer in
-            guard let self, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
-            else { return }
-            tab.web.evaluateInSearch(Isolate.toggle, in: self.playback.floatingFrame) { playing in
-                MainActor.assumeIsolated { answer((playing as? Bool) ?? true) }
-            }
+                })
+                .compactMap { _ in nil as Float.Update? }
+                .eraseToAnyPublisher()
+        case .playPause:
+            guard let tab = floatingTab else { return nothing }
+            let result = tab.web.evaluation(Isolate.toggle, in: playback.floatingFrame)
             tab.services.connections.interacted(with: tab.web)
+            return result.map { Float.Update.playing(($0 as? Bool) ?? true) }.eraseToAnyPublisher()
+        case .skip(let seconds):
+            stepVideo(Isolate.skip(seconds))
+        case .seek(let seconds):
+            stepVideo(Isolate.seek(to: seconds))
         }
-        floater.onGone = { [weak self] answer in
-            guard let self, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
-            else { return }
-            guard let frame = self.playback.floatingFrame else {
-                tab.web.evaluateInSearch(Isolate.gone) { gone in
-                    MainActor.assumeIsolated { answer((gone as? Bool) == true) }
-                }
-                return
-            }
-            tab.web.evaluateInSearch(Isolate.frameGone) { [weak tab] hostGone in
-                MainActor.assumeIsolated {
-                    if (hostGone as? Bool) == true {
-                        answer(true)
-                        return
-                    }
-                    guard let tab else { answer(true); return }
-                    tab.web.evaluateInSearch(Isolate.gone, in: frame) { frameGone in
-                        MainActor.assumeIsolated {
-                            // nil means the subframe navigated or was destroyed.
-                            answer((frameGone as? Bool) ?? true)
-                        }
-                    }
-                }
-            }
+        return nothing
+    }
+
+    private func stepVideo(_ script: String) {
+        guard let tab = floatingTab else { return }
+        tab.web.evaluateInSearch(script, in: playback.floatingFrame)
+        tab.services.connections.interacted(with: tab.web)
+    }
+
+    private func readProgress() -> AnyPublisher<Float.Update, Never> {
+        guard let page = floatingTab?.built else { return Empty().eraseToAnyPublisher() }
+        let hosts = playback.floatingFrame == nil && prefs.floatYouTubeSkipAd && YouTubePiPSkip.isYouTube(page.url)
+            ? YouTubeAds.hostsThisRun : []
+        return page.evaluation(Isolate.controls(skipAdHosts: hosts), in: playback.floatingFrame)
+            .compactMap { found -> Float.Update? in
+                guard let state = found as? [Any], state.count == 4,
+                      let through = state[0] as? Double, let playing = state[1] as? Bool else { return nil }
+                return .progress(through: through, playing: playing, canSkipAd: state[2] as? Bool == true,
+                                 duration: state[3] as? Double ?? 0)
+            }.eraseToAnyPublisher()
+    }
+
+    private func checkVideo() -> AnyPublisher<Float.Update, Never> {
+        guard let tab = floatingTab else { return Empty().eraseToAnyPublisher() }
+        guard let frame = playback.floatingFrame else {
+            return tab.web.evaluation(Isolate.gone)
+                .compactMap { $0 as? Bool == true ? Float.Update.ended : nil }.eraseToAnyPublisher()
         }
-        floater.onClose = { [weak self] in self?.land() }
+        // A player inside an iframe can disappear with the host or on
+        // its own. Keep the old frame-failure fallback in either case.
+        return tab.web.evaluation(Isolate.frameGone)
+            .flatMap { [weak tab] hostGone -> AnyPublisher<Bool, Never> in
+                guard hostGone as? Bool != true, let tab else { return Just(true).eraseToAnyPublisher() }
+                return tab.web.evaluation(Isolate.gone, in: frame).map { ($0 as? Bool) ?? true }.eraseToAnyPublisher()
+            }
+            .compactMap { $0 ? Float.Update.ended : nil }.eraseToAnyPublisher()
+    }
+
+    private func returnToVideo() {
+        // The window closes first, and unconditionally. Hanging that on
+        // finding the tab again is how a little window survives the button
+        // meant to dismiss it.
+        let came = self.floating
+        self.land()
+        guard let came else { return }
+        if let space = self.parked.first(where: { $0.value.tabs.contains { $0.id == came } })?.key {
+            self.switchSpace(to: space)
+        }
+        // Its tab gone (closed, or put to sleep with its window): the
+        // little window was all there was to close.
+        guard let tab = self.tabs.first(where: { $0.id == came }) else { return }
+        self.select(tab)
+        // This window to the front, wherever it is (another desktop, behind
+        // another profile's, minimized), and no other. The first of the
+        // app's windows was brought forward before: often another browser
+        // window, a profile's tucked one or a closed one, or the launcher —
+        // "a random new window" (idea 1177).
+        guard self.isOpen || self.tucked, !self.retired else { return }
+        self.floater.returnedTo = self
+        // Never a test run's: a probe started hidden stays off every screen.
+        guard !Store.testing else { return }
+        windows.show(self)
     }
 }
