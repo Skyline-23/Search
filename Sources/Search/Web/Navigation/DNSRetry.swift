@@ -1,5 +1,5 @@
 import AppKit
-import Network
+import Combine
 import TabPolicy
 import WebKit
 
@@ -65,7 +65,7 @@ final class DNSRetry {
     private var eligible = false
     private var reason = DNSRetryPolicy.Reason.lookup
     /// The try waiting for its time to come.
-    private var timer: DispatchWorkItem?
+    private var timer: AnyCancellable?
     /// Out of sight when its time came: it goes as the tab is looked at.
     private(set) var waitingForSight = false
     /// Out of tries with no network: it goes when the network is back.
@@ -75,8 +75,8 @@ final class DNSRetry {
     /// An address typed without a scheme, sent as the field guessed it.
     private var guessed: URL?
 
-    /// Every tab's, for a network change and a view coming into sight.
-    private static let all = NSHashTable<DNSRetry>.weakObjects()
+    private var observation: AnyCancellable?
+    var loading: any RetryLoading = VisiblePageReload()
 
     init(tab: Tab) { self.tab = tab }
 
@@ -130,19 +130,17 @@ final class DNSRetry {
             waitingForSight = false
             if eligible, reason == .offline {
                 waitingForNetwork = true
-                Self.all.add(self)
-                DNSRetry.watchNetwork()
+                follow()
                 return DNSRetryPolicy.trying(reason)
             }
-            Self.all.remove(self)
+            observation = nil
             return DNSRetryPolicy.gaveUp(reason)
         }
-        Self.all.add(self)
-        DNSRetry.watchNetwork()
+        follow()
         if inSight {
-            let item = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.fire() } }
-            timer = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: item)
+            waitingForSight = false
+            timer = Just(()).delay(for: .seconds(wait), scheduler: DispatchQueue.main)
+                .sink { [weak self] in self?.fire() }
         } else {
             waitingForSight = true
         }
@@ -164,23 +162,18 @@ final class DNSRetry {
         nextWait = nil
         url = nil
         eligible = false
-        Self.all.remove(self)
+        observation = nil
     }
 
     // MARK: trying
 
-    /// Whether the tab's page is in a window that shows (LoadTurns), and
-    /// how a try is made; the tests put their own in.
-    var sight: (Tab) -> Bool = { tab in tab.built.map(LoadTurns.inSight) ?? false }
-    var load: (Tab) -> Void = { $0.reload() }
     /// The wait the last failure was given before its next try, nil when
     /// none is to come.
     private(set) var nextWait: TimeInterval?
 
-    private var inSight: Bool { tab.map(sight) ?? false }
+    private var inSight: Bool { tab.map(loading.visible) ?? false }
 
     private func cancelTimer() {
-        timer?.cancel()
         timer = nil
     }
 
@@ -202,66 +195,90 @@ final class DNSRetry {
         if waitingForNetwork { done = 0 }
         waitingForNetwork = false
         done += 1
-        load(tab)
+        observation = nil
+        loading.reload(tab)
     }
 
-    /// The view came into sight: a try waiting for that goes now.
-    static func shown(_ view: PageView) {
-        for retry in all.allObjects where retry.waitingForSight && retry.tab?.built === view {
-            retry.fire()
-        }
+    /// Only a pending tab listens. A tab adopted by a different registry
+    /// switches its subscription without restarting the backoff.
+    func moved() {
+        if pending { follow() }
     }
 
-    /// The Mac's network changed or came back: every try waiting for its
-    /// time, in sight, goes now, and one waiting for the network; that one
-    /// goes as its tab is looked at if it is out of sight.
-    static func networkChanged() {
-        for retry in all.allObjects where retry.waitingForNetwork || (retry.timer != nil && retry.inSight) {
-            retry.fire()
+    private func follow() {
+        observation = tab?.services.retries.events().sink { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .shown(let view):
+                if waitingForSight, tab?.built === view { fire() }
+            case .network:
+                if waitingForNetwork || (timer != nil && inSight) { fire() }
+            }
         }
     }
 
     private static func same(_ a: URL, _ b: URL) -> Bool {
         a.absoluteString == b.absoluteString
     }
+}
 
-    // MARK: the network
+@MainActor
+protocol RetryLoading {
+    func visible(_ tab: Tab) -> Bool
+    func reload(_ tab: Tab)
+}
 
-    private static var monitor: NWPathMonitor?
-    private static var lastPath: String?
+private struct VisiblePageReload: RetryLoading {
+    func visible(_ tab: Tab) -> Bool { tab.built.map(LoadTurns.inSight) ?? false }
+    func reload(_ tab: Tab) { tab.reload() }
+}
 
-    /// Started with the first page to try, and left running: one monitor.
-    private static func watchNetwork() {
-        guard monitor == nil else { return }
-        let monitor = NWPathMonitor()
-        self.monitor = monitor
-        monitor.pathUpdateHandler = { path in
-            let shape = "\(path.status == .satisfied)|" + path.availableInterfaces.map(\.name).joined(separator: ",")
-            let satisfied = path.status == .satisfied
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    // The first answer is how things are, not a change.
-                    defer { lastPath = shape }
-                    guard let last = lastPath, last != shape, satisfied else { return }
-                    networkChanged()
-                }
-            }
-        }
-        monitor.start(queue: .global(qos: .utility))
+/// A single path subscription starts with the first eligible failure. A
+/// test can supply its own paths without observing any real network.
+@MainActor
+final class PageRetries {
+    enum Event {
+        case shown(PageView)
+        case network
     }
 
-    // MARK: tests
+    private let paths: AnyPublisher<RetryPath, Never>
+    private let changes = PassthroughSubject<Event, Never>()
+    private var watch: AnyCancellable?
+    let probe: Probe?
 
-    /// Test runs only: hosts whose next loads fail on their lookup, as if
-    /// the Mac's resolver had failed, and how many of them.
-    static var testFailures: [String: Int] = [:]
-    /// What those loads fail with: a lookup unless the test says.
-    static var testCode = NSURLErrorCannotFindHost
+    init(paths: AnyPublisher<RetryPath, Never>, probe: Probe?) {
+        self.paths = paths
+        self.probe = probe
+    }
 
-    /// Whether a load of `url` should fail as if its lookup had (test runs).
-    static func failsForTest(_ url: URL) -> Bool {
-        guard Store.testing, let host = url.host()?.lowercased(), let left = testFailures[host], left > 0 else { return false }
-        testFailures[host] = left - 1
-        return true
+    func shown(_ view: PageView) { changes.send(.shown(view)) }
+    func networkChanged() { changes.send(.network) }
+
+    fileprivate func events() -> AnyPublisher<Event, Never> {
+        if watch == nil {
+            // An initial answer is a baseline. A return to the same
+            // interface after an outage still counts as a change.
+            watch = paths.removeDuplicates().dropFirst().filter(\.connected)
+                .sink { [weak self] _ in self?.networkChanged() }
+        }
+        return changes.eraseToAnyPublisher()
+    }
+
+    @MainActor
+    final class Probe {
+        private(set) var remaining: [String: Int] = [:]
+        private var codes: [String: Int] = [:]
+
+        func fail(_ host: String, times: Int, code: Int) {
+            remaining[host] = times
+            codes[host] = code
+        }
+
+        func next(_ url: URL) -> Int? {
+            guard let host = url.host()?.lowercased(), let left = remaining[host], left > 0 else { return nil }
+            remaining[host] = left - 1
+            return codes[host]
+        }
     }
 }

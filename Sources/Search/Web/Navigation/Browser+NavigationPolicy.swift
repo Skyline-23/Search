@@ -41,9 +41,9 @@ extension Browser: WKNavigationDelegate {
                     || url.port != guess.port {
                     tab.httpsGuess = nil
                 }
-                if DNSRetry.failsForTest(url) {
+                if let code = tab.services.retries.probe?.next(url) {
                     decisionHandler(.cancel, preferences)
-                    self?.failForTest(webView, url)
+                    self?.failForTest(webView, url, code: code)
                     return
                 }
             }

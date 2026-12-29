@@ -159,12 +159,12 @@ extension Browser {
         tab?.failure = message(for: code)
     }
 
-    /// A load the test asked to fail on its lookup (DNSRetry.testFailures):
+    /// A load the test asked to fail on its lookup (PageRetries.Probe),
     /// refused, then failed as WebKit would have failed it.
-    func failForTest(_ webView: WKWebView, _ url: URL) {
+    func failForTest(_ webView: WKWebView, _ url: URL, code: Int) {
         DispatchQueue.main.async { [weak self, weak webView] in
             guard let self, let webView else { return }
-            let error = NSError(domain: NSURLErrorDomain, code: DNSRetry.testCode,
+            let error = NSError(domain: NSURLErrorDomain, code: code,
                                 userInfo: [NSURLErrorFailingURLErrorKey: url])
             self.fail(webView, error, provisional: true)
         }

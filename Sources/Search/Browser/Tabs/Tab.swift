@@ -102,6 +102,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     tidy = nil
                     if Store.testing { services.liveTabs.remove(self) }
                     services = window.pageServices
+                    if dnsRetryMade { dnsRetry.moved() }
                     if Store.testing { services.liveTabs.add(self) }
                     services.titles.saw(self)
                     if let built {

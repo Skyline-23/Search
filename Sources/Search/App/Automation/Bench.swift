@@ -695,14 +695,17 @@ final class Bench {
             // Test run: the next TIMES loads of HOST fail as if its name
             // couldn't be looked up, or with "code" (DNSRetry); "network": true, as if the
             // Mac's network had just changed. What is left to fail.
-            guard Store.testing else { answer(["error": "dnsfail only works on a --test run"]); return }
-            if let host = (request["host"] as? String)?.lowercased() {
-                DNSRetry.testFailures[host] = request["times"] as? Int ?? 1
-                DNSRetry.testCode = request["code"] as? Int ?? NSURLErrorCannotFindHost
+            let retries = browser.pageServices.retries
+            guard Store.testing, let probe = retries.probe else {
+                answer(["error": "dnsfail only works on a --test run"])
+                return
             }
-            if request["network"] as? Bool == true { DNSRetry.networkChanged() }
-            answer(["left": DNSRetry.testFailures])
-
+            if let host = (request["host"] as? String)?.lowercased() {
+                probe.fail(host, times: request["times"] as? Int ?? 1,
+                           code: request["code"] as? Int ?? NSURLErrorCannotFindHost)
+            }
+            if request["network"] as? Bool == true { retries.networkChanged() }
+            answer(["left": probe.remaining])
         case "select":
             // Picking a tab takes the window over, which the bench never does
             // to someone using it: only on a SEARCH_PROBE run.

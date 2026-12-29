@@ -37,6 +37,7 @@ final class PageInput {
 struct PageDependencies {
     let input: PageInput
     let processes: PageProcesses
+    var retries: PageRetries
     let learnedSites: LearnedSites
     let connections: any PageConnections
     let extensionStorage: any ExtensionStorage
@@ -57,6 +58,7 @@ final class PageServices {
     weak var windows: Browsers?
     let input: PageInput
     let processes: PageProcesses
+    let retries: PageRetries
     let prefs: Preferences
     let swipe: SwipeSettings
     let midi: WebMIDI
@@ -105,6 +107,7 @@ final class PageServices {
         self.windows = windows
         input = inputs.input
         processes = inputs.processes
+        retries = inputs.retries
         self.directory = directory
         self.prefs = prefs
         swipe = SwipeSettings(prefs)

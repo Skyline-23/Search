@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 import WebKit
 @testable import Search
@@ -25,19 +26,23 @@ final class DNSRetryTests: WindowTestCase {
 
     // MARK: a tab's tries
 
-    private func tab(inSight: Bool = true) -> (Tab, DNSRetry, Counter) {
+    private func tab(inSight: Bool = true, in registry: Browsers? = nil) -> (Tab, DNSRetry, Counter) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(services: testWindows.pageServices, shy: true, configuration: configuration)
+        let tab = Tab(services: (registry ?? testWindows).pageServices, shy: true, configuration: configuration)
         let retry = tab.dnsRetry
         let counter = Counter()
-        retry.sight = { _ in counter.inSight }
+        retry.loading = counter
         counter.inSight = inSight
-        retry.load = { _ in counter.loads += 1 }
         return (tab, retry, counter)
     }
 
-    final class Counter { var loads = 0; var inSight = true }
+    final class Counter: RetryLoading {
+        var loads = 0
+        var inSight = true
+        func visible(_ tab: Tab) -> Bool { inSight }
+        func reload(_ tab: Tab) { loads += 1 }
+    }
 
     /// What Browser.fail does with a lookup failure.
     private func fail(_ tab: Tab, _ url: URL, known: Bool = false) {
@@ -122,7 +127,7 @@ final class DNSRetryTests: WindowTestCase {
         XCTAssertEqual(counter.loads, 0)
         XCTAssertTrue(retry.waitingForSight)
         counter.inSight = true
-        retry.fire()   // looked at (DNSRetry.shown)
+        retry.fire()   // looked at (PageRetries.shown)
         XCTAssertEqual(counter.loads, 1)
         XCTAssertFalse(retry.waitingForSight)
     }
@@ -131,7 +136,7 @@ final class DNSRetryTests: WindowTestCase {
         let (tab, retry, counter) = tab()
         fail(tab, site)
         XCTAssertEqual(counter.loads, 0)
-        DNSRetry.networkChanged()
+        testWindows.pageServices.retries.networkChanged()
         XCTAssertEqual(counter.loads, 1)
         XCTAssertFalse(retry.pending)
     }
@@ -166,7 +171,7 @@ final class DNSRetryTests: WindowTestCase {
             fail(tab, site, reason)
             XCTAssertEqual(tab.failure, DNSRetryPolicy.gaveUp(reason))
             retry.fire()
-            DNSRetry.networkChanged()
+            testWindows.pageServices.retries.networkChanged()
             XCTAssertEqual(counter.loads, 0)
         }
     }
@@ -198,7 +203,7 @@ final class DNSRetryTests: WindowTestCase {
         fail(tab, site, .offline)
         retry.stopped()
         XCTAssertEqual(tab.failure, DNSRetryPolicy.offline)
-        DNSRetry.networkChanged()
+        testWindows.pageServices.retries.networkChanged()
         XCTAssertFalse(retry.pending)
         XCTAssertEqual(counter.loads, 3)
     }
@@ -209,7 +214,7 @@ final class DNSRetryTests: WindowTestCase {
         let (tab, retry, counter) = tab()
         for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
         fail(tab, site, .offline)
-        for _ in 0..<20 { DNSRetry.networkChanged() }
+        for _ in 0..<20 { testWindows.pageServices.retries.networkChanged() }
         XCTAssertEqual(counter.loads, 4)
     }
 
@@ -226,7 +231,7 @@ final class DNSRetryTests: WindowTestCase {
         XCTAssertEqual(tab.failure, DNSRetryPolicy.offlineWaiting)
         // Out of sight as the network comes back: once it is looked at.
         counter.inSight = false
-        DNSRetry.networkChanged()
+        testWindows.pageServices.retries.networkChanged()
         XCTAssertEqual(counter.loads, 3)
         XCTAssertTrue(retry.waitingForSight)
         counter.inSight = true
@@ -243,7 +248,7 @@ final class DNSRetryTests: WindowTestCase {
         for _ in 0..<3 { fail(tab, site, .offline); retry.fire() }
         fail(tab, site, .offline)
         retry.going(to: URL(string: "https://example.com/")!, method: "GET", form: false)
-        DNSRetry.networkChanged()
+        testWindows.pageServices.retries.networkChanged()
         XCTAssertEqual(counter.loads, 3)
         XCTAssertFalse(retry.pending)
     }
@@ -257,5 +262,54 @@ final class DNSRetryTests: WindowTestCase {
             tried.fulfill()
         }
         wait(for: [tried], timeout: 3)
+    }
+
+    func testOnlyAChangedWorkingPathWakesItsOwnApplicationsTabs() throws {
+        let paths = PassthroughSubject<RetryPath, Never>()
+        var observers = 0
+        let changes = paths.handleEvents(receiveSubscription: { _ in observers += 1 })
+        let windows = isolatedWindows { app in
+            app.pages.retries = PageRetries(paths: changes.eraseToAnyPublisher(), probe: .init())
+        }
+        let (first, _, count) = tab(in: windows)
+        let (also, _, same) = tab(in: windows)
+        let (other, _, untouched) = tab()
+        XCTAssertEqual(observers, 0)
+        fail(first, site)
+        fail(also, site)
+        fail(other, site)
+        XCTAssertEqual(observers, 1)
+
+        let wifi = RetryPath(connected: true, interfaces: ["WiFi"])
+        paths.send(wifi)
+        paths.send(wifi)
+        paths.send(.init(connected: false, interfaces: []))
+        XCTAssertEqual(count.loads, 0)
+        paths.send(wifi)
+        XCTAssertEqual(count.loads, 1)
+        XCTAssertEqual(same.loads, 1)
+        XCTAssertEqual(untouched.loads, 0)
+        testWindows.pageServices.retries.networkChanged()
+        XCTAssertEqual(untouched.loads, 1)
+
+        let probe = try XCTUnwrap(windows.pageServices.retries.probe)
+        probe.fail(try XCTUnwrap(site.host()), times: 1, code: NSURLErrorDNSLookupFailed)
+        XCTAssertNil(testWindows.pageServices.retries.probe?.next(site))
+        XCTAssertEqual(probe.next(site), NSURLErrorDNSLookupFailed)
+        XCTAssertNil(probe.next(site))
+    }
+
+    func testMovingAPendingTabChangesWhichNetworkCanWakeIt() {
+        let (page, retry, count) = tab()
+        fail(page, site)
+        let next = isolatedWindows()
+        let browser = next.makeWindow(record: WindowRecord())
+        next.register(browser)
+        page.delegate = browser
+        testWindows.pageServices.retries.networkChanged()
+        XCTAssertTrue(retry.pending)
+        XCTAssertEqual(count.loads, 0)
+        next.pageServices.retries.networkChanged()
+        XCTAssertEqual(count.loads, 1)
     }
 }

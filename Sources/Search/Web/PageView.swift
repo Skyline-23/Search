@@ -487,7 +487,7 @@ final class PageView: WKWebView, NSTextContent {
         // does a try at a site that couldn't be found (DNSRetry).
         if LoadTurns.inSight(self) {
             pageServices.turns.shown(self)
-            DNSRetry.shown(self)
+            pageServices.retries.shown(self)
         }
         guard window != nil, surfaceOwner != nil else { return }
         // Not in this very step: the stage puts the view in its window and
