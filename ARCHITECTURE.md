@@ -1,0 +1,152 @@
+# Keeping Search responsive with PureDI
+
+This branch is a working example for [Search #2917](https://github.com/driceroland/Search/issues/2917). It starts at [92ae8dfb](https://github.com/driceroland/Search/commit/92ae8dfb). The changes are separate commits so we can discuss service ownership, file layout, shared code and execution independently.
+
+**The question is how soon the window can handle another input while work is in progress.** Moving work can cost extra time overall. PureDI makes the dependencies explicit. The scheduling change comes from passing immutable inputs to a separate actor and awaiting its result.
+
+## Why start here?
+
+A window used to reach into several sign-in sources directly. Some tests replaced the Apple connection after creating the window. That made it hard to tell which connection would answer a delayed prompt. Meanwhile the History panel built every row before returning to the event loop, and scheduled sync could encode and split a large bookmark tree in the same turn.
+
+These are different problems. A shared service can be safe when one owner serializes its state. Creating a second service per window could even break a pending WebAuthn request. The useful distinction is between state that must be coordinated and work that can run on a snapshot.
+
+## What to review
+
+```mermaid
+flowchart LR
+    Window[Browser initializer] --> Services[SignInServices]
+    Services --> Vault
+    Services --> Apple[Apple Passwords]
+    Services --> Passkeys
+    Panel[History panel] -->|snapshot and query| List[HistoryListWorker]
+    List -->|rows for current revision| Panel
+    Sync[ICloudSync] -->|tree and previous parts| Worker[BookmarkWorker]
+    Worker --> Format[BookmarkFormat]
+    Worker -->|prepared parts| Sync
+    Sync -->|after validation| Ledger[Sync ledger]
+```
+
+| Change | Ownership and behavior |
+| --- | --- |
+| [Window dependencies](Sources/Search/Features/Autofill/SignInServices.swift) | The default Browser initializer assembles a value from the existing providers. Tests pass their own values before the window can use them. Vault, Apple Passwords and passkeys are peers. The production Apple connection and WebAuthn coordinator stay shared. |
+| [Autofill tests](Tests/SearchTests/Features/Autofill/SignInServicesTests.swift) | Two windows can receive answers in reverse order. Navigation before an authentication reply prevents a secret read. A passkey choice returns to the coordinator that offered it. |
+| [Scheduled sync](Sources/Search/Features/Sync/BookmarkPublication.swift) | Each sync owner gets a worker. It receives only the local tree and existing bookmark parts. The main actor owns the engine, account and ledger. It checks cancellation, engine identity, join state and both inputs before writing. A changed tree schedules another attempt. Explicit publication, joins and conflict repair keep their synchronous ordering. |
+| [History](Sources/Search/Features/History/HistoryListWorker.swift) | Each open panel owns a worker. It groups a copy-on-write snapshot into days once per store, revision and calendar. Later queries reuse the index. The window checks store, revision and query again before replacing the rows. Closing the panel releases its index. |
+
+The workers use Swift concurrency. They can run independently of the main actor. They do not reserve dedicated threads. Cancelling a job prevents applying obsolete output, although an encoding operation that has already started may still finish. Copy-on-write can also allocate when the source changes during a read. View updates, WebKit access and applying prepared records still take time on the main actor.
+
+## Finding code
+
+```text
+Sources/Search/
+  App/                   launch, links, windows
+  Browser/               window state and navigation
+    Spaces/              space behavior and gestures
+    Splits/              split views
+    Tabs/                tab model, sidebar and tab bar
+  Profiles/              profile ownership
+  Features/
+    Autofill/            window dependencies and forms
+      Providers/         Apple Passwords, Vault, passkeys
+      UI/                suggestions and settings
+    Bookmarks/
+    Downloads/
+    History/
+    Settings/
+    Sync/
+  Recall.swift           History panel and shared presentation helpers
+Tests/SearchTests/       related tests grouped alongside feature names
+Packages/SearchCore/
+  Sources/BookmarkFormat/
+  Tests/BookmarkFormatTests/
+```
+
+Only the selected files moved. Folder changes leave the existing executable target in place. Keeping most code in one target avoids turning internal types into public API just to reorganize a feature. A reader can review the moves with Git rename detection enabled.
+
+## A small package that both apps could use
+
+[BookmarkFormat](Packages/SearchCore/Sources/BookmarkFormat/BookmarkFormat.swift) implements record names, part ordering, splitting and reassembly using Foundation. The Mac app imports this local SwiftPM product. Its [fixtures](Packages/SearchCore/Tests/BookmarkFormatTests/BookmarkFormatTests.swift) exercise exact bytes for small records, continued folders, unknown fields and invalid parts.
+
+The [iPhone implementation](https://github.com/driceroland/Search-iOS/blob/d5d62714c507be03523ccd5c2e9b19fad8a3de72/Sources/Sync.swift#L233-L240) has to agree on that format. A next step would be to run fixtures produced by both apps against the package before choosing where to version it. Search-iOS has no dependency on this fork. Account handling, conflict policy, CloudKit and UI remain with each app. There are no new external dependencies.
+
+## Measurements
+
+Apple M3 Pro, macOS 27.3.1, Swift 6.4.4. All inputs were synthetic. I measured two different things because a background job can give the window time to respond while taking longer to finish.
+
+### How soon can the main actor run another job?
+
+[ResponsivenessTests](Tests/SearchTests/ResponsivenessTests.swift) queues a main-actor job immediately before starting the operation. Wait is the time until that job begins. Elapsed is the time until the operation returns. The job can run after the call returns, so wait may exceed elapsed. Wait and elapsed columns show medians in milliseconds, with 36 observations per path from three runs of 12 alternating pairs. P95 uses the nearest rank. [Raw worker samples](Benchmarks/2917/workers.csv) include the order within each run.
+
+| Workload | Main wait, direct → worker | P95 wait, direct → worker | Elapsed, direct → worker |
+| --- | ---: | ---: | ---: |
+| 400 bookmarks | 1.49 → 0.012 | 1.57 → 0.025 | 1.42 → 1.44 |
+| 6,000 bookmarks | 50.43 → 0.032 | 56.94 → 0.055 | 48.11 → 49.82 |
+| Open 2,000 visits | 4.54 → 0.023 | 5.17 → 0.043 | 4.52 → 4.89 |
+| Match all 2,000 URLs | 5.61 → 0.023 | 6.17 → 0.049 | 5.58 → 1.41 |
+| Match 200 Korean titles | 3.76 → 0.021 | 3.96 → 0.048 | 3.73 → 3.14 |
+
+For 6,000 bookmarks the main job waited over 16 ms in 36 of 36 direct calls and 0 of 36 worker calls. The median completion time increased about 1.7 ms. Both paths prepared identical bytes. The measurement covers encoding, comparison and partitioning with an initially empty record set. It excludes CloudKit, network time, ledger writes and the final input check. A queued job is a scheduling probe. It cannot count dropped frames.
+
+For History, the direct comparator performs the original filtering, day grouping and sorting, returning ordered traces. The worker also builds row descriptors. Both return the same traces. Each round starts with a new worker and the next two queries reuse its index. This comparison includes the indexing change and does not time SwiftUI drawing.
+
+The probe ran as an optimized XCTest bundle linked against the app’s SwiftPM Release objects with whole-module optimization disabled. The app runs below use normal Release builds. The earlier standalone split-only experiment in the issue has a smaller workload and separate numbers.
+
+### What happened in a Search window?
+
+[The app probe](Tests/perf_responsiveness.py) launches a hidden 1280 × 820 window, seeds 2,000 visits and verifies that the History tab actually opens and closes. For each size, each build ran twice with five opens per launch. The second round reversed the build order. Each opening was observed for 750 ms. The app’s existing run-loop observer records the time from a wake to the next sleep, which can include layout, drawing and unrelated work. A long pass is a risk for input latency. These timings do not measure when a frame reached the display.
+
+[Raw app samples](Benchmarks/2917/history.csv) include every opening, counts over 16 and 50 ms, process CPU time and resident memory. The table shows base → branch. Peak pass is the median of the ten longest-pass observations. Worst is the maximum across those opens. CPU is process time during the observation window. RSS covers the Search process only, sampled while History was open.
+
+| Session | Peak pass (ms) | Worst (ms) | Passes >16 ms | Passes >50 ms | Median CPU (ms) | Median RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 118 tabs | 84.9 → 79.3 | 185.2 → 181.1 | 57 → 42 | 12 → 11 | 424.4 → 417.4 | 178.5 → 171.1 |
+| 418 tabs | 83.4 → 71.0 | 156.1 → 117.5 | 56 → 59 | 14 → 11 | 426.4 → 421.4 | 187.1 → 180.4 |
+
+**The app result is mixed.** Peak pass medians fell about 7% and 15% when pooling both runs. In the first round alone both medians were higher on the branch. On the larger session there were three more passes over 16 ms across ten opens. Both builds still had passes over 100 ms. Two launches per size give a useful signal for further profiling, with too much variation to claim a consistent improvement. The RSS difference while History was open is an observation for this workload. Before opening, the two builds were within 0.5 MiB of each other.
+
+In a separate six-second sample of the 418-tab branch process during History opens and closes, `HistoryListWorker.page` and `History.ListSnapshot.entries` appeared on cooperative worker threads. One main-thread stack through [BrowserView.layout](Sources/Search/App/Windows.swift) → `NSHostingView.layout` → SwiftUI rendering accounted for 255 of 2,281 main-thread samples. That is a lead for profiling layout. Sampling did not tie a particular frame or stall to this call stack.
+
+### Separate controls
+
+[Control samples](Benchmarks/2917/controls.csv) came from one more launch per build and session size, without opening History. Each entry is a median in milliseconds, base → branch. The tab columns cover eight selections followed by the same eight selections. Each scroll used 40 steps plus a 50-step glide, alternating direction four times. Space changes ran four times. The pass columns use the longest main-loop pass in each action. The gap column uses the 95th percentile of display-link intervals within each scroll.
+
+| Session | First tab pass | Repeat tab pass | Space pass | Scroll pass | Scroll gap P95 | Scroll CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 118 tabs | 69.00 → 60.50 | 60.75 → 52.75 | 112.90 → 109.75 | 12.50 → 18.20 | 8.30 → 8.30 | 450.60 → 465.50 |
+| 418 tabs | 71.65 → 64.20 | 66.45 → 66.20 | 161.25 → 167.55 | 26.40 → 25.35 | 11.85 → 8.30 | 599.90 → 603.95 |
+
+The smaller session’s scroll pass and the larger session’s space pass increased. Scroll CPU rose in both. These controls have too few independent launches to attribute the differences to this change. This branch makes no change to tab animation or scroll scheduling.
+
+## Validation and limitations
+
+- Both revisions built as Release apps, packaged locally with ad hoc signatures. The compiler reported the same 105 source warnings in each build after normalizing the moved paths. This prototype leaves existing concurrency warnings outside its scope.
+- 542 selected XCTest cases in a single process on the final code. 541 passed and the real Claude installation check skipped because its executable was unavailable. The full repository suite was not run.
+- Earlier runs exposed fixture setup problems. The original window restoration test also failed on the base revision when other windows had loaded pins first. The new test supplies the space's pin definitions and checks the original pin, its identity and the ordinary tab. History click tests use a fresh profile, wait for the actual list and exercise the original clicks. File loading tests use the temporary test store. Two local download timeouts in a busy early run passed on repeat without a change to the downloader.
+- Three standalone package tests passed. The package compiled for an arm64 iOS 17 simulator target. The Mac history URL regression script passed. No Search-iOS app build, live iCloud account, real credential prompt or device sync was exercised.
+
+## How to repeat this
+
+Use a clean checkout of each revision on the same Mac. The branch supplies the two probes. Save output outside the checkout. Keep other builds idle and alternate the order of the two apps.
+
+```sh
+swift test --package-path Packages/SearchCore -c release
+swift build --package-path Packages/SearchCore -c release \
+  --triple arm64-apple-ios17.0-simulator \
+  --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" --target BookmarkFormat
+swift test --filter 'SignInServicesTests|ICloudSyncTests|HistoryListWorkerTests|HistoryClickTests|HistoryLoadingTests|ClosedWindowsHistoryTests'
+SEARCH_RESPONSIVENESS_OUT="$TMPDIR/worker.json" swift test -c release --filter ResponsivenessTests
+```
+
+Build a local Release app in each checkout. Run the following from the fork with `PERF_APP` pointing to each app in turn. The scripts use Search’s test socket, disposable profiles and loopback pages. The two sizes include 18 pinned tabs across three spaces. They count session entries, not live WebKit processes.
+
+```sh
+export PERF_APP="/absolute/path/to/Search.app"
+python3 Tests/perf_responsiveness.py 100
+python3 Tests/perf_responsiveness.py 400
+python3 Tests/perf_responsiveness.py 100 --controls
+python3 Tests/perf_responsiveness.py 400 --controls
+```
+
+## Where to go next
+
+Keep the service boundary independently reviewable. Try the bookmark fixtures in Search-iOS before making a shared package a release dependency. For UI work, profile the expensive main-loop passes in a visible window with Instruments, including rapid queries, profile switches and a real account syncing. The worker experiment alone cannot establish a frame rate or explain every hitch in Search.
