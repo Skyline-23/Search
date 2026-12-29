@@ -41,6 +41,8 @@ These counts exclude lines starting with `//` after indentation. They show where
 
 ### Remaining work
 
+- **Feature dependencies.** Split [WebServices](Sources/Search/App/Composition/WindowDependencies.swift) and [AppDependencies](Sources/Search/App/Composition/AppDependencies.swift) by feature. Keep assembly at app startup and window creation. A sign-in session should receive its account and authorization providers without gaining access to unrelated services such as media controls or local servers.
+- **Test isolation.** [SignInServicesTests at bf6c0b24](https://github.com/Skyline-23/Search/blob/bf6c0b24/Tests/SearchTests/Features/Autofill/SignInServicesTests.swift#L8-L13) starts from `AppDependencies.live`. Copying that value can retain references to production services. Build fixtures from independent stores and test providers. Verify that two windows in separate test environments can receive replies in reverse order without sharing selections or writing to production stores. Repeat the tests in different orders.
 - **Dependency ownership.** Review each caller, pass the relevant window or service into features, and document any remaining app-wide access at startup. Tests should be able to supply isolated windows.
 - **Main actor.** Check the remaining work in browser actions and callbacks. Keep WebKit and UI changes on the main actor. Profile expensive computation and verify that late worker results cannot update a different tab or profile.
 - **Validation.** Run the full app and package suites, report failures and skips, then compare Release builds at 118 and 418 tabs. Record main-loop stalls and memory alongside operation duration, including the scroll and space-switch cases that regressed in the pilot.
