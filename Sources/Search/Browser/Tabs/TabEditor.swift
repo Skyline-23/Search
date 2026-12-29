@@ -11,6 +11,8 @@ final class TabEditor {
     weak var field: NSView?
     var offersWatch: AnyCancellable?
     var siteCardWatch: AnyCancellable?
+    var openCard: AnyCancellable?
+    var cardStart: (tab: Tab.ID, draft: String)?
     /// The address the edit began with: nothing is offered for that.
     var original = ""
     /// Whether this edit brings the site card under the field: not for a

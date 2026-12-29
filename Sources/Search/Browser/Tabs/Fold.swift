@@ -985,7 +985,7 @@ struct Fold: View {
     private var holding: Bool {
         if browser.bookmarksOpen { return true }
         if #available(macOS 15.4, *), browser.extensionOwner.menuOpen { return true }
-        if SiteCardPanel.isShown(in: browser.window) { return true }
+        if browser.popovers.siteCard.isShown(in: browser.window) { return true }
         return OpenMenus.isOpen
     }
 

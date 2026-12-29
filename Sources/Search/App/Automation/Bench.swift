@@ -1746,9 +1746,9 @@ final class Bench {
             out["cards"] = ["switch": browser.prefs.cards, "fullScreen": browser.fullScreen, "on": browser.asCards,
                             "windowFullScreen": (browser.window ?? browser.windows.frontWindow)?.styleMask.contains(.fullScreen) ?? false]
             out["lightsHidden"] = Fold.titlebar(in: browser.windows.frontWindow)?.isHidden ?? false
-            out["siteCard"] = SiteCardPanel.isShown
-            out["siteCardTab"] = SiteCardPanel.shownTab.map { String($0.id.uuidString.prefix(8)).lowercased() } ?? ""
-            out["siteCardFrames"] = SiteCardPanel.geometry(browser)
+            out["siteCard"] = browser.popovers.siteCard.shownTab(in: browser) != nil
+            out["siteCardTab"] = browser.popovers.siteCard.shownTab(in: browser).map { String($0.id.uuidString.prefix(8)).lowercased() } ?? ""
+            out["siteCardFrames"] = browser.popovers.siteCard.geometry(browser)
             // The row across the top: its tabs as laid out, the run shown
             // (narrower only when it scrolls), and whether it scrolls.
             out["topRun"] = ["tabs": Double(browser.topRun.contentWidth), "run": Double(browser.topRun.frame.width),
@@ -6728,7 +6728,7 @@ final class Bench {
             guard let tab = browser.active, !tab.isBlank else { answer(["error": "no page on screen"]); return }
             let deeper = request["security"] as? Bool == true
             // On the ground: off screen there is no glass to stand on.
-            let host = NSHostingView(rootView: AnyView(SiteCard(browser: browser, tab: tab, deeper: deeper) {}.fixedSize().background(Palette.ground)))
+            let host = NSHostingView(rootView: AnyView(SiteCard(browser: browser, tab: tab, deeper: deeper).fixedSize().background(Palette.ground)))
             host.frame = NSRect(origin: .zero, size: host.fittingSize)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.appearance = NSApp.effectiveAppearance
@@ -7476,7 +7476,7 @@ final class Bench {
             }
             // The card's Block Ads and Trackers line, switched as a click on
             // its switch does: the setting for the site, the page reloaded.
-            if let on = request["cardblocker"] as? Bool, let tab = SiteCardPanel.shownTab,
+            if let on = request["cardblocker"] as? Bool, let tab = browser.popovers.siteCard.shownTab(in: browser),
                let host = SiteCard.blockerHost(tab, browser) {
                 browser.pageServices.loading.shield.pause(host, !on)
                 tab.reload()

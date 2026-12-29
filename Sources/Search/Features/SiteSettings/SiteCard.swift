@@ -18,41 +18,50 @@ import SwiftUI
 /// keys: the address stays in the tab being edited, the caret where it was,
 /// and a click on the card is only a click.
 @MainActor
-enum SiteCardPanel {
-    private static var panel: Panel?
-    private static var resign: Any?
+final class SiteCardPanel {
+    private let input: WindowInput?
+    private weak var owner: Browser?
+    private weak var tab: Tab?
+    private var panel: TabEditPanel?
+    private var waiting: AnyCancellable?
+    private var clicks: AnyCancellable?
+    private var resign: AnyCancellable?
+    private var follower: AnyCancellable?
 
-    static var isShown: Bool { panel != nil }
+    init(input: WindowInput?) { self.input = input }
 
-    /// Whether the card is up in `window`: the folded column holds itself
-    /// out while the card hangs from one of its squares (see Fold.holding).
-    static func isShown(in window: NSWindow?) -> Bool { panel?.parent === window }
+    func shownTab(in browser: Browser) -> Tab? { owner === browser ? tab : nil }
 
-    /// The tab the card that is up is about.
-    private(set) static weak var shownTab: Tab?
+    /// A folded column stays open while the card hangs from its window.
+    func isShown(in window: NSWindow?) -> Bool {
+        guard let window else { return false }
+        return panel?.parent === window
+    }
 
     /// The card under a pin's square, from its menu's Site Information…;
     /// a click anywhere but the card puts it away, as the address bar's
     /// button's does.
-    static func show(for tab: Tab, in browser: Browser) {
+    func show(for tab: Tab, in browser: Browser) {
         // After the edit any other tab had is let go of (follow hides the
         // card as an edit ends), so this card isn't put away with it; and
         // where the square is once picking it has settled.
-        DispatchQueue.main.async {
-            guard let square = browser.tabEditor.anchors.square(for: tab.id, in: browser.window) else { return }
-            toggle(for: tab, in: browser, under: square, button: square)
-        }
+        browser.tabEditor.openCard = Just(()).receive(on: DispatchQueue.main)
+            .sink { [weak self, weak tab, weak browser] in
+                guard let self, let browser, let tab,
+                      let square = browser.tabEditor.anchors.square(for: tab.id, in: browser.window) else { return }
+                self.toggle(for: tab, in: browser, under: square, button: square)
+            }
     }
 
     /// Where the card is and the field with the caret it should hang from,
     /// on the screen, for the bench: [x, y, width, height] each.
-    static func geometry(_ browser: Browser) -> [String: [Double]] {
+    func geometry(_ browser: Browser) -> [String: [Double]] {
         var out: [String: [Double]] = [:]
         let rect = { (r: NSRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
-        if let panel { out["card"] = rect(panel.frame) }
+        if owner === browser, let panel { out["card"] = rect(panel.frame) }
         if let window = browser.window ?? browser.windows.frontWindow { out["window"] = rect(window.frame) }
         if let window = browser.window ?? browser.windows.frontWindow,
-           let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor, field.window != nil {
+           let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? browser.tabEditor.field, field.window === window {
             out["field"] = rect(window.convertToScreen(field.convert(field.bounds, to: nil)))
         }
         return out
@@ -64,30 +73,29 @@ enum SiteCardPanel {
     /// throw it away several times as the edit begins, so the card follows
     /// the browser's edit rather than any one field, and stands under the one
     /// with the caret.
-    private static weak var anchor: NSView?
-    /// The address as the edit began with it.
-    private static var original: String?
-
-    static func follow(_ browser: Browser, anchor field: NSView) {
-        anchor = field
-        guard browser.tabEditor.siteCardWatch == nil else { return }
-        browser.tabEditor.siteCardWatch = browser.$editingTab.combineLatest(browser.$tabDraft)
+    func follow(_ browser: Browser, anchor field: NSView) {
+        let editor = browser.tabEditor
+        editor.field = field
+        guard editor.siteCardWatch == nil else { return }
+        editor.siteCardWatch = browser.$editingTab.combineLatest(browser.$tabDraft)
             .receive(on: DispatchQueue.main)
-            .sink { [weak browser] editing, draft in
-                MainActor.assumeIsolated {
-                    guard let browser else { return }
-                    guard let id = editing, !browser.renamingTab,
-                          let tab = browser.tabs.first(where: { $0.id == id }), tab.isWeb
-                    else { original = nil; hide(); return }
-                    if original == nil {
-                        // The edit began: the card comes up under the field once it
-                        // is in its window.
-                        original = draft
-                        if browser.tabEditor.useCard { place(tab, browser, tries: 0) }
-                    } else if draft != original {
-                        // Typing somewhere else: the card was about the page you are on.
-                        hide()
-                    }
+            .sink { [weak self, weak browser] editing, draft in
+                guard let self, let browser else { return }
+                let editor = browser.tabEditor
+                guard let id = editing, !browser.renamingTab,
+                      let tab = browser.tabs.first(where: { $0.id == id }), tab.isWeb else {
+                    editor.cardStart = nil
+                    self.hide(for: browser)
+                    return
+                }
+                if editor.cardStart?.tab != id {
+                    editor.cardStart = (id, draft)
+                    guard editor.useCard else { return self.hide(for: browser) }
+                    self.dismiss()
+                    self.owner = browser
+                    self.place(tab, browser, tries: 0)
+                } else if editor.cardStart?.draft != draft {
+                    self.hide(for: browser)
                 }
             }
     }
@@ -98,29 +106,31 @@ enum SiteCardPanel {
     /// address with the second, while the row is still settling around the
     /// tab now in front, and the field may not be where it ends up yet: the
     /// card came up near the middle of the screen (#1310).
-    private static func place(_ tab: Tab, _ browser: Browser, tries: Int, last: NSRect? = nil) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
-            guard original != nil, browser.editingTab == tab.id, browser.tabDraft == original else { return }
-            guard let field = field(in: browser), let spot = spot(of: field) else {
-                if tries < 15 { place(tab, browser, tries: tries + 1) }
-                return
+    private func place(_ tab: Tab, _ browser: Browser, tries: Int, last: NSRect? = nil) {
+        waiting = Just(()).delay(for: .milliseconds(30), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak tab, weak browser] in
+                guard let self, let tab, let browser, self.owner === browser,
+                      browser.editingTab == tab.id, browser.tabDraft == browser.tabEditor.cardStart?.draft else { return }
+                guard let field = self.field(in: browser), let spot = self.spot(of: field) else {
+                    if tries < 15 { self.place(tab, browser, tries: tries + 1) }
+                    return
+                }
+                if spot != last, tries < 15 { return self.place(tab, browser, tries: tries + 1, last: spot) }
+                self.show(for: tab, in: browser, under: field)
+                self.keepUnder(browser)
             }
-            if spot != last, tries < 15 { return place(tab, browser, tries: tries + 1, last: spot) }
-            show(for: tab, in: browser, under: field)
-            keepUnder(browser)
-        }
     }
 
     /// The field with the caret in it, the one on screen; failing that, the
     /// latest one made.
-    private static func field(in browser: Browser) -> NSView? {
-        let focused = ((browser.window ?? browser.windows.frontWindow)?.firstResponder as? NSTextView)?.delegate as? NSTextField
-        return focused ?? anchor
+    private func field(in browser: Browser) -> NSView? {
+        let focused = ((browser.window ?? browser.tabEditor.field?.window)?.firstResponder as? NSTextView)?.delegate as? NSTextField
+        return focused ?? browser.tabEditor.field
     }
 
     /// Where `field` is on the screen, when it is somewhere the card can hang
     /// from: in a window, shown, with a size, and inside the window's content.
-    private static func spot(of field: NSView) -> NSRect? {
+    private func spot(of field: NSView) -> NSRect? {
         guard let window = field.window, !field.isHiddenOrHasHiddenAncestor, !field.bounds.isEmpty,
               let content = window.contentView else { return nil }
         let inWindow = field.convert(field.bounds, to: nil)
@@ -130,18 +140,15 @@ enum SiteCardPanel {
 
     /// While the card is up, it goes where the field goes: the row moving on
     /// as a tab opens, closes or settles beside it.
-    private static var follower: Timer?
-    private static func keepUnder(_ browser: Browser) {
-        follower?.invalidate()
-        follower = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak browser] timer in
-            MainActor.assumeIsolated {
-                // With the browser or the card gone there is nothing left to follow.
-                guard let browser, panel != nil else { return timer.invalidate() }
-                guard let panel, let field = field(in: browser), let spot = spot(of: field) else { return }
-                let (origin, _) = placement(panel.frame.size, under: spot, on: field.window?.screen)
+    private func keepUnder(_ browser: Browser) {
+        follower = Timer.publish(every: 0.05, on: .main, in: .default).autoconnect()
+            .prefix(while: { [weak self, weak browser] _ in browser != nil && self?.panel != nil })
+            .sink { [weak self, weak browser] _ in
+                guard let self, let browser, self.owner === browser, let panel = self.panel,
+                      let field = self.field(in: browser), let spot = self.spot(of: field) else { return }
+                let (origin, _) = Self.placement(panel.frame.size, under: spot, on: field.window?.screen)
                 if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
             }
-        }
     }
 
     /// Under the address, lined up with the tab's own edge — or over it,
@@ -170,30 +177,29 @@ enum SiteCardPanel {
     /// it there, so a click anywhere but the card, or the button again,
     /// puts it away. `trailing`: lined up with the line's right end, where
     /// the button is (#1967).
-    static func toggle(for tab: Tab, in browser: Browser, under line: NSView, button: NSView, trailing: Bool = false) {
-        guard !isShown else { return hide() }
+    func toggle(for tab: Tab, in browser: Browser, under line: NSView, button: NSView, trailing: Bool = false) {
+        if owner === browser, panel != nil { return dismiss() }
+        guard line.window != nil else { return }
         show(for: tab, in: browser, under: line, trailing: trailing)
-        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak button] event in
-            MainActor.assumeIsolated {
-                // The button's own click toggles it; the card's is the card's.
-                let onButton = button.map { $0.window === event.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-                if event.window !== panel, !onButton { hide() }
+        clicks = input?.publisher(matching: [.leftMouseDown, .rightMouseDown])
+            .sink { [weak self, weak button] input in
+                guard let self, let panel = self.panel else { return }
+                let event = input.value
+                // The button's own click toggles it. A click inside the card belongs to it.
+                let onButton = button.map {
+                    $0.window === event.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
+                } ?? false
+                if event.window !== panel, !onButton { self.dismiss() }
             }
-            return event
-        }
     }
-    private static var clicks: Any?
 
-    /// Under `field`, the tab's address, in `browser`'s window.
-    private static func show(for tab: Tab, in browser: Browser, under field: NSView, trailing: Bool = false) {
+    private func show(for tab: Tab, in browser: Browser, under field: NSView, trailing: Bool = false) {
         guard let window = field.window else { return }
-        hide()
-        shownTab = tab
-        let card = SiteCard(browser: browser, tab: tab) {
-            SiteCardPanel.hide()
-            browser.cancelTabEdit()
-        }
-        let host = FirstClick(rootView: AnyView(card.fixedSize().environment(\.searchMotion, browser.prefs.motion)))
+        dismiss()
+        owner = browser
+        self.tab = tab
+        let card = SiteCard(browser: browser, tab: tab)
+        let host = TabPanelContent(rootView: AnyView(card.fixedSize().environment(\.searchMotion, browser.prefs.motion)))
         let size = host.fittingSize
         let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
         glass.material = .menu
@@ -212,31 +218,19 @@ enum SiteCardPanel {
         host.autoresizingMask = [.width, .height]
         glass.addSubview(host)
 
-        let panel = Panel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = TabEditPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = glass
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = true
-        let (origin, above) = placement(size, under: window.convertToScreen(field.convert(field.bounds, to: nil)), on: window.screen, trailing: trailing)
+        let (origin, above) = Self.placement(size, under: window.convertToScreen(field.convert(field.bounds, to: nil)), on: window.screen, trailing: trailing)
         panel.setFrameOrigin(origin)
         window.addChildWindow(panel, ordered: .above)
-        // Its size follows the card, keeping the edge nearest the address
-        // where it is, and the right one when it is lined up there.
-        host.onResize = { [weak panel] fitted in
-            guard let panel, fitted.width > 0, fitted.height > 0,
-                  panel.frame.size != fitted else { return }
-            var frame = panel.frame
-            if !above { frame.origin.y += frame.height - fitted.height }
-            if trailing { frame.origin.x += frame.width - fitted.width }
-            frame.size = fitted
-            panel.setFrame(frame, display: true)
-        }
+        panel.follow(host, above: above, trailing: trailing)
         self.panel = panel
-        resign = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { SiteCardPanel.hide() }
-        }
+        resign = input?.deactivations.sink { [weak self] in self?.dismiss() }
     }
 
     /// A rounded rectangle that stretches to any size, its corners kept.
@@ -252,39 +246,19 @@ enum SiteCardPanel {
         return image
     }
 
-    static func hide() {
-        shownTab = nil
-        follower?.invalidate()
+    func hide(for browser: Browser) {
+        if owner === browser { dismiss() }
+    }
+
+    private func dismiss() {
+        owner = nil
+        tab = nil
+        waiting = nil
         follower = nil
-        if let resign { NotificationCenter.default.removeObserver(resign) }
         resign = nil
-        if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
-        guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
-        self.panel = nil
-    }
-
-    private final class Panel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
-    }
-
-    /// Takes the first click even though its window never becomes key, and
-    /// says when what it shows changes size.
-    private final class FirstClick: NSHostingView<AnyView> {
-        var onResize: ((NSSize) -> Void)?
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func layout() {
-            super.layout()
-            // SwiftUI can lay out a different card without invalidating the
-            // host's intrinsic size. Measure after layout and resize outside it.
-            let fitted = fittingSize
-            let size = NSSize(width: ceil(fitted.width), height: ceil(fitted.height))
-            guard size != frame.size else { return }
-            DispatchQueue.main.async { [weak self] in self?.onResize?(size) }
-        }
+        panel?.dismiss()
+        panel = nil
     }
 }
 
@@ -295,7 +269,6 @@ struct SiteCard: View {
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
-    let close: () -> Void
 
     /// One step in: the connection, said in full.
     @State private var deeper: Bool
@@ -305,11 +278,10 @@ struct SiteCard: View {
     /// been asked, off the main thread: asking can go to the network.
     @State private var certified: Bool?
 
-    init(browser: Browser, tab: Tab, deeper: Bool = false, close: @escaping () -> Void) {
+    init(browser: Browser, tab: Tab, deeper: Bool = false) {
         self.browser = browser
         self.prefs = browser.prefs
         self.tab = tab
-        self.close = close
         self.notifications = browser.webPermissions.notifications
         _deeper = State(initialValue: deeper)
     }
@@ -862,7 +834,8 @@ struct SiteCard: View {
     /// Dismiss first so a certificate or print sheet opens above the card.
     /// Keep the originating tab for the next turn, even if focus changes.
     private func after(_ action: Action) {
-        close()
+        browser.popovers.siteCard.hide(for: browser)
+        browser.cancelTabEdit()
         DispatchQueue.main.async { [browser, tab] in
             switch action {
             case .copyAddress: browser.copyAddress()
@@ -1040,7 +1013,7 @@ extension Browser {
         // hangs from the tile, as from a square.
         if tab.pin != nil || prefs.iconColumn || prefs.iconsOpened, tabEditor.anchors.hasSquare(tab.id) {
             if editingTab != nil { cancelTabEdit() }
-            SiteCardPanel.show(for: tab, in: self)
+            popovers.siteCard.show(for: tab, in: self)
         } else {
             beginTabEdit(tab, card: true)
         }

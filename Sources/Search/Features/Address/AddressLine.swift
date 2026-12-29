@@ -381,7 +381,7 @@ struct AddressLine: View {
         private var siteCard: some View {
             button("slider.horizontal.3", help: "Site Settings") {
                 guard let under = line.view, let from = options.view else { return }
-                SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
+                browser.popovers.siteCard.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
             }
             .background(ViewAnchor(box: options))
         }

@@ -1948,7 +1948,7 @@ struct TabAddressField: NSViewRepresentable {
         context.coordinator.watch(field)
         // The site card stands under whichever field the address is in, and
         // the list of places once something is typed.
-        SiteCardPanel.follow(browser, anchor: field)
+        browser.popovers.siteCard.follow(browser, anchor: field)
         browser.popovers.tabOffers.follow(browser, anchor: field)
         return field
     }
