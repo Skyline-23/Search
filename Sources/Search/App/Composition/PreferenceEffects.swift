@@ -57,7 +57,6 @@ extension PreferenceEnvironment {
         case .appearance(let value): value.apply()
         case .spotify(let value): SpotifyPlayer.shared.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
-        case .stopMIDI: WebMIDI.endAll()
         case .screenshots(let value): Screenshots.shared.watch(value)
         case .cookies(let value): Store.keepsSignIns = value
         case .https(let value): HTTPSFirst.on = value

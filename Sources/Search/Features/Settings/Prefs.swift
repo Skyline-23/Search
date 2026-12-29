@@ -1046,11 +1046,7 @@ final class Preferences: ObservableObject {
     /// Off unless turned on: off, pages see no Web MIDI at all, and private
     /// tabs never do.
     @Published var webMIDI: Bool {
-        didSet {
-            store.set(webMIDI, forKey: WebMIDI.key)
-            // Turned off: every page let in loses it at once.
-            if !webMIDI { environment.apply(.stopMIDI) }
-        }
+        didSet { store.set(webMIDI, forKey: WebMIDI.key) }
     }
     @Published var lazyTabs: Bool {
         didSet { store.set(lazyTabs, forKey: "tabs.lazy") }

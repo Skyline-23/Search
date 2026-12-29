@@ -1406,7 +1406,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // opener's.
         let controller = web.configuration.userContentController
         Web.release(controller)
-        WebMIDI.install(on: controller)
+        services.midi.install(on: controller)
         controller.add(relay, contentWorld: Web.world, name: ScrollRelay.name)
         controller.add(veils_, contentWorld: Web.world, name: VeilRelay.name)
         controller.add(images, contentWorld: Web.world, name: ImageRelay.name)
@@ -1761,7 +1761,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Only with Settings › Privacy › Let sites ask to read a MIDI
         // keyboard on, and never in a private tab: otherwise pages don't
         // see Web MIDI at all (see WebMIDI.swift).
-        if WebMIDI.offered(shy: shy) {
+        if services.midi.offered(shy: shy) {
             add(WebMIDI.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
             add(WebMIDIScript.source, .atDocumentStart, mainFrameOnly: true, in: .page)
         }
@@ -2992,7 +2992,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         currentForm?.discard()
         popupGesture.clear()
         if !blockedPopups.isEmpty { blockedPopups = [] }
-        WebMIDI.reset(built)
+        services.midi.reset(built)
         translationGone(sleeping: true)
         watch = []
         // The page still loading goes with its view, and what said so goes

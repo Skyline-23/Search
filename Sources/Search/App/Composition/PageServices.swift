@@ -28,6 +28,7 @@ final class PageServices {
     weak var windows: Browsers?
     let prefs: Preferences
     let swipe: SwipeSettings
+    let midi: WebMIDI
     var settings: UserDefaults { prefs.store }
     let display: PageDisplay
     let titles: TidyTitles
@@ -56,6 +57,7 @@ final class PageServices {
         self.directory = directory
         self.prefs = prefs
         swipe = SwipeSettings(prefs)
+        midi = WebMIDI(permission: prefs.$webMIDI.eraseToAnyPublisher())
         self.passkeys = passkeys
         display = inputs.display
         titles = TidyTitles(windows: windows, preferences: prefs,

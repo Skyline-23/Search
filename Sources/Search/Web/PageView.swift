@@ -19,6 +19,7 @@ final class PageView: WKWebView, NSTextContent {
 
     func attach(to services: PageServices) {
         guard services !== pageServices else { return }
+        pageServices.midi.reset(self)
         pageServices.turns.remove(self)
         pageServices.views.remove(self)
         pageServices = services

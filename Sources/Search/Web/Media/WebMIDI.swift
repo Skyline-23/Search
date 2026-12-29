@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreMIDI
 import WebKit
 
@@ -6,11 +7,11 @@ import WebKit
 /// controller, devices and pending replies never cross between web views.
 @MainActor final class WebMIDI: NSObject, WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?, String?) -> Void
-    private static let sessions = NSMapTable<WKWebView, MIDIInputSession>.weakToStrongObjects()
+    private let sessions = NSMapTable<WKWebView, MIDIInputSession>.weakToStrongObjects()
     /// A page told no isn't asked again until it goes (reload, leave,
     /// close): otherwise it could put the sheet back up as soon as it's
     /// answered, over and over.
-    private static let refused = NSMapTable<WKWebView, NSString>.weakToStrongObjects()
+    private let refused = NSMapTable<WKWebView, NSString>.weakToStrongObjects()
 
     // Keep window.webkit out of the page world, as the passkey relay does.
     static let bridge = #"""
@@ -43,29 +44,43 @@ import WebKit
     static let key = "sites.midi"
 
     /// Pages see Web MIDI only with the setting on, and never in a private tab.
-    static func offered(shy: Bool) -> Bool { !shy && Shared.prefs.webMIDI }
+    typealias Answer = (value: Any?, error: String?)
+    private var enabled = false
+    private var changes: AnyCancellable?
 
-    static func install(on controller: WKUserContentController) {
-        controller.addScriptMessageHandler(WebMIDI(), contentWorld: Web.world, name: "searchMIDI")
+    init(permission: AnyPublisher<Bool, Never>) {
+        super.init()
+        // @Published sends the new setting before it has been written.
+        // Stop only this registry's sessions, including pending permission sheets.
+        changes = permission.removeDuplicates().sink { [weak self] on in
+            self?.enabled = on
+            if !on { self?.endAll() }
+        }
+    }
+
+    func offered(shy: Bool) -> Bool { enabled && !shy }
+
+    func install(on controller: WKUserContentController) {
+        controller.addScriptMessageHandler(self, contentWorld: Web.world, name: "searchMIDI")
     }
 
     static func uninstall(from controller: WKUserContentController) {
         controller.removeScriptMessageHandler(forName: "searchMIDI", contentWorld: Web.world)
     }
 
-    static func reset(_ web: WKWebView?) {
+    func reset(_ web: WKWebView?) {
         guard let web else { return }
         refused.removeObject(forKey: web)
         end(web)
     }
 
     /// The setting went off: every grant ends now.
-    static func endAll() {
+    private func endAll() {
         for web in sessions.keyEnumerator().allObjects.compactMap({ $0 as? WKWebView }) { end(web) }
     }
 
     /// The session ends; a refusal stays with the page.
-    private static func end(_ web: WKWebView) {
+    private func end(_ web: WKWebView) {
         guard let session = sessions.object(forKey: web) else { return }
         sessions.removeObject(forKey: web)
         session.stop()
@@ -86,28 +101,33 @@ import WebKit
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping Reply) {
-        guard let web = message.webView, Self.offered(shy: !web.configuration.websiteDataStore.isPersistent),
+        guard let web = message.webView as? PageView, web.pageServices.midi === self,
+              offered(shy: !web.configuration.websiteDataStore.isPersistent),
               let origin = Self.origin(message.frameInfo, web),
               let body = message.body as? [String: String], let action = body["action"],
               let token = body["token"], UUID(uuidString: token) != nil
         else { return reply(nil, "NotAllowedError") }
 
-        if let session = Self.sessions.object(forKey: web) {
+        if let session = sessions.object(forKey: web) {
             guard session.token == token, session.origin == origin else { return reply(nil, "NotAllowedError") }
             switch action {
-            case "next": session.next(reply)
-            case "close": Self.end(web); reply(true, nil)
+            case "next":
+                let answer = PageReply<Answer>(dismissed: (nil, "AbortError")) { values in
+                    values.sink { reply($0.value, $0.error) }
+                }
+                session.next(answer)
+            case "close": end(web); reply(true, nil)
             default: reply(nil, "InvalidStateError")
             }
             return
         }
 
-        guard action == "request", (Self.refused.object(forKey: web) as String?) != origin,
+        guard action == "request", (refused.object(forKey: web) as String?) != origin,
               let window = web.window, window.isKeyWindow,
               window.attachedSheet == nil, !web.isHiddenOrHasHiddenAncestor, !web.visibleRect.isEmpty
         else { return reply(nil, "NotAllowedError") }
         let session = MIDIInputSession(token: token, origin: origin)
-        Self.sessions.setObject(session, forKey: web)
+        sessions.setObject(session, forKey: web)
         let alert = NSAlert()
         alert.messageText = "Allow \(origin) to read MIDI input?"
         alert.informativeText = "This page can read notes and controls from all MIDI devices, including devices you connect later, even in the background. Access ends when you reload, leave or close this page."
@@ -115,19 +135,19 @@ import WebKit
         alert.addButton(withTitle: "Allow")
         session.sheet = alert.window
         let frame = message.frameInfo
-        alert.beginSheetModal(for: window) { [weak web, weak session] response in
-            guard let web, let session, Self.sessions.object(forKey: web) === session else {
+        alert.beginSheetModal(for: window) { [weak self, weak web, weak session] response in
+            guard let self, let web, let session, sessions.object(forKey: web) === session else {
                 return reply(nil, "AbortError")
             }
             session.sheet = nil
             guard response == .alertSecondButtonReturn, Self.origin(frame, web) == origin,
                   web.window === window, !web.isHiddenOrHasHiddenAncestor, !web.visibleRect.isEmpty else {
-                Self.end(web)
-                if response == .alertFirstButtonReturn { Self.refused.setObject(origin as NSString, forKey: web) }
+                end(web)
+                if response == .alertFirstButtonReturn { refused.setObject(origin as NSString, forKey: web) }
                 return reply(nil, "NotAllowedError")
             }
             guard session.start() else {
-                Self.end(web)
+                end(web)
                 return reply(nil, "AbortError")
             }
             reply(["inputs": session.inputs], nil)
@@ -143,7 +163,7 @@ import WebKit
     private var port = MIDIPortRef()
     private var devices: [MIDIEndpointRef: [String: String]] = [:]
     private var events: [[String: Any]] = []
-    private var waiting: WebMIDI.Reply?
+    private var waiting: PageReply<WebMIDI.Answer>?
     var inputs: [[String: String]] { devices.values.sorted { $0["id"]! < $1["id"]! } }
 
     init(token: String, origin: String) {
@@ -157,8 +177,9 @@ import WebKit
         client = 0
         port = 0
         devices.removeAll()
-        waiting?(nil, "AbortError")
+        let pending = waiting
         waiting = nil
+        pending?.answer((nil, "AbortError"))
     }
 
     deinit {
@@ -167,8 +188,8 @@ import WebKit
 
     // Reply only through the requesting JS context. Evaluating a callback
     // on the web view could hand a queued key press to a new document.
-    func next(_ reply: @escaping WebMIDI.Reply) {
-        guard port != 0, waiting == nil else { return reply(nil, "InvalidStateError") }
+    func next(_ reply: PageReply<WebMIDI.Answer>) {
+        guard port != 0, waiting == nil else { return reply.answer((nil, "InvalidStateError")) }
         waiting = reply
         flush()
     }
@@ -178,7 +199,7 @@ import WebKit
         waiting = nil
         let batch = events
         events = []
-        reply(batch, nil)
+        reply.answer((batch, nil))
     }
 
     func start() -> Bool {

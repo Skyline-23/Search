@@ -48,10 +48,28 @@ import WebKit
         let old = testWindows.preferences.webMIDI
         defer { testWindows.preferences.webMIDI = old }
         testWindows.preferences.webMIDI = true
-        XCTAssertFalse(WebMIDI.offered(shy: true))
+        XCTAssertFalse(testWindows.pageServices.midi.offered(shy: true))
         let (_, web) = try await page(shy: true)
         let state = try await exposed(web)
         XCTAssertEqual(state, ["undefined", "undefined", "undefined", "undefined"])
+    }
+
+    func testTwoRegistriesCanIndependentlyEnableAndRevokeMIDI() {
+        let other = isolatedWindows()
+        let a = testWindows.pageServices.midi
+        let b = other.pageServices.midi
+        XCTAssertFalse(a === b)
+        XCTAssertFalse(a.offered(shy: false))
+        XCTAssertFalse(b.offered(shy: false))
+        testWindows.preferences.webMIDI = true
+        XCTAssertTrue(a.offered(shy: false))
+        XCTAssertFalse(b.offered(shy: false))
+        XCTAssertFalse(a.offered(shy: true))
+        other.preferences.webMIDI = true
+        testWindows.preferences.webMIDI = false
+        XCTAssertFalse(a.offered(shy: false))
+        XCTAssertTrue(b.offered(shy: false))
+        XCTAssertFalse(b.offered(shy: true))
     }
 
     /// On: the page has it, the handler stays out of its world, and asking
