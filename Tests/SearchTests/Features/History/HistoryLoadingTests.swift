@@ -60,7 +60,10 @@ final class HistoryLoadingTests: XCTestCase {
         one.forget(at: "https://site0.example/article/0")
         range.forget(from: Date(timeIntervalSinceNow: -3600), to: Date(timeIntervalSinceNow: 3600))
         gate.signal(); gate.signal()
-        for _ in 0..<2_000 where one.everything().isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+        // Both readers use the same file. Settle both before either
+        // retirement can remove it, without repeatedly sorting the visits.
+        await one.finishLoading()
+        await range.finishLoading()
         XCTAssertNil(one.trace(at: "https://site0.example/article/0"))
         XCTAssertEqual(one.everything().count, 1_999)
         one.retire()
