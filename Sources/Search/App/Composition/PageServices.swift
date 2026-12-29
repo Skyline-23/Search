@@ -62,8 +62,7 @@ final class PageServices {
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         loading = inputs.loading
         connections = inputs.connections
-        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage,
-                                        separate: prefs.profileExtensions)
+        extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage)
         panels = inputs.panels
         capture = inputs.capture
         translation = inputs.translation

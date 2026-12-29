@@ -11,6 +11,7 @@ protocol ExtensionRequests: Sendable {
 @MainActor
 protocol ExtensionStorage: AnyObject {
     var startsAutomatically: Bool { get }
+    var separateProfiles: Bool { get }
     var activity: any IdleSource { get }
     var requests: any ExtensionRequests { get }
     func directory(for profile: UUID) -> URL
@@ -38,12 +39,12 @@ final class ExtensionDirectory {
     // from 15.4, so keep the availability boundary in this one directory.
     private var owners: [UUID: NSObject] = [:]
 
-    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage, separate: Bool) {
+    init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage) {
         self.windows = windows
         self.profiles = profiles
         self.storage = storage
         watch = ExtensionWatch(activity: storage.activity)
-        self.separate = separate
+        separate = storage.separateProfiles
     }
 
     @available(macOS 15.4, *)

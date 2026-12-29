@@ -14,6 +14,24 @@ import XCTest
 /// against a running proxy instead (Tests/proxy_live.py).
 @MainActor
 final class ProxyTests: XCTestCase {
+    private final class Passwords: ProxyPasswordStore {
+        var kept: [String] = []
+        var forgotten = 0
+        var refusesWrites = false
+
+        func read() -> String { kept.last ?? "" }
+        func write(_ password: String) throws {
+            if refusesWrites { throw CocoaError(.fileWriteUnknown) }
+            kept.append(password)
+        }
+        func forget() { forgotten += 1 }
+    }
+
+    private func makeProxy(_ defaults: UserDefaults, passwords: Passwords? = nil,
+                           separate: Bool = false) -> BrowserProxy {
+        BrowserProxy(defaults: defaults, passwords: passwords ?? Passwords(), sessions: ProxySessions(), separateProfiles: separate)
+    }
+
     override func setUp() {
         super.setUp()
         // The keychain here must be the in-memory one: a test binary has no
@@ -78,7 +96,7 @@ final class ProxyTests: XCTestCase {
     func testEveryStoreItWasPutOnFollowsASavedChange() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {})
+        let proxy = makeProxy(defaults)
 
         let space = WKWebsiteDataStore(forIdentifier: UUID())
         let shy = WKWebsiteDataStore.nonPersistent()
@@ -100,7 +118,7 @@ final class ProxyTests: XCTestCase {
     func testAStoreMadeAfterwardsIsGivenTheProxyToo() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {})
+        let proxy = makeProxy(defaults)
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "")
 
         let later = WKWebsiteDataStore(forIdentifier: UUID())
@@ -111,45 +129,44 @@ final class ProxyTests: XCTestCase {
     func testASavedSettingComesBackButAnInvalidOneIsRefused() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {})
+        let proxy = makeProxy(defaults)
 
         XCTAssertThrowsError(try proxy.save(ProxySettingsValue(mode: .http, host: "", port: ""), password: ""))
         XCTAssertEqual(proxy.value.mode, .system)
 
         try proxy.save(ProxySettingsValue(mode: .socks5, host: "10.0.0.2", port: "1080", username: "me"), password: "")
-        let again = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {})
+        let again = makeProxy(defaults)
         XCTAssertEqual(again.value, ProxySettingsValue(mode: .socks5, host: "10.0.0.2", port: "1080", username: "me"))
     }
 
     func testThePasswordIsKeptOnlyWhileAProxyNamesAUser() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        var kept: [String] = []
-        var forgotten = 0
-        let proxy = BrowserProxy(defaults: defaults, password: "",
-                                 keep: { kept.append($0) }, forget: { forgotten += 1 })
+        let passwords = Passwords()
+        let proxy = makeProxy(defaults, passwords: passwords)
 
         // No user, so nothing to keep even when a password is typed.
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "secret")
-        XCTAssertEqual(kept, [""])
+        XCTAssertEqual(passwords.kept, [""])
         XCTAssertEqual(proxy.savedPassword, "")
 
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me"),
                        password: "secret")
-        XCTAssertEqual(kept.last, "secret")
+        XCTAssertEqual(passwords.kept.last, "secret")
         XCTAssertEqual(proxy.savedPassword, "secret")
 
         // Turned off: gone, and not merely overwritten with an empty one.
         try proxy.save(ProxySettingsValue(mode: .system), password: "secret")
-        XCTAssertEqual(forgotten, 1)
+        XCTAssertEqual(passwords.forgotten, 1)
         XCTAssertEqual(proxy.savedPassword, "")
     }
 
     func testAKeychainThatRefusesLeavesTheProxyAsItWas() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "",
-                                 keep: { _ in throw CocoaError(.fileWriteUnknown) }, forget: {})
+        let passwords = Passwords()
+        passwords.refusesWrites = true
+        let proxy = makeProxy(defaults, passwords: passwords)
         let store = WKWebsiteDataStore(forIdentifier: UUID())
         proxy.attach(store, profile: Profile.personalID)
 
@@ -162,44 +179,67 @@ final class ProxyTests: XCTestCase {
 
     func testATestRunKeepsThePasswordInMemoryAndLeavesTheKeychainAlone() throws {
         XCTAssertTrue(Store.testing, "these tests run with SEARCH_PROBE set")
-        ProxySecret.forget()
-        XCTAssertEqual(ProxySecret.read(), "")
-        try ProxySecret.write("secret")
-        XCTAssertEqual(ProxySecret.read(), "secret")
-        ProxySecret.forget()
-        XCTAssertEqual(ProxySecret.read(), "")
+        let secret = ProxySecret()
+        secret.forget()
+        XCTAssertEqual(secret.read(), "")
+        try secret.write("secret")
+        XCTAssertEqual(secret.read(), "secret")
+        secret.forget()
+        XCTAssertEqual(secret.read(), "")
+    }
+
+    func testTheSameProxySettingsInTwoAppsKeepSeparateCredentialsAndSessions() throws {
+        let (a, domainA) = try settings()
+        let (b, domainB) = try settings()
+        defer {
+            a.removePersistentDomain(forName: domainA)
+            b.removePersistentDomain(forName: domainB)
+        }
+        let first = makeProxy(a)
+        let second = makeProxy(b)
+        let initial = second.sessions.session
+        let value = ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "local")
+        try first.save(value, password: "one")
+        XCTAssertTrue(initial === second.sessions.session)
+        XCTAssertTrue(initial.configuration.proxyConfigurations.isEmpty)
+        let before = first.sessions.session
+        try second.save(value, password: "two")
+        XCTAssertTrue(before === first.sessions.session)
+        XCTAssertFalse(before === second.sessions.session)
+        XCTAssertEqual(first.savedPassword, "one")
+        XCTAssertEqual(second.savedPassword, "two")
     }
 
     func testSearchsOwnRequestsCarryTheProxyAndOneSessionIsReused() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {})
+        let proxy = makeProxy(defaults)
         defer { try? proxy.save(ProxySettingsValue(mode: .system), password: "") }
 
         let before = URLSessionConfiguration.ephemeral
-        ProxyNetwork.stamp(before)
+        proxy.sessions.stamp(before)
         XCTAssertTrue(before.proxyConfigurations.isEmpty)
 
         try proxy.save(ProxySettingsValue(mode: .socks5, host: "127.0.0.1", port: "1080"), password: "")
         let after = URLSessionConfiguration.ephemeral
-        ProxyNetwork.stamp(after)
+        proxy.sessions.stamp(after)
         XCTAssertEqual(after.proxyConfigurations.count, 1)
 
         // The session standing in for URLSession.shared is made once and kept
         // until the proxy changes, so a favicon doesn't open a new one each time.
-        let first = ProxyNetwork.session
-        XCTAssertTrue(first === ProxyNetwork.session)
+        let first = proxy.sessions.session
+        XCTAssertTrue(first === proxy.sessions.session)
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "")
-        XCTAssertFalse(first === ProxyNetwork.session)
+        XCTAssertFalse(first === proxy.sessions.session)
 
         // The password alone changing is the case a session kept by what the
         // proxy says about itself would miss: two credentials, one and the
         // same description, and the old session goes on sending the old one.
         let named = ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me")
         try proxy.save(named, password: "one")
-        let withOne = ProxyNetwork.session
+        let withOne = proxy.sessions.session
         try proxy.save(named, password: "two")
-        XCTAssertFalse(withOne === ProxyNetwork.session)
+        XCTAssertFalse(withOne === proxy.sessions.session)
     }
 
     /// An extension's proxy is for its own profile's pages, and a private
@@ -208,7 +248,7 @@ final class ProxyTests: XCTestCase {
     func testAnExtensionsProxyIsItsProfilesAndNeverSearchsOwn() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {}, ownerOf: { $0 })
+        let proxy = makeProxy(defaults, separate: true)
         let mine = UUID(), theirs = UUID()
         let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
         var said: [String] = []
@@ -219,7 +259,7 @@ final class ProxyTests: XCTestCase {
         XCTAssertNil(proxy.effective(for: theirs), "another profile's pages")
         XCTAssertNil(proxy.effective(for: mine, private: true), "a private tab, not let in")
         let own = URLSessionConfiguration.ephemeral
-        ProxyNetwork.stamp(own)
+        proxy.sessions.stamp(own)
         XCTAssertTrue(own.proxyConfigurations.isEmpty, "Search's own requests")
 
         let myStore = WKWebsiteDataStore(forIdentifier: UUID())
@@ -241,7 +281,7 @@ final class ProxyTests: XCTestCase {
         defer { try? proxy.save(ProxySettingsValue(mode: .system), password: "") }
         XCTAssertNotNil(proxy.effective(for: theirs))
         let typed = URLSessionConfiguration.ephemeral
-        ProxyNetwork.stamp(typed)
+        proxy.sessions.stamp(typed)
         XCTAssertEqual(typed.proxyConfigurations.count, 1)
         XCTAssertTrue(said.isEmpty, "the relay started")
     }
@@ -251,7 +291,7 @@ final class ProxyTests: XCTestCase {
     func testADeletedProfilesRelayStops() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {}, ownerOf: { $0 })
+        let proxy = makeProxy(defaults, separate: true)
         let gone = UUID(), kept = UUID()
         let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
         proxy.follow("x", named: "X", set: set, private: true, in: gone) { _ in }

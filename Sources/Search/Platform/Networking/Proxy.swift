@@ -1,5 +1,4 @@
 import Network
-import Security
 import SwiftUI
 import WebKit
 
@@ -93,122 +92,18 @@ struct ProxySettingsValue: Codable, Equatable {
     }
 }
 
-/// The proxy password, in the data-protection keychain under Search's own
-/// item, as `AIKeys.query` does: never in the settings file, a published
-/// value, a log line or an error. A test run keeps it in memory and leaves
-/// the real keychain alone.
-enum ProxySecret {
-    private static let service = "com.officecommun.search.proxy"
-    private static let account = "global"
-    /// A test run's, gone when it quits, as AIKeys keeps its own.
-    nonisolated(unsafe) private static var rehearsal: String?
-
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecUseDataProtectionKeychain as String: true,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
-    }
-
-    /// Read only when a proxy with a username is set, so a browser with no
-    /// proxy never touches the keychain at launch.
-    static func read() -> String {
-        if Store.testing { return rehearsal ?? "" }
-        var asked = query
-        asked[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(asked as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, let text = String(data: data, encoding: .utf8)
-        else { return "" }
-        return text
-    }
-
-    static func write(_ password: String) throws {
-        guard !password.isEmpty else { forget(); return }
-        if Store.testing { rehearsal = password; return }
-        SecItemDelete(query as CFDictionary)
-        var item = query
-        item[kSecValueData as String] = Data(password.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        item[kSecAttrSynchronizable as String] = false
-        item[kSecAttrLabel as String] = "Search — proxy password"
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: status == errSecMissingEntitlement
-                    ? "This copy of Search can't keep a password in the keychain."
-                    : "The proxy password couldn't be kept in the keychain (\(status)).",
-            ])
-        }
-    }
-
-    /// Gone when the proxy is turned off, so nothing is left behind for a
-    /// setting that is no longer there.
-    static func forget() {
-        rehearsal = nil
-        guard !Store.testing else { return }
-        SecItemDelete(query as CFDictionary)
-    }
-}
-
-/// What the proxy is, for the requests Search makes itself. Read from any
-/// thread, so a favicon fetched off the main actor can be stamped without
-/// hopping: the value is small, copied under a lock, and changes only when
-/// Settings saves.
+/// Process entry points used by the installed app's network adapters.
+/// A test proxy owns a separate set of sessions and credentials.
 enum ProxyNetwork {
-    nonisolated(unsafe) private static var current: ProxyConfiguration?
-    private static let lock = NSLock()
+    static let sessions = ProxySessions()
+    static var session: URLSession { sessions.session }
 
-    static var configuration: ProxyConfiguration? {
-        lock.lock()
-        defer { lock.unlock() }
-        return current
-    }
-
-    /// Bumped whenever what a session would be made with changes. Sessions
-    /// are kept against this rather than against the proxies themselves: a
-    /// change of password alone leaves a ProxyConfiguration describing itself
-    /// exactly as before, so the old session, with the old credential, would
-    /// have been handed back.
-    nonisolated(unsafe) private static var generation = 0
-
-    fileprivate static func keep(_ proxy: ProxyConfiguration?) {
-        lock.lock()
-        current = proxy
-        generation += 1
-        lock.unlock()
-    }
-
-    /// Stamped on a configuration before its session is made. WebKit's own
-    /// requests go through the stores instead (see BrowserProxy.attach).
     static func stamp(_ configuration: URLSessionConfiguration) {
-        configuration.proxyConfigurations = [Self.configuration].compactMap { $0 }
+        sessions.stamp(configuration)
     }
-
-    /// A session Search keeps for one purpose, by name. A URLSession holds
-    /// the configuration it was born with, so one made once and kept as a
-    /// `static let` would go on fetching directly for the rest of the run
-    /// after a proxy was turned on. These are made again, once, the first
-    /// time they are asked for after the proxy changed.
-    nonisolated(unsafe) private static var kept: [String: (mark: Int, session: URLSession)] = [:]
 
     static func kept(_ purpose: String, make: () -> URLSession) -> URLSession {
-        lock.lock()
-        let mark = generation
-        if let had = kept[purpose], had.mark == mark {
-            lock.unlock()
-            return had.session
-        }
-        lock.unlock()
-        // Made outside the lock, so the call site may call stamp while it
-        // builds its own session.
-        let session = make()
-        lock.lock()
-        let older = kept[purpose]?.session
-        kept[purpose] = (mark, session)
-        lock.unlock()
-        older?.finishTasksAndInvalidate()
-        return session
+        sessions.kept(purpose, make: make)
     }
 
     /// For what a page or an extension fetches: the way that profile's pages
@@ -230,32 +125,22 @@ enum ProxyNetwork {
     /// stamps its configuration with `stamp(_:for:private:)`.
     @MainActor static func kept(_ purpose: String, for profile: UUID, private inPrivate: Bool = false,
                                 make: () -> URLSession) -> URLSession {
-        kept("\(purpose) \(BrowserProxy.owner(of: profile).uuidString)\(inPrivate ? " private" : "")", make: make)
+        kept("\(purpose) \(BrowserProxy.shared.owner(of: profile).uuidString)\(inPrivate ? " private" : "")", make: make)
     }
-
-    /// For the places that reached for `URLSession.shared`, which takes no
-    /// configuration at all and so could never be proxied. One session, made
-    /// again when the proxy changes.
-    static var session: URLSession {
-        kept("shared") {
-            let configuration = URLSessionConfiguration.default
-            stamp(configuration)
-            return URLSession(configuration: configuration)
-        }
-    }
-
 }
 
 /// Settings' side of it, and what the stores are given.
 @MainActor
 final class BrowserProxy: ObservableObject {
-    static let shared = BrowserProxy()
+    static let shared = BrowserProxy(defaults: Store.settings, passwords: ProxySecret(),
+                                     sessions: ProxyNetwork.sessions, separateProfiles: Shared.separateExtensions)
 
     @Published private(set) var value: ProxySettingsValue
     private var password: String
     private let defaults: UserDefaults
-    private let keep: (String) throws -> Void
-    private let forget: () -> Void
+    private let passwords: any ProxyPasswordStore
+    let sessions: ProxySessions
+    private let separateProfiles: Bool
     /// Every store the proxy has been put on, weakly, with the profile it
     /// is in and whether it is a private tab's: a private tab's store is
     /// nobody else's and must not be kept alive past the tab, and a space's
@@ -289,37 +174,29 @@ final class BrowserProxy: ObservableObject {
     /// The name of the extension in control, by the same profile.
     @Published private(set) var names: [UUID: String] = [:]
 
-    init(defaults: UserDefaults = Store.settings,
-         password: String? = nil,
-         keep: @escaping (String) throws -> Void = { try ProxySecret.write($0) },
-         forget: @escaping () -> Void = { ProxySecret.forget() },
-         ownerOf: @escaping (UUID) -> UUID = BrowserProxy.owner(of:)) {
+    init(defaults: UserDefaults, passwords: any ProxyPasswordStore, sessions: ProxySessions, separateProfiles: Bool) {
         self.defaults = defaults
-        self.ownerOf = ownerOf
-        self.keep = keep
-        self.forget = forget
+        self.passwords = passwords
+        self.sessions = sessions
+        self.separateProfiles = separateProfiles
         let value = defaults.data(forKey: Self.key)
             .flatMap { try? JSONDecoder().decode(ProxySettingsValue.self, from: $0) } ?? .init()
         self.value = value
         // The keychain is asked only for a proxy that names a user.
-        self.password = password ?? (value.mode != .system && !value.username.isEmpty ? ProxySecret.read() : "")
-        ProxyNetwork.keep(value.configuration(password: self.password))
+        self.password = value.mode != .system && !value.username.isEmpty ? passwords.read() : ""
+        sessions.keep(value.configuration(password: self.password))
     }
 
     /// Whose extensions a profile's pages follow: its own when profiles
     /// keep their own, Personal's otherwise.
-    static func owner(of profile: UUID) -> UUID {
-        if #available(macOS 15.4, *), Shared.windows.pageServices.extensions.separate { return profile }
-        return Profile.personalID
-    }
-    private let ownerOf: (UUID) -> UUID
+    func owner(of profile: UUID) -> UUID { separateProfiles ? profile : Profile.personalID }
 
     /// The proxy set here, else the relay while an extension of the profile
     /// holds it. A private tab gets the relay only if the extension is let
     /// in, as in Chrome.
     func effective(for profile: UUID, private inPrivate: Bool = false) -> ProxyConfiguration? {
         if let mine = value.configuration(password: password) { return mine }
-        guard let held = held[ownerOf(profile)], !inPrivate || held.goesPrivate else { return nil }
+        guard let held = held[owner(of: profile)], !inPrivate || held.goesPrivate else { return nil }
         // Port 1, which refuses, until the relay listens: fail closed.
         let port = held.port.flatMap { NWEndpoint.Port(rawValue: $0) } ?? 1
         var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: port))
@@ -335,7 +212,7 @@ final class BrowserProxy: ObservableObject {
 
     private func apply() {
         // Search's own requests follow Settings alone, never an extension.
-        ProxyNetwork.keep(value.configuration(password: password))
+        sessions.keep(value.configuration(password: password))
         for case let store as WKWebsiteDataStore in stores.keyEnumerator() {
             guard let place = stores.object(forKey: store) else { continue }
             Self.put([effective(for: place.profile, private: place.inPrivate)].compactMap { $0 }, on: store)
@@ -369,7 +246,7 @@ final class BrowserProxy: ObservableObject {
     private var askingAboutProxy: Set<String> = []
 
     /// Those whose user said no: asked once, never again until removed.
-    private static let declinedKey = "extensions.proxy.declined"
+    nonisolated private static let declinedKey = "extensions.proxy.declined"
 
     nonisolated static func declined(_ id: String, in defaults: UserDefaults = Store.settings) -> Bool {
         defaults.stringArray(forKey: declinedKey)?.contains(id) == true
@@ -502,7 +379,7 @@ final class BrowserProxy: ObservableObject {
         let secret = proposed.mode == .system || proposed.username.isEmpty ? "" : password
         // The secret first: a keychain that refuses leaves the proxy as it
         // was rather than running with a password it cannot keep.
-        if proposed.mode == .system { forget() } else { try keep(secret) }
+        if proposed.mode == .system { passwords.forget() } else { try passwords.write(secret) }
         defaults.set(try JSONEncoder().encode(proposed), forKey: Self.key)
         self.password = secret
         value = proposed
@@ -538,7 +415,7 @@ struct ProxySettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Line("Send everything through a proxy", draft.mode != .system ? note
-                 : proxy.names[BrowserProxy.owner(of: Shared.windows.front?.profileID ?? Profile.personalID)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
+                 : proxy.names[proxy.owner(of: Shared.windows.front?.profileID ?? Profile.personalID)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
                  ?? "Off: Search follows the Mac's own network settings.") {
                 Picker("Proxy", selection: $draft.mode) {
                     ForEach(ProxySettingsValue.Mode.allCases) { Text($0.title).tag($0) }

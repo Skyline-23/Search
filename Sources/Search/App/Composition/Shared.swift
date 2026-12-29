@@ -12,6 +12,13 @@ enum Shared {
     )
     static let directory = ProfileDirectory.production()
     static let prefs = Preferences()
+
+    // Immutable for this launch. Proxy ownership must match the WebKit
+    // controllers without constructing a window just to read the policy.
+    static let separateExtensions: Bool = {
+        if #available(macOS 15.4, *) { return prefs.profileExtensions }
+        return false
+    }()
     static let curtain = Curtain()
     static let floater = Float()
     static let fetches = Fetches(lists: DownloadDirectory(folder: Store.folder))

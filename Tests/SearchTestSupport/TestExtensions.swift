@@ -7,6 +7,7 @@ import WebKit
 @MainActor
 final class TestExtensions: ExtensionStorage {
     let startsAutomatically = false
+    var separateProfiles: Bool { settings.bool(forKey: "profiles.extensions") }
     let requests: any ExtensionRequests
     let activity: any IdleSource = QuietDesktop()
     private let folder: URL

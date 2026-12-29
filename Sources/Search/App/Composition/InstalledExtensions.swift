@@ -4,6 +4,7 @@ import WebKit
 @MainActor
 final class InstalledExtensions: ExtensionStorage {
     let startsAutomatically = true
+    let separateProfiles = Shared.separateExtensions
     let activity: any IdleSource = SystemIdleSource()
     let requests: any ExtensionRequests = StoreRequests()
     private let settings: UserDefaults
