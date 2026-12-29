@@ -21,5 +21,16 @@ final class TabEditor {
     var useCard = true
     /// A click on the tab you're on, waiting out the double-click time while
     /// Double click to rename could still make it a rename.
-    var pendingClick: DispatchWorkItem?
+    var pendingClick: AnyCancellable?
+
+    /// A field can be replaced during an edit, but a retired window
+    /// must not respond to work already scheduled for the next turn.
+    func retire() {
+        pendingClick = nil
+        openCard = nil
+        siteCardWatch = nil
+        offersWatch = nil
+        field = nil
+        cardStart = nil
+    }
 }

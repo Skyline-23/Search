@@ -24,20 +24,20 @@ extension Browser {
     /// on, the click waits out the double-click time first, and a second
     /// click renames the tab instead, the first having opened nothing.
     func clickedTabOnScreen(_ tab: Tab, clicks: Int) {
-        tabEditor.pendingClick?.cancel()
+        guard !retired else { return }
         tabEditor.pendingClick = nil
         guard clickRenamesTab, renamesInPlace(tab) else { return beginTabEdit(tab) }
         if clicks >= 2 { return beginTabRename(tab) }
-        let click = DispatchWorkItem { [weak self, weak tab] in
-            guard let self, let tab else { return }
-            self.tabEditor.pendingClick = nil
-            // Gone to another tab meanwhile, or into ⌘L's field: the click
-            // is spent.
-            guard self.active?.id == tab.id, self.editingTab == nil, !self.editing else { return }
-            self.beginTabEdit(tab)
-        }
-        tabEditor.pendingClick = click
-        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: click)
+        tabEditor.pendingClick = Just(())
+            .delay(for: .seconds(NSEvent.doubleClickInterval), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak tab] in
+                guard let self, let tab, !self.retired else { return }
+                self.tabEditor.pendingClick = nil
+                // Gone to another tab meanwhile, or into ⌘L's field: the click
+                // is spent.
+                guard self.active?.id == tab.id, self.editingTab == nil, !self.editing else { return }
+                self.beginTabEdit(tab)
+            }
     }
 
     /// `card`: nil for a click on the tab, which follows the setting.

@@ -22,6 +22,7 @@ final class TabOffersPanel {
     /// window starts a search, the first window's late empty result may
     /// only dismiss its own list.
     func follow(_ browser: Browser, anchor field: NSView) {
+        guard !browser.retired else { return }
         browser.tabEditor.field = field
         guard browser.tabEditor.offersWatch == nil else { return }
         browser.tabEditor.offersWatch = browser.$tabOffers

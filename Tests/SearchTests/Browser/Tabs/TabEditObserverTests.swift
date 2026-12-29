@@ -39,6 +39,31 @@ final class TabEditObserverTests: WindowTestCase {
         XCTAssertNil(card)
     }
 
+    func testClosingAWindowReleasesScheduledEditsBeforeTheNextRunLoop() throws {
+        _ = NSApplication.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let tab = try XCTUnwrap(browser.active)
+        let field = NSTextField()
+        browser.popovers.tabOffers.follow(browser, anchor: field)
+        browser.popovers.siteCard.follow(browser, anchor: field)
+        browser.prefs.tabClickRenames = true
+        browser.clickedTabOnScreen(tab, clicks: 1)
+        browser.popovers.siteCard.show(for: tab, in: browser)
+        XCTAssertNotNil(browser.tabEditor.pendingClick)
+        XCTAssertNotNil(browser.tabEditor.openCard)
+        browser.closeAll()
+        XCTAssertNil(browser.tabEditor.pendingClick)
+        XCTAssertNil(browser.tabEditor.openCard)
+        XCTAssertNil(browser.tabEditor.offersWatch)
+        XCTAssertNil(browser.tabEditor.siteCardWatch)
+        XCTAssertNil(browser.tabEditor.field)
+        // A last SwiftUI reconciliation may still try to attach the field.
+        browser.popovers.tabOffers.follow(browser, anchor: field)
+        browser.popovers.siteCard.follow(browser, anchor: field)
+        XCTAssertNil(browser.tabEditor.offersWatch)
+        XCTAssertNil(browser.tabEditor.siteCardWatch)
+    }
+
     func testAnEditEndingElsewhereLeavesTheCurrentCardAlone() async throws {
         _ = NSApplication.shared
         let first = testWindows.makeWindow(record: WindowRecord())

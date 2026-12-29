@@ -45,6 +45,7 @@ final class SiteCardPanel {
         // After the edit any other tab had is let go of (follow hides the
         // card as an edit ends), so this card isn't put away with it; and
         // where the square is once picking it has settled.
+        guard !browser.retired else { return }
         browser.tabEditor.openCard = Just(()).receive(on: DispatchQueue.main)
             .sink { [weak self, weak tab, weak browser] in
                 guard let self, let browser, let tab,
@@ -74,6 +75,7 @@ final class SiteCardPanel {
     /// the browser's edit rather than any one field, and stands under the one
     /// with the caret.
     func follow(_ browser: Browser, anchor field: NSView) {
+        guard !browser.retired else { return }
         let editor = browser.tabEditor
         editor.field = field
         guard editor.siteCardWatch == nil else { return }
@@ -179,7 +181,7 @@ final class SiteCardPanel {
     /// the button is (#1967).
     func toggle(for tab: Tab, in browser: Browser, under line: NSView, button: NSView, trailing: Bool = false) {
         if owner === browser, panel != nil { return dismiss() }
-        guard line.window != nil else { return }
+        guard !browser.retired, line.window != nil else { return }
         show(for: tab, in: browser, under: line, trailing: trailing)
         clicks = input?.publisher(matching: [.leftMouseDown, .rightMouseDown])
             .sink { [weak self, weak button] input in

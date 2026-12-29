@@ -34,7 +34,7 @@ final class WindowPopovers {
     }
 
     func close(in browser: Browser) {
-        browser.tabEditor.openCard = nil
+        browser.tabEditor.retire()
         cards?.hide(for: browser)
         offers?.hide(for: browser)
         presentedDownloads?.hide(for: browser)
