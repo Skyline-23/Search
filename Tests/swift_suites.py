@@ -1,0 +1,174 @@
+"""Select SwiftPM test products. Unknown changes take the complete path."""
+import json
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = Path("Packages/SearchCore")
+APP = Path("Sources/Search")
+TESTS = Path("Tests/SearchTests")
+FIXTURES = Path("Tests/SearchTestSupport")
+IMPORT = re.compile(r"(?m)^\s*(?:@\w+\s+)*(?:(?:public|internal|private|package)\s+)?import\s+(\w+)")
+
+
+def manifest(path):
+    raw = subprocess.check_output(["swift", "package", "--package-path", str(ROOT / path), "dump-package"])
+    return json.loads(raw)["targets"]
+
+
+def dependencies(target):
+    return {next(iter(item.values()))[0] for item in target["dependencies"]}
+
+
+def changed_files(base):
+    def paths(*args):
+        raw = subprocess.check_output(["git", *args], cwd=ROOT)
+        return {Path(p.decode("utf-8", "surrogateescape")) for p in raw.split(b"\0") if p}
+
+    # Include both names of a move, staged and unstaged edits, and new files.
+    return (paths("diff", "--name-only", "--no-renames", "-z", "--end-of-options", base, "--")
+            | paths("ls-files", "--others", "--exclude-standard", "-z"))
+
+
+# Integrations inside the single Search executable are invisible to SwiftPM.
+# These are extra integration suites for local edits, not a replacement
+# for CI. Cross-cutting changes to the tab model or window composition
+# always take the full regression path.
+CONSUMERS = {
+    "Address": {"Library", "SignIn", "Window"},
+    "Agent": {"Window", "Web", "SignIn"},
+    "Developer": {"Extension", "Web"},
+    "Document": {"Web", "Tab"},
+    "Download": {"Web", "Transfer", "Window"},
+    "Extension": {"Developer", "Web", "Layout", "Settings"},
+    "Layout": {"Window", "Tab", "Settings", "Web"},
+    "Library": {"Address", "Transfer", "Sync", "Tab", "Window"},
+    "Media": {"Window", "Tab", "Web"},
+    "Session": {"Tab", "Window", "Transfer", "Sync"},
+    "SignIn": {"Transfer", "Web", "Agent", "Settings"},
+    "Sync": {"Library", "Session", "Window"},
+    "Transfer": {"Library", "SignIn", "Session", "Download"},
+}
+
+
+class TestPlan:
+    def __init__(self, app, core):
+        self.targets = {t["name"]: t for t in app if t["type"] == "test"}
+        self.core = {t["name"]: t for t in core}
+        self.pure = {n for n, t in self.core.items() if t["type"] == "test"}
+        self.all = set(self.targets) | self.pure
+        self.folders = {}
+        for name, target in self.targets.items():
+            if target.get("path") != str(TESTS):
+                continue
+            for source in target["sources"]:
+                path = Path(source)
+                if path.parts[0] != "Fixtures":
+                    if path in self.folders:
+                        raise ValueError(f"Test folder appears in more than one suite: {path}")
+                    self.folders[path] = name
+
+    @classmethod
+    def read(cls):
+        return cls(manifest("."), manifest(CORE))
+
+    def owner(self, relative):
+        return next((self.folders[p] for p in relative.parents if p in self.folders), None)
+
+    def audit(self):
+        # A newly added directory must not silently fall through an explicit
+        # SwiftPM sources list. Symlinks to fixtures contain no test cases.
+        for file in (ROOT / TESTS).rglob("*.swift"):
+            relative = file.relative_to(ROOT / TESTS)
+            if relative.parts[0] == "Fixtures":
+                continue
+            owners = [n for f, n in self.folders.items() if f in relative.parents]
+            if len(owners) != 1:
+                raise ValueError(f"Expected one suite for {relative}, got {owners}. Update Package.swift.")
+        for name, target in self.targets.items():
+            if target.get("path") == str(TESTS):
+                link = ROOT / TESTS / "Fixtures" / name
+                if (str(link.relative_to(ROOT / TESTS)) not in target["sources"]
+                        or not link.is_dir() or link.resolve() != ROOT / FIXTURES):
+                    raise ValueError(f"Missing test fixtures for {name}")
+        for fixture in (ROOT / FIXTURES).rglob("*.swift"):
+            if re.search(r":\s*XCTestCase\b|@Test\b", fixture.read_text()):
+                raise ValueError(f"Move test cases out of shared fixtures: {fixture.name}")
+        for feature, others in CONSUMERS.items():
+            for group in others | {feature}:
+                if f"Search{group}Tests" not in self.targets:
+                    raise ValueError(f"Unknown integration group {group}")
+        # The adapter can import a module even if its tests only import
+        # Search. A missing edge would quietly skip those integration tests.
+        for relative, suite in self.folders.items():
+            modules = dependencies(self.targets[suite]) & self.core.keys()
+            reachable = set(modules)
+            while modules:
+                modules = set().union(*(dependencies(self.core[m]) for m in modules))
+                modules = (modules & self.core.keys()) - reachable
+                reachable.update(modules)
+            for root in (APP, TESTS):
+                for source in (ROOT / root / relative).rglob("*.swift"):
+                    imported = self.core.keys() & IMPORT.findall(source.read_text())
+                    if imported - reachable:
+                        missing = sorted(imported - reachable)
+                        raise ValueError(f"Declare {missing} on {suite} for {source.name} in Package.swift")
+
+    def affected_core(self, source):
+        # Walk reverse edges. A URL rule, for instance, is used both by
+        # history search and by autofill, including their platform adapters.
+        reached = {source}
+        while True:
+            next_modules = {n for n, t in self.core.items() if dependencies(t) & reached} - reached
+            if not next_modules:
+                break
+            reached.update(next_modules)
+        chosen = reached & self.pure
+        for name, target in self.targets.items():
+            if dependencies(target) & reached:
+                chosen.update(self.integration(name))
+        return chosen or self.all
+
+    def integration(self, name):
+        feature = name.removeprefix("Search").removesuffix("Tests")
+        return {name} | {f"Search{other}Tests" for other in CONSUMERS.get(feature, set())}
+
+    def select(self, files):
+        chosen = set()
+        for file in files:
+            if CORE in file.parents:
+                parts = file.relative_to(CORE).parts
+                if len(parts) >= 3 and parts[0] in ("Sources", "Tests") and parts[1] in self.core:
+                    chosen.update(self.affected_core(parts[1]))
+                    continue
+                return self.all
+            if TESTS in file.parents or APP in file.parents:
+                test = TESTS in file.parents
+                relative = file.relative_to(TESTS if test else APP)
+                name = self.owner(relative)
+                if not name:
+                    return self.all
+                if test:
+                    chosen.add(name)
+                elif relative.parts[0] == "Features" and name.removeprefix("Search").removesuffix("Tests") in CONSUMERS:
+                    chosen.update(self.integration(name))
+                else:
+                    return self.all
+                continue
+            if Path("Tests/DevToolsFullUnitTests") in file.parents:
+                chosen.add("DevToolsFullUnitTests")
+            elif any(d in file.parents for d in (FIXTURES, Path("Tests/NoWindows"))):
+                chosen.update(self.folders.values())
+            else:
+                return self.all
+        return chosen
+
+
+def download_cases(listing):
+    """A missing WebKit suite must fail CI, even after a target rename."""
+    cases = [s.strip() for s in listing.splitlines()
+             if re.fullmatch(r"SearchDownloadTests\.DownloadLifecycleTests/test\w+", s.strip())]
+    if not cases or len(set(cases)) != len(cases):
+        raise RuntimeError("Expected distinct WebKit download journeys")
+    return cases

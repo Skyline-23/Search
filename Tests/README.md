@@ -1,0 +1,26 @@
+# Swift tests
+
+Run these commands from the checkout root on macOS.
+
+```sh
+# Preview the products affected by staged, unstaged and untracked files.
+python3 Tests/run-ci-tests.py --changed --plan
+# Include committed work since a common ancestor.
+python3 Tests/run-ci-tests.py --changed "$(git merge-base HEAD main)"
+# Exercise one or more products by name.
+python3 Tests/run-ci-tests.py --suite HistorySearchTests SearchAddressTests
+# Check selection rules and run both packages, including every download journey.
+python3 -B Tests/test_swift_suites.py
+python3 Tests/run-ci-tests.py
+```
+
+A change in a [SearchCore](../Packages/SearchCore/Package.swift) library selects its tests, dependent libraries and their app adapters. A test-only change selects its own target. Inside the single Search executable, SwiftPM cannot see individual feature dependencies. For local changes [the selector](swift_suites.py) includes known integration suites. Changes to window composition, shared tab code, manifests or unrecognized paths run the complete plan. CI should always use the last command without a filter.
+
+The [root manifest](../Package.swift) assigns each directory under SearchTests to one product. Each product imports the Search executable and has a relative link to [test-only fixtures](SearchTestSupport). Keep cases out of the shared directory. Add a folder to its suite and declare any new SearchCore imports in the manifest. The runner checks ownership, links and imports before running tests. All macOS suites still need the host executable. For the fastest loop on portable rules, use the nested package directly.
+
+```sh
+swift test --package-path Packages/SearchCore --test-product HistorySearchTests --filter FuzzyTests
+swift test --test-product SearchWindowTests --filter IndependentApplicationTests
+```
+
+The individual product examples use a SwiftPM toolchain that emits per-target test bundles. The full runner also supports a combined bundle for discovery. WebKit download lifecycle tests must run in separate processes [due to shared WebKit state](https://github.com/driceroland/Search/pull/579). Choose SearchDownloadTests through the runner to preserve this behavior. An empty journey list or a filter that ran zero tests fails the run.
