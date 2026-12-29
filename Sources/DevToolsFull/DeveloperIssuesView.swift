@@ -26,7 +26,7 @@ struct DeveloperIssuesView: View {
 
     init(session: DeveloperToolsSession) {
         self.session = session
-        model = DeveloperIssuesModel.model(for: session)
+        model = session.issueList
     }
 
     var body: some View {
@@ -437,7 +437,7 @@ struct DeveloperIssuesBadge: View {
     private let labelled: Bool
 
     init(session: DeveloperToolsSession, labelled: Bool = false) {
-        model = DeveloperIssuesModel.model(for: session)
+        model = session.issueList
         self.labelled = labelled
     }
 

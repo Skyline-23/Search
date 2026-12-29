@@ -12,17 +12,6 @@ import WebKit
 /// so switching panels and back finds the same tabs.
 @MainActor
 final class DeveloperSourceTabs: ObservableObject {
-    private static var stores: [ObjectIdentifier: DeveloperSourceTabs] = [:]
-
-    static func of(_ session: DeveloperToolsSession) -> DeveloperSourceTabs {
-        let key = ObjectIdentifier(session)
-        if let store = stores[key], store.session === session { return store }
-        stores = stores.filter { $0.value.session != nil }
-        let store = DeveloperSourceTabs(session: session)
-        stores[key] = store
-        return store
-    }
-
     private(set) weak var session: DeveloperToolsSession?
     @Published private(set) var tabs: [SourceResource] = []
     /// Files edited for Local Overrides and not saved yet, by address.
@@ -173,7 +162,7 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
 
     init(session: DeveloperToolsSession, @ViewBuilder placeholder: @escaping (String) -> Placeholder) {
         self.session = session
-        tabs = DeveloperSourceTabs.of(session)
+        tabs = session.sourceTabs
         self.placeholder = placeholder
     }
 

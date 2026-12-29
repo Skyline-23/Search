@@ -11,10 +11,6 @@ import SwiftUI
 /// scroll and caret don't move Sources' view of the same file.
 @MainActor
 final class DeveloperQuickSource {
-    static func of(_ session: DeveloperToolsSession) -> DeveloperQuickSource {
-        DeveloperSessionModels.model(for: session) { _ in DeveloperQuickSource() }
-    }
-
     /// The last few files' documents, so stepping between tabs keeps each
     /// one's place.
     private var documents: [(url: String, text: String, document: SourceDocument)] = []
@@ -81,7 +77,7 @@ struct DeveloperQuickSourceView: View {
 
     @ViewBuilder private var code: some View {
         if let resource = session.sourceResource,
-           let document = DeveloperQuickSource.of(session).document(
+           let document = session.models.quickSource.document(
                for: resource, text: overrides.activeContent(for: resource.url) ?? session.source) {
             SourceCodeView(document: document, markers: [:], editable: false, actions: actions(document),
                            reveal: reveal(document), moved: { document.caret = $0.offset })
@@ -139,7 +135,7 @@ struct DeveloperQuickSourceView: View {
             url = "snippet:///" + snippet.name
         } else if let resource = openable.first(where: { "r:" + $0.id == id }) {
             if session.sourceResource != resource { session.openSource(resource) }
-            DeveloperSourceTabs.of(session).note(resource)
+            session.sourceTabs.note(resource)
             url = resource.url
         } else {
             return

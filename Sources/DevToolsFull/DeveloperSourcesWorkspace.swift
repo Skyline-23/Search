@@ -188,7 +188,7 @@ final class DeveloperWorkspace: ObservableObject {
         guard isMapped(url, page: page) else { return }
         do {
             try save(url: url, page: page, content: text, needsReload: false)
-            let tabs = DeveloperSourceTabs.of(session)
+            let tabs = session.sourceTabs
             if !tabs.unsaved.contains(url) { tabs.reload(url) }
         } catch {
             session.message = error.localizedDescription

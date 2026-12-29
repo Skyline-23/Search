@@ -44,6 +44,7 @@ final class DeveloperToolsSession: ObservableObject {
     private var hiddenNodeChanges = Set<Int>()
     private var disconnectTask: Task<Void, Never>?
     /// Disconnected (or disconnecting): nothing new starts for it.
+    let models = DeveloperSessionModels()
     var isClosed: Bool { disconnectTask != nil }
     private(set) var domRevision = 0
     private(set) var domTargetID: String?
@@ -292,9 +293,7 @@ final class DeveloperToolsSession: ObservableObject {
         if let disconnectTask { return disconnectTask }
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }
-        DeveloperIssuesModel.closed(self)
-        DeveloperLiveMetricsModel.closed(self)
-        DeveloperSessionModels.closed(self)
+        models.close()
         sourceMaps.stop()  // no map parses for tools that have closed
         stopPicking(clearHighlight: false)
         pump?.cancel()
@@ -600,7 +599,7 @@ final class DeveloperToolsSession: ObservableObject {
                     else if let url = frame["url"] as? String { logs.append(ConsoleLine(level: "info", text: "Navigated to " + url, details: ConsoleMessageDetails(type: "navigation"))) }
                     remainingCapabilityChecks = 8
                     workersChanged = true
-                    DeveloperIssuesModel.navigated(self)
+                    models.navigated()
                     source = nil
                     sourceResource = nil
                     breakpoints = []
@@ -2329,7 +2328,7 @@ final class DeveloperToolsSession: ObservableObject {
 
     /// What the inspector panels say when this macOS's WebKit lacks what
     /// DeveloperInspectorLink asks for.
-    static let notAvailable = "Not available on this macOS"
+    nonisolated static let notAvailable = "Not available on this macOS"
 
     private enum Error: LocalizedError {
         case unavailable
@@ -2350,7 +2349,7 @@ extension DeveloperToolsSession {
     /// each in the package's own world: the load observer while Performance
     /// shows.
     func pageScripts() -> [WKUserScript] {
-        [DeveloperLiveMetricsModel.existing(for: self)?.userScript].compactMap { $0 }
+        [models.activeMetrics?.userScript].compactMap { $0 }
     }
 }
 

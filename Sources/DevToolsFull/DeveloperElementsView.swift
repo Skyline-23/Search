@@ -136,7 +136,7 @@ struct DeveloperDOMTreeView: View {
     init(session: DeveloperToolsSession, elements: DeveloperElementsState) {
         _session = ObservedObject(wrappedValue: session)
         _elements = ObservedObject(wrappedValue: elements)
-        _issues = ObservedObject(wrappedValue: DeveloperIssuesModel.model(for: session))
+        _issues = ObservedObject(wrappedValue: session.issueList)
         _tree = StateObject(wrappedValue: DeveloperDOMTreeModel(session: session))
     }
 

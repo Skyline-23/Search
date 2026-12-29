@@ -164,32 +164,7 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     private var poll: Task<Void, Never>?
     private var address: URL?
 
-    private static var models: [ObjectIdentifier: (session: WeakSession, model: DeveloperLiveMetricsModel)] = [:]
-    struct WeakSession { weak var value: DeveloperToolsSession? }
-
-    static func model(for session: DeveloperToolsSession) -> DeveloperLiveMetricsModel {
-        for (key, entry) in models where entry.session.value == nil {
-            entry.model.detach()
-            models[key] = nil
-        }
-        let key = ObjectIdentifier(session)
-        if let found = models[key], found.session.value === session { return found.model }
-        let model = DeveloperLiveMetricsModel(session: session)
-        if !session.isClosed { models[key] = (WeakSession(value: session), model) }
-        return model
-    }
-
-    /// The session's model, if it has one: its script for the next document.
-    static func existing(for session: DeveloperToolsSession) -> DeveloperLiveMetricsModel? {
-        models[ObjectIdentifier(session)].flatMap { $0.session.value === session ? $0.model : nil }
-    }
-
-    /// DevTools closed: the script comes out of the tab.
-    static func closed(_ session: DeveloperToolsSession) {
-        models.removeValue(forKey: ObjectIdentifier(session))?.model.detach()
-    }
-
-    private init(session: DeveloperToolsSession) {
+    init(session: DeveloperToolsSession) {
         self.session = session
     }
 
@@ -513,7 +488,7 @@ struct DeveloperLiveMetricsView: View {
     @ObservedObject private var model: DeveloperLiveMetricsModel
 
     init(session: DeveloperToolsSession) {
-        model = DeveloperLiveMetricsModel.model(for: session)
+        model = session.liveMetrics
     }
 
     var body: some View {

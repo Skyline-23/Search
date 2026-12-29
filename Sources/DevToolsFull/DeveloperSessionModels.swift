@@ -1,67 +1,66 @@
-import Foundation
-
-/// A model a DevTools panel or drawer tool keeps per session
-/// (DeveloperSessionModels), told when that session closes.
+/// A panel survives switching tools and moving the dock. No panel should
+/// outlive its inspection in a registry waiting for another page to open.
 @MainActor
-protocol DeveloperSessionModel: AnyObject {
-    /// The session disconnected: stop listening, take scripts and
-    /// message handlers out of the page, cancel what is running.
-    func sessionClosed()
-}
-
-/// One home for the models panels and tools make per session on first use
-/// (`model(for:)`, `of(_:)`), in place of a static table in each. A model
-/// lives as long as its session is open: DeveloperToolsSession.disconnect
-/// lets go of every one, telling those that are DeveloperSessionModels, so
-/// none outlives a closed DevTools waiting for the next session to prune it.
-@MainActor
-enum DeveloperSessionModels {
-    private struct Key: Hashable {
-        let session: ObjectIdentifier
-        let model: ObjectIdentifier
+final class DeveloperSessionModels {
+    private struct Open {
+        var issues: DeveloperIssuesModel?
+        var metrics: DeveloperLiveMetricsModel?
+        var tabs: DeveloperSourceTabs?
+        var search: DeveloperSourcesSearchModel?
+        var css: DeveloperCSSOverviewModel?
+        var quickSource: DeveloperQuickSource?
+        var history: DeveloperPerformanceHistoryStore?
     }
 
-    private struct Entry {
-        weak var session: DeveloperToolsSession?
-        let model: AnyObject
-    }
+    private var open: Open? = Open()
 
-    private static var entries: [Key: Entry] = [:]
-
-    /// The session's model of this type, made with `make` the first time.
-    static func model<Model: AnyObject>(for session: DeveloperToolsSession,
-                                        make: (DeveloperToolsSession) -> Model) -> Model {
-        let key = Key(session: ObjectIdentifier(session), model: ObjectIdentifier(Model.self))
-        if let entry = entries[key], entry.session === session, let model = entry.model as? Model { return model }
-        pruneGoneSessions()
-        let model = make(session)
-        // Not kept for a session that has closed already: closed()
-        // never comes again for it, so the model would outlive it.
-        if !session.isClosed { entries[key] = Entry(session: session, model: model) }
+    private func reuse<Model>(_ key: WritableKeyPath<Open, Model?>, _ make: () -> Model) -> Model {
+        if let existing = open?[keyPath: key] { return existing }
+        let model = make()
+        // A final SwiftUI draw after close can read a transient model.
+        open?[keyPath: key] = model
         return model
     }
 
-    /// The session's model of this type if one was made; never makes one.
-    static func existing<Model: AnyObject>(_ type: Model.Type, for session: DeveloperToolsSession) -> Model? {
-        let key = Key(session: ObjectIdentifier(session), model: ObjectIdentifier(type))
-        guard let entry = entries[key], entry.session === session else { return nil }
-        return entry.model as? Model
+    var history: DeveloperPerformanceHistoryStore { reuse(\.history) { DeveloperPerformanceHistoryStore() } }
+    var quickSource: DeveloperQuickSource { reuse(\.quickSource) { DeveloperQuickSource() } }
+
+    func css(for session: DeveloperToolsSession) -> DeveloperCSSOverviewModel {
+        reuse(\.css) { DeveloperCSSOverviewModel(session: session) }
     }
 
-    /// The session closed: its models are let go, each told first.
-    static func closed(_ session: DeveloperToolsSession) {
-        let id = ObjectIdentifier(session)
-        let closing = entries.filter { $0.key.session == id }
-        guard !closing.isEmpty else { return }
-        for key in closing.keys { entries[key] = nil }
-        for entry in closing.values { (entry.model as? any DeveloperSessionModel)?.sessionClosed() }
+    func search(for session: DeveloperToolsSession) -> DeveloperSourcesSearchModel {
+        reuse(\.search) { DeveloperSourcesSearchModel(session: session) }
     }
 
-    /// Models whose session went away without closing (tests, mostly).
-    private static func pruneGoneSessions() {
-        let gone = entries.filter { $0.value.session == nil }
-        guard !gone.isEmpty else { return }
-        for key in gone.keys { entries[key] = nil }
-        for entry in gone.values { (entry.model as? any DeveloperSessionModel)?.sessionClosed() }
+    func tabs(for session: DeveloperToolsSession) -> DeveloperSourceTabs {
+        reuse(\.tabs) { DeveloperSourceTabs(session: session) }
     }
+
+    func issues(for session: DeveloperToolsSession) -> DeveloperIssuesModel {
+        reuse(\.issues) { DeveloperIssuesModel(session: session) }
+    }
+
+    func metrics(for session: DeveloperToolsSession) -> DeveloperLiveMetricsModel {
+        reuse(\.metrics) { DeveloperLiveMetricsModel(session: session) }
+    }
+
+    var activeMetrics: DeveloperLiveMetricsModel? { open?.metrics }
+    func navigated() { open?.issues?.navigated() }
+
+    func close() {
+        let used = open
+        open = nil
+        used?.issues?.close()
+        used?.metrics?.detach()
+        used?.search?.clear()
+    }
+}
+
+extension DeveloperToolsSession {
+    var sourceTabs: DeveloperSourceTabs { models.tabs(for: self) }
+    var sourceSearch: DeveloperSourcesSearchModel { models.search(for: self) }
+    var issueList: DeveloperIssuesModel { models.issues(for: self) }
+    var liveMetrics: DeveloperLiveMetricsModel { models.metrics(for: self) }
+    var cssOverview: DeveloperCSSOverviewModel { models.css(for: self) }
 }

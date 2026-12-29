@@ -89,7 +89,7 @@ struct DeveloperPerformanceView: View {
 
     init(session: DeveloperToolsSession) {
         _session = ObservedObject(wrappedValue: session)
-        _history = ObservedObject(wrappedValue: DeveloperPerformanceHistoryStore.of(session))
+        _history = ObservedObject(wrappedValue: session.models.history)
     }
 
     private static let rulerHeight: CGFloat = 18
@@ -215,12 +215,12 @@ struct DeveloperPerformanceView: View {
             input.key = { pressed($0) }
             input.start()
             lendKeys()
-            DeveloperLiveMetricsModel.model(for: session).attach()
+            session.liveMetrics.attach()
         }
         .onDisappear {
             input.stop()
             DeveloperPanelKeys.performance = nil
-            DeveloperLiveMetricsModel.model(for: session).detach()
+            session.liveMetrics.detach()
         }
         .onChange(of: timelineKey) { _, _ in if !session.recordingTimeline { rebuild() } }
         .onChange(of: session.recordingTimeline) { _, recording in
@@ -454,7 +454,7 @@ struct DeveloperPerformanceView: View {
                                         custom: selectedCustom.flatMap { profile.customSummary($0) },
                                         choose: { selected = $0; selectedShift = nil; selectedCustom = nil },
                                         reveal: { index, node in
-                                            DeveloperLiveMetricsModel.model(for: session).revealShiftNode(index: index, node: node)
+                                            session.liveMetrics.revealShiftNode(index: index, node: node)
                                         })
                 .equatable()
                 .frame(minHeight: 110, idealHeight: 200)

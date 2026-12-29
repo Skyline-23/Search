@@ -16,7 +16,7 @@ extension DeveloperToolsSession {
                     "math": DeveloperStyleEditing.mathLines(steps, results: results, used: used)]
         case "elements.issueMarks":
             guard let node = arguments.int("node") else { return ["error": "no node"] }
-            let issues = DeveloperIssuesModel.model(for: self)
+            let issues = self.issueList
             issues.viewAppeared()
             defer { issues.viewDisappeared() }
             _ = await waitForElements { issues.marks[node] != nil }

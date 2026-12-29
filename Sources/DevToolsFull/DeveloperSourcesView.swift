@@ -500,7 +500,7 @@ struct DeveloperSourcePane: View {
         }
         actions.evaluate = { session.evaluate($0) }
         actions.addWatch = { debugger.addWatch($0) }
-        let tabs = DeveloperSourceTabs.of(session)
+        let tabs = session.sourceTabs
         actions.closeTab = { tabs.closeCurrent() }
         actions.showSearch = { tabs.showSearch() }
         actions.url = session.sourceResource?.url ?? ""

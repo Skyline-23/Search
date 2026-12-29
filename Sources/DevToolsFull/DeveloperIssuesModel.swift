@@ -132,37 +132,14 @@ final class DeveloperIssuesModel: ObservableObject {
     /// the page navigates.
     private var frontendFailures = 0
 
-    private static var models: [ObjectIdentifier: (session: WeakSession, model: DeveloperIssuesModel)] = [:]
-    struct WeakSession { weak var value: DeveloperToolsSession? }
-
-    static func model(for session: DeveloperToolsSession) -> DeveloperIssuesModel {
-        models = models.filter { $0.value.session.value != nil }
-        let key = ObjectIdentifier(session)
-        if let found = models[key], found.session.value === session { return found.model }
-        let model = DeveloperIssuesModel(session: session)
-        // A view drawn once more after DevTools closed gets a model that
-        // neither polls nor stays.
-        if !session.isClosed { models[key] = (WeakSession(value: session), model) }
-        return model
+    func close() {
+        poll?.cancel()
+        poll = nil
+        marksTask?.cancel()
+        release(&stateHolder)
     }
 
-    /// DevTools closed: the session's model stops polling and goes.
-    static func closed(_ session: DeveloperToolsSession) {
-        guard let found = models.removeValue(forKey: ObjectIdentifier(session)) else { return }
-        found.model.poll?.cancel()
-        found.model.poll = nil
-        found.model.marksTask?.cancel()
-        found.model.release(&found.model.stateHolder)
-    }
-
-    /// The page navigated (DeveloperToolsSession's drain): what it found
-    /// goes, unless the Console keeps its log.
-    static func navigated(_ session: DeveloperToolsSession) {
-        guard let found = models[ObjectIdentifier(session)], found.session.value === session else { return }
-        found.model.navigated()
-    }
-
-    private init(session: DeveloperToolsSession) {
+    init(session: DeveloperToolsSession) {
         self.session = session
         contrastDue = showLowContrast
         ingest(session.console)
@@ -232,7 +209,7 @@ final class DeveloperIssuesModel: ObservableObject {
         if added { recompute() }
     }
 
-    private func navigated() {
+    func navigated() {
         let keep = session?.preserveConsoleLog ?? false
         let address = session?.address?.absoluteString
         if keep {

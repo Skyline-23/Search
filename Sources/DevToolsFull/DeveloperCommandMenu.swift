@@ -244,7 +244,7 @@ enum DeveloperCommandMenu {
             shell.sourcesDebuggerHidden.toggle()
         })
         rows.append(.init(title: "Save all", category: "Sources", shortcut: "⌥⌘S") {
-            DeveloperSourceTabs.of(session).saveAll()
+            session.sourceTabs.saveAll()
         })
 
         // Console.

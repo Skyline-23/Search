@@ -13,7 +13,7 @@ struct DeveloperCSSOverviewView: View {
 
     init(session: DeveloperToolsSession) {
         self.session = session
-        model = DeveloperCSSOverviewModel.model(for: session)
+        model = session.cssOverview
     }
 
     enum Section: String, CaseIterable, Identifiable {

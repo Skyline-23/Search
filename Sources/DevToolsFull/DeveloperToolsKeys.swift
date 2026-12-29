@@ -317,7 +317,7 @@ enum DeveloperToolsKeys {
         let session = context.session
         let shell = DeveloperToolsShell.shared
         let panel: DeveloperPanel? = session.extensionPanels.selection == nil ? session.panel : nil
-        let search = DeveloperSourcesSearchModel.of(session)
+        let search = session.sourceSearch
         let state = DeveloperToolsKeyState(
             focus: focus(of: event.window?.firstResponder),
             commandMenuOpen: shell.commandMenu != nil,
@@ -327,7 +327,7 @@ enum DeveloperToolsKeys {
             numberKeysSwitchPanels: shell.numberKeysSwitchPanels,
             detailsOpen: panel == .network && DeveloperPanelKeys.network?.detailsOpen() == true,
             searchResultsShown: !search.results.isEmpty
-                && (DeveloperSourceTabs.of(session).searchShown
+                && (session.sourceTabs.searchShown
                     || (shell.drawerOpen && shell.drawerSelection == .tool(.search))))
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         // With the user's keys from Settings › Shortcuts (DeveloperShortcutBindings).
@@ -496,9 +496,9 @@ struct DeveloperToolsContext {
             if pause.frames.indices.contains(next) { debugger.selectFrame(next) }
         case .toggleNavigator: shell.sourcesNavigatorHidden.toggle()
         case .toggleDebuggerSidebar: shell.sourcesDebuggerHidden.toggle()
-        case .saveAll: DeveloperSourceTabs.of(session).saveAll()
-        case .sourceTab(let offset): DeveloperSourceTabs.of(session).selectTab(by: offset)
-        case .searchResults(let expanded): DeveloperSourcesSearchModel.of(session).setAllExpanded(expanded)
+        case .saveAll: session.sourceTabs.saveAll()
+        case .sourceTab(let offset): session.sourceTabs.selectTab(by: offset)
+        case .searchResults(let expanded): session.sourceSearch.setAllExpanded(expanded)
         case .searchAllFiles: shell.showDrawer(.tool(.search))
         }
     }

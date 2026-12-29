@@ -22,11 +22,7 @@ final class DeveloperCSSOverviewModel: ObservableObject {
     private var holderTarget: String?
     private var hoverTask: Task<Void, Never>?
 
-    static func model(for session: DeveloperToolsSession) -> DeveloperCSSOverviewModel {
-        DeveloperSessionModels.model(for: session, make: DeveloperCSSOverviewModel.init)
-    }
-
-    private init(session: DeveloperToolsSession) {
+    init(session: DeveloperToolsSession) {
         self.session = session
     }
 

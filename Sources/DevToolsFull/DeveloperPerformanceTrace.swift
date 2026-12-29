@@ -122,13 +122,7 @@ struct DeveloperPerformanceRecordings {
 /// stayed in memory after DevTools closed.
 @MainActor
 final class DeveloperPerformanceHistoryStore: ObservableObject {
-    static func of(_ session: DeveloperToolsSession) -> DeveloperPerformanceHistoryStore {
-        DeveloperSessionModels.model(for: session) { _ in DeveloperPerformanceHistoryStore() }
-    }
-
     @Published var history = DeveloperPerformanceRecordings()
-
-    private init() {}
 }
 
 /// Performance › Save profile (⌘S) and Load profile (⌘O), as in Chrome

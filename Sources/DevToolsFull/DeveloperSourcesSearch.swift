@@ -109,17 +109,6 @@ enum SourceSearch {
 /// options, the results, and the files' text fetched for them.
 @MainActor
 final class DeveloperSourcesSearchModel: ObservableObject {
-    private static var models: [ObjectIdentifier: DeveloperSourcesSearchModel] = [:]
-
-    static func of(_ session: DeveloperToolsSession) -> DeveloperSourcesSearchModel {
-        let key = ObjectIdentifier(session)
-        if let model = models[key], model.session === session { return model }
-        models = models.filter { $0.value.session != nil }
-        let model = DeveloperSourcesSearchModel(session: session)
-        models[key] = model
-        return model
-    }
-
     struct FileResult: Identifiable {
         let resource: SourceResource
         let matches: [SourceSearch.Match]
@@ -255,8 +244,8 @@ struct DeveloperSourcesSearchView: View {
 
     init(session: DeveloperToolsSession, onClose: (() -> Void)? = nil) {
         self.session = session
-        model = DeveloperSourcesSearchModel.of(session)
-        tabs = DeveloperSourceTabs.of(session)
+        model = session.sourceSearch
+        tabs = session.sourceTabs
         self.onClose = onClose
     }
 
