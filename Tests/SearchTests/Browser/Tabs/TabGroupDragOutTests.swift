@@ -226,14 +226,14 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.editingGroupID = nil
         let window = makeWindow(browser)
         try await settle()
-        try await send(.leftMouseDown, at: point(y: 44, in: window), in: window, keys: [])
+        try await send(.leftMouseDown, at: point(y: 44, in: window), in: window)
         // Pass the second group for the loose tabs, then come back onto
         // its heading. Until release the original groups are untouched.
         for y: CGFloat in [54, 100, 165, 220, 170, 120] {
-            try await send(.leftMouseDragged, at: point(y: y, in: window), in: window, keys: [])
+            try await send(.leftMouseDragged, at: point(y: y, in: window), in: window)
         }
         XCTAssertEqual(browser.tabs(in: first).map(\.id), [t[0].id, t[1].id])
-        try await send(.leftMouseUp, at: point(y: 120, in: window), in: window, keys: [])
+        try await send(.leftMouseUp, at: point(y: 120, in: window), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs(in: first).map(\.id), [t[1].id])
         XCTAssertEqual(browser.tabs(in: second).map(\.id), [t[2].id, t[0].id])
@@ -273,12 +273,12 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.editingGroupID = nil
         let window = makeWindow(browser, accent: .red)
         try await settle()
-        try await send(.leftMouseDown, at: point(y: 44, in: window), in: window, keys: [])
+        try await send(.leftMouseDown, at: point(y: 44, in: window), in: window)
         let gutter = NSPoint(x: 14, y: point(y: 73, in: window).y)
         for n in 1...8 {
             let f = CGFloat(n) / 8
             try await send(.leftMouseDragged, at: NSPoint(x: 70 - 56 * f, y: point(y: 44 + 29 * f, in: window).y),
-                           in: window, keys: [])
+                           in: window)
         }
         try await settle()
         // Sample well to the right of the text and the moving label. The
@@ -295,7 +295,7 @@ final class TabGroupDragOutTests: XCTestCase {
         let below = CGFloat(y) / scale - browser.prefs.stripHeight
         let contentHeight = GroupHeading.height + 2 * browser.prefs.sideRow
         XCTAssertTrue((contentHeight...contentHeight + 24).contains(below), "guide at \(below) pt from the column’s top")
-        try await send(.leftMouseUp, at: gutter, in: window, keys: [])
+        try await send(.leftMouseUp, at: gutter, in: window)
         try await settle()
         XCTAssertNil(browser.group(of: tabs[0]))
         XCTAssertEqual(browser.tabs.map(\.id), [tabs[1], tabs[0], tabs[2], tabs[3], tabs[4]].map(\.id))
@@ -386,14 +386,13 @@ final class TabGroupDragOutTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(250))
     }
 
-    private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow,
-                      keys: NSEvent.ModifierFlags? = nil) async throws {
+    private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: keys ?? [], timestamp: ProcessInfo.processInfo.systemUptime,
+            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
-        if keys != nil { NSApp.sendEvent(event) } else { window.sendEvent(event) }
+        dispatchMouseEvent(event, in: window)
         try await Task.sleep(for: .milliseconds(30))
     }
 }
