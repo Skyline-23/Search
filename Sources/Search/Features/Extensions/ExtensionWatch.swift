@@ -258,6 +258,30 @@ final class ExtensionWatch {
 
     let idle: IdleWatch
 
+    private var touching: AnyCancellable?
+
+    @available(macOS 15.4, *)
+    func watchTouches() {
+        guard touching == nil else { return }
+        let token = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+            var view: NSView? = event.type == .keyDown
+                ? event.window?.firstResponder as? NSView
+                : event.window?.contentView?.superview?.hitTest(event.locationInWindow)
+            while let found = view, !(found is WKWebView) { view = found.superview }
+            guard let web = view as? WKWebView, let owner = Extensions.owner(of: web), owner.watch === self else { return event }
+            if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
+                let scope = owner.scoped(id)
+                owner.touched[scope] = Date()
+                owner.touchedView[scope] = Extensions.WeakWebView(view: web)
+            } else {
+                owner.pageTouched = Date()
+                owner.pageTouchedView = web
+            }
+            return event
+        }
+        if let token { touching = AnyCancellable { NSEvent.removeMonitor(token) } }
+    }
+
     init(activity: any IdleSource) { idle = IdleWatch(source: activity) }
 
     /// Held from a port's opening until either end lets go.

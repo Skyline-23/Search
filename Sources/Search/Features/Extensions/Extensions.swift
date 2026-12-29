@@ -962,7 +962,7 @@ final class Extensions: NSObject, ObservableObject {
                 context.setPermissionStatus(.grantedExplicitly, for: own)
             }
             Extensions.fence(context)
-            Extensions.watchTouches()
+            watch.watchTouches()
             context.hasAccessToPrivateData = mayGoPrivate(context)
             if ExtensionTakenBack.registers(found), let pageScripts {
                 takenBack.keep(pageScripts, for: controller, store: websites, processes: processes)
@@ -2634,28 +2634,6 @@ final class Extensions: NSObject, ObservableObject {
     /// What every extension page's view shares, by which a tab knows it
     /// shows one (see ExtensionPageDelegate).
     private(set) weak var pageScripts: WKUserContentController?
-
-    private static var touching: Any?
-
-    static func watchTouches() {
-        guard touching == nil else { return }
-        touching = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { event in
-            var view: NSView? = event.type == .keyDown
-                ? event.window?.firstResponder as? NSView
-                : event.window?.contentView?.superview?.hitTest(event.locationInWindow)
-            while let found = view, !(found is WKWebView) { view = found.superview }
-            guard let web = view as? WKWebView, let owner = Extensions.owner(of: web) else { return event }
-            if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
-                let scope = owner.scoped(id)
-                owner.touched[scope] = Date()
-                owner.touchedView[scope] = WeakWebView(view: web)
-            } else {
-                owner.pageTouched = Date()
-                owner.pageTouchedView = web
-            }
-            return event
-        }
-    }
 
     /// You just did something in this extension — its button, its menu
     /// line, a click or a key in one of its pages — as Chrome's "user
