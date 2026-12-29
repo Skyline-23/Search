@@ -27,6 +27,19 @@ final class KeepAwakeTests: WindowTestCase {
         browser = nil
     }
 
+    func testCloseDelayBelongsToTheWindowThatChoseIt() {
+        let other = isolatedWindows().makeWindow(record: WindowRecord())
+        defer { other.closeAll() }
+        browser.prefs.tabLife = .halfDay
+        other.prefs.tabLife = .halfDay
+        browser.prefs.store.set(123.0, forKey: "close.after")
+        other.prefs.store.set(456.0, forKey: "close.after")
+        XCTAssertEqual(browser.closeAfter, 123)
+        XCTAssertEqual(other.closeAfter, 456)
+        browser.prefs.tabLife = .never
+        XCTAssertNil(browser.closeAfter)
+    }
+
     private func tab(_ url: String, privateMode: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()

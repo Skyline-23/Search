@@ -31,7 +31,7 @@ extension Browser {
     /// `close.after` in seconds stands in for the chosen time, for the tests.
     var closeAfter: TimeInterval? {
         guard let chosen = prefs.tabLife.interval else { return nil }
-        let set = Store.settings.double(forKey: "close.after")
+        let set = prefs.store.double(forKey: "close.after")
         return set > 0 ? set : chosen
     }
 

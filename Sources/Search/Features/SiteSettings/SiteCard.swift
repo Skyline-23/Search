@@ -635,8 +635,8 @@ struct SiteCard: View {
     /// and only under Settings › Auto-play's Stop Media with Sound: Never
     /// lets no site play, and Allow All lets every one.
     @ViewBuilder private var sound: some View {
-        if !tab.shy, !Store.settings.bool(forKey: Preferences.waitsKey),
-           !Store.settings.bool(forKey: Preferences.soundKey),
+        if !tab.shy, !browser.defaults.bool(forKey: Preferences.waitsKey),
+           !browser.defaults.bool(forKey: Preferences.soundKey),
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
            let host = url.host() {
             Sound(host: host, policy: Autoplay(settings: browser.defaults))
