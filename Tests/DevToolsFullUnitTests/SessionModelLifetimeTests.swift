@@ -6,8 +6,10 @@ final class SessionModelLifetimeTests: XCTestCase {
     func testClosingOneInspectionReleasesItsCachesAndNeverRepopulatesThem() {
         let left = DeveloperSessionModels()
         let right = DeveloperSessionModels()
-        weak var history = left.history
-        weak var document = left.quickSource
+        weak var history: DeveloperPerformanceHistoryStore?
+        weak var document: DeveloperQuickSource?
+        history = left.history
+        document = left.quickSource
         XCTAssertTrue(history === left.history)
         XCTAssertTrue(document === left.quickSource)
         let other = right.history

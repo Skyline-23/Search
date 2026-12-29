@@ -9,6 +9,8 @@ import SwiftUI
 /// `rows`), and each row's text is built once per node change.
 @MainActor
 final class DeveloperDOMTreeModel: ObservableObject {
+    let rowCounter = DeveloperDOMRowCounter()
+
     struct Row: Identifiable, Equatable {
         let node: DeveloperToolsSession.DOMNode
         let depth: Int
@@ -398,6 +400,7 @@ struct DeveloperDOMRowActions {
 /// wraps it in `.equatable()`, so a session update that leaves a row as it
 /// was doesn't evaluate the row again.
 struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
+    let rowCounter: DeveloperDOMRowCounter
     let row: DeveloperDOMTreeModel.Row
     let line: AttributedString
     let found: Bool
@@ -444,7 +447,7 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
     }
 
     var body: some View {
-        DeveloperDOMRowCounter.rendered += 1
+        rowCounter.rendered += 1
         return HStack(alignment: .top, spacing: 1) {
             disclosure
             text
@@ -716,8 +719,8 @@ extension View {
 /// Counts tree row bodies evaluated (plain and interactive), so tests can
 /// check that only rows near the viewport are rendered.
 @MainActor
-enum DeveloperDOMRowCounter {
-    static var rendered = 0
+final class DeveloperDOMRowCounter {
+    var rendered = 0
 }
 
 /// A tree row's width in the tree's two-way scroll view. Unwrapped, a row

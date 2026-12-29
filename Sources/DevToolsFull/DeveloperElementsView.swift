@@ -463,6 +463,7 @@ struct DeveloperDOMTreeView: View {
         let line = tree.line(for: row)
         let marked = found ? DeveloperDOMTreeModel.marked(line, searchedFor) : nil
         return DeveloperDOMPlainRow(
+            rowCounter: tree.rowCounter,
             row: row, line: marked ?? line, found: found && marked == nil,
             hidden: elements.hidden.contains(row.id), layout: layoutBadge(row),
             badges: badges(for: row.node),
@@ -488,7 +489,7 @@ struct DeveloperDOMTreeView: View {
     /// The selected or edited row: attributes are separate pieces there, so
     /// double-clicking one edits it, and wrapping flows them.
     private func interactiveRow(_ row: Row) -> some View {
-        DeveloperDOMRowCounter.rendered += 1
+        tree.rowCounter.rendered += 1
         return nodeRow(row)
     }
 

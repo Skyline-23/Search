@@ -1,22 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Drawer tools another part of DevTools provides, by tool: Sources'
-/// Search across all files registers itself here, so the drawer hosts it
-/// without depending on it.
-@MainActor
-enum DeveloperDrawerTools {
-    private static var builders: [DeveloperDrawerTool: (DeveloperToolsSession) -> AnyView] = [:]
-
-    static func register(_ tool: DeveloperDrawerTool, _ build: @escaping (DeveloperToolsSession) -> AnyView) {
-        builders[tool] = build
-    }
-
-    static func view(_ tool: DeveloperDrawerTool, for session: DeveloperToolsSession) -> AnyView? {
-        builders[tool]?(session)
-    }
-}
-
 /// Chrome DevTools' drawer (Esc): a second tab strip under whichever panel
 /// is shown, with the Console, Search, Rendering, Sensors, Network
 /// conditions and request blocking, and More tools for the rest.
@@ -130,11 +114,7 @@ struct DeveloperDrawerView: View {
                 DeveloperConsoleView(session: session)
             }
         case .tool(.search):
-            if let view = DeveloperDrawerTools.view(.search, for: session) {
-                view
-            } else {
-                DeveloperSourcesSearchView(session: session) { shell.closeDrawerTab(.tool(.search)) }
-            }
+            DeveloperSourcesSearchView(session: session) { shell.closeDrawerTab(.tool(.search)) }
         case .tool(.networkConditions): DeveloperNetworkConditionsView(session: session, tools: session.networkTools)
         case .tool(.requestBlocking):
             DeveloperNetworkBlockingView(tools: session.networkTools, requests: session.requests) {
