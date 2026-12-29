@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf_tools  # noqa: E402
 import split_view as sv  # noqa: E402
 
-sv.use("busy-tabs")
+sv.use(f"busy-tabs-{os.getpid()}")
 if os.environ.get("PERF_APP"):
     sv.APP = os.environ["PERF_APP"]
 
@@ -97,8 +97,10 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=ticking, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
+    sidebar = "--strip" not in sys.argv
+    if Path(sv.SUPPORT).exists() or sv.pids():
+        raise RuntimeError("This test world is already in use")
     try:
-        sv.setup(sidebar="--strip" not in sys.argv)
         os.makedirs(sv.SUPPORT, exist_ok=True)
         # Beside the tab in front, so their rows are on screen; --away: at the
         # other end of the column, scrolled out of it.
@@ -108,7 +110,9 @@ def main():
         busy = [i for i, name in enumerate(names) if name.startswith("busy")]
         json.dump({"tabs": [{"url": f"{base}/{name}", "title": name} for name in names], "active": n - 1},
                   open(f"{sv.SUPPORT}/session.json", "w"))
-        sv.launch()
+        sv.launch(arguments=sv.probe_arguments(sidebar=sidebar))
+        if not sv.pids() or sv.cmd({"do": "probe"})["sidebar"] != sidebar:
+            raise RuntimeError("Could not verify the test window and tab layout")
         sv.cmd({"do": "resize", "width": 1280, "height": 820, "steps": 1})
         time.sleep(2)
         for i in busy + [n - 1]:
@@ -142,10 +146,12 @@ def main():
                     "appMinstrPerSec": round(app["instr"] / out["secs"] / 1e6, 1),
                     "webCpuPct": round(sum(p["cpu_ms"] for p in web) / out["secs"] / 10, 2),
                     "tabsToldPerSec": round(passes["tabsTold"] / 3, 1), "windowTold": len(passes["browserTold"]),
+                    "footprintMiB": app["mb"],
+                    "webFootprintMiB": round(sum(p["mb"] for p in web), 1),
+                    "longestMs": max((p["ms"] for p in passes["passes"]), default=None),
                     "drawn": drawn}), flush=True)
         mode = "none"
     finally:
-        sv.quit()
         sv.finish()
 
 

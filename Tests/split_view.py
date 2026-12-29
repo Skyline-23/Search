@@ -155,7 +155,15 @@ def setup(**prefs):
     time.sleep(1); wipe()
     for k in ["bench", "welcomed"]: subprocess.run(["defaults", "write", SUITE, k, "-bool", "true"])
     for k, v in prefs.items(): subprocess.run(["defaults", "write", SUITE, k, "-bool", "true" if v else "false"])
-def launch(link=None, measure=False, env=None):
+def probe_arguments(**prefs):
+    """Pass typed switches straight to the test process. A fresh domain
+    need not wait for the preferences daemon to see writes from defaults."""
+    result = ["--args"]
+    for key, flag in dict(bench=True, welcomed=True, **prefs).items():
+        result.extend(["-" + key, "<true/>" if flag else "<false/>"])
+    return result
+
+def launch(link=None, measure=False, env=None, arguments=()):
     """Started hidden; with `link`, handed it to launch with, where the
     Apple Event would be (SEARCH_LINK, see Links.swift). With `measure`,
     hidden pages are slowed as in the shipped browser (SEARCH_MEASURE);
@@ -165,7 +173,7 @@ def launch(link=None, measure=False, env=None):
     handed = ["--env", f"SEARCH_LINK={link}"] if link else []
     if measure: handed += ["--env", "SEARCH_MEASURE=1"]
     for k, v in (env or {}).items(): handed += ["--env", f"{k}={v}"]
-    subprocess.run(["open", "-n", "-g", "-j", "--env", f"SEARCH_PROBE={W}", *handed, APP])
+    subprocess.run(["open", "-n", "-g", "-j", "--env", f"SEARCH_PROBE={W}", *handed, APP, *arguments], check=True)
     for _ in range(150):
         if os.path.exists(SOCK): break
         time.sleep(0.1)
