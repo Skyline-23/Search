@@ -398,13 +398,14 @@ private final class FullScreenTurn {
 
 extension Browser {
     /// Profiles in one window, in a window it applies to.
-    var merges: Bool { OneWindow.on && regularWindow }
+    var merges: Bool { prefs.profilesInOneWindow && profileStores.profiles.several && regularWindow }
 
     /// Every space this window can go to, in order: its profile's, and with
     /// profiles in one window every profile's, profile by profile.
     var everySpace: [Space] {
         guard merges else { return spaces }
-        return Profiles.shared.list.flatMap { $0.id == profileID ? spaces : Spaces.read(profile: $0.id) }
+        let rows = windows.spaceRows.fresh()
+        return profileStores.profiles.list.flatMap { $0.id == profileID ? spaces : rows[$0.id] ?? [] }
     }
 
     /// The spaces the row of space buttons shows: this profile's, or, with
@@ -414,14 +415,14 @@ extension Browser {
         guard prefs.spaceButtonsEveryProfile, merges else { return spaces }
         // everySpace's list, but the other profiles' from what was last read:
         // the row is drawn on every hover, and everySpace reads the file.
-        return Profiles.shared.list.flatMap { $0.id == profileID ? spaces : Spaces.cached(profile: $0.id) }
+        return profileStores.profiles.list.flatMap { $0.id == profileID ? spaces : windows.spaceRows.spaces(for: $0.id) }
     }
 
     /// With profiles in one window, the profile before this window's (-1) or
     /// after it (1), in the order of the list; nil at either end.
     func profileBeyond(_ step: Int) -> UUID? {
         guard merges else { return nil }
-        let list = Profiles.shared.list
+        let list = profileStores.profiles.list
         guard let at = list.firstIndex(where: { $0.id == profileID }), list.indices.contains(at + step) else { return nil }
         return list[at + step].id
     }

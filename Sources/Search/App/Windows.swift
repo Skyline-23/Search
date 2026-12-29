@@ -300,6 +300,7 @@ final class SceneSlot: WindowSlot {
 @MainActor
 final class Browsers {
     let pins: PinLibrary
+    let spaceRows: SpaceRows
     private(set) lazy var liveFolders = LiveFolders(library: pins) { [weak self] in
         self?.application.preferences.showsPinFolders ?? false
     }
@@ -311,9 +312,10 @@ final class Browsers {
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 
-    init(pins: PinLibrary, records: WindowRecords? = nil, sessions: SessionRows = .disk,
+    init(pins: PinLibrary, spaceRows: SpaceRows? = nil, records: WindowRecords? = nil, sessions: SessionRows = .disk,
          application: @escaping @MainActor () -> AppDependencies) {
         self.pins = pins
+        self.spaceRows = spaceRows ?? Shared.spaceRows
         self.records = records ?? .disk
         self.sessions = sessions
         build = application

@@ -119,61 +119,23 @@ enum Spaces {
 
     private static var file: URL { Store.file("spaces.json") }
 
-    /// Every space of every profile, in the order the user arranged them —
-    /// made on the spot if there is no list yet. The first space is the
-    /// profile's home, not necessarily the leftmost one: it can be moved.
-    static func read() -> [Space] {
-        let saved = saved()
-        guard !saved.isEmpty else { return [Space.first()] }
-        var foundHome = false
-        var spaces = saved.compactMap { space -> Space? in
-            var space = space
-            if space.isFirst {
-                // Keep the old reader's repair of a damaged list, without
-                // moving the first home entry away from its chosen place.
-                guard !foundHome else { return nil }
-                foundHome = true
-                space.profile = nil
-            }
-            return space
-        }
-        // The first space is the store and session there were before
-        // spaces. A file without it still has to leave that home reachable,
-        // once the profile's other spaces are restored — unless it was
-        // deleted, and Personal's home is another space of the list now.
-        let home = home(of: Profile.personalID)
-        if !spaces.contains(where: \.isFirst), home == Space.firstID || !spaces.contains(where: { $0.id == home }) {
-            spaces.insert(Space.first(), at: 0)
-        }
-        if keepsOrder(in: saved) { return spaces }
-        return spaces.filter(\.isFirst) + spaces.filter { !$0.isFirst }
+    static func layout() -> SpaceLayout {
+        let spaces = saved()
+        return SpaceLayout(saved: spaces, profiles: spaces.isEmpty ? [] : Profiles.read(),
+                           moved: Store.settings.bool(forKey: "spaces.orderKept"))
     }
 
-    /// One profile's spaces in their saved order: what a window of that
-    /// profile shows, and all it shows.
-    static func read(profile: UUID) -> [Space] {
-        let saved = saved()
-        let mine = read().filter { $0.profileID == profile }
-        guard !keepsOrder(in: saved) else { return mine }
-        let home = home(of: profile, or: mine.first?.id)
-        return mine.filter { $0.id == home } + mine.filter { $0.id != home }
-    }
+    static func read() -> [Space] { layout().all }
 
-    /// read(profile:) as it last came back, until the list is next written:
-    /// for the row of every profile's spaces (Browser.buttonSpaces), drawn
-    /// far more often than the file changes.
-    @MainActor private static var readByProfile: [UUID: [Space]] = [:]
+    static func read(profile: UUID) -> [Space] { layout().spaces(for: profile) }
 
     @MainActor static func cached(profile: UUID) -> [Space] {
-        if let list = readByProfile[profile] { return list }
-        let list = read(profile: profile)
-        readByProfile[profile] = list
-        return list
+        Shared.spaceRows.spaces(for: profile)
     }
 
-    /// A profile made, deleted or given another home: its spaces may come
-    /// in another order, with nothing written to the list itself.
-    @MainActor static func forgetCached() { readByProfile = [:] }
+    /// A profile made, deleted or given another home can change the
+    /// order without a write to the spaces file.
+    @MainActor static func forgetCached() { Shared.spaceRows.invalidate() }
 
     /// spaces.json as it is. One that is there but doesn't read is not no
     /// spaces (idea 1458): read as none, every space but the first was gone
@@ -185,21 +147,6 @@ enum Spaces {
         if let list = try? JSONDecoder().decode([Space].self, from: data) { return list }
         let kept = Store.recover(file) { (try? JSONDecoder().decode([Space].self, from: $0)) != nil }
         return kept.flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
-    }
-
-    /// Whether a spaces.json carries the user's order. A move made now marks
-    /// it. A move made by an older Search is also recognised: within each
-    /// profile's block, its home away from the front could only have been
-    /// written by that move. Older untouched files still read home first.
-    private static func keepsOrder(in spaces: [Space]) -> Bool {
-        if Store.settings.bool(forKey: "spaces.orderKept") { return true }
-        for profile in Set(spaces.map(\.profileID)) {
-            let block = spaces.filter { $0.profileID == profile }
-            guard let first = block.first else { continue }
-            let home = home(of: profile, or: first.id)
-            if first.id != home { return true }
-        }
-        return false
     }
 
     /// A profile's home as profiles.json has it: for Personal the first
@@ -217,7 +164,7 @@ enum Spaces {
         if (try? data.write(to: file, options: .atomic)) != nil { Backups.wrote(file, data) }
         MainActor.assumeIsolated {
             known = Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            readByProfile = [:]
+            forgetCached()
         }
         // Every window's list follows (see Browser.init).
         NotificationCenter.default.post(name: changed, object: spaces)
