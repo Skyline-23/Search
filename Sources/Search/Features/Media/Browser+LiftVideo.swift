@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 extension Browser {
@@ -315,7 +316,7 @@ extension Browser {
         if let frame { tab.web.evaluateInSearch(Isolate.off, in: frame) }
         tab.web.evaluateInSearch(Isolate.off)
         guard playback.landed != nil else { return }
-        playback.landing.watch(tab.web, within: 1.5) { [weak self, weak tab] in
+        playback.landingReceipt = playback.landing.watch(tab.web, within: 1.5).sink { [weak self, weak tab] in
             guard let self, let landed = self.playback.landed else { return }
             self.playback.landed = nil
             tab?.uncover(landed.picture)

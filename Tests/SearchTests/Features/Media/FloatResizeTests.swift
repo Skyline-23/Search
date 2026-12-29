@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import WebKit
 import XCTest
 @testable import Search
 
@@ -184,6 +186,32 @@ final class FloatResizeTests: XCTestCase {
         XCTAssertEqual(large.height, 400, accuracy: 0.01)
         XCTAssertEqual(large.maxX, was.maxX, accuracy: 0.01)
         XCTAssertEqual(large.minY, was.minY, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testAReplacementAndADropCancelOnlyTheirOwnCovers() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        let settling = Settling()
+        var revealed: [Int] = []
+        var subscriptions = Set<AnyCancellable>()
+        settling.watch(web, within: 2).sink { revealed.append(1) }.store(in: &subscriptions)
+        settling.watch(web, within: 2).sink { revealed.append(2) }.store(in: &subscriptions)
+        settling.stop()
+        settling.watch(web, within: 2).sink { revealed.append(3) }.store(in: &subscriptions)
+        settling.end()
+        settling.end()
+        XCTAssertEqual(revealed, [3])
+
+        let timeout = expectation(description: "A page that has not drawn is uncovered at the limit")
+        settling.watch(web, within: 0).sink {
+            revealed.append(4)
+            timeout.fulfill()
+        }.store(in: &subscriptions)
+        await fulfillment(of: [timeout], timeout: 2)
+        XCTAssertEqual(revealed, [3, 4])
+        subscriptions.removeAll()
     }
 
     @MainActor

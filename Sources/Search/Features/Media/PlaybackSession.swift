@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 /// The media session keeps track of lifted frames and their destination during
@@ -28,4 +29,5 @@ final class PlaybackSession {
     /// The tab covered now, and with what, until its page has settled.
     var landed: (tab: Tab.ID, picture: NSImage)?
     let landing = Settling()
+    var landingReceipt: AnyCancellable?
 }

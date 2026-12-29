@@ -54,6 +54,7 @@ final class Float {
     /// itself in one corner, and then the video jumped to fill it.
     private var cover: NSView?
     private let settling = Settling()
+    private var reveal: AnyCancellable?
 
     /// Whether the cover is up, and whether it shows a frame of the video
     /// (see `film float` in Bench.swift).
@@ -322,17 +323,12 @@ final class Float {
         // Kept once a move or a resize is over, not on each step of one: at
         // the end of a resize by its edges, as it closes (see drop), and as
         // the app quits with it open, which closes nothing.
-        let keep: (Notification.Name, AnyObject) -> NSObjectProtocol = { name, object in
-            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    if let frame = self?.restingFrame { self?.remembered = frame }
-                }
+        let center = NotificationCenter.default
+        keeping = center.publisher(for: NSWindow.didEndLiveResizeNotification, object: panel)
+            .merge(with: center.publisher(for: NSApplication.willTerminateNotification, object: NSApp))
+            .sink { [weak self] _ in
+                if let frame = self?.restingFrame { self?.remembered = frame }
             }
-        }
-        keeping = [
-            keep(NSWindow.didEndLiveResizeNotification, panel),
-            keep(NSApplication.willTerminateNotification, NSApp),
-        ]
         panel.minSize = NSSize(width: 260, height: 146)
 
         // At the size the window opens at. Built at the default size and
@@ -404,7 +400,7 @@ final class Float {
         if let web = page as? WKWebView {
             let zoom = max(web.pageZoom, 0.1)
             web.evaluateInSearch(Isolate.fits(width: spot.width / zoom, height: spot.height / zoom))
-            settling.watch(web, within: 0.8) { [weak self] in self?.uncover() }
+            reveal = settling.watch(web, within: 0.8).sink { [weak self] in self?.uncover() }
         } else {
             uncover()
         }
@@ -466,7 +462,7 @@ final class Float {
         }
     }
 
-    private var keeping: [NSObjectProtocol] = []
+    private var keeping: AnyCancellable?
 
     /// Where the window is, or was before it was docked at a side: a docked
     /// window is kept as it was, not as the sliver it is.
@@ -482,10 +478,10 @@ final class Float {
     func drop() {
         guard let panel else { return }
         settling.stop()
+        reveal = nil
         cover = nil
         if let frame = restingFrame { remembered = frame }
-        keeping.forEach(NotificationCenter.default.removeObserver)
-        keeping = []
+        keeping = nil
         ticker?.invalidate()
         ticker = nil
         (page as? WKWebView)?.allowsMagnification = true
@@ -1486,61 +1482,56 @@ private final class Panel: NSPanel {
 /// something changes; and whatever it says, the wait is over at the limit.
 @MainActor
 final class Settling {
-    private var clock: Timer?
-    private var then: (() -> Void)?
+    private var clock: AnyCancellable?
+    private var check: AnyCancellable?
+    private var finished: PassthroughSubject<Void, Never>?
     private var asking = false
     private var drawn = false
 
-    func watch(_ web: WKWebView, within limit: TimeInterval, then: @escaping () -> Void) {
+    func watch(_ web: WKWebView, within limit: TimeInterval) -> AnyPublisher<Void, Never> {
         stop()
-        self.then = then
+        let finished = PassthroughSubject<Void, Never>()
+        self.finished = finished
         let began = CACurrentMediaTime()
-        let clock = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self, weak web] timer in
-            MainActor.assumeIsolated {
-                guard let self, self.clock === timer else { return }
+        // Common modes keep a landing moving while a button is held down.
+        clock = Timer.publish(every: 1.0 / 60, tolerance: 0, on: .main, in: .common)
+            .autoconnect().sink { [weak self, weak web] _ in
+                guard let self else { return }
                 guard let web, CACurrentMediaTime() - began < limit else { return self.end() }
-                // The page is drawn as it will stay: only the videos' own
-                // pictures are left to catch up, which this side can see.
                 if self.drawn {
-                    if Settling.picturesFit(web) { self.end() }
-                    return
-                }
-                guard !self.asking else { return }
-                self.asking = true
-                web.evaluateInSearch(Isolate.settled) { answer in
-                    MainActor.assumeIsolated {
-                        guard self.clock === timer else { return }
-                        guard (answer as? Bool) == true else {
-                            self.asking = false
-                            return
-                        }
-                        // Laid out as it will stay, and drawn so by the page;
-                        // over once that frame is on screen too, video and
-                        // all. Nothing more is asked meanwhile.
-                        Settling.afterDrawing(web) {
-                            guard self.clock === timer else { return }
-                            self.drawn = true
-                            if Settling.picturesFit(web) { self.end() }
-                        }
-                    }
+                    if Self.picturesFit(web) { self.end() }
+                } else if !self.asking {
+                    self.checkDrawing(web)
                 }
             }
-        }
-        // Common modes: a landing begun by a click in the floating window is
-        // still waited for while the pointer holds something down.
-        RunLoop.main.add(clock, forMode: .common)
-        self.clock = clock
+        return finished.eraseToAnyPublisher()
     }
 
-    /// Once the page's view has shown what the page has drawn so far: WebKit
-    /// draws in the page's own process and hands it to this one a moment
-    /// later. At once where WebKit has no way to say.
-    private static func afterDrawing(_ web: WKWebView, _ then: @escaping () -> Void) {
-        let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
-        guard web.responds(to: selector) else { return then() }
-        typealias Call = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
-        unsafeBitCast(web.method(for: selector), to: Call.self)(web, selector) {
-            MainActor.assumeIsolated { then() }
+    /// One question at a time. Once the page has settled, wait for that
+    /// presentation and its video layers instead of asking it again.
+    private func checkDrawing(_ web: WKWebView) {
+        asking = true
+        check = web.evaluation(Isolate.settled)
+            .flatMap { [weak web] answer -> AnyPublisher<Bool, Never> in
+                guard let web, answer as? Bool == true else { return Just(false).eraseToAnyPublisher() }
+                return Self.afterDrawing(web).map { true }.eraseToAnyPublisher()
+            }
+            .sink { [weak self, weak web] presented in
+                guard let self else { return }
+                self.asking = false
+                self.drawn = presented
+                if presented, let web, Self.picturesFit(web) { self.end() }
+            }
+    }
+
+    private static func afterDrawing(_ web: WKWebView) -> Future<Void, Never> {
+        Future { resolve in
+            let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+            guard web.responds(to: selector) else { return resolve(.success(())) }
+            typealias Call = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
+            unsafeBitCast(web.method(for: selector), to: Call.self)(web, selector) {
+                MainActor.assumeIsolated { resolve(.success(())) }
+            }
         }
     }
 
@@ -1570,18 +1561,21 @@ final class Settling {
 
     /// Over now, whatever the page says: what was waiting is done.
     func end() {
-        let then = self.then
-        stop()
-        then?()
+        finish(reveal: true)
     }
 
-    /// Over, and nothing done: whatever was covered went with its window.
-    func stop() {
-        clock?.invalidate()
+    /// A dropped window no longer has a cover to reveal.
+    func stop() { finish(reveal: false) }
+
+    private func finish(reveal: Bool) {
+        let signal = finished
+        finished = nil
         clock = nil
-        then = nil
+        check = nil
         asking = false
         drawn = false
+        if reveal { signal?.send(()) }
+        signal?.send(completion: .finished)
     }
 }
 

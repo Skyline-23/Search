@@ -91,6 +91,14 @@ extension WKWebView {
         }
     }
 
+    func evaluation(_ script: String, in frame: WKFrameInfo? = nil) -> Future<Any?, Never> {
+        Future { resolve in
+            self.evaluateJavaScript(script, in: frame, in: Web.world) { result in
+                resolve(.success(try? result.get()))
+            }
+        }
+    }
+
     /// A WebKit call begins now and publishes one result. Its arguments
     /// are handed straight to WebKit and aren't stored by subscribers.
     func callResult(_ body: String, arguments: [String: Any], in frame: WKFrameInfo? = nil) -> Future<Any?, Never> {
