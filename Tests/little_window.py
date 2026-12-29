@@ -16,10 +16,9 @@ Search reads a shortcut from the key, so the US key's code for ⌘= is ⌘- on
 a French keyboard. A check whose key the layout types only with ⇧ or ⌥
 ([ and ] on AZERTY) is skipped, and says so.
 
-Copying writes the Mac's pasteboard; the text on it before is put back.
+Copying uses a private pasteboard for this run.
 """
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -29,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
+from clipboard_probe import ProbeClipboard  # noqa: E402
 import keyboard  # noqa: E402
 
 sv.use("little-tests")
@@ -68,7 +68,7 @@ def key_in_little(chars):
     return code is not None
 def unpressable(chars, checks):
     print(f"  skip  {checks}: no key types {chars} on this keyboard layout")
-def paste(): return subprocess.run(["pbpaste"], capture_output=True, text=True).stdout
+def paste(): return clipboard.paste()
 def windows(**f): return sv.cmd({"do": "windows", **f})
 def records(): return json.load(open(f"{sv.SUPPORT}/windows.json"))
 def real(url):
@@ -91,19 +91,12 @@ def kept_rows(): return [u for r in records()[1:] for shape in r.get("rows", {})
 
 def launch_with(link):
     """sv.launch, handed a link to launch with."""
-    if os.path.exists(sv.SOCK): os.remove(sv.SOCK)
-    before = sv.running()
-    subprocess.run(["open", "-n", "-g", "-j", "--env", f"SEARCH_PROBE={sv.W}", "--env", f"SEARCH_LINK={link}", sv.APP])
-    for _ in range(150):
-        if os.path.exists(sv.SOCK): break
-        time.sleep(0.1)
-    time.sleep(2)
-    sv.started.update((sv.running() - before) & sv.holding())
+    sv.launch(link=link, env=clipboard.env)
 
 
-saved = subprocess.run(["pbpaste"], capture_output=True).stdout
+clipboard = ProbeClipboard()
 try:
-    sv.setup(); sv.launch()
+    sv.setup(); sv.launch(env=clipboard.env)
 
     # Small windows off, as they are unless turned on: no Open in Small
     # Window in the Tabs menu (nor in a tab's menu, built the same way).
@@ -130,7 +123,7 @@ try:
     # ⌘⇧C: this page's address, said at the window's foot — not the tab
     # behind it in the browser's window, which the menu would copy.
     little(f"{sv.BASE}/copied"); time.sleep(2)
-    subprocess.run(["pbcopy"], input=b"before")
+    clipboard.copy("before")
     typed("c", "cmd", "shift")
     t.ok("⌘⇧C copies the small window's address", paste() == f"{sv.BASE}/copied", paste())
     t.ok("⌘⇧C says so in the small window", little("look")["said"] == "Address copied", little("look"))
@@ -262,7 +255,7 @@ try:
     t.ok("with the page in the row", any(f"{sv.BASE}/linked" in w["tabs"] for w in st["windows"]), st["windows"])
     sv.quit()
     subprocess.run(["defaults", "write", sv.SUITE, "links.little", "-bool", "false"])
-    sv.launch()
+    sv.launch(env=clipboard.env)
     st = windows()
     t.ok("a plain launch after: all three windows, their pages", len(st["windows"]) == 3
          and any(f"{sv.BASE}/two" in w["tabs"] for w in st["windows"])
@@ -272,21 +265,31 @@ try:
     # still gets a small window of its own.
     def tabs(): return sv.cmd({"do": "tabs"})["tabs"]
     def active(): return next((x["url"] for x in tabs() if x["active"]), "")
+    def open_behind():
+        # Only a normal tab can be reused (#2864). The bench's "open"
+        # makes an automation tab, deliberately excluded from this search.
+        target = real(opened)
+        real(f"{sv.BASE}/in-front")
+        return target
+
+    def reused(target):
+        return any(x["active"] and x["id"] == target and x["url"] == opened for x in tabs())
+
     opened = f"{sv.BASE}/open"
-    sv.setup(**{"links.little": True}); sv.launch()
+    sv.setup(**{"links.little": True}); sv.launch(env=clipboard.env)
     t.ok("small windows on: Open in Small Window in the Tabs menu", "Open in Small Window" in tabs_menu(), tabs_menu())
-    sv.cmd({"do": "open", "url": opened}); time.sleep(1.5)
+    target = open_behind()
     windows(action="link", url=opened); time.sleep(0.5)
     t.ok("off: a link to an open page gets a small window", little("look")["littles"] == [opened], little("look"))
 
     # On: that link goes to its tab, and a page open nowhere still gets a
     # small window, which the same link again brings forward.
-    sv.setup(**{"links.little": True, "links.little.tabs": True}); sv.launch()
-    sv.cmd({"do": "open", "url": opened}); time.sleep(1.5)
+    sv.setup(**{"links.little": True, "links.little.tabs": True}); sv.launch(env=clipboard.env)
+    target = open_behind()
     t.ok("the page opens behind", active() != opened, tabs())
     windows(action="link", url=opened); time.sleep(0.5)
     st = little("look")
-    t.ok("on: a link to an open page goes to its tab", active() == opened, tabs())
+    t.ok("on: a link to an open page goes to its tab", reused(target), tabs())
     t.ok("with no small window", st["littles"] == [], st["littles"])
     elsewhere = f"{sv.BASE}/elsewhere"
     windows(action="link", url=elsewhere); time.sleep(1.5)
@@ -296,14 +299,22 @@ try:
     t.ok("the same link again brings that small window, not a second",
          st["littles"] == [elsewhere] and st["fronted"] == elsewhere, st)
 
+    # An automation tab on the requested page must not be taken over.
+    scripted = f"{sv.BASE}/script"
+    sv.cmd({"do": "open", "url": scripted})
+    t.ok("the script has its own tab", until(lambda: any(x["bench"] and x["url"] == scripted for x in tabs())))
+    windows(action="link", url=scripted)
+    t.ok("a script's tab is left alone", until(lambda: scripted in little("look")["littles"])
+         and active() == opened, little("look"))
+
     # With small windows off too: a link to an open page goes to its tab
     # rather than a second tab, and one open nowhere still gets a new tab.
-    sv.setup(**{"links.little": False, "links.little.tabs": True}); sv.launch()
-    sv.cmd({"do": "open", "url": opened}); time.sleep(1.5)
+    sv.setup(**{"links.little": False, "links.little.tabs": True}); sv.launch(env=clipboard.env)
+    target = open_behind()
     before = len(tabs())
     t.ok("tabs: the page opens behind", active() != opened, tabs())
     windows(action="link", url=opened); time.sleep(0.5)
-    t.ok("tabs: a link to an open page goes to its tab", active() == opened, tabs())
+    t.ok("tabs: a link to an open page goes to its tab", reused(target), tabs())
     t.ok("tabs: with no second tab", len(tabs()) == before, tabs())
     windows(action="link", url=elsewhere); time.sleep(1.5)
     t.ok("tabs: a page open nowhere gets a new tab", active() == elsewhere and len(tabs()) == before + 1, tabs())
@@ -314,7 +325,7 @@ try:
     # with the same address left in the row there (Browser.dropLifted).
     def entries(space): return [e for e in sv.session(space)["tabs"] if e["url"].startswith(sv.BASE)]
     def twins(space): return [e for e in entries(space) if e["url"] == twin]
-    sv.setup(**{"spaces": True, "links.little": True}); sv.launch()
+    sv.setup(**{"spaces": True, "links.little": True}); sv.launch(env=clipboard.env)
     sv.cmd({"do": "space", "action": "new", "name": "Two"}); time.sleep(0.5)
     sv.cmd({"do": "space", "action": "go", "index": 2}); time.sleep(0.8)
     two = next(x["id"] for x in sv.cmd({"do": "space"})["spaces"] if x["name"] == "Two")
@@ -382,7 +393,7 @@ try:
     sv.cmd({"do": "space", "action": "go", "index": 2}); time.sleep(0.8)
     back = real(f"{sv.BASE}/comeback"); time.sleep(1.5)
     sv.cmd({"do": "little", "what": "lift", "id": back}); time.sleep(0.5)
-    sv.quit(); sv.launch()
+    sv.quit(); sv.launch(env=clipboard.env)
     sv.cmd({"do": "space", "action": "go", "index": 2}); time.sleep(1)
     row = [x.get("url") for x in sv.cmd({"do": "tabs"})["tabs"]]
     t.ok("quit with a tab lifted: back in its space's row after a relaunch",
@@ -402,7 +413,7 @@ try:
     # first keeps its rows in windows.json (Windows.save), and the page is
     # written there too. Small windows off here, so the link is a tab in
     # the window in front; the bench lifts it all the same.
-    sv.setup(); sv.launch()
+    sv.setup(); sv.launch(env=clipboard.env)
     windows(action="new"); windows(action="front", n=2); time.sleep(0.5)
     other = f"{sv.BASE}/second-window"
     windows(action="link", url=other)
@@ -414,7 +425,7 @@ try:
 
     sv.quit()
     t.ok("quit: the second window's record has the lifted page", other in kept_rows(), records())
-    sv.launch()
+    sv.launch(env=clipboard.env)
     st = windows()
     t.ok("relaunch: back in the second window's row", any(other in w["tabs"] for w in st["windows"]), st["windows"])
 
@@ -441,12 +452,12 @@ try:
          (open_before, len(windows()["windows"]), little("look")["littles"]))
     t.ok("and the window that stayed wrote it down", orphan in json.dumps(records()) + json.dumps(sv.session()),
          (records(), sv.session()))
-    sv.quit(); sv.launch()
+    sv.quit(); sv.launch(env=clipboard.env)
     t.ok("after a quit, it is in the window that stayed", any(orphan in w["tabs"] for w in windows()["windows"]), windows()["windows"])
 
     # Its space deleted while it is out: a quit writes it into the space on
     # screen, not into a space that is gone.
-    sv.setup(**{"spaces": True}); sv.launch()
+    sv.setup(**{"spaces": True}); sv.launch(env=clipboard.env)
     sv.cmd({"do": "space", "action": "new", "name": "Gone"}); time.sleep(0.5)
     sv.cmd({"do": "space", "action": "go", "index": 2}); time.sleep(0.8)
     stray = f"{sv.BASE}/stray"
@@ -454,7 +465,7 @@ try:
     sv.cmd({"do": "little", "what": "lift", "id": lifted}); time.sleep(0.5)
     sv.cmd({"do": "space", "action": "delete"}); time.sleep(1)
     t.ok("its space deleted: the small window stays", little("look")["littles"] == [stray], little("look")["littles"])
-    sv.quit(); sv.launch()
+    sv.quit(); sv.launch(env=clipboard.env)
     t.ok("after a quit, it is in the space on screen", stray in [x.get("url") for x in sv.cmd({"do": "tabs"})["tabs"]],
          sv.cmd({"do": "tabs"})["tabs"])
 
@@ -481,6 +492,6 @@ try:
     sv.cmd({"do": "little", "what": "key", "chars": "\uf702", "code": 123})
     t.ok("⌘← with nothing being typed is Back", until(lambda: little("look")["pages"] == [f"{sv.BASE}/first"]), little("look")["pages"])
 finally:
-    subprocess.run(["pbcopy"], input=saved)
+    clipboard.close()
     t.done(); sv.finish()
 sys.exit(1 if t.failed else 0)
