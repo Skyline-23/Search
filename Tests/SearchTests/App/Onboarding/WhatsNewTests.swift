@@ -114,9 +114,7 @@ final class WhatsNewTests: XCTestCase {
         let suite = "whatsnew-note-\(UUID().uuidString)"
         let store = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { store.removePersistentDomain(forName: suite) }
-        let prefs = Shared.prefs
-        let before = prefs.updateNote
-        defer { prefs.updateNote = before }
+        let prefs = isolatedPreferences(store: store)
         let release = WhatsNew.Release(version: "9.9.9")
         // Default: on, with nothing stored.
         prefs.updateNote = true
@@ -133,7 +131,7 @@ final class WhatsNewTests: XCTestCase {
     }
 
     func testNoteDefaultIsOn() throws {
-        let store = try XCTUnwrap(UserDefaults(suiteName: "whatsnew-default-\(UUID().uuidString)"))
+        let store = isolatedSettings()
         XCTAssertNil(store.object(forKey: Preferences.updateNoteKey))
         XCTAssertEqual(store.object(forKey: Preferences.updateNoteKey) as? Bool ?? true, true)
         XCTAssertEqual(WhatsNewCard.stopLabel, "Don't show this after updates")
@@ -170,7 +168,7 @@ final class WhatsNewTests: XCTestCase {
     }
 
     func testDotUntilOpened() throws {
-        let store = try XCTUnwrap(UserDefaults(suiteName: "whatsnew-dot-\(UUID().uuidString)"))
+        let store = isolatedSettings()
         XCTAssertFalse(WhatsNew.unopened(store), "no dot on a fresh install")
         guard let latest = WhatsNew.latest else { return XCTFail("no release") }
         store.set(latest.version, forKey: WhatsNew.dotKey)
@@ -184,14 +182,15 @@ final class WhatsNewTests: XCTestCase {
     /// Sync with iCloud and Handoff, offered as rows while off and not yet
     /// seen there; gone once seen or turned on.
     func testWorthALook() throws {
-        let store = try XCTUnwrap(UserDefaults(suiteName: "whatsnew-worth-\(UUID().uuidString)"))
-        let prefs = Shared.prefs
-        let before = prefs.handoff
-        defer { prefs.handoff = before }
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
         prefs.handoff = false
         let first = WhatsNew.worthALook(prefs, store)
         XCTAssertTrue(first.contains("handoff"))
-        XCTAssertEqual(first.contains("icloud"), !ICloudSync.shared.on && !Sync.shared.on)
+        XCTAssertTrue(first.contains("icloud"))
+        store.set(true, forKey: ICloudSync.onKey)
+        XCTAssertFalse(WhatsNew.worthALook(prefs, store).contains("icloud"))
+        store.removeObject(forKey: ICloudSync.onKey)
         for id in first { XCTAssertNotNil(SettingsIndex.item(id), id) }
         XCTAssertEqual(WhatsNew.toggles.filter(\.lead).compactMap(\.settingsID), ["icloud", "handoff"])
         // Turned on: not offered.

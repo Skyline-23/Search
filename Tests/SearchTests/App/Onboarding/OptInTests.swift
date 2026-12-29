@@ -12,7 +12,6 @@ final class OptInTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        // Shared.prefs and Store are read by the What's New check below.
         TestWorld.enter()
         store = UserDefaults(suiteName: suite)
         store.removePersistentDomain(forName: suite)
@@ -59,9 +58,7 @@ final class OptInTests: XCTestCase {
         // Someone who saw a card with the block (1.0.18 or later) and
         // closed it, before the shown key existed: the next update's card
         // leaves it out.
-        let prefs = Shared.prefs
-        let before = prefs.updateNote
-        defer { prefs.updateNote = before }
+        let prefs = isolatedPreferences(store: store)
         prefs.updateNote = true
         store.set("1.0.24", forKey: "whatsnew.seen")
         XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: .init(version: "9.9.9"), testing: false))

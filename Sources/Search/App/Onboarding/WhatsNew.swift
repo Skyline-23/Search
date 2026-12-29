@@ -74,8 +74,8 @@ enum WhatsNew {
     static let toggles: [Toggle] = [
         // Leading, in this order (see the top of this file).
         Toggle(title: "Sync with iCloud", detail: "Your tabs, pins and spaces on your iPhone and your other Macs, end-to-end encrypted.",
-               since: "1.0.16", get: { _ in ICloudSync.shared.on },
-               set: { _, on in on ? ICloudSync.shared.turnOnOrWait() : ICloudSync.shared.turnOff() },
+               since: "1.0.16", get: { $0.iCloudSyncEnabled },
+               set: { $0.requestICloudSync($1) },
                lead: true, settingsID: "icloud"),
         Toggle(title: "Handoff to your iPhone", detail: "The page in front comes up in your iPhone's and iPad's app switcher.",
                since: "1.0.16", get: { $0.handoff }, set: { $0.handoff = $1 }, lead: true, settingsID: "handoff"),

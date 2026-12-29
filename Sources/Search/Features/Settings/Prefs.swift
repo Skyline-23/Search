@@ -390,6 +390,11 @@ final class Preferences: ObservableObject {
     let store: UserDefaults
     private let environment: PreferenceEnvironment
 
+    /// The sync engine owns the persisted switch, including deferred
+    /// sign-in. Reading a card must never construct that engine.
+    var iCloudSyncEnabled: Bool { store.bool(forKey: ICloudSync.onKey) }
+    func requestICloudSync(_ enabled: Bool) { environment.effects.send(.iCloudSync(enabled)) }
+
     /// Back, forward and reload before the tabs rather than after them, with
     /// the tabs across the top. Off unless asked for.
     @Published var navigationLeft: Bool {

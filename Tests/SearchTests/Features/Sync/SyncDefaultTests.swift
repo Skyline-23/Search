@@ -102,9 +102,7 @@ final class SyncDefaultTests: XCTestCase {
         XCTAssertFalse(icloud.isScheduled)
         XCTAssertNil(store.object(forKey: ICloudSync.onKey))
         // The welcome opened again from the menu and left as it started.
-        let prefs = Shared.prefs
-        let handoff = prefs.handoff
-        defer { prefs.handoff = handoff }
+        let prefs = isolatedPreferences(store: store)
         prefs.handoff = false
         SyncDefault.welcomeLeft(sync: false, handoff: false, prefs: prefs, icloud: icloud)
         XCTAssertFalse(icloud.on)
@@ -133,9 +131,8 @@ final class SyncDefaultTests: XCTestCase {
         XCTAssertFalse(icloud.isScheduled)
         XCTAssertTrue(engine.saved.isEmpty && engine.fetches == 0)
 
-        let prefs = Shared.prefs
-        let handoff = prefs.handoff
-        defer { prefs.handoff = handoff; icloud.turnOff() }
+        let prefs = isolatedPreferences(store: store)
+        defer { icloud.turnOff() }
         prefs.handoff = false
         SyncDefault.welcomeLeft(sync: true, handoff: true, prefs: prefs, icloud: icloud)
         XCTAssertTrue(icloud.on)
@@ -147,9 +144,7 @@ final class SyncDefaultTests: XCTestCase {
     func testBothTurnedOffInTheWelcomeStayOff() {
         _ = starts()
         let icloud = sync()
-        let prefs = Shared.prefs
-        let handoff = prefs.handoff
-        defer { prefs.handoff = handoff }
+        let prefs = isolatedPreferences(store: store)
         prefs.handoff = false
         SyncDefault.welcomeLeft(sync: false, handoff: false, prefs: prefs, icloud: icloud)
         XCTAssertFalse(icloud.on)
@@ -194,11 +189,9 @@ final class SyncDefaultTests: XCTestCase {
     // MARK: - the What's New card
 
     func testTheCardOffersSyncFirstThenHandoffWhileTheyAreOff() {
-        let prefs = Shared.prefs
-        let handoff = prefs.handoff
-        defer { prefs.handoff = handoff }
+        let prefs = isolatedPreferences(store: store)
         prefs.handoff = false
-        XCTAssertFalse(ICloudSync.shared.on)
+        XCTAssertFalse(prefs.iCloudSyncEnabled)
         for version in ["1.0.17", "1.0.18"] {
             let rows = WhatsNew.rows(for: WhatsNew.Release(version: version), prefs: prefs)
             let first = (rows.leading + rows.own).map(\.title)
@@ -209,6 +202,26 @@ final class SyncDefaultTests: XCTestCase {
         prefs.handoff = true
         let rows = WhatsNew.rows(for: WhatsNew.Release(version: "1.0.18"), prefs: prefs)
         XCTAssertEqual(rows.leading.map(\.title), ["Sync with iCloud"])
+    }
+
+    func testCardRoutesChangesOnlyToTheInjectedSyncEngine() throws {
+        let engine = sync()
+        let environment = PreferenceEnvironment.isolated
+        let effect = environment.effects.sink {
+            guard case .iCloudSync(let on) = $0 else { return }
+            if on { engine.turnOnOrWait() } else { engine.turnOff() }
+        }
+        defer { effect.cancel(); engine.turnOff() }
+        let prefs = isolatedPreferences(store: store, environment: environment)
+        let other = isolatedPreferences()
+        let toggle = try XCTUnwrap(WhatsNew.toggles.first { $0.settingsID == "icloud" })
+        toggle.set(prefs, true)
+        XCTAssertTrue(engine.on)
+        XCTAssertTrue(toggle.get(prefs))
+        XCTAssertFalse(toggle.get(other))
+        toggle.set(prefs, false)
+        XCTAssertFalse(engine.on)
+        XCTAssertFalse(toggle.get(prefs))
     }
 
     func testEachSwitchIsOnTheCardOnce() {

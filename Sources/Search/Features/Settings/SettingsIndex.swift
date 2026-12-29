@@ -1566,7 +1566,7 @@ enum SettingsIndex {
         case "tabs.splitRow": return prefs.sidebar && prefs.splitsOnDrop
         case "launcher.key", "launcher.inSearch": return prefs.launcher
         case "pages.capture.copyOnly": return prefs.capturesPages
-        case "icloud.erase": return ICloudSync.shared.on
+        case "icloud.erase": return prefs.iCloudSyncEnabled
         case InWindowFullScreen.key: return InWindowFullScreen.available
         case "fullscreen.keepsWindow":
             return !prefs.fullScreenInWindow || !InWindowFullScreen.available

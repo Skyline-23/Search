@@ -217,9 +217,8 @@ final class ICloudSyncTests: XCTestCase {
         let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]).keys.sorted()
         XCTAssertEqual(keys, ["custom", "engine", "look", "suggest"])
         // Values this build doesn't know are passed over, not guessed at.
-        let prefs = Shared.prefs
-        let engine = prefs.engine, look = prefs.look, suggest = prefs.customSuggest
-        defer { prefs.customSuggest = suggest }
+        let prefs = isolatedPreferences(store: defaults)
+        let engine = prefs.engine, look = prefs.look
         ICloudMerge.apply(SharedSettings(engine: "altavista", custom: nil, suggest: "https://s.example/?q=%s",
                                          look: "sepia"), to: prefs)
         XCTAssertEqual(prefs.engine, engine)
@@ -228,9 +227,7 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     func testASuggestionsAddressComesAndGoesWithTheSettings() {
-        let prefs = Shared.prefs
-        let was = prefs.customSuggest
-        defer { prefs.customSuggest = was }
+        let prefs = isolatedPreferences(store: defaults)
         ICloudMerge.apply(SharedSettings(engine: nil, custom: nil, suggest: "https://s.example/?q=%s", look: nil), to: prefs)
         XCTAssertEqual(prefs.customSuggest, "https://s.example/?q=%s")
         ICloudMerge.apply(SharedSettings(engine: nil, custom: nil, suggest: "", look: nil), to: prefs)
