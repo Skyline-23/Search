@@ -1,8 +1,8 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Keep each application test in one suite. A test target can import
-// the executable, while an ordinary library cannot reliably depend on it.
+// Keep each application test in one suite. A small launcher lets tests link
+// the app module without compiling it a second time as an executable.
 // Like the two DevTools products, the suites compile a shared source folder
 // through relative links. TestWorld and the fixtures belong to the test
 // process and never enter the Search executable.
@@ -57,7 +57,7 @@ let package = Package(
     name: "Search",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Search", targets: ["Search"]),
+        .executable(name: "Search", targets: ["SearchLauncher"]),
         // A developer tools package: downloaded on request, never in the
         // app (build.sh devtools, DevToolsPackages.swift).
         .library(name: "DevToolsLite", type: .dynamic, targets: ["DevToolsLite"]),
@@ -90,6 +90,12 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
+            name: "SearchLauncher",
+            dependencies: ["Search"],
+            path: "Sources/SearchLauncher",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
             name: "Search",
             dependencies: [
                 "SearchPluginAPI",

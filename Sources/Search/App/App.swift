@@ -8,9 +8,8 @@ import Combine
 
 /// Where the program starts: as the keeper of a pairing with Apple Passwords
 /// (AppleKeeper.swift), before anything of the app is made, or as Search.
-@main
-enum Start {
-    static func main() {
+package enum Start {
+    package static func main() {
         if #available(macOS 15.4, *) { AppleKeeper.runIfAsked() }
         SearchApp.main()
     }
