@@ -18,7 +18,7 @@ extension Browser {
             return nil
         }
         return EngineSuggest.url(for: words, engine: prefs.engine, custom: prefs.customSuggest,
-                                 test: EngineSuggest.testEndpoint)
+                                 test: EngineSuggest.testEndpoint(in: defaults))
     }
 
     /// Where a suggestion taken from the list goes: the site in the field,

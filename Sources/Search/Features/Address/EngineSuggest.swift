@@ -69,8 +69,8 @@ enum EngineSuggest {
 
     /// The fake engine a test run asks instead, if it set one. Never read
     /// outside a test run.
-    static var testEndpoint: String? {
-        guard Store.testing, let text = Store.settings.string(forKey: "suggest.testURL"), !text.isEmpty else { return nil }
+    static func testEndpoint(in settings: UserDefaults) -> String? {
+        guard Store.testing, let text = settings.string(forKey: "suggest.testURL"), !text.isEmpty else { return nil }
         return text
     }
 

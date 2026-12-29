@@ -659,6 +659,7 @@ struct AddressField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
+        field.dropsKeysOnMove = Store.testing && browser.defaults.bool(forKey: "test.fieldDropsKeysOnMove")
         let coordinator = context.coordinator
         field.delegate = coordinator
         coordinator.tab = tab
@@ -876,13 +877,11 @@ struct AddressField: NSViewRepresentable {
             movingWithKeys = newWindow != nil && newWindow === window && currentEditor() != nil
             // A test run can have the move drop the keys, as macOS 27 does,
             // on a Mac whose macOS keeps them (Tests/field_keeps_keys.py).
-            if movingWithKeys, Self.dropsKeysOnMove { window?.makeFirstResponder(nil) }
+            if movingWithKeys, dropsKeysOnMove { window?.makeFirstResponder(nil) }
             super.viewWillMove(toWindow: newWindow)
         }
 
-        static var dropsKeysOnMove: Bool {
-            Store.testing && Store.settings.bool(forKey: "test.fieldDropsKeysOnMove")
-        }
+        var dropsKeysOnMove = false
 
         /// The keys back, if the field lost them unasked: to the window itself,
         /// or to a non-text host/container view when SwiftUI tears down an

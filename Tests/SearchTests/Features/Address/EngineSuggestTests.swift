@@ -108,6 +108,17 @@ final class EngineSuggestTests: WindowTestCase {
         XCTAssertNil(EngineSuggest.url(for: "a", engine: .custom, custom: "http://suggest.example/?q=%s"))
     }
 
+    func testOnlyOneBrowserUsesTheLocalEndpoint() {
+        let one = isolatedSettings()
+        let other = isolatedSettings()
+        let local = "http://localhost:31337/fixture?query=%s"
+        one.set(local, forKey: "suggest.testURL")
+        XCTAssertEqual(EngineSuggest.testEndpoint(in: one), local)
+        XCTAssertNil(EngineSuggest.testEndpoint(in: other))
+        one.set("", forKey: "suggest.testURL")
+        XCTAssertNil(EngineSuggest.testEndpoint(in: one))
+    }
+
     func testOnlyHTTPSOrATestRunsLoopback() {
         XCTAssertNotNil(EngineSuggest.url(for: "a", engine: .google, test: "http://127.0.0.1:9/s?q=%s"))
         XCTAssertNotNil(EngineSuggest.url(for: "a", engine: .google, test: "http://localhost:9/s?q=%s"))

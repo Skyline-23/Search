@@ -940,7 +940,16 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     let first: URL
     /// The first page came up: a failure after it is the page's own.
     private var loaded = false
-    init(browser: Browser, base: URL, first: URL) { self.browser = browser; self.base = base; self.first = first }
+    private let fallbackHosts: [String]
+
+    init(browser: Browser, base: URL, first: URL) {
+        self.browser = browser
+        self.base = base
+        self.first = first
+        // A local stand-in is accepted only by this probe's panel delegate.
+        let local = Store.testing ? browser.defaults.stringArray(forKey: "test.claudeHosts") : nil
+        fallbackHosts = PanelFrameFallback.claudeHosts + (local ?? [])
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
@@ -958,8 +967,9 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// other answer is WebKit's default.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if !navigationResponse.isForMainFrame, let script = PanelFrameFallback.script(for: navigationResponse.response.url) {
-            webView.evaluateJavaScript(script) { _, _ in }
+        if !navigationResponse.isForMainFrame,
+           let script = PanelFrameFallback.script(for: navigationResponse.response.url, hosts: fallbackHosts) {
+            webView.evaluateJavaScript(script, completionHandler: nil)
         }
         decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
     }
@@ -1084,17 +1094,9 @@ enum PanelFrameFallback {
     /// claude.ai's hosts, as Claude's panel accepts its messages from them.
     static let claudeHosts = ["claude.ai", "preview.claude.ai"]
 
-    /// Test runs can add a local stand-in for claude.ai
-    /// (`test.claudeHosts` in the test settings), so a fixture extension
-    /// can be checked without claude.ai.
-    static var claudeHostsThisRun: [String] {
-        guard Store.testing else { return claudeHosts }
-        return claudeHosts + (Store.settings.stringArray(forKey: "test.claudeHosts") ?? [])
-    }
-
     /// What to run in the panel's page for a frame of it loading `url`:
     /// nil for every frame but Claude's panel on claude.ai.
-    static func script(for url: URL?, hosts: [String] = claudeHostsThisRun) -> String? {
+    static func script(for url: URL?, hosts: [String] = claudeHosts) -> String? {
         guard let url, let host = url.host?.lowercased(), hosts.contains(host),
               url.path == "/cic" || url.path.hasPrefix("/cic/")
         else { return nil }
