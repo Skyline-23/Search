@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AppKit
 
@@ -159,29 +160,10 @@ extension EnvironmentValues {
 /// told, so the system's say-so is read as well.
 @MainActor
 final class IncreasedContrast: ObservableObject {
-    static let shared = IncreasedContrast()
+    @Published private(set) var on = false
 
-    /// A test run's stand-in for the Mac's setting, so a picture doesn't
-    /// depend on how the Mac running it is set. `refresh()` after setting it.
-    nonisolated(unsafe) static var testOverride: Bool?
-
-    @Published private(set) var on: Bool
-
-    private init() {
-        on = Self.system
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { IncreasedContrast.shared.refresh() }
-        }
-    }
-
-    private static var system: Bool {
-        testOverride ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    }
-
-    func refresh() {
-        let now = Self.system
-        if now != on { on = now }
+    init(changes: AnyPublisher<Bool, Never>) {
+        changes.removeDuplicates().assign(to: &$on)
     }
 }
 
@@ -191,7 +173,7 @@ final class IncreasedContrast: ObservableObject {
 /// at all with the setting off, so the usual look is untouched.
 struct LiveContrastEdge: View {
     @Environment(\.colorSchemeContrast) private var contrast
-    @ObservedObject private var system = IncreasedContrast.shared
+    @ObservedObject var system: IncreasedContrast
     let radius: CGFloat
 
     var body: some View {

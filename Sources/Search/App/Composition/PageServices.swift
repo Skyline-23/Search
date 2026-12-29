@@ -48,6 +48,7 @@ final class PageServices {
     var settings: UserDefaults { prefs.store }
     let display: PageDisplay
     let labels = AtRest.Labels()
+    private(set) lazy var contrast = IncreasedContrast(changes: display.contrast)
     let titles: TidyTitles
     let sessions: WebsiteSessions
     let learnedSites: LearnedSites

@@ -1,3 +1,5 @@
+import Combine
+
 /// The theme and customizations are common to all pages of this app.
 /// Rendering an article only calls the article renderer.
 @MainActor
@@ -10,4 +12,5 @@ struct PageDisplay {
     var titleModel: any TabTitleModel
     var titleDelay: Duration
     var power: any PagePower
+    var contrast: AnyPublisher<Bool, Never>
 }

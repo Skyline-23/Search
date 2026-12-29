@@ -118,7 +118,8 @@ final class LiveApplication: ApplicationSource {
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: icons, articles: ArticleRenderer(),
-                                 titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower()),
+                                 titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower(),
+                                 contrast: DisplayContrast.changes()),
             panels: SidePanelPages(preferences: preferences),
             observeCapture: true,
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil

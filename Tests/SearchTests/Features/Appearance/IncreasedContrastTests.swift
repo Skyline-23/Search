@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -8,12 +9,15 @@ import XCTest
 /// square and across the top (idea 1443). With it off, nothing is drawn and
 /// the column looks as it did. Drawn in borderless windows that are never
 /// ordered in, never activated; the Mac's own setting is never touched,
-/// only stood in for (IncreasedContrast.testOverride and SwiftUI's
+/// only stood in for (an isolated current value and SwiftUI's
 /// colorSchemeContrast). SEARCH_RENDER_DIR, when set, keeps every picture
 /// there as a PNG.
 @MainActor
 final class IncreasedContrastTests: WindowTestCase {
-    private lazy var registry = isolatedWindows()
+    private let increased = CurrentValueSubject<Bool, Never>(false)
+    private lazy var registry = isolatedWindows { app in
+        app.pages.display.contrast = self.increased.eraseToAnyPublisher()
+    }
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -30,12 +34,19 @@ final class IncreasedContrastTests: WindowTestCase {
             browser.closeAll()
         }
         restore?()
-        IncreasedContrast.testOverride = nil
-        IncreasedContrast.shared.refresh()
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(200))
         try await super.tearDown()
+    }
+
+    func testContrastFollowsOnlyTheSourceOfItsOwnWindows() {
+        let other = isolatedWindows()
+        set(true)
+        XCTAssertTrue(registry.pageServices.contrast.on)
+        XCTAssertFalse(other.pageServices.contrast.on)
+        set(false)
+        XCTAssertFalse(registry.pageServices.contrast.on)
     }
 
     // MARK: - the edge itself
@@ -50,7 +61,7 @@ final class IncreasedContrastTests: WindowTestCase {
             let ground: CGFloat = dark ? 0.11 : 1.0
             for increased in [false, true] {
                 set(increased)
-                let edged = try still(AnyView(Rectangle().fill(Greys.white.wash).overlay { LiveContrastEdge(radius: 9) }),
+                let edged = try still(AnyView(Rectangle().fill(Greys.white.wash).overlay { LiveContrastEdge(system: registry.pageServices.contrast, radius: 9) }),
                                       increased: increased, dark: dark)
                 let plain = try still(AnyView(Rectangle().fill(Greys.white.wash)), increased: increased, dark: dark)
                 save(edged, "edge-\(increased ? "increased" : "standard")-\(look)")
@@ -305,8 +316,7 @@ final class IncreasedContrastTests: WindowTestCase {
     // MARK: - drawing
 
     private func set(_ increased: Bool) {
-        IncreasedContrast.testOverride = increased
-        IncreasedContrast.shared.refresh()
+        self.increased.send(increased)
     }
 
     private struct Column: View {

@@ -1611,7 +1611,7 @@ private struct TabPill: View, Equatable {
                     ReadingFill(meter: tab.meter, width: span)
                 }
                 // Increase contrast on: an edge of ink (the glass is its own).
-                if pinned || !liquid { LiveContrastEdge(radius: 9) }
+                if pinned || !liquid { LiveContrastEdge(system: tab.services.contrast, radius: 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .modifier(LiveMatch(id: "live", in: pill, tab: pinned ? nil : tab.id, reading: !compact && prefs.showsReading))

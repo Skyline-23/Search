@@ -3631,7 +3631,7 @@ private struct PinSquare: View, Equatable {
                                                   lineWidth: scheme == .dark && !bare ? 2 : 0.5)
                             }
                         }
-                        .overlay { if !glass { LiveContrastEdge(radius: tileRadius) } }
+                        .overlay { if !glass { LiveContrastEdge(system: tab.services.contrast, radius: tileRadius) } }
                         .shadow(color: .black.opacity(arc && !glass ? (scheme == .dark ? 0.25 : 0.08) : 0),
                                 radius: arc && !glass ? 4 : 0, y: 1)
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: glass ? tab.id : nil))
@@ -4208,7 +4208,7 @@ private struct SideRow: View, Equatable {
                         .onDisappear { SideBar.liveRows[tab.id] = nil }
                 }
                 // Increase contrast on: an edge of ink (the glass is its own).
-                if !liquid { LiveContrastEdge(radius: rowCorner) }
+                if !liquid { LiveContrastEdge(system: tab.services.contrast, radius: rowCorner) }
                 if isArc && !liquid {
                     RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
                         .strokeBorder(scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.06),
