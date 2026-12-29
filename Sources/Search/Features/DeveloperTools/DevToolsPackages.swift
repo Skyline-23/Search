@@ -411,6 +411,7 @@ final class DevToolsPackages: ObservableObject {
             bridge.awake.remove(ObjectIdentifier(web))
         }
         tabs[ObjectIdentifier(web)] = nil
+        releasedUntil[ObjectIdentifier(web)] = nil
         loaded.values.forEach { $0.tabWillUnload(webView: web) }
     }
 
@@ -455,7 +456,7 @@ final class DevToolsPackages: ObservableObject {
     /// lets go first, since a page has one inspector. WebKit lets the
     /// package's hidden inspector go in the half second after its dock
     /// closes, so Web Inspector waits that out rather than racing it.
-    func yieldInspector(_ web: WKWebView, then: @escaping @MainActor () -> Void) {
+    func inspectorReady(_ web: WKWebView) -> AnyPublisher<Void, Never> {
         for (id, plugin) in self.loaded {
             let menu = self.installed[id]?.offer.menu ?? self.removed[id]?.menu ?? []
             if menu.contains(where: { $0.id == "devtools" }), plugin.isOpen(webView: web) {
@@ -463,11 +464,9 @@ final class DevToolsPackages: ObservableObject {
             }
         }
         let wait = self.releasedUntil[ObjectIdentifier(web)]?.timeIntervalSinceNow ?? 0
-        guard wait > 0 else { return then() }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(Int(wait * 1000)))
-            then()
-        }
+        let ready = Just(())
+        guard wait > 0 else { return ready.eraseToAnyPublisher() }
+        return ready.delay(for: .seconds(wait), scheduler: DispatchQueue.main).eraseToAnyPublisher()
     }
 
     /// Whether a loaded package's tools are open on this page.

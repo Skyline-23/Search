@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 // The Web Inspector: WebKit's own, on the tab in front — from the View menu
@@ -29,7 +30,7 @@ extension Browser {
     /// inspects taking ⌥⌘I (View › Web Inspector).
     func toggleWebInspector() {
         guard let tab = active, tab.isWeb else { return }
-        pageServices.loading.packages.yieldInspector(tab.web) { [weak self, weak tab] in
+        pendingInspection = pageServices.loading.packages.inspectorReady(tab.web).sink { [weak self, weak tab] in
             guard let self, let tab, tab === self.active, tab.isWeb,
                   let inspector = Self.inspector(of: tab.web) else { return }
             if Self.asks(inspector, "isVisible") {
@@ -43,7 +44,7 @@ extension Browser {
 
     /// Opens Web Inspector on a page, leaving it up if it is already there.
     func showWebInspector(on web: WKWebView) {
-        pageServices.loading.packages.yieldInspector(web) { [weak self, weak web] in
+        pendingInspection = pageServices.loading.packages.inspectorReady(web).sink { [weak self, weak web] in
             guard let self, let web, let inspector = Self.inspector(of: web) else { return }
             if !Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "show")
@@ -60,7 +61,7 @@ extension Browser {
 
     func showWebConsole() {
         guard let tab = active, tab.isWeb else { return }
-        pageServices.loading.packages.yieldInspector(tab.web) { [weak self, weak tab] in
+        pendingInspection = pageServices.loading.packages.inspectorReady(tab.web).sink { [weak self, weak tab] in
             guard let self, let tab, tab === self.active, tab.isWeb,
                   let inspector = Self.inspector(of: tab.web) else { return }
             Self.send(inspector, "showConsole")
@@ -77,7 +78,7 @@ extension Browser {
 
     func inspectWebElement() {
         guard let tab = active, tab.isWeb else { return }
-        pageServices.loading.packages.yieldInspector(tab.web) { [weak self, weak tab] in
+        pendingInspection = pageServices.loading.packages.inspectorReady(tab.web).sink { [weak self, weak tab] in
             guard let self, let tab, tab === self.active, tab.isWeb,
                   let inspector = Self.inspector(of: tab.web) else { return }
             if !Self.asks(inspector, "isVisible") { Self.send(inspector, "show") }

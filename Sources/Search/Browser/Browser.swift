@@ -442,6 +442,10 @@ final class Browser: NSObject, ObservableObject {
     /// own page, oldest first (see Dialogs.swift).
     @Published var paneQuestions: [PaneQuestion] = []
 
+    /// During a package handoff, only the latest inspection request for
+    /// the window can act on its current page.
+    var pendingInspection: AnyCancellable?
+
     /// The Chrome Web Store's pages, told when installs come and go. See StoreRelay.swift.
     var storeWatch: AnyCancellable?
     var hush: DispatchWorkItem?

@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 struct PageMenuState {
@@ -10,6 +11,7 @@ struct PageMenuState {
     /// Where the menu was opened, for a developer tools package that
     /// inspects (DevToolsPackages.inspect).
     fileprivate var inspectPoint: NSPoint?
+    fileprivate var inspection: AnyCancellable?
 
     /// WebKit's Open Link in New Window, handed on once the tab it makes is
     /// marked to stay behind. WebKit asks for that tab a moment later, from
@@ -279,7 +281,7 @@ extension PageView {
     @objc private func inspectFromPage(_ item: NSMenuItem) {
         if let point = menuState.inspectPoint, let browser, pageServices.loading.packages.inspect(at: point, in: self, browser: browser) { return }
         let target = menuState.inspectItem.target, action = menuState.inspectItem.action
-        pageServices.loading.packages.yieldInspector(self) { [weak self] in
+        menuState.inspection = pageServices.loading.packages.inspectorReady(self).sink { [weak self] in
             guard let self, let action else { return }
             NSApp.sendAction(action, to: target, from: item)
             self.browser?.dressInspector(of: self)
