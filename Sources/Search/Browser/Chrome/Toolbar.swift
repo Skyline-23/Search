@@ -27,16 +27,16 @@ struct Toolbar: View {
     /// the row lines up with; inside a card or edge to edge, some.
     var air: CGFloat = 10
 
-    /// The column's top row's height (Metrics.strip).
-    static let height: CGFloat = Metrics.strip
     /// Inside the card, from the card's top down, centred on the lights'
     /// line as the column's top row is.
-    static let inCard: CGFloat = 2 * (Metrics.strip / 2 - Metrics.cardGap)
+    @MainActor static func inCard(_ browser: Browser) -> CGFloat {
+        browser.prefs.stripHeight - 2 * Metrics.cardGap
+    }
     /// Arc's thin row, for Show only the site (or the page's colour) in full screen with the column
     /// folded away: no window buttons and no column row to line up with.
     static let thin: CGFloat = 34
     @MainActor static func rowHeight(_ browser: Browser) -> CGFloat {
-        browser.fullScreen && browser.folded && browser.prefs.tintsAddress ? thin : height
+        browser.fullScreen && browser.folded && browser.prefs.tintsAddress ? thin : browser.prefs.stripHeight
     }
     /// The address field: a tab's height, as it is in the column.
     private static let field: CGFloat = 28
@@ -64,7 +64,7 @@ struct Toolbar: View {
             if foldDoor && right { FoldDoor(browser: browser, right: true) }
         }
         .padding(.horizontal, air)
-        .frame(height: ground == .card ? Toolbar.inCard : Toolbar.rowHeight(browser))
+        .frame(height: ground == .card ? Toolbar.inCard(browser) : Toolbar.rowHeight(browser))
         .frame(maxWidth: .infinity)
         // With Show only the site or The address bar in the page's colour,
         // the page's own colour under the row, as Arc's: over the row's

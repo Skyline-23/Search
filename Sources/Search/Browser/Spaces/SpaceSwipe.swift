@@ -97,12 +97,12 @@ final class SpaceSwipe {
     /// points in the column; in a bar only 52 tall, most of its height, so
     /// that scrolling the page with the pointer a little high doesn't.
     static func enough(for browser: Browser) -> CGFloat {
-        browser.prefs.sidebar ? 50 : Metrics.strip * 0.6
+        browser.prefs.sidebar ? 50 : browser.prefs.stripHeight * 0.6
     }
 
     /// A page of the spaces: the column's width, or the bar's height.
     static func page(_ browser: Browser) -> CGFloat {
-        browser.prefs.sidebar ? browser.prefs.columnWidth : Metrics.strip
+        browser.prefs.sidebar ? browser.prefs.columnWidth : browser.prefs.stripHeight
     }
 
     func start(for browser: Browser) {
@@ -546,7 +546,7 @@ final class SpaceSwipe {
                 ? point.x >= window.frame.width - browser.prefs.columnWidth
                 : point.x < browser.prefs.columnWidth
         }
-        return point.y > window.frame.height - Metrics.strip
+        return point.y > window.frame.height - browser.prefs.stripHeight
     }
 
     /// A mouse's wheel up or down over the run of tabs across the top, when
@@ -1074,7 +1074,7 @@ struct NewSpaceCard: View {
                             .modifier(CardPiece(shown: shown, step: 4))
                     }
                 }
-                .frame(height: Metrics.strip)
+                .frame(height: browser.prefs.stripHeight)
             } else {
                 VStack(spacing: 12) {
                     pick(size: 20, box: CGSize(width: 44, height: 40))
@@ -1358,7 +1358,7 @@ struct SwipeCard: View {
             NewSpaceCard(browser: browser, inline: true)
                 .fixedSize()
                 .allowsHitTesting(false)
-                .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: Metrics.strip))
+                .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: browser.prefs.stripHeight))
         } else if !inline, side.value < 0, at + 1 >= browser.spaces.count, browser.drawsPage(after: at) {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)

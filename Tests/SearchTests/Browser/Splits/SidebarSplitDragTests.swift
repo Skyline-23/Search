@@ -238,12 +238,12 @@ final class SidebarSplitDragTests: XCTestCase {
     }
 
     private func rowPoint(_ index: Int, in window: NSWindow) -> NSPoint {
-        NSPoint(x: 70, y: window.frame.height - Metrics.strip - 14 - CGFloat(index) * 28)
+        NSPoint(x: 70, y: window.frame.height - registry.preferences.stripHeight - 14 - CGFloat(index) * 28)
     }
 
     private func pagePoint(_ share: CGFloat, in window: NSWindow) -> NSPoint {
         let side = window.frame.width - 600
-        return NSPoint(x: side + 600 * share, y: window.frame.height - Metrics.strip - 70)
+        return NSPoint(x: side + 600 * share, y: window.frame.height - registry.preferences.stripHeight - 70)
     }
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {

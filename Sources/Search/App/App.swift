@@ -1207,7 +1207,7 @@ struct ContentView: View {
 
     private var toolbarHeight: CGFloat {
         guard toolbarShown else { return 0 }
-        return rowsInCard ? Toolbar.inCard : Toolbar.rowHeight(browser)
+        return rowsInCard ? Toolbar.inCard(browser) : Toolbar.rowHeight(browser)
     }
 
     /// The address above the page, and the bookmarks bar under it, inside
@@ -1461,7 +1461,7 @@ struct ContentView: View {
                     .onTapGesture { browser.styling = nil }
                 StylePanel(browser: browser, host: host)
                     .id(host)
-                    .padding(.top, Metrics.strip + 8)
+                    .padding(.top, browser.prefs.stripHeight + 8)
                     .padding(.trailing, 14)
                     .transition(.scale(scale: 0.97, anchor: .topTrailing).combined(with: .opacity))
             }
@@ -1626,6 +1626,7 @@ struct ContentView: View {
             // Stepping away to another app: macOS draws its own resting
             // buttons, and on a light window they come out nearly white. Ours
             // go on in their place until the app comes back.
+            .onReceive(held.lightsMoved) { measureLights() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                 browser.tabSwitcher.cancel()
                 if browser.commandHeld { browser.commandHeld = false }
@@ -1850,7 +1851,7 @@ struct ContentView: View {
     private var band: CGFloat {
         guard fullscreenTab == nil else { return 0 }
         // Folded, the strip is out of the window and the page has its height.
-        return browser.prefs.sidebar || browser.folded ? 0 : Metrics.strip
+        return browser.prefs.sidebar || browser.folded ? 0 : browser.prefs.stripHeight
     }
 
     /// Either visible pane may give its page to WebKit's fullscreen window.
@@ -2007,14 +2008,7 @@ struct ContentView: View {
         // height, in both modes, without a toolbar's rounder corners — see
         // Lights.swift. The column's first row is the strip's height too, so
         // its three doors sit on the lights' line.
-        let edges = self.edges
-        Lights.keep(window, centreX: { window in
-            browser.prefs.sidebar && browser.prefs.sidePosition == .right
-                ? window.frame.width - (edges.side ?? browser.prefs.columnWidth) + Lights.centre.x
-                : Lights.centre.x
-        }, vertical: { _ in browser.prefs.iconColumn }, drop: { _ in
-            browser.columnFloats ? Metrics.cardGap : 0
-        }) { measureLights() }
+        Lights.keep(window, position: WindowLightPosition(browser: browser, edges: edges), moved: held.lightsMoved)
         DispatchQueue.main.async { measureLights() }
 
         // The traffic lights are drawn — measured, they paint themselves — but

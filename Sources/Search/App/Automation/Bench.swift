@@ -1910,7 +1910,7 @@ final class Bench {
             }
             let prefs = browser.prefs
             // The rows on screen, top to bottom.
-            let fit = Int((Double(window.frame.height) - Double(Metrics.strip) - 60) / (Double(prefs.sideRow) + 2))
+            let fit = Int((Double(window.frame.height) - Double(browser.prefs.stripHeight) - 60) / (Double(prefs.sideRow) + 2))
             let order = browser.displayedTabs.map(\.id).filter { self.hoverRows[$0] != nil }
             let rows = max(1, min(request["rows"] as? Int ?? fit, fit, order.count))
             let interval = request["interval"] as? Double ?? 1.0 / 60
@@ -2363,7 +2363,7 @@ final class Bench {
             browser.windows.swipes.start(for: browser)
             let inWindow = browser.prefs.sidebar
                 ? NSPoint(x: min(60, browser.prefs.columnWidth / 2), y: window.frame.height / 2)
-                : NSPoint(x: window.frame.width / 2, y: window.frame.height - Metrics.strip / 2)
+                : NSPoint(x: window.frame.width / 2, y: window.frame.height - browser.prefs.stripHeight / 2)
             // COUNT notches EVERY seconds apart, as a wheel turned on sends
             // them; with POINTS, each a step of that many points with no
             // phase, as a wheel smoothed by its driver (Logi Options+) does.
@@ -2431,7 +2431,7 @@ final class Bench {
             // or, "overField", over the middle of the field being typed in.
             var inWindow = browser.prefs.sidebar
                 ? NSPoint(x: min(60, browser.prefs.columnWidth / 2), y: window.frame.height / 2)
-                : NSPoint(x: window.frame.width / 2, y: window.frame.height - Metrics.strip / 2)
+                : NSPoint(x: window.frame.width / 2, y: window.frame.height - browser.prefs.stripHeight / 2)
             if request["overField"] as? Bool == true {
                 guard let editor = window.firstResponder as? NSTextView, let field = editor.delegate as? NSTextField
                 else { answer(["error": "no field is being typed in"]); return }
@@ -6250,9 +6250,9 @@ final class Bench {
             // each tab of the run was laid out, [minX, maxX] ("items").
             guard let path = request["path"] as? String else { answer(["error": "strip needs a path"]); return }
             let width = request["width"] as? Double ?? 1100
-            let host = NSHostingView(rootView: TabBar(browser: browser).frame(width: width, height: Metrics.strip).background(Palette.ground)
+            let host = NSHostingView(rootView: TabBar(browser: browser).frame(width: width, height: browser.prefs.stripHeight).background(Palette.ground)
                 .environment(\.recordsBands, true))
-            host.frame = NSRect(x: 0, y: 0, width: width, height: Double(Metrics.strip))
+            host.frame = NSRect(x: 0, y: 0, width: width, height: Double(browser.prefs.stripHeight))
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             switch request["appearance"] as? String {
             case "dark": window.appearance = NSAppearance(named: .darkAqua)

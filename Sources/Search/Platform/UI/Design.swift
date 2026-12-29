@@ -238,6 +238,12 @@ enum Look: String, CaseIterable, Identifiable {
     }
 }
 
+extension Preferences {
+    var stripHeight: CGFloat {
+        compactStrip && !sidebar ? 36 : Metrics.regularStrip
+    }
+}
+
 enum Metrics {
     /// The tab strip. The window's title bar is grown to match it so the
     /// traffic lights come down with the tabs — otherwise giving the row room
@@ -245,9 +251,7 @@ enum Metrics {
     /// up with. Shorter tab bar, with the tabs across the top, takes it down
     /// to a few points above and below the 28-point tabs: a strip, not a
     /// toolbar. The column keeps the full band, as its first row shares it.
-    @MainActor static var strip: CGFloat {
-        Shared.prefs.compactStrip && !Shared.prefs.sidebar ? 36 : 52
-    }
+    static let regularStrip: CGFloat = 52
     /// With the tabs down the side the page is a card: this far from the
     /// window's edges (and from the column, folded away).
     static let cardGap: CGFloat = 8

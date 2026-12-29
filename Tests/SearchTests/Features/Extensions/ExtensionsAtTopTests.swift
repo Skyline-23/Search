@@ -224,11 +224,11 @@ final class ExtensionsAtTopTests: WindowTestCase {
         }
         try await Task.sleep(for: .milliseconds(500))
         let top = try anchorY()
-        XCTAssertGreaterThan(top, height - Metrics.strip, "on: the anchor is the top copy's, in the lights' row (y \(top))")
+        XCTAssertGreaterThan(top, height - browser.prefs.stripHeight, "on: the anchor is the top copy's, in the lights' row (y \(top))")
 
         prefs.extensionsAtTop = false
         try await Task.sleep(for: .milliseconds(500))
         let foot = try anchorY()
-        XCTAssertLessThan(foot, Metrics.strip, "off: the anchor is the foot copy's (y \(foot))")
+        XCTAssertLessThan(foot, browser.prefs.stripHeight, "off: the anchor is the foot copy's (y \(foot))")
     }
 }

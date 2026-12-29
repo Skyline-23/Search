@@ -41,10 +41,10 @@ final class HelmAlignTests: WindowTestCase {
         let browser = testWindows.makeWindow(record: WindowRecord())
         browser.closeAll()
         // A new tab: nowhere to go back or forward to, so all three dimmed.
-        let band = Lights.centre.y * 2
+        let band = browser.prefs.stripHeight
         let drawn = try ink(Helm(browser: browser), band: band)
         let centre = (drawn.top + drawn.bottom) / 2
-        XCTAssertEqual(centre, Lights.centre.y, accuracy: 0.5, "the symbols' middle is the lights' middle")
+        XCTAssertEqual(centre, browser.prefs.stripHeight / 2, accuracy: 0.5, "the symbols' middle is the lights' middle")
         // Dimmed, the ground's grey at half: still a clear mark on white.
         XCTAssertLessThan(drawn.darkest, 0.85, "dimmed doors are still plain to see")
         XCTAssertGreaterThan(drawn.darkest, 0.4, "and plainly dimmer than a door that can be used")

@@ -1,4 +1,24 @@
 import AppKit
+import Combine
+
+@MainActor
+protocol LightPositioning {
+    func placement(in window: NSWindow) -> Lights.Placement
+}
+
+struct WindowLightPosition: LightPositioning {
+    weak var browser: Browser?
+    weak var edges: HeldEdges?
+
+    func placement(in window: NSWindow) -> Lights.Placement {
+        guard let browser else { return .init() }
+        let prefs = browser.prefs
+        let onRight = prefs.sidebar && prefs.sidePosition == .right
+        let offset = onRight ? window.frame.width - (edges?.side ?? prefs.columnWidth) : 0
+        return .init(centreX: offset + Lights.inset, vertical: prefs.iconColumn,
+                     drop: browser.columnFloats ? Metrics.cardGap : 0, strip: prefs.stripHeight)
+    }
+}
 
 // The traffic lights, where a Mac app with a toolbar has them — set in from the
 // corner and centred in the strip's height — without the toolbar.
@@ -17,7 +37,16 @@ final class Lights: NSObject {
     /// Where the close button's centre goes, from the window's top-left: where
     /// a unified toolbar put it, which Metrics.lights and sideLights are
     /// measured from. Down the strip's middle, however tall it is.
-    static var centre: CGPoint { CGPoint(x: 26, y: Metrics.strip / 2) }
+    static let inset: CGFloat = 26
+
+    struct Placement: LightPositioning {
+        var centreX: CGFloat = Lights.inset
+        var vertical = false
+        var drop: CGFloat = 0
+        var strip: CGFloat = Metrics.regularStrip
+        var band: CGFloat { vertical ? Metrics.iconLights + drop : strip }
+        func placement(in window: NSWindow) -> Self { self }
+    }
 
     /// Hovering over any button or the gaps between them lights the group.
     static func hoverRect(_ frames: [CGRect]) -> CGRect? {
@@ -25,7 +54,13 @@ final class Lights: NSObject {
         return frames.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
     }
 
-    private static var kept: [ObjectIdentifier: Lights] = [:]
+    // Only an association key. Each NSWindow owns its own placement
+    // observer and frees it without waiting for another window to open.
+    private static var key: UInt8 = 0
+
+    private static func attached(to window: NSWindow) -> Lights? {
+        objc_getAssociatedObject(window, &key) as? Lights
+    }
 
     /// Starts looking after a window's lights, once. `moved` hears each time
     /// they have been put in place. Neither may hold the window: it is
@@ -38,25 +73,17 @@ final class Lights: NSObject {
     /// taller, so zoom is neither cut off nor out of reach under it. Asked
     /// once when the card starts floating and once when it docks, not on
     /// every frame of the slide, so the title bar isn't resized as it goes.
-    static func keep(_ window: NSWindow, centreX: @escaping (NSWindow) -> CGFloat,
-                     vertical: @escaping (NSWindow) -> Bool = { _ in false },
-                     drop: @escaping (NSWindow) -> CGFloat = { _ in 0 }, moved: @escaping () -> Void) {
-        // A freed window's entry goes, and with it the one a new window at
-        // the same address would otherwise be taken for.
-        kept = kept.filter { $0.value.window != nil }
-        // A window kept again has been given to another browser (the profiles
-        // trading windows in full screen), so the lights follow the new
-        // closures. The instance stays: its spacing was measured from AppKit's
-        // own layout, which ours has since moved.
-        if let lights = kept[ObjectIdentifier(window)] {
-            lights.centreX = centreX
-            lights.vertical = vertical
-            lights.drop = drop
+    static func keep(_ window: NSWindow, position: any LightPositioning,
+                     moved: PassthroughSubject<Void, Never>? = nil) {
+        if let lights = attached(to: window) {
+            lights.position = position
             lights.moved = moved
             lights.place()
             return
         }
-        kept[ObjectIdentifier(window)] = Lights(window, centreX: centreX, vertical: vertical, drop: drop, moved: moved)
+        let lights = Lights(window, position: position, moved: moved)
+        objc_setAssociatedObject(window, &key, lights, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        lights.place()
     }
 
     /// The spacing AppKit gave `window`'s own three, read at its first
@@ -67,27 +94,25 @@ final class Lights: NSObject {
     /// `dress` calls `keep` in the same turn it sets `browser.fullScreen`,
     /// before SwiftUI can lay a Row.
     static func spacing(in window: NSWindow) -> CGFloat? {
-        guard let lights = kept[ObjectIdentifier(window)], lights.window === window else { return nil }
+        guard let lights = attached(to: window), lights.window === window else { return nil }
         return lights.spacing
     }
 
     static func refresh(_ window: NSWindow?) {
         guard let window else { return }
-        kept[ObjectIdentifier(window)]?.place()
+        attached(to: window)?.place()
     }
 
     /// Puts the lights back only when something moved them. A page whose
     /// title changes every second asks for this each time, so it only looks.
     static func refreshIfMoved(_ window: NSWindow?) {
-        guard let window, let lights = kept[ObjectIdentifier(window)], lights.misplaced() else { return }
+        guard let window, let lights = attached(to: window), lights.misplaced() else { return }
         lights.place()
     }
 
     private weak var window: NSWindow?
-    private var moved: () -> Void
-    private var centreX: (NSWindow) -> CGFloat
-    private var vertical: (NSWindow) -> Bool
-    private var drop: (NSWindow) -> CGFloat
+    private var moved: PassthroughSubject<Void, Never>?
+    private var position: any LightPositioning
     private var placing = false
     private var placedOnce = false
     /// A move heard while placing, to be looked at once the pass is over.
@@ -109,13 +134,9 @@ final class Lights: NSObject {
     /// from the one before. Reproduced with ./bench resize, 23 Sep 2026.
     private let spacing: CGFloat
 
-    private init(_ window: NSWindow, centreX: @escaping (NSWindow) -> CGFloat,
-                 vertical: @escaping (NSWindow) -> Bool, drop: @escaping (NSWindow) -> CGFloat,
-                 moved: @escaping () -> Void) {
+    private init(_ window: NSWindow, position: any LightPositioning, moved: PassthroughSubject<Void, Never>?) {
         self.window = window
-        self.centreX = centreX
-        self.vertical = vertical
-        self.drop = drop
+        self.position = position
         self.moved = moved
         let row = [NSWindow.ButtonType.closeButton, .miniaturizeButton].compactMap { window.standardWindowButton($0) }
         let measured = row.count == 2 ? row[1].frame.minX - row[0].frame.minX : 0
@@ -138,7 +159,6 @@ final class Lights: NSObject {
                 centre.addObserver(self, selector: #selector(place), name: NSView.frameDidChangeNotification, object: view)
             }
         }
-        place()
     }
 
     private var buttons: [NSButton] {
@@ -150,30 +170,24 @@ final class Lights: NSObject {
         guard !placing, let window, !window.styleMask.contains(.fullScreen) else { return false }
         let buttons = self.buttons
         guard buttons.count == 3, let bar = buttons[0].superview, let container = bar.superview else { return false }
-        if container.frame.height != band(window) || container.frame.maxY != window.frame.height { return true }
-        for (index, button) in buttons.enumerated() where button.frame.origin != origin(of: button, at: index, in: bar, window) {
+        let layout = position.placement(in: window)
+        if container.frame.height != layout.band || container.frame.maxY != window.frame.height { return true }
+        for (index, button) in buttons.enumerated() where button.frame.origin != origin(of: button, at: index, in: bar, layout) {
             return true
         }
         return false
     }
 
-    /// How tall the title bar is: the strip's height, or, with the three
-    /// stacked, as tall as they need, and as much again as the floating
-    /// card carries them down (`drop`).
-    private func band(_ window: NSWindow) -> CGFloat {
-        vertical(window) ? Metrics.iconLights + drop(window) : Metrics.strip
-    }
-
     /// Where one button goes: along the row, or down the column, the
     /// spacing AppKit gave them either way.
-    private func origin(of button: NSButton, at index: Int, in bar: NSView, _ window: NSWindow) -> NSPoint {
+    private func origin(of button: NSButton, at index: Int, in bar: NSView, _ layout: Placement) -> NSPoint {
         let size = button.frame.size
-        if vertical(window) {
-            return NSPoint(x: centreX(window) - size.width / 2,
+        if layout.vertical {
+            return NSPoint(x: layout.centreX - size.width / 2,
                            y: bar.bounds.height - (Lights.stackTop + CGFloat(index) * spacing) - size.height / 2)
         }
-        return NSPoint(x: centreX(window) - size.width / 2 + CGFloat(index) * spacing,
-                       y: bar.bounds.height - Lights.centre.y - size.height / 2)
+        return NSPoint(x: layout.centreX - size.width / 2 + CGFloat(index) * spacing,
+                       y: bar.bounds.height - layout.strip / 2 - size.height / 2)
     }
 
     /// The close button's centre from the top, with the three stacked.
@@ -207,7 +221,8 @@ final class Lights: NSObject {
 
         // A title bar as tall as the strip, so the buttons can sit lower in it.
         var changed = false
-        let height = band(window)
+        let layout = position.placement(in: window)
+        let height = layout.band
         var frame = container.frame
         if frame.height != height || frame.maxY != window.frame.height {
             frame.size.height = height
@@ -217,7 +232,7 @@ final class Lights: NSObject {
         }
         // Only the row moves; the spacing is AppKit's, from its first layout.
         for (index, button) in buttons.enumerated() {
-            let origin = origin(of: button, at: index, in: bar, window)
+            let origin = origin(of: button, at: index, in: bar, layout)
             if button.frame.origin != origin {
                 button.setFrameOrigin(origin)
                 changed = true
@@ -225,7 +240,7 @@ final class Lights: NSObject {
         }
         if changed || !placedOnce {
             placedOnce = true
-            moved()
+            moved?.send()
         }
     }
 }

@@ -49,7 +49,7 @@ final class PinSpeakerClickTests: WindowTestCase {
     func testTheStripsSpeakerMutesWithoutTakingThePage() async throws {
         let (browser, playing) = pinned(3)
         browser.prefs.sidebar = false
-        let window = try await show(TabBar(browser: browser), width: 900, height: Metrics.strip)
+        let window = try await show(TabBar(browser: browser), width: 900, height: browser.prefs.stripHeight)
 
         try await clickSpeaker(of: playing, in: window)
         XCTAssertTrue(playing.muted, "a click on the speaker mutes the page")

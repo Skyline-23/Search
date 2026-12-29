@@ -123,7 +123,7 @@ final class NarrowColumnTests: XCTestCase {
                 // reload start at the rows' own inset, inside the column, and
                 // the lights' row keeps only the fold door, where it fits.
                 if below {
-                    let helm = try XCTUnwrap(shot.span(Metrics.strip + 13), "\(label): back, forward and reload have their row")
+                    let helm = try XCTUnwrap(shot.span(browser.prefs.stripHeight + 13), "\(label): back, forward and reload have their row")
                     XCTAssertGreaterThanOrEqual(helm.lowerBound, 10, "\(label): back starts at the rows' inset")
                     XCTAssertLessThanOrEqual(helm.upperBound, width - 6, "\(label): reload ends inside the column")
                     if let door = shot.span(26) {
@@ -487,7 +487,7 @@ final class NarrowColumnTests: XCTestCase {
             seen.contains { $0 > min(from, to) + 4 && $0 < max(from, to) - 4 }
         }
         _ = try await helmInk(host, window, prefs, width: 165)
-        let turnedOn = try await reloads(width: 165, band: Metrics.strip + 4...Metrics.strip + 22) {
+        let turnedOn = try await reloads(width: 165, band: browser.prefs.stripHeight + 4...browser.prefs.stripHeight + 22) {
             withAnimation(Motion.glide) { prefs.evenHelm = true }
         }
         XCTAssertTrue(between(turnedOn, startMiddle(2), spreadMiddle(2, width: 165)), "turned on in Settings: reload on its way, \(turnedOn)")
@@ -613,7 +613,7 @@ final class NarrowColumnTests: XCTestCase {
                          band: ClosedRange<CGFloat>? = nil) async throws -> [CGFloat] {
         prefs.sideWidth = width
         window.setFrame(NSRect(x: -20_000, y: -20_000, width: width, height: Self.height), display: false)
-        let band = band ?? Metrics.strip + 4...Metrics.strip + 22
+        let band = band ?? registry.preferences.stripHeight + 4...registry.preferences.stripHeight + 22
         // Pictures 40 ms apart until three agree: whatever glide the change
         // set off has ended. A fixed half second per width made these
         // tests the slowest here, and still guessed.
@@ -655,7 +655,7 @@ final class NarrowColumnTests: XCTestCase {
         return all(host).filter { view in
             let frame = host.convert(view.bounds, from: view)
             let top = host.isFlipped ? frame.minY : host.bounds.height - frame.maxY
-            return top < Metrics.strip + SideBar.helmRow
+            return top < registry.preferences.stripHeight + SideBar.helmRow
         }
     }
 
@@ -673,7 +673,7 @@ final class NarrowColumnTests: XCTestCase {
         defer { titled.close() }
         guard let close = titled.standardWindowButton(.closeButton)?.frame,
               let zoom = titled.standardWindowButton(.zoomButton)?.frame else { return 79 }
-        return Lights.centre.x - close.width / 2 + (zoom.minX - close.minX) + zoom.width
+        return Lights.inset - close.width / 2 + (zoom.minX - close.minX) + zoom.width
     }
 
     struct Shot {

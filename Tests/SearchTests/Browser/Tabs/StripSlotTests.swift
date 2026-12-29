@@ -125,7 +125,7 @@ final class StripSlotTests: WindowTestCase {
     }
 
     private func strip(of browser: Browser) throws -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: browser.prefs.stripHeight),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ZStack { Color.white; TabBar(browser: browser) })

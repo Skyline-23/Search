@@ -56,7 +56,7 @@ final class ActiveMarkDarkTests: WindowTestCase {
         browser.select(tabs[4])
         for dark in [false, true] {
             let host = NSHostingView(rootView: ZStack { Palette.ground; TabBar(browser: browser) })
-            let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 560, height: Metrics.strip),
+            let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 560, height: browser.prefs.stripHeight),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

@@ -211,16 +211,16 @@ struct StylePanel: View {
 
     /// The most it may take: the window, less the margins round the card,
     /// its title and its foot.
-    static func most(in room: CGSize?) -> CGSize {
+    static func most(in room: CGSize?, strip: CGFloat = Metrics.regularStrip) -> CGSize {
         guard let room, room.width > 0, room.height > 0 else { return CGSize(width: 1200, height: 900) }
         return CGSize(width: max(least.width, room.width - 28),
-                      height: max(least.height, room.height - Metrics.strip - 8 - 14 - 150))
+                      height: max(least.height, room.height - strip - 8 - 14 - 150))
     }
 
     /// `from` pulled by `moved` at the corner under the card's left edge:
     /// left and down make it larger.
-    static func pulled(_ from: CGSize, by moved: CGSize, room: CGSize?) -> CGSize {
-        let most = most(in: room)
+    static func pulled(_ from: CGSize, by moved: CGSize, room: CGSize?, strip: CGFloat = Metrics.regularStrip) -> CGSize {
+        let most = most(in: room, strip: strip)
         return CGSize(width: min(max(from.width - moved.width, least.width), most.width),
                       height: min(max(from.height + moved.height, least.height), most.height))
     }
@@ -228,7 +228,7 @@ struct StylePanel: View {
     private var room: CGSize? { browser.window?.contentView?.bounds.size }
 
     var body: some View {
-        let most = Self.most(in: room)
+        let most = Self.most(in: room, strip: browser.prefs.stripHeight)
         let shown = CGSize(width: min(size.width, most.width), height: min(size.height, most.height))
         return Plate(host, width: shown.width, close: close) {
             VStack(alignment: .leading, spacing: 6) {
@@ -275,7 +275,7 @@ struct StylePanel: View {
                     .onChanged { drag in
                         let from = start ?? size
                         if start == nil { start = from }
-                        size = Self.pulled(from, by: drag.translation, room: room)
+                        size = Self.pulled(from, by: drag.translation, room: room, strip: browser.prefs.stripHeight)
                     }
                     .onEnded { _ in
                         start = nil

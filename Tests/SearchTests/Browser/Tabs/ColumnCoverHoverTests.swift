@@ -42,7 +42,7 @@ final class ColumnCoverHoverTests: WindowTestCase {
         browser.revealInset = 63
 
         let edge = NSPoint(x: 400, y: 600 - 63 - 2)
-        let tab = NSPoint(x: 400, y: 600 - 63 - Metrics.strip + 2)
+        let tab = NSPoint(x: 400, y: 600 - 63 - browser.prefs.stripHeight + 2)
         let top = NSPoint(x: 400, y: 598)
         XCTAssertNil(browser.cover(page, at: top))
         XCTAssertEqual(browser.cover(page, at: edge), .column)

@@ -37,7 +37,7 @@ final class LiquidLensTests: WindowTestCase {
         // The pane's display link needs a screen to tick. NoWindows keeps
         // the window transparent.
         let host = NSHostingView(rootView: TabBar(browser: browser).environment(\.liquidTabs, true))
-        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 1100, height: Metrics.strip),
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 1100, height: browser.prefs.stripHeight),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host

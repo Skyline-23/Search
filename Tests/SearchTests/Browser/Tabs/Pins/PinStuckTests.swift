@@ -47,7 +47,7 @@ final class PinStuckTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         let room = browser.prefs.sideWidth - 20
-        let x = 10 + room / 6, y = Metrics.strip + 17
+        let x = 10 + room / 6, y = browser.prefs.stripHeight + 17
         let last = try await carry(from: point(x: x, y: y, in: window), through: [
             point(x: x + 20, y: y, in: window),
             point(x: x + 10, y: y, in: window),
@@ -85,9 +85,9 @@ final class PinStuckTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         let room = browser.prefs.sideWidth - 20
-        let last = try await carry(from: point(x: 10 + room / 6, y: Metrics.strip + 17, in: window), through: [
-            point(x: 10 + room / 6, y: Metrics.strip + 40, in: window),
-            point(x: 80, y: Metrics.strip + 44 + 30 + 30 + 4, in: window),
+        let last = try await carry(from: point(x: 10 + room / 6, y: browser.prefs.stripHeight + 17, in: window), through: [
+            point(x: 10 + room / 6, y: browser.prefs.stripHeight + 40, in: window),
+            point(x: 80, y: browser.prefs.stripHeight + 44 + 30 + 30 + 4, in: window),
         ], in: window)
         iconArrives(t[0], in: browser)
         try await settle()
@@ -99,7 +99,7 @@ final class PinStuckTests: XCTestCase {
         XCTAssertEqual(browser.squarePins.map(\.id), [t[0], t[1]].map(\.id))
         let loose = browser.tabs.filter { $0.pin == nil }
         for row in [1, 2, 0] {
-            try await click(point(x: 160, y: Metrics.strip + 44 + 14 + CGFloat(row) * 30, in: window), in: window)
+            try await click(point(x: 160, y: browser.prefs.stripHeight + 44 + 14 + CGFloat(row) * 30, in: window), in: window)
             try await until("row \(row) where it was before the carry") { browser.activeID == loose[row].id }
         }
     }
@@ -114,11 +114,11 @@ final class PinStuckTests: XCTestCase {
         browser.select(t[5])
         let window = makeWindow(browser)
         try await settle()
-        let top = Metrics.strip + 44
+        let top = browser.prefs.stripHeight + 44
         let room = browser.prefs.sideWidth - 20
         let last = try await carry(from: point(x: 70, y: top + 14, in: window), through: [
-            point(x: 70, y: Metrics.strip + 30, in: window),
-            point(x: 10 + room / 2, y: Metrics.strip + 17, in: window),
+            point(x: 70, y: browser.prefs.stripHeight + 30, in: window),
+            point(x: 10 + room / 2, y: browser.prefs.stripHeight + 17, in: window),
         ], in: window)
         try await until("carried") { browser.windows.tabDrag.carries.count == 1 }
         let empty = point(x: 100, y: 480, in: window)

@@ -88,7 +88,7 @@ final class OptionClickTests: WindowTestCase {
         let window = makeColumn(browser)
         try await settle()
         // The pair is two lines, 0–28 and 28–56: its lower half is t[1].
-        try await click(NSPoint(x: 70, y: window.frame.height - Metrics.strip - 42), in: window, option: true)
+        try await click(NSPoint(x: 70, y: window.frame.height - browser.prefs.stripHeight - 42), in: window, option: true)
         XCTAssertTrue(browser.splits.isEmpty, "apart")
         XCTAssertEqual(browser.activeID, t[0].id, "the other page stays on screen")
         XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id), "both stay, in place")
@@ -103,7 +103,7 @@ final class OptionClickTests: WindowTestCase {
         let window = makeColumn(browser)
         try await settle()
         // Rows: t[0] 0–28, the pair 30–86 (t[1] 30–58, t[2] 58–86).
-        try await click(NSPoint(x: 70, y: window.frame.height - Metrics.strip - 72), in: window, option: true)
+        try await click(NSPoint(x: 70, y: window.frame.height - browser.prefs.stripHeight - 72), in: window, option: true)
         XCTAssertEqual(browser.split(for: t[2])?.tabs, [t[0].id, t[2].id], "out of its pair, beside the page")
         XCTAssertNil(browser.split(for: t[1]), "its old partner is a tab of its own")
     }
@@ -144,7 +144,7 @@ final class OptionClickTests: WindowTestCase {
         try await settle()
         // The pin's square, which answers only a double click while it is on
         // screen (it goes home): ⌥-click is heard all the same.
-        try await click(NSPoint(x: 40, y: window.frame.height - Metrics.strip - 17), in: window, option: true)
+        try await click(NSPoint(x: 40, y: window.frame.height - browser.prefs.stripHeight - 17), in: window, option: true)
         XCTAssertNotNil(browser.activeSplit, "its page split, as ⌥⌘N splits it")
         XCTAssertNil(browser.editingPin)
     }
@@ -186,7 +186,7 @@ final class OptionClickTests: WindowTestCase {
     }
 
     private func makeStrip(_ browser: Browser) -> NSWindow {
-        let window = makeWindow(root: TabBar(browser: browser), width: 900, height: Metrics.strip)
+        let window = makeWindow(root: TabBar(browser: browser), width: 900, height: browser.prefs.stripHeight)
         browser.window = window
         return window
     }
@@ -204,11 +204,11 @@ final class OptionClickTests: WindowTestCase {
 
     /// The middle of a pill in the 900-point strip of four tabs.
     private func pillPoint(_ index: Int) -> NSPoint {
-        NSPoint(x: 195 + CGFloat(index) * 150, y: Metrics.strip / 2)
+        NSPoint(x: 195 + CGFloat(index) * 150, y: testWindows.preferences.stripHeight / 2)
     }
 
     private func rowPoint(_ index: Int, in window: NSWindow) -> NSPoint {
-        NSPoint(x: 70, y: window.frame.height - Metrics.strip - 14 - CGFloat(index) * 30)
+        NSPoint(x: 70, y: window.frame.height - testWindows.preferences.stripHeight - 14 - CGFloat(index) * 30)
     }
 
     private func settle() async throws {

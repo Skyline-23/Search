@@ -88,7 +88,7 @@ final class PinSpeakerTests: WindowTestCase {
             close(column)
 
             prefs.sidebar = false
-            let strip = try show(Strip(browser: browser, prefs: prefs), width: 900, height: Metrics.strip, dark: dark)
+            let strip = try show(Strip(browser: browser, prefs: prefs), width: 900, height: browser.prefs.stripHeight, dark: dark)
             playing.muted = false
             let top = try await picture(strip, "strip-quiet-\(look)")
             playing.noisy = true

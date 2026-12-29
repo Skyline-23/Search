@@ -147,7 +147,7 @@ final class UpdateNoticeTests: WindowTestCase {
 
                 // The strip.
                 prefs.sidebar = false
-                let strip = try show(Strip(browser: browser, prefs: prefs), width: 900, height: Metrics.strip, dark: dark)
+                let strip = try show(Strip(browser: browser, prefs: prefs), width: 900, height: browser.prefs.stripHeight, dark: dark)
                 updater.setStageForTest(.none)
                 let top = try await picture(strip, "strip-none-\(look)")
                 updater.setStageForTest(.ready(release(700)))

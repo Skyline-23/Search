@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -43,16 +44,21 @@ final class LightsTests: XCTestCase {
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        var floats = false
-        Lights.keep(window, centreX: { _ in Lights.centre.x }, vertical: { _ in true },
-                    drop: { _ in floats ? Metrics.cardGap : 0 }) {}
+        final class Stack: LightPositioning {
+            var floats = false
+            func placement(in window: NSWindow) -> Lights.Placement {
+                .init(vertical: true, drop: floats ? Metrics.cardGap : 0)
+            }
+        }
+        let stack = Stack()
+        Lights.keep(window, position: stack)
         let zoom = try XCTUnwrap(window.standardWindowButton(.zoomButton))
         let bar = try XCTUnwrap(zoom.superview)
         let container = try XCTUnwrap(bar.superview)
         bar.wantsLayer = true
         let docked = zoom.convert(zoom.bounds, to: nil)
         let inset = Fold.lightsInset(floating: true, right: false, gap: Metrics.cardGap)
-        floats = true
+        stack.floats = true
         Lights.refresh(window)
         Fold.slide(bar, off: false, by: Metrics.iconColumn, inset: inset)
         XCTAssertEqual(container.frame.height, Metrics.iconLights + Metrics.cardGap)
@@ -67,7 +73,7 @@ final class LightsTests: XCTestCase {
         for point in [middle, foot] {
             XCTAssertTrue(container.hitTest(container.superview?.convert(point, from: nil) ?? point) === zoom)
         }
-        floats = false
+        stack.floats = false
         Lights.refresh(window)
         Fold.reset(bar, hidden: false)
         XCTAssertEqual(container.frame.height, Metrics.iconLights)
@@ -92,12 +98,15 @@ final class LightsTests: XCTestCase {
 
         var armed = false
         var inPass = false
-        Lights.keep(window, centreX: { _ in Lights.centre.x }) { [weak window] in
+        let moves = PassthroughSubject<Void, Never>()
+        let observation = moves.sink { [weak window] in
             guard armed, let zoom = window?.standardWindowButton(.zoomButton) else { return }
             armed = false
             inPass = true
             zoom.setFrameOrigin(appKits[2])
         }
+        defer { observation.cancel() }
+        Lights.keep(window, position: Lights.Placement(), moved: moves)
         let placed = Bench.lights(of: window)
         XCTAssertEqual(placed.count, 3)
         XCTAssertNotEqual(window.standardWindowButton(.zoomButton)?.frame.origin, appKits[2],
@@ -122,13 +131,41 @@ final class LightsTests: XCTestCase {
 
     /// A window kept again, as when the profiles trade windows in full
     /// screen: the lights follow the second keep's closures.
+    func testTwoRegistriesAndARehostUseTheirOwnStripHeights() throws {
+        _ = NSApplication.shared
+        let first = isolatedWindows(), second = isolatedWindows()
+        let compact = first.makeWindow(record: WindowRecord())
+        let regular = second.makeWindow(record: WindowRecord())
+        compact.prefs.sidebar = false
+        compact.prefs.compactStrip = true
+        regular.prefs.sidebar = false
+        regular.prefs.compactStrip = false
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let close = try XCTUnwrap(window.standardWindowButton(.closeButton))
+        let bar = try XCTUnwrap(close.superview)
+        func height() -> CGFloat { bar.bounds.height - close.frame.midY }
+        Lights.keep(window, position: WindowLightPosition(browser: compact, edges: nil))
+        XCTAssertEqual(height(), 18, accuracy: 0.5)
+        Lights.keep(window, position: WindowLightPosition(browser: regular, edges: nil))
+        XCTAssertEqual(height(), 26, accuracy: 0.5)
+        Lights.keep(window, position: WindowLightPosition(browser: compact, edges: nil))
+        compact.prefs.sidebar = true
+        Lights.refresh(window)
+        XCTAssertEqual(height(), 26, accuracy: 0.5)
+        XCTAssertFalse(regular.prefs.compactStrip)
+    }
+
     func testKeepAgainRebindsTheWindow() throws {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        Lights.keep(window, centreX: { _ in 100 }, moved: {})
-        Lights.keep(window, centreX: { _ in 300 }, moved: {})
+        Lights.keep(window, position: Lights.Placement(centreX: 100))
+        Lights.keep(window, position: Lights.Placement(centreX: 300))
         Lights.refresh(window)
         let close = try XCTUnwrap(window.standardWindowButton(.closeButton))
         XCTAssertEqual(close.frame.midX, 300, accuracy: 1, "the second keep's centre wins")

@@ -237,7 +237,7 @@ final class SidebarMergeTests: XCTestCase {
 
     /// `y` down the rows from their top, `x` a share of the column's width.
     private func send(_ type: NSEvent.EventType, at y: CGFloat, x: CGFloat, in window: NSWindow) async throws {
-        let point = NSPoint(x: window.frame.width * x, y: window.frame.height - Metrics.strip - y)
+        let point = NSPoint(x: window.frame.width * x, y: window.frame.height - registry.preferences.stripHeight - y)
         registry.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

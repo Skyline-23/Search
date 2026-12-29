@@ -57,7 +57,7 @@ final class ToolbarTests: WindowTestCase {
         prefs.glass = true
         XCTAssertTrue(browser.glassy)
 
-        let size = CGSize(width: 600, height: Toolbar.height)
+        let size = CGSize(width: 600, height: browser.prefs.stripHeight)
         let row = Toolbar(browser: browser, prefs: prefs).frame(width: size.width, height: size.height)
         let host = NSHostingView(rootView: row)
         host.appearance = NSAppearance(named: .darkAqua)

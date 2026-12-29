@@ -457,7 +457,7 @@ extension Browser {
         let right = prefs.sidebar && prefs.sidePosition == .right
         // Out, or still sliding back in: where it lies.
         func lies() -> Bool {
-            if !prefs.sidebar { return fromTop <= Metrics.strip + stripDrop }
+            if !prefs.sidebar { return fromTop <= prefs.stripHeight + stripDrop }
             // A floating card stands a gap in, its edge to pull just past it.
             let reach = prefs.columnWidth + (asCards ? Metrics.cardGap + 5 : 0)
             return right ? point.x >= size.width - reach : point.x <= reach
@@ -800,7 +800,7 @@ struct Fold: View {
                 TabBar(browser: browser)
                     .padding(.top, browser.stripDrop)
                     .modifier(FoldShadow(y: 4, behind: true, strength: browser.peeking ? 1 : 0))
-                    .offset(y: browser.peeking ? 0 : -(Metrics.strip + browser.stripDrop))
+                    .offset(y: browser.peeking ? 0 : -(browser.prefs.stripHeight + browser.stripDrop))
                     .allowsHitTesting(browser.peeking)
             }
             ZStack(alignment: onRight ? .trailing : .leading) {
@@ -1075,7 +1075,7 @@ struct Fold: View {
         let keepDesktopDrop = !inFullScreen && !prefs.sidebar && (browser.peeking || arriving != nil)
             && browser.desktopMenuDropped && desktopOverlap > 0
             && (size.height + above) - point.y >= -1
-            && (size.height + above) - point.y <= desktopOverlap + Metrics.strip
+            && (size.height + above) - point.y <= desktopOverlap + browser.prefs.stripHeight
         let nextDesktopDrop = atDesktopScreenTop || keepDesktopDrop
         if browser.desktopMenuDropped != nextDesktopDrop { browser.desktopMenuDropped = nextDesktopDrop }
         let menuEdge = (!prefs.sidebar && Fold.menuEdge(point, in: size, above: above, fullScreen: inFullScreen,
@@ -1125,7 +1125,7 @@ struct Fold: View {
             let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
             // Floating, the column stands a gap in from the edge, and its
             // edge to pull reaches half its width past it.
-            let reach = prefs.sidebar ? prefs.columnWidth + (floating ? Metrics.cardGap + 5 : 0) : Metrics.strip + pointer.dropped - browser.revealPush
+            let reach = prefs.sidebar ? prefs.columnWidth + (floating ? Metrics.cardGap + 5 : 0) : browser.prefs.stripHeight + pointer.dropped - browser.revealPush
             // An extension's popup hangs from its button in the column: the
             // column stays out while it is up, or the popup is left hanging
             // from nothing (see ExtensionPopup).
@@ -1349,7 +1349,7 @@ struct Fold: View {
             }
         } else {
             let drop = browser.stripDrop
-            Fold.slide(bar, off: lightsOff, by: Metrics.strip + drop, up: true, inset: CGSize(width: 0, height: -drop))
+            Fold.slide(bar, off: lightsOff, by: browser.prefs.stripHeight + drop, up: true, inset: CGSize(width: 0, height: -drop))
         }
     }
 

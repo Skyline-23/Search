@@ -88,7 +88,7 @@ final class BookmarksBarUnderStripTests: WindowTestCase {
         let content = try XCTUnwrap(window.contentView)
         let stage = try XCTUnwrap(Self.stage(in: content), "the page's stage laid out")
         let page = content.bounds.height - stage.convert(stage.bounds, to: nil).maxY
-        return (tops, Metrics.strip, browser.revealPush, page)
+        return (tops, browser.prefs.stripHeight, browser.revealPush, page)
     }
 
     private static func stage(in view: NSView) -> NSView? {

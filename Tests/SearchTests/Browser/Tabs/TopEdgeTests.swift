@@ -200,7 +200,7 @@ final class TopEdgeTests: WindowTestCase {
         guard let close = window.standardWindowButton(.closeButton), let mini = window.standardWindowButton(.miniaturizeButton),
               let container = close.superview?.superview, let content = window.contentView else { return nil }
         let spacing = mini.frame.minX - close.frame.minX
-        let bar = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: Metrics.strip),
+        let bar = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: browser.prefs.stripHeight),
                            styleMask: [.borderless], backing: .buffered, defer: false)
         bar.isReleasedWhenClosed = false
         guard let top = bar.contentView else { return nil }
@@ -214,12 +214,12 @@ final class TopEdgeTests: WindowTestCase {
         if restored { out() }
         let reveal = FullScreenReveal.of(window, browser: browser)
         reveal.entering()
-        Lights.keep(window, centreX: { _ in Lights.centre.x }) {}
+        Lights.keep(window, position: Lights.Placement())
         if !restored { out() }
 
         let row = FullScreenLights.Row(vertical: false)
         if own {
-            let slot = NSView(frame: NSRect(x: 0, y: content.bounds.height - Metrics.strip, width: 90, height: Metrics.strip))
+            let slot = NSView(frame: NSRect(x: 0, y: content.bounds.height - browser.prefs.stripHeight, width: 90, height: browser.prefs.stripHeight))
             row.frame = slot.bounds
             slot.addSubview(row)
             content.addSubview(slot)

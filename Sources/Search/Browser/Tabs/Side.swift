@@ -208,7 +208,7 @@ struct SideBar: View {
     /// What sits above the pins: the lights' band, and with icons only the
     /// three doors under it.
     private var top: CGFloat {
-        !icons ? Metrics.strip + (helmBelow ? SideBar.helmRow : 0)
+        !icons ? prefs.stripHeight + (helmBelow ? SideBar.helmRow : 0)
             : lightsBand + (iconHelm ? Metrics.helmDoors(prefs) + 8 : 0) + (stripUp && !bare ? stackedDoors : 0)
     }
     private var innerEdge: Alignment { onRight ? .leading : .trailing }
@@ -408,7 +408,7 @@ struct SideBar: View {
                     DragStrip(trailing: doorsTop ? upRoom + 10 : SideBar.topPuzzle(prefs) > 0 ? SideBar.topPuzzle(prefs) + 10 : 0,
                               band: doorsTop || SideBar.topPuzzle(prefs) == 0 ? nil : 30, menu: columnMenu)
                 }
-                .frame(height: Metrics.strip)
+                .frame(height: prefs.stripHeight)
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -444,7 +444,7 @@ struct SideBar: View {
                         if !spreadUp || helmBelow { Spacer(minLength: 0) }
                         if prefs.extensionsAtTopShown { ExtensionSlot(browser: browser, edge: .bottom, room: 0).transition(.opacity) }
                     }
-                    .frame(height: Metrics.strip)
+                    .frame(height: prefs.stripHeight)
                     // The fold door coming and going, and the room the lights
                     // take widening by its door, on the column's own glide: it
                     // went at once and the lights with it, a step under a

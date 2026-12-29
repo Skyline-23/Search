@@ -264,12 +264,12 @@ struct TabBar: View {
                             let before = browser.spaceIndex(spaceAt, step: -1), after = browser.spaceIndex(spaceAt, step: 1)
                             if before >= 0 {
                                 page(beside(before, -1), in: geo.size.width, pill: above)
-                                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: -Metrics.strip))
+                                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: -browser.prefs.stripHeight))
                                     .accessibilityHidden(true)
                             }
                             if after < browser.spaces.count {
                                 page(beside(after, 1), in: geo.size.width, pill: below)
-                                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: Metrics.strip))
+                                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: browser.prefs.stripHeight))
                                     .accessibilityHidden(true)
                             }
                         }
@@ -279,9 +279,9 @@ struct TabBar: View {
                             SwipeCard(side: browser.spaceMotion.swipeSide, browser: browser, inline: true)
                         }
                     }
-                    .frame(width: making ? min(540, row.room) : row.run, height: Metrics.strip, alignment: .leading)
+                    .frame(width: making ? min(540, row.room) : row.run, height: browser.prefs.stripHeight, alignment: .leading)
                     // Only up and down: a neighbour's row may run wider than this one.
-                    .mask(Rectangle().frame(width: 4000, height: Metrics.strip))
+                    .mask(Rectangle().frame(width: 4000, height: browser.prefs.stripHeight))
 
                     // The way to a new page, right after the tabs rather than
                     // at the end of their run, so it is there however far the
@@ -349,13 +349,13 @@ struct TabBar: View {
                 // own lies over it, from end to end (#1321).
                 if !making {
                     DragStrip()
-                        .frame(height: (Metrics.strip - TabBar.band) / 2)
+                        .frame(height: (browser.prefs.stripHeight - TabBar.band) / 2)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .frame(height: Metrics.strip)
+        .frame(height: browser.prefs.stripHeight)
         .onHover { nearby = $0 }
         .onAppear { browser.windows.swipes.start(for: browser) }
         // A link dragged onto the row opens there.
@@ -456,7 +456,7 @@ struct TabBar: View {
                     ForEach(pinsShown) { tab in
                         rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
                                 width: each, room: strip - lights - 12,
-                                height: Metrics.strip, interactive: false, pill: pill)
+                                height: browser.prefs.stripHeight, interactive: false, pill: pill)
                     }
                     if line { PinLine() }
                     let spaced = GroupBand.spaced(groupsShown.map(\.group), looseAfter: !looseShown.isEmpty)
@@ -471,7 +471,7 @@ struct TabBar: View {
                         ForEach(members) { tab in
                             rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
                                     width: each, room: strip - lights - 12,
-                                    height: Metrics.strip, interactive: false, pill: pill)
+                                    height: browser.prefs.stripHeight, interactive: false, pill: pill)
                                 .background {
                                     if banded { GroupBand(group: drawn.group, piece: tab.id, last: tab.id == members.last?.id) }
                                 }
@@ -481,18 +481,18 @@ struct TabBar: View {
                     ForEach(looseShown) { tab in
                         rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
                                 width: each, room: strip - lights - 12,
-                                height: Metrics.strip, interactive: false, pill: pill)
+                                height: browser.prefs.stripHeight, interactive: false, pill: pill)
                     }
                 } else {
                     ForEach(Array(shown.enumerated()).filter { fit.contains($0.element.id) }, id: \.element.id) { index, tab in
                         if line, index == firstLoose { PinLine() }
                         rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
                                 width: each, room: strip - lights - 12,
-                                height: Metrics.strip, interactive: false, pill: pill)
+                                height: browser.prefs.stripHeight, interactive: false, pill: pill)
                     }
                 }
             }
-            .frame(height: Metrics.strip)
+            .frame(height: browser.prefs.stripHeight)
             .allowsHitTesting(false)
         }
     }
@@ -532,7 +532,7 @@ struct TabBar: View {
                                        band: band, last: last, each: each, room: room)) {
             rowItem(tab, in: browser.tabs, splits: browser.splits, activeID: browser.activeID,
                     width: each, room: room,
-                    height: Metrics.strip, interactive: true, pill: pill)
+                    height: browser.prefs.stripHeight, interactive: true, pill: pill)
                 .background {
                     if browser.prefs.splitView && !isPairRepresentative {
                         SplitDropZone(browser: browser, tab: tab, kind: .strip)
@@ -2081,7 +2081,7 @@ struct Carried: ViewModifier {
         // The column's rows are measured from 10 inside its edges.
         let off = browser.isPastEdge(point) || (vertical
             ? location.x < -10 - slack || location.x > browser.prefs.columnWidth - 10 + slack
-            : location.y < -slack || location.y > Metrics.strip + slack)
+            : location.y < -slack || location.y > browser.prefs.stripHeight + slack)
         if off != lifted { lifted = off }
         if off {
             drag.lift.carry(carried, browser: browser, at: point)

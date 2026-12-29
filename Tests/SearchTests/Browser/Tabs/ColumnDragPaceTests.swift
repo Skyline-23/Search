@@ -40,7 +40,7 @@ final class ColumnDragPaceTests: XCTestCase {
         let order = browser.tabs.map(\.id)
         let row = prefs.sideRow + 2
         let x: CGFloat = 120
-        var y = 820 - Metrics.strip - row * 20
+        var y = 820 - browser.prefs.stripHeight - row * 20
 
         try send(.leftMouseDown, at: NSPoint(x: x, y: y), in: browser)
         // Picking it up selects it, which is the window's business, not the
@@ -74,7 +74,7 @@ final class ColumnDragPaceTests: XCTestCase {
         let x: CGFloat = 120
         // Three rows down: two single ones and the pair, two lines tall.
         let row = browser.prefs.sideRow + 2
-        var y = 820 - Metrics.strip - row * 3
+        var y = 820 - browser.prefs.stripHeight - row * 3
         try send(.leftMouseDown, at: NSPoint(x: x, y: y), in: browser)
         published = 0
         for _ in 0..<6 {

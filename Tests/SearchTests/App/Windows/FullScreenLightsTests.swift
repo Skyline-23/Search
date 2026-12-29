@@ -60,14 +60,14 @@ final class FullScreenLightsTests: WindowTestCase {
         XCTAssertEqual(row.buttons.count, 3)
         XCTAssertEqual(row.buttons.map(\.isEnabled), [true, false, true])
         let centres = row.buttons.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
-        XCTAssertEqual(centres[0].x, Lights.centre.x, accuracy: 1)
+        XCTAssertEqual(centres[0].x, Lights.inset, accuracy: 1)
         XCTAssertEqual(Set(centres.map { $0.y.rounded() }), [20])
         XCTAssertEqual(centres[1].x - centres[0].x, 20, accuracy: 1, "no window to read the spacing off: 20, as Lights")
 
         row.vertical = true
         row.layout()
         let stacked = row.buttons.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
-        XCTAssertEqual(Set(stacked.map { $0.x.rounded() }), [Lights.centre.x])
+        XCTAssertEqual(Set(stacked.map { $0.x.rounded() }), [Lights.inset])
         XCTAssertEqual(stacked[0].y, Lights.stackTop, accuracy: 1)
         XCTAssertEqual(stacked[2].y - stacked[0].y, 40, accuracy: 1)
     }

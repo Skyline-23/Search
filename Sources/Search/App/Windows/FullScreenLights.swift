@@ -139,8 +139,8 @@ struct FullScreenLights: NSViewRepresentable {
                 let (button, glyph) = control
                 let size = button.frame.size
                 let centre = vertical
-                    ? CGPoint(x: Lights.centre.x, y: Lights.stackTop + CGFloat(index) * gap)
-                    : CGPoint(x: Lights.centre.x + CGFloat(index) * gap, y: bounds.midY)
+                    ? CGPoint(x: Lights.inset, y: Lights.stackTop + CGFloat(index) * gap)
+                    : CGPoint(x: Lights.inset + CGFloat(index) * gap, y: bounds.midY)
                 button.setFrameOrigin(NSPoint(x: (centre.x - size.width / 2).rounded(),
                                               y: (centre.y - size.height / 2).rounded()))
                 glyph?.frame = button.frame

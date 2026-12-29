@@ -47,7 +47,7 @@ final class TabSpeakerClickTests: WindowTestCase {
     func testTheStripsSpeakerMutesWithoutTakingThePage() async throws {
         let (browser, playing, other) = playingPair()
         browser.prefs.tabsLayout = .top
-        let window = try await show(TabBar(browser: browser), width: 900, height: Metrics.strip)
+        let window = try await show(TabBar(browser: browser), width: 900, height: browser.prefs.stripHeight)
         CornerSpeaker.hovered.insert(playing.id)
 
         try await clickSpeaker(of: playing, in: window)

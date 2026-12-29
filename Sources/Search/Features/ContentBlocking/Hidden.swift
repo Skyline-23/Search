@@ -131,12 +131,12 @@ struct HiddenPanelPlace: View {
                         .onChanged { drag = $0.translation }
                         .onEnded { end in
                             browser.hiddenPanelSpot = Spot(leading: spot.leading,
-                                                           offset: Self.kept(spot, moved: end.translation, in: room.size))
+                                                           offset: Self.kept(spot, moved: end.translation, in: room.size, strip: browser.prefs.stripHeight))
                             drag = .zero
                         }
                 )
-                .offset(Self.kept(spot, moved: drag, in: room.size))
-                .padding(.top, Metrics.strip + 8)
+                .offset(Self.kept(spot, moved: drag, in: room.size, strip: browser.prefs.stripHeight))
+                .padding(.top, browser.prefs.stripHeight + 8)
                 .padding(spot.leading ? .leading : .trailing, Self.margin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: spot.leading ? .topLeading : .topTrailing)
         }
@@ -145,10 +145,10 @@ struct HiddenPanelPlace: View {
     /// The offset from its corner, moved, with the panel still in the room:
     /// across to the other edge at most, and its top never above the strip
     /// nor lower than a title's height from the bottom.
-    static func kept(_ spot: Spot, moved: CGSize, in room: CGSize) -> CGSize {
+    static func kept(_ spot: Spot, moved: CGSize, in room: CGSize, strip: CGFloat = Metrics.regularStrip) -> CGSize {
         let across = max(0, room.width - width - 2 * margin)
         let x = spot.offset.width + moved.width, y = spot.offset.height + moved.height
         return CGSize(width: spot.leading ? min(max(x, 0), across) : min(max(x, -across), 0),
-                      height: min(max(y, -Metrics.strip), max(0, room.height - Metrics.strip - 8 - 60)))
+                      height: min(max(y, -strip), max(0, room.height - strip - 8 - 60)))
     }
 }

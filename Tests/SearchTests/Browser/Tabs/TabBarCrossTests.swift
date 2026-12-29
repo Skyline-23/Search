@@ -62,7 +62,7 @@ final class TabBarCrossTests: WindowTestCase {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(i)")!, title: "tab \(i)")
         }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 700, height: Metrics.strip),
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 700, height: browser.prefs.stripHeight),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ZStack { Palette.ground; TabBar(browser: browser) })
@@ -117,7 +117,7 @@ final class TabBarCrossTests: WindowTestCase {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(i)")!, title: "tab \(i)")
         }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: Metrics.strip),
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: browser.prefs.stripHeight),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ZStack { Palette.ground; TabBar(browser: browser) })

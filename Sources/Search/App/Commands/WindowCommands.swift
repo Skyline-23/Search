@@ -6,6 +6,7 @@ import Combine
 @MainActor
 final class WindowMount {
     weak var window: NSWindow?
+    let lightsMoved = PassthroughSubject<Void, Never>()
 }
 
 /// One input subscription per application. A mount can outlive a profile

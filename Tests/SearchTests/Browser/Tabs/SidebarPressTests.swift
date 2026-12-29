@@ -127,7 +127,7 @@ final class SidebarPressTests: XCTestCase {
         browser.pin(first)
         let window = makeWindow(browser)
         try await settle()
-        let point = NSPoint(x: 40, y: window.frame.height - Metrics.strip - 17)
+        let point = NSPoint(x: 40, y: window.frame.height - browser.prefs.stripHeight - 17)
         try await send(.leftMouseDown, at: point, in: window)
         XCTAssertEqual(browser.activeID, first.id)
         try await send(.leftMouseUp, at: point, in: window)
@@ -148,7 +148,7 @@ final class SidebarPressTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         for index in [0, 1] {
-            let point = NSPoint(x: 70, y: window.frame.height - Metrics.strip - 14 - CGFloat(index) * 28)
+            let point = NSPoint(x: 70, y: window.frame.height - browser.prefs.stripHeight - 14 - CGFloat(index) * 28)
             try await send(.leftMouseDown, at: point, in: window)
             XCTAssertEqual(browser.activeID, tabs[index].id)
             try await send(.leftMouseUp, at: point, in: window)
@@ -261,7 +261,7 @@ final class SidebarPressTests: XCTestCase {
         browser.pin(second)
         let window = makeWindow(browser)
         try await settle()
-        let start = NSPoint(x: 40, y: window.frame.height - Metrics.strip - 17)
+        let start = NSPoint(x: 40, y: window.frame.height - browser.prefs.stripHeight - 17)
         try await send(.leftMouseDown, at: start, in: window)
         XCTAssertEqual(browser.activeID, first.id)
         for distance in [8.0, 20, 40, 60, 80] {
@@ -284,7 +284,7 @@ final class SidebarPressTests: XCTestCase {
             let window = makeWindow(browser)
             try await settle()
             let before = browser.tabs.map(\.id)
-            let start = kind == "pin" ? NSPoint(x: 40, y: window.frame.height - Metrics.strip - 17) : rowPoint(0, in: window)
+            let start = kind == "pin" ? NSPoint(x: 40, y: window.frame.height - browser.prefs.stripHeight - 17) : rowPoint(0, in: window)
             try await send(.leftMouseDown, at: start, in: window)
             var last = start
             for distance in [8.0, 20, 40, 60, 80] {
@@ -453,17 +453,17 @@ final class SidebarPressTests: XCTestCase {
     }
 
     private func makeStripWindow(_ browser: Browser) -> NSWindow {
-        makeWindow(root: TabBar(browser: browser), width: 900, height: Metrics.strip)
+        makeWindow(root: TabBar(browser: browser), width: 900, height: browser.prefs.stripHeight)
     }
 
     /// The middle of a pill in the 900-point strip of three tabs: each is
     /// about 180 points wide, the first starting after the window's lights.
     private func pillPoint(_ index: Int) -> NSPoint {
-        NSPoint(x: 195 + CGFloat(index) * 185, y: Metrics.strip / 2)
+        NSPoint(x: 195 + CGFloat(index) * 185, y: registry.preferences.stripHeight / 2)
     }
 
     private func rowPoint(_ index: Int, in window: NSWindow) -> NSPoint {
-        NSPoint(x: 70, y: window.frame.height - Metrics.strip - 14 - CGFloat(index) * 30)
+        NSPoint(x: 70, y: window.frame.height - registry.preferences.stripHeight - 14 - CGFloat(index) * 30)
     }
 
     private func settle() async throws {

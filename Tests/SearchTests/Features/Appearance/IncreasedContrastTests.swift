@@ -130,7 +130,7 @@ final class IncreasedContrastTests: WindowTestCase {
 
                     prefs.sidebar = false
                     let top = try show(Strip(browser: browser, prefs: prefs, increased: increased),
-                                       width: 900, height: Metrics.strip, dark: dark)
+                                       width: 900, height: browser.prefs.stripHeight, dark: dark)
                     strip[increased] = try await picture(top, "strip-\(what)-\(mode)-\(look)")
                     close(top)
                 }

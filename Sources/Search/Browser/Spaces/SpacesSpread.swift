@@ -886,7 +886,7 @@ private struct SpreadTray: View {
             .padding(.bottom, 10)
         }
         // Clear of the window's buttons, which stay in the corner above.
-        .padding(.top, browser.fullScreen ? Metrics.cardGap : Metrics.strip + 6)
+        .padding(.top, browser.fullScreen ? Metrics.cardGap : browser.prefs.stripHeight + 6)
         .frame(width: SpreadTray.width)
         .frame(maxHeight: .infinity)
     }
