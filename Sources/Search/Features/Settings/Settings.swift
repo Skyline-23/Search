@@ -82,7 +82,7 @@ struct SettingsPanel: View {
         shortcuts = browser.windows.shortcuts
         shield = browser.pageServices.loading.shield
         _page = State(initialValue: Page.named(prefs.store.string(forKey: "settings.page") ?? "") ?? .general)
-        _earlier = State(initialValue: Retired.earlier(prefs.store))
+        _earlier = State(initialValue: prefs.earlierChoices)
         _newsDot = State(initialValue: WhatsNew.unopened(prefs.store))
     }
 

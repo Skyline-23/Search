@@ -95,7 +95,7 @@ enum SyncSettings {
     /// taken from another Mac outside a test world.
     private static func retired(_ setting: Setting) -> Setting {
         Setting(key: setting.key, read: setting.read, write: { prefs, text in
-            if Retired.synced { setting.write(prefs, text) }
+            if prefs.acceptsRetiredSync { setting.write(prefs, text) }
         })
     }
 

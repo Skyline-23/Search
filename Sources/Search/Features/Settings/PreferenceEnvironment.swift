@@ -10,6 +10,9 @@ struct PreferenceEnvironment {
 
     let testing: Bool
     let ranBefore: Bool
+    /// Tests can model a new installation without hiding existing choices
+    /// from other applications in the same process.
+    var readsEarlierChoices = true
     var permitted: (Permission) -> Bool
     var authorize: (Permission, Bool) -> Void
     var forgetAgents: () -> Void

@@ -113,8 +113,8 @@ extension PreferenceEnvironment {
     /// No changes to AppKit, the Keychain or a running application's pages.
     static var isolated: Self { isolated(in: TestWorld.home) }
 
-    static func isolated(in folder: URL, profiles: Profiles? = nil) -> Self {
-        Self(testing: true, ranBefore: false, permitted: { _ in false }, authorize: { _, _ in },
+    static func isolated(in folder: URL, profiles: Profiles? = nil, testing: Bool = true) -> Self {
+        Self(testing: testing, ranBefore: false, permitted: { _ in false }, authorize: { _, _ in },
              forgetAgents: {},
              downloads: { _ in folder.appendingPathComponent("Downloads", isDirectory: true) },
              darkAppearance: { false }, multipleProfiles: { profiles?.several ?? false }, entitledToPasskeys: { false },

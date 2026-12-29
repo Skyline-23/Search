@@ -82,7 +82,7 @@ extension PreferenceEnvironment {
         case .forgetCards: CardProof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value)
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
-        case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value)
+        case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value, in: .standard)
         case .inspectors: Browser.coatOpenInspectors(in: Shared.windows.all)
         case .fullScreen: InWindowFullScreen.updatePages()
         case .installUpdates: Updater.shared.install()

@@ -702,7 +702,7 @@ enum Motion {
     /// The switch itself: on for everyone who never touched it (Drice, 25
     /// Nov 2026), as Preferences reads it.
     private static var lightOn: Bool {
-        Retired.on(lightKey)
+        Retired.on(lightKey, Store.settings)
     }
 
     nonisolated static let lightKey = "motion.light"

@@ -11,36 +11,32 @@ final class NarrowStripTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["sidebar", "sidebar.icons", "sidebar.narrowIcons", "sidebar.narrowed", "sidebar.width"]
-    private var saved: [(String, Any?)] = []
+    private lazy var store: UserDefaults = {
+        let store = isolatedSettings()
+        store.set(true, forKey: "sidebar")
+        return store
+    }()
 
-    override func setUp() async throws {
-        saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        keys.forEach(Store.settings.removeObject(forKey:))
-        Store.settings.set(true, forKey: "sidebar")
-    }
-
-    override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
-    }
+    private func reload() -> Preferences { isolatedPreferences(store: store) }
 
     /// On for everyone who never touched it; since 1 Dec 2026 a switch again,
     /// under Advanced beside the sidebar button (idea 1583), so an off line is
     /// followed in every world and the row is no longer an earlier choice.
     func testOnForEveryoneAndASwitch() {
-        XCTAssertTrue(Preferences().narrowsToIcons)
-        Store.settings.set(false, forKey: "sidebar.narrowIcons")
-        XCTAssertFalse(Preferences().narrowsToIcons, "an off line is followed")
-        Retired.honoured = false
-        defer { Retired.honoured = true }
-        XCTAssertFalse(Preferences().narrowsToIcons, "a switch, not a retired line")
+        XCTAssertTrue(reload().narrowsToIcons)
+        store.set(false, forKey: "sidebar.narrowIcons")
+        XCTAssertFalse(reload().narrowsToIcons, "an off line is followed")
+        var environment = PreferenceEnvironment.isolated
+        environment.readsEarlierChoices = false
+        let fresh = isolatedPreferences(store: store, environment: environment)
+        XCTAssertFalse(fresh.narrowsToIcons, "a switch, not a retired line")
         XCTAssertFalse(Retired.switches.contains { $0.key == "sidebar.narrowIcons" })
         let row = SettingsIndex.items.first { $0.id == "sidebar.narrowIcons" }
         XCTAssertEqual(row?.advanced, true)
         XCTAssertEqual(row?.findOnly, false)
         XCTAssertEqual(row?.within, "window.column")
-        Store.settings.removeObject(forKey: "sidebar.narrowIcons")
-        let prefs = Preferences()
+        store.removeObject(forKey: "sidebar.narrowIcons")
+        let prefs = reload()
         prefs.sideWidth = Metrics.sideMin - 30
         XCTAssertEqual(prefs.columnWidth, Metrics.sideMin)
     }
@@ -50,12 +46,11 @@ final class NarrowStripTests: XCTestCase {
     /// column, meaning something only with the strip and the doors beside
     /// the tabs.
     func testBackForwardAndReloadInTheStripIsASwitch() throws {
-        Store.settings.removeObject(forKey: "sidebar.narrowIcons.helm")
-        defer { Store.settings.removeObject(forKey: "sidebar.narrowIcons.helm") }
-        XCTAssertFalse(Preferences().stripHelm)
-        let prefs = Preferences()
+        store.removeObject(forKey: "sidebar.narrowIcons.helm")
+        XCTAssertFalse(reload().stripHelm)
+        let prefs = reload()
         prefs.stripHelm = true
-        XCTAssertTrue(Preferences().stripHelm, "kept")
+        XCTAssertTrue(reload().stripHelm, "kept")
         let row = try XCTUnwrap(SettingsIndex.items.first { $0.id == "sidebar.narrowIcons.helm" })
         XCTAssertEqual(row.keys, ["sidebar.narrowIcons.helm"])
         XCTAssertEqual(row.within, "window.column")
@@ -71,7 +66,7 @@ final class NarrowStripTests: XCTestCase {
     }
 
     func testNeverUnderTheLineWithTitles() {
-        let prefs = Preferences()
+        let prefs = reload()
         prefs.narrowsToIcons = true
         prefs.sideWidth = Metrics.sideMin - 30
         XCTAssertEqual(prefs.columnWidth, Metrics.sideMin)
@@ -80,14 +75,14 @@ final class NarrowStripTests: XCTestCase {
     }
 
     func testNarrowedIsTheStripAndKeepsTheWidthForLater() {
-        let prefs = Preferences()
+        let prefs = reload()
         prefs.narrowsToIcons = true
         prefs.sideWidth = 260
         prefs.narrowed = true
         XCTAssertTrue(prefs.narrowStrip)
         XCTAssertTrue(prefs.iconColumn)
         XCTAssertEqual(prefs.columnWidth, Metrics.iconColumn)
-        XCTAssertTrue(Preferences().narrowStrip, "still a strip after a relaunch")
+        XCTAssertTrue(reload().narrowStrip, "still a strip after a relaunch")
         prefs.narrowed = false
         XCTAssertEqual(prefs.columnWidth, 260)
     }
@@ -116,7 +111,7 @@ final class NarrowStripTests: XCTestCase {
     }
 
     func testIconsOnlyIsNotTheStrip() {
-        let prefs = Preferences()
+        let prefs = reload()
         prefs.narrowsToIcons = true
         prefs.narrowed = true
         prefs.sideIcons = true

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -29,10 +30,33 @@ final class DefaultsOnTests: XCTestCase {
         return styles.on
     }
 
+    /// Observe what this instance sends to its adapters, without changing
+    /// the global WebKit defaults or the UI of another test.
+    private func load(_ store: UserDefaults, environment input: PreferenceEnvironment? = nil) -> Preferences {
+        let environment = input ?? .isolated
+        var https, videoKeys, minimizes, glide: Bool?
+        let effects = environment.effects.sink { effect in
+            switch effect {
+            case .https(let value): https = value
+            case .videoKeys(let value): videoKeys = value
+            case .minimizes(let value): minimizes = value
+            case .wheelGlide(let value): glide = value
+            default: break
+            }
+        }
+        let prefs = isolatedPreferences(store: store, environment: environment)
+        effects.cancel()
+        XCTAssertEqual(https, prefs.triesHTTPSFirst)
+        XCTAssertEqual(videoKeys, prefs.videoKeys)
+        XCTAssertEqual(minimizes, prefs.floatMinimizes)
+        XCTAssertEqual(glide, prefs.wheelGlides)
+        return prefs
+    }
+
     private func read(_ prefs: Preferences) -> [String: Bool] {
-        ["privacy.httpsFirst": prefs.triesHTTPSFirst && HTTPSFirst.on,
+        ["privacy.httpsFirst": prefs.triesHTTPSFirst,
          "tabs.undoReopens": prefs.undoReopensTab,
-         "video.keys": prefs.videoKeys && VideoKeys.on,
+         "video.keys": prefs.videoKeys,
          "tabs.popupWindows": prefs.popupWindows,
          "tabs.frontBeside": prefs.frontLinksBeside,
          "tabs.swipeBackCloses": prefs.swipeBackCloses,
@@ -41,7 +65,7 @@ final class DefaultsOnTests: XCTestCase {
          "sites.styles": prefs.sitesStyles && stylesEnabled(for: prefs),
          "home.grid": prefs.homeGrid,
          Motion.lightKey: prefs.lightMotion,
-         "float.minimize": prefs.floatMinimizes && Float.minimizes,
+         "float.minimize": prefs.floatMinimizes,
          "pins.folders": prefs.pinFolders,
          "commandbar": prefs.commandBar,
          "sidebar.player": prefs.showsPlayer,
@@ -51,20 +75,8 @@ final class DefaultsOnTests: XCTestCase {
     }
 
     func testOnWithNoLineOffWithALineSayingOff() {
-        let store = Store.settings
-        let all = Self.keys + Self.offKeys
-        let saved = Dictionary(uniqueKeysWithValues: all.map { ($0, store.object(forKey: $0)) })
-        let savedLowPower = Motion.testLowPower
-        defer {
-            for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
-            }
-            Motion.testLowPower = savedLowPower
-            _ = Preferences()
-        }
-
-        all.forEach(store.removeObject(forKey:))
-        let fresh = Preferences()
+        let store = isolatedSettings()
+        let fresh = load(store)
         XCTAssertEqual(read(fresh), Dictionary(uniqueKeysWithValues: Self.keys.map { ($0, true) }))
         XCTAssertFalse(fresh.engineSuggests)
         XCTAssertFalse(fresh.bounces)
@@ -73,11 +85,10 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertFalse(fresh.showsLoadingLine, "the loading line is off unless turned on")
         XCTAssertFalse(fresh.linksFindTabs)
         XCTAssertFalse(fresh.closesLeftoverTabs, "a tab stays after its link opens an app unless turned on")
-        XCTAssertFalse(fresh.wheelGlides || WheelGlide.on, "smooth wheel off unless turned on")
+        XCTAssertFalse(fresh.wheelGlides, "smooth wheel off unless turned on")
         XCTAssertNil(store.object(forKey: "wheel.smooth"), "nothing written for the default")
         // Read where they are used, outside Preferences, the same way.
-        Motion.testLowPower = true
-        XCTAssertTrue(Motion.savingPower, "Save power in Low Power Mode, on")
+        XCTAssertEqual(fresh.idleWait(lowPower: true), 600, "Save power in Low Power Mode, on")
         store.set("dark", forKey: "reader.look")
         XCTAssertEqual(fresh.readerLook, .dark, "reading mode follows the look chosen")
         store.removeObject(forKey: "reader.look")
@@ -85,19 +96,19 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertTrue(Self.keys.allSatisfy { store.object(forKey: $0) == nil })
 
         Self.keys.forEach { store.set(false, forKey: $0) }
-        let off = Preferences()
+        let off = load(store)
         XCTAssertEqual(read(off), Dictionary(uniqueKeysWithValues: Self.keys.map { ($0, false) }))
-        XCTAssertFalse(Motion.savingPower, "turned off, it stays off")
+        XCTAssertEqual(off.idleWait(lowPower: true), 1800, "turned off, it stays off")
         XCTAssertEqual(off.readerLook, .light, "turned off, the article is light")
 
         // Turned on by hand (while it was on for everyone, or since): it stays on.
         store.set(true, forKey: "wheel.smooth")
-        let chosen = Preferences()
-        XCTAssertTrue(chosen.wheelGlides && WheelGlide.on, "smooth wheel turned on stays on")
+        let chosen = load(store)
+        XCTAssertTrue(chosen.wheelGlides, "smooth wheel turned on stays on")
     }
 
     /// Settings cut in half (27 Nov 2026): the switches it took out are
-    /// built in. Seen with lines not read (Retired.honoured off), whatever an
+    /// built in. Seen with lines not read (a fresh settings domain), whatever an
     /// earlier build left: what someone who never touched them gets. Since
     /// 28 Nov 2026 a line is read for everyone (testEarlierChoicesStand).
     static let retiredOn = ["tabs.undoReopens", "video.keys", "tabs.popupWindows", "tabs.frontBeside", "tabs.swipeBackCloses",
@@ -124,46 +135,40 @@ final class DefaultsOnTests: XCTestCase {
     }
 
     func testRetiredSwitchesAreFixedWhateverTheLineSays() {
-        let store = Store.settings
+        let store = isolatedSettings()
         let all = Self.retiredOn + Self.retiredOff
-        let saved = Dictionary(uniqueKeysWithValues: all.map { ($0, store.object(forKey: $0)) })
-        let savedLowPower = Motion.testLowPower
-        defer {
-            Retired.honoured = true
-            for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
-            }
-            Motion.testLowPower = savedLowPower
-            _ = Preferences()
-        }
-        Retired.honoured = false
+        var environment = PreferenceEnvironment.isolated
+        environment.readsEarlierChoices = false
+
         func check(_ prefs: Preferences, _ said: String) {
-            XCTAssertTrue(prefs.undoReopensTab && prefs.videoKeys && VideoKeys.on && prefs.popupWindows
+            XCTAssertTrue(prefs.undoReopensTab && prefs.videoKeys && prefs.popupWindows
                           && prefs.frontLinksBeside && prefs.swipeBackCloses && prefs.readerFollowsLook, said)
             XCTAssertTrue(prefs.capturesPages && prefs.sitesStyles && stylesEnabled(for: prefs) && prefs.homeGrid, said)
-            XCTAssertTrue(prefs.lightMotion && prefs.floatMinimizes && Float.minimizes && prefs.pinFolders, said)
+            XCTAssertTrue(prefs.lightMotion && prefs.floatMinimizes && prefs.pinFolders, said)
             XCTAssertTrue(prefs.commandBar && prefs.showsPlayer && prefs.showsPinCounts && prefs.newTabAfterLast, said)
             XCTAssertTrue(prefs.meetPiP && prefs.meetPolicy.enabled && prefs.pinPreviews && prefs.holdsHistory && SwipeSettings(prefs).holdsHistory, said)
             XCTAssertTrue(prefs.showsUpdateReady && prefs.pinsKeepSite && prefs.pinsGoHome && prefs.pinsPeek, said)
             XCTAssertTrue(prefs.recentInNewTab, said)
             XCTAssertFalse(prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
                            || prefs.tabClickAddressOnly, said)
-            Motion.testLowPower = true
-            XCTAssertTrue(Motion.savingPower, said)
+            XCTAssertEqual(prefs.idleWait(lowPower: true), 600, said)
             store.set("dark", forKey: "reader.look")
             XCTAssertEqual(prefs.readerLook, .dark, said)
             store.removeObject(forKey: "reader.look")
         }
 
         all.forEach(store.removeObject(forKey:))
-        check(Preferences(), "no line")
-        XCTAssertTrue(Retired.earlier().isEmpty, "no group while lines aren't read")
+        check(load(store, environment: environment), "no line")
+        XCTAssertTrue(load(store, environment: environment).earlierChoices.isEmpty, "no group while lines aren't read")
         XCTAssertTrue(all.allSatisfy { store.object(forKey: $0) == nil }, "nothing written for a fixed switch")
 
         // A line the other way, not read here: left where it is.
         Self.retiredOn.forEach { store.set(false, forKey: $0) }
         Self.retiredOff.forEach { store.set(true, forKey: $0) }
-        let prefs = Preferences()
+        let prefs = load(store, environment: environment)
+        let optedOut = load(store)
+        XCTAssertFalse(optedOut.undoReopensTab)
+        XCTAssertFalse(optedOut.earlierChoices.isEmpty)
         check(prefs, "an old line the other way")
         prefs.reread()
         check(prefs, "read again from the file")
@@ -172,26 +177,30 @@ final class DefaultsOnTests: XCTestCase {
     }
 
     func testInlinePredictionsFollowTheMacUntilChosen() {
-        let store = Store.settings
-        let saved = store.object(forKey: "inlinePredictions")
-        let kept = UserDefaults.standard.object(forKey: Preferences.inlinePredictionsKey)
-        defer {
-            if let saved { store.set(saved, forKey: "inlinePredictions") } else { store.removeObject(forKey: "inlinePredictions") }
-            if let kept { UserDefaults.standard.set(kept, forKey: Preferences.inlinePredictionsKey) }
-            else { UserDefaults.standard.removeObject(forKey: Preferences.inlinePredictionsKey) }
+        let store = isolatedSettings()
+        let webKitDomain = "predictions-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: webKitDomain)!
+        defer { defaults.removePersistentDomain(forName: webKitDomain) }
+        func reload(followsSystem: Bool) -> Preferences {
+            var environment = PreferenceEnvironment.isolated
+            environment.inlinePredictions = { followsSystem }
+            environment.delivery = environment.effects.sink { effect in
+                if case .predictions(let value) = effect {
+                    Preferences.tellWebKit(inlinePredictions: value, in: defaults)
+                }
+            }
+            return isolatedPreferences(store: store, environment: environment)
         }
-        store.removeObject(forKey: "inlinePredictions")
         // An earlier build's false, written with no choice made, goes.
-        UserDefaults.standard.set(false, forKey: Preferences.inlinePredictionsKey)
-        let fresh = Preferences()
-        XCTAssertEqual(fresh.inlinePredictions, Preferences.macPredicts)
-        XCTAssertNil(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Preferences.inlinePredictionsKey])
+        defaults.set(false, forKey: Preferences.inlinePredictionsKey)
+        XCTAssertTrue(reload(followsSystem: true).inlinePredictions)
+        XCTAssertFalse(reload(followsSystem: false).inlinePredictions)
+        XCTAssertNil(defaults.persistentDomain(forName: webKitDomain)?[Preferences.inlinePredictionsKey])
         XCTAssertNil(store.object(forKey: "inlinePredictions"))
 
         store.set(false, forKey: "inlinePredictions")
-        let chosen = Preferences()
-        XCTAssertFalse(chosen.inlinePredictions)
-        XCTAssertEqual(UserDefaults.standard.object(forKey: Preferences.inlinePredictionsKey) as? Bool, false)
+        XCTAssertFalse(reload(followsSystem: true).inlinePredictions)
+        XCTAssertEqual(defaults.persistentDomain(forName: webKitDomain)?[Preferences.inlinePredictionsKey] as? Bool, false)
     }
 
     /// Every retired switch has its row in Your earlier choices, under the
@@ -201,7 +210,7 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertEqual(lines, Set(Self.retiredOn + Self.retiredOff))
         XCTAssertEqual(Set(Retired.switches.filter { !$0.builtIn }.map(\.key)), Set(Self.retiredOff))
         XCTAssertEqual(Retired.switches.count, Set(Retired.switches.map(\.key)).count, "one row each")
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         for item in Retired.switches {
             prefs.setRetired(item.key, !item.builtIn)
             XCTAssertEqual(prefs.retired(item.key), !item.builtIn, item.key)
@@ -216,41 +225,29 @@ final class DefaultsOnTests: XCTestCase {
     /// choices lists only the switches set the other way, and putting one
     /// back to what is built in takes its line away.
     func testEarlierChoicesStand() {
-        let store = Store.settings
+        let store = isolatedSettings()
         let all = Self.retiredOn + Self.retiredOff
-        let saved = Dictionary(uniqueKeysWithValues: all.map { ($0, store.object(forKey: $0)) })
-        let savedLowPower = Motion.testLowPower
-        defer {
-            Retired.honoured = true
-            for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
-            }
-            Motion.testLowPower = savedLowPower
-            _ = Preferences()
-        }
-        Retired.honoured = true
-        all.forEach(store.removeObject(forKey:))
-        let fresh = Preferences()
+        let fresh = load(store)
         XCTAssertTrue(fresh.showsPinCounts && fresh.undoReopensTab && fresh.pinsKeepSite && fresh.meetPiP && fresh.meetPolicy.enabled)
         XCTAssertFalse(fresh.showsReading || fresh.tabsGive)
-        XCTAssertTrue(Retired.earlier().isEmpty, "never touched: no group")
+        XCTAssertTrue(Retired.earlier(store).isEmpty, "never touched: no group")
         XCTAssertTrue(all.allSatisfy { store.object(forKey: $0) == nil }, "nothing written")
 
         // Lines saying what is built in: nothing to list.
         Self.retiredOn.forEach { store.set(true, forKey: $0) }
         Self.retiredOff.forEach { store.set(false, forKey: $0) }
-        XCTAssertTrue(Retired.earlier().isEmpty, "a line that agrees is no earlier choice")
+        XCTAssertTrue(Retired.earlier(store).isEmpty, "a line that agrees is no earlier choice")
 
         // The case Drice met, alone.
         all.forEach(store.removeObject(forKey:))
         store.set(false, forKey: "tabs.pinCounts")
         store.set(true, forKey: "tabs.give")
-        var prefs = Preferences()
+        var prefs = load(store)
         XCTAssertFalse(prefs.showsPinCounts, "pin counts turned off stay off")
         XCTAssertTrue(prefs.tabsGive, "tabs that give, turned on, stay on")
         XCTAssertTrue(prefs.undoReopensTab, "the rest as built in")
-        XCTAssertEqual(Retired.earlier().map(\.key), ["tabs.pinCounts", "tabs.give"])
-        XCTAssertEqual(Retired.earlier().first?.title, "Show counts on pins")
+        XCTAssertEqual(Retired.earlier(store).map(\.key), ["tabs.pinCounts", "tabs.give"])
+        XCTAssertEqual(Retired.earlier(store).first?.title, "Show counts on pins")
         prefs.reread()
         XCTAssertFalse(prefs.showsPinCounts, "read again, still off")
 
@@ -258,7 +255,7 @@ final class DefaultsOnTests: XCTestCase {
         prefs.setRetired("tabs.pinCounts", true)
         XCTAssertTrue(prefs.showsPinCounts)
         XCTAssertNil(store.object(forKey: "tabs.pinCounts"))
-        XCTAssertEqual(Retired.earlier().map(\.key), ["tabs.give"])
+        XCTAssertEqual(Retired.earlier(store).map(\.key), ["tabs.give"])
         // Flipped the other way again from the group: a choice once more.
         prefs.setRetired("tabs.pinCounts", false)
         XCTAssertEqual(store.object(forKey: "tabs.pinCounts") as? Bool, false)
@@ -266,56 +263,50 @@ final class DefaultsOnTests: XCTestCase {
         // Every switch set the other way: each followed, each listed.
         Self.retiredOn.forEach { store.set(false, forKey: $0) }
         Self.retiredOff.forEach { store.set(true, forKey: $0) }
-        prefs = Preferences()
-        XCTAssertFalse(prefs.undoReopensTab || prefs.videoKeys || VideoKeys.on || prefs.popupWindows
+        prefs = load(store)
+        XCTAssertFalse(prefs.undoReopensTab || prefs.videoKeys || prefs.popupWindows
                        || prefs.frontLinksBeside || prefs.swipeBackCloses || prefs.readerFollowsLook)
         XCTAssertFalse(prefs.capturesPages || prefs.sitesStyles || stylesEnabled(for: prefs) || prefs.homeGrid)
-        XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || Float.minimizes || prefs.pinFolders)
+        XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || prefs.pinFolders)
         XCTAssertFalse(prefs.commandBar || prefs.showsPlayer || prefs.showsPinCounts || prefs.newTabAfterLast)
         XCTAssertFalse(prefs.meetPiP || prefs.meetPolicy.enabled || prefs.pinPreviews || prefs.holdsHistory || SwipeSettings(prefs).holdsHistory)
         XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.recentInNewTab)
         XCTAssertTrue(prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
                       && prefs.tabClickAddressOnly)
-        Motion.testLowPower = true
-        XCTAssertFalse(Motion.savingPower, "Low Power motion turned off stays off")
+        XCTAssertEqual(prefs.idleWait(lowPower: true), 1800, "Low Power motion turned off stays off")
         store.set("dark", forKey: "reader.look")
         XCTAssertEqual(prefs.readerLook, .light, "reading mode that didn't follow the look still doesn't")
         store.removeObject(forKey: "reader.look")
-        XCTAssertEqual(Set(Retired.earlier().map(\.key)), Set(Retired.switches.map(\.key)))
+        XCTAssertEqual(Set(Retired.earlier(store).map(\.key)), Set(Retired.switches.map(\.key)))
 
         // Pins keep their site: one of its two lines turned off is off.
         all.forEach(store.removeObject(forKey:))
         store.set(false, forKey: "pins.home")
-        XCTAssertFalse(Preferences().pinsKeepSite)
-        XCTAssertEqual(Retired.earlier().map(\.key), ["pins.keep"])
+        XCTAssertFalse(load(store).pinsKeepSite)
+        XCTAssertEqual(Retired.earlier(store).map(\.key), ["pins.keep"])
         store.set(true, forKey: "pins.peek")
-        XCTAssertTrue(Preferences().pinsKeepSite, "either on is on")
-        XCTAssertTrue(Retired.earlier().isEmpty)
+        XCTAssertTrue(load(store).pinsKeepSite, "either on is on")
+        XCTAssertTrue(Retired.earlier(store).isEmpty)
     }
 
     /// Another Mac's line on a retired switch is never taken outside a test
     /// world: a Mac that never had it keeps what is built in, and a choice
     /// made here isn't overwritten.
     func testRetiredLinesDontComeFromAnotherMac() {
-        let store = Store.settings
-        let saved = ["pins.home", "pins.peek"].map { ($0, store.object(forKey: $0)) }
-        defer {
-            Retired.synced = Store.testing
-            for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
-            }
-            _ = Preferences()
-        }
-        XCTAssertTrue(Retired.honoured, "lines are read outside tests too")
-        store.removeObject(forKey: "pins.home")
-        store.removeObject(forKey: "pins.peek")
-        let prefs = Preferences()
-        Retired.synced = false
+        let store = isolatedSettings()
+        let environment = PreferenceEnvironment.isolated(in: TestWorld.home, testing: false)
+        let prefs = isolatedPreferences(store: store, environment: environment)
+        let peer = isolatedPreferences()
+        // Keep both policies alive at once. Neither may configure the other.
+        XCTAssertFalse(prefs.acceptsRetiredSync)
+        XCTAssertTrue(peer.acceptsRetiredSync)
+        SyncSettings.apply(["set:pins.home": "false"], to: peer)
+        XCTAssertFalse(peer.pinsGoHome)
         SyncSettings.apply(["set:pins.home": "false"], to: prefs)
         XCTAssertTrue(prefs.pinsGoHome, "another Mac's off isn't taken")
         XCTAssertNil(store.object(forKey: "pins.home"), "and nothing is written")
         store.set(false, forKey: "pins.home")
-        let chose = Preferences()
+        let chose = isolatedPreferences(store: store, environment: environment)
         SyncSettings.apply(["set:pins.home": "true"], to: chose)
         XCTAssertFalse(chose.pinsGoHome, "a choice made here stands")
         XCTAssertEqual(store.object(forKey: "pins.home") as? Bool, false)
