@@ -7612,16 +7612,16 @@ final class Bench {
             guard Store.testing else { answer(["error": "sitestyle only works on a --test run"]); return }
             guard let host = request["host"] as? String else { answer(["error": "sitestyle needs host"]); return }
             if let on = request["on"] as? Bool { browser.prefs.sitesStyles = on }
-            if let css = request["css"] as? String { SiteStyles.shared.set(css, on: host) }
+            if let css = request["css"] as? String { browser.pageServices.display.styles.set(css, on: host) }
             // "pull": [DX, DY], the editor's corner dragged that far, as its
             // grip does it; kept as letting go keeps it.
             if let pull = request["pull"] as? [Double], pull.count == 2 {
-                StylePanel.keep(StylePanel.pulled(StylePanel.kept, by: CGSize(width: pull[0], height: pull[1]),
-                                                  room: browser.window?.contentView?.bounds.size))
+                StylePanel.keep(StylePanel.pulled(StylePanel.kept(in: browser.defaults), by: CGSize(width: pull[0], height: pull[1]),
+                                                  room: browser.window?.contentView?.bounds.size), in: browser.defaults)
             }
-            let size = StylePanel.kept
-            answer(["on": SiteStyles.shared.on, "css": SiteStyles.shared.css(on: host) ?? "",
-                    "written": SiteStyles.shared.written(on: host), "editing": browser.styling ?? "",
+            let size = StylePanel.kept(in: browser.defaults)
+            answer(["on": browser.pageServices.display.styles.on, "css": browser.pageServices.display.styles.css(on: host) ?? "",
+                    "written": browser.pageServices.display.styles.written(on: host), "editing": browser.styling ?? "",
                     "size": [Double(size.width), Double(size.height)],
                     "least": [Double(StylePanel.least.width), Double(StylePanel.least.height)]])
 

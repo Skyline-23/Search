@@ -41,7 +41,7 @@ final class PageServices {
     let meetPanels = MeetPanels()
     let views = NSHashTable<PageView>.weakObjects()
     private(set) lazy var frameRate = FrameRate(views: views, panels: panels, preferences: prefs, power: display.power)
-    private var keyboard: Set<AnyCancellable> = []
+    private var switches: Set<AnyCancellable> = []
     private var erasure: AnyCancellable?
     private var reading: AnyCancellable?
 
@@ -61,17 +61,21 @@ final class PageServices {
         handlers = inputs.handlers
         turns = LoadTurns(settings: prefs.store)
         memory = PageMemory(windows: windows, prefs: prefs, views: views, input: inputs.memory)
+        display.styles.follow(prefs).store(in: &switches)
+        prefs.$userScripts.removeDuplicates()
+            .assign(to: \.on, on: display.scripts)
+            .store(in: &switches)
         // A switch reaches the pages already in this app, without reloading.
         prefs.$tabHighlightsLinks.dropFirst().sink { [weak views] enabled in
             for page in views?.allObjects ?? [] {
                 page.configuration.preferences.tabFocusesLinks = enabled
             }
-        }.store(in: &keyboard)
+        }.store(in: &switches)
         prefs.$backspaceGoesBack.dropFirst().sink { [weak views] enabled in
             for page in views?.allObjects ?? [] {
                 Web.backspace(page.configuration.preferences, goesBack: enabled)
             }
-        }.store(in: &keyboard)
+        }.store(in: &switches)
         // A parked site can still write to a store after the window closes.
         // Release it before deleting a space, including a remote deletion.
         erasure = directory.websites.willErase.sink { [weak panels] in panels?.forgetKept() }

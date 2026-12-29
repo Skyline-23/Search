@@ -15,12 +15,15 @@ import SwiftUI
 
 @MainActor
 final class SiteStyles: ObservableObject {
-    static let shared = SiteStyles(file: Store.file("styles.json"))
 
     /// The element the sheet lives in, apart from the one that hides things.
     static let element = "office-style"
 
     /// Settings › Browsing › Pages. Off, pages get nothing at all.
+    func follow(_ prefs: Preferences) -> AnyCancellable {
+        prefs.$sitesStyles.removeDuplicates().assign(to: \.on, on: self)
+    }
+
     var on = false {
         didSet { if on != oldValue { changed.send(nil) } }
     }
@@ -140,6 +143,34 @@ final class SiteStyles: ObservableObject {
     }
 }
 
+/// Each editor writes only to the store of the page it opened on.
+/// Dismissing the editor flushes the last keystroke even on an outside click.
+@MainActor
+final class SiteStyleEdit: ObservableObject {
+    private let styles: SiteStyles
+    private let host: String
+    private var saved: String
+    private var typing: AnyCancellable?
+    @Published var text: String
+
+    init(host: String, styles: SiteStyles) {
+        self.host = host
+        self.styles = styles
+        let initial = styles.written(on: host)
+        text = initial
+        saved = initial
+        typing = $text.dropFirst()
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.flush() }
+    }
+
+    func flush() {
+        guard text != saved else { return }
+        saved = text
+        styles.set(text, on: host)
+    }
+}
+
 /// View › Edit Site Style…: the CSS for the site in front, on the page as
 /// you type. Done closes it; there is nothing to save, it already is.
 /// Its bottom corner, away from the corner it hangs from, makes it larger
@@ -148,11 +179,10 @@ struct StylePanel: View {
     @ObservedObject var browser: Browser
     let host: String
 
-    @State private var text = ""
-    @State private var pending: DispatchWorkItem?
+    @StateObject private var edit: SiteStyleEdit
     @FocusState private var typing: Bool
     /// The card's width and the editor's height, as last left.
-    @State private var size = StylePanel.kept
+    @State private var size: CGSize
     @State private var start: CGSize?
     @State private var over = false
 
@@ -160,16 +190,23 @@ struct StylePanel: View {
     static let first = CGSize(width: 420, height: 220)
     static let least = CGSize(width: 340, height: 120)
 
-    static var kept: CGSize {
-        let width = Store.settings.double(forKey: "sitestyle.width")
-        let height = Store.settings.double(forKey: "sitestyle.height")
+    init(browser: Browser, host: String) {
+        self.browser = browser
+        self.host = host
+        _size = State(initialValue: Self.kept(in: browser.defaults))
+        _edit = StateObject(wrappedValue: SiteStyleEdit(host: host, styles: browser.pageServices.display.styles))
+    }
+
+    static func kept(in settings: UserDefaults) -> CGSize {
+        let width = settings.double(forKey: "sitestyle.width")
+        let height = settings.double(forKey: "sitestyle.height")
         guard width > 0, height > 0 else { return first }
         return CGSize(width: max(width, least.width), height: max(height, least.height))
     }
 
-    static func keep(_ size: CGSize) {
-        Store.settings.set(Double(size.width), forKey: "sitestyle.width")
-        Store.settings.set(Double(size.height), forKey: "sitestyle.height")
+    static func keep(_ size: CGSize, in settings: UserDefaults) {
+        settings.set(Double(size.width), forKey: "sitestyle.width")
+        settings.set(Double(size.height), forKey: "sitestyle.height")
     }
 
     /// The most it may take: the window, less the margins round the card,
@@ -196,7 +233,7 @@ struct StylePanel: View {
         return Plate(host, width: shown.width, close: close) {
             VStack(alignment: .leading, spacing: 6) {
                 Caption("CSS for every page of this site")
-                TextEditor(text: $text)
+                TextEditor(text: $edit.text)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(Palette.ink)
                     .scrollContentBackground(.hidden)
@@ -209,25 +246,15 @@ struct StylePanel: View {
         } foot: {
             HStack(spacing: 8) {
                 Pill("Done", filled: true, action: close)
-                if !text.isEmpty {
-                    Pill("Clear") { text = "" }
+                if !edit.text.isEmpty {
+                    Pill("Clear") { edit.text = "" }
                 }
                 Spacer()
             }
         }
         .overlay(alignment: .bottomLeading) { corner }
-        .onAppear {
-            text = SiteStyles.shared.written(on: host)
-            typing = true
-        }
-        .onChange(of: text) { _, now in
-            // A moment after the last key, so a half-typed rule isn't sent
-            // to every open page of the site on each letter.
-            pending?.cancel()
-            let work = DispatchWorkItem { SiteStyles.shared.set(now, on: host) }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
-        }
+        .onAppear { typing = true }
+        .onDisappear { edit.flush() }
     }
 
     /// The corner that resizes it: a small mark, the pointer's resize arrow
@@ -252,12 +279,12 @@ struct StylePanel: View {
                     }
                     .onEnded { _ in
                         start = nil
-                        Self.keep(size)
+                        Self.keep(size, in: browser.defaults)
                     }
             )
             .onTapGesture(count: 2) {
                 size = Self.first
-                Self.keep(size)
+                Self.keep(size, in: browser.defaults)
             }
             .help("Drag to resize")
             .accessibilityHidden(true)
@@ -270,8 +297,7 @@ struct StylePanel: View {
     }
 
     private func close() {
-        pending?.cancel()
-        SiteStyles.shared.set(text, on: host)
+        edit.flush()
         browser.styling = nil
     }
 }
@@ -280,7 +306,7 @@ struct StylePanel: View {
 /// take off for good. Their styles are kept while the switch is off.
 struct SiteStylesControl: View {
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var styles = SiteStyles.shared
+    @ObservedObject var styles: SiteStyles
 
     var body: some View {
         HStack(spacing: 10) {

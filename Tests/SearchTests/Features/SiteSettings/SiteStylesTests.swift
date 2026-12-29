@@ -5,7 +5,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SiteStylesTests: XCTestCase {
+final class SiteStylesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -52,12 +52,12 @@ final class SiteStylesTests: XCTestCase {
     func testTheEditorResizesAndKeepsItsSize() throws {
         _ = NSApplication.shared
         defer {
-            Store.settings.removeObject(forKey: "sitestyle.width")
-            Store.settings.removeObject(forKey: "sitestyle.height")
+            testWindows.preferences.store.removeObject(forKey: "sitestyle.width")
+            testWindows.preferences.store.removeObject(forKey: "sitestyle.height")
         }
-        Store.settings.removeObject(forKey: "sitestyle.width")
-        Store.settings.removeObject(forKey: "sitestyle.height")
-        XCTAssertEqual(StylePanel.kept, StylePanel.first)
+        testWindows.preferences.store.removeObject(forKey: "sitestyle.width")
+        testWindows.preferences.store.removeObject(forKey: "sitestyle.height")
+        XCTAssertEqual(StylePanel.kept(in: testWindows.preferences.store), StylePanel.first)
 
         let room = CGSize(width: 1200, height: 900)
         // Left and down: larger; right and up: smaller, never under the least.
@@ -71,11 +71,11 @@ final class SiteStylesTests: XCTestCase {
         XCTAssertLessThan(most.width, room.width)
         XCTAssertLessThan(most.height, room.height)
 
-        StylePanel.keep(CGSize(width: 600, height: 420))
-        XCTAssertEqual(StylePanel.kept, CGSize(width: 600, height: 420), "kept for next time")
+        StylePanel.keep(CGSize(width: 600, height: 420), in: testWindows.preferences.store)
+        XCTAssertEqual(StylePanel.kept(in: testWindows.preferences.store), CGSize(width: 600, height: 420), "kept for next time")
 
         // Drawn off screen at that size: the card is as wide, the editor as tall.
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let host = NSHostingView(rootView: StylePanel(browser: browser, host: "example.com"))
         host.appearance = NSAppearance(named: .aqua)
@@ -91,38 +91,67 @@ final class SiteStylesTests: XCTestCase {
         }
     }
 
+    func testEditsAndTheirSwitchStayWithTheOwningApplication() async throws {
+        let first = testWindows
+        let second = isolatedWindows()
+        let host = "styles.example"
+        let a = first.pageServices.display.styles
+        let b = second.pageServices.display.styles
+        let edit = SiteStyleEdit(host: host, styles: a)
+        first.preferences.sitesStyles = true
+        second.preferences.sitesStyles = false
+        b.set("p { color: blue }", on: host)
+        var changes = [String?]()
+        let observation = a.changed.sink { changes.append($0) }
+        defer { observation.cancel() }
+
+        edit.text = "p {"
+        edit.text = "p { color: red }"
+        XCTAssertTrue(changes.isEmpty)
+        edit.flush()
+        XCTAssertEqual(a.css(on: host), "p { color: red }")
+        XCTAssertNil(b.css(on: host))
+        XCTAssertEqual(b.written(on: host), "p { color: blue }")
+        edit.text = "p { color: green }"
+        for _ in 0..<50 where changes.count < 2 { try await Task.sleep(for: .milliseconds(25)) }
+        edit.flush()
+        XCTAssertEqual(changes, [host, host])
+        XCTAssertEqual(a.written(on: host), "p { color: green }")
+        XCTAssertEqual(b.written(on: host), "p { color: blue }")
+    }
+
     func testTurningTheSettingOffKeepsTheStyles() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = prefs.sitesStyles
         let host = "styles-gate.example"
         defer {
-            SiteStyles.shared.remove(on: host)
+            testWindows.pageServices.display.styles.remove(on: host)
             prefs.sitesStyles = saved
             browser.closeAll()
         }
         // From off, whatever the default (on since 25 Nov 2026).
         prefs.sitesStyles = false
         var told: [String?] = []
-        let watch = SiteStyles.shared.changed.sink { told.append($0) }
+        let watch = testWindows.pageServices.display.styles.changed.sink { told.append($0) }
         defer { watch.cancel() }
 
         prefs.sitesStyles = true
-        XCTAssertTrue(SiteStyles.shared.on)
-        SiteStyles.shared.set("p { color: red }", on: host)
-        XCTAssertEqual(SiteStyles.shared.css(on: host), "p { color: red }")
+        XCTAssertTrue(testWindows.pageServices.display.styles.on)
+        testWindows.pageServices.display.styles.set("p { color: red }", on: host)
+        XCTAssertEqual(testWindows.pageServices.display.styles.css(on: host), "p { color: red }")
 
         prefs.sitesStyles = false
-        XCTAssertFalse(SiteStyles.shared.on)
-        XCTAssertNil(SiteStyles.shared.css(on: host), "off, no page wears it")
-        XCTAssertEqual(SiteStyles.shared.written(on: host), "p { color: red }", "but it is kept")
+        XCTAssertFalse(testWindows.pageServices.display.styles.on)
+        XCTAssertNil(testWindows.pageServices.display.styles.css(on: host), "off, no page wears it")
+        XCTAssertEqual(testWindows.pageServices.display.styles.written(on: host), "p { color: red }", "but it is kept")
         XCTAssertEqual(told, [nil, host, nil], "the switch tells every page, a style only its site's")
     }
 
     func testTheEditorAndItsCommandOnlyWithTheSettingOn() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.sitesStyles, prefs.commandBar)
         defer {

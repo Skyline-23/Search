@@ -1575,7 +1575,6 @@ final class Preferences: ObservableObject {
     @Published var sitesStyles: Bool {
         didSet {
             store.set(sitesStyles, forKey: "sites.styles")
-            environment.apply(.styles(sitesStyles))
         }
     }
 
@@ -1584,7 +1583,6 @@ final class Preferences: ObservableObject {
     @Published var userScripts: Bool {
         didSet {
             store.set(userScripts, forKey: "sites.scripts")
-            environment.apply(.scripts(userScripts))
         }
     }
 
@@ -2866,12 +2864,8 @@ final class Preferences: ObservableObject {
         copiesCapturesOnly = store.bool(forKey: "pages.capture.copyOnly")
         hidingShapes = store.bool(forKey: "hiding.shapes")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
-        let styles = Retired.on("sites.styles", store)
-        sitesStyles = styles
-        environment.apply(.styles(styles))
-        let scripts = store.bool(forKey: "sites.scripts")
-        userScripts = scripts
-        environment.apply(.scripts(scripts))
+        sitesStyles = Retired.on("sites.styles", store)
+        userScripts = store.bool(forKey: "sites.scripts")
         inspectorChrome = store.bool(forKey: "inspector.chrome")
         inspectorDark = store.bool(forKey: "inspector.dark")
         let scrolls = store.bool(forKey: "autoscroll")

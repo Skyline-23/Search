@@ -381,7 +381,6 @@ final class UserScript: Identifiable {
 /// Manages user-provided page scripts stored in `Store.folder/Scripts`.
 @MainActor
 final class UserScripts: ObservableObject {
-    static let shared = UserScripts(folder: UserScripts.folder)
 
     /// `~/Library/Application Support/Search/Scripts` in normal runs, and an
     /// isolated `Scripts` folder inside the test world under `Store.testing`.
@@ -545,7 +544,7 @@ final class UserScripts: ObservableObject {
 /// Settings › Browsing › Pages › Run your own page scripts.
 struct UserScriptsControl: View {
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var scripts = UserScripts.shared
+    @ObservedObject var scripts: UserScripts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

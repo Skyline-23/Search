@@ -7,7 +7,7 @@ import XCTest
 /// @match / @exclude evaluation, world isolation, symlink/size/missing-match
 /// safety checks, runtime JS URL guard, and Settings integration.
 @MainActor
-final class UserScriptsTests: XCTestCase {
+final class UserScriptsTests: WindowTestCase {
     private var tempDir: URL!
 
     override class func setUp() {
@@ -380,18 +380,13 @@ final class UserScriptsTests: XCTestCase {
 
     func testPreferenceOffByDefaultAndFindableInSettings() {
         let key = "sites.scripts"
-        let saved = Store.settings.object(forKey: key)
-        let savedOn = UserScripts.shared.on
-        defer {
-            Store.settings.set(saved, forKey: key)
-            UserScripts.shared.on = savedOn
-        }
-        Store.settings.removeObject(forKey: key)
-
-        let prefs = Preferences()
+        let prefs = testWindows.preferences
+        let scripts = testWindows.pageServices.display.scripts
+        let separate = isolatedWindows()
+        let other = separate.pageServices.display.scripts
         XCTAssertFalse(prefs.userScripts)
-        XCTAssertFalse(UserScripts.shared.on)
-        XCTAssertNil(Store.settings.object(forKey: key), "nothing written until turned on")
+        XCTAssertFalse(scripts.on)
+        XCTAssertNil(prefs.store.object(forKey: key), "nothing written until turned on")
 
         let row = SettingsIndex.item(key)
         XCTAssertEqual(row?.keys, [key])
@@ -404,8 +399,9 @@ final class UserScriptsTests: XCTestCase {
 
         XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
         XCTAssertTrue(prefs.userScripts)
-        XCTAssertTrue(UserScripts.shared.on)
-        XCTAssertTrue(Preferences().userScripts)
+        XCTAssertTrue(scripts.on)
+        XCTAssertTrue(reloadedPreferences().userScripts)
+        XCTAssertFalse(other.on)
     }
 
     private func wait(_ condition: () -> Bool) async throws {

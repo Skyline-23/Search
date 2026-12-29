@@ -22,6 +22,13 @@ final class DefaultsOnTests: XCTestCase {
     /// cost about four times the CPU per notch.
     static let offKeys = ["fold.loadingLine", "search.suggest", "pages.bounce", "passwords.fill.prove", "tabs.lazy", "links.little.tabs", "tabs.closeAfterApp", "float.scrolled", "wheel.smooth"]
 
+    private func stylesEnabled(for prefs: Preferences) -> Bool {
+        let styles = SiteStyles(file: TestWorld.home.appendingPathComponent(UUID().uuidString))
+        let subscription = styles.follow(prefs)
+        defer { subscription.cancel() }
+        return styles.on
+    }
+
     private func read(_ prefs: Preferences) -> [String: Bool] {
         ["privacy.httpsFirst": prefs.triesHTTPSFirst && HTTPSFirst.on,
          "tabs.undoReopens": prefs.undoReopensTab,
@@ -31,7 +38,7 @@ final class DefaultsOnTests: XCTestCase {
          "tabs.swipeBackCloses": prefs.swipeBackCloses,
          "reader.follows": prefs.readerFollowsLook,
          "pages.capture": prefs.capturesPages,
-         "sites.styles": prefs.sitesStyles && SiteStyles.shared.on,
+         "sites.styles": prefs.sitesStyles && stylesEnabled(for: prefs),
          "home.grid": prefs.homeGrid,
          Motion.lightKey: prefs.lightMotion,
          "float.minimize": prefs.floatMinimizes && Float.minimizes,
@@ -139,7 +146,7 @@ final class DefaultsOnTests: XCTestCase {
         func check(_ prefs: Preferences, _ said: String) {
             XCTAssertTrue(prefs.undoReopensTab && prefs.videoKeys && VideoKeys.on && prefs.popupWindows
                           && prefs.frontLinksBeside && prefs.swipeBackCloses && prefs.readerFollowsLook, said)
-            XCTAssertTrue(prefs.capturesPages && prefs.sitesStyles && SiteStyles.shared.on && prefs.homeGrid, said)
+            XCTAssertTrue(prefs.capturesPages && prefs.sitesStyles && stylesEnabled(for: prefs) && prefs.homeGrid, said)
             XCTAssertTrue(prefs.lightMotion && prefs.floatMinimizes && Float.minimizes && prefs.pinFolders, said)
             XCTAssertTrue(prefs.commandBar && prefs.showsPlayer && prefs.showsPinCounts && prefs.newTabAfterLast, said)
             XCTAssertTrue(prefs.meetPiP && prefs.meetPolicy.enabled && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory, said)
@@ -268,7 +275,7 @@ final class DefaultsOnTests: XCTestCase {
         prefs = Preferences()
         XCTAssertFalse(prefs.undoReopensTab || prefs.videoKeys || VideoKeys.on || prefs.popupWindows
                        || prefs.frontLinksBeside || prefs.swipeBackCloses || prefs.readerFollowsLook)
-        XCTAssertFalse(prefs.capturesPages || prefs.sitesStyles || SiteStyles.shared.on || prefs.homeGrid)
+        XCTAssertFalse(prefs.capturesPages || prefs.sitesStyles || stylesEnabled(for: prefs) || prefs.homeGrid)
         XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || Float.minimizes || prefs.pinFolders)
         XCTAssertFalse(prefs.commandBar || prefs.showsPlayer || prefs.showsPinCounts || prefs.newTabAfterLast)
         XCTAssertFalse(prefs.meetPiP || prefs.meetPolicy.enabled || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
