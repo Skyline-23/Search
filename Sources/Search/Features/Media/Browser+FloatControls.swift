@@ -37,18 +37,18 @@ extension Browser {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.skip(seconds), in: self.floatingFrame)
+            tab.web.evaluateInSearch(Isolate.skip(seconds), in: self.playback.floatingFrame)
             Store.interacted(with: tab.web)
         }
         floater.onSeek = { [weak self] seconds in
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.seek(to: seconds), in: self.floatingFrame)
+            tab.web.evaluateInSearch(Isolate.seek(to: seconds), in: self.playback.floatingFrame)
             Store.interacted(with: tab.web)
         }
         floater.onSkipAd = { [weak self] in
-            guard YouTubePiPSkip.enabled, let self, self.floatingFrame == nil, let id = self.floating,
+            guard YouTubePiPSkip.enabled, let self, self.playback.floatingFrame == nil, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
                   let page = tab.built, YouTubePiPSkip.isYouTube(page.url)
             else { return }
@@ -64,9 +64,9 @@ extension Browser {
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
                   let page = tab.built
             else { return }
-            let hosts = self.floatingFrame == nil && YouTubePiPSkip.enabled && YouTubePiPSkip.isYouTube(page.url)
+            let hosts = self.playback.floatingFrame == nil && YouTubePiPSkip.enabled && YouTubePiPSkip.isYouTube(page.url)
                 ? YouTubeAds.hostsThisRun : []
-            page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts), in: self.floatingFrame) { found in
+            page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts), in: self.playback.floatingFrame) { found in
                 MainActor.assumeIsolated {
                     guard let state = found as? [Any], state.count == 4,
                           let through = state[0] as? Double,
@@ -80,7 +80,7 @@ extension Browser {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.toggle, in: self.floatingFrame) { playing in
+            tab.web.evaluateInSearch(Isolate.toggle, in: self.playback.floatingFrame) { playing in
                 MainActor.assumeIsolated { answer((playing as? Bool) ?? true) }
             }
             Store.interacted(with: tab.web)
@@ -89,7 +89,7 @@ extension Browser {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            guard let frame = self.floatingFrame else {
+            guard let frame = self.playback.floatingFrame else {
                 tab.web.evaluateInSearch(Isolate.gone) { gone in
                     MainActor.assumeIsolated { answer((gone as? Bool) == true) }
                 }

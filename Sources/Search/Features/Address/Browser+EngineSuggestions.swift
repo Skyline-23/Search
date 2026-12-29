@@ -47,30 +47,31 @@ extension Browser {
     private func searchedBefore(on site: SearchSite) -> [String] {
         guard active?.shy != true else { return [] }
         let version = history.listVersion
-        if let pastSearches, pastSearches.template == site.template, pastSearches.version == version {
+        if let pastSearches = typing.pastSearches, pastSearches.template == site.template,
+           pastSearches.version == version {
             return pastSearches.words
         }
         let host = site.host.split(separator: "/").first.map(String.init) ?? site.host
         let words = SiteSearch.pastSearches(on: site, in: history.everything(matching: host))
-        pastSearches = (site.template, version, words)
+        typing.pastSearches = (site.template, version, words)
         return words
     }
 
     func askEngine() {
         guard let question = engineQuestion(for: typed) else {
-            suggester.stop()
-            engineWords = ("", [])
+            typing.suggester.stop()
+            typing.engineWords = ("", [])
             return
         }
         let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         // Until the answer: last time's words that still begin with these.
         let lower = words.lowercased()
         let places = Set(offers.map { $0.key.lowercased() })
-        let still = engineWords.words.filter {
+        let still = typing.engineWords.words.filter {
             $0.lowercased().hasPrefix(lower) && $0.lowercased() != lower && !places.contains($0.lowercased())
         }
         if !still.isEmpty { offers += engineOffers(still) }
-        suggester.ask(question, words: words, profile: profileID) { [weak self] answer in
+        typing.suggester.ask(question, words: words, profile: profileID) { [weak self] answer in
             guard let self else { return }
             // Typed on since, or the field gone: nothing to answer.
             guard self.typed.trimmingCharacters(in: .whitespacesAndNewlines) == words,
@@ -79,7 +80,7 @@ extension Browser {
             let mine = self.offers.filter { $0.kind != .suggested }
             // A row of the engine's that the arrow keys are on stays put.
             if let picked = self.picked, picked >= mine.count { return }
-            self.engineWords = (words, answer)
+            self.typing.engineWords = (words, answer)
             let places = Set(mine.map { $0.key.lowercased() })
             self.offers = mine + self.engineOffers(answer.filter { !places.contains($0.lowercased()) })
         }

@@ -199,7 +199,7 @@ final class ProfilesTests: XCTestCase {
         defer { browser.closeAll() }
 
         let settingsTab = browser.show(InternalPage(.settings, SettingsPanel.Page.general.rawValue))
-        browser.settingsQueries[settingsTab.id] = "dark"
+        browser.tabSettings.queries[settingsTab.id] = "dark"
 
         let menu = NSMenu()
         for entry in ProfileMenu.items(for: browser) { menu.addItem(entry) }
@@ -212,6 +212,6 @@ final class ProfilesTests: XCTestCase {
         XCTAssertTrue(browser.tuning)
         XCTAssertEqual(browser.settingsPage, .spaces)
         XCTAssertEqual(browser.active?.page, InternalPage(.settings, SettingsPanel.Page.spaces.rawValue))
-        XCTAssertNil(browser.settingsQueries[settingsTab.id])
+        XCTAssertNil(browser.tabSettings.queries[settingsTab.id])
     }
 }

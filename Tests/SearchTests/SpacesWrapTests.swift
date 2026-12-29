@@ -38,9 +38,9 @@ final class SpacesWrapTests: XCTestCase {
             XCTAssertFalse(browser.drawsPage(after: 1), "no card while they go round")
             XCTAssertEqual(browser.spaceIndex(1, step: 1), 0)
             XCTAssertEqual(browser.spaceIndex(0, step: -1), 1)
-            browser.cardComing = true
+            browser.spaceMotion.cardComing = true
             XCTAssertFalse(browser.spacesWrap, "card on its way stops the loop")
-            browser.cardComing = false
+            browser.spaceMotion.cardComing = false
             browser.makingSpace = true
             XCTAssertFalse(browser.spacesWrap)
             browser.makingSpace = false
@@ -68,7 +68,7 @@ final class SpacesWrapTests: XCTestCase {
             browser.prefs.wrapSpaces = oldWrap
             browser.spaces = oldSpaces
             browser.makingSpace = false
-            browser.cardComing = false
+            browser.spaceMotion.cardComing = false
         }
         browser.prefs.usesSpaces = true
         browser.prefs.wrapSpaces = false

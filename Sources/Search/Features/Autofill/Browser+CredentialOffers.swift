@@ -103,7 +103,7 @@ extension Browser {
         var login = offer.login
         login.user = user
         dropOffer()
-        credentialOfferRevision += 1
+        credentials.offerRevision += 1
         offerAppleSave(login, origin: origin, tabID: tab)
     }
 
@@ -142,7 +142,7 @@ extension Browser {
         }
         let apple = applePasswords
         guard apple.state == .paired else { return }
-        let revision = credentialOfferRevision
+        let revision = credentials.offerRevision
         dropOffer()
         Task { [weak self] in
             do {
@@ -157,7 +157,7 @@ extension Browser {
                 case .alreadyExists:
                     // The account may have appeared while the person paired.
                     // A click on Save isn't consent to replace it.
-                    guard let self, credentialOfferRevision == revision else { return }
+                    guard let self, credentials.offerRevision == revision else { return }
                     if updating {
                         announce("Couldn't update this account. Check Apple Passwords.")
                     } else {
@@ -177,7 +177,7 @@ extension Browser {
 
     func dropOffer() {
         offering = nil
-        appleOfferExpiry = nil
+        credentials.appleOfferExpiry = nil
     }
 
     var appleSaveEnabled: Bool {
@@ -197,13 +197,13 @@ extension Browser {
             showAppleOffer(Offer(login: login, changed: false, destination: .apple(origin: origin, tab: tabID)))
             return
         }
-        let revision = credentialOfferRevision
+        let revision = credentials.offerRevision
         let apple = applePasswords
         Task { [weak self] in
             let names = await apple.logins(for: host, tab: tabID, forSaving: true) { [weak self] in
-                self?.credentialOfferRevision == revision && self?.appleSaveEnabled == true
+                self?.credentials.offerRevision == revision && self?.appleSaveEnabled == true
             }
-            guard let self, !retired, credentialOfferRevision == revision, appleSaveEnabled,
+            guard let self, !retired, credentials.offerRevision == revision, appleSaveEnabled,
                   passwordOffersEnabled(on: login.host) else { return }
             let updating = updateOnly || names.contains { $0.user == login.user }
             var accounts: [String] = []
@@ -228,9 +228,9 @@ extension Browser {
         offering = offer
         // Enough time to connect in Settings, even if the form is gone.
         let expiry = UUID()
-        appleOfferExpiry = expiry
+        credentials.appleOfferExpiry = expiry
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
-            guard let self, appleOfferExpiry == expiry else { return }
+            guard let self, credentials.appleOfferExpiry == expiry else { return }
             if case .apple = offering?.destination { dropOffer() }
         }
     }

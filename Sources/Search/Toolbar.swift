@@ -83,7 +83,7 @@ struct Toolbar: View {
                 // the window's shows through (Glass.swift).
                 if ground != .card {
                     if browser.homeCanShow {
-                        HomeBlend(mix: browser.washMix, atRest: browser.homeBehindChrome) {
+                        HomeBlend(mix: browser.spaceMotion.washMix, atRest: browser.homeBehindChrome) {
                             ground == .frame ? Palette.frame : Palette.ground
                         } home: {
                             Palette.ground.opacity(HomeBackground.chromeTint)
@@ -92,7 +92,7 @@ struct Toolbar: View {
                         ground == .frame ? Palette.frame : Palette.ground
                     }
                     // The space's wash carried on under it, as under the column.
-                    if !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.washMix) }
+                    if !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.spaceMotion.washMix) }
                 }
                 // Under the row, not over it: the suggestions hang across
                 // this line and on down over the page. Beside or inside a

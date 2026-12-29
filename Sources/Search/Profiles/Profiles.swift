@@ -392,7 +392,7 @@ enum ProfileMenu {
 
     /// Settings › Spaces & Pins, where profiles are ordered, renamed and deleted.
     static func manage(in browser: Browser) {
-        if let open = browser.pageTab(.settings) { browser.settingsQueries.removeValue(forKey: open.id) }
+        if let open = browser.pageTab(.settings) { browser.tabSettings.queries.removeValue(forKey: open.id) }
         browser.settingsPage = .spaces
         browser.tuning = true
     }

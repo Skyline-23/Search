@@ -21,14 +21,14 @@ final class TabEditObserverTests: XCTestCase {
             let field = NSView()
             TabOffersPanel.follow(browser, anchor: field)
             SiteCardPanel.follow(browser, anchor: field)
-            offers = try XCTUnwrap(browser.tabOffersWatch)
-            card = try XCTUnwrap(browser.siteCardWatch)
+            offers = try XCTUnwrap(browser.tabEditor.offersWatch)
+            card = try XCTUnwrap(browser.tabEditor.siteCardWatch)
 
             let replacement = NSView()
             TabOffersPanel.follow(browser, anchor: replacement)
             SiteCardPanel.follow(browser, anchor: replacement)
-            XCTAssertTrue(offers === browser.tabOffersWatch)
-            XCTAssertTrue(card === browser.siteCardWatch)
+            XCTAssertTrue(offers === browser.tabEditor.offersWatch)
+            XCTAssertTrue(card === browser.tabEditor.siteCardWatch)
         }
         // Let any work already queued for the browser run.
         for _ in 0..<50 where owner != nil {

@@ -28,6 +28,7 @@ struct WindowDependencies {
     let shown: UUID
     let profile: ProfileDependencies
     let preferences: Preferences
+    let defaults: UserDefaults
     let curtain: Curtain
     let floater: Float
     let fetches: Fetches
@@ -44,7 +45,7 @@ extension AppDependencies {
     func window(for record: WindowRecord?) -> WindowDependencies {
         let shown = record?.space ?? lastSpace()
         return WindowDependencies(shown: shown, profile: profile(shown), preferences: preferences,
-                                  curtain: curtain, floater: floater, fetches: fetches, web: web,
+                                  defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
                                   automation: automation, signIn: signIn(), addressWorker: makeAddressWorker(),
                                   pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)
     }

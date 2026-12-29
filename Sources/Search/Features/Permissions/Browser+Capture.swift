@@ -27,7 +27,7 @@ extension Browser {
     /// A card on screen. A screen question held for a tab behind has no card
     /// yet, so it keeps out only another screen question, not the camera,
     /// location or notifications on the tab you are on.
-    var permissionBusy: Bool { decide != nil || asking?.screen == true }
+    var permissionBusy: Bool { prompts.decide != nil || asking?.screen == true }
     private(set) static var displayAnswered: Int?
 
     func allowCapture() { answerCapture(.grant) }
@@ -39,7 +39,7 @@ extension Browser {
     func denyShare() { answerDisplay(0) }
 
     private func answerDisplay(_ decision: Int) {
-        guard decideDisplay != nil, let asking, asking.screen,
+        guard prompts.decideDisplay != nil, let asking, asking.screen,
               Date().timeIntervalSince(asking.shown) > 0.5 else { return }
         finishDisplay(decision)
     }
@@ -47,20 +47,20 @@ extension Browser {
     /// A page going away, or going elsewhere: its screen question is refused,
     /// and so is its camera, location or notifications card.
     func cancelDisplay(for webView: WKWebView? = nil) {
-        if let webView, decideTab?.built === webView { settleCapture() }
-        guard webView == nil || displayTab?.built === webView else { return }
+        if let webView, prompts.decideTab?.built === webView { settleCapture() }
+        guard webView == nil || prompts.displayTab?.built === webView else { return }
         finishDisplay(0)
     }
 
     private func finishDisplay(_ decision: Int) {
-        guard let reply = decideDisplay else { return }
-        decideDisplay = nil
-        displayRequest = nil
-        if let tab = displayTab, let held = displayHeld {
-            heldDialogs[tab.id]?.removeAll { $0 === held }
+        guard let reply = prompts.decideDisplay else { return }
+        prompts.decideDisplay = nil
+        prompts.displayRequest = nil
+        if let tab = prompts.displayTab, let held = prompts.displayHeld {
+            prompts.heldDialogs[tab.id]?.removeAll { $0 === held }
         }
-        displayHeld = nil
-        displayTab = nil
+        prompts.displayHeld = nil
+        prompts.displayTab = nil
         if asking?.screen == true { asking = nil }
         // A test records the choice without ever opening the system picker.
         if Store.testing { Browser.displayAnswered = decision }
@@ -77,15 +77,15 @@ extension Browser {
     /// A camera or microphone question up for this page alone, answered no:
     /// a peek gone out of sight, whose question would pass for another tab's.
     func settleCapture(for tab: Tab) {
-        if decideTab?.id == tab.id { settleCapture() }
+        if prompts.decideTab?.id == tab.id { settleCapture() }
     }
 
     func settleCapture() {
-        let pending = decide
-        decide = nil
-        decideTab = nil
-        askedAbout = ""
-        askedRevision = nil
+        let pending = prompts.decide
+        prompts.decide = nil
+        prompts.decideTab = nil
+        prompts.askedAbout = ""
+        prompts.askedRevision = nil
         asking = nil
         pending?(.deny)
     }
@@ -93,7 +93,7 @@ extension Browser {
     /// A setting changed while another window was showing this question.
     static func cancelSiteQuestions(keys: Set<String>, including source: Browser) {
         let browsers = Browsers.all + (Browsers.all.contains { $0 === source } ? [] : [source])
-        for browser in browsers where !browser.askedAbout.isEmpty && keys.contains("capture." + browser.askedAbout) {
+        for browser in browsers where !browser.prompts.askedAbout.isEmpty && keys.contains("capture." + browser.prompts.askedAbout) {
             browser.cancelCapture()
         }
     }
@@ -125,17 +125,17 @@ extension Browser {
     }
 
     private func answerCapture(_ decision: WKPermissionDecision, keep: Bool = true) {
-        guard let decide, let asking, Date().timeIntervalSince(asking.shown) > 0.5 else { return }
-        if let revision = askedRevision, revision != CaptureChoices.revision(for: "capture." + askedAbout) {
+        guard let decide = prompts.decide, let asking, Date().timeIntervalSince(asking.shown) > 0.5 else { return }
+        if let revision = prompts.askedRevision, revision != CaptureChoices.revision(for: "capture." + prompts.askedAbout) {
             return cancelCapture()
         }
         var invalidated: Set<String> = []
         // Remembered per site, so a call you take every week asks once.
-        if keep, !askedAbout.isEmpty {
-            if let split = askedAbout.lastIndex(of: "|"),
+        if keep, !prompts.askedAbout.isEmpty {
+            if let split = prompts.askedAbout.lastIndex(of: "|"),
                let kind = [CaptureChoices.Kind.camera, .microphone, .cameraAndMicrophone, .location, .notifications]
-                   .first(where: { $0.suffix == String(askedAbout[askedAbout.index(after: split)...]) }) {
-                let origin = String(askedAbout[..<split])
+                   .first(where: { $0.suffix == String(prompts.askedAbout[prompts.askedAbout.index(after: split)...]) }) {
+                let origin = String(prompts.askedAbout[..<split])
                 if kind == .cameraAndMicrophone, decision == .deny {
                     // A combined request can include a device already allowed.
                     // Refuse only the devices for which this prompt asked.
@@ -147,13 +147,13 @@ extension Browser {
                     invalidated.formUnion(CaptureChoices.set(decision == .grant, for: kind, origin: origin))
                 }
             } else {
-                Store.settings.set(decision == .grant, forKey: "capture." + askedAbout)
+                defaults.set(decision == .grant, forKey: "capture." + prompts.askedAbout)
             }
         }
-        self.decide = nil
-        decideTab = nil
-        askedAbout = ""
-        askedRevision = nil
+        self.prompts.decide = nil
+        prompts.decideTab = nil
+        prompts.askedAbout = ""
+        prompts.askedRevision = nil
         self.asking = nil
         Browser.cancelSiteQuestions(keys: invalidated, including: self)
         if !invalidated.isEmpty { webServices.notifications().objectWillChange.send() }
@@ -163,9 +163,9 @@ extension Browser {
     /// Everything a site has been allowed or refused, for the day you want to
     /// change your mind.
     func forgetCaptureChoices() {
-        for key in Store.settings.dictionaryRepresentation().keys
+        for key in defaults.dictionaryRepresentation().keys
         where key.hasPrefix("capture.") || key.hasPrefix(Grounded.prefix) {
-            Store.settings.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
         }
         webServices.notifications().objectWillChange.send()
         announce("Camera, microphone, location and notification choices forgotten")

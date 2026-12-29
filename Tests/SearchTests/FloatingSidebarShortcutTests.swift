@@ -60,7 +60,7 @@ final class FloatingSidebarShortcutTests: XCTestCase {
 
         store.assign(try XCTUnwrap(KeyCombo(event: shortcut)), to: command.id)
         XCTAssertNil(take(shortcut))
-        XCTAssertTrue(browser.floatingSidebarHeld)
+        XCTAssertTrue(browser.columnMotion.held)
         XCTAssertTrue(browser.peeking)
         XCTAssertTrue(browser.folded)
         XCTAssertNil(take(repeated))
@@ -72,15 +72,15 @@ final class FloatingSidebarShortcutTests: XCTestCase {
 
         XCTAssertNil(take(shortcut))
         XCTAssertNil(take(escape))
-        XCTAssertFalse(browser.floatingSidebarHeld)
+        XCTAssertFalse(browser.columnMotion.held)
         XCTAssertFalse(browser.peeking)
         XCTAssertTrue(browser.folded)
 
         browser.peek(true)
         XCTAssertNil(take(shortcut))
-        XCTAssertTrue(browser.floatingSidebarHeld)
+        XCTAssertTrue(browser.columnMotion.held)
         browser.toggleFold()
-        XCTAssertFalse(browser.floatingSidebarHeld)
+        XCTAssertFalse(browser.columnMotion.held)
         XCTAssertFalse(browser.peeking)
         XCTAssertFalse(browser.folded)
         XCTAssertTrue(take(shortcut) === shortcut)
@@ -111,13 +111,13 @@ final class FloatingSidebarShortcutTests: XCTestCase {
         browser.folded = true
 
         browser.toggleFloatingSidebar()
-        XCTAssertTrue(browser.floatingSidebarHeld)
+        XCTAssertTrue(browser.columnMotion.held)
         XCTAssertTrue(browser.dismissFloatingSidebar())
         await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
             DispatchQueue.main.async { finished.resume() }
         }
 
-        XCTAssertFalse(browser.floatingSidebarHeld)
+        XCTAssertFalse(browser.columnMotion.held)
         XCTAssertFalse(browser.peeking)
         XCTAssertTrue(browser.folded)
     }

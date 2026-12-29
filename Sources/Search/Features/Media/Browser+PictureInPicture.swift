@@ -11,7 +11,7 @@ extension Browser {
             return
         }
         // One scrolled past is in picture in picture whichever is chosen.
-        if scrolledOut, let tab = [active, otherPane].compactMap({ $0 }).first(where: { $0.id == pictured }) {
+        if playback.scrolledOut, let tab = [active, otherPane].compactMap({ $0 }).first(where: { $0.id == pictured }) {
             unpicture(tab)
             tab.built?.evaluateInSearch(ScrolledPast.toVideo)
             return
@@ -29,7 +29,7 @@ extension Browser {
     func scrolled(_ tab: Tab, past: Bool) {
         if Store.testing { return ScrolledPast.said.append(past) }
         guard past else {
-            if pictured == tab.id, scrolledOut { unpicture(tab) }
+            if pictured == tab.id, playback.scrolledOut { unpicture(tab) }
             return
         }
         guard prefs.floatsScrolled, !floater.showing, spaceFloat.pending == nil,
@@ -57,7 +57,7 @@ extension Browser {
         stage?.keep(page)
         let held = quietly ? holdPlayers(for: tab, otherwise: otherwise) : []
         var candidates: [WKFrameInfo?] = []
-        if toggle, pictured == tab.id, let activeFrame = picturedFrame {
+        if toggle, pictured == tab.id, let activeFrame = playback.picturedFrame {
             candidates.append(activeFrame)
         }
         candidates.append(nil)
@@ -94,8 +94,8 @@ extension Browser {
                         }
                         if self.finishSpaceFloat(spaceRequest, tab: tab, system: true, frame: frame) {
                             self.pictured = tab.id
-                            self.picturedFrame = frame
-                            self.scrolledOut = scrolled
+                            self.playback.picturedFrame = frame
+                            self.playback.scrolledOut = scrolled
                             if tab.built === page { tab.expectPictureInPicture() }
                         }
                         finish()
@@ -136,19 +136,19 @@ extension Browser {
     /// Back into its tab, from macOS's picture in picture.
     func unpicture(_ tab: Tab? = nil) {
         if let tab {
-            let frame = pictured == tab.id ? picturedFrame : nil
+            let frame = pictured == tab.id ? playback.picturedFrame : nil
             if pictured == tab.id {
                 pictured = nil
-                picturedFrame = nil
+                playback.picturedFrame = nil
             }
             if let frame { tab.built?.evaluateInSearch(NativePiP.off, in: frame) }
             tab.built?.evaluateInSearch(NativePiP.off)
             return
         }
         guard let id = pictured else { return }
-        let frame = picturedFrame
+        let frame = playback.picturedFrame
         pictured = nil
-        picturedFrame = nil
+        playback.picturedFrame = nil
         let target = (tabs + parkedTabs).first { $0.id == id }?.built
         if let frame { target?.evaluateInSearch(NativePiP.off, in: frame) }
         target?.evaluateInSearch(NativePiP.off)
@@ -159,7 +159,7 @@ extension Browser {
         tab.setPictureInPicture(false)
         if pictured == tab.id {
             pictured = nil
-            picturedFrame = nil
+            playback.picturedFrame = nil
         }
     }
 
@@ -177,8 +177,8 @@ extension Browser {
         // "in", so a PiP from the page's own button is never taken back.
         if !hasVideo, pictured == tab.id {
             pictured = nil
-            picturedFrame = nil
-            if !floater.showing { liftedAway = false }
+            playback.picturedFrame = nil
+            if !floater.showing { playback.liftedAway = false }
         }
     }
 
@@ -195,12 +195,12 @@ extension Browser {
             switchSpace(to: space)
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
-        let scrolled = pictured == tab.id && scrolledOut
+        let scrolled = pictured == tab.id && playback.scrolledOut
         if pictured == tab.id {
             pictured = nil
-            picturedFrame = nil
+            playback.picturedFrame = nil
         }
-        liftedAway = false
+        playback.liftedAway = false
         select(tab, floatPrevious: false)
         if scrolled { tab.built?.evaluateInSearch(ScrolledPast.toVideo) }
         Browsers.show(self)

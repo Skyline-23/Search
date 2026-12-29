@@ -11,13 +11,13 @@ extension Browser {
 
     func holdPlayers(for tab: Tab, otherwise: Tab?) -> [Tab.ID] {
         let ids = [tab.id, otherwise?.id].compactMap { $0 }
-        for id in ids { playerHolds.begin(id) }
+        for id in ids { playback.holds.begin(id) }
         return ids
     }
 
     func releasePlayers(_ ids: [Tab.ID]) {
         if ids.contains(where: sounding.contains) { playersWillChange() }
-        for id in ids { playerHolds.end(id) }
+        for id in ids { playback.holds.end(id) }
     }
 
     /// ⌘⇧M. Whatever is making noise in this tab stops making noise.

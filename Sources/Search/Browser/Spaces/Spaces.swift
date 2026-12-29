@@ -550,7 +550,7 @@ extension Browser {
     /// Another profile's space too, on the way to it (SpaceSwipe.leave).
     var washSpace: Space {
         spaceHeading.flatMap { id in
-            spaces.first { $0.id == id } ?? beyond.values.first { $0.space.id == id }?.space ?? Spaces.known[id]
+            spaces.first { $0.id == id } ?? spaceMotion.beyond.values.first { $0.space.id == id }?.space ?? Spaces.known[id]
         } ?? space
     }
 
@@ -605,7 +605,7 @@ extension Browser {
         // Which way the icon at the foot turns over: the way the spaces lie.
         // The card for a new space lies past the last one.
         let here = makingSpace ? spaces.count : (spaces.firstIndex { $0.id == spaceID } ?? 0)
-        if to != here { spaceStep = to > here ? 1 : -1 }
+        if to != here { spaceMotion.step = to > here ? 1 : -1 }
         // Going to a space from the card puts it away, as Escape does.
         if makingSpace {
             cancelSpaceCreation()
@@ -619,7 +619,7 @@ extension Browser {
         cancelTabEdit()
         let reusePins = prefs.reusesSharedPins
         if reusePins, parked[id] == nil { parked[id] = loadRow(id) }
-        if reusePins, sharesPinPages(in: spaceID) { sharedPinOwner = spaceID }
+        if reusePins, sharesPinPages(in: spaceID) { spaceMotion.sharedPinOwner = spaceID }
         let livePins = reusablePins(for: parked[id]?.tabs ?? [], in: id)
         let returningVideo = parked[id].map { row in
             guard let active = row.active else { return false }
@@ -648,7 +648,7 @@ extension Browser {
             exchangePins(into: &destination, using: livePins)
             parked[id] = destination
         }
-        if reusePins, sharesPinPages(in: id) { sharedPinOwner = id }
+        if reusePins, sharesPinPages(in: id) { spaceMotion.sharedPinOwner = id }
         // Its loose rows, for the space coming in (see rowKey).
         let leaving = looseRow
 
@@ -715,10 +715,10 @@ extension Browser {
     /// 2 ms a row, close to half a second for a space of 200 tabs; given
     /// the same rows, each is only told its new tab.
     func rowKey(_ tab: Tab) -> Int {
-        if let key = rowKeys[tab.id] { return key }
-        lastRowKey += 1
-        rowKeys[tab.id] = lastRowKey
-        return lastRowKey
+        if let key = spaceMotion.rowKeys[tab.id] { return key }
+        spaceMotion.lastRowKey += 1
+        spaceMotion.rowKeys[tab.id] = spaceMotion.lastRowKey
+        return spaceMotion.lastRowKey
     }
 
     /// The tabs the column draws loose, out of any group (SideBar.looseTabs).
@@ -743,15 +743,15 @@ extension Browser {
                 kept[tab.id] = handed[index]
                 continue
             }
-            var key = rowKeys[tab.id] ?? 0
+            var key = spaceMotion.rowKeys[tab.id] ?? 0
             if key == 0 || taken.contains(key) {
-                lastRowKey += 1
-                key = lastRowKey
+                spaceMotion.lastRowKey += 1
+                key = spaceMotion.lastRowKey
             }
             taken.insert(key)
             kept[tab.id] = key
         }
-        rowKeys = kept
+        spaceMotion.rowKeys = kept
     }
 
     /// Every other space's row, made ahead of time, so the column can show
@@ -798,7 +798,7 @@ extension Browser {
     func stepSpace(_ step: Int) {
         guard showsSpaces else { return }
         let list = everySpace
-        let shown = spaceComing ?? spaceID
+        let shown = spaceMotion.coming ?? spaceID
         guard let here = list.firstIndex(where: { $0.id == shown }) else { return }
         if spacesWrap, list.count > 1 {
             goToSpace(list[(here + step % list.count + list.count) % list.count].id, step: step)
@@ -822,7 +822,7 @@ extension Browser {
         // A switch to another profile one turn away (ColumnCarry): nothing
         // else this turn, this profile's spaces included.
         guard ColumnCarry.pending == nil else { return }
-        let shown = spaceComing ?? spaceID
+        let shown = spaceMotion.coming ?? spaceID
         let glides = !Motion.reduced && (!NSApp.isHidden || SpaceSwipe.glidesHidden)
         guard showsSpaces, id != shown, !makingSpace, glides,
               let to = spaces.firstIndex(where: { $0.id == id }),
@@ -894,10 +894,10 @@ extension Browser {
     func claimSharedPins() {
         // A window of your tabs: the private window has no pins to hold.
         guard regularWindow, !retired else { return }
-        sharedPinOwner = nil
+        spaceMotion.sharedPinOwner = nil
         guard prefs.reusesSharedPins else { return }
         let sources = reusablePins(for: tabs, in: spaceID)
-        if sharesPinPages(in: spaceID) { sharedPinOwner = spaceID }
+        if sharesPinPages(in: spaceID) { spaceMotion.sharedPinOwner = spaceID }
         guard !sources.isEmpty else { return }
         var row = Parked(tabs: tabs, active: activeID, splits: splits)
         exchangePins(into: &row, using: sources)
@@ -954,12 +954,12 @@ extension Browser {
     /// shared pin. A detour through a space with separate cookies can leave
     /// the live page in a parked row. Compare the actual WebKit stores.
     private func reusablePins(for destination: [Tab], in id: UUID) -> SharedPinSources {
-        guard prefs.reusesSharedPins, sharedPinOwner != id,
+        guard prefs.reusesSharedPins, spaceMotion.sharedPinOwner != id,
               sharesPinPages(in: id) else { return [:] }
         let incoming = sharedPinsByID(destination)
         guard !incoming.isEmpty else { return [:] }
-        var found = sharedPinOwner.map { ownedPins(in: $0, matching: incoming) } ?? [:]
-        if id != spaceID, spaceID != sharedPinOwner, sharesPinPages(in: spaceID) {
+        var found = spaceMotion.sharedPinOwner.map { ownedPins(in: $0, matching: incoming) } ?? [:]
+        if id != spaceID, spaceID != spaceMotion.sharedPinOwner, sharesPinPages(in: spaceID) {
             for tab in tabs where tab.everywhere && tab.built != nil {
                 if let pin = tab.pinID, let target = incoming[pin], pinStoresMatch(tab, target) {
                     found[pin] = (spaceID, tab)
@@ -970,7 +970,7 @@ extension Browser {
         // Turning reuse on can find several independent documents for a pin.
         // Fill only sleeping, unclaimed slots, taking the most recent page.
         let unclaimed = incoming.filter { found[$0.key] == nil && $0.value.built == nil }
-        for (space, row) in parked where space != id && space != sharedPinOwner && sharesPinPages(in: space) {
+        for (space, row) in parked where space != id && space != spaceMotion.sharedPinOwner && sharesPinPages(in: space) {
             for tab in row.tabs where tab.everywhere && tab.built != nil {
                 guard let pin = tab.pinID, let target = unclaimed[pin], pinStoresMatch(tab, target) else { continue }
                 if let previous = found[pin], previous.tab.touched >= tab.touched { continue }
@@ -999,7 +999,7 @@ extension Browser {
         // Only from rows in memory: asked for the pages of one that isn't,
         // reusablePins reads it from its file, and nothing is read for a
         // drawing. That row has no page open to draw.
-        if let owner = sharedPinOwner, owner != spaceID, parked[owner] == nil { return row }
+        if let owner = spaceMotion.sharedPinOwner, owner != spaceID, parked[owner] == nil { return row }
         let live = reusablePins(for: row.tabs, in: id)
         for index in row.tabs.indices {
             guard let pin = row.tabs[index].pinID, let coming = live[pin]?.tab,
@@ -1011,9 +1011,9 @@ extension Browser {
 
     /// Space `id`'s blank tab, the same one each time it is drawn.
     func blankAhead(_ id: UUID) -> Tab {
-        if let tab = blanksAhead[id] { return tab }
+        if let tab = spaceMotion.blanksAhead[id] { return tab }
         let tab = Tab(configuration: Web.configuration(space: id))
-        blanksAhead[id] = tab
+        spaceMotion.blanksAhead[id] = tab
         return tab
     }
 
@@ -1038,7 +1038,7 @@ extension Browser {
         }
         guard let row, let front, !(prefs.splitView && row.splits.contains { $0.contains(front.id) }) else {
             // A split arrives with its row. Drop any preview we passed on the way.
-            if pageAhead != nil { setPageAhead(nil) }
+            if spaceMotion.pageAhead != nil { setPageAhead(nil) }
             return
         }
         if !front.wake() { front.revive() }
@@ -1046,14 +1046,14 @@ extension Browser {
     }
 
     private func setPageAhead(_ front: Tab?) {
-        let previous = pageAhead ?? active
-        pageAhead = front
+        let previous = spaceMotion.pageAhead ?? active
+        spaceMotion.pageAhead = front
         guard let next = front ?? active else { return }
         // Back to a pair: the stage alone would put one of its pages up by
         // itself. The pair and its address are drawn together instead.
         if front == nil, activeSplit != nil {
-            blankFade = nil
-            if previous !== next { aheadDrawn.value += 1 }
+            spaceMotion.blankFade = nil
+            if previous !== next { spaceMotion.aheadDrawn.value += 1 }
             return
         }
         let stage = window.flatMap { PaneStage.stages.object(forKey: $0) }
@@ -1065,18 +1065,18 @@ extension Browser {
         // Even with the address line off, a floating field follows its page.
         if previous.isWeb && next.isWeb && !prefs.addressLine && !editing { return }
         if previous.isBlank && next.isBlank && previous !== active && next !== active { return }
-        let coming = spaceComing
+        let coming = spaceMotion.coming
         let ticket = next.isBlank ? UUID() : nil
-        blankFade = ticket
+        spaceMotion.blankFade = ticket
         withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.spaceFade), completionCriteria: .removed) {
-            aheadDrawn.value += 1
+            spaceMotion.aheadDrawn.value += 1
         } completion: { [weak self] in
             // Only the active tab can take the keys. Don't leave New Tab
             // showing a placeholder for the column's usual pause.
-            guard let self, let ticket, self.blankFade == ticket else { return }
-            self.blankFade = nil
-            guard let coming, self.spaceComing == coming, self.prefs.sidebar,
-                  self.pageAhead?.isBlank == true,
+            guard let self, let ticket, self.spaceMotion.blankFade == ticket else { return }
+            self.spaceMotion.blankFade = nil
+            guard let coming, self.spaceMotion.coming == coming, self.prefs.sidebar,
+                  self.spaceMotion.pageAhead?.isBlank == true,
                   !SpaceSwipe.shared.fingersHold(self) else { return }
             SpaceSwipe.shared.land(self)
         }
@@ -1088,10 +1088,10 @@ extension Browser {
     /// lies there out of the way.
     func mapSlot(_ index: Int, from at: Int) -> Int {
         let gap = mapGap(index, from: at)
-        guard let coming = spaceComing, let from = spaces.firstIndex(where: { $0.id == coming }),
-              !naturalSlot(comingSlot, of: from, from: at) else { return gap }
-        if index == from { return comingSlot }
-        return gap == comingSlot ? 1000 : gap
+        guard let coming = spaceMotion.coming, let from = spaces.firstIndex(where: { $0.id == coming }),
+              !naturalSlot(spaceMotion.comingSlot, of: from, from: at) else { return gap }
+        if index == from { return spaceMotion.comingSlot }
+        return gap == spaceMotion.comingSlot ? 1000 : gap
     }
 
     /// The spaces go round: past the last the first, before the first the
@@ -1099,7 +1099,7 @@ extension Browser {
     /// profile's spaces, with profiles in one window, nor while the card
     /// for a new space is up or on its way.
     var spacesWrap: Bool {
-        prefs.wrapSpaces && spaces.count > 1 && !makingSpace && !cardComing
+        prefs.wrapSpaces && spaces.count > 1 && !makingSpace && !spaceMotion.cardComing
             && profileBeyond(-1) == nil && profileBeyond(1) == nil
     }
 
@@ -1467,7 +1467,7 @@ struct SpaceDot: View {
 
     init(browser: Browser, names: Bool = true) {
         self.browser = browser
-        self.offset = browser.spaceSwipeOffset
+        self.offset = browser.spaceMotion.offset
         self.names = names
     }
 
@@ -1505,8 +1505,8 @@ struct SpaceDot: View {
         let at = spaces.firstIndex { $0.id == browser.spaceID } ?? 0
         let wraps = browser.spacesWrap
         let sidebar = browser.prefs.sidebar
-        let coming = browser.spaceComing.flatMap { id in spaces.firstIndex { $0.id == id } }
-        let step = browser.spaceStep
+        let coming = browser.spaceMotion.coming.flatMap { id in spaces.firstIndex { $0.id == id } }
+        let step = browser.spaceMotion.step
         var out: [Icon] = []
         for (index, space) in spaces.enumerated() {
             var slot: Int
@@ -1542,7 +1542,7 @@ struct SpaceDot: View {
             out.append(Icon(id: "\(page.space.id.uuidString)-beyond-out", slot: 1, symbol: page.space.symbol, tint: page.space.tint))
         }
         // The card for a new space on its way in past the last.
-        if browser.cardComing, browser.spaceComing == nil, step != 0 {
+        if browser.spaceMotion.cardComing, browser.spaceMotion.coming == nil, step != 0 {
             out.append(Icon(id: "new-\(step)", slot: step, symbol: "plus", tint: nil))
         }
         return out
@@ -1627,7 +1627,7 @@ struct SpaceDot: View {
     private var movingTarget: UUID? {
         guard !browser.makingSpace else { return nil }
         let spaces = browser.spaces
-        if let id = browser.spaceComing, spaces.contains(where: { $0.id == id }) { return id }
+        if let id = browser.spaceMotion.coming, spaces.contains(where: { $0.id == id }) { return id }
         if let id = browser.spaceHeading, spaces.contains(where: { $0.id == id }) { return id }
         guard SpaceSwipe.shared.fingersHold(browser),
               abs(offset.value) >= SpaceSwipe.enough(for: browser),
@@ -2840,22 +2840,22 @@ extension Browser {
     private func closeParkedSpace(_ id: UUID) {
         // A swipe can draw a blank tab without ever landing on it. The
         // preview and scroll position live outside the parked row.
-        blanksAhead.removeValue(forKey: id)?.close()
-        mapScrolled[id] = nil
+        spaceMotion.blanksAhead.removeValue(forKey: id)?.close()
+        spaceMotion.mapScrolled[id] = nil
         // While a space with its own sign-ins is on screen, the shared player can
         // still be running in the row being deleted. Give it to a surviving row.
         // Only a parked row's: the one on screen hands its pages over as
         // another space is entered, and nothing here could move them.
-        if prefs.reusesSharedPins, sharedPinOwner == id, id != spaceID,
+        if prefs.reusesSharedPins, spaceMotion.sharedPinOwner == id, id != spaceID,
            let next = spaces.first(where: { $0.id != id && $0.id != spaceID && sharesPinPages(in: $0.id) }) {
             var destination = parked[next.id] ?? loadRow(next.id)
             let live = ownedPins(in: id, matching: sharedPinsByID(destination.tabs))
             exchangePins(into: &destination, using: live)
             parked[next.id] = destination
-            sharedPinOwner = next.id
-        } else if sharedPinOwner == id, id != spaceID {
+            spaceMotion.sharedPinOwner = next.id
+        } else if spaceMotion.sharedPinOwner == id, id != spaceID {
             // No space left to take them: nobody holds them now.
-            sharedPinOwner = nil
+            spaceMotion.sharedPinOwner = nil
         }
         guard let row = parked[id] else { return }
         if let floating, row.tabs.contains(where: { $0.id == floating }) { land(covering: false) }

@@ -47,7 +47,7 @@ extension Browser {
         if summoning { summoning = false }
         if suggesting != nil { suggesting = nil }
         // Back on a tab with the caret still in a box, the list may come again.
-        looked = nil
+        credentials.looked = nil
         guard tab.id != activeID else { return }
         // The AI panel is about the page it was opened on.
         if assisting != nil { closeAssistant() }
@@ -57,7 +57,7 @@ extension Browser {
         // it is never lifted and landed in the same breath.
         if floating == tab.id { land() }
         // Not one scrolled past: back in the page, it would play out of sight.
-        if pictured == tab.id, !scrolledOut { unpicture(tab) }
+        if pictured == tab.id, !playback.scrolledOut { unpicture(tab) }
         if floatPrevious { leaving() }
         // Landed on, not picked, its page awake in another window: it stays
         // there, and this tab says so (Twins.showsAway).

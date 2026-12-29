@@ -87,7 +87,7 @@ final class PlayerTests: XCTestCase {
         music.noisy = true
         audio.noisy = true
         browser.select(other)
-        XCTAssertTrue(browser.playerHolds.held(audio.id))
+        XCTAssertTrue(browser.playback.holds.held(audio.id))
         XCTAssertEqual(browser.players.map(\.id), [music.id], "Only the tab just left waits")
         for _ in 0..<150 {
             if browser.player === audio { break }

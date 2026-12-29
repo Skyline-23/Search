@@ -7,7 +7,7 @@ extension Browser {
     /// not in Settings. Once paired, the caret goes back to the box and the
     /// accounts come up under it.
     func connectApplePasswords() {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         // The same half second as any row: a click already on its way when
         // a page put the caret in a box isn't a choice.
         guard let list = suggesting, Date().timeIntervalSince(list.shown) > 0.5 else { return }
@@ -21,12 +21,12 @@ extension Browser {
     /// is in it, so an account given this site in the app meanwhile comes
     /// up under it.
     func openApplePasswordsApp() {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, list.appleOpen, let host = list.appleHost,
               Date().timeIntervalSince(list.shown) > 0.5
         else { return }
         suggesting = nil
-        looked = nil
+        credentials.looked = nil
         guard !applePasswords.openApp(searching: host), !Store.testing,
               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords")
         else { return }
@@ -37,9 +37,9 @@ extension Browser {
     /// Settings › Passwords, and the pairing card where the list was. Once
     /// paired, the caret goes back to the box and the accounts come up.
     func useApplePasswords() {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, list.appleOffer != nil, Date().timeIntervalSince(list.shown) > 0.5 else { return }
-        offerAnswered = true
+        credentials.offerAnswered = true
         suggesting = nil
         prefs.applePasswords = true
         beginApplePairing(on: list.tab, at: list.spot)
@@ -48,10 +48,10 @@ extension Browser {
     /// The offer's ✕: "don't offer again", anywhere. The rest of the list
     /// stays.
     func neverOfferApplePasswords() {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard var list = suggesting, list.appleOffer != nil, Date().timeIntervalSince(list.shown) > 0.5 else { return }
-        applePasswordsOffer.dismissed()
-        offerAnswered = true
+        credentials.appleOffer.dismissed()
+        credentials.offerAnswered = true
         list.appleOffer = nil
         let empty = list.logins.isEmpty && list.passkeys.isEmpty && list.apple.isEmpty && !list.appleConnect
             && !list.appleOpen && list.contacts.isEmpty && list.cards.isEmpty
@@ -68,7 +68,7 @@ extension Browser {
                               clear: false, appleOffer: site)
         list.shown = Date().addingTimeInterval(-age)
         suggesting = list
-        applePasswordsOffer.shown(on: site)
+        credentials.appleOffer.shown(on: site)
     }
 
     /// For a test run only: `list` hung up as `hang` puts one up.
@@ -87,7 +87,7 @@ extension Browser {
     func beginApplePairing(on tab: Tab.ID, at spot: CGRect) {
         let apple = applePasswords
         applePairing = ApplePairing(tab: tab, spot: spot)
-        pairingWatch = apple.$state
+        credentials.pairingWatch = apple.$state
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
@@ -104,14 +104,14 @@ extension Browser {
     func endApplePairing(paired: Bool) {
         guard let pairing = applePairing else { return }
         applePairing = nil
-        pairingWatch = nil
+        credentials.pairingWatch = nil
         if !paired, applePasswords.state != .paired { applePasswords.disconnect() }
         // Only the page it was asked from, still in front: never another.
         guard pairing.tab == activeID, let tab = tabs.first(where: { $0.id == pairing.tab }),
               let web = tab.built, let window = web.window
         else { return }
-        looked = nil
-        pickedInto = nil
+        credentials.looked = nil
+        credentials.pickedInto = nil
         window.makeFirstResponder(web)
     }
 }

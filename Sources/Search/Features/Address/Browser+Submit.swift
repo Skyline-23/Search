@@ -48,14 +48,14 @@ extension Browser {
     }
 
     func dismiss() {
-        fieldQuery.cancel()
+        typing.query.cancel()
         summoning = false
         cycling = false
         // The floating new tab was never a tab: nothing is left behind but
         // what was typed, for the next ⌘T to carry on with.
         if launching {
-            launchDraft = typed
-            launchDraftIsPrivate = active?.shy == true
+            typing.draft = typed
+            typing.draftIsPrivate = active?.shy == true
             launching = false
             siteChip = nil
             editing = false
@@ -119,7 +119,7 @@ extension Browser {
     /// tab you were on is left as it was, behind it unless `front` (⇧⌘Return)
     /// asks to go there.
     func submit(aside: Bool = false, front: Bool = false) {
-        fieldQuery.resolve()
+        typing.query.resolve()
         // ⌘Return in ⌘T's floating field: exactly what is in the field, in a
         // tab of its own as Return would, no row of the list and no grey
         // ending taken (#2308). An ending accepted with Tab is in the field.
@@ -230,7 +230,7 @@ extension Browser {
     /// An explicit address skips draft completion, commands and site searches,
     /// but goes where Return would send an address from this field.
     func submit(address: URL) {
-        fieldQuery.cancel()
+        typing.query.cancel()
         let fromSwitcher = summoning && active?.isBlank == false
         summoning = false
         goFromField(to: address, fromSwitcher: fromSwitcher, aside: false, front: false, typedAddress: true)

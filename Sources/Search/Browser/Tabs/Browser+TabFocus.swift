@@ -4,8 +4,8 @@ extension Browser {
     /// Apply only window effects here. TabFocusChange decides what is a
     /// departure and TabRecency owns the order, without holding pages.
     func focusChanged(from oldValue: Tab.ID?) {
-        fieldQuery.cancel()
-        tabQuery.cancel()
+        typing.query.cancel()
+        typing.tabQuery.cancel()
         let previous = visibleTab(oldValue)
         let next = visibleTab(activeID)
         if prefs.usesTabGroups, tabGroups.contains(where: { group in
@@ -35,8 +35,8 @@ extension Browser {
         if veiling { stopHiding() }
         if snapping { stopSnapping() }
         if styling != nil { styling = nil }
-        if displayTab?.id == oldValue { cancelDisplay() }
-        if decideTab?.id == oldValue { settleCapture() }
+        if prompts.displayTab?.id == oldValue { cancelDisplay() }
+        if prompts.decideTab?.id == oldValue { settleCapture() }
         clearTabSelection()
         // What was found belongs to the page just left; the words typed
         // go on to be looked for on this one.

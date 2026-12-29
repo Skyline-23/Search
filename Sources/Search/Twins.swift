@@ -438,7 +438,7 @@ extension Browser {
         closePeek(for: tab)
         if editingTab == tab.id { cancelTabEdit() }
         if floating == tab.id { land(covering: false) }
-        heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
+        prompts.heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         dropQuestions(for: tab.id)
         dropCertificateAsks(for: tab.id)
         leaveSplit(tab)

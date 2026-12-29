@@ -6,12 +6,12 @@ extension Browser {
     /// `alone` (shift held as it was clicked): into the box with the caret
     /// only.
     func choose(_ contact: MeCard.Offer, alone: Bool = false) {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, let tab = tabs.first(where: { $0.id == list.tab }) else { return }
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
         guard let page = list.page, let origin = Tab.origin(of: page), Tab.origin(of: tab.pageAddress) == origin else { return }
-        pickedInto = tab.id
+        credentials.pickedInto = tab.id
         tab.fillContact(contact.fields, alone: alone, box: list.box, onlyOn: page, flash: !Motion.reduced) { [weak self] worked in
             if !worked { self?.announce("Couldn't find the form's boxes anymore") }
         }
@@ -31,7 +31,7 @@ extension Browser {
     /// if it is still on the origin it was offered on. Never the security
     /// code. The number is let go of as soon as it is handed over.
     func choose(_ card: SavedCard) {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, let tab = tabs.first(where: { $0.id == list.tab }) else { return }
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
@@ -42,7 +42,7 @@ extension Browser {
                               extra: Store.testing ? CardGate.testPaymentOrigins : [], site: Vault.registrable)
         else { return }
         let origin = Self.gateFrame(frame)?.origin ?? pageOrigin
-        pickedInto = tab.id
+        credentials.pickedInto = tab.id
         CardProof.ask(Vault.registrable(host), reason: "fill your \(card.title)") { [weak self] context in
             guard let self, let context else { return }
             // Touch ID can take a while: still the same page, in front.
@@ -70,7 +70,7 @@ extension Browser {
     /// asked for now (macOS may want Touch ID), put into the page if it is
     /// still the page it was asked for, and not kept.
     func choose(_ apple: AppleLogin) {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, let tab = tabs.first(where: { $0.id == list.tab }), let appleHost = list.appleHost else { return }
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
@@ -79,7 +79,7 @@ extension Browser {
               ApplePasswords.belongs(apple.sites, to: appleHost),
               frame.map({ FormRelay.sameSiteFrame(scheme: $0.securityOrigin.protocol, host: $0.securityOrigin.host, as: tab.pageAddress) }) ?? true
         else { return }
-        pickedInto = tab.id
+        credentials.pickedInto = tab.id
         if list.nameOnly {
             tab.fillName(apple.user, in: frame) { [weak self] worked in
                 if !worked { self?.announce("Couldn't find the sign-in fields anymore") }
@@ -114,7 +114,7 @@ extension Browser {
     /// It is asked for now (macOS may want Touch ID), put into the page if it
     /// is still the page it was asked for, and not kept.
     func choose(_ code: AppleCode) {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, let tab = tabs.first(where: { $0.id == list.tab }), let appleHost = list.appleHost else { return }
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
@@ -123,7 +123,7 @@ extension Browser {
               ApplePasswords.codeBelongs(code.domain, to: appleHost, wide: list.wide),
               frame.map({ FormRelay.sameSiteFrame(scheme: $0.securityOrigin.protocol, host: $0.securityOrigin.host, as: tab.pageAddress) }) ?? true
         else { return }
-        pickedInto = tab.id
+        credentials.pickedInto = tab.id
         Task { [weak self] in
             guard let keeper = self?.applePasswords else { return }
             let value = await keeper.code(of: code, host: appleHost, tab: tab.id)
@@ -147,7 +147,7 @@ extension Browser {
 
     /// One of the accounts in the list, picked by name.
     func choose(_ login: Kept) {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, let tab = tabs.first(where: { $0.id == list.tab }) else { return }
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
@@ -159,7 +159,7 @@ extension Browser {
               (tab.pageAddress?.scheme?.lowercased() == "http") == list.clear,
               frame.map({ FormRelay.sameSiteFrame(scheme: $0.securityOrigin.protocol, host: $0.securityOrigin.host, as: tab.pageAddress) }) ?? true
         else { return }
-        pickedInto = tab.id
+        credentials.pickedInto = tab.id
         // A first step: the name alone, the password waits for its page.
         if list.nameOnly {
             tab.fillName(login.user, in: frame) { [weak self] worked in
@@ -205,21 +205,21 @@ extension Browser {
     /// One of the passkeys in the list: the Mac's sheet for it, and the
     /// page's request answered with it.
     func choose(_ passkey: Passkeys.Offered) {
-        lowering?.cancel()
+        credentials.lowering?.cancel()
         guard let list = suggesting, let tab = tabs.first(where: { $0.id == list.tab }), let web = tab.built else { return }
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
         guard curtain.host(of: tab.pageAddress) == list.host,
               (tab.pageAddress?.scheme?.lowercased() == "http") == list.clear
         else { return }
-        pickedInto = tab.id
+        credentials.pickedInto = tab.id
         signIn.passkeys.sign(in: web, with: passkey.id)
     }
 
     /// Escape: the list goes, and stays away while the caret stays in the
     /// box, a lookup still underway included.
     func dropChoice() {
-        guard let id = suggesting?.tab ?? field?.tab else { return }
+        guard let id = suggesting?.tab ?? credentials.field?.tab else { return }
         if suggesting?.lit != nil { suggesting?.lit = nil }
         accountsAway = AccountsAway(tab: id, visit: tabs.first { $0.id == id }?.fieldVisit)
     }

@@ -64,7 +64,7 @@ final class ExtensionsCommandTests: XCTestCase {
                     try await Task.sleep(for: .milliseconds(700))
                     XCTAssertEqual(extensions.menuOwner, key, state)
                     XCTAssertEqual(browser.peeking, folded, state)
-                    XCTAssertFalse(browser.floatingSidebarHeld, state)
+                    XCTAssertFalse(browser.columnMotion.held, state)
                     XCTAssertEqual(window.childWindows?.count ?? 0, 1, "the list is up: \(state)")
 
                     command.run(browser)

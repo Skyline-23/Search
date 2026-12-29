@@ -42,8 +42,8 @@ extension Browser {
         // Never words from over a private page to a regular one: they would
         // be on screen there, and asked of the search engine for suggestions
         // (#2771).
-        let words = wordsToCarry ?? (launchDraftIsPrivate && !tab.shy ? "" : launchDraft)
-        launchDraft = ""
+        let words = wordsToCarry ?? (typing.draftIsPrivate && !tab.shy ? "" : typing.draft)
+        typing.draft = ""
         // Over the page, even from the address line's field (#1374).
         inlineEdit = false
         reviewing = false
@@ -62,8 +62,8 @@ extension Browser {
     private func launchPrivate() {
         // Words typed into ⌘K or ⌘L move to the new tab, as they would into
         // ⌘T's floating field.
-        let words = wordsToCarry ?? launchDraft
-        launchDraft = ""
+        let words = wordsToCarry ?? typing.draft
+        typing.draft = ""
         if summoning || editing, active?.isBlank == false { putAway() }
         // An empty regular tab in front is replaced, not kept beside the
         // private one: ⌘T never leaves two empty tabs.
@@ -84,8 +84,8 @@ extension Browser {
     /// or space, which leaves a regular one with the field still up (#2771).
     func leavePrivateWords() {
         guard let front = active else { return }
-        let crossed = wordsArePrivate && !front.shy
-        wordsArePrivate = front.shy
+        let crossed = typing.wordsArePrivate && !front.shy
+        typing.wordsArePrivate = front.shy
         if crossed, !typed.isEmpty { typed = "" }
     }
 

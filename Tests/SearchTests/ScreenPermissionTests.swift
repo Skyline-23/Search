@@ -120,7 +120,7 @@ final class ScreenPermissionTests: XCTestCase {
             } else {
                 XCTAssertEqual(replies, [0], event)
                 XCTAssertNil(browser.asking, event)
-                XCTAssertTrue(browser.heldDialogs[tab.id]?.isEmpty ?? true)
+                XCTAssertTrue(browser.prompts.heldDialogs[tab.id]?.isEmpty ?? true)
             }
             browser.closeAll()
             XCTAssertEqual(replies, [0], event)

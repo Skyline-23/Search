@@ -96,7 +96,7 @@ final class ColumnDragTests: XCTestCase {
             }
             // The page is clipped while held. Its frame reaches beyond
             // the right edge until release (ContentView.make(room:after:)).
-            XCTAssertEqual(try XCTUnwrap(browser.columnRows).width, 212, accuracy: 1)
+            XCTAssertEqual(try XCTUnwrap(browser.spaceMotion.columnRows).width, 212, accuracy: 1)
             XCTAssertEqual(prefs.sideWidth, 212)
             try await send(.leftMouseUp, at: point(233), in: window)
             try await settle()

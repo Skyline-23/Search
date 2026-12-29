@@ -138,7 +138,7 @@ struct BookmarksBar: View {
                     // On glass the window's ground, colour and all, shows
                     // through (Glass.swift).
                     if browser.homeCanShow {
-                        HomeBlend(mix: browser.washMix, atRest: browser.homeBehindChrome) {
+                        HomeBlend(mix: browser.spaceMotion.washMix, atRest: browser.homeBehindChrome) {
                             ground == .frame ? Palette.frame : Palette.ground
                         } home: {
                             Palette.ground.opacity(HomeBackground.chromeTint)
@@ -148,7 +148,7 @@ struct BookmarksBar: View {
                     }
                     // The tabs' wash carried on under them, or the colour
                     // stopped at the bar's edge.
-                    if !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.washMix) }
+                    if !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.spaceMotion.washMix) }
                 }
             }
         }

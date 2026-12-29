@@ -244,7 +244,7 @@ final class SpaceSwipe {
         guard ColumnCarry.pending == nil else { return }
         let width = SpaceSwipe.page(browser)
         land(browser)
-        browser.spaceStep = step
+        browser.spaceMotion.step = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
         let arrived = {
@@ -301,7 +301,7 @@ final class SpaceSwipe {
     /// rows a page over, on the side `step` says, before it is on screen.
     /// With Reduce Motion they stay where they are.
     static func ready(_ next: Browser, step: Int) {
-        next.spaceStep = step
+        next.spaceMotion.step = step
         guard !Motion.reduced else { return }
         next.spaceSwipe = CGFloat(step) * page(next) * profileGap
     }
@@ -352,8 +352,8 @@ final class SpaceSwipe {
         if browser.prefs.sidebar {
             SwipeGlide.pause()
             // One that came from further along is taken before going on.
-            if let coming = browser.spaceComing, let at = browser.spaces.firstIndex(where: { $0.id == coming }),
-               !browser.naturalSlot(browser.comingSlot, of: at, from: taken(browser)) {
+            if let coming = browser.spaceMotion.coming, let at = browser.spaces.firstIndex(where: { $0.id == coming }),
+               !browser.naturalSlot(browser.spaceMotion.comingSlot, of: at, from: taken(browser)) {
                 land(browser)
             }
         } else {
@@ -363,17 +363,17 @@ final class SpaceSwipe {
         let width = SpaceSwipe.page(browser)
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
-        browser.spaceStep = step
+        browser.spaceMotion.step = step
         guard !browser.prefs.sidebar else { return glide(browser, to: id, step: step, width: width) }
-        browser.spaceComing = id
+        browser.spaceMotion.coming = id
         // From further along: the bar's row beside drawn again for it.
         let jumps = browser.spaces.firstIndex { $0.id == id } != browser.spaceIndex(taken(browser), step: step)
-        if jumps { browser.mapDrawn.value += 1 }
+        if jumps { browser.spaceMotion.mapDrawn.value += 1 }
         browser.showAhead(id)
         SwipeGlide.start(browser, to: -CGFloat(step) * width, speed: letGoSpeed, land: {
-            if jumps { browser.mapDrawn.value += 1 }
-            browser.spaceComing = nil
-            browser.pageAhead = nil
+            if jumps { browser.spaceMotion.mapDrawn.value += 1 }
+            browser.spaceMotion.coming = nil
+            browser.spaceMotion.pageAhead = nil
             browser.makingSpace = false
             browser.switchSpace(to: id)
             // Its rows are the column's own now, and their place is its.
@@ -389,34 +389,34 @@ final class SpaceSwipe {
         guard let to = browser.spaces.firstIndex(where: { $0.id == id }) else { return }
         // A page on from where the rows are now, the way they go: round the
         // end too, where the map already draws the first after the last.
-        let fromSlot = from == here ? 0 : browser.comingSlot
+        let fromSlot = from == here ? 0 : browser.spaceMotion.comingSlot
         let slot = to == here ? 0 : to == from ? fromSlot : fromSlot + step
         // On a reversal the heading comes home but no space changes hands.
         let back = to == here
         let coming = back ? nil : id
-        let moved = browser.spaceComing != coming || browser.comingSlot != slot
-        browser.spaceComing = coming
-        browser.comingSlot = slot
+        let moved = browser.spaceMotion.coming != coming || browser.spaceMotion.comingSlot != slot
+        browser.spaceMotion.coming = coming
+        browser.spaceMotion.comingSlot = slot
         // Drawn out of its order: the map is drawn again, even mid-swipe.
-        if moved, !browser.naturalSlot(slot, of: to, from: here) { browser.mapDrawn.value += 1 }
+        if moved, !browser.naturalSlot(slot, of: to, from: here) { browser.spaceMotion.mapDrawn.value += 1 }
         landing?.cancel()
         // Its page comes halfway: put in front as they set off, the
         // stage's work (and a page asleep woken) stalled the slide's first
         // frames, and on a run across the spaces each one's page was loaded
         // on the way; put there as they stopped, the page fell behind them.
         SwipeGlide.start(browser, to: -CGFloat(slot) * width, speed: letGoSpeed, halfway: { [weak browser] in
-            guard let browser, browser.spaceComing == id || id == browser.spaceID else { return }
+            guard let browser, browser.spaceMotion.coming == id || id == browser.spaceID else { return }
             browser.showAhead(id)
         }) { [weak self, weak browser] in
-            guard let self, let browser, browser.spaceComing == id || id == browser.spaceID else { return }
+            guard let self, let browser, browser.spaceMotion.coming == id || id == browser.spaceID else { return }
             // Back on its own space: its heading was only the way back; at
             // rest spaceID is its own heading (switchSpace clears it on a
             // real switch).
-            if back, browser.spaceComing == nil, browser.spaceHeading == id { browser.spaceHeading = nil }
+            if back, browser.spaceMotion.coming == nil, browser.spaceHeading == id { browser.spaceHeading = nil }
             // Web pages and New Tab crossfade halfway. Wait for the rows
             // to stop before building internal pages (#1845): a long
             // Settings page held the slide a third of a second.
-            browser.aheadDrawn.value += 1
+            browser.spaceMotion.aheadDrawn.value += 1
             self.landSoon(browser)
         }
     }
@@ -430,10 +430,10 @@ final class SpaceSwipe {
     /// shows it.
     private func landSoon(_ browser: Browser) {
         landing?.cancel()
-        guard browser.spaceComing != nil else { return }
+        guard browser.spaceMotion.coming != nil else { return }
         // A second blank preview has no fade of its own. The first fade
         // may also have finished while the fingers held the rows.
-        if browser.pageAhead?.isBlank == true, browser.blankFade == nil, !fingersHold(browser) {
+        if browser.spaceMotion.pageAhead?.isBlank == true, browser.spaceMotion.blankFade == nil, !fingersHold(browser) {
             return land(browser)
         }
         // For the pointer's moves to be told (reached).
@@ -449,7 +449,7 @@ final class SpaceSwipe {
     /// The pointer moved: the space on its way in taken, once its rows
     /// stand still and no fingers are on them.
     private func reached() {
-        guard let browser, browser.spaceComing != nil, SwipeGlide.idle, !fingersDown, !tracking else { return }
+        guard let browser, browser.spaceMotion.coming != nil, SwipeGlide.idle, !fingersDown, !tracking else { return }
         land(browser)
     }
 
@@ -462,13 +462,13 @@ final class SpaceSwipe {
     /// The space on its way in, taken: its rows the column's own, from
     /// where the map had them — still on their way, if they were.
     func land(_ browser: Browser) {
-        guard let id = browser.spaceComing else { return }
+        guard let id = browser.spaceMotion.coming else { return }
         landing?.cancel()
         let width = SpaceSwipe.page(browser)
-        let shift = CGFloat(browser.comingSlot) * width
-        browser.spaceComing = nil
-        browser.comingSlot = 0
-        browser.pageAhead = nil
+        let shift = CGFloat(browser.spaceMotion.comingSlot) * width
+        browser.spaceMotion.coming = nil
+        browser.spaceMotion.comingSlot = 0
+        browser.spaceMotion.pageAhead = nil
         if browser.makingSpace { browser.makingSpace = false }
         browser.switchSpace(to: id)
         browser.spaceSwipe += shift
@@ -494,7 +494,7 @@ final class SpaceSwipe {
     }
 
     private func shown(_ browser: Browser) -> Int {
-        guard !browser.makingSpace, let id = browser.spaceComing else { return taken(browser) }
+        guard !browser.makingSpace, let id = browser.spaceMotion.coming else { return taken(browser) }
         return browser.spaces.firstIndex { $0.id == id } ?? taken(browser)
     }
 
@@ -711,7 +711,7 @@ final class SpaceSwipe {
         ringUp = false
         ringCheck?.cancel()
         ringCheck = nil
-        browser?.cardPull.value = nil
+        browser?.spaceMotion.cardPull.value = nil
     }
 
     /// The fingers mean it: headed for the card a moment, and going slowly
@@ -754,7 +754,7 @@ final class SpaceSwipe {
         // Once up, it stays for the stroke, turned back and on again.
         if !ringUp, pull != nil, deliberate() { ringUp = true }
         let shown = ringUp ? pull : nil
-        if browser.cardPull.value != shown { browser.cardPull.value = shown }
+        if browser.spaceMotion.cardPull.value != shown { browser.spaceMotion.cardPull.value = shown }
     }
 
     /// Looks again in a moment while the ring isn't up, as fingers held
@@ -805,7 +805,7 @@ final class SpaceSwipe {
             holding = true
             // Scrolled since the map drew this space: drawn again, as the
             // column is now.
-            if browser.mapScroll(fits: browser.mapDrew.fits) != browser.mapDrew.scrolled { browser.mapDrawn.value += 1 }
+            if browser.mapScroll(fits: browser.spaceMotion.mapDrew.fits) != browser.spaceMotion.mapDrew.scrolled { browser.spaceMotion.mapDrawn.value += 1 }
             SwipeGlide.pause()
             // From where they are, not jumping the few points it took to
             // tell which way the fingers go.
@@ -866,9 +866,9 @@ final class SpaceSwipe {
             if Motion.reduced {
                 browser.spaceSwipe = 0
             } else if !browser.makingSpace,
-                      browser.spaceComing != nil || browser.spaceHeading == browser.spaceID {
+                      browser.spaceMotion.coming != nil || browser.spaceHeading == browser.spaceID {
                 letGoSpeed = speed
-                bring(browser, browser.spaceComing ?? browser.spaceID, step: lastStep)
+                bring(browser, browser.spaceMotion.coming ?? browser.spaceID, step: lastStep)
                 letGoSpeed = nil
             } else {
                 SwipeGlide.start(browser, to: 0, speed: speed)
@@ -891,7 +891,7 @@ final class SpaceSwipe {
         guard !browser.makingSpace else { return offset }
         let page = SpaceSwipe.page(browser)
         // Where the space shown lies: its own place, or the one on its way in.
-        let rest = browser.spaceComing == nil ? 0 : -CGFloat(browser.comingSlot) * page
+        let rest = browser.spaceMotion.coming == nil ? 0 : -CGFloat(browser.spaceMotion.comingSlot) * page
         let along = offset - rest
         let over = abs(along) - page
         guard over > 0 else { return offset }
@@ -955,7 +955,7 @@ final class SpaceSwipe {
             base -= shift
         }
         let away = CGFloat(-step)
-        browser.spaceStep = step
+        browser.spaceMotion.step = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
         // Another space: its page in front the moment the fingers let go,
@@ -994,9 +994,9 @@ final class SpaceSwipe {
     /// The card on its way in, or not: the map drawn again, going round or
     /// not (Browser.spacesWrap).
     private func cardComing(_ browser: Browser, _ on: Bool) {
-        guard browser.cardComing != on else { return }
-        browser.cardComing = on
-        browser.mapDrawn.value += 1
+        guard browser.spaceMotion.cardComing != on else { return }
+        browser.spaceMotion.cardComing = on
+        browser.spaceMotion.mapDrawn.value += 1
     }
 }
 
@@ -1330,7 +1330,7 @@ struct SwipeCard: View {
             NewSpaceCard(browser: browser, inline: true)
                 .fixedSize()
                 .allowsHitTesting(false)
-                .modifier(SwipeShift(offset: browser.spaceSwipeOffset, by: Metrics.strip))
+                .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: Metrics.strip))
         } else if !inline, side.value < 0, at + 1 >= browser.spaces.count, browser.drawsPage(after: at) {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -1341,7 +1341,7 @@ struct SwipeCard: View {
             .frame(maxHeight: .infinity)
             .padding(.horizontal, 10)
             .frame(width: width, alignment: .topLeading)
-            .modifier(SwipeShift(offset: browser.spaceSwipeOffset, by: width, across: true))
+            .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: width, across: true))
         }
     }
 }
@@ -1630,4 +1630,3 @@ private final class NextFrame: NSObject {
         run?()
     }
 }
-

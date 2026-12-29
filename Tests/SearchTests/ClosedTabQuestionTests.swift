@@ -29,7 +29,7 @@ final class ClosedTabQuestionTests: XCTestCase {
         alert.addButton(withTitle: "OK")
         var answers: [NSApplication.ModalResponse] = []
         alert.beginSheetModal(for: window) { answers.append($0) }
-        browser.askedOver[tab.id] = alert
+        browser.prompts.askedOver[tab.id] = alert
         XCTAssertTrue(window.attachedSheet === alert.window)
 
         // Another tab's page going leaves this one's question alone.
@@ -40,6 +40,6 @@ final class ClosedTabQuestionTests: XCTestCase {
         browser.dropQuestions(for: tab.id)
         XCTAssertNil(window.attachedSheet, "the alert goes with its tab")
         XCTAssertEqual(answers, [.cancel], "answered once, as dismissed")
-        XCTAssertNil(browser.askedOver[tab.id])
+        XCTAssertNil(browser.prompts.askedOver[tab.id])
     }
 }

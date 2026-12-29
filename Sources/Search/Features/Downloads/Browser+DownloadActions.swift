@@ -79,9 +79,9 @@ extension Browser {
             !$0.configuration.websiteDataStore.isPersistent || anyTab(for: $0)?.shy == true
         } == true
         download.delegate = self
-        if !downloading.contains(where: { $0 === download }) { downloading.append(download) }
-        if isPrivate { unlisted.insert(ObjectIdentifier(download)) }
-        else { unlisted.remove(ObjectIdentifier(download)) }
+        if !transfers.active.contains(where: { $0 === download }) { transfers.active.append(download) }
+        if isPrivate { transfers.unlisted.insert(ObjectIdentifier(download)) }
+        else { transfers.unlisted.remove(ObjectIdentifier(download)) }
         guard fetches.start(
             download,
             owner: self,
@@ -180,9 +180,9 @@ extension Browser {
     /// Called for both delegate completion and WKDownload.cancel completion;
     /// idempotence handles WebKit choosing either callback order.
     func relinquish(_ download: WKDownload) {
-        downloading.removeAll { $0 === download }
-        unlisted.remove(ObjectIdentifier(download))
-        if let staged = stagedDownloads.removeValue(forKey: ObjectIdentifier(download)) {
+        transfers.active.removeAll { $0 === download }
+        transfers.unlisted.remove(ObjectIdentifier(download))
+        if let staged = transfers.staged.removeValue(forKey: ObjectIdentifier(download)) {
             try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
         }
     }

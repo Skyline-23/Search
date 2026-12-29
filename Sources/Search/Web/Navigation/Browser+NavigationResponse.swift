@@ -15,7 +15,7 @@ extension Browser {
         // the page: shown later, it would pass for the next page's question.
         if let tab = anyTab(for: webView) ?? peekPage(of: webView) {
             tab.clearPullRequestStatus()
-            heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
+            prompts.heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         }
         guard let navigation else { return }
         guard let tab = tab(for: webView) else { return }

@@ -3415,7 +3415,7 @@ extension Browser {
         let key = Extensions.menuKey(self)
         if extensions.menuOwner == key {
             extensions.menuOwner = nil
-            if folded, peeking, !floatingSidebarHeld { peek(false) }
+            if folded, peeking, !columnMotion.held { peek(false) }
             return
         }
         guard let button = extensions.anchors[key]?[Extensions.menuAnchor]?.view, button.window != nil else {
@@ -3424,12 +3424,12 @@ extension Browser {
         // The toolbar stays when the column folds, and its button with it.
         if folded, !peeking, !Extensions.inSight(button) {
             // Held out, as Toggle Floating Sidebar does, until the list is.
-            floatingSidebarHeld = true
+            columnMotion.held = true
             peek(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self, self.floatingSidebarHeld, self.peeking else { return }
+                guard let self, self.columnMotion.held, self.peeking else { return }
                 extensions.menuOwner = key
-                self.floatingSidebarHeld = false
+                self.columnMotion.held = false
             }
             return
         }

@@ -54,10 +54,10 @@ extension Browser {
     /// The column wearing the glass while it leaves, or back to what it
     /// wears at rest: at once, or `after` the slide.
     func leaveOnGlass(_ on: Bool, after delay: TimeInterval = 0) {
-        leaveTicket += 1
-        let ticket = leaveTicket
+        columnMotion.leaveTicket += 1
+        let ticket = columnMotion.leaveTicket
         let set = { [weak self] in
-            guard let self, ticket == self.leaveTicket, self.leavingOnGlass != on else { return }
+            guard let self, ticket == self.columnMotion.leaveTicket, self.leavingOnGlass != on else { return }
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) { self.leavingOnGlass = on }

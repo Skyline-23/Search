@@ -23,25 +23,25 @@ extension Browser {
     /// on, the click waits out the double-click time first, and a second
     /// click renames the tab instead, the first having opened nothing.
     func clickedTabOnScreen(_ tab: Tab, clicks: Int) {
-        pendingTabClick?.cancel()
-        pendingTabClick = nil
+        tabEditor.pendingClick?.cancel()
+        tabEditor.pendingClick = nil
         guard clickRenamesTab, renamesInPlace(tab) else { return beginTabEdit(tab) }
         if clicks >= 2 { return beginTabRename(tab) }
         let click = DispatchWorkItem { [weak self, weak tab] in
             guard let self, let tab else { return }
-            self.pendingTabClick = nil
+            self.tabEditor.pendingClick = nil
             // Gone to another tab meanwhile, or into ⌘L's field: the click
             // is spent.
             guard self.active?.id == tab.id, self.editingTab == nil, !self.editing else { return }
             self.beginTabEdit(tab)
         }
-        pendingTabClick = click
+        tabEditor.pendingClick = click
         DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: click)
     }
 
     /// `card`: nil for a click on the tab, which follows the setting.
     func beginTabEdit(_ tab: Tab, card: Bool? = nil) {
-        tabQuery.cancel()
+        typing.tabQuery.cancel()
         // The tab you're on clicked while its video is full screen in a
         // Space of its own: all this window has of it is WebKit's
         // placeholder, so the video comes front (FullScreenReturn.swift).
@@ -58,20 +58,20 @@ extension Browser {
         }
         renamingTab = false
         tabDraft = Address.editable(url)
-        tabOriginal = tabDraft
+        tabEditor.original = tabDraft
         tabOffers = []
         tabPicked = nil
-        tabEditCard = card ?? !prefs.tabClickAddressOnly
+        tabEditor.useCard = card ?? !prefs.tabClickAddressOnly
         editingTab = tab.id
     }
 
     /// Typed into the field in the tab: its list, and the rest of the
     /// address the field completes to, if any.
     func tabTyped(_ text: String) -> String? {
-        tabQuery.cancel()
+        typing.tabQuery.cancel()
         tabPicked = nil
         let words = text.trimmingCharacters(in: .whitespaces)
-        guard editingTab != nil, !renamingTab, !words.isEmpty, text != tabOriginal else {
+        guard editingTab != nil, !renamingTab, !words.isEmpty, text != tabEditor.original else {
             tabOffers = []
             return nil
         }
@@ -82,7 +82,7 @@ extension Browser {
 
     /// ↓ and ↑ in the tab's field, off either end and back to what was typed.
     func walkTab(_ step: Int) {
-        tabQuery.resolve()
+        typing.tabQuery.resolve()
         guard !tabOffers.isEmpty else { return }
         switch tabPicked {
         case nil: tabPicked = step > 0 ? 0 : tabOffers.count - 1
@@ -108,7 +108,7 @@ extension Browser {
     /// Rename. The name the tab is wearing arrives selected, so typing
     /// replaces it; emptying the field gives the page its own title back.
     func beginTabRename(_ tab: Tab) {
-        tabQuery.cancel()
+        typing.tabQuery.cancel()
         // A pinned square or the column of icons has no title to type
         // over: the field never came, and the edit stayed open, unseen,
         // until Escape (#1354). The name is asked for in a small sheet, as
@@ -128,7 +128,7 @@ extension Browser {
         }
         renamingTab = true
         tabDraft = tab.label
-        tabOriginal = tab.label
+        tabEditor.original = tab.label
         editingTab = tab.id
     }
 
@@ -145,7 +145,7 @@ extension Browser {
     /// the tab being edited keeps its page, behind unless `front` (⇧⌘Return)
     /// (#2142).
     func commitTabEdit(address: URL? = nil, aside: Bool = false, front: Bool = false) {
-        if address == nil { tabQuery.resolve() } else { tabQuery.cancel() }
+        if address == nil { typing.tabQuery.resolve() } else { typing.tabQuery.cancel() }
         guard let id = editingTab, let tab = tabs.first(where: { $0.id == id }) else { return }
         if renamingTab {
             guard address == nil else { return }
@@ -154,7 +154,7 @@ extension Browser {
             // was: still no name, so it goes on following its page (#1354 —
             // an edit ended before anything was typed kept the title it was
             // showing as the tab's name for good).
-            if tab.name == nil, typed == tabOriginal.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if tab.name == nil, typed == tabEditor.original.trimmingCharacters(in: .whitespacesAndNewlines) {
                 cancelTabEdit()
                 return
             }
@@ -190,7 +190,7 @@ extension Browser {
     }
 
     func cancelTabEdit() {
-        tabQuery.cancel()
+        typing.tabQuery.cancel()
         editingTab = nil
         renamingTab = false
         tabDraft = ""

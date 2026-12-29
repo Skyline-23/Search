@@ -22,8 +22,8 @@ enum TabOffersPanel {
     /// than once as the edit begins, so the list follows the latest one.
     static func follow(_ browser: Browser, anchor field: NSView) {
         anchor = field
-        guard browser.tabOffersWatch == nil else { return }
-        browser.tabOffersWatch = browser.$tabOffers
+        guard browser.tabEditor.offersWatch == nil else { return }
+        browser.tabEditor.offersWatch = browser.$tabOffers
             .map(\.isEmpty)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

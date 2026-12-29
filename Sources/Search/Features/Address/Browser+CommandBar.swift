@@ -11,7 +11,7 @@ extension Browser {
 
     /// ⌘ let go of: take whatever the walk landed on.
     func landSummon() {
-        summonHeld = false
+        typing.summonHeld = false
         guard cycling else { return }
         cycling = false
         guard picked != nil else { return }
@@ -28,7 +28,7 @@ extension Browser {
         summoning = true
         // Search Tabs… clicked in the menu raises it with ⌘ up, and no
         // release would come to say so: the next ⌘K walked the list.
-        summonHeld = NSApp.currentEvent?.modifierFlags.contains(.command) == true
+        typing.summonHeld = NSApp.currentEvent?.modifierFlags.contains(.command) == true
         typed = words
         editing = true
         focusRequest += 1
@@ -40,7 +40,7 @@ extension Browser {
     /// It used to walk on a fresh press too, so ⌘K, let go, ⌘K switched to
     /// the second page in the list with no list left to say so.
     func searchTabsKey() {
-        if summoning, editing, summonHeld, !offers.isEmpty {
+        if summoning, editing, typing.summonHeld, !offers.isEmpty {
             stepSummon()
         } else if summoning, editing {
             // Back to the blank tab's own field, or the page as it was.

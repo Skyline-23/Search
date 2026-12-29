@@ -58,7 +58,7 @@ enum ColumnCarry {
         // ‹ › ↻ above them and the foot below stand still, and pictured with
         // them their copies slid over the standing ones.
         var band = (y: CGFloat(0), height: slot.bounds.height)
-        if let rows = browser.columnRows, rows.height > 0 {
+        if let rows = browser.spaceMotion.columnRows, rows.height > 0 {
             let seen = slot.convert(rows, from: view).intersection(slot.bounds)
             if !seen.isNull, seen.height > 0 { band = (seen.minY, seen.height) }
         }

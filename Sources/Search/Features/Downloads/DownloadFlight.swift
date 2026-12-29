@@ -118,12 +118,12 @@ extension Browser {
     /// A download just begun in this window: thrown from the press that
     /// started it, if one did a moment ago.
     func launchFlight(for download: WKDownload) {
-        guard prefs.animatesDownloads, !Motion.reduced, !isPopup, let press = lastPress,
+        guard prefs.animatesDownloads, !Motion.reduced, !isPopup, let press = transfers.lastPress,
               CACurrentMediaTime() - press.time < DownloadFlight.pressAge,
               window?.isVisible == true else { return }
         // One press, one flight: a second download a page starts on its own
         // isn't thrown from the same spot.
-        lastPress = nil
+        transfers.lastPress = nil
         let ext = download.originalRequest?.url?.pathExtension ?? ""
         let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? .data)
         let edge = folded && !peeking

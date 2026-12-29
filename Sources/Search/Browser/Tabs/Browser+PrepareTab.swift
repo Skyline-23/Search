@@ -143,7 +143,7 @@ extension Browser {
             else { return }
             // Just filled from the Passwords app: it is kept there already.
             if tab.appleFill?.matches(host: login.host, user: login.user, password: login.password) == true { return }
-            credentialOfferRevision += 1
+            credentials.offerRevision += 1
             if appleSaveEnabled {
                 var apple = login
                 if asksName { apple.user = "" }

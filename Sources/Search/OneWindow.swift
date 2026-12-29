@@ -259,7 +259,7 @@ extension Browsers {
             next.mixWash(next.spaceSwipe)
         }
         if next.prefs.usesSpaces {
-            next.quietArrival = (id, Date())
+            next.spaceMotion.quietArrival = (id, Date())
             next.enter(id)
         }
         if let step { SpaceSwipe.ready(next, step: step) }
@@ -318,8 +318,8 @@ extension Browsers {
         // put away here it waited for the pointer to go back to the edge.
         // The new window's own watch takes it in once the pointer leaves.
         next.peeking = current.folded && current.peeking
-        next.floatingSidebarHeld = next.peeking && current.floatingSidebarHeld
-        current.floatingSidebarHeld = false
+        next.columnMotion.held = next.peeking && current.columnMotion.held
+        current.columnMotion.held = false
         guard let window = next.window else {
             becameKey(next)
             return

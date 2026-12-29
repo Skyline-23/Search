@@ -85,6 +85,6 @@ extension Browser {
     /// Each page of the split on screen has its own toolbar (PaneToolbar),
     /// in place of the one row above the page.
     var paneToolbarsShown: Bool {
-        prefs.paneToolbars && prefs.toolbar && activeSplit != nil && pageAhead == nil
+        prefs.paneToolbars && prefs.toolbar && activeSplit != nil && spaceMotion.pageAhead == nil
     }
 }

@@ -105,7 +105,7 @@ extension Browser {
         // Its page goes, and its peek, hidden or not, with it.
         closePeek(for: tab)
         leaveSplit(tab, inRow: true)
-        heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
+        prompts.heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         dropQuestions(for: tab.id)
         dropCertificateAsks(for: tab.id)
         forgetCertificates(for: tab.id)
@@ -204,7 +204,7 @@ extension Browser {
         // put down whole, below.
         let together = pinnedPair(of: tab)
         if together == nil { leaveSplit(tab) }
-        heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
+        prompts.heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         dropQuestions(for: tab.id)
         dropCertificateAsks(for: tab.id)
         forgetCertificates(for: tab.id)
@@ -532,16 +532,16 @@ extension Browser {
     /// the one you were on, if it went too, in front.
     func closingTogether(_ kind: CloseKind = .clear, _ close: (UUID) -> Void) {
         let batch = UUID(), was = activeID
-        batching = (batch, kind)
+        closedTabs.batching = (batch, kind)
         defer {
-            batching = nil
+            closedTabs.batching = nil
             if let at = ghosts.lastIndex(where: { $0.batch == batch && $0.was == was }) { ghosts[at].front = true }
         }
         close(batch)
     }
 
     private func clear(_ going: [Tab], batch: UUID) {
-        lastClear = (batch, nil)
+        closedTabs.lastClear = (batch, nil)
         for tab in going where !visibleTabIDs.contains(tab.id) { close(tab) }
         let onScreen = going.filter { visibleTabIDs.contains($0.id) }
         // Already an empty tab in front: that is where Clear leaves you.
@@ -551,7 +551,7 @@ extension Browser {
         // keep, and only a tab Clear made is taken away again by the undo.
         let had = Set(tabs.map(\.id))
         if active?.shy == true { addBlankPrivateTab() } else { newTab() }
-        lastClear = (batch, activeID.flatMap { had.contains($0) ? nil : $0 })
+        closedTabs.lastClear = (batch, activeID.flatMap { had.contains($0) ? nil : $0 })
         for tab in onScreen where tab.id != activeID { close(tab) }
     }
 }

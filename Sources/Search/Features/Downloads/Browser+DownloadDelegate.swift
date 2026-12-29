@@ -30,7 +30,7 @@ extension Browser: WKDownloadDelegate {
     /// Settings' warning on and the save sheet off: that sheet already asks.
     private func twice(_ download: WKDownload) -> Fetches.Twice? {
         guard prefs.warnsDownloadingTwice, !prefs.asksWhereToSave,
-              !unlisted.contains(ObjectIdentifier(download)),
+              !transfers.unlisted.contains(ObjectIdentifier(download)),
               fetches.destination(for: download) == nil,
               let entry = fetches.entry(for: download),
               let request = download.originalRequest ?? entry.request,
@@ -95,11 +95,11 @@ extension Browser: WKDownloadDelegate {
         suggestedFilename: String,
         completionHandler: @escaping (URL?) -> Void
     ) {
-        let asked = Browser.takeName(&namedDownloads, asked: download.originalRequest?.url, answered: response.url)
+        let asked = Browser.takeName(&transfers.names, asked: download.originalRequest?.url, answered: response.url)
         let chosen = fetches.destination(for: download)
         let name = Browser.fileName(asked ?? suggestedFilename)
         let folders = asked.map(Browser.downloadFolders) ?? []
-        let listed = !unlisted.contains(ObjectIdentifier(download))
+        let listed = !transfers.unlisted.contains(ObjectIdentifier(download))
         var file = chosen ?? (folders.isEmpty || prefs.asksWhereToSave
             ? whereToSave(name, listed: listed) : saveInside(folders, name))
         // A downloads folder Search can't write to — gone, read-only, or one
@@ -124,7 +124,7 @@ extension Browser: WKDownloadDelegate {
         if chosen == nil { fetches.entry(for: download)?.inDefaultFolder = !prefs.asksWhereToSave && !askedInstead }
         if chosen == nil, prefs.asksWhereToSave || askedInstead { fetches.entry(for: download)?.heldForAnswer = true }
         let staged = listed ? Browser.staging(download.originalRequest?.url ?? response.url, for: file) : nil
-        if let staged { stagedDownloads[ObjectIdentifier(download)] = staged }
+        if let staged { transfers.staged[ObjectIdentifier(download)] = staged }
         completionHandler(staged ?? file)
         announce("Downloading \(file.lastPathComponent)", symbol: "arrow.down.circle.fill")
     }
@@ -177,7 +177,7 @@ extension Browser: WKDownloadDelegate {
     // is a data: address holding the whole file.
     private func forgetAsked(_ download: WKDownload) {
         guard let asked = download.originalRequest?.url else { return }
-        namedDownloads[asked] = nil
+        transfers.names[asked] = nil
         if #available(macOS 15.4, *) { Extensions.of(profileID).askedDownloads[asked] = nil }
     }
 
@@ -185,7 +185,7 @@ extension Browser: WKDownloadDelegate {
         let entry = fetches.entry(for: download)
         let source = download.originalRequest?.url ?? entry?.request?.url
         var file = download.progress.fileURL ?? entry?.destination
-        if let staged = stagedDownloads[ObjectIdentifier(download)], let going = entry?.destination {
+        if let staged = transfers.staged[ObjectIdentifier(download)], let going = entry?.destination {
             guard let landed = land(staged, at: going, entry: entry) else {
                 entry?.askedAfterRefusal = true
                 self.download(download, didFailWithError: URLError(.cannotCreateFile), resumeData: nil)
@@ -193,7 +193,7 @@ extension Browser: WKDownloadDelegate {
             }
             file = landed
         }
-        let listed = !unlisted.contains(ObjectIdentifier(download))
+        let listed = !transfers.unlisted.contains(ObjectIdentifier(download))
         let ended = fetches.finish(download, file: file)
         (ended?.owner ?? self).relinquish(download)
         guard ended != nil else { return }
@@ -285,7 +285,7 @@ extension Browser: WKDownloadDelegate {
         if resumeData == nil { forgetAsked(download) }
         let entry = fetches.entry(for: download)
         // A private one has no row to go on in.
-        let listed = !unlisted.contains(ObjectIdentifier(download))
+        let listed = !transfers.unlisted.contains(ObjectIdentifier(download))
         guard let ended = fetches.fail(download, error: error, resumeData: resumeData) else { return }
         ended.owner.relinquish(download)
         if let entry, listed, Browser.asksAgainAfterAnswer(entry, error) {

@@ -32,7 +32,7 @@ final class AddressQuery {
         cancel()
         let request = generation
         let scope = Scope(browser)
-        let worker = browser.addressWorker
+        let worker = browser.typing.worker
         immediate = { [weak browser] in
             guard let browser, scope.contains(browser) else { return }
             receive(nil)
@@ -54,7 +54,7 @@ final class AddressQuery {
                       input.catalog == browser.addressCatalog(field: field), input.keywords == browser.prefs.keywords
                 else { continue }
                 if let index = matches.prepared { browser.bookmarks.remember(index, for: input.bookmarks) }
-                if let past = matches.past { browser.pastSearches = past }
+                if let past = matches.past { browser.typing.pastSearches = past }
                 self?.immediate = nil
                 receive(matches)
                 return
@@ -106,7 +106,7 @@ extension Browser {
             let site = chip ?? Keyword.match(text, in: prefs.keywords).map { shortcut, _ in
                 SearchSite(name: shortcut.name, host: shortcut.name, template: shortcut.template)
             }
-            if let site, pastSearches?.template != site.template || pastSearches?.version != store.listVersion {
+            if let site, typing.pastSearches?.template != site.template || typing.pastSearches?.version != store.listVersion {
                 previous = .init(site: site, snapshot: store.listSnapshot())
             }
         }

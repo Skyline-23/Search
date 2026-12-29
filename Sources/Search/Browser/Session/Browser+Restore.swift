@@ -49,7 +49,7 @@ extension Browser {
         // not a moment after launch. Made then, it started WebKit's GPU
         // process at once, 4.5 MB and a process more for a browser at rest
         // that may never be given an address.
-        let tab = blanksAhead.removeValue(forKey: spaceID) ?? Tab(configuration: Web.configuration(space: spaceID))
+        let tab = spaceMotion.blanksAhead.removeValue(forKey: spaceID) ?? Tab(configuration: Web.configuration(space: spaceID))
         adopt(tab)
         activeID = tab.id
     }

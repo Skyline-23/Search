@@ -85,7 +85,7 @@ final class SharedPinReuseTests: XCTestCase {
             XCTAssertTrue(browser.players.isEmpty, "No sidebar flash while WebKit answers")
             try await waitFor { browser.floating == pin.id }
             XCTAssertEqual(browser.floating, pin.id, "The player floats while another tab is in front")
-            XCTAssertFalse(browser.playerHolds.held(pin.id))
+            XCTAssertFalse(browser.playback.holds.held(pin.id))
             XCTAssertTrue(browser.players.isEmpty)
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page came along to the second space")
 
@@ -126,7 +126,7 @@ final class SharedPinReuseTests: XCTestCase {
             XCTAssertTrue(browser.players.isEmpty, "No sidebar flash while WebKit answers")
             try await waitFor { browser.pictured == pin.id }
             XCTAssertEqual(browser.pictured, pin.id, "Leaving its space sends the video into picture in picture")
-            XCTAssertFalse(browser.playerHolds.held(pin.id))
+            XCTAssertFalse(browser.playback.holds.held(pin.id))
             XCTAssertTrue(browser.players.isEmpty)
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page came along to the second space")
 
@@ -232,7 +232,7 @@ final class SharedPinReuseTests: XCTestCase {
             typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
             unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, false)
         }
-        window.contentView = NSHostingView(rootView: SplitStage(browser: browser, aheadDrawn: browser.aheadDrawn))
+        window.contentView = NSHostingView(rootView: SplitStage(browser: browser, aheadDrawn: browser.spaceMotion.aheadDrawn))
         browser.window = window
         window.orderFrontRegardless()
         let home = try XCTUnwrap(URL(string: "https://shared-pin-reuse.invalid/home"))

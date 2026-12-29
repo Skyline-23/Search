@@ -76,7 +76,7 @@ extension Browser {
         // that, and its certificate question would be taken down under you.)
         if let tab = certificateTab(for: webView) { dropCertificateAsks(for: tab.id) }
         // One came: the next empty answer is worth asking again for too.
-        emptyAnswerRetried[ObjectIdentifier(webView)] = nil
+        transfers.emptyAnswerRetried[ObjectIdentifier(webView)] = nil
         // A page arrived: the typed guess is spent (HTTPSGuess).
         anyTab(for: webView)?.httpsGuess = nil
         if websitePopup { cancelCapture() }

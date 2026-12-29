@@ -1,20 +1,6 @@
 import SwiftUI
 import AppKit
 
-/// What is typed in a window's field and what answers it (`Browser.typing`):
-/// the field and its list watch it, and nothing else has to.
-@MainActor
-final class FieldState: ObservableObject {
-    @Published var typed = ""
-    @Published var offers: [Suggestion] = []
-    @Published var ending: String?
-    @Published var picked: Int?
-    /// The row was picked by what was typed (Arc-style tab popup), not by
-    /// the arrow keys: Return takes it, and the field keeps what was typed.
-    @Published var pickedByTyping = false
-    @Published var siteOffer: SearchSite?
-}
-
 /// One field, in the middle, and the few places it thinks you mean. It takes
 /// addresses and only addresses: type something that isn't a place and it
 /// shivers and says so, rather than quietly handing your keystrokes to a
@@ -1070,7 +1056,7 @@ struct AddressField: NSViewRepresentable {
             guard !textView.hasMarkedText() else { return false }
             if command == #selector(NSResponder.moveDown(_:)) || command == #selector(NSResponder.moveUp(_:))
                 || command == #selector(NSResponder.insertTab(_:)) {
-                browser.fieldQuery.resolve()
+                browser.typing.query.resolve()
             }
             let defaultOrNoPick = browser.picked == nil || browser.blankTabPickedByDefault
             switch command {

@@ -483,7 +483,7 @@ struct SideBar: View {
                 // the one on screen and the next one together, the next one
                 // coming in as this one goes, with nothing between them.
                 pages
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { [browser] in browser.columnRows = $0 }
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { [browser] in browser.spaceMotion.columnRows = $0 }
 
                 Spacer(minLength: 0)
             }
@@ -667,9 +667,9 @@ struct SideBar: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // On glass the window's ground shows through (Glass.swift).
                 if browser.columnGlass {
-                    GlassGround(prefs: prefs, look: browser.wash, frosted: true, mix: browser.washMix)
+                    GlassGround(prefs: prefs, look: browser.wash, frosted: true, mix: browser.spaceMotion.washMix)
                 } else if browser.homeCanShow && !browser.folded {
-                    HomeBlend(mix: browser.washMix, atRest: overHome) {
+                    HomeBlend(mix: browser.spaceMotion.washMix, atRest: overHome) {
                         if browser.columnGround { onFrame ? Palette.frame : Palette.ground }
                     } home: {
                         Palette.ground.opacity(HomeBackground.chromeTint)
@@ -681,7 +681,7 @@ struct SideBar: View {
                 // The space's colour, if it has one: over the ground, so the
                 // column stays opaque and folded out over the page it brings
                 // the same wash along. On glass the glass wears it.
-                if browser.columnGround { SpaceWash(look: browser.folded ? browser.wash : browser.chromeWash, mix: browser.washMix) }
+                if browser.columnGround { SpaceWash(look: browser.folded ? browser.wash : browser.chromeWash, mix: browser.spaceMotion.washMix) }
                 if prefs.splitView {
                     SplitDropZone(browser: browser, tab: nil, kind: .strip)
                 }
@@ -892,10 +892,10 @@ struct SideBar: View {
             // The card for a new space moves itself: there is none in the map.
             if browser.makingSpace {
                 page(spaceAt, pill: pill)
-                    .modifier(SwipeShift(offset: browser.spaceSwipeOffset, across: true))
+                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, across: true))
             } else {
                 page(spaceAt, pill: pill)
-                    .modifier(SwipeHides(side: browser.swipeSide))
+                    .modifier(SwipeHides(side: browser.spaceMotion.swipeSide))
             }
             // Apart from this space's own rows: those, made again as the
             // swipe set off and as it ended, held the rows back from the
@@ -908,17 +908,17 @@ struct SideBar: View {
             // it is let go, in the time the column's own rows take anyway.
             // Nor while ⌘S takes the column to icons only or back
             // (Browser.columnTurning), for the same reason (idea 927).
-            if live == nil, !browser.columnTurning { SwipeSided(side: browser.mapDrawn) { _ in others } }
+            if live == nil, !browser.columnTurning { SwipeSided(side: browser.spaceMotion.mapDrawn) { _ in others } }
         }
         // The card for a new space, with its field, only while the fingers
         // bring it. Over the pages, not among them: among them, each swipe's
         // start laid them all out again.
         .overlay(alignment: .topLeading) {
-            SwipeCard(side: browser.swipeSide, browser: browser, at: spaceAt, width: width)
+            SwipeCard(side: browser.spaceMotion.swipeSide, browser: browser, at: spaceAt, width: width)
         }
         // The ring that closes as a stroke goes far enough to bring it, at
         // the edge it comes in from (#1757).
-        .overlay { CardRing(pull: browser.cardPull) }
+        .overlay { CardRing(pull: browser.spaceMotion.cardPull) }
             // The pages are the column's whole width, each with its own margin.
             .padding(.horizontal, -10)
             // The room there is, and never more: another space's rows, drawn
@@ -935,7 +935,7 @@ struct SideBar: View {
     /// again then, the rows started a few frames late.
     private var others: some View {
         let width = self.width
-        let offset = browser.spaceSwipeOffset
+        let offset = browser.spaceMotion.offset
         let at = spaceAt
         return ZStack(alignment: .topLeading) {
             // The map: every space's rows, this one's too, each made once
@@ -1016,7 +1016,7 @@ struct SideBar: View {
         // as it is once it has come: told every time, its rows in sight were
         // all made again as a swipe set off.
         let scrolled = here ? browser.mapScroll(fits: fits) : nil
-        if here { browser.mapDrew = (fits, scrolled) }
+        if here { browser.spaceMotion.mapDrew = (fits, scrolled) }
         return preview(row, space: space, pill: before, scrolled: scrolled, held: held)
             .padding(.horizontal, 10)
             .frame(width: width, alignment: .topLeading)
@@ -1092,7 +1092,7 @@ struct SideBar: View {
                                     // How far it is scrolled, for its rows
                                     // in the map to be drawn the same (mapPage).
                                     .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named("scroll")).minY } action: {
-                                        browser.columnScrolled = (browser.spaceID, $0)
+                                        browser.spaceMotion.columnScrolled = (browser.spaceID, $0)
                                     }
                                 }
                                 .coordinateSpace(name: "scroll")
@@ -1291,7 +1291,7 @@ struct SideBar: View {
                                                    pill: pill, width: cells[index].width, height: cells[index].height,
                                                    pair: pair.map { pair in (pair, pair.tabs.compactMap { id in row.tabs.first { $0.id == id } }) })
                             if let held, index < max(held.before, held.after) {
-                                square.modifier(SwipeHold(offset: browser.spaceSwipeOffset, held: held, index: index, page: width))
+                                square.modifier(SwipeHold(offset: browser.spaceMotion.offset, held: held, index: index, page: width))
                             } else {
                                 square
                             }
@@ -1317,7 +1317,7 @@ struct SideBar: View {
                 let centred = front.map { min(max(0, $0.y + $0.height / 2 - room / 2), max(0, whole - room)) } ?? 0
                 let scrolled = at ?? centred
                 let shown = lines.filter { $0.bottom >= scrolled && $0.y <= scrolled + room }
-                let _ = { browser.mapScrolled[space] = centred }()
+                let _ = { browser.spaceMotion.mapScrolled[space] = centred }()
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(shown) { line in
                         previewLine(line, row: row, pill: pill)

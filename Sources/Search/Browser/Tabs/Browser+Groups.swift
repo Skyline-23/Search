@@ -71,7 +71,7 @@ extension Browser {
         guard tabGroups.contains(where: { $0.id == id }),
               Tab.reviewMarkdownChanges(in: going),
               let at = tabGroups.firstIndex(where: { $0.id == id }) else { return }
-        closedGroups[id] = (tabGroups[at], at)
+        closedTabs.groups[id] = (tabGroups[at], at)
         closingTogether(.group) { _ in
             for tab in going where !visibleTabIDs.contains(tab.id) { close(tab) }
             for tab in going where visibleTabIDs.contains(tab.id) { close(tab) }

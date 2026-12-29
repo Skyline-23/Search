@@ -48,7 +48,7 @@ final class FloatUnseenTests: XCTestCase {
             XCTAssertTrue(floating(), "leaving the app sends the video WebKit paused into picture in picture")
 
             browser.appLeft()
-            XCTAssertTrue(browser.liftedAway, "leaving again keeps track of the automatic PiP")
+            XCTAssertTrue(browser.playback.liftedAway, "leaving again keeps track of the automatic PiP")
             browser.appBack()
             XCTAssertFalse(floating(), "the automatic PiP still returns to its tab")
         }

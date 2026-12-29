@@ -49,23 +49,23 @@ extension Browser {
         // the rows are put back.
         if let heading = spaceHeading, !spaces.contains(where: { $0.id == heading }) {
             if let step = [-1, 1].first(where: { beyondPage($0)?.space.id == heading }), let there = pageAt(step < 0 ? -1 : spaces.count) {
-                return washMix.set(Mixing(from: there.look, toward: there.look, amount: 0, fromHome: there.home, towardHome: there.home))
+                return spaceMotion.washMix.set(Mixing(from: there.look, toward: there.look, amount: 0, fromHome: there.home, towardHome: there.home))
             }
         }
         let page = SpaceSwipe.page(self)
         guard showsSpaces, !makingSpace, page > 0, abs(offset) >= 0.5,
-              let here = spaces.firstIndex(where: { $0.id == spaceID }) else { return washMix.set(nil) }
+              let here = spaces.firstIndex(where: { $0.id == spaceID }) else { return spaceMotion.washMix.set(nil) }
         // A space from further along (⌃1–⌃9) is drawn out of its order
         // (mapSlot): the pages there aren't the spaces beside, so no mix.
-        if let coming = spaceComing, let from = spaces.firstIndex(where: { $0.id == coming }), comingSlot != from - here {
-            return washMix.set(nil)
+        if let coming = spaceMotion.coming, let from = spaces.firstIndex(where: { $0.id == coming }), spaceMotion.comingSlot != from - here {
+            return spaceMotion.washMix.set(nil)
         }
         // No further than a stroke can bring (SpaceSwipe.oneAtATime): with
         // the fingers on the rows, the spaces beside the one shown; once
         // they let go, only the spaces the rows go between, so that the
         // little they gave past the one coming in, springing back, is no
         // hint of the one after it.
-        let shown = spaceComing.flatMap { id in spaces.firstIndex { $0.id == id } } ?? here
+        let shown = spaceMotion.coming.flatMap { id in spaces.firstIndex { $0.id == id } } ?? here
         let range = SpaceSwipe.shared.fingersHold(self) || shown == here
             ? (shown - 1, shown + 1) : (min(here, shown), max(here, shown))
         let at = min(max(CGFloat(here) - offset / page, CGFloat(range.0)), CGFloat(range.1))
@@ -74,7 +74,7 @@ extension Browser {
         case let (from?, toward?):
             let amount = min(1, max(0, at - CGFloat(lower)))
             // Standing on a space, that space alone: not the next at nothing.
-            washMix.set(amount < 0.0005 ? Mixing(from: from.look, toward: from.look, amount: 0, fromHome: from.home, towardHome: from.home)
+            spaceMotion.washMix.set(amount < 0.0005 ? Mixing(from: from.look, toward: from.look, amount: 0, fromHome: from.home, towardHome: from.home)
                 : Mixing(from: from.look, toward: toward.look, amount: amount, fromHome: from.home, towardHome: toward.home))
         // Drawn past the first space or the last, where nothing lies (the
         // rows pulled on past the one they bring, or toward the card for a
@@ -82,9 +82,9 @@ extension Browser {
         // wash went back to the space being left, under the new one's rows,
         // for as long as the fingers held them there.
         case let (end?, nil), let (nil, end?):
-            washMix.set(Mixing(from: end.look, toward: end.look, amount: 0, fromHome: end.home, towardHome: end.home))
+            spaceMotion.washMix.set(Mixing(from: end.look, toward: end.look, amount: 0, fromHome: end.home, towardHome: end.home))
         case (nil, nil):
-            washMix.set(nil)
+            spaceMotion.washMix.set(nil)
         }
     }
 

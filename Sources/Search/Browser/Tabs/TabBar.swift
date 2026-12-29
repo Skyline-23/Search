@@ -120,7 +120,7 @@ struct TabBar: View {
                         if making {
                             NewSpaceCard(browser: browser, inline: true)
                                 .fixedSize()
-                                .modifier(SwipeShift(offset: browser.spaceSwipeOffset))
+                                .modifier(SwipeShift(offset: browser.spaceMotion.offset))
                         } else {
                             ScrollViewReader { reader in
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -248,7 +248,7 @@ struct TabBar: View {
                                     reveal(reader, in: geo.size.width, gliding: !arrived)
                                 }
                             }
-                                .modifier(SwipeShift(offset: browser.spaceSwipeOffset))
+                                .modifier(SwipeShift(offset: browser.spaceMotion.offset))
                         }
                         // Always there, out of sight above and below, the swipe
                         // only moving them: put there as it set off, the bar
@@ -257,24 +257,24 @@ struct TabBar: View {
                         // of a second before the row moved. Drawn again only
                         // for the space a slide brings from further along
                         // (beside, Browser.mapDrawn).
-                        SwipeSided(side: browser.mapDrawn) { _ in
+                        SwipeSided(side: browser.spaceMotion.mapDrawn) { _ in
                             // Round the ends too, while the spaces wrap.
                             let before = browser.spaceIndex(spaceAt, step: -1), after = browser.spaceIndex(spaceAt, step: 1)
                             if before >= 0 {
                                 page(beside(before, -1), in: geo.size.width, pill: above)
-                                    .modifier(SwipeShift(offset: browser.spaceSwipeOffset, by: -Metrics.strip))
+                                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: -Metrics.strip))
                                     .accessibilityHidden(true)
                             }
                             if after < browser.spaces.count {
                                 page(beside(after, 1), in: geo.size.width, pill: below)
-                                    .modifier(SwipeShift(offset: browser.spaceSwipeOffset, by: Metrics.strip))
+                                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, by: Metrics.strip))
                                     .accessibilityHidden(true)
                             }
                         }
                         // The card for a new space, with its field, only while
                         // the fingers bring it.
                         if spaceAt + 1 >= browser.spaces.count, browser.drawsPage(after: spaceAt) {
-                            SwipeCard(side: browser.swipeSide, browser: browser, inline: true)
+                            SwipeCard(side: browser.spaceMotion.swipeSide, browser: browser, inline: true)
                         }
                     }
                     .frame(width: making ? min(540, row.room) : row.run, height: Metrics.strip, alignment: .leading)
@@ -363,7 +363,7 @@ struct TabBar: View {
         .background {
             ZStack {
                 if browser.homeCanShow {
-                    HomeBlend(mix: browser.washMix, atRest: browser.homeBehindChrome) {
+                    HomeBlend(mix: browser.spaceMotion.washMix, atRest: browser.homeBehindChrome) {
                         Color.clear
                     } home: {
                         Palette.ground.opacity(HomeBackground.chromeTint)
@@ -373,7 +373,7 @@ struct TabBar: View {
                 // The space's colour, if it has one, over whatever ground the
                 // row lies on: the window's, or the one it brings along when
                 // it comes down over the page. On glass the glass wears it.
-                if !browser.glassUnder { SpaceWash(look: browser.chromeWash, mix: browser.washMix) }
+                if !browser.glassUnder { SpaceWash(look: browser.chromeWash, mix: browser.spaceMotion.washMix) }
                 if browser.prefs.splitView {
                     SplitDropZone(browser: browser, tab: nil, kind: .strip)
                 }
@@ -405,7 +405,7 @@ struct TabBar: View {
     /// there, or while one slides in from further along, that one
     /// (SideBar.beside).
     private func beside(_ index: Int, _ side: Int) -> Int {
-        guard side == browser.spaceStep, let other = browser.spaceComing,
+        guard side == browser.spaceMotion.step, let other = browser.spaceMotion.coming,
               let at = browser.spaces.firstIndex(where: { $0.id == other }) else { return index }
         return at
     }

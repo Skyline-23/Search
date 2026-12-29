@@ -58,7 +58,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var activeID: Tab.ID? {
         didSet {
             guard oldValue != activeID else { return }
-            if let id = activeID, let held = heldDialogs.removeValue(forKey: id) {
+            if let id = activeID, let held = prompts.heldDialogs.removeValue(forKey: id) {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
@@ -75,7 +75,7 @@ final class Browser: NSObject, ObservableObject {
     /// than trusted to stay in step.
     @Published var floating: Tab.ID? {
         didSet {
-            if floating != oldValue { floatingFrame = nil }
+            if floating != oldValue { playback.floatingFrame = nil }
             guard floating == nil, floater.showing else { return }
             floater.drop()
         }
@@ -90,11 +90,12 @@ final class Browser: NSObject, ObservableObject {
         willSet { playersWillChange() }
     }
 
-    var playerHolds = PlayerHolds()
+    let playback = PlaybackSession()
 
     /// Everything there is to set. Held here so the whole window redraws when
     /// one of them changes.
     let prefs: Preferences
+    let defaults: UserDefaults
     let profileStores: ProfileDependencies
     let webServices: WebServices
     let automation: AutomationServices
@@ -135,7 +136,7 @@ final class Browser: NSObject, ObservableObject {
     /// still folded at the next launch (idea 738).
     @Published var folded = false {
         didSet {
-            if !folded { floatingSidebarHeld = false }
+            if !folded { columnMotion.held = false }
             if folded != oldValue, !isPopup { Browsers.saveSoon() }
         }
     }
@@ -155,39 +156,31 @@ final class Browser: NSObject, ObservableObject {
         // (see covers).
         didSet {
             guard !peeking else { return }
-            floatingSidebarHeld = false
-            if oldValue { columnGoneAt = ProcessInfo.processInfo.systemUptime + Motion.columnAway }
+            columnMotion.held = false
+            if oldValue { columnMotion.goneAt = ProcessInfo.processInfo.systemUptime + Motion.columnAway }
         }
     }
-    /// A keyboard reveal stays out when the pointer leaves the column.
-    var floatingSidebarHeld = false
-    /// When the folded column last put back in is off the page: the end of
-    /// its slide, on the system's uptime clock.
-    var columnGoneAt: TimeInterval = 0
+    var columnMotion = ColumnMotion()
     /// ⌘S on its way to folding the column: the page already has the room,
     /// the column has not moved yet (see Browser.toggleFold).
     @Published var foldingAway = false
     /// ⌘S folding the column away on glass: the column keeps the glass it
     /// sat on until it has gone (see Browser.columnGlass, idea 1317).
     @Published var leavingOnGlass = false
-    var leaveTicket = 0
     /// ⌘S taking the column to icons only or back (Preferences.shrinks):
     /// its width glides, and the other spaces' rows kept out of sight for a
     /// swipe (SideBar.others) are left out meanwhile (idea 927).
     @Published var columnTurning = false
-    var turnTicket = 0
-    var foldTicket = 0
     /// The column kept in its place while it fades out or in (see
     /// Browser.moveColumn and Motion.fadesColumn).
     @Published var fadeHeld = false
-    var fadeTicket = 0
 
     /// The address field, raised over a page by ⌘L. A blank tab shows it
     /// without being asked — there is nothing else for that tab to show.
     @Published var editing = false {
         // The field put away takes its chip with it.
         didSet {
-            if !editing { fieldQuery.cancel() }
+            if !editing { typing.query.cancel() }
             if !editing, siteChip != nil { siteChip = nil }
             if !editing, launching { launching = false }
             // The field put away is no longer the address line's: left set,
@@ -224,28 +217,21 @@ final class Browser: NSObject, ObservableObject {
             guard siteChip != oldValue else { return }
             // What one place suggested, or was searched for, is no answer
             // for another.
-            suggester.stop()
-            engineWords = ("", [])
-            pastSearches = nil
+            typing.suggester.stop()
+            typing.engineWords = ("", [])
+            typing.pastSearches = nil
             guess()
         }
     }
 
-    let typing = FieldState()
-    let addressWorker: any AddressSearching
-    let fieldQuery = AddressQuery()
-    let tabQuery = AddressQuery()
+    let typing: FieldState
 
     /// Bumped when what was typed isn't an address and can't be searched for.
     @Published var refusals = 0
     /// Bumped whenever the cursor should go back into the field.
     @Published var focusRequest = 0 {
-        didSet { focusAsked = CACurrentMediaTime() }
+        didSet { typing.focusAsked = CACurrentMediaTime() }
     }
-    /// When the field was last asked for the keys and hasn't taken them yet.
-    var focusAsked: CFTimeInterval?
-    /// What was typed in that moment, for the field once it has the keys.
-    var heldKeys: [NSEvent] = []
 
     /// True while the field is a switcher rather than an address bar. ⌘K asks
     /// one question — which of the pages I already have open — and answering it
@@ -271,16 +257,7 @@ final class Browser: NSObject, ObservableObject {
     /// not, and what is in it.
     @Published var sidePanelShown = false
     @Published var sidePanel: SidePanelContent?
-    /// What Find a setting held in each Settings tab, for the tab to have
-    /// it again when it is gone back to (SettingsPanel.tabID). Not
-    /// published: only the panel reads it, as it appears.
-    var settingsQueries: [UUID: String] = [:]
-    /// How far down each Settings tab's sections were read, and which of
-    /// their Advanced were open, for the tab to open there again when it is
-    /// gone back to: only the tab on screen is drawn, and it came back at
-    /// the top of its section (reported by email). Not published either.
-    var settingsScrolls: [String: CGFloat] = [:]
-    var settingsAdvanced: [UUID: Set<SettingsPanel.Page>] = [:]
+    var tabSettings = TabSettings()
 
     let findSession: FindSession
 
@@ -319,8 +296,7 @@ final class Browser: NSObject, ObservableObject {
     /// in the keychain. Held only until you answer.
     @Published var offering: Offer?
 
-    var credentialOfferRevision = 0
-    var appleOfferExpiry: UUID?
+    let credentials: CredentialSession
 
     /// The accounts kept for the site whose sign-in box has the caret, and
     /// where that box is — a list hangs from it, and a click fills the form.
@@ -338,42 +314,15 @@ final class Browser: NSObject, ObservableObject {
             // The offer to use Apple Passwords went without a click on it
             // or its ✕: counted, and after twice it isn't made again.
             guard let site = oldValue?.appleOffer, suggesting?.appleOffer != site else { return }
-            if offerAnswered { offerAnswered = false } else { applePasswordsOffer.unanswered() }
+            if credentials.offerAnswered { credentials.offerAnswered = false } else { credentials.appleOffer.unanswered() }
         }
     }
-    /// The offer's row or its ✕ was clicked: not counted as unanswered.
-    var offerAnswered = false
-    /// Where "Use your Apple passwords?" was offered and answered
-    /// (ApplePasswordsOffer). A test gives its own.
-    var applePasswordsOffer = ApplePasswordsOffer(store: Store.settings)
 
     /// Escape put the list away: for this tab, while the caret stays in the
     /// box it was in (`Tab.fieldVisit`). `suggesting` is kept, and goes on
     /// following the box and taking late answers, only not drawn: a scroll or
     /// Apple Passwords' answer doesn't bring it back, and ↓ does, as it now is.
     @Published var accountsAway: AccountsAway?
-
-    /// Set once you have picked, so the list doesn't come straight back for
-    /// the box you are still in. Cleared when the caret leaves the boxes.
-    var pickedInto: Tab.ID?
-    /// The list is taken down a beat after the caret leaves, not the same
-    /// instant: clicking a row can take the caret out of the page first, and
-    /// a list that vanished on the way down would never be clicked.
-    var lowering: DispatchWorkItem?
-    /// The page whose accounts were last looked up for the box the caret is
-    /// in. The box reports where it is on every frame of a scroll so the
-    /// list can follow it; the keychain is asked once per box, not per frame.
-    var looked: (tab: Tab.ID, host: String, clear: Bool, name: Bool, wide: Bool, code: Bool, fill: Tab.Fill?)?
-    /// The frame `looked` was for, as CardGate names it ("page" for the
-    /// page itself): a card box in a payment frame numbers its boxes from 1
-    /// as the page does, and must not be taken for the page's.
-    var lookedFrame = "page"
-    /// The sign-in box the caret is in, for a list that changes while it is
-    /// there: the page's passkeys arrive when they arrive.
-    var field: (tab: Tab.ID, spot: CGRect, passwords: Bool, name: Bool, code: Bool)?
-    /// Counts the boxes Apple Passwords was asked about: an answer for a box
-    /// the caret has left since is dropped.
-    var appleAsk = 0
 
     // MARK: - cards (Cards.swift)
 
@@ -390,8 +339,6 @@ final class Browser: NSObject, ObservableObject {
     @Published var applePairing: ApplePairing?
 
     let signIn: SignInServices
-
-    var pairingWatch: AnyCancellable?
 
     /// The list, without secrets: see `Kept` and `Vault.all()`.
     @Published var saved: [Kept] = []
@@ -416,19 +363,7 @@ final class Browser: NSObject, ObservableObject {
     let recentMenu = RecentMenu()
 
     @Published var asking: CaptureAsk?
-    var decide: ((WKPermissionDecision) -> Void)?
-    /// The tab whose card `decide` answers. Leaving it, or it going away,
-    /// refuses the card, as the screen's does: Allow must never reach a page
-    /// you are no longer looking at.
-    weak var decideTab: Tab?
-    /// WebKit's screen-sharing answers: deny (0), screen (1), window (2).
-    var decideDisplay: ((Int) -> Void)?
-    weak var displayTab: Tab?
-    var displayHeld: HeldQuestion?
-    var displayRequest: UUID?
-
-    var askedAbout = ""
-    var askedRevision: UInt?
+    let prompts = SitePrompts()
 
     // MARK: - pinning
 
@@ -455,20 +390,7 @@ final class Browser: NSObject, ObservableObject {
     /// and the row the arrow keys are on.
     @Published var tabOffers: [Suggestion] = []
     @Published var tabPicked: Int?
-    // These follow the edit across replacement fields. Keep them with
-    // this browser so a later window cannot inherit a stale subscription.
-    var tabOffersWatch: AnyCancellable?
-    var siteCardWatch: AnyCancellable?
-    /// The address the edit began with: nothing is offered for that.
-    var tabOriginal = ""
-    /// Whether this edit brings the site card under the field: not for a
-    /// click with Settings › "Clicking the tab you're on edits its address
-    /// only" on; always for Site Information… (SiteCardPanel.follow).
-    var tabEditCard = true
-
-    /// A click on the tab you're on, waiting out the double-click time while
-    /// Double click to rename could still make it a rename.
-    var pendingTabClick: DispatchWorkItem?
+    let tabEditor = TabEditor()
 
     // MARK: - saying so
 
@@ -487,10 +409,7 @@ final class Browser: NSObject, ObservableObject {
     /// Downloads while they happen (see Fetching.swift).
     let fetches: Fetches
 
-    /// Where and when the pointer last went down in this window, in the
-    /// top-left points SwiftUI's frames are in (ContentView.watchKeys): where
-    /// a download's flight sets off from (DownloadFlight.swift).
-    var lastPress: (at: CGPoint, time: CFTimeInterval)?
+    let transfers = WindowDownloads()
     /// A new download's file on its way to the downloads button.
     @Published var flight: DownloadTrip?
     /// The tab at the window's edge a flight lands in, the column folded away.
@@ -501,29 +420,11 @@ final class Browser: NSObject, ObservableObject {
     /// The downloads button this window shows, for a flight to aim at.
     let doorSpot = DoorSpot()
 
-    /// The names extensions asked their downloads to be saved under.
-    var namedDownloads: [URL: String] = [:]
-    /// Files a page made itself, on their way through Search's own temporary
-    /// folder (see Browser.staging).
-    var stagedDownloads: [ObjectIdentifier: URL] = [:]
-    /// The page each view last loaded again after WebKit handed it an empty
-    /// answer (see decidePolicyFor response), so it is asked for only once.
-    var emptyAnswerRetried: [ObjectIdentifier: URL] = [:]
-
     /// Tabs you closed, newest last, so ⌘⇧T can put them back where they were
     /// and the History menu can offer them by name.
     @Published var ghosts: [Ghost] = []
 
-    /// Groups that lost their last tab, kept while a tab they held can still
-    /// come back with ⌘⇧T: the first one back brings its group back too.
-    var closedGroups: [UUID: (group: TabGroup, at: Int)] = [:]
-
-    /// The bulk close under way, whose tabs are remembered
-    /// together (see closingTogether).
-    var batching: (id: UUID, kind: CloseKind)?
-    /// The last Clear, and the empty tab it left in front: an undo takes
-    /// that tab away again while it is still empty.
-    var lastClear: (batch: UUID, blank: Tab.ID?)?
+    var closedTabs = ClosedTabHistory()
 
     var bag = Set<AnyCancellable>()
 
@@ -531,28 +432,10 @@ final class Browser: NSObject, ObservableObject {
     /// macOS saying memory is short. See Sleep.swift.
     var dozing: Timer?
     var pressure: DispatchSourceMemoryPressure?
-    /// Downloads still under way. See `keep(_:)`.
-    var downloading: [WKDownload] = []
-    /// alert(), confirm() and prompt() from tabs that weren't in front,
-    /// waiting for them to be (see Dialogs.swift).
-    var heldDialogs: [Tab.ID: [HeldQuestion]] = [:]
-    /// The alert(), confirm() or prompt() up over the window, by the tab
-    /// that asked it: it goes with its tab (see Dialogs.swift).
-    var askedOver: [Tab.ID: NSAlert] = [:]
-    /// The last page that asked over the window, when it was answered, how
-    /// many it asked in a row, each the moment the one before was answered,
-    /// and whether you told it to stop (Dialogs.swift, showAsked).
-    var askedLast: (page: ObjectIdentifier, at: Date, inARow: Int, stopped: Bool)?
     /// Questions asked by a page of the pair on screen, each drawn over its
     /// own page, oldest first (see Dialogs.swift).
     @Published var paneQuestions: [PaneQuestion] = []
-    /// Sites asking a tab for a client certificate, and the tabs whose page
-    /// you refused one (see ClientCertificates.swift).
-    var certificateAsks: [CertificateAsk] = []
-    var certificateDeclined: Set<Tab.ID> = []
 
-    /// Downloads from private tabs, which the Downloads list never shows.
-    var unlisted: Set<ObjectIdentifier> = []
     /// The Chrome Web Store's pages, told when installs come and go. See StoreRelay.swift.
     var storeWatch: AnyCancellable?
     var hush: DispatchWorkItem?
@@ -569,77 +452,22 @@ final class Browser: NSObject, ObservableObject {
     @Published var spaceID = Space.firstID {
         didSet {
             guard spaceID != oldValue else { return }
-            fieldQuery.cancel()
-            tabQuery.cancel()
-            pastSearches = nil
+            typing.query.cancel()
+            typing.tabQuery.cancel()
+            typing.pastSearches = nil
         }
     }
-    /// The space on its way in while its rows slide into place, before the
-    /// column takes it (SpaceSwipe.bring): drawn in the place beside this one.
-    var spaceComing: UUID?
+    let spaceMotion = SpaceTransition()
     /// The space a click or ⌃1–⌃9 is on its way to (goToSpace), from the
     /// moment it is asked for: the wash and the space buttons follow it at
     /// once, where spaceID comes only once the rows stand still, up to most
     /// of a second later. Published, unlike spaceComing, which a swipe sets
     /// at every step; this changes once a switch.
     @Published var spaceHeading: UUID?
-    /// The space this window was just brought to from another profile's
-    /// window (OneWindow.join), and when: arriving there is a change of
-    /// profile, not of space, so its name isn't put up as a switch's is —
-    /// the profile's badge says whose it is (idea 1114).
-    var quietArrival: (space: UUID, at: Date)?
 
-    /// Where it lies in the map, in pages from this space: next to the
-    /// space it came from, wherever it is among the spaces (mapSlot).
-    var comingSlot = 0
-    /// Its page, in front already in place of this space's (SplitStage).
-    var pageAhead: Tab? {
-        didSet { if oldValue !== pageAhead { blankFade = nil } }
-    }
-    /// The fade bringing New Tab in, until it finishes or the preview changes.
-    /// A reversal can return to the same tab before its first fade finishes.
-    var blankFade: UUID?
-    /// Draw the page and its address together, without updating the whole window.
-    let aheadDrawn = SwipeSide()
-    /// The key each loose row of the column is drawn under (see rowKey).
-    var rowKeys: [Tab.ID: Int] = [:]
-    var lastRowKey = 0
     var parked: [UUID: Parked] = [:] {
         didSet { cachedDirectory = nil }
     }
-    /// With profiles in one window, the other profiles' spaces past this
-    /// window's first (-1) and last (1), as a swipe draws them (PeekBeyond).
-    var beyond: [Int: BeyondPage] = [:]
-    /// The last row to own this profile's shared pages, across a visit to
-    /// a space with separate sign-ins.
-    var sharedPinOwner: UUID?
-    /// How far the column's rows have followed two fingers sideways, and
-    /// whether the card for a new space stands in for them (see SpaceSwipe).
-    /// The distance changes with every event of the swipe, so it is kept
-    /// apart, for the views that move with it alone (SwipeShift): published
-    /// here, each event drew the whole window again, every row and the menu
-    /// bar with it. Which way it goes, which decides whether a neighbour's
-    /// rows are drawn, is kept apart too (SwipeSide).
-    let spaceSwipeOffset = SwipeOffset()
-    /// The space's colour between two spaces as the rows go (WashMix.swift).
-    let washMix = WashMix()
-    let swipeSide = SwipeSide()
-    /// How far a stroke toward the card for a new space has gone (CardRing).
-    let cardPull = CardPull()
-    /// Told when a space is drawn out of its order in the map (comingSlot).
-    let mapDrawn = SwipeSide()
-    /// How far the column's rows are scrolled, in which space, and how far
-    /// down the map draws each space's, its tab in front in the middle
-    /// (SideBar.mapPage).
-    var columnScrolled: (space: UUID, y: CGFloat)?
-    /// Where the column's rows are in its view, for the picture ColumnCarry
-    /// slides out: only they move, the strip above and the foot below stand
-    /// still. Not published: it changes as the rows are laid out, and must
-    /// not redraw the window.
-    var columnRows: CGRect?
-    var mapScrolled: [UUID: CGFloat] = [:]
-    /// What the map was last told of the column's scroll (mapScroll).
-    var mapDrew: (fits: Bool, scrolled: CGFloat?) = (true, nil)
 
     @Published var makingSpace = false {
         // Off the card by any way but Create (a swipe or a jump to another
@@ -652,12 +480,6 @@ final class Browser: NSObject, ObservableObject {
             }
         }
     }
-    /// New Space… sliding the card in (SpaceSwipe.slide): the spaces stop
-    /// going round (spacesWrap) until it is up, so the card comes in alone.
-    var cardComing = false
-    /// The blank tab each space with nothing in front opens on, made when
-    /// a swipe first draws it (blankAhead) and taken as it lands (frontBlank).
-    var blanksAhead: [UUID: Tab] = [:]
     /// Every space's column laid out side by side beside this one
     /// (SpacesSpread.swift), from the button at the foot.
     @Published var spacesSpread = false
@@ -696,11 +518,6 @@ final class Browser: NSObject, ObservableObject {
     /// (see PeekMission.swift): the stack in front and those waiting on
     /// their tabs. Off unless opened from the peek's button.
     @Published var peekMission = false
-    /// Which way the last change of space went: 1 to the next, -1 back.
-    /// Read by the space's icon as the space changes (SpaceDot), which draws
-    /// it again then anyway. Published, it drew the whole window again as a
-    /// slide began, the page and the toolbar too, before anything moved.
-    var spaceStep = 1
 
     // MARK: - beginning and ending
 
@@ -711,7 +528,7 @@ final class Browser: NSObject, ObservableObject {
         didSet {
             if oldValue !== window {
                 stopAwayWatch()
-                windowWasParked = window.map(Self.windowParked) ?? false
+                playback.windowWasParked = window.map(Self.windowParked) ?? false
             }
             if window != nil {
                 shut = false
@@ -801,7 +618,9 @@ final class Browser: NSObject, ObservableObject {
         webServices = dependencies.web
         automation = dependencies.automation
         findSession = FindSession(page: dependencies.pageFind)
-        addressWorker = dependencies.addressWorker
+        typing = FieldState(worker: dependencies.addressWorker)
+        credentials = CredentialSession(settings: dependencies.defaults)
+        defaults = dependencies.defaults
         signIn = dependencies.signIn
         otherDevices = dependencies.otherDevices
         let stores = dependencies.profile
@@ -826,17 +645,6 @@ final class Browser: NSObject, ObservableObject {
     /// for the bench.
     static weak var returnedTo: Browser?
 
-    /// What was typed into ⌘T's field when it was put away without opening
-    /// anything: Escape, a click outside, ⌘W or ⌘T again.
-    var launchDraft = ""
-    /// Typed over a private page: only another private page gets it back.
-    var launchDraftIsPrivate = false
-
-    /// The tab last in front is private, and so is what is in the field.
-    /// Kept, as that tab may be out of the row by the time another is in
-    /// front: nothing is, for a moment, when a window's only tab moves away.
-    var wordsArePrivate = false
-
     var ownBoxWatch: OwnBoxWatch?
 
     /// The row by group, worked out once for as long as the row, its groups
@@ -854,56 +662,14 @@ final class Browser: NSObject, ObservableObject {
     /// request until WebKit answers, even if the row has since come back.
     var spaceFloat = SpaceFloatRequest()
 
-    /// Another app in front: the video comes along, as in Arc (Settings ›
-    /// General). Only one lifted this way goes home on its own when Search
-    /// comes back.
-    var liftedAway = false
-    var liftedOffscreen = false
-    var windowWasParked = false
-    /// Watching the window while the app is left with the window still in view.
-    var watchingAwayMove = false
-    var awayWatch: NSObjectProtocol?
-
     /// The tab whose video Search last sent to macOS's picture in picture
     /// (Settings › General › The floating video), to bring back when you
     /// return to it, as Search's own window lands.
     var pictured: Tab.ID? {
         didSet {
             guard pictured != oldValue else { return }
-            picturedFrame = nil
-            scrolledOut = false
+            playback.picturedFrame = nil
+            playback.scrolledOut = false
         }
     }
-    /// `pictured` went there because its page was scrolled past it: it comes
-    /// back when it is in sight again, not when its tab is.
-    var scrolledOut = false
-    /// The subframe holding `pictured`, when the video lives in an iframe (#851).
-    var picturedFrame: WKFrameInfo?
-    /// The subframe holding `floating`, when the video lives in an iframe (#851).
-    var floatingFrame: WKFrameInfo?
-
-    /// The page as it was when its video went out, for covering the tab with
-    /// while it lands.
-    var leftAs: (tab: Tab.ID, picture: NSImage)?
-    /// The tab covered now, and with what, until its page has settled.
-    var landed: (tab: Tab.ID, picture: NSImage)?
-    let landing = Settling()
-
-    /// True from ⌘K raising the switcher until ⌘ is let go of; false when it
-    /// was raised with ⌘ up.
-    var summonHeld = false
-
-    // MARK: - the engine's suggestions
-
-    /// Asks the engine for the words it would suggest, when Settings ›
-    /// General › Suggestions from your search engine is on and these words
-    /// may leave the Mac (EngineSuggest.sendable). What it said for the
-    /// words before stays, those that still fit, until it answers these:
-    /// rows that came and went with every key would be a list nobody could
-    /// read.
-    let suggester = EngineSuggester()
-    /// The engine's last words, and what they answered.
-    var engineWords: (asked: String, words: [String]) = ("", [])
-
-    var pastSearches: (template: String, version: History.ListVersion, words: [String])?
 }

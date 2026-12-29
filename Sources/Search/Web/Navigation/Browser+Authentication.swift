@@ -34,8 +34,8 @@ extension Browser {
             guard let url = response.response.url ?? webView.url else { return }
             let tab = tab(for: webView) ?? littleTab(for: webView) ?? peekPage(of: webView)
             // What a form sent is never sent again, nor asked for without it.
-            if emptyAnswerRetried[id] != url, tab?.dnsRetry.askedByForm(url) != true {
-                emptyAnswerRetried[id] = url
+            if transfers.emptyAnswerRetried[id] != url, tab?.dnsRetry.askedByForm(url) != true {
+                transfers.emptyAnswerRetried[id] = url
                 webView.load(URLRequest(url: url))
             } else {
                 tab?.failed(at: url)

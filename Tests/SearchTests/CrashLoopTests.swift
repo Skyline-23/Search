@@ -178,9 +178,9 @@ final class CrashLoopTests: XCTestCase {
         XCTAssertNotEqual(browser.activeID, behind.id)
 
         behind.web.evaluateJavaScript("setTimeout(() => confirm('still there?'), 0); true") { _, _ in }
-        try await until("the question is held") { browser.heldDialogs[behind.id]?.isEmpty == false }
+        try await until("the question is held") { browser.prompts.heldDialogs[behind.id]?.isEmpty == false }
         kill(behind.web)
-        try await until("the dead page's question is dropped") { browser.heldDialogs[behind.id] == nil }
+        try await until("the dead page's question is dropped") { browser.prompts.heldDialogs[behind.id] == nil }
     }
 
     /// A tab in a space you've left: its page dying is noted, and it loads

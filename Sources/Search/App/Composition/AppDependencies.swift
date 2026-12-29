@@ -5,7 +5,8 @@ import WebKit
 /// A test can construct a separate graph without resetting the running app.
 @MainActor
 struct AppDependencies {
-    let preferences: Preferences
+    var preferences: Preferences
+    var defaults: UserDefaults
     let curtain: Curtain
     let floater: Float
     let fetches: Fetches
@@ -20,7 +21,7 @@ struct AppDependencies {
     let launch: FirstWindow
 
     static let live = AppDependencies(
-        preferences: Shared.prefs, curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
+        preferences: Shared.prefs, defaults: Store.settings, curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
         web: WebServices(shield: .shared, portal: .shared, icons: .shared, appearance: .shared,
                          styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
                          contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in

@@ -39,7 +39,7 @@ extension Browser {
     /// The page `step`'s way past this window's spaces (-1 before the
     /// first, 1 after the last), when another profile's space is there.
     func beyondPage(_ step: Int) -> BeyondPage? {
-        guard let page = beyond[step], page.space.id == spaceBeyond(step) else { return nil }
+        guard let page = spaceMotion.beyond[step], page.space.id == spaceBeyond(step) else { return nil }
         return page
     }
 
@@ -89,15 +89,15 @@ extension Browser {
                     continue
                 }
             }
-            if let kept = beyond[step], !kept.live, kept.space.id == space.id {
+            if let kept = spaceMotion.beyond[step], !kept.live, kept.space.id == space.id {
                 found[step] = BeyondPage(space: space, profile: profile, row: kept.row, live: false)
             } else {
                 found[step] = BeyondPage(space: space, profile: profile, row: Self.drawnRow(space.id, profile: profile, prefs: prefs), live: false)
             }
         }
-        let changed = [-1, 1].contains { (beyond[$0]?.drawn ?? []) != (found[$0]?.drawn ?? []) }
-        beyond = found
-        if changed { mapDrawn.value += 1 }
+        let changed = [-1, 1].contains { (spaceMotion.beyond[$0]?.drawn ?? []) != (found[$0]?.drawn ?? []) }
+        spaceMotion.beyond = found
+        if changed { spaceMotion.mapDrawn.value += 1 }
     }
 
     /// A space's row as its file left it, for drawing alone: its pins as

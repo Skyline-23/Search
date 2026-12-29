@@ -382,7 +382,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             stroke(-160)
             SwipeGlide.pause()
             browser.showAhead(browser.spaces[1].id)
-            XCTAssertTrue(browser.pageAhead === blank)
+            XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             stroke(-160)
             SwipeGlide.stop()
             XCTAssertEqual(browser.activeID, next.id)
@@ -399,8 +399,8 @@ final class NewTabFieldFocusTests: XCTestCase {
             swipe.moved(along: -15)
             XCTAssertTrue(swipe.fingersHold(browser))
             browser.showAhead(browser.spaces[1].id)
-            try await until { browser.blankFade == nil }
-            XCTAssertTrue(browser.pageAhead === blank)
+            try await until { browser.spaceMotion.blankFade == nil }
+            XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             XCTAssertNotEqual(browser.activeID, blank.id)
             swipe.ended(cancelled: true)
             SwipeGlide.stop()
@@ -420,7 +420,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             browser.goToSpace(other)
             SwipeGlide.pause()
             browser.showAhead(other)
-            XCTAssertTrue(browser.pageAhead === blank)
+            XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             browser.goToSpace(home)
             // Take the rows before the return glide reaches halfway.
             let swipe = SpaceSwipe.shared
@@ -429,7 +429,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             XCTAssertTrue(swipe.fingersHold(browser))
             swipe.ended(cancelled: true)
             SwipeGlide.stop()
-            XCTAssertNil(browser.pageAhead)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
             XCTAssertNil(browser.spaceHeading)
             XCTAssertEqual(browser.spaceID, home)
             try await until { fieldHasTheKeys(window) }
@@ -445,10 +445,10 @@ final class NewTabFieldFocusTests: XCTestCase {
             let original = try XCTUnwrap(browser.active)
             browser.spaces[0] = Space(id: home, name: "One", colour: 1)
             browser.goToSpace(other)
-            XCTAssertTrue(browser.pageAhead === blank)
+            XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
             XCTAssertEqual(browser.washColour, 2)
             browser.goToSpace(home)
-            XCTAssertEqual(browser.spaceComing, home)
+            XCTAssertEqual(browser.spaceMotion.coming, home)
             XCTAssertEqual(browser.spaceHeading, home)
             XCTAssertEqual(browser.washColour, 1)
             XCTAssertTrue(AddressLine(browser: browser).displayedTab === original)
@@ -456,7 +456,7 @@ final class NewTabFieldFocusTests: XCTestCase {
             XCTAssertEqual(browser.spaceID, home)
             XCTAssertNil(browser.spaceHeading)
             XCTAssertEqual(browser.washColour, 1)
-            XCTAssertNil(browser.pageAhead)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
             XCTAssertFalse(browser.fieldShowing)
         }
     }
@@ -468,13 +468,13 @@ final class NewTabFieldFocusTests: XCTestCase {
             let other = browser.spaces[1].id
             let web = try XCTUnwrap(browser.active)
             // Reverse the preview before SwiftUI can finish the fade.
-            browser.spaceComing = other
+            browser.spaceMotion.coming = other
             browser.showAhead(other)
-            XCTAssertTrue(browser.pageAhead === blank)
-            browser.spaceComing = nil
+            XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
+            browser.spaceMotion.coming = nil
             browser.showAhead(home)
             content.layoutSubtreeIfNeeded()
-            XCTAssertNil(browser.pageAhead)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
             XCTAssertEqual(browser.activeID, web.id)
             XCTAssertNil(findField(in: content))
 
@@ -486,11 +486,11 @@ final class NewTabFieldFocusTests: XCTestCase {
                     if gesture { stroke(-160) } else { browser.goToSpace(other) }
                     // Drive the halfway callback without scheduling the column's
                     // delayed landing. Only the fade can then activate New Tab.
-                    XCTAssertEqual(browser.spaceComing, other)
+                    XCTAssertEqual(browser.spaceMotion.coming, other)
                     SwipeGlide.pause()
-                    browser.spaceSwipe = -CGFloat(browser.comingSlot) * SpaceSwipe.page(browser)
+                    browser.spaceSwipe = -CGFloat(browser.spaceMotion.comingSlot) * SpaceSwipe.page(browser)
                     browser.showAhead(other)
-                    XCTAssertTrue(browser.pageAhead === blank)
+                    XCTAssertTrue(browser.spaceMotion.pageAhead === blank)
                     XCTAssertEqual(browser.spaceID, home)
                     content.layoutSubtreeIfNeeded()
                     XCTAssertNil(findField(in: content))
@@ -682,14 +682,14 @@ final class NewTabFieldFocusTests: XCTestCase {
     private func checkFieldReversal(_ browser: Browser, in window: NSWindow, to tab: Search.Tab,
                                     file: StaticString = #filePath, line: UInt = #line) async throws {
         let content = try XCTUnwrap(window.contentView)
-        let start = browser.aheadDrawn.value
+        let start = browser.spaceMotion.aheadDrawn.value
         browser.showAhead(browser.spaces[1].id)
-        XCTAssertTrue(browser.pageAhead === tab, file: file, line: line)
-        XCTAssertEqual(browser.aheadDrawn.value, start + 1, file: file, line: line)
+        XCTAssertTrue(browser.spaceMotion.pageAhead === tab, file: file, line: line)
+        XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1, file: file, line: line)
         try await until({ findField(in: content) == nil }, file: file, line: line)
         XCTAssertEqual(browser.typed, "q", file: file, line: line)
         browser.showAhead(browser.spaceID)
-        XCTAssertEqual(browser.aheadDrawn.value, start + 2, file: file, line: line)
+        XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 2, file: file, line: line)
         try await until({ fieldHasTheKeys(window) }, file: file, line: line)
         XCTAssertEqual((window.firstResponder as? NSTextView)?.string, "q", file: file, line: line)
     }

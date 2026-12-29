@@ -29,7 +29,7 @@ extension Browser {
             // Asked for another section, or another browser to bring
             // things from: the open tab moves there, without a step back.
             if page.detail != nil, open.page != page {
-                if page.kind == .settings { settingsQueries.removeValue(forKey: open.id) }
+                if page.kind == .settings { tabSettings.queries.removeValue(forKey: open.id) }
                 open.show(page, stepping: false)
                 objectWillChange.send()
             }

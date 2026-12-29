@@ -40,14 +40,14 @@ final class ColumnCarryTests: XCTestCase {
         slot.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         slot.shown.first?.frame = slot.bounds
         browser.window = window
-        browser.columnRows = nil
+        browser.spaceMotion.columnRows = nil
         addTeardownBlock { ColumnCarry.cancel(in: slot) }
         return (browser, slot)
     }
 
     func testOnlyTheRowsBandIsPictured() throws {
         let (browser, slot) = shown()
-        browser.columnRows = CGRect(x: 10, y: 100, width: 200, height: 300)
+        browser.spaceMotion.columnRows = CGRect(x: 10, y: 100, width: 200, height: 300)
         XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         let width = browser.prefs.columnWidth
@@ -58,7 +58,7 @@ final class ColumnCarryTests: XCTestCase {
     func testTheRowsBandOnTheRight() throws {
         Shared.prefs.sidePosition = .right
         let (browser, slot) = shown()
-        browser.columnRows = CGRect(x: 600, y: 100, width: 200, height: 300)
+        browser.spaceMotion.columnRows = CGRect(x: 600, y: 100, width: 200, height: 300)
         XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         let width = browser.prefs.columnWidth
@@ -67,7 +67,7 @@ final class ColumnCarryTests: XCTestCase {
 
     func testNoRowsBandMeansTheWholeColumn() throws {
         let (browser, slot) = shown()
-        browser.columnRows = CGRect(x: 0, y: 40, width: 200, height: 0)
+        browser.spaceMotion.columnRows = CGRect(x: 0, y: 40, width: 200, height: 0)
         XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         XCTAssertEqual(clip.frame.height, 600)

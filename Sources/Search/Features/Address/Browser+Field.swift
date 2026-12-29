@@ -70,8 +70,8 @@ extension Browser {
     /// An empty tab can also use the window's centre. An empty side of a
     /// split keeps its own field so it is clear where typing will open a page.
     var windowBlankID: Tab.ID? {
-        guard prefs.fieldOnWindow, pageAhead != nil || activeSplit == nil,
-              let tab = pageAhead ?? active, tab.isBlank else { return nil }
+        guard prefs.fieldOnWindow, spaceMotion.pageAhead != nil || activeSplit == nil,
+              let tab = spaceMotion.pageAhead ?? active, tab.isBlank else { return nil }
         return tab.id
     }
     /// The field is up over a peek: the window draws it, above the peek panel,
@@ -120,31 +120,31 @@ extension Browser {
     /// letter or two went to the page being left, or nowhere. Held for half
     /// a second at most, and only typing: a key with ⌘ or ⌃ is a shortcut.
     func holdKey(_ event: NSEvent) -> Bool {
-        guard let asked = focusAsked, CACurrentMediaTime() - asked < 0.5,
+        guard let asked = typing.focusAsked, CACurrentMediaTime() - asked < 0.5,
               fieldShowing, editingTab == nil,
               event.modifierFlags.intersection([.command, .control]).isEmpty
         else { return false }
-        if heldKeys.isEmpty {
+        if typing.heldKeys.isEmpty {
             // The field never came: what was typed goes where it would have.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                guard let self, !self.heldKeys.isEmpty else { return }
-                self.focusAsked = nil
+                guard let self, !self.typing.heldKeys.isEmpty else { return }
+                self.typing.focusAsked = nil
                 self.letGo(in: event.window)
             }
         }
-        heldKeys.append(event)
+        typing.heldKeys.append(event)
         return true
     }
 
     /// The field has the keys: what was held goes to it, in order.
     func fieldFocused(in window: NSWindow) {
-        focusAsked = nil
+        typing.focusAsked = nil
         letGo(in: window)
     }
 
     private func letGo(in window: NSWindow?) {
-        let held = heldKeys
-        heldKeys = []
+        let held = typing.heldKeys
+        typing.heldKeys = []
         // Straight to the window, which hands a key to whatever has the
         // keys: not back through the app, whose monitor would hold it again.
         for event in held { window?.sendEvent(event) }

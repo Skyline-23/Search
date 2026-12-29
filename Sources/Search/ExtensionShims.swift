@@ -8008,7 +8008,7 @@ enum ExtensionShims {
             if let name = spec["filename"] as? String, !name.isEmpty {
                 // A name it asks for, which may carry folders: as in Chrome,
                 // they are made inside Downloads (Browser.downloadPath).
-                browser.namedDownloads[url] = name
+                browser.transfers.names[url] = name
             }
             owner.askedDownloads[url] = id
             let download = await web.startDownload(using: URLRequest(url: url))

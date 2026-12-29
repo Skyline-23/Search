@@ -151,7 +151,7 @@ final class SharedPinLandingTests: XCTestCase {
             XCTAssertTrue(source.store === other.store)
             browser.parked[separate.id] = Parked(tabs: [other], active: other.id)
             browser.showAhead(separate.id)
-            XCTAssertTrue(browser.pageAhead === other)
+            XCTAssertTrue(browser.spaceMotion.pageAhead === other)
             browser.switchSpace(to: separate.id)
             XCTAssertTrue(browser.active === other)
             browser.switchSpace(to: first)
@@ -206,7 +206,7 @@ final class SharedPinLandingTests: XCTestCase {
             XCTAssertTrue(theirs.asleep, "The second space's own tab for the pin holds no page")
             XCTAssertFalse(pin.asleep)
             browser.parked[second.id]?.active = theirs.id
-            let owner = browser.sharedPinOwner
+            let owner = browser.spaceMotion.sharedPinOwner
 
             let drawn = browser.arrivingRow(second.id)
             let square = try XCTUnwrap(drawn.tabs.first { $0.pinID == pin.pinID })
@@ -220,7 +220,7 @@ final class SharedPinLandingTests: XCTestCase {
             XCTAssertEqual(browser.parked[second.id]?.active, theirs.id)
             XCTAssertTrue(theirs.asleep, "Nothing is woken for the drawing")
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page stays with the space on screen")
-            XCTAssertEqual(browser.sharedPinOwner, owner)
+            XCTAssertEqual(browser.spaceMotion.sharedPinOwner, owner)
 
             // Taken, the space left behind is drawn the same way.
             browser.switchSpace(to: second.id)
@@ -267,7 +267,7 @@ final class SharedPinLandingTests: XCTestCase {
             let second = addSpace("Second", to: browser)
             _ = pin.web
             browser.switchSpace(to: separate.id)
-            XCTAssertEqual(browser.sharedPinOwner, first)
+            XCTAssertEqual(browser.spaceMotion.sharedPinOwner, first)
             browser.parked[second.id] = browser.loadRow(second.id)
             let theirs = try XCTUnwrap(browser.parked[second.id]?.tabs.first { $0.pinID == pin.pinID })
             XCTAssertTrue(browser.arrivingRow(second.id).tabs.contains { $0 === pin }, "From the parked row that holds it")
@@ -391,14 +391,14 @@ final class SharedPinLandingTests: XCTestCase {
             let secret = Browser(record: WindowRecord(space: first), privateWindow: true)
             defer { secret.closeAll() }
             XCTAssertEqual(secret.spaceID, first, "its profile's home, where the shared pages are")
-            XCTAssertNil(secret.sharedPinOwner)
+            XCTAssertNil(secret.spaceMotion.sharedPinOwner)
             secret.claimSharedPins()
-            XCTAssertNil(secret.sharedPinOwner, "Spaces or Pins in every space switched")
+            XCTAssertNil(secret.spaceMotion.sharedPinOwner, "Spaces or Pins in every space switched")
             secret.sharedPinReuseChanged()
-            XCTAssertNil(secret.sharedPinOwner, "the same tab across spaces switched")
+            XCTAssertNil(secret.spaceMotion.sharedPinOwner, "the same tab across spaces switched")
             XCTAssertTrue(secret.parked.isEmpty, "…and no row of a space read for it")
             browser.claimSharedPins()
-            XCTAssertEqual(browser.sharedPinOwner, first, "a window of your tabs holds them as before")
+            XCTAssertEqual(browser.spaceMotion.sharedPinOwner, first, "a window of your tabs holds them as before")
         }
     }
 

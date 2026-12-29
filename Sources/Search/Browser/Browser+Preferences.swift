@@ -230,7 +230,7 @@ extension Browser {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] on in
                 guard let self else { return }
-                if !on { scrolledOut = false }
+                if !on { playback.scrolledOut = false }
                 for tab in tabs + parkedTabs {
                     tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
                     tab.built?.evaluateInSearch(on ? ScrolledPast.watch : ScrolledPast.off)

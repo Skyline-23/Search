@@ -33,7 +33,7 @@ extension Browser {
             return picture(tab, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
         }
         // One scrolled past is out already, in picture in picture.
-        if quietly, scrolledOut {
+        if quietly, playback.scrolledOut {
             if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
         }
@@ -264,13 +264,13 @@ extension Browser {
         // Out again before it had settled in its tab: the page isn't as it
         // was left yet, and the picture from the first time still is.
         var left = shot
-        if landed?.tab == tab.id {
-            left = landed?.picture
-            landing.end()
+        if playback.landed?.tab == tab.id {
+            left = playback.landed?.picture
+            playback.landing.end()
         }
-        leftAs = left.map { (tab.id, $0) }
+        playback.leftAs = left.map { (tab.id, $0) }
         floating = tab.id
-        floatingFrame = frame
+        playback.floatingFrame = frame
         tab.floating = true
         ownFloater()
         let still = alone.flatMap { alone in
@@ -299,25 +299,25 @@ extension Browser {
         // The window closes whatever else is true. Tying that to the bookkeeping
         // is how a little window outlives the thing that opened it.
         if floater.showing { floater.drop() }
-        let left = leftAs
-        leftAs = nil
-        let frame = floatingFrame
-        floatingFrame = nil
+        let left = playback.leftAs
+        playback.leftAs = nil
+        let frame = playback.floatingFrame
+        playback.floatingFrame = nil
         guard let id = floating, let tab = (tabs + parkedTabs).first(where: { $0.id == id }) else { return }
         floating = nil
         // One landing at a time: one still settling elsewhere is uncovered now.
-        landing.end()
+        playback.landing.end()
         if covering, let left, left.tab == id {
             tab.cover(with: left.picture)
-            landed = left
+            playback.landed = left
         }
         tab.floating = false
         if let frame { tab.web.evaluateInSearch(Isolate.off, in: frame) }
         tab.web.evaluateInSearch(Isolate.off)
-        guard landed != nil else { return }
-        landing.watch(tab.web, within: 1.5) { [weak self, weak tab] in
-            guard let self, let landed = self.landed else { return }
-            self.landed = nil
+        guard playback.landed != nil else { return }
+        playback.landing.watch(tab.web, within: 1.5) { [weak self, weak tab] in
+            guard let self, let landed = self.playback.landed else { return }
+            self.playback.landed = nil
             tab?.uncover(landed.picture)
         }
     }

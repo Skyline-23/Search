@@ -167,13 +167,13 @@ extension Browser {
         }
         if regrouped { arrangeGroupedTabs() }
         if let front { select(front) }
-        if let clear = lastClear, clear.batch == batch, let id = clear.blank,
+        if let clear = closedTabs.lastClear, clear.batch == batch, let id = clear.blank,
            let blank = tabs.first(where: { $0.id == id }), blank.isBlank, blank.draft.isEmpty, activeID != id {
             close(blank)
         }
         // Only this Clear's own undo lets its empty tab go: a Close Group
         // made after it, undone first, leaves the Clear's still to undo.
-        if lastClear?.batch == batch { lastClear = nil }
+        if closedTabs.lastClear?.batch == batch { closedTabs.lastClear = nil }
         rememberSession()
     }
 
@@ -237,7 +237,7 @@ extension Browser {
     func regroup(_ ghost: Ghost) -> (id: UUID?, back: Bool) {
         var back = false
         if prefs.usesTabGroups, let id = ghost.groupID, !tabGroups.contains(where: { $0.id == id }),
-           let closed = closedGroups.removeValue(forKey: id) {
+           let closed = closedTabs.groups.removeValue(forKey: id) {
             var group = closed.group
             group.collapsed = false
             tabGroups.insert(group, at: min(closed.at, tabGroups.count))
@@ -256,11 +256,11 @@ extension Browser {
         // whether this is a single close or the last tab of a bulk close.
         if let id = group(of: tab), tabs(in: id).count == 1,
            let at = tabGroups.firstIndex(where: { $0.id == id }) {
-            closedGroups[id] = (tabGroups[at], at)
+            closedTabs.groups[id] = (tabGroups[at], at)
         }
         ghosts.append(Ghost(url: url, title: tab.title, index: index, groupID: tab.groupID,
-                            partner: partner, onLeft: onLeft, was: tab.id, batch: batching?.id,
-                            kind: batching?.kind ?? .clear, muted: tab.muted,
+                            partner: partner, onLeft: onLeft, was: tab.id, batch: closedTabs.batching?.id,
+                            kind: closedTabs.batching?.kind ?? .clear, muted: tab.muted,
                             keepsake: tab.keepsake.map(Keepsake.init), name: tab.name))
         // ⌘Z's to undo, while it stays the last thing done. The row is read
         // once the close is through: a tab in front still to be chosen, a
@@ -283,7 +283,7 @@ extension Browser {
         if count > 12, let oldest = ghosts.first {
             if let batch = oldest.batch { ghosts.removeAll { $0.batch == batch } } else { ghosts.removeFirst() }
         }
-        closedGroups = closedGroups.filter { id, _ in ghosts.contains { $0.groupID == id } }
+        closedTabs.groups = closedTabs.groups.filter { id, _ in ghosts.contains { $0.groupID == id } }
     }
 
     /// Recently Closed is a list of where you have been, too: cleared with
@@ -299,6 +299,6 @@ extension Browser {
         if let last = Browser.lastClose, last.browser === self, !ghosts.contains(where: { $0.id == last.ghost }) {
             Browser.lastClose = nil
         }
-        closedGroups = closedGroups.filter { id, _ in ghosts.contains { $0.groupID == id } }
+        closedTabs.groups = closedTabs.groups.filter { id, _ in ghosts.contains { $0.groupID == id } }
     }
 }

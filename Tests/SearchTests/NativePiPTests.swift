@@ -317,40 +317,40 @@ final class NativePiPTests: XCTestCase {
         window.fakeOnActiveSpace = false
         window.fakeOcclusion = []
         browser.appLeft()
-        XCTAssertTrue(browser.liftedAway, "Leaving Search while window is on another Space marks auto-float active")
+        XCTAssertTrue(browser.playback.liftedAway, "Leaving Search while window is on another Space marks auto-float active")
 
         // A multi-monitor focus shift briefly activates Search while the browser window is
         // still on Desktop 1: appBack must keep the auto-lifted video out.
         browser.appBack()
-        XCTAssertTrue(browser.liftedAway, "appBack must not dismiss auto-PiP while the window is off the active Space")
+        XCTAssertTrue(browser.playback.liftedAway, "appBack must not dismiss auto-PiP while the window is off the active Space")
 
         // Minimised window behaves the same way.
         window.fakeOnActiveSpace = true
         window.fakeMiniaturized = true
         browser.appBack()
-        XCTAssertTrue(browser.liftedAway, "appBack must not dismiss auto-PiP while the window is minimised")
+        XCTAssertTrue(browser.playback.liftedAway, "appBack must not dismiss auto-PiP while the window is minimised")
 
         // Inactive app returning to the Space should not land until Search is active.
         window.fakeMiniaturized = false
         window.fakeOnActiveSpace = true
         browser.windowReturned(appActive: false)
-        XCTAssertTrue(browser.liftedAway)
+        XCTAssertTrue(browser.playback.liftedAway)
 
         // Once the window is back on the active Space and Search is active, the video lands.
         browser.windowReturned(appActive: true)
-        XCTAssertFalse(browser.liftedAway, "Auto-PiP returns once the browser window is back on the active Space")
+        XCTAssertFalse(browser.playback.liftedAway, "Auto-PiP returns once the browser window is back on the active Space")
 
         // AeroSpace parks its windows after the app loses focus. AppKit can
         // still report a visible window on the current Space at the screen edge.
         guard let screen else { return }
         window.fakeOcclusion = .visible
         browser.appLeft()
-        XCTAssertFalse(browser.liftedAway)
+        XCTAssertFalse(browser.playback.liftedAway)
         window.setFrameOrigin(NSPoint(x: screen.frame.maxX - 1, y: onScreen.minY))
         browser.windowMoved(appActive: false)
-        XCTAssertTrue(browser.liftedAway, "Moving to the screen edge floats even without an occlusion change")
+        XCTAssertTrue(browser.playback.liftedAway, "Moving to the screen edge floats even without an occlusion change")
         browser.appBack()
-        XCTAssertTrue(browser.liftedAway, "Activation alone does not return PiP to a parked window")
+        XCTAssertTrue(browser.playback.liftedAway, "Activation alone does not return PiP to a parked window")
 
         window.fakeOcclusion = []
         window.setFrame(onScreen, display: false)
@@ -359,20 +359,20 @@ final class NativePiPTests: XCTestCase {
         defer { other.closeAll() }
         Front.shared.set(other)
         browser.appBack()
-        XCTAssertTrue(browser.liftedAway, "Activating Search through another window leaves PiP out while the source is covered")
+        XCTAssertTrue(browser.playback.liftedAway, "Activating Search through another window leaves PiP out while the source is covered")
         browser.windowReturned(appActive: true)
-        XCTAssertTrue(browser.liftedAway, "A return notification leaves PiP out while the source is covered")
+        XCTAssertTrue(browser.playback.liftedAway, "A return notification leaves PiP out while the source is covered")
         window.fakeOcclusion = .visible
         browser.windowVisibilityChanged(appActive: true)
-        XCTAssertFalse(browser.liftedAway, "PiP returns when the restored window is visible")
+        XCTAssertFalse(browser.playback.liftedAway, "PiP returns when the restored window is visible")
 
         // The other Search window can take focus before the source moves.
         window.setFrameOrigin(NSPoint(x: screen.frame.maxX - 1, y: onScreen.minY))
         browser.windowMoved(appActive: true)
-        XCTAssertTrue(browser.liftedAway, "Parking the source floats even when another Search window is active")
+        XCTAssertTrue(browser.playback.liftedAway, "Parking the source floats even when another Search window is active")
         window.setFrame(onScreen, display: false)
         browser.windowMoved(appActive: true)
-        XCTAssertFalse(browser.liftedAway, "Returning the source to view lands PiP while Search remains active")
+        XCTAssertFalse(browser.playback.liftedAway, "Returning the source to view lands PiP while Search remains active")
     }
 
     func testIframeFloatIsolationScriptAndSubframeWatch() {

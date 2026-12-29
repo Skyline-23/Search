@@ -2810,7 +2810,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // You going somewhere: a certificate cancelled on the page before
         // may be asked for again (ClientCertificates.swift). Not the page
         // going somewhere by itself, which could ask on and on.
-        (delegate as? Browser)?.certificateDeclined.remove(id)
+        (delegate as? Browser)?.prompts.certificateDeclined.remove(id)
         if let own = InternalPage(url: url) {
             show(own)
             return
@@ -3437,7 +3437,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         // Developer Mode's cache turned off for the site (DevMode.swift).
         let fromOrigin = fromOrigin || DevMode.shared.skipsCache(pageAddress)
-        (delegate as? Browser)?.certificateDeclined.remove(id)
+        (delegate as? Browser)?.prompts.certificateDeclined.remove(id)
         // Search's own pages are drawn from what is there now, always.
         guard page == nil else { return }
         // A pin put down with ⌘W has no view left to reload; waking it is
@@ -3592,7 +3592,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     /// Straight to a page several steps away, as one step.
     func go(to item: WKBackForwardListItem) {
-        (delegate as? Browser)?.certificateDeclined.remove(id)
+        (delegate as? Browser)?.prompts.certificateDeclined.remove(id)
         loadGeneration &+= 1
         web.go(to: item)
     }
@@ -3617,7 +3617,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if showsMarkdown { showsMarkdown = false; markdown = nil; markdownEditor = nil }
         clearMarkdownHistory()
         (delegate as? Browser)?.forgetSettings(for: id)
-        (delegate as? Browser)?.rowKeys[id] = nil
+        (delegate as? Browser)?.spaceMotion.rowKeys[id] = nil
         TidyTitles.closed(self)
         onZoom = nil
         onLink = nil

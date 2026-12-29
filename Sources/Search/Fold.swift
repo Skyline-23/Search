@@ -89,14 +89,14 @@ extension Browser {
             // frame at best (idea 927, since 1.0.16: frames 20 ms apart at
             // 120 Hz, 8 with one space). Made again once it rests, as after
             // the edge is let go (SideBar.pages).
-            turnTicket += 1
-            let ticket = turnTicket
+            columnMotion.turnTicket += 1
+            let ticket = columnMotion.turnTicket
             if !columnTurning { columnTurning = true }
             withAnimation(Motion.turn) {
                 if prefs.narrowStrip { prefs.narrowed = false } else { prefs.turnIconsByFold() }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                guard let self, ticket == self.turnTicket else { return }
+                guard let self, ticket == self.columnMotion.turnTicket else { return }
                 self.columnTurning = false
             }
             return
@@ -106,7 +106,7 @@ extension Browser {
         // brought out, it went for a frame — the page bare where the column
         // had been, the window's buttons over it — and slid out again.
         if folded, peeking {
-            foldTicket += 1
+            columnMotion.foldTicket += 1
             moveColumn(out: true) {
                 self.peeking = false
                 self.folded = false
@@ -117,8 +117,8 @@ extension Browser {
         // again, 30 of them with 30 tabs, before the slide starts.
         if peeking { peeking = false }
         // A reveal from the keyboard may still be waiting for its first frame.
-        floatingSidebarHeld = false
-        foldTicket += 1
+        columnMotion.held = false
+        columnMotion.foldTicket += 1
         // Going away, however the column or the strip moves, what a page
         // grows into is in its own colour until WebKit has drawn it there
         // (see cover). Called off, it shrinks back and the cover goes.
@@ -146,10 +146,10 @@ extension Browser {
         // which gives the page its room at once and fades over it.
         let pages = shownPages
         if !prefs.liveReflow, !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
-            let ticket = foldTicket
+            let ticket = columnMotion.foldTicket
             foldingAway = true
             Browser.drawn(pages, within: 0.12) { [weak self] in
-                guard let self, ticket == self.foldTicket, self.foldingAway else { return }
+                guard let self, ticket == self.columnMotion.foldTicket, self.foldingAway else { return }
                 self.moveColumn(out: false) {
                     self.foldingAway = false
                     self.folded = true
@@ -200,8 +200,8 @@ extension Browser {
             withAnimation(Motion.folding(out: out)) { change() }
             return
         }
-        fadeTicket += 1
-        let ticket = fadeTicket
+        columnMotion.fadeTicket += 1
+        let ticket = columnMotion.fadeTicket
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) { fadeHeld = true }
@@ -214,7 +214,7 @@ extension Browser {
             withTransaction(Transaction()) { change() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fade + 0.05) { [weak self] in
-            guard let self, ticket == self.fadeTicket else { return }
+            guard let self, ticket == self.columnMotion.fadeTicket else { return }
             withTransaction(still) { self.fadeHeld = false }
         }
     }
@@ -354,13 +354,13 @@ extension Browser {
     func toggleFloatingSidebar() {
         guard canToggleFloatingSidebar else { return }
         if dismissFloatingSidebar() { return }
-        floatingSidebarHeld = true
+        columnMotion.held = true
         if !peeking { peek(true, fromShortcut: true) }
     }
 
     func dismissFloatingSidebar() -> Bool {
-        guard floatingSidebarHeld else { return false }
-        floatingSidebarHeld = false
+        guard columnMotion.held else { return false }
+        columnMotion.held = false
         if peeking { peek(false) }
         return true
     }
@@ -371,7 +371,7 @@ extension Browser {
         moveColumn(out: out) {
             // In fade mode the reveal starts a turn later. It may have
             // been dismissed or docked while waiting for that frame.
-            guard !fromShortcut || (self.floatingSidebarHeld && self.canToggleFloatingSidebar) else { return }
+            guard !fromShortcut || (self.columnMotion.held && self.canToggleFloatingSidebar) else { return }
             self.peeking = out
         }
     }
@@ -463,7 +463,7 @@ extension Browser {
         }
         if peeking { return lies() }
         guard !press else { return false }
-        if ProcessInfo.processInfo.systemUptime < columnGoneAt { return lies() }
+        if ProcessInfo.processInfo.systemUptime < columnMotion.goneAt { return lies() }
         // Away: the edge that brings it out. The pointer waits there for
         // the column, and a page's own menu along that edge (Gmail's rail
         // opens on hover) is not to stir for a column on its way (idea
@@ -1308,7 +1308,7 @@ struct Fold: View {
     /// Out at once; in only once the pointer has stayed away for the grace,
     /// counted from when it left rather than from its latest move.
     private func peek(_ out: Bool) {
-        guard !browser.floatingSidebarHeld else { return }
+        guard !browser.columnMotion.held else { return }
         if out {
             if let leaving {
                 leaving.cancel()
@@ -1320,7 +1320,7 @@ struct Fold: View {
             guard leaving == nil else { return }
             let going = DispatchWorkItem {
                 leaving = nil
-                guard !browser.floatingSidebarHeld, !browser.namingInColumn, !holding else { return }
+                guard !browser.columnMotion.held, !browser.namingInColumn, !holding else { return }
                 browser.peek(false)
             }
             leaving = going

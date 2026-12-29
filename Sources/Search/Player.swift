@@ -106,7 +106,7 @@ extension Browser {
         guard !sounding.isEmpty else { return [] }
         let all = tabs + parkedTabs
         return sounding.reversed().compactMap { id in
-            guard !shown.contains(id), !playerHolds.held(id), id != floating, id != pictured else { return nil }
+            guard !shown.contains(id), !playback.holds.held(id), id != floating, id != pictured else { return nil }
             guard let tab = all.first(where: { $0.id == id }), !tab.inPictureInPicture else { return nil }
             return tab
         }

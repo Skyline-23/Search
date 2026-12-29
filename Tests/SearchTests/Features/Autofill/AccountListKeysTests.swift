@@ -27,7 +27,7 @@ final class AccountListKeysTests: XCTestCase {
     private func browser() -> Browser {
         let link = StandInLink()
         let browser = Browser(testAppleLink: link)
-        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
+        browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
         browser.applePasswords.standIn = link
         return browser
     }
@@ -130,7 +130,7 @@ final class AccountListKeysTests: XCTestCase {
         let link = OpenRecorder()
         let browser = Browser(testAppleLink: link)
         defer { browser.closeAll() }
-        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
+        browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
         let tab = UUID()
         browser.activeID = tab
         var up = Browser.Suggesting(tab: tab, spot: CGRect(x: 40, y: 120, width: 280, height: 30), logins: [],

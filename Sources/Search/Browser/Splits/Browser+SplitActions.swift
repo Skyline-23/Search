@@ -336,7 +336,7 @@ extension Browser {
             cancelTabEdit()
             summoning = false
             suggesting = nil
-            looked = nil
+            credentials.looked = nil
             editing = false
             typed = tab.isBlank ? tab.draft : ""
             activeID = tab.id

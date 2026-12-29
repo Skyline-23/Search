@@ -313,9 +313,9 @@ extension Browser {
         if let web = tab.built {
             if web.cameraCaptureState != .none || web.microphoneCaptureState != .none { return "on a call" }
             if #available(macOS 15.4, *), ExtensionCapture.screen(web) { return "recording the screen" }
-            if downloading.contains(where: { $0.webView === web }) { return "downloading" }
+            if transfers.active.contains(where: { $0.webView === web }) { return "downloading" }
         }
-        if heldDialogs[tab.id]?.isEmpty == false || paneQuestions.contains(where: { $0.tab == tab.id }) {
+        if prompts.heldDialogs[tab.id]?.isEmpty == false || paneQuestions.contains(where: { $0.tab == tab.id }) {
             return "a question waiting"
         }
         // A sign-in window hands its answer back to the page that opened it.

@@ -810,11 +810,11 @@ struct ContentView: View {
             if fullscreenTab != nil {
                 Color.black
             } else if browser.glassy {
-                GlassGround(prefs: browser.prefs, look: browser.wash, mix: browser.washMix)
+                GlassGround(prefs: browser.prefs, look: browser.wash, mix: browser.spaceMotion.washMix)
             } else if browser.homeCanShow {
                 // Going between a space on its blank tab and one that isn't,
                 // the one ground giving way to the other with the rows.
-                HomeBlend(mix: browser.washMix, atRest: browser.homeBehindChrome) {
+                HomeBlend(mix: browser.spaceMotion.washMix, atRest: browser.homeBehindChrome) {
                     cards ? Palette.frame : Palette.ground
                 } home: {
                     HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
@@ -827,7 +827,7 @@ struct ContentView: View {
             // page share that ground, so the space's colour washes all of it
             // alike. Edge to edge the column and the strip bring their own.
             // None over the Home background (chromeWash).
-            if cards && !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.washMix) }
+            if cards && !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.spaceMotion.washMix) }
 
             // One stage, always. It starts beside the column and under the
             // strip, not behind them — a page sliding beneath floating chrome
@@ -1012,7 +1012,7 @@ struct ContentView: View {
     @ViewBuilder
     private var stage: some View {
         if browser.prefs.splitView {
-            SplitStage(browser: browser, aheadDrawn: browser.aheadDrawn, corner: cardCorner, squareTop: rowsInCard, immersed: fullscreenTab?.id)
+            SplitStage(browser: browser, aheadDrawn: browser.spaceMotion.aheadDrawn, corner: cardCorner, squareTop: rowsInCard, immersed: fullscreenTab?.id)
         } else if let tab = browser.active {
             Page(tab: tab, corner: cardCorner, squareTop: rowsInCard, browser: browser)
                 .overlay {
@@ -1360,7 +1360,7 @@ struct ContentView: View {
     private var field: some View {
         // SplitStage draws fields within their panes. Draw window-centred
         // fields here instead, with one owner for the keyboard.
-        if (browser.fieldOnWindow && browser.pageAhead == nil) || browser.fieldOverPeek {
+        if (browser.fieldOnWindow && browser.spaceMotion.pageAhead == nil) || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
             // And over a peek, whose panel covers the pane's field. It
@@ -1527,7 +1527,7 @@ struct ContentView: View {
                                                  trailing: sideOnRight ? chrome.width : 0))
                     .ignoresSafeArea()
             }
-            .overlay { SwipeSided(side: browser.aheadDrawn) { _ in field } }
+            .overlay { SwipeSided(side: browser.spaceMotion.aheadDrawn) { _ in field } }
             // The card for a new space with the column as icons: too narrow
             // for its name and field, it comes over the page, beside the
             // column, as wide as it is anywhere else (idea 835).
@@ -2063,7 +2063,7 @@ struct ContentView: View {
                 // Where a download a click starts sets off from (DownloadFlight).
                 if event.type != .otherMouseDown, let height = window.contentView?.bounds.height {
                     let at = event.locationInWindow
-                    browser.lastPress = (CGPoint(x: at.x, y: height - at.y), CACurrentMediaTime())
+                    browser.transfers.lastPress = (CGPoint(x: at.x, y: height - at.y), CACurrentMediaTime())
                 }
                 // A click on the tab switcher, in this window only (see
                 // Browser.clickTabSwitcher), turned into the top-left

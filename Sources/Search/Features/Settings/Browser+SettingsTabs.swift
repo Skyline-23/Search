@@ -19,20 +19,15 @@ extension Browser {
     /// Switching away keeps the panel's place (#1655). A closed tab's
     /// ID is never used again, even by Reopen Closed Tab.
     func forgetSettings(for id: Tab.ID) {
-        settingsQueries[id] = nil
-        settingsAdvanced[id] = nil
-        guard !settingsScrolls.isEmpty else { return }
-        for page in SettingsPanel.Page.allCases {
-            settingsScrolls[SettingsPanel.scrollKey(tab: id, page: page)] = nil
-        }
+        tabSettings.forget(id)
     }
 
     /// The Settings page it opens on next.
     var settingsPage: SettingsPanel.Page {
         get {
-            let page = SettingsPanel.Page.named( Store.settings.string(forKey: "settings.page") ?? "") ?? .general
+            let page = SettingsPanel.Page.named(defaults.string(forKey: "settings.page") ?? "") ?? .general
             return page == .ai && !AI.shipped ? .general : page
         }
-        set { Store.settings.set(newValue.rawValue, forKey: "settings.page") }
+        set { defaults.set(newValue.rawValue, forKey: "settings.page") }
     }
 }

@@ -9,26 +9,26 @@ extension Browser {
     func hang(from tab: Tab, _ spot: CGRect?, passwords: Bool, name: Bool = false, wide: Bool = true, code: Bool = false,
                       fill: Tab.Fill? = nil) {
         guard let spot else {
-            if field?.tab == tab.id { field = nil; appleAsk += 1 }
-            if looked?.tab == tab.id { looked = nil }
-            if pickedInto == tab.id { pickedInto = nil }
+            if credentials.field?.tab == tab.id { credentials.field = nil; credentials.appleAsk += 1 }
+            if credentials.looked?.tab == tab.id { credentials.looked = nil }
+            if credentials.pickedInto == tab.id { credentials.pickedInto = nil }
             if accountsAway?.tab == tab.id {
                 // Out of sight already: gone now, not drawn for a last beat.
                 if suggesting?.tab == tab.id { suggesting = nil }
                 accountsAway = nil
             }
             guard suggesting?.tab == tab.id else { return }
-            lowering?.cancel()
+            credentials.lowering?.cancel()
             let work = DispatchWorkItem { [weak self] in
                 guard let self, suggesting?.tab == tab.id else { return }
                 suggesting = nil
             }
-            lowering = work
+            credentials.lowering = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
             return
         }
-        lowering?.cancel()
-        field = (tab.id, spot, passwords, name, code)
+        credentials.lowering?.cancel()
+        credentials.field = (tab.id, spot, passwords, name, code)
         // Escape was for the box the caret was in; this is another, or the
         // same one come back to. The half second starts again.
         if let away = accountsAway, away.tab == tab.id, away.visit != tab.fieldVisit {
@@ -37,8 +37,8 @@ extension Browser {
         }
         // Picking the current password must not suppress a different
         // action when the caret moves to the new-password field.
-        if case .generate = fill, pickedInto == tab.id { pickedInto = nil }
-        guard tab.id == activeID, pickedInto != tab.id,
+        if case .generate = fill, credentials.pickedInto == tab.id { credentials.pickedInto = nil }
+        guard tab.id == activeID, credentials.pickedInto != tab.id,
               let host = curtain.host(of: tab.pageAddress)
         else { return }
         // A page that came over plain http can have been written by
@@ -52,8 +52,8 @@ extension Browser {
         // a box with no accounts stays without, and the keychain isn't
         // asked again until the caret leaves.
         let frameKey = Self.gateFrame(tab.fieldFrame)?.origin ?? "page"
-        if let looked, looked.tab == tab.id, looked.host == host, looked.clear == inTheClear, looked.name == name,
-           looked.wide == wide, looked.code == code, looked.fill == fill, lookedFrame == frameKey {
+        if let looked = credentials.looked, looked.tab == tab.id, looked.host == host, looked.clear == inTheClear, looked.name == name,
+           looked.wide == wide, looked.code == code, looked.fill == fill, credentials.lookedFrame == frameKey {
             // A keystroke in the box: the same accounts, narrowed.
             if var up = suggesting, up.tab == tab.id, up.spot != spot || up.typed != tab.fieldTyped {
                 up.spot = spot
@@ -62,10 +62,10 @@ extension Browser {
             }
             return
         }
-        looked = (tab.id, host, inTheClear, name, wide, code, fill)
-        lookedFrame = frameKey
+        credentials.looked = (tab.id, host, inTheClear, name, wide, code, fill)
+        credentials.lookedFrame = frameKey
         if case let .generate(field, needsAccount) = fill {
-            appleAsk += 1
+            credentials.appleAsk += 1
             suggesting = nil
             guard canGenerate(in: tab, host: host),
                   let origin = ApplePasswords.saveOrigin(for: tab.pageAddress) else { return }
@@ -75,18 +75,18 @@ extension Browser {
             // A nameless change has no new-account save path. Check that
             // the picker can offer an exact account before generating.
             guard tab.built?.window?.isKeyWindow == true else { return }
-            let ask = appleAsk, apple = applePasswords
+            let ask = credentials.appleAsk, apple = applePasswords
             Task { [weak self, weak tab] in
                 let names = await apple.logins(for: host, tab: list.tab, forSaving: true) { [weak self, weak tab] in
-                    self?.appleAsk == ask && tab?.built?.window?.isKeyWindow == true
+                    self?.credentials.appleAsk == ask && tab?.built?.window?.isKeyWindow == true
                 }
-                guard let self, let tab, appleAsk == ask, tab.id == activeID, tab.pageAddress == list.page,
+                guard let self, let tab, credentials.appleAsk == ask, tab.id == activeID, tab.pageAddress == list.page,
                       tab.built?.window?.isKeyWindow == true,
-                      looked?.fill == fill, canGenerate(in: tab, host: host),
+                      credentials.looked?.fill == fill, canGenerate(in: tab, host: host),
                       !ApplePasswords.updateAccounts(names, origin: origin).isEmpty else { return }
                 var ready = list
                 ready.shown = Date()
-                ready.spot = self.field?.spot ?? spot
+                ready.spot = self.credentials.field?.spot ?? spot
                 suggesting = ready
             }
             return
@@ -134,14 +134,14 @@ extension Browser {
         // The row already up under this box stays up while it is there.
         let offer: String? = {
             if let up = suggesting, up.tab == tab.id, let site = up.appleOffer, site == Vault.registrable(host) { return site }
-            return applePasswordsOffer.site(
+            return credentials.appleOffer.site(
                 for: .init(page: tab.pageAddress, privateTab: tab.shy, frameHost: tab.fieldFrameHost,
                            passwords: passwords, kept: known.count),
                 .init(appleOn: prefs.applePasswords, fills: prefs.fillsPasswords,
                       helper: ApplePasswordsOffer.benchHelper ?? ApplePasswordsOffer.helperHere,
                       testRun: Store.testing, benchAsks: ApplePasswordsOffer.benchAsks))
         }()
-        appleAsk += 1
+        credentials.appleAsk += 1
         // Asked only for the tab in front of you, in the window you are in.
         if let appleHost, apple.state == .paired, tab.built?.window?.isKeyWindow == true {
             lookUpApple(appleHost, in: tab, host: host, name: name, wide: wide)
@@ -192,7 +192,7 @@ extension Browser {
                                 appleOffer: offer, wide: wide,
                                 contacts: contacts, cards: cards, frame: targetFrame, box: box,
                                 page: contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress, typed: tab.fieldTyped)
-        if let offer { applePasswordsOffer.shown(on: offer) }
+        if let offer { credentials.appleOffer.shown(on: offer) }
     }
 
     private func canGenerate(in tab: Tab, host: String) -> Bool {
@@ -225,7 +225,7 @@ extension Browser {
     /// to connect. Otherwise it is a guess: this host's codes alone, and no
     /// row of its own for a box that may be something else.
     private func hangCodes(from tab: Tab, _ spot: CGRect, host: String, wide: Bool) {
-        appleAsk += 1
+        credentials.appleAsk += 1
         guard prefs.applePasswords, prefs.fillsPasswords,
               let appleHost = ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy)
         else {
@@ -250,13 +250,13 @@ extension Browser {
     /// Asks Apple's helper whose codes it keeps for the page, and hangs them
     /// from the box if the caret is still in it, on the same page.
     private func lookUpCodes(_ appleHost: String, in tab: Tab, host: String, wide: Bool) {
-        let ask = appleAsk
+        let ask = credentials.appleAsk
         Task { [weak self] in
             guard let keeper = self?.applePasswords else { return }
             let found = await keeper.codes(for: appleHost, tab: tab.id) { [weak self] in
-                self?.appleAsk == ask
+                self?.credentials.appleAsk == ask
             }
-            guard let self, ask == appleAsk, let field, field.tab == tab.id, field.code, tab.id == activeID,
+            guard let self, ask == credentials.appleAsk, let field = credentials.field, field.tab == tab.id, field.code, tab.id == activeID,
                   ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) == appleHost
             else { return }
             let codes = found.filter { ApplePasswords.codeBelongs($0.domain, to: appleHost, wide: wide) }
@@ -270,15 +270,15 @@ extension Browser {
     /// Asks Apple's helper for the names it keeps for the page, and adds
     /// them under the box if the caret is still in it, on the same page.
     private func lookUpApple(_ appleHost: String, in tab: Tab, host: String, name: Bool, wide: Bool) {
-        let ask = appleAsk
+        let ask = credentials.appleAsk
         Task { [weak self] in
             // A page that moves the caret from box to box queues no backlog:
             // a question the caret has already left is never sent.
             guard let keeper = self?.applePasswords else { return }
             let found = await keeper.logins(for: appleHost, tab: tab.id) { [weak self] in
-                self?.appleAsk == ask
+                self?.credentials.appleAsk == ask
             }
-            guard let self, ask == appleAsk, let field, field.tab == tab.id, tab.id == activeID,
+            guard let self, ask == credentials.appleAsk, let field = credentials.field, field.tab == tab.id, tab.id == activeID,
                   ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) == appleHost
             else { return }
             let mine = suggesting?.tab == tab.id ? suggesting?.logins ?? [] : []

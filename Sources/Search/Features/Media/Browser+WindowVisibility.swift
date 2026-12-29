@@ -31,7 +31,7 @@ extension Browser {
 
     func returnSpaceVideo() {
         if let id = floating, visibleTabIDs.contains(id) { land() }
-        if let id = pictured, visibleTabIDs.contains(id), !scrolledOut { unpicture() }
+        if let id = pictured, visibleTabIDs.contains(id), !playback.scrolledOut { unpicture() }
     }
 
     func finishSpaceFloat(_ request: UUID?, tab: Tab, system: Bool, frame: WKFrameInfo? = nil) -> Bool {
@@ -82,13 +82,13 @@ extension Browser {
         // The video stays in its page while the window is still in view on
         // any screen. Window managers may move it after Search loses focus.
         if let window, window.occlusionState.contains(.visible), !Self.windowAway(window) {
-            watchingAwayMove = true
+            playback.watchingAwayMove = true
             // Preserve playback in place when working on another display.
             let pointer = NSEvent.mouseLocation
             let pointerScreen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
             let windowScreen = window.screen
             if windowScreen == nil || pointerScreen == nil || windowScreen == pointerScreen {
-                awayWatch = NotificationCenter.default.addObserver(
+                playback.awayWatch = NotificationCenter.default.addObserver(
                     forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
                 ) { [weak self] _ in
                     MainActor.assumeIsolated { self?.awayWindowOccluded() }
@@ -110,12 +110,12 @@ extension Browser {
         guard let window else { return }
         let active = appActive ?? NSApp.isActive
         let parked = Self.windowParked(window)
-        let wasParked = windowWasParked
-        windowWasParked = parked
+        let wasParked = playback.windowWasParked
+        playback.windowWasParked = parked
         if !parked {
             windowVisibilityChanged(appActive: active)
         } else if !wasParked, window.isVisible, !window.isMiniaturized,
-                  prefs.floatsAway, spaceFloat.pending == nil, active || watchingAwayMove || liftedAway {
+                  prefs.floatsAway, spaceFloat.pending == nil, active || playback.watchingAwayMove || playback.liftedAway {
             // A workspace switch can give focus to another Search window.
             stopAwayWatch()
             liftAway(offscreen: true)
@@ -123,21 +123,21 @@ extension Browser {
     }
 
     private func liftAway(offscreen: Bool) {
-        if offscreen, liftedAway {
-            liftedOffscreen = true
+        if offscreen, playback.liftedAway {
+            playback.liftedOffscreen = true
             return
         }
         // Search can activate and leave again while the same video is out.
         guard !floater.showing, prefs.floatStyle != .system || !hasPictureInPicture else { return }
-        liftedAway = true
-        liftedOffscreen = offscreen
+        playback.liftedAway = true
+        playback.liftedOffscreen = offscreen
         lift(active, quietly: true, otherwise: otherPane)
     }
 
     func stopAwayWatch() {
-        watchingAwayMove = false
-        if let awayWatch { NotificationCenter.default.removeObserver(awayWatch) }
-        awayWatch = nil
+        playback.watchingAwayMove = false
+        if let awayWatch = playback.awayWatch { NotificationCenter.default.removeObserver(awayWatch) }
+        playback.awayWatch = nil
     }
 
     /// Back, and still on the tab it came from: into the tab again, once this
@@ -152,21 +152,21 @@ extension Browser {
     /// kept out while the window was away (#1886).
     func windowReturned(appActive: Bool? = nil) {
         let active = appActive ?? NSApp.isActive
-        guard liftedAway, active, !Self.windowAway(window) else { return }
+        guard playback.liftedAway, active, !Self.windowAway(window) else { return }
         // Activation can come from another window while this one is still covered.
-        if liftedOffscreen, window?.occlusionState.contains(.visible) != true { return }
+        if playback.liftedOffscreen, window?.occlusionState.contains(.visible) != true { return }
         returnLiftedAway()
     }
 
     func windowVisibilityChanged(appActive: Bool? = nil) {
         // A window can move back onto the display while still covered.
-        guard liftedAway, window?.occlusionState.contains(.visible) == true else { return }
+        guard playback.liftedAway, window?.occlusionState.contains(.visible) == true else { return }
         windowReturned(appActive: appActive)
     }
 
     private func returnLiftedAway() {
-        defer { liftedAway = false }
-        if liftedAway, let id = floating, id == activeID { land() }
-        if liftedAway, let id = pictured, id == activeID, !scrolledOut { unpicture() }
+        defer { playback.liftedAway = false }
+        if playback.liftedAway, let id = floating, id == activeID { land() }
+        if playback.liftedAway, let id = pictured, id == activeID, !playback.scrolledOut { unpicture() }
     }
 }

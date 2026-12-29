@@ -49,7 +49,7 @@ final class OneWindowGlideTests: XCTestCase {
         let next = try XCTUnwrap(OneWindow.head(of: a))
         opened.append(next)
         XCTAssertTrue(next !== a && next.profileID == Spaces.profile(of: to) && next.spaceID == to, "switched at once")
-        XCTAssertEqual(next.spaceStep, back ? -1 : 1, "the profile after from the right, the one before from the left")
+        XCTAssertEqual(next.spaceMotion.step, back ? -1 : 1, "the profile after from the right, the one before from the left")
         return next
     }
 

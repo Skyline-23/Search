@@ -30,7 +30,7 @@ struct SplitStage: View {
 
     var body: some View {
         // The page of a space on its way in, already (Browser.pageAhead).
-        let ahead = browser.pageAhead
+        let ahead = browser.spaceMotion.pageAhead
         let split = ahead == nil ? browser.activeSplit : nil
         let shown: [Tab] = ahead.map { [$0] }
             ?? split.map { pair in pair.tabs.compactMap { id in browser.tabs.first { $0.id == id } } }

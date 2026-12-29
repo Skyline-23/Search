@@ -39,7 +39,7 @@ extension Browser {
         if launching, let url = Address.url(from: typed),
            ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false {
             dismiss()
-            launchDraft = ""
+            typing.draft = ""
             bookmark(url, title: url.host() ?? url.absoluteString)
             return
         }

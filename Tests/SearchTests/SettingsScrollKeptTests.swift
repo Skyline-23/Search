@@ -69,18 +69,18 @@ final class SettingsScrollKeptTests: XCTestCase {
         let settings = browser.show(InternalPage(.settings, "privacy"))
         let other = UUID()
         for id in [settings.id, other] {
-            browser.settingsQueries[id] = "find"
-            browser.settingsAdvanced[id] = [.privacy]
+            browser.tabSettings.queries[id] = "find"
+            browser.tabSettings.advanced[id] = [.privacy]
             for page in [SettingsPanel.Page.privacy, .tabs] {
-                browser.settingsScrolls[SettingsPanel.scrollKey(tab: id, page: page)] = 100
+                browser.tabSettings.scrolls[SettingsPanel.scrollKey(tab: id, page: page)] = 100
             }
         }
         browser.select(first)
-        XCTAssertEqual(browser.settingsQueries[settings.id], "find")
+        XCTAssertEqual(browser.tabSettings.queries[settings.id], "find")
         browser.close(settings)
-        XCTAssertEqual(browser.settingsQueries, [other: "find"])
-        XCTAssertEqual(browser.settingsAdvanced, [other: [.privacy]])
-        XCTAssertEqual(browser.settingsScrolls, [
+        XCTAssertEqual(browser.tabSettings.queries, [other: "find"])
+        XCTAssertEqual(browser.tabSettings.advanced, [other: [.privacy]])
+        XCTAssertEqual(browser.tabSettings.scrolls, [
             SettingsPanel.scrollKey(tab: other, page: .privacy): 100,
             SettingsPanel.scrollKey(tab: other, page: .tabs): 100
         ])
@@ -122,7 +122,7 @@ final class SettingsScrollKeptTests: XCTestCase {
         scroll.reflectScrolledClipView(scroll.contentView)
         try await Task.sleep(for: .milliseconds(100))
         let key = SettingsPanel.scrollKey(tab: settings.id, page: .privacy)
-        XCTAssertEqual(browser.settingsScrolls[key] ?? -1, down, accuracy: 1)
+        XCTAssertEqual(browser.tabSettings.scrolls[key] ?? -1, down, accuracy: 1)
 
         browser.select(page)
         try await settle()

@@ -2293,7 +2293,7 @@ final class Bench {
                 MainActor.assumeIsolated {
                     if landed == nil, browser.spaceID != from { landed = ms(now) }
                     // The new space's page on the stage ahead of its rows (a slide), or with them.
-                    if ahead == nil, browser.pageAhead != nil || landed != nil { ahead = ms(now) }
+                    if ahead == nil, browser.spaceMotion.pageAhead != nil || landed != nil { ahead = ms(now) }
                     if landed != nil, page == nil, let web = browser.active?.built, web.window === browser.window,
                        !web.isHiddenOrHasHiddenAncestor {
                         page = ms(now)
@@ -2410,7 +2410,7 @@ final class Bench {
             func step(_ n: Int) {
                 guard n < steps else {
                     // Where the rows coming in were drawn, as the fingers let go.
-                    let previews = browser.mapScrolled
+                    let previews = browser.spaceMotion.mapScrolled
                     SpaceSwipe.shared.ended()
                     done { passes in
                         answer(["landed": browser.spaceID != from, "space": browser.space.name,
@@ -2532,7 +2532,7 @@ final class Bench {
             // The look a window's wash draws most of: its colour's number,
             // 0 for none, 99 for a gradient.
             let drawn = { (b: Browser) -> Double in
-                let look = b.washMix.now.map { $0.amount >= 0.5 ? $0.toward : $0.from } ?? b.chromeWash
+                let look = b.spaceMotion.washMix.now.map { $0.amount >= 0.5 ? $0.toward : $0.from } ?? b.chromeWash
                 switch look {
                 case .colour(let n)?: return Double(n)
                 case .gradient?: return 99
@@ -2540,7 +2540,7 @@ final class Bench {
                 }
             }
             // How much of the Home background lies behind a window's chrome.
-            let home = { (b: Browser) -> Double in b.washMix.now?.homeShare ?? (b.homeBehindChrome ? 1 : 0) }
+            let home = { (b: Browser) -> Double in b.spaceMotion.washMix.now?.homeShare ?? (b.homeBehindChrome ? 1 : 0) }
             let sampler = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in
                 MainActor.assumeIsolated {
                     // Then the colour drawn: the space the wash is of, and
@@ -2548,9 +2548,9 @@ final class Bench {
                     // is first worn by and how far from the one to the other
                     // (-1 for no mix).
                     let worn = { (look: SpaceLook?) -> Double in Double(browser.spaces.firstIndex { $0.look == look } ?? -1) }
-                    let mix = browser.washMix.now
+                    let mix = browser.spaceMotion.washMix.now
                     samples.append([CACurrentMediaTime() - began, Double(browser.spaceSwipe),
-                                    Double(index(browser.spaceID)), Double(index(browser.spaceComing)),
+                                    Double(index(browser.spaceID)), Double(index(browser.spaceMotion.coming)),
                                     Double(index(browser.washSpace.id)), mix.map { worn($0.from) } ?? -1,
                                     mix.map { worn($0.toward) } ?? -1, mix.map { Double($0.amount) } ?? -1,
                                     drawn(browser), Browsers.front === browser ? 1 : 0, Browsers.front.map(drawn) ?? -1,
@@ -3063,8 +3063,8 @@ final class Bench {
                     "ending": browser.ending ?? "",
                     // ⌘K's line when it has no page to offer.
                     "note": browser.switcherNote ?? "",
-                    "asked": browser.suggester.asked, "cancelled": browser.suggester.cancelled,
-                    "tooSlow": browser.suggester.tooSlow,
+                    "asked": browser.typing.suggester.asked, "cancelled": browser.typing.suggester.cancelled,
+                    "tooSlow": browser.typing.suggester.tooSlow,
                     "on": browser.prefs.engineSuggests, "shy": browser.active?.shy ?? false,
                     "address": browser.active?.address?.absoluteString ?? "",
                     "pending": browser.active?.pending?.absoluteString ?? "",
@@ -4493,7 +4493,7 @@ final class Bench {
                 ApplePasswordsOffer.benchAsks = on
             }
             if let on = request["helper"] as? Bool { ApplePasswordsOffer.benchHelper = on }
-            if request["forget"] as? Bool == true { browser.applePasswordsOffer.forget(); browser.prefs.applePasswords = false }
+            if request["forget"] as? Bool == true { browser.credentials.appleOffer.forget(); browser.prefs.applePasswords = false }
             if let site = request["show"] as? String, let tab = browser.activeID {
                 browser.testOffer(on: tab, site: site, age: request["age"] as? Double ?? 1)
             }
@@ -4517,7 +4517,7 @@ final class Bench {
             if request["drop"] as? Bool == true { browser.testOffer(on: nil) }
             if request["use"] as? Bool == true { browser.useApplePasswords() }
             if request["never"] as? Bool == true { browser.neverOfferApplePasswords() }
-            let offer = browser.applePasswordsOffer
+            let offer = browser.credentials.appleOffer
             answer([
                 "open": browser.suggesting?.appleOpen ?? false,
                 "asks": ApplePasswordsOffer.benchAsks,
@@ -6449,7 +6449,7 @@ final class Bench {
             default: break
             }
             answer(["asked": ClientCertificates.askedInTest, "chosen": ClientCertificates.chosen.keys.map { String($0.split(separator: " ").last ?? "") }.sorted(),
-                    "open": browser.certificateAsks.filter(\.open).count])
+                    "open": browser.prompts.certificateAsks.filter(\.open).count])
 
         case "fold":
             // The strip or the column as it comes out over the page once
@@ -7243,7 +7243,7 @@ final class Bench {
                 // each look by name ("None", a colour, or "Gradient"), and
                 // how far from the one to the other.
                 "mix": { () -> Any in
-                    guard let now = browser.washMix.now else { return "" }
+                    guard let now = browser.spaceMotion.washMix.now else { return "" }
                     func name(_ look: SpaceLook?) -> String {
                         switch look {
                         case .colour(let colour)?: return Spaces.colourNames.indices.contains(colour) ? Spaces.colourNames[colour] : "\(colour)"
@@ -8235,7 +8235,7 @@ final class Bench {
                 ["tab": short(question.tab), "host": question.host, "message": question.message,
                  "kind": { switch question.kind { case .alert: "alert"; case .confirm: "confirm"; case .prompt: "prompt" } }()]
             },
-            "held": browser.heldDialogs.mapValues(\.count).reduce(into: [String: Int]()) { out, entry in
+            "held": browser.prompts.heldDialogs.mapValues(\.count).reduce(into: [String: Int]()) { out, entry in
                 if let tab = browser.tabs.first(where: { $0.id == entry.key }) { out[Bench.short(tab)] = entry.value }
                 // A peek hidden behind another tab waits too (see Browser.ask).
                 if entry.key == browser.peekTab?.id { out["peek"] = entry.value }

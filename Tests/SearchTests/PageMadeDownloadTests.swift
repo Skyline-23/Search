@@ -59,7 +59,7 @@ final class PageMadeDownloadTests: XCTestCase {
         XCTAssertEqual(try names("downloads"), ["statement 2.txt", "statement.txt"])
         for keep in browser.loot.kept { XCTAssertEqual(try Data(contentsOf: keep.url).count, 166_000) }
         XCTAssertTrue(browser.fetches.entries.isEmpty)
-        XCTAssertTrue(browser.stagedDownloads.isEmpty)
+        XCTAssertTrue(browser.transfers.staged.isEmpty)
         XCTAssertEqual(leftBehind(), [])
     }
 
@@ -89,7 +89,7 @@ final class PageMadeDownloadTests: XCTestCase {
         XCTAssertEqual(asked, 1)
         XCTAssertEqual(browser.announcement, "Download failed")
         XCTAssertTrue(browser.loot.kept.isEmpty)
-        XCTAssertTrue(browser.downloading.isEmpty)
+        XCTAssertTrue(browser.transfers.active.isEmpty)
         XCTAssertEqual(leftBehind(), [])
     }
 
@@ -100,7 +100,7 @@ final class PageMadeDownloadTests: XCTestCase {
         window.contentView = shy.web
         try await wait { shy.committed == self.server.url("/page") && !shy.loading }
         try await save("private.txt", in: shy)
-        try await wait { (try? self.names("downloads")) == ["private.txt"] && self.browser.downloading.isEmpty }
+        try await wait { (try? self.names("downloads")) == ["private.txt"] && self.browser.transfers.active.isEmpty }
         XCTAssertTrue(browser.loot.kept.isEmpty)
         XCTAssertEqual(leftBehind(), [])
     }

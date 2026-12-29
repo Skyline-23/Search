@@ -164,8 +164,8 @@ enum SiteCardPanel {
 
     static func follow(_ browser: Browser, anchor field: NSView) {
         anchor = field
-        guard browser.siteCardWatch == nil else { return }
-        browser.siteCardWatch = browser.$editingTab.combineLatest(browser.$tabDraft)
+        guard browser.tabEditor.siteCardWatch == nil else { return }
+        browser.tabEditor.siteCardWatch = browser.$editingTab.combineLatest(browser.$tabDraft)
             .receive(on: DispatchQueue.main)
             .sink { [weak browser] editing, draft in
                 MainActor.assumeIsolated {
@@ -177,7 +177,7 @@ enum SiteCardPanel {
                         // The edit began: the card comes up under the field once it
                         // is in its window.
                         original = draft
-                        if browser.tabEditCard { place(tab, browser, tries: 0) }
+                        if browser.tabEditor.useCard { place(tab, browser, tries: 0) }
                     } else if draft != original {
                         // Typing somewhere else: the card was about the page you are on.
                         hide()

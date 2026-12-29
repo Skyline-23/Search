@@ -119,7 +119,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
     private func browser() -> Browser {
         let link = StandInLink()
         let browser = Browser(testAppleLink: link)
-        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
+        browser.credentials.appleOffer = ApplePasswordsOffer(store: store)
         browser.applePasswords.standIn = link
         return browser
     }
@@ -131,7 +131,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
         let tab = UUID()
         browser.testOffer(on: tab, site: "example.com")
         XCTAssertEqual(browser.suggesting?.appleOffer, "example.com")
-        XCTAssertEqual(browser.applePasswordsOffer.offered, ["example.com"])
+        XCTAssertEqual(browser.credentials.appleOffer.offered, ["example.com"])
         browser.useApplePasswords()
         XCTAssertNil(browser.suggesting)
         XCTAssertTrue(browser.prefs.applePasswords, "the switch is on")
@@ -139,7 +139,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
         try await settle { (browser.applePasswords.standIn as? StandInLink)?.starts == 1 }
         // Taken, not ignored.
         XCTAssertEqual(store.integer(forKey: ApplePasswordsOffer.unansweredKey), 0)
-        XCTAssertFalse(browser.applePasswordsOffer.retired)
+        XCTAssertFalse(browser.credentials.appleOffer.retired)
     }
 
     func testAClickTooSoonIsNotAChoice() {
@@ -151,7 +151,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
         browser.neverOfferApplePasswords()
         XCTAssertNotNil(browser.suggesting?.appleOffer)
         XCTAssertFalse(browser.prefs.applePasswords)
-        XCTAssertFalse(browser.applePasswordsOffer.retired)
+        XCTAssertFalse(browser.credentials.appleOffer.retired)
     }
 
     func testTheCrossInTheList() {
@@ -174,9 +174,9 @@ final class ApplePasswordsOfferTests: XCTestCase {
         XCTAssertEqual(store.integer(forKey: ApplePasswordsOffer.unansweredKey), 1)
         browser.testOffer(on: UUID(), site: "bank.test")
         browser.testOffer(on: nil)
-        XCTAssertTrue(browser.applePasswordsOffer.retired)
-        XCTAssertNil(browser.applePasswordsOffer.site(for: field(URL(string: "https://third.test/")), person))
-        XCTAssertEqual(browser.applePasswordsOffer.offered, ["bank.test", "example.com"])
+        XCTAssertTrue(browser.credentials.appleOffer.retired)
+        XCTAssertNil(browser.credentials.appleOffer.site(for: field(URL(string: "https://third.test/")), person))
+        XCTAssertEqual(browser.credentials.appleOffer.offered, ["bank.test", "example.com"])
     }
 
     private func settle(_ done: () -> Bool) async throws {

@@ -67,7 +67,7 @@ final class DownloadLifecycleTests: XCTestCase {
         if let browser {
             for entry in browser.fetches.entries { browser.cancelDownload(entry) }
             try? await waitUntil {
-                browser.fetches.entries.isEmpty && browser.downloading.isEmpty
+                browser.fetches.entries.isEmpty && browser.transfers.active.isEmpty
             }
             if let page { browser.close(page) }
             browser.loot.forgetAll()
@@ -305,7 +305,7 @@ final class DownloadLifecycleTests: XCTestCase {
 
         browser.forgetDownloads(of: store)
         try await waitUntil {
-            !browser.fetches.entries.contains { $0.id == id } && browser.downloading.isEmpty
+            !browser.fetches.entries.contains { $0.id == id } && browser.transfers.active.isEmpty
         }
 
         XCTAssertNil(entry.store, "a forgotten store is still kept by its row")
@@ -322,7 +322,7 @@ final class DownloadLifecycleTests: XCTestCase {
         browser.cancelDownload(entry)
         browser.cancelDownload(entry)
         try await waitUntil {
-            !browser.fetches.entries.contains { $0.id == id } && browser.downloading.isEmpty
+            !browser.fetches.entries.contains { $0.id == id } && browser.transfers.active.isEmpty
         }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
@@ -370,7 +370,7 @@ final class DownloadLifecycleTests: XCTestCase {
         _ = try XCTUnwrap(started, "WebKit didn't start /private.bin")
         XCTAssertEqual(browser.gauge.started, before + 1, "a private download puts up the ring, so it pulses too")
         XCTAssertTrue(browser.fetches.entries.isEmpty)
-        try await waitUntil { fixture.completed("/private.bin") == 1 && browser.downloading.isEmpty }
+        try await waitUntil { fixture.completed("/private.bin") == 1 && browser.transfers.active.isEmpty }
     }
 
     func testThePulseHoldsStillUnderReduceMotionAndNeverHasNoLength() {
@@ -419,7 +419,7 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertTrue(browser.fetches.entries.isEmpty)
 
         try await waitUntil {
-            fixture.completed("/private.bin") == 1 && browser.downloading.isEmpty
+            fixture.completed("/private.bin") == 1 && browser.transfers.active.isEmpty
         }
         XCTAssertTrue(browser.fetches.entries.isEmpty)
         XCTAssertTrue(browser.loot.kept.isEmpty)

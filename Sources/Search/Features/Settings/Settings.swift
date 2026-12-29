@@ -149,24 +149,24 @@ struct SettingsPanel: View {
             if asTab { tabbed } else { card }
         }
         .onChange(of: browser.settingsFind) { _, _ in
-            if let tabID, browser.settingsQueries[tabID] == nil, found == nil { query = "" }
+            if let tabID, browser.tabSettings.queries[tabID] == nil, found == nil { query = "" }
             finding = true
         }
         // Find a setting takes the keys as Settings opens, as System
         // Settings' search does: type a setting's name at once (#1611).
         // A turn later, once the tab has taken the window's keys.
         .onAppear {
-            if let found { query = found } else if let tabID, let kept = browser.settingsQueries[tabID] { query = kept }
+            if let found { query = found } else if let tabID, let kept = browser.tabSettings.queries[tabID] { query = kept }
             DispatchQueue.main.async { finding = true }
         }
         .onChange(of: query) { _, words in
-            if let tabID { browser.settingsQueries[tabID] = words.isEmpty ? nil : words }
+            if let tabID { browser.tabSettings.queries[tabID] = words.isEmpty ? nil : words }
         }
         // Advanced open in a tab stays open when the tab is gone back to,
         // so the place kept in it is still there.
-        .onAppear { if let tabID, let kept = browser.settingsAdvanced[tabID] { advancedOpen.formUnion(kept) } }
+        .onAppear { if let tabID, let kept = browser.tabSettings.advanced[tabID] { advancedOpen.formUnion(kept) } }
         .onChange(of: advancedOpen) { _, open in
-            if let tabID { browser.settingsAdvanced[tabID] = open.isEmpty ? nil : open }
+            if let tabID { browser.tabSettings.advanced[tabID] = open.isEmpty ? nil : open }
         }
         .onAppear { if page == .whatsNew { sawNews() } }
         .onChange(of: page) { _, page in if page == .whatsNew { sawNews() } }
@@ -2685,8 +2685,8 @@ private struct SettingsScrollKept: ViewModifier {
     func body(content: Content) -> some View {
         // Always there, so a key coming or going never makes the section
         // a new view (it would lose its place, and its state, itself).
-        content.scrollKept(goingTo ? nil : key.flatMap { browser.settingsScrolls[$0] }) { offset in
-            if let key { browser.settingsScrolls[key] = offset }
+        content.scrollKept(goingTo ? nil : key.flatMap { browser.tabSettings.scrolls[$0] }) { offset in
+            if let key { browser.tabSettings.scrolls[key] = offset }
         }
     }
 }

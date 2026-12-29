@@ -20,7 +20,7 @@ final class ClosedRowKeyTests: XCTestCase {
             let tab = browser.open(url, foreground: true)
             XCTAssertNotEqual(browser.rowKey(tab), key)
             browser.close(tab)
-            XCTAssertNil(browser.rowKeys[tab.id])
+            XCTAssertNil(browser.spaceMotion.rowKeys[tab.id])
         }
         XCTAssertEqual(browser.rowKey(first), key)
     }

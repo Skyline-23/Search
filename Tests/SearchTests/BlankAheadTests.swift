@@ -20,7 +20,7 @@ final class BlankAheadTests: XCTestCase {
             XCTAssertEqual(browser.arrivingRow(other).active, drawn.active, "the same tab each time it is drawn")
             browser.switchSpace(to: other)
             XCTAssertEqual(browser.activeID, drawn.active, "landed on the tab that was drawn")
-            XCTAssertNil(browser.blanksAhead[other])
+            XCTAssertNil(browser.spaceMotion.blanksAhead[other])
         }
     }
 
@@ -30,15 +30,15 @@ final class BlankAheadTests: XCTestCase {
             for id in [removed, kept] {
                 browser.parked[id] = Parked(tabs: [], active: nil)
                 _ = browser.arrivingRow(id)
-                browser.mapScrolled[id] = 42
+                browser.spaceMotion.mapScrolled[id] = 42
             }
-            let preview = browser.blanksAhead[kept]
-            XCTAssertNotNil(browser.blanksAhead[removed])
+            let preview = browser.spaceMotion.blanksAhead[kept]
+            XCTAssertNotNil(browser.spaceMotion.blanksAhead[removed])
             browser.forget(space: removed)
-            XCTAssertNil(browser.blanksAhead[removed])
-            XCTAssertNil(browser.mapScrolled[removed])
-            XCTAssertTrue(browser.blanksAhead[kept] === preview)
-            XCTAssertEqual(browser.mapScrolled[kept], 42)
+            XCTAssertNil(browser.spaceMotion.blanksAhead[removed])
+            XCTAssertNil(browser.spaceMotion.mapScrolled[removed])
+            XCTAssertTrue(browser.spaceMotion.blanksAhead[kept] === preview)
+            XCTAssertEqual(browser.spaceMotion.mapScrolled[kept], 42)
         }
     }
 
@@ -51,7 +51,7 @@ final class BlankAheadTests: XCTestCase {
             let drawn = browser.arrivingRow(other)
             XCTAssertEqual(drawn.tabs.map(\.id), [tab.id])
             XCTAssertEqual(drawn.active, tab.id)
-            XCTAssertNil(browser.blanksAhead[other])
+            XCTAssertNil(browser.spaceMotion.blanksAhead[other])
         }
     }
 
@@ -63,10 +63,10 @@ final class BlankAheadTests: XCTestCase {
             let settings = Tab()
             settings.show(InternalPage(.settings))
             browser.parked[other] = Parked(tabs: [settings], active: settings.id)
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
             browser.showAhead(other)
-            XCTAssertTrue(browser.pageAhead === settings)
-            XCTAssertEqual(browser.aheadDrawn.value, start, "no New Tab fade halfway to Settings")
+            XCTAssertTrue(browser.spaceMotion.pageAhead === settings)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start, "no New Tab fade halfway to Settings")
             XCTAssertEqual(browser.spaceID, home)
         }
     }
@@ -85,15 +85,15 @@ final class BlankAheadTests: XCTestCase {
             browser.parked[other] = Parked(tabs: [web], active: web.id)
             let line = AddressLine(browser: browser)
             let pane = AddressLine(browser: browser, tab: home)
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
 
             browser.showAhead(other)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1)
             XCTAssertTrue(line.displayedTab === web)
             XCTAssertTrue(pane.displayedTab === home)
             XCTAssertTrue(browser.active === home)
             browser.showAhead(browser.spaceID)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 2)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 2)
             XCTAssertTrue(line.displayedTab === home)
         }
     }
@@ -111,11 +111,11 @@ final class BlankAheadTests: XCTestCase {
             browser.parked[other] = Parked(tabs: [settings], active: settings.id)
             browser.parked[last] = Parked(tabs: [web], active: web.id)
 
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
             browser.showAhead(other)
-            XCTAssertEqual(browser.aheadDrawn.value, start)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start)
             browser.showAhead(last)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1)
             XCTAssertTrue(AddressLine(browser: browser).displayedTab === web)
         }
     }
@@ -143,10 +143,10 @@ final class BlankAheadTests: XCTestCase {
 
             browser.showAhead(home)
             XCTAssertTrue(AddressLine(browser: browser).displayedTab === web)
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
             browser.showAhead(browser.spaceID)
-            XCTAssertNil(browser.pageAhead)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1)
             XCTAssertTrue(AddressLine(browser: browser).displayedTab === left)
         }
     }
@@ -184,9 +184,9 @@ final class BlankAheadTests: XCTestCase {
             browser.parked[last] = Parked(tabs: [left, right], active: left.id, splits: [split])
 
             browser.showAhead(other)
-            XCTAssertEqual(browser.pageAhead?.isBlank, true)
+            XCTAssertEqual(browser.spaceMotion.pageAhead?.isBlank, true)
             browser.showAhead(last)
-            XCTAssertNil(browser.pageAhead)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
             XCTAssertTrue(AddressLine(browser: browser).displayedTab === browser.active)
         }
     }
@@ -197,17 +197,17 @@ final class BlankAheadTests: XCTestCase {
             let web = browser.active
             web?.setAddressOptimistically(URL(string: "https://example.org")!)
             browser.parked[other] = Parked(tabs: [], active: nil)
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
             browser.showAhead(other)
-            XCTAssertEqual(browser.pageAhead?.isBlank, true)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertEqual(browser.spaceMotion.pageAhead?.isBlank, true)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1)
             XCTAssertTrue(browser.active === web)
             XCTAssertFalse(browser.fieldShowing)
             browser.showAhead(other)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1)
             browser.showAhead(browser.spaceID)
-            XCTAssertNil(browser.pageAhead)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 2)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 2)
             XCTAssertTrue(browser.active === web)
         }
     }
@@ -224,15 +224,15 @@ final class BlankAheadTests: XCTestCase {
             let last = browser.spaces[2].id
             browser.parked[other] = Parked(tabs: [web], active: web.id)
             browser.parked[last] = Parked(tabs: [], active: nil)
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
             browser.showAhead(other)
-            XCTAssertTrue(browser.pageAhead === web)
+            XCTAssertTrue(browser.spaceMotion.pageAhead === web)
             XCTAssertNil(web.built)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 1)
             browser.showAhead(last)
-            XCTAssertNil(browser.pageAhead)
+            XCTAssertNil(browser.spaceMotion.pageAhead)
             XCTAssertTrue(browser.active === blank)
-            XCTAssertEqual(browser.aheadDrawn.value, start + 2)
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start + 2)
         }
     }
 
@@ -241,10 +241,10 @@ final class BlankAheadTests: XCTestCase {
             let other = browser.spaces[1].id
             browser.parked[other] = Parked(tabs: [], active: nil)
             XCTAssertEqual(browser.active?.isBlank, true)
-            let start = browser.aheadDrawn.value
+            let start = browser.spaceMotion.aheadDrawn.value
             browser.showAhead(other)
-            XCTAssertEqual(browser.aheadDrawn.value, start)
-            XCTAssertNil(browser.pageAhead, "drawn the same, its field with it")
+            XCTAssertEqual(browser.spaceMotion.aheadDrawn.value, start)
+            XCTAssertNil(browser.spaceMotion.pageAhead, "drawn the same, its field with it")
         }
     }
 
@@ -258,7 +258,7 @@ final class BlankAheadTests: XCTestCase {
         let oldSpaces = browser.spaces
         defer {
             // Unclaimed previews live outside the parked rows closed by closeAll().
-            for tab in browser.blanksAhead.values { tab.close() }
+            for tab in browser.spaceMotion.blanksAhead.values { tab.close() }
             browser.closeAll()
             browser.prefs.usesSpaces = oldUsesSpaces
             browser.spaces = oldSpaces

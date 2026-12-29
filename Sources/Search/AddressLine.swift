@@ -156,10 +156,10 @@ struct AddressLine: View {
 
     /// A split pane keeps its own address. The shared line follows the
     /// page already in view, even before its space takes the keys.
-    var displayedTab: Tab? { tab ?? browser.pageAhead ?? browser.active }
+    var displayedTab: Tab? { tab ?? browser.spaceMotion.pageAhead ?? browser.active }
 
     var body: some View {
-        SwipeSided(side: browser.aheadDrawn) { _ in
+        SwipeSided(side: browser.spaceMotion.aheadDrawn) { _ in
             ZStack {
                 if let shown = displayedTab {
                     Shown(browser: browser, prefs: browser.prefs, tab: shown, pane: tab != nil,

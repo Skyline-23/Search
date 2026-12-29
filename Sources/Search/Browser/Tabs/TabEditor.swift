@@ -1,0 +1,21 @@
+import Combine
+import Foundation
+
+/// The editable tab can differ from the selected one, especially while a menu or
+/// delayed double click is pending.
+@MainActor
+final class TabEditor {
+    // These follow the edit across replacement fields. Keep them with
+    // this browser so a later window cannot inherit a stale subscription.
+    var offersWatch: AnyCancellable?
+    var siteCardWatch: AnyCancellable?
+    /// The address the edit began with: nothing is offered for that.
+    var original = ""
+    /// Whether this edit brings the site card under the field: not for a
+    /// click with Settings › "Clicking the tab you're on edits its address
+    /// only" on; always for Site Information… (SiteCardPanel.follow).
+    var useCard = true
+    /// A click on the tab you're on, waiting out the double-click time while
+    /// Double click to rename could still make it a rename.
+    var pendingClick: DispatchWorkItem?
+}

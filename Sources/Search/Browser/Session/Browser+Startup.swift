@@ -61,10 +61,10 @@ extension Browser {
             // The window's line is read only here, where the space on screen
             // can't say who holds the shared pages: one with its own sign-ins.
             if sharesPinPages(in: spaceID) {
-                sharedPinOwner = spaceID
+                spaceMotion.sharedPinOwner = spaceID
             } else if let owner = (record ?? Browsers.read().first)?.sharedPinOwner,
                       spaces.contains(where: { $0.id == owner }), sharesPinPages(in: owner) {
-                sharedPinOwner = owner
+                spaceMotion.sharedPinOwner = owner
             }
         }
         restoreSession()
@@ -101,10 +101,10 @@ extension Browser {
         // is already there, or going with the page's request.
         NotificationCenter.default.publisher(for: Passkeys.offeredChanged)
             .sink { [weak self] note in
-                guard let self, let web = note.object as? WKWebView, let field, let tab = tab(for: web),
+                guard let self, let web = note.object as? WKWebView, let field = credentials.field, let tab = tab(for: web),
                       tab.id == field.tab
                 else { return }
-                looked = nil
+                credentials.looked = nil
                 hang(from: tab, field.spot, passwords: field.passwords, name: field.name, code: field.code)
             }
             .store(in: &bag)

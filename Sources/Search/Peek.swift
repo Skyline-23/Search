@@ -86,7 +86,7 @@ extension Browser {
         if !inFront { putAwayPeekField() }
         // Its page crashed while it was hidden (pageProcessEnded): back now.
         if inFront, top.stale { top.revive() }
-        if inFront, let held = heldDialogs.removeValue(forKey: top.id) {
+        if inFront, let held = prompts.heldDialogs.removeValue(forKey: top.id) {
             DispatchQueue.main.async { held.forEach { $0.present() } }
         }
     }
@@ -315,7 +315,7 @@ extension Browser {
     /// A peeked page let go for good: its questions, capture, any display,
     /// and the page itself. The panel's state is the caller's.
     func closePeekPage(_ page: Tab) {
-        heldDialogs.removeValue(forKey: page.id)?.forEach { $0.dismiss() }
+        prompts.heldDialogs.removeValue(forKey: page.id)?.forEach { $0.dismiss() }
         dropCertificateAsks(for: page.id)
         settleCapture(for: page)
         if let web = page.built { cancelDisplay(for: web) }

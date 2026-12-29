@@ -47,7 +47,7 @@ extension Browser {
     /// none, or the closed window's would come back there.
     func becomePrimary() {
         takeFiles()
-        Store.settings.set(spaceID.uuidString, forKey: "space.current")
+        defaults.set(spaceID.uuidString, forKey: "space.current")
         // SwiftUI's window, opened next launch, comes back where this one is.
         window?.saveFrame(usingName: Browsers.sceneID)
     }
@@ -77,8 +77,8 @@ extension Browser {
 
     /// Its window closed for good, with others open: every page let go.
     func closeAll() {
-        fieldQuery.cancel()
-        tabQuery.cancel()
+        typing.query.cancel()
+        typing.tabQuery.cancel()
         // Before it stops being one of the windows listing the same tabs.
         handOffLivePages()
         retired = true
@@ -89,8 +89,8 @@ extension Browser {
         pressure = nil
         cancelDisplay()
         cancelCapture()
-        for questions in heldDialogs.values { questions.forEach { $0.dismiss() } }
-        heldDialogs = [:]
+        for questions in prompts.heldDialogs.values { questions.forEach { $0.dismiss() } }
+        prompts.heldDialogs = [:]
         dropQuestions()
         if floating != nil { land(covering: false) }
         if pictured != nil { unpicture() }

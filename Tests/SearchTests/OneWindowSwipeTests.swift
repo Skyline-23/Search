@@ -96,7 +96,7 @@ final class OneWindowSwipeTests: XCTestCase {
         let front = try XCTUnwrap(OneWindow.head(of: window))
         XCTAssertEqual(front.profileID, next.id)
         XCTAssertEqual(front.spaceID, next.home)
-        XCTAssertEqual(front.spaceStep, 1)
+        XCTAssertEqual(front.spaceMotion.step, 1)
         XCTAssertEqual(front.spaceSwipe, SpaceSwipe.page(front) * SpaceSwipe.profileGap,
                        "out to the side, to glide in")
     }

@@ -1109,7 +1109,7 @@ enum Browsers {
     static func record(of browser: Browser, rows: Bool, keeping: Bool = false) -> WindowRecord {
         var record = browser.record
         record.sharedPinOwner = browser.prefs.reusesSharedPins
-            ? browser.sharedPinOwner : nil
+            ? browser.spaceMotion.sharedPinOwner : nil
         record.space = browser.spaceID
         // Its own frame, never the full-screen size a fit gave it meanwhile.
         if let window = browser.window { record.frame = NSStringFromRect(OneWindow.ownFrame(of: window)) }

@@ -231,24 +231,24 @@ extension Browser {
         }
         // Cancelled on this page already: nothing more on it asks again,
         // from that site or any other.
-        if certificateDeclined.contains(tab.id) {
+        if prompts.certificateDeclined.contains(tab.id) {
             return completionHandler(.useCredential, nil)
         }
         // One question per tab at a time. The same site again waits for the
         // same answer; another site gets nothing rather than a second sheet.
-        if let asking = certificateAsks.first(where: { $0.tab == tab.id && $0.open }) {
+        if let asking = prompts.certificateAsks.first(where: { $0.tab == tab.id && $0.open }) {
             return asking.site == site ? asking.join(completionHandler) : completionHandler(.useCredential, nil)
         }
         let question = CertificateAsk(tab: tab.id, site: site, reply: completionHandler)
-        certificateAsks.append(question)
+        prompts.certificateAsks.append(question)
         let tabID = tab.id
         // nil: nothing sent; `refused` when it was you who said no.
         let finish: (ClientIdentity?, Bool) -> Void = { [weak self, weak question] picked, refused in
             let ask = question
             guard let self, let ask, ask.open else { return }
-            self.certificateAsks.removeAll { $0 === ask }
+            self.prompts.certificateAsks.removeAll { $0 === ask }
             guard let picked else {
-                if refused { self.certificateDeclined.insert(tabID) }
+                if refused { self.prompts.certificateDeclined.insert(tabID) }
                 return ask.answer(.useCredential, nil)
             }
             if remembers { ClientCertificates.chosen[key] = picked.identity }
@@ -262,7 +262,7 @@ extension Browser {
             self.showCertificatePicker(ask, host: space.host, found: found, over: webView, finish: finish)
         }, drop: { [weak self, weak question] in
             guard let ask = question else { return }
-            self?.certificateAsks.removeAll { $0 === ask }
+            self?.prompts.certificateAsks.removeAll { $0 === ask }
             ask.drop()
         })
     }
@@ -309,14 +309,14 @@ extension Browser {
     /// sending itself on to another could otherwise ask again and again.
     /// A tab gone for good: what it cancelled, and a private tab's choices.
     func forgetCertificates(for tab: Tab.ID) {
-        certificateDeclined.remove(tab)
+        prompts.certificateDeclined.remove(tab)
         ClientCertificates.chosenInPrivate.removeValue(forKey: tab)
     }
 
     func dropCertificateAsks(for tab: Tab.ID) {
-        let dropping = certificateAsks.filter { $0.tab == tab }
+        let dropping = prompts.certificateAsks.filter { $0.tab == tab }
         guard !dropping.isEmpty else { return }
-        certificateAsks.removeAll { $0.tab == tab }
+        prompts.certificateAsks.removeAll { $0.tab == tab }
         dropping.forEach { $0.drop() }
     }
 }

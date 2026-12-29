@@ -128,7 +128,7 @@ extension Browser {
     func dropQuestions(for tab: Tab.ID? = nil) {
         // Its question up over the window, too: closed with ⌘W, the tab went
         // and its alert stayed, a page that was no longer there asking.
-        if let tab, let alert = askedOver.removeValue(forKey: tab), let window = alert.window.sheetParent {
+        if let tab, let alert = prompts.askedOver.removeValue(forKey: tab), let window = alert.window.sheetParent {
             window.endSheet(alert.window, returnCode: .cancel)
         }
         let dropping = paneQuestions.filter { tab == nil || $0.tab == tab }
@@ -150,8 +150,8 @@ extension Browser {
     func ask(from webView: WKWebView, travels: Bool = false, show: @escaping () -> Void, drop: @escaping () -> Void) -> HeldQuestion? {
         let known = tabs + parkedTabs + allPeekPages
         // Questions from tabs that have gone some other way than close(_:).
-        for id in heldDialogs.keys where !known.contains(where: { $0.id == id }) {
-            heldDialogs.removeValue(forKey: id)?.forEach { $0.dismiss() }
+        for id in prompts.heldDialogs.keys where !known.contains(where: { $0.id == id }) {
+            prompts.heldDialogs.removeValue(forKey: id)?.forEach { $0.dismiss() }
         }
         guard let tab = known.first(where: { $0.built === webView }), tab.id != activeID,
               tab.id != peekTab?.id || !peekInFront else {
@@ -159,7 +159,7 @@ extension Browser {
             return nil
         }
         let question = HeldQuestion(show: show, drop: drop, travels: travels)
-        heldDialogs[tab.id, default: []].append(question)
+        prompts.heldDialogs[tab.id, default: []].append(question)
         return question
     }
 
@@ -171,7 +171,7 @@ extension Browser {
     /// answered no, as when a page goes out of a pair, and the page may ask
     /// again where it is.
     func handOverQuestions(for id: Tab.ID) -> [HeldQuestion] {
-        let held = heldDialogs.removeValue(forKey: id) ?? []
+        let held = prompts.heldDialogs.removeValue(forKey: id) ?? []
         for question in held where !question.travels { question.dismiss() }
         return held.filter(\.travels)
     }
@@ -181,7 +181,7 @@ extension Browser {
     func takeQuestions(_ held: [HeldQuestion], for id: Tab.ID) {
         guard !held.isEmpty else { return }
         if activeID == id { return held.forEach { $0.present() } }
-        heldDialogs[id, default: []] += held
+        prompts.heldDialogs[id, default: []] += held
     }
 
     func webView(
@@ -278,9 +278,9 @@ extension Browser {
     ) {
         let page = ObjectIdentifier(webView)
         var inARow = 1
-        if let last = askedLast, last.page == page, Date().timeIntervalSince(last.at) < 1 {
+        if let last = prompts.askedLast, last.page == page, Date().timeIntervalSince(last.at) < 1 {
             guard !last.stopped else {
-                askedLast?.at = Date()
+                prompts.askedLast?.at = Date()
                 return finish(.cancel)
             }
             inARow = last.inARow + 1
@@ -290,11 +290,11 @@ extension Browser {
             alert.suppressionButton?.title = "Stop this page from asking"
         }
         let tab = (tabs + parkedTabs).first { $0.built === webView }?.id
-        if let tab { askedOver[tab] = alert }
+        if let tab { prompts.askedOver[tab] = alert }
         Dialogs.show(alert, over: webView) { [weak self] answer in
             let stopped = alert.showsSuppressionButton && alert.suppressionButton?.state == .on
-            self?.askedLast = (page, Date(), inARow, stopped)
-            if let tab, self?.askedOver[tab] === alert { self?.askedOver[tab] = nil }
+            self?.prompts.askedLast = (page, Date(), inARow, stopped)
+            if let tab, self?.prompts.askedOver[tab] === alert { self?.prompts.askedOver[tab] = nil }
             finish(answer)
         }
     }
@@ -592,7 +592,7 @@ extension Browser {
         dropQuestions(for: tab.id)
         // Questions held for when it's shown went with the page; shown later,
         // a dead page's confirm() would come up over the reloaded one.
-        heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
+        prompts.heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         let host = tab.address?.host() ?? ""
         // An extension's page shares its process with the extension's
         // worker: its ports to apps on the Mac went with it.
