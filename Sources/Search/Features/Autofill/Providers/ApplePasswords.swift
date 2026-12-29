@@ -213,6 +213,7 @@ final class ApplePasswords: ObservableObject {
     /// The bench's stand-in for the helper, kept to be asked how often it
     /// was started (Bench `appleoffer`).
     var standIn: AppleLink?
+    private let preparation: any PairingPreparing
     private var client: SRPClient?
     private var numbers: (serverKey: [UInt8], salt: [UInt8])?
     private var key: SymmetricKey?
@@ -260,7 +261,9 @@ final class ApplePasswords: ObservableObject {
          keeps: (() -> Bool)? = nil, pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
-         entitled: Bool = ApplePasswords.holdsBrowserEntitlement) {
+         entitled: Bool = ApplePasswords.holdsBrowserEntitlement,
+         preparation: any PairingPreparing = PairingWorker()) {
+        self.preparation = preparation
         self.keepAliveEvery = keepAliveEvery
         self.connectingAfter = connectingAfter
         self.goneAtOnce = goneAtOnce
@@ -326,9 +329,11 @@ final class ApplePasswords: ObservableObject {
         } else {
             Self.log.notice("Pairing: no pairing before this one since Search started")
         }
+        let pairing = dropped
         state = .starting
         do {
-            try await exclusive {
+            let started = try await exclusive {
+                guard pairing == dropped else { return false }
                 if link == nil {
                     let link = try makeLink()
                     link.onMessage = { [weak self] in self?.received($0) }
@@ -343,14 +348,27 @@ final class ApplePasswords: ObservableObject {
                     throw Unavailable(errorDescription: "This Mac's Passwords helper is too old")
                 }
                 fillsCodes = capabilities["canFillOneTimeCodes"] as? Bool ?? false
-                let client = SRPClient(base64: capabilities["shouldUseBase64"] as? Bool ?? false)
+                // Keep the helper's single request slot while the worker prepares
+                // the message. A disconnect or replacement while awaiting it must
+                // never send the old handshake over the next connection.
+                let base64 = capabilities["shouldUseBase64"] as? Bool ?? false
+                let client = await preparation.client(base64: base64)
+                guard pairing == dropped, state == .starting else { return false }
+                try Task.checkCancellation()
                 let reply = try await request(AppleMessages.start(client), timeout: 15)
+                guard pairing == dropped else { return false }
                 numbers = try AppleMessages.readStart(reply, client)
                 self.client = client
+                return true
             }
+            guard started, pairing == dropped else { return }
             trouble = nil
             state = .code
         } catch {
+            // Keep the existing early-exit diagnosis when the helper goes
+            // away before its first reply. A later, cancelled attempt must
+            // not reset a new connection or overwrite a sign-out message.
+            guard pairing == dropped || (!heard && state == .idle && link == nil) else { return }
             // Gone at once, before a word: macOS stopped it as it started
             // (a launch constraint violation, signal 9 after 0s).
             if case ApplePasswordsError.gone? = error as? ApplePasswordsError, !heard,

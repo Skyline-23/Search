@@ -20,7 +20,7 @@ import Security
 
 /// An unsigned number as big as SRP needs, in 32-bit limbs, least
 /// significant first. Only the few operations the handshake uses.
-struct SRPNumber: Equatable {
+struct SRPNumber: Equatable, Sendable {
     /// No high zero limbs: zero is the empty array.
     private(set) var limbs: [UInt32]
 
@@ -271,7 +271,7 @@ enum ApplePasswordsError: Error, Equatable {
 
 /// One pairing's secrets. A new one per handshake; dropped with the
 /// connection, or kept for the next Search while the keeper holds its helper.
-struct SRPClient {
+struct SRPClient: Sendable {
     static let group = SRPNumber(hex: """
         FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B\
         302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE6\
