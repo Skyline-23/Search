@@ -2,6 +2,18 @@ import Foundation
 import XCTest
 @testable import Search
 
+/// Use identical trees in the preparation and publication probes.
+func benchmarkBookmarks(pageCount: Int) throws -> [Bookmark] {
+    precondition(pageCount.isMultiple(of: 40))
+    return try (0..<40).map { folder in
+        let pages = try (0..<(pageCount / 40)).map { i in
+            let url = try XCTUnwrap(URL(string: "https://example.test/articles/reading-list/\(folder)/\(i)?view=expanded"))
+            return Bookmark.site("A page in a reading list \(folder)-\(i)", url)
+        }
+        return Bookmark.folder("Folder \(folder)", pages)
+    }
+}
+
 /// A queued main-actor job measures availability independently of the time
 /// the caller waits for its result. Run with a release build. No CloudKit,
 /// user profile or network is involved.
@@ -38,13 +50,7 @@ final class ResponsivenessTests: XCTestCase {
         try XCTSkipIf(output == nil, "Set SEARCH_RESPONSIVENESS_OUT to a JSON file to run the benchmark")
         let worker = BookmarkWorker()
         for count in [400, 6000] {
-            let children = try (0..<40).map { folder in
-                let pages = try (0..<(count / 40)).map { i in
-                    let url = try XCTUnwrap(URL(string: "https://example.test/articles/reading-list/\(folder)/\(i)?view=expanded"))
-                    return Bookmark.site("A page in a reading list \(folder)-\(i)", url)
-                }
-                return Bookmark.folder("Folder \(folder)", pages)
-            }
+            let children = try benchmarkBookmarks(pageCount: count)
             let input = BookmarkPublication(roots: children, records: [:])
             let expected = input.parts()
             XCTAssertEqual(expected.count > 1, count == 6000)
