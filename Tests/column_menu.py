@@ -9,7 +9,7 @@ right-click at a point lands on and the menu it would bring up, so every
 point down the column is looked at: the band at the top, the rows, the
 gaps between groups, the New tab row, the empty space under it and the
 foot. Each must have a menu — a row its own, the rest the column's. Paste
-and Go reads a pasteboard of the bench's own, never the Mac's clipboard.
+and Go reads a sample provided only for this menu lookup.
 """
 import sys
 import time
@@ -20,7 +20,8 @@ import split_view as sv  # noqa: E402
 
 sv.use("column-menu")
 t = sv.T()
-COLUMN = ["New Tab", "Hide Sidebar", "Sidebar Settings…"]
+# Reopen Closed Tab remains available with no history (#2293, #2365).
+COLUMN = ["New Tab", "Reopen Closed Tab", "Hide Sidebar", "Sidebar Settings…"]
 
 
 def menu(x, y, **f): return sv.cmd({"do": "columnmenu", "x": x, "y": y, **f})
