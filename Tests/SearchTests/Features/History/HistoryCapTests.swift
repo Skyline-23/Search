@@ -12,7 +12,7 @@ final class HistoryCapTests: XCTestCase {
         super.setUp()
     }
 
-    /// What a History holds, read from its private stores: nothing public
+    /// What a History holds, read from its value snapshot: nothing public
     /// says how much is kept, and the point is that nothing is kept for a
     /// place that has gone.
     private struct Held {
@@ -23,14 +23,9 @@ final class HistoryCapTests: XCTestCase {
     }
 
     private func held(_ history: History) -> Held {
-        func keys(_ name: String) -> Set<String> {
-            guard let store = Mirror(reflecting: history).children.first(where: { $0.label == name })?.value else { return [] }
-            return Set(Mirror(reflecting: store).children.compactMap { child in
-                Mirror(reflecting: child.value).children.first?.value as? String
-            })
-        }
-        let hosts = Mirror(reflecting: history).children.first { $0.label == "visitedHosts" }?.value as? Set<String> ?? []
-        return Held(visits: keys("visits"), text: keys("pageText"), prefixes: keys("weights"), hosts: hosts)
+        let ledger = history.ledger
+        return Held(visits: Set(ledger.visits.keys), text: Set(ledger.pageText.keys),
+                    prefixes: Set(ledger.weights.keys), hosts: ledger.visitedHosts)
     }
 
     /// A History on a file of its own, emptied and removed with the test.

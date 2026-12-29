@@ -82,10 +82,7 @@ struct Suggestion: Identifiable, Equatable {
 }
 
 private struct LoadedHistory: Sendable {
-    var visits: [String: Visit] = [:]
-    var pageText: [String: PageText] = [:]
-    var weights: [String: Double] = [:]
-    var visitedHosts: Set<String> = []
+    var ledger = HistoryLedger { Address.editable($0) }
     var cleaned = false
     var corrupt = false
 }
@@ -122,15 +119,20 @@ private final class HistoryLoad: @unchecked Sendable {
 
 @MainActor
 final class History: ObservableObject {
-    private var visits: [String: Visit] = [:] {
-        didSet {
-            listVersion.revision &+= 1
-            recentCache = nil
-            guard !publishingLoad else { return }
-            objectWillChange.send()
-            noteRecent()
-        }
+    private(set) var ledger = HistoryLedger { Address.editable($0) }
+    private var visits: [String: Visit] { ledger.visits }
+    private var pageText: [String: PageText] { ledger.pageText }
+
+    /// One publication after *all* the value indexes agree, including home
+    /// credits, pruning, and any updates replayed after the initial read.
+    private func changed() {
+        listVersion.revision &+= 1
+        recentCache = nil
+        guard !publishingLoad else { return }
+        objectWillChange.send()
+        noteRecent()
     }
+
     /// Sent when the last few places have changed, for the History menu,
     /// once a turn at most. The menu bar is drawn from the window's changes,
     /// and passing on every change to the history — a background tab's
@@ -167,25 +169,9 @@ final class History: ObservableObject {
     private var owed = false
     /// A write waiting out `save`'s pause.
     private var pausing = false
-    /// Visits counted at most: far more than anyone makes, and room to add.
-    static let mostVisits = HistoryIndex.mostVisits
-    /// Places kept: in the file, and in memory once a session has run long
-    /// enough to be cut (see `prune`).
-    nonisolated static let cap = 2_000
-    /// How far memory may run past `cap` before it is cut back to it, so a
-    /// busy day's browsing sorts the history once every few hundred pages
-    /// and not once for each. Also how many of the newest places the cut
-    /// keeps whatever they score.
-    static let slack = 250
-    /// These are derived once when a visit enters memory. Suggestions run on
-    /// every keystroke, so neither URL parsing nor address formatting belongs
-    /// in that loop.
-    private var pageText: [String: PageText] = [:]
-    /// Frecency under each address prefix, as of `epoch`, faded on reading.
-    private var weights: [String: Double] = [:]
-    private let epoch = Date()
-    nonisolated private static let fading = HistoryIndex.fading
-    private var visitedHosts: Set<String> = []
+    static let mostVisits = HistoryLedger.mostVisits
+    nonisolated static let cap = HistoryLedger.cap
+    static let slack = HistoryLedger.slack
 
     /// Its file: history.json for Personal, one of its own for each other
     /// profile (see Profiles.swift).
@@ -204,148 +190,23 @@ final class History: ObservableObject {
     /// Its profile deleted: emptied, its file removed, and nothing written again.
     func retire() {
         retired = true
-        visits = [:]
-        pageText = [:]
-        weights = [:]
-        visitedHosts = []
+        ledger.clear()
+        changed()
         Disk.remove(file)
     }
 
     nonisolated static func identity(for url: URL) -> String { AddressIdentity.identity(for: url) }
     nonisolated static func kept(_ url: URL) -> URL? { AddressIdentity.kept(url) }
 
-    private static func isWeb(_ url: URL) -> Bool {
-        ["http", "https"].contains(url.scheme?.lowercased() ?? "")
-    }
-
-    nonisolated private static func pageText(for url: URL, title: String = "") -> PageText {
-        var shownURL = url
-        if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-            parts.fragment = nil
-            shownURL = parts.url ?? url
-        }
-        let address = Address.editable(shownURL)
-        let host = (shownURL.host()?.lowercased() ?? "")
-        let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        let path = shownURL.path()
-        return PageText(address: address, host: bareHost, homepage: path.isEmpty || path == "/", title: title)
-    }
-
     nonisolated static func stripped(_ address: String) -> String { AddressIdentity.stripped(address) }
-
-    private func remember(_ visit: Visit, url: URL? = nil) {
-        guard let page = url ?? URL(string: visit.url) else { return }
-        var text = History.pageText(for: page, title: visit.title)
-        text.weight = weight(of: visit)
-        if let old = pageText[visit.key] { credit(old, by: -old.weight) }
-        credit(text, by: text.weight)
-        pageText[visit.key] = text
-        if !text.host.isEmpty { visitedHosts.insert(text.host) }
-    }
-
-    private func weight(of visit: Visit) -> Double {
-        Double(visit.count) * exp(visit.last.timeIntervalSince(epoch) / History.fading)
-    }
-
-    private func credit(_ text: PageText, by weight: Double) {
-        for prefix in text.trail {
-            let had = weights[prefix] ?? 0
-            let now = had + weight
-            // Taking the last page's share back out leaves nothing, or a
-            // crumb of rounding, and either way the prefix is no longer
-            // anyone's: left in, every address ever visited keeps a key here.
-            weights[prefix] = now > had * 1e-9 ? now : nil
-        }
-    }
-
-    private func forgetText(for key: String) {
-        if let old = pageText[key] { credit(old, by: -old.weight) }
-        let host = pageText.removeValue(forKey: key)?.host
-        guard let host, !host.isEmpty,
-              !pageText.values.contains(where: { $0.host == host })
-        else { return }
-        visitedHosts.remove(host)
-    }
-
-    nonisolated private static func homepage(of url: URL) -> URL? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        parts.user = nil
-        parts.password = nil
-        parts.percentEncodedPath = "/"
-        parts.percentEncodedQuery = nil
-        parts.fragment = nil
-        return parts.url
-    }
 
     // MARK: - writing
 
     func record(_ url: URL, title: String, at now: Date = Date()) {
         if loading != nil { duringLoad.append { $0.record(url, title: title, at: now) } }
-        guard History.isWeb(url), let url = History.kept(url) else { return }
-        let key = History.identity(for: url)
-        guard !key.isEmpty else { return }
-        let text = History.pageText(for: url)
-
-        // Reading a deep page is also, in the way that matters here, another
-        // visit to the site. Without this, typing three letters offers the
-        // article you happened to open last week rather than the front page —
-        // and nobody types a domain meaning to land halfway down it.
-        if !text.homepage, let homeURL = History.homepage(of: url) {
-            let root = History.identity(for: homeURL)
-            var home = visits[root] ?? Visit(
-                url: homeURL.absoluteString, key: root, title: "", count: 0, last: now
-            )
-            home.count = min(History.mostVisits, home.count + 1)
-            home.last = now
-            visits[root] = home
-            remember(home, url: homeURL)
-        }
-
-        if var seen = visits[key] {
-            seen.count = min(History.mostVisits, seen.count + 1)
-            seen.last = now
-            seen.url = url.absoluteString
-            if !title.isEmpty { seen.title = title }
-            visits[key] = seen
-        } else {
-            visits[key] = Visit(
-                url: url.absoluteString,
-                key: key,
-                title: title,
-                count: 1,
-                last: now
-            )
-        }
-        if let seen = visits[key] { remember(seen, url: url) }
-        prune()
+        guard ledger.record(url, title: title, at: now) else { return }
+        changed()
         save()
-    }
-
-    /// Memory is cut back to `cap` places once it is `slack` past it: otherwise
-    /// a session that never restarts holds, and the field scans on every key,
-    /// every page it has ever seen. The newest `slack` places stay whatever
-    /// they score — a page opened a minute ago scores about 1, under any older
-    /// page visited twice, and it must not leave the History window and the
-    /// field while it is still the page you are on. The rest of the cap goes
-    /// to the highest `score`, the order the file keeps (see `write`, which
-    /// holds the file to the top `cap` alone). What goes takes its text and
-    /// its share of every prefix with it.
-    private func prune() {
-        guard visits.count > History.cap + History.slack else { return }
-        let now = Date()
-        let newest = visits.values.sorted { $0.last > $1.last }.prefix(History.slack)
-        var kept = Set(newest.map(\.key))
-        let best = History.ranked(visits.values.filter { !kept.contains($0.key) }, now: now)
-            .prefix(History.cap - History.slack)
-        kept.formUnion(best.map(\.key))
-        let dropped = Set(visits.keys).subtracting(kept)
-        visits = visits.filter { kept.contains($0.key) }
-        for key in dropped {
-            if let old = pageText.removeValue(forKey: key) { credit(old, by: -old.weight) }
-        }
-        // Once, not as each page goes: asking whether another page still has
-        // the host, for each of a few hundred, would scan the rest each time.
-        visitedHosts = Set(pageText.values.lazy.map(\.host).filter { !$0.isEmpty })
     }
 
     /// Somewhere another browser has been. Counted as it was counted there,
@@ -353,23 +214,17 @@ final class History: ObservableObject {
     /// you switch, the field already knows you.
     func take(_ url: URL, title: String, count: Int, last: Date) {
         if loading != nil { duringLoad.append { $0.take(url, title: title, count: count, last: last) } }
-        guard History.isWeb(url), let url = History.kept(url) else { return }
-        let key = History.identity(for: url)
-        guard !key.isEmpty else { return }
-        if var seen = visits[key] {
-            // The larger of the two, not their sum: the same browser brought
-            // in again must not count every visit twice.
-            seen.count = min(History.mostVisits, max(seen.count, count))
-            if last > seen.last { seen.last = last }
-            if seen.title.isEmpty { seen.title = title }
-            visits[key] = seen
-            remember(seen, url: url)
-        } else {
-            let visit = Visit(url: url.absoluteString, key: key, title: title, count: min(max(count, 0), History.mostVisits), last: last)
-            visits[key] = visit
-            remember(visit, url: url)
-        }
-        prune()
+        if ledger.take(url, title: title, count: count, last: last) { changed() }
+    }
+
+    /// A slow merge must never put back an earlier snapshot after a visit,
+    /// deletion, clear, or the retirement of this particular store.
+    func publish(_ snapshot: HistoryLedger, replacing version: ListVersion) -> Bool {
+        guard loading == nil, !retired, listVersion == version else { return false }
+        ledger = snapshot
+        changed()
+        save()
+        return true
     }
 
     /// After a batch of `take`s.
@@ -399,21 +254,20 @@ final class History: ObservableObject {
     func retitle(_ url: URL, _ title: String) {
         if loading != nil { duringLoad.append { $0.retitle(url, title) } }
         let key = History.identity(for: url)
-        guard !title.isEmpty, var seen = visits[key], seen.title != title else { return }
+        guard !title.isEmpty, let seen = visits[key], seen.title != title else { return }
         // The last few places stay worked out: only this one's title changed.
         // Unless it was a front door with no title, which the list leaves
         // out until it has one: then it may belong in it now.
         let first = seen.title.isEmpty
         let joins = first && pageText[key]?.homepage == true
-        seen.title = title
         let cached = joins ? nil : recentCache
-        visits[key] = seen
+        ledger.retitle(key, to: title)
+        changed()
         recentCache = cached?.map { trace in
             trace.key == key
                 ? Trace(key: key, address: trace.address, title: title, url: trace.url, last: trace.last, count: trace.count)
                 : trace
         }
-        remember(seen)
         // Only the title a page lands with is written at once. One that keeps
         // changing after it — an inbox counting its mail — would rewrite the
         // whole file each time, so it waits for the next visit's write, or
@@ -473,10 +327,8 @@ final class History: ObservableObject {
 
     func forget() {
         if loading != nil { duringLoad.append { $0.forget() } }
-        visits = [:]
-        pageText = [:]
-        weights = [:]
-        visitedHosts = []
+        ledger.clear()
+        changed()
         save()
     }
 
@@ -498,27 +350,14 @@ final class History: ObservableObject {
     /// and bookmarks wear it, so it stays.
     private func removeVisits(_ doomed: [Visit], iconless: Set<String> = []) {
         guard !doomed.isEmpty else { return }
-        if doomed.count == 1 {
-            let visit = doomed[0]
-            if !iconless.contains(visit.key), let url = URL(string: visit.url) { Favicons.shared.forget(url) }
-            forgetText(for: visit.key)
-            visits[visit.key] = nil
-            save()
-            return
+        for visit in doomed where !iconless.contains(visit.key) {
+            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
         }
-        for visit in doomed {
-            if !iconless.contains(visit.key), let url = URL(string: visit.url) { Favicons.shared.forget(url) }
-            if let old = pageText.removeValue(forKey: visit.key) { credit(old, by: -old.weight) }
-        }
-        // As in prune(), rebuild the host set once. Publish the completed change
-        // after the remaining pages and their address field weights agree.
-        let removed = Set(doomed.map(\.key))
-        visitedHosts = Set(pageText.values.lazy.map(\.host).filter { !$0.isEmpty })
-        visits = visits.filter { !removed.contains($0.key) }
+        ledger.remove(Set(doomed.map(\.key)))
+        changed()
         save()
     }
 
-    /// Everywhere you have been, newest first, for the window that shows it.
     struct Trace: Identifiable, Equatable, Sendable {
         let key: String
         /// A reversible address for display; `key` is the stable URL identity.
@@ -642,7 +481,7 @@ final class History: ObservableObject {
     /// the host shown in the field folds www, schemes and ports together.
     private func unreferencedHomes(removing keys: Set<String>) -> Set<String> {
         func homeKey(_ key: String) -> String? {
-            guard let url = URL(string: key), let home = History.homepage(of: url) else { return nil }
+            guard let url = URL(string: key), let home = HistoryLedger.homepage(of: url) else { return nil }
             return History.identity(for: home)
         }
 
@@ -699,8 +538,7 @@ final class History: ObservableObject {
 
     /// A constant-size snapshot of the value collections used for ranking.
     func searchIndex() -> HistoryIndex {
-        HistoryIndex(visits: visits, pageText: pageText, weights: weights, visitedHosts: visitedHosts,
-                     epoch: epoch, knownSites: Self.knownText)
+        ledger.index(knownSites: Self.knownText)
     }
 
     func suggestions(for typed: String, limit: Int = 5) -> [Suggestion] {
@@ -774,16 +612,6 @@ final class History: ObservableObject {
         return found
     }
 
-    nonisolated private static func score(_ visit: Visit, now: Date) -> Double {
-        let days = max(0, now.timeIntervalSince(visit.last) / 86_400)
-        return Double(visit.count) * exp(-days / 30)
-    }
-
-    /// Highest score first. Each page is scored once, not on every compare.
-    nonisolated private static func ranked<S: Sequence>(_ visits: S, now: Date) -> [Visit] where S.Element == Visit {
-        visits.map { ($0, score($0, now: now)) }.sorted { $0.1 > $1.1 }.map(\.0)
-    }
-
     // MARK: - the file
 
     private var file: URL { Store.file(fileName).standardizedFileURL }
@@ -791,48 +619,21 @@ final class History: ObservableObject {
     private func load(read: @escaping @Sendable (URL) -> Data?) {
         let job = HistoryLoad()
         loading = job
-        let file = file, epoch = epoch, mostVisits = History.mostVisits
+        let file = file
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            job.finish(History.read(file, epoch: epoch, mostVisits: mostVisits, read: read))
+            job.finish(History.read(file, read: read))
             DispatchQueue.main.async { [weak self] in self?.loaded(job) }
         }
     }
 
-    nonisolated private static func read(_ file: URL, epoch: Date, mostVisits: Int, read: (URL) -> Data?) -> LoadedHistory {
+    nonisolated private static func read(_ file: URL, read: (URL) -> Data?) -> LoadedHistory {
         var result = LoadedHistory()
         guard let data = read(file) else { return result }
         guard let list = try? JSONDecoder().decode([Visit].self, from: data) else {
             result.corrupt = true
             return result
         }
-        // Keys written by an older Search can meet under the new rule:
-        // they are merged, never trusted to be unique.
-        var loaded = Dictionary(list.map { saved in
-            var visit = saved
-            // A count from a file edited by hand is held to a sane range,
-            // so adding to it can't overflow.
-            visit.count = min(max(visit.count, 0), mostVisits)
-            if let url = URL(string: visit.url) {
-                // An address kept with a name and password in it, by a Search
-                // from before they were taken off, loses them here.
-                if let clean = History.kept(url), clean.absoluteString != visit.url {
-                    visit.url = clean.absoluteString
-                    result.cleaned = true
-                }
-                visit.key = History.identity(for: url)
-            }
-            return (visit.key, visit)
-        }, uniquingKeysWith: { History.merged($0, $1, mostVisits: mostVisits) })
-        History.rehomeCredits(&loaded, mostVisits: mostVisits)
-        result.visits = loaded
-        for visit in loaded.values {
-            guard let url = URL(string: visit.url) else { continue }
-            var text = History.pageText(for: url, title: visit.title)
-            text.weight = Double(visit.count) * exp(visit.last.timeIntervalSince(epoch) / History.fading)
-            for prefix in text.trail { result.weights[prefix, default: 0] += text.weight }
-            result.pageText[visit.key] = text
-            if !text.host.isEmpty { result.visitedHosts.insert(text.host) }
-        }
+        result.cleaned = result.ledger.restore(list)
         return result
     }
 
@@ -843,10 +644,8 @@ final class History: ObservableObject {
         guard !retired else { duringLoad = []; return }
         if result.corrupt { Store.quarantine(file) }
         publishingLoad = true
-        pageText = result.pageText
-        weights = result.weights
-        visitedHosts = result.visitedHosts
-        visits = result.visits
+        ledger = result.ledger
+        changed()
         // Mutations are also shown as they happen; replaying them over the
         // file keeps their order, including a clear followed by a new visit.
         let pending = duringLoad
@@ -857,50 +656,6 @@ final class History: ObservableObject {
         noteRecent()
         // And written without them now, not at the next visit (Security).
         if result.cleaned || owed { save() }
-    }
-
-    /// The same page twice: its visits added up, the latest date, and a
-    /// title if either had one.
-    nonisolated private static func merged(_ a: Visit, _ b: Visit, mostVisits: Int) -> Visit {
-        var kept = a.last >= b.last ? a : b
-        kept.count = min(mostVisits, a.count.addingReportingOverflow(b.count).overflow ? mostVisits : a.count + b.count)
-        if kept.title.isEmpty { kept.title = a.last >= b.last ? b.title : a.title }
-        return kept
-    }
-
-    /// Before 1.0.4, every deep page also credited https:// and its host
-    /// without www, whatever the scheme, port or www the page was on. Such a
-    /// credit, with no title and nothing else on its own origin, moves to the
-    /// front door its pages actually used: left where it was, it would be
-    /// offered next to the one new visits credit, the same site twice.
-    nonisolated private static func rehomeCredits(_ visits: inout [String: Visit], mostVisits: Int) {
-        // Visits per front door, by host without www, from the deeper pages.
-        var doors: [String: [String: Int]] = [:]
-        var homes: [String: URL] = [:]
-        for visit in visits.values {
-            guard let url = URL(string: visit.url), let host = url.host()?.lowercased(),
-                  !(url.path().isEmpty || url.path() == "/"),
-                  let home = homepage(of: url)
-            else { continue }
-            let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            let door = identity(for: home)
-            doors[bare, default: [:]][door, default: 0] += visit.count
-            homes[door] = home
-        }
-        for (key, credit) in visits {
-            guard credit.title.isEmpty,
-                  let url = URL(string: credit.url),
-                  url.scheme == "https", url.port == nil, url.query() == nil,
-                  url.path().isEmpty || url.path() == "/",
-                  let host = url.host()?.lowercased(), !host.hasPrefix("www."),
-                  let used = doors[host], used[key] == nil,
-                  let door = used.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key,
-                  let doorURL = homes[door]
-            else { continue }
-            visits[key] = nil
-            let moved = Visit(url: doorURL.absoluteString, key: door, title: "", count: credit.count, last: credit.last)
-            visits[door] = visits[door].map { merged($0, moved, mostVisits: mostVisits) } ?? moved
-        }
     }
 
     /// Coalesced: a busy minute of browsing writes the file once, not thirty
@@ -948,7 +703,7 @@ final class History: ObservableObject {
         // by score on its own.
         let snapshot = visits
         Disk.write(file, now: now) {
-            let list = Array(History.ranked(snapshot.values, now: date).prefix(History.cap))
+            let list = HistoryLedger.forFile(snapshot, now: date)
             return try? JSONEncoder().encode(list)
         }
     }
