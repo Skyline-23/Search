@@ -28,6 +28,11 @@ class SwiftSuitesTests(unittest.TestCase):
                  TESTS / "Features/Address/AddressCommandTests.swift"]
         self.assertEqual(self.plan.select(paths), {"HistorySearchTests", "SearchAddressTests"})
 
+    def test_feeds_check_parsing_and_pin_integration(self):
+        chosen = self.plan.select([CORE / "Sources/WebFeeds/Feed.swift"])
+        self.assertEqual(chosen, {"WebFeedsTests", "SearchTabTests"})
+        self.assertEqual(self.plan.select([CORE / "Tests/WebFeedsTests/FeedTests.swift"]), {"WebFeedsTests"})
+
     def test_content_rules_run_the_pure_filters_and_webkit_integration(self):
         chosen = self.plan.select([CORE / "Sources/ContentRules/BuiltInRules.swift"])
         self.assertEqual(chosen, {"ContentRulesTests", "SearchWebTests"})

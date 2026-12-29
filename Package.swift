@@ -10,7 +10,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
      [.product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
-     [.product(name: "TabPolicy", package: "SearchCore")]),
+     [.product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore")]),
     ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
                            "Features/Icons", "Features/SidePanel", "Features/Home"],
      [.product(name: "URLRules", package: "SearchCore")]),
@@ -101,6 +101,7 @@ let package = Package(
             dependencies: [
                 "SearchPluginAPI",
                 .product(name: "ContentRules", package: "SearchCore"),
+                .product(name: "WebFeeds", package: "SearchCore"),
                 .product(name: "BookmarkFormat", package: "SearchCore"),
                 .product(name: "MarkdownRendering", package: "SearchCore"),
                 .product(name: "TranslationRules", package: "SearchCore"),

@@ -39,13 +39,6 @@ struct PinFolder: Codable, Equatable, Identifiable {
     var isLive: Bool { feed != nil }
 }
 
-/// One post of a live folder's feed: opened as a bookmark is, never a pin.
-struct FeedItem: Codable, Equatable, Identifiable {
-    var id: UUID
-    var title: String
-    var link: URL
-}
-
 extension PinFolder {
     private enum Keys: String, CodingKey { case id, name, parent, collapsed, afterPin, feed, items, color }
 
