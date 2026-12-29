@@ -1,3 +1,4 @@
+import MarkdownRendering
 import AppKit
 import Foundation
 import WebKit

@@ -1,8 +1,18 @@
+import MarkdownRendering
 import WebKit
 
 /// Render the text WebKit received, in its original tab and history entry.
 /// Cookies, redirects, and access checks belong to the original navigation.
 enum RemoteMarkdown {
+    private struct Assets: MarkdownAssets {
+        let base: URL
+
+        func image(_ address: String) -> String? { Markdown.address(address, base: base) }
+        func code(_ language: String?, _ text: String) -> String {
+            LocalPreviewDocument.code(language: language, text: text)
+        }
+    }
+
     static func accepts(_ response: HTTPURLResponse) -> Bool {
         guard (200..<300).contains(response.statusCode),
               let url = response.url, ["http", "https"].contains(url.scheme?.lowercased()),
@@ -37,8 +47,7 @@ enum RemoteMarkdown {
                                                              contentWorld: Web.world) as? String else { return }
         let render = Task.detached(priority: .userInitiated) { () -> String? in
             guard LocalPreviewDocument.fitsPreview(text) else { return nil }
-            let options = Markdown.LocalRendering(image: { Markdown.address($0, base: url) },
-                                                  code: LocalPreviewDocument.code)
+            let options = Assets(base: url)
             return LocalPreviewDocument.body(Markdown.page(text, base: url, local: options))
         }
         guard let html = await render.value else { return }

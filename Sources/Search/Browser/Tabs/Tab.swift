@@ -1,5 +1,6 @@
 import Combine
 import ImageIO
+import MarkdownRendering
 import SwiftUI
 import WebKit
 

@@ -18,23 +18,30 @@ import Foundation
 // short list with its safe attributes only, and every address has to be a
 // web or mail one.
 
-enum Markdown {
-    struct Page: Equatable {
-        /// The page's heading, lifted out of the body so reading mode can
-        /// set it the way it sets every title.
-        var title: String?
-        var html: String
+/// A document preview decides how to read an image and format code.
+/// Article rendering accepts neither filesystem access nor executable HTML.
+public protocol MarkdownAssets {
+    func image(_ address: String) -> String?
+    func code(_ language: String?, _ text: String) -> String
+}
+
+public enum Markdown {
+    public struct Page: Equatable, Sendable {
+        /// A heading lifted from the body for the reading view to display.
+        public let title: String?
+        public let html: String
+
+        public init(title: String?, html: String) {
+            self.title = title
+            self.html = html
+        }
     }
 
-    /// Local files keep headings in the body, display source HTML literally,
-    /// and use a caller-owned raster resolver instead of loading images by URL.
-    struct LocalRendering {
-        let image: (String) -> String?
-        let code: (String?, String) -> String
-        static let maxInlineBytes = 16 * 1024
-    }
+    fileprivate static let maxInlineBytes = 16 * 1024
 
-    static func page(_ text: String, base: URL?, local: LocalRendering? = nil) -> Page {
+    /// With assets, keep headings in the body, render source HTML as text
+    /// and resolve images only through this document's own resource policy.
+    public static func page(_ text: String, base: URL?, local: (any MarkdownAssets)? = nil) -> Page {
         var lines = normalized(text)
         var title = frontMatter(&lines)
         var parser = Parser(base: base, references: [:], local: local)
@@ -97,7 +104,7 @@ enum Markdown {
         var found: [String: (String, String?)] = [:]
         var fence: String?
         lines.removeAll { line in
-            if local && (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    ")) { return false }
+            if local && (Task.isCancelled || line.utf8.count > maxInlineBytes || line.hasPrefix("    ")) { return false }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             // A README or a twin can quote a fenced example inside a longer
             // fence: only the fence that opened the block closes it.
@@ -131,7 +138,7 @@ enum Markdown {
 
     // MARK: - escaping
 
-    static func escape(_ text: some StringProtocol) -> String {
+    public static func escape(_ text: some StringProtocol) -> String {
         var out = ""
         out.reserveCapacity(text.count)
         // HTML recognizes ASCII delimiters even when a combining mark
@@ -161,7 +168,7 @@ enum Markdown {
     /// An address from the markdown, made whole against the twin's own and
     /// kept only if it goes somewhere a link should: a web page, a mail, or a
     /// place on this page. `javascript:` and its kind never get through.
-    static func address(_ raw: String, base: URL?) -> String? {
+    public static func address(_ raw: String, base: URL?) -> String? {
         let raw = raw.trimmingCharacters(in: .whitespaces)
         guard !raw.isEmpty else { return nil }
         if raw.hasPrefix("#") { return raw }
@@ -201,12 +208,12 @@ private indirect enum Block {
 private struct Parser {
     let base: URL?
     var references: [String: (String, String?)]
-    let local: Markdown.LocalRendering?
+    let local: (any MarkdownAssets)?
     private var stopped: Bool { local != nil && Task.isCancelled }
     /// Ids already given, so two headings of the same name don't share one.
     var ids: [String: Int] = [:]
 
-    init(base: URL?, references: [String: (String, String?)], local: Markdown.LocalRendering? = nil) {
+    init(base: URL?, references: [String: (String, String?)], local: (any MarkdownAssets)? = nil) {
         self.base = base
         self.references = references
         self.local = local
@@ -221,7 +228,7 @@ private struct Parser {
         while i < lines.endIndex {
             if stopped { break }
             let line = lines[i]
-            if local != nil, line.utf8.count > Markdown.LocalRendering.maxInlineBytes {
+            if local != nil, line.utf8.count > Markdown.maxInlineBytes {
                 out.append(.paragraph(String(line)))
                 i += 1
                 continue
@@ -351,7 +358,7 @@ private struct Parser {
             while i < lines.endIndex {
                 if stopped { return out }
                 let next = lines[i]
-                if local != nil, next.utf8.count > Markdown.LocalRendering.maxInlineBytes { break }
+                if local != nil, next.utf8.count > Markdown.maxInlineBytes { break }
                 let bare = next.trimmingCharacters(in: .whitespaces)
                 if bare.isEmpty { break }
                 if !bare.isEmpty, bare.allSatisfy({ $0 == "=" }) { setext = 1; i += 1; break }
@@ -693,13 +700,13 @@ private struct Parser {
 private struct Inline {
     let base: URL?
     let references: [String: (String, String?)]
-    let local: Markdown.LocalRendering?
+    let local: (any MarkdownAssets)?
 
     /// The parts that are already HTML — code, links, tags — stand aside as
     /// placeholders while emphasis is worked out over what is left, so that
     /// an asterisk inside a URL or a code span is never read as one.
     func render(_ text: String, depth: Int = 0, bounded: Bool = false) -> String {
-        if depth >= 32 || (bounded && text.utf8.count > Markdown.LocalRendering.maxInlineBytes) {
+        if depth >= 32 || (bounded && text.utf8.count > Markdown.maxInlineBytes) {
             return Markdown.escape(text)
         }
         var kept: [String] = []

@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "BookmarkFormat", targets: ["BookmarkFormat"]),
+        .library(name: "MarkdownRendering", targets: ["MarkdownRendering"]),
         .library(name: "URLRules", targets: ["URLRules"]),
         .library(name: "HistorySearch", targets: ["HistorySearch"]),
         .library(name: "SyncModels", targets: ["SyncModels"]),
@@ -13,11 +14,13 @@ let package = Package(
     ],
     targets: [
         .target(name: "BookmarkFormat"),
+        .target(name: "MarkdownRendering"),
         .target(name: "URLRules"),
         .target(name: "HistorySearch", dependencies: ["URLRules"]),
         .target(name: "SyncModels"),
         .target(name: "AutofillRules", dependencies: ["URLRules"]),
         .testTarget(name: "BookmarkFormatTests", dependencies: ["BookmarkFormat"]),
+        .testTarget(name: "MarkdownRenderingTests", dependencies: ["MarkdownRendering"]),
         .testTarget(name: "URLRulesTests", dependencies: ["URLRules"]),
         .testTarget(name: "HistorySearchTests", dependencies: ["HistorySearch"]),
         .testTarget(name: "SyncModelsTests", dependencies: ["SyncModels"]),

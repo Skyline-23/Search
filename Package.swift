@@ -42,6 +42,7 @@ let package = Package(
             dependencies: [
                 "SearchPluginAPI",
                 .product(name: "BookmarkFormat", package: "SearchCore"),
+                .product(name: "MarkdownRendering", package: "SearchCore"),
                 .product(name: "URLRules", package: "SearchCore"),
                 .product(name: "HistorySearch", package: "SearchCore"),
                 .product(name: "SyncModels", package: "SearchCore"),
@@ -71,6 +72,7 @@ let package = Package(
             dependencies: [
                 "Search", "NoWindows",
                 .product(name: "BookmarkFormat", package: "SearchCore"),
+                .product(name: "MarkdownRendering", package: "SearchCore"),
                 .product(name: "URLRules", package: "SearchCore"),
                 .product(name: "HistorySearch", package: "SearchCore"),
                 .product(name: "SyncModels", package: "SearchCore"),

@@ -1,3 +1,4 @@
+import MarkdownRendering
 import Darwin
 import ImageIO
 import SwiftUI
@@ -169,7 +170,7 @@ struct LocalPreviewDocument {
             // once for the parser, after debounce, size checks and cancellation.
             var source = text
             source.makeContiguousUTF8()
-            page = Markdown.page(source, base: nil, local: .init(image: assets.image, code: code))
+            page = Markdown.page(source, base: nil, local: assets)
         } else {
             page = Markdown.Page(title: "Preview paused", html: "<p>The preview limit is 5 MiB or 50,000 lines. Your source is available in Edit.</p>")
         }
@@ -272,7 +273,11 @@ enum LocalAssetScope {
 /// A snapshot of raster bytes, not a filesystem-backed WebKit scheme. Open
 /// relative to one directory descriptor and disallow symlinks in *every*
 /// path component, including during the open itself.
-private final class LocalRasterAssets {
+private final class LocalRasterAssets: MarkdownAssets {
+    func code(_ language: String?, _ text: String) -> String {
+        LocalPreviewDocument.code(language: language, text: text)
+    }
+
     private static let maxFileBytes = 4 * 1024 * 1024
     private var remainingBytes = 16 * 1024 * 1024
     private var remainingPixels = 32_000_000

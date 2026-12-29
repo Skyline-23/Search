@@ -1,3 +1,4 @@
+import MarkdownRendering
 import ImageIO
 import WebKit
 import XCTest
