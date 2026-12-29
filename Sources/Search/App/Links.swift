@@ -364,7 +364,7 @@ final class Links: NSObject, NSApplicationDelegate {
             guard let profile = windows.directory.known[space]?.profileID else { return false }
             let front = windows.frontBrowser
             let browser = front.profileID == profile ? front : windows.outOfSight(profile: profile)
-            LittleWindow.show(url, for: browser, space: space)
+            windows.littleWindows.show(url, for: browser, space: space)
             return true
         }
         guard let browser = windows.window(showing: space) else { return false }
@@ -525,7 +525,7 @@ final class Links: NSObject, NSApplicationDelegate {
         if !Store.testing { windows.stayBehind.smallWindowComing() }
         // The space and sign-ins of the window in front, on screen or not.
         let browser = asked.flatMap { !$0.isPopup ? $0 : nil } ?? windows.frontBrowser
-        LittleWindow.show(url, for: browser)
+        windows.littleWindows.show(url, for: browser)
     }
 
     /// The browser's windows kept away for a link that launched the app, as
@@ -547,7 +547,7 @@ final class Links: NSObject, NSApplicationDelegate {
     /// when none has it.
     static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool, in registry: Browsers) -> Bool {
         let page = Browser.pageKey(url)
-        if includingSmallWindows, let little = LittleWindow.all.last(where: { $0.tab.services.windows === registry && !$0.tab.shy && !$0.tab.bench && Browser.shows(page: page, in: $0.tab) }) {
+        if includingSmallWindows, let little = registry.littleWindows.all.last(where: { !$0.tab.shy && !$0.tab.bench && Browser.shows(page: page, in: $0.tab) }) {
             if !Store.testing { registry.stayBehind.smallWindowComing() }
             little.tab.goToSection(of: url)
             little.front()
@@ -591,7 +591,7 @@ final class Links: NSObject, NSApplicationDelegate {
             keptAway: registry.keptAway,
             hidden: NSApp.isHidden,
             testing: Store.testing,
-            hasLittle: !LittleWindow.all.isEmpty,
+            hasLittle: !registry.littleWindows.all.isEmpty,
             hasBrowserWindow: !registry.browserWindows(in: windows).isEmpty,
             hasShownBrowserWindow: registry.hasShownBrowserWindow(in: windows),
             everShown: registry.everShown

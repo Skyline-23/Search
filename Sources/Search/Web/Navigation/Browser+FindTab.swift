@@ -9,7 +9,7 @@ extension Browser {
     /// pages without it being one of its tabs, so tab(for:) never finds it,
     /// and a link that failed to load there left the window blank.
     func littleTab(for webView: WKWebView) -> Tab? {
-        LittleWindow.all.first { $0.tab.built === webView }?.tab
+        windows.littleWindows.all.first { $0.tab.built === webView }?.tab
     }
 
     /// Popups belong to the view that received the gesture, including pages

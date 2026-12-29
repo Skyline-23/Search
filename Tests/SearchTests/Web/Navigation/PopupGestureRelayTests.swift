@@ -39,8 +39,8 @@ final class PopupGestureRelayTests: WindowTestCase {
         let peek = try XCTUnwrap(browser.peekTab)
         XCTAssertTrue(PopupGestureRelay.tab(for: peek.web) === peek)
         browser.closePeek()
-        LittleWindow.show(url, for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        testWindows.littleWindows.show(url, for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.all.last)
         defer { little.close() }
         XCTAssertTrue(PopupGestureRelay.tab(for: little.tab.web) === little.tab)
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible })

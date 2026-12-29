@@ -68,7 +68,7 @@ extension Browser {
     /// and small windows' (Little.swift). Left out, a site not known yet
     /// was never looked at in them, and stayed light (#2368).
     var shownApart: [Tab] {
-        let littles = LittleWindow.all.map(\.tab).filter { $0.built?.navigationDelegate === self }
+        let littles = windows.littleWindows.all.map(\.tab).filter { $0.built?.navigationDelegate === self }
         return (allPeekPages + littles).filter { tab in !tabs.contains { $0 === tab } }
     }
 

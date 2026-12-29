@@ -161,7 +161,7 @@ extension Browser: WKUIDelegate {
            !opener.popupGesture.held,
            (action.request.httpMethod ?? "GET").uppercased() == "GET",
            let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-           LittleWindow.holding(opener.id) != nil {
+           windows.littleWindows.holding(opener.id) != nil {
             DispatchQueue.main.async { opener.go(to: url) }
             return nil
         }
@@ -174,11 +174,11 @@ extension Browser: WKUIDelegate {
         // tab in the browser's window, which came forward over it (#1041).
         // A window the page sizes still opens as Settings says below.
         if !behind, !beside, !(prefs.popupWindows && (windowFeatures.width != nil || windowFeatures.height != nil)),
-           let little = LittleWindow.holding(opener.id) {
+           let little = windows.littleWindows.holding(opener.id) {
             prepare(tab)
             if let url = action.request.url { tab.setAddressOptimistically(url) }
             // With the opener's sign-ins, so kept in the opener's space.
-            LittleWindow.show(tab, for: self, space: little.chosenSpace)
+            windows.littleWindows.show(tab, for: self, space: little.chosenSpace)
             return tab.web
         }
         if prefs.popupWindows, windowFeatures.width != nil || windowFeatures.height != nil {

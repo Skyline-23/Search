@@ -21,8 +21,8 @@ final class LittleWindowCommandsTests: WindowTestCase {
     private func little(over browser: Browser, at address: String) throws -> (LittleWindow, Tab) {
         let tab = Tab(services: testWindows.pageServices)
         tab.restore(url: URL(string: address)!, title: "Aside")
-        LittleWindow.show(tab, for: browser, front: false)
-        return (try XCTUnwrap(LittleWindow.holding(tab.id)), tab)
+        testWindows.littleWindows.show(tab, for: browser, front: false)
+        return (try XCTUnwrap(testWindows.littleWindows.holding(tab.id)), tab)
     }
 
     private func press(_ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags, in little: LittleWindow) -> Bool {
@@ -84,12 +84,12 @@ final class LittleWindowCommandsTests: WindowTestCase {
         XCTAssertTrue(press("O", 31, [.command, .shift], in: little))
         XCTAssertFalse(little.spaces.open)
         XCTAssertNil(little.spaces.marked)
-        XCTAssertTrue(LittleWindow.holding(tab.id) === little)
+        XCTAssertTrue(testWindows.littleWindows.holding(tab.id) === little)
 
         XCTAssertTrue(press("O", 31, [.command, .shift], in: little))
         XCTAssertTrue(press("\u{1b}", 53, [], in: little))
         XCTAssertFalse(little.spaces.open)
-        XCTAssertTrue(LittleWindow.holding(tab.id) === little)
+        XCTAssertTrue(testWindows.littleWindows.holding(tab.id) === little)
 
         testWindows.preferences.usesSpaces = false
         XCTAssertFalse(press("O", 31, [.command, .shift], in: little))
@@ -112,7 +112,7 @@ final class LittleWindowCommandsTests: WindowTestCase {
 
         XCTAssertTrue(press("w", 13, [.command, .shift], in: little))
 
-        XCTAssertNil(LittleWindow.holding(tab.id), "⇧⌘W closes the small window")
+        XCTAssertNil(testWindows.littleWindows.holding(tab.id), "⇧⌘W closes the small window")
         XCTAssertEqual(browser.tabs.map(\.id), before, "and leaves the browser window's tabs be")
     }
 
@@ -124,7 +124,7 @@ final class LittleWindowCommandsTests: WindowTestCase {
 
         little.run("file.print")
 
-        XCTAssertEqual(LittleWindow.printed, tab.id)
+        XCTAssertEqual(testWindows.littleWindows.printed, tab.id)
     }
 
     func testAddThisPageKeepsTheSmallWindowsPageWithoutACard() throws {

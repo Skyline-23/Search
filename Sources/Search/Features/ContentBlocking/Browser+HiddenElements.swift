@@ -119,6 +119,6 @@ extension Browser {
         for browser in windows.all {
             for tab in browser.tabs + browser.parkedTabs + browser.allPeekPages { dress(tab) }
         }
-        for little in LittleWindow.all { dress(little.tab) }
+        for little in windows.littleWindows.all { dress(little.tab) }
     }
 }

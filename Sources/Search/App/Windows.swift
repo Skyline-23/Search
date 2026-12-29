@@ -390,6 +390,7 @@ final class Browsers {
         iconSites = sites.sink { [weak self] site in self?.refreshIcons(for: site) }
     }
 
+    private(set) lazy var littleWindows = LittleWindows(input: input)
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
     private(set) lazy var commands = WindowCommands(windows: self, input: input)
     private(set) lazy var launcher = Launcher(windows: self, shortcuts: shortcuts, shortcut: application.tools.launcherKey)
@@ -1124,7 +1125,7 @@ final class Browsers {
         // Its tabs in small windows (Open in Small Window) stay open: another
         // window of the profile keeps them, and writes them down now.
         if let heir = all.first(where: { $0.isOpen && $0.regularWindow && $0.profileID == browser.profileID }) {
-            LittleWindow.rehome(from: browser, to: heir)
+            littleWindows.rehome(from: browser, to: heir)
             heir.writeSession(now: true)
         }
         if #available(macOS 15.4, *) { browser.extensionOwner.detach(browser) }

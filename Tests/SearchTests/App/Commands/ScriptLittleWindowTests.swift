@@ -23,8 +23,8 @@ final class ScriptLittleWindowTests: WindowTestCase {
     func testAPrivatePageInASmallWindowShowsNothing() throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         func open(_ tab: Tab) throws -> (LittleWindow, NSWindow) {
-            LittleWindow.show(tab, for: browser, front: false)
-            let little = try XCTUnwrap(LittleWindow.holding(tab.id))
+            testWindows.littleWindows.show(tab, for: browser, front: false)
+            let little = try XCTUnwrap(testWindows.littleWindows.holding(tab.id))
             return (little, try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber)))
         }
         let (plain, seen) = try open(Tab(services: testWindows.pageServices))

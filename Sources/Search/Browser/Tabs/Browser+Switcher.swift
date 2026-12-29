@@ -8,7 +8,7 @@ extension Browser {
         guard let activeID else { return }
         tabSwitcher.partners = switcherPartners
         tabSwitcher.step(row: switcherRow, current: activeSplit?.left ?? activeID,
-                         backwards: backwards, moons: LittleWindow.stacked, behindFirst: prefs.switcherBehindFirst)
+                         backwards: backwards, moons: windows.littleWindows.stacked, behindFirst: prefs.switcherBehindFirst)
     }
 
     /// Previous or Next Visited Tab: one step along the trail of tabs you
@@ -51,7 +51,7 @@ extension Browser {
     /// key would have it. `switcher` is the one the card is in, this
     /// window's or a small window's.
     func act(_ action: TabSwitcher.Action, onCard id: Tab.ID, in switcher: TabSwitcher) {
-        if let little = LittleWindow.holding(id) { return little.act(action, in: switcher) }
+        if let little = windows.littleWindows.holding(id) { return little.act(action, in: switcher) }
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
         // A pair is one card: what's done to it is done to both its pages.
         let partner = switcher.partners[id].flatMap { other in tabs.first { $0.id == other } }
@@ -108,7 +108,7 @@ extension Browser {
         } else {
             // A moon: its small window comes forward, and the row stays as
             // it was. Open in Search is still what moves it in.
-            LittleWindow.holding(target)?.front()
+            windows.littleWindows.holding(target)?.front()
         }
     }
 

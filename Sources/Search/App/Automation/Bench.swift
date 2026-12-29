@@ -1342,7 +1342,7 @@ final class Bench {
                         "folded": b.folded, "open": b.isOpen, "shut": b.shut,
                     ]
                 }, "closedWindows": registry.lastClosedAt != nil, "keptAway": registry.keptAway,
-                   "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" }])
+                   "littles": registry.littleWindows.all.map { $0.tab.address?.absoluteString ?? "" }])
             }
 
         case "middle":
@@ -1797,7 +1797,7 @@ final class Bench {
             // "sheet": to the question hanging from the window, as a key
             // typed while it is up goes to it.
             let number = request["window"] as? String == "little" || request["little"] as? Bool == true
-                ? LittleWindow.all.last?.windowNumber ?? 0
+                ? registry.littleWindows.all.last?.windowNumber ?? 0
                 : (request["sheet"] as? Bool == true ? browser.window?.attachedSheet : nil)?.windowNumber
                     ?? (browser.window ?? browser.windows.frontWindow)?.windowNumber ?? 0
             // "letgo": the modifiers let go of, as a flags change with
@@ -2892,7 +2892,7 @@ final class Bench {
             func short(_ id: Tab.ID?) -> String {
                 guard let id else { return "" }
                 guard let tab = browser.tabs.first(where: { $0.id == id }) else {
-                    return LittleWindow.holding(id)?.tab.address?.absoluteString ?? ""
+                    return registry.littleWindows.holding(id)?.tab.address?.absoluteString ?? ""
                 }
                 return Bench.short(tab)
             }
@@ -2900,8 +2900,8 @@ final class Bench {
             answer([
                 "visible": sw.visible, "selected": short(sw.selectedID),
                 "candidates": sw.candidates.map { short($0) },
-                "moons": sw.moons.map { LittleWindow.holding($0)?.tab.address?.absoluteString ?? "" },
-                "muted": (browser.tabs + LittleWindow.all.map(\.tab)).filter(\.muted).map { short($0.id) },
+                "moons": sw.moons.map { registry.littleWindows.holding($0)?.tab.address?.absoluteString ?? "" },
+                "muted": (browser.tabs + registry.littleWindows.all.map(\.tab)).filter(\.muted).map { short($0.id) },
                 "panel": box(sw.panelFrame),
                 "cards": Dictionary(sw.cardFrames.map { (short($0.key), box($0.value)) }, uniquingKeysWith: { a, _ in a }),
                 "closes": Dictionary(sw.closeFrames.map { (short($0.key), box($0.value)) }, uniquingKeysWith: { a, _ in a }),
@@ -6438,30 +6438,30 @@ final class Bench {
             // A small window for a link, made without being shown (see
             // Little.swift); then kept into the row, or closed.
             switch request["what"] as? String ?? "" {
-            case "keep": LittleWindow.all.last?.keep()
+            case "keep": registry.littleWindows.all.last?.keep()
             case "keepIn":
                 // A space picked from the menu beside Open in.
                 guard let text = request["space"] as? String, let id = UUID(uuidString: text) else {
                     answer(["error": "little keepIn needs a space"]); return
                 }
-                LittleWindow.all.last?.keep(in: id)
+                registry.littleWindows.all.last?.keep(in: id)
             case "spaces":
                 // The list under Open in's chevron, out or put away.
-                if request["open"] as? Bool == false { LittleWindow.all.last?.spaces.close() } else { LittleWindow.all.last?.spaces.open = true }
+                if request["open"] as? Bool == false { registry.littleWindows.all.last?.spaces.close() } else { registry.littleWindows.all.last?.spaces.open = true }
             case "escape":
                 // Escape on the newest one, as its key monitor has it.
-                guard let little = LittleWindow.all.last,
+                guard let little = registry.littleWindows.all.last,
                       let event = NSEvent.keyEvent(
                         with: .keyDown, location: .zero, modifierFlags: [],
                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
                         context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
                         isARepeat: false, keyCode: 53)
                 else { answer(["error": "little escape needs a small window"]); return }
-                _ = LittleWindow.handle(event)
+                _ = registry.littleWindows.handle(event)
             case "picture":
                 // The newest one's window drawn to a PNG at `path`: its line
                 // and the list, if out; the page itself may draw blank.
-                guard let little = LittleWindow.all.last, let path = request["path"] as? String,
+                guard let little = registry.littleWindows.all.last, let path = request["path"] as? String,
                       let view = little.contentView else { answer(["error": "little picture needs a small window and a path"]); return }
                 view.layoutSubtreeIfNeeded()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -6473,20 +6473,20 @@ final class Bench {
                     } catch { answer(["error": error.localizedDescription]) }
                 }
                 return
-            case "close": LittleWindow.all.last?.close()
+            case "close": registry.littleWindows.all.last?.close()
             case "state": break
             case "look": break
             case "go":
                 guard let text = request["url"] as? String, let url = URL(string: text) else {
                     answer(["error": "little go needs an address"]); return
                 }
-                LittleWindow.all.last?.tab.go(to: url)
+                registry.littleWindows.all.last?.tab.go(to: url)
             case "key":
                 // ⌘ and a key on the newest one's page, as the app hands it
                 // on: the small windows' key monitor, then the page. A hidden
                 // window is never key, so a posted press would go elsewhere.
                 // The menu bar is left out: what it would do is not checked.
-                guard let little = LittleWindow.all.last, let page = little.tab.built,
+                guard let little = registry.littleWindows.all.last, let page = little.tab.built,
                       let chars = request["chars"] as? String, let code = request["code"] as? Int,
                       let event = NSEvent.keyEvent(
                         with: .keyDown, location: .zero, modifierFlags: .command,
@@ -6497,11 +6497,11 @@ final class Bench {
                 page.window?.makeFirstResponder(page)
                 // One the page leaves unused WebKit sends back through the
                 // app, where the small windows' monitor has it a second time.
-                if let passed = LittleWindow.handle(event) { page.keyDown(with: passed) }
+                if let passed = registry.littleWindows.handle(event) { page.keyDown(with: passed) }
             case "js":
                 // Run in the newest one's page, with that page given the
                 // keyboard, as a click into it would.
-                guard let tab = LittleWindow.all.last?.tab, let js = request["js"] as? String else {
+                guard let tab = registry.littleWindows.all.last?.tab, let js = request["js"] as? String else {
                     answer(["error": "little js needs a small window and js"]); return
                 }
                 tab.web.window?.makeFirstResponder(tab.web)
@@ -6522,14 +6522,14 @@ final class Bench {
                 owner.openInLittleWindow(tab)
             default:
                 guard let text = request["what"] as? String, let url = URL(string: text) else { answer(["error": "little needs a url, keep or close"]); return }
-                LittleWindow.show(url, for: browser, front: false)
+                registry.littleWindows.show(url, for: browser, front: false)
             }
             // Its own switcher (⌃Tab in a small window): the moons by
             // address, the planet's tabs as the bench names them.
-            let sw = LittleWindow.switcher
+            let sw = registry.littleWindows.switcher
             func address(_ id: Tab.ID?) -> String {
                 guard let id else { return "" }
-                if let little = LittleWindow.holding(id) { return little.tab.address?.absoluteString ?? "" }
+                if let little = registry.littleWindows.holding(id) { return little.tab.address?.absoluteString ?? "" }
                 return browser.tabs.first { $0.id == id }.map { Bench.short($0) } ?? ""
             }
             answer([
@@ -6538,26 +6538,26 @@ final class Bench {
                     "candidates": sw.candidates.map { address($0) },
                     "moons": sw.moons.map { address($0) },
                 ] as [String: Any],
-                "screens": LittleWindow.all.map { $0.tab.screens ?? 0 },
+                "screens": registry.littleWindows.all.map { $0.tab.screens ?? 0 },
                 "activeID": browser.activeID.map { String($0.uuidString.prefix(8)).lowercased() } ?? "",
-                "fronted": address(LittleWindow.fronted),
+                "fronted": address(registry.littleWindows.fronted),
                 // What ⌘P in one printed (#2548).
-                "printed": address(LittleWindow.printed),
-                "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" },
+                "printed": address(registry.littleWindows.printed),
+                "littles": registry.littleWindows.all.map { $0.tab.address?.absoluteString ?? "" },
                 // Darken pages in each (#2368): darkened, and how its site was seen.
-                "littlesDusked": LittleWindow.all.map { $0.tab.dusked },
-                "littlesSeen": LittleWindow.all.map { $0.tab.duskNative.map { $0 ? "dark" : "light" } ?? "" },
+                "littlesDusked": registry.littleWindows.all.map { $0.tab.dusked },
+                "littlesSeen": registry.littleWindows.all.map { $0.tab.duskNative.map { $0 ? "dark" : "light" } ?? "" },
                 // What each one's view has loaded: a tab only waiting to wake has none.
-                "pages": LittleWindow.all.map { $0.tab.built?.url?.absoluteString ?? "" },
+                "pages": registry.littleWindows.all.map { $0.tab.built?.url?.absoluteString ?? "" },
                 // Each one's space chosen for it, "" for none (see Links.open).
-                "space": LittleWindow.all.map { $0.chosenSpace?.uuidString ?? "" },
+                "space": registry.littleWindows.all.map { $0.chosenSpace?.uuidString ?? "" },
                 // What the newest one's Open in says, and the spaces its menu lists.
-                "openIn": LittleWindow.all.last.map { $0.spaces.choices(home: $0.home).label } ?? "",
-                "spacesOut": LittleWindow.all.last?.spaces.open ?? false,
-                "openInOthers": LittleWindow.all.last.map { $0.spaces.choices(home: $0.home).others.map(\.name) } ?? [],
-                "said": LittleWindow.all.last?.said ?? "",
-                "zoom": LittleWindow.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,
-                "failures": LittleWindow.all.map { $0.tab.failure ?? "" },
+                "openIn": registry.littleWindows.all.last.map { $0.spaces.choices(home: $0.home).label } ?? "",
+                "spacesOut": registry.littleWindows.all.last?.spaces.open ?? false,
+                "openInOthers": registry.littleWindows.all.last.map { $0.spaces.choices(home: $0.home).others.map(\.name) } ?? [],
+                "said": registry.littleWindows.all.last?.said ?? "",
+                "zoom": registry.littleWindows.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,
+                "failures": registry.littleWindows.all.map { $0.tab.failure ?? "" },
                 // Private tabs left out of a real run's, as in `tabs`.
                 "tabs": browser.tabs.filter { Store.testing || !$0.shy }
                     .map { ($0.pin != nil ? "PIN " : "") + ($0.address?.host() ?? "blank") },
@@ -6577,7 +6577,7 @@ final class Bench {
             if let text = request["set"] as? String ?? (request["back"] as? Bool == true ? "" : nil) {
                 let m = (request["window"] as? Int ?? 1) - 1, n = (request["tab"] as? Int ?? 1) - 1
                 let window = request["little"] as? Bool == true
-                    ? LittleWindow.all.last.flatMap { NSApp.window(withWindowNumber: $0.windowNumber) }
+                    ? registry.littleWindows.all.last.flatMap { NSApp.window(withWindowNumber: $0.windowNumber) }
                     : registry.all.indices.contains(m) ? registry.all[m].window : nil
                 guard let window, case let tabs = window.scriptTabs, tabs.indices.contains(n)
                 else { answer(["error": "applescript set: no such tab"]); return }
@@ -6603,7 +6603,7 @@ final class Bench {
                  "space": window?.scriptSpace ?? NSNull(), "profile": window?.scriptProfile ?? NSNull()]
             }
             answer(["windows": registry.all.map { read($0.window) },
-                    "littles": LittleWindow.all.map { read(NSApp.window(withWindowNumber: $0.windowNumber)) },
+                    "littles": registry.littleWindows.all.map { read(NSApp.window(withWindowNumber: $0.windowNumber)) },
                     "currentProfile": (NSApp.scriptCurrentProfile as? ScriptProfile)?.name ?? NSNull()])
 
         case "launcher":
@@ -6636,7 +6636,7 @@ final class Bench {
                     "on": prefs.launcher,
                     "key": prefs.launcherKey?.combo.display ?? "",
                     "little": prefs.launcherLittle,
-                    "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" },
+                    "littles": registry.littleWindows.all.map { $0.tab.address?.absoluteString ?? "" },
                     "wants": launcher.wants,
                     "registered": launcher.registered,
                     "up": launcher.up,
@@ -8456,7 +8456,7 @@ final class Bench {
     /// The tab a request names, or with "little": true the newest small
     /// window's, which is in no row.
     private func page(_ request: [String: Any], in browser: Browser) -> Tab? {
-        request["little"] as? Bool == true ? LittleWindow.all.last?.tab : find(request, in: browser)
+        request["little"] as? Bool == true ? browser.windows.littleWindows.all.last?.tab : find(request, in: browser)
     }
 
     private func missing(_ request: [String: Any]) -> [String: Any] {

@@ -1487,7 +1487,7 @@ struct ContentView: View {
     private var switcherOverlay: some View {
         TabSwitcherOverlay(
             switcher: browser.tabSwitcher, prefs: browser.prefs,
-            tab: { [browser] id in browser.tabs.first { $0.id == id } ?? LittleWindow.holding(id)?.tab },
+            tab: { [browser] id in browser.tabs.first { $0.id == id } ?? browser.windows.littleWindows.holding(id)?.tab },
             current: browser.activeID,
             glassy: browser.glassy,
             pick: { [browser] id in browser.commitTabSwitch(picking: id) }

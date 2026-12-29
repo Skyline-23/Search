@@ -20,8 +20,8 @@ final class LittleKeepTests: WindowTestCase {
     func testKeptTheClosedWindowHoldsNothingThatCouldTakeThePageBack() throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = Tab(services: testWindows.pageServices)
-        LittleWindow.show(tab, for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.holding(tab.id))
+        testWindows.littleWindows.show(tab, for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.holding(tab.id))
         let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
         XCTAssertNotNil(window.contentView)
 
@@ -30,6 +30,6 @@ final class LittleKeepTests: WindowTestCase {
         XCTAssertNil(window.contentView, "the closed small window still holds its page stage")
         XCTAssertFalse(window.isVisible)
         XCTAssertTrue(browser.tabs.contains { $0 === tab })
-        XCTAssertNil(LittleWindow.holding(tab.id))
+        XCTAssertNil(testWindows.littleWindows.holding(tab.id))
     }
 }

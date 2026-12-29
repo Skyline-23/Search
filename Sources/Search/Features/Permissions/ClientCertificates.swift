@@ -119,7 +119,7 @@ extension Browser {
     /// peek, a little window.
     func certificateTab(for webView: WKWebView) -> Tab? {
         anyTab(for: webView) ?? peekPage(of: webView)
-            ?? LittleWindow.all.first { $0.tab.built === webView }?.tab
+            ?? windows.littleWindows.all.first { $0.tab.built === webView }?.tab
     }
 
     func clientCertificate(_ webView: WKWebView, _ space: URLProtectionSpace, _ reply: AuthenticationReply) {

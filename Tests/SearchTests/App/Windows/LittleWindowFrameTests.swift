@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -15,10 +16,65 @@ final class LittleWindowFrameTests: WindowTestCase {
     }
 
     private func preview(for browser: Browser) throws -> (LittleWindow, NSWindow) {
-        LittleWindow.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        browser.windows.littleWindows.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
+        let little = try XCTUnwrap(browser.windows.littleWindows.all.last)
         let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
         return (little, window)
+    }
+
+    func testOnlyOneInputSubscriptionPerApplicationUntilTheLastLittleWindowCloses() throws {
+        let keys = PassthroughSubject<WindowInput.Event, Never>()
+        var active = 0
+        let input = keys.handleEvents(receiveSubscription: { _ in active += 1 }, receiveCancel: { active -= 1 })
+        let windows = isolatedWindows(input: .events(input.eraseToAnyPublisher()))
+        let browser = windows.makeWindow(record: WindowRecord())
+        let baseline = active
+        let (first, _) = try preview(for: browser)
+        XCTAssertEqual(active, baseline + 1)
+        let (other, _) = try preview(for: browser)
+        XCTAssertEqual(active, baseline + 1)
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: first.windowNumber, context: nil, characters: "\u{1b}",
+            charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        let inputEvent = WindowInput.Event(event)
+        keys.send(inputEvent)
+        XCTAssertTrue(inputEvent.consumed)
+        XCTAssertEqual(windows.littleWindows.all.map(\.tab.id), [other.tab.id])
+        XCTAssertEqual(active, baseline + 1)
+        other.close()
+        XCTAssertEqual(active, baseline)
+        let (again, _) = try preview(for: browser)
+        XCTAssertEqual(active, baseline + 1)
+        again.close()
+        XCTAssertEqual(active, baseline)
+    }
+
+    func testALittleWindowCanOnlyBeFoundInItsOwnApplication() throws {
+        let second = isolatedWindows()
+        let a = testWindows.makeWindow(record: WindowRecord())
+        let b = second.makeWindow(record: WindowRecord())
+        let (first, _) = try preview(for: a)
+        defer { first.close() }
+        let (other, _) = try preview(for: b)
+        defer { other.close() }
+        XCTAssertTrue(a.littleTab(for: first.tab.web) === first.tab)
+        XCTAssertTrue(b.littleTab(for: other.tab.web) === other.tab)
+        XCTAssertNil(a.littleTab(for: other.tab.web))
+        XCTAssertNil(b.littleTab(for: first.tab.web))
+        XCTAssertNil(a.certificateTab(for: other.tab.web))
+        XCTAssertNil(b.certificateTab(for: first.tab.web))
+        XCTAssertFalse(testWindows.littleWindows.switcher === second.littleWindows.switcher)
+        XCTAssertTrue(testWindows.littleWindows.owning(first.contentView?.window) === first)
+        XCTAssertNil(second.littleWindows.owning(first.contentView?.window))
+        first.came(over: 491, at: 0)
+        other.came(over: 492, at: 0)
+        second.littleWindows.browserWindowBecameKey(now: 60)
+        XCTAssertNil(other.cameOver)
+        XCTAssertEqual(first.cameOver, 491)
+        first.front()
+        XCTAssertEqual(testWindows.littleWindows.fronted, first.tab.id)
+        XCTAssertNil(second.littleWindows.fronted)
     }
 
     /// Over another app in full screen, and never full screen or in Split
@@ -107,8 +163,8 @@ final class LittleWindowFrameTests: WindowTestCase {
         let (little, _) = try preview(for: browser)
         little.came(over: 4242)
         little.close()
-        XCTAssertEqual(LittleWindow.handedBack, 4242)
-        XCTAssertFalse(LittleWindow.all.contains { $0 === little })
+        XCTAssertEqual(testWindows.littleWindows.handedBack, 4242)
+        XCTAssertFalse(testWindows.littleWindows.all.contains { $0 === little })
     }
 
     func testClosingAfterTheBrowserWasUsedLeavesSearchInFront() throws {
@@ -118,10 +174,10 @@ final class LittleWindowFrameTests: WindowTestCase {
         let now = ProcessInfo.processInfo.systemUptime
         little.came(over: 4343, at: now)
         // The browser's window made key as the small window comes in: kept.
-        LittleWindow.browserWindowBecameKey(now: now + 0.2)
+        testWindows.littleWindows.browserWindowBecameKey(now: now + 0.2)
         XCTAssertEqual(little.cameOver, 4343)
         // Made key later, by the person going to it: closing leaves Search be.
-        LittleWindow.browserWindowBecameKey(now: now + StayBehind.window + 1)
+        testWindows.littleWindows.browserWindowBecameKey(now: now + StayBehind.window + 1)
         XCTAssertNil(little.cameOver)
         XCTAssertNil(LittleWindow.handBack(cameOver: little.cameOver, own: ProcessInfo.processInfo.processIdentifier,
                                            inUse: true, othersShown: false))
@@ -153,20 +209,20 @@ final class LittleWindowFrameTests: WindowTestCase {
 
         let blank = browser.newTab()
         let matchingTab = browser.open(url, foreground: false)
-        LittleWindow.show(url, for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        testWindows.littleWindows.show(url, for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.all.last)
         defer { little.close() }
 
         prefs.littleLinks = false
         Links.arrived(url, in: testWindows)
         XCTAssertEqual(browser.activeID, matchingTab.id)
-        XCTAssertNotEqual(LittleWindow.fronted, little.tab.id)
+        XCTAssertNotEqual(testWindows.littleWindows.fronted, little.tab.id)
 
         browser.select(blank)
         prefs.littleLinks = true
         Links.arrived(url, in: testWindows)
         XCTAssertEqual(browser.activeID, blank.id)
-        XCTAssertEqual(LittleWindow.fronted, little.tab.id)
+        XCTAssertEqual(testWindows.littleWindows.fronted, little.tab.id)
     }
 
     /// The browser's windows go back under the front window of the app

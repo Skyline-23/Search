@@ -108,7 +108,7 @@ extension Browser {
 
         let browsers = windows.all + (windows.all.contains { $0 === self } ? [] : [self])
         let tabs = browsers.flatMap { $0.tabs + $0.parkedTabs + $0.allPeekPages }
-            + LittleWindow.all.map(\.tab)
+            + windows.littleWindows.all.map(\.tab)
         var visited: Set<ObjectIdentifier> = []
         for tab in tabs where !tab.shy {
             guard let web = tab.built, web.configuration.websiteDataStore.isPersistent,

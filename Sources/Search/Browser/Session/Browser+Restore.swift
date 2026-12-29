@@ -87,7 +87,7 @@ extension Browser {
     /// Tabs lifted from a space into small windows, not back in its row.
     /// A quit would otherwise forget them: they come back in the row.
     func lifted(from space: UUID, besides row: [Tab]) -> [Tab] {
-        LittleWindow.parked(beside: self, space: space).filter { tab in !row.contains { $0.id == tab.id } }
+        windows.littleWindows.parked(beside: self, space: space).filter { tab in !row.contains { $0.id == tab.id } }
     }
 
     /// A space's row as its session left it, made without touching the one
@@ -120,7 +120,7 @@ extension Browser {
             guard let saved = URL(string: entry.url), entry.url != "about:blank" else { continue }
             // A tab still in its small window: written so a quit keeps it,
             // not made a second time while it is open.
-            if let lifted = entry.lifted, LittleWindow.holding(lifted) != nil { continue }
+            if let lifted = entry.lifted, windows.littleWindows.holding(lifted) != nil { continue }
             // A row read from disk is a browser or window opened afresh: with
             // pins going home, a pin comes back at the page it was pinned at,
             // wherever it had been taken since.

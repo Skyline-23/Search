@@ -970,7 +970,7 @@ extension Browser {
                 }
             }
         }
-        LittleWindow.rehome(in: id)
+        windows.littleWindows.rehome(in: id)
         pageServices.panels.forgetKept()
         guard shared else { return }
         // Signed in where the others are, nothing of its own is left behind:

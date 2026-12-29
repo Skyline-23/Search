@@ -107,7 +107,7 @@ extension Browser {
         guard !isPopup, let source, !source.shy, let space = windows.routes.pageLink(url) else { return false }
         // A small window's page is in the space chosen for it, if one was.
         let here = parked.first { $0.value.tabs.contains { $0 === source } }?.key
-            ?? LittleWindow.holding(source.id)?.chosenSpace ?? spaceID
+            ?? windows.littleWindows.holding(source.id)?.chosenSpace ?? spaceID
         guard space.id != here, let target = SpaceRoutes.window(for: space, from: self) else { return false }
         target.open(url, foreground: true)
         if target !== self { windows.show(target) }
@@ -120,9 +120,9 @@ extension Browser {
     /// chosen, or this window shows the chosen space and isn't tucked: the
     /// page has its sign-ins, and the tab opens here as always. Never here
     /// instead: a space gone is asked about again, as Open in Search asks
-    /// (LittleWindow.keep); with spaces off, nothing opens.
+    /// (windows.littleWindows.keep); with spaces off, nothing opens.
     func sendToChosenSpace(_ url: URL, from source: Tab?) -> Bool {
-        guard let source, let chosen = LittleWindow.holding(source.id)?.chosenSpace else { return false }
+        guard let source, let chosen = windows.littleWindows.holding(source.id)?.chosenSpace else { return false }
         // Tucked: the browser kept out of sight for another profile's small
         // window, maybe at the chosen space itself (see Browsers.outOfSight).
         guard chosen != spaceID || tucked else { return false }

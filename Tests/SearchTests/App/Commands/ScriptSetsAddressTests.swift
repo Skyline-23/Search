@@ -106,8 +106,8 @@ final class ScriptSetsAddressTests: WindowTestCase {
         testWindows.preferences.scriptsSetAddress = true
         let browser = testWindows.makeWindow(record: WindowRecord())
         let page = Tab(services: testWindows.pageServices)
-        LittleWindow.show(page, for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.holding(page.id))
+        testWindows.littleWindows.show(page, for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.holding(page.id))
         defer { little.close() }
         let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
         XCTAssertEqual(window.scriptTabs.count, 1, "a script sees it")

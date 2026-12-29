@@ -103,8 +103,8 @@ final class CrashLoopTests: WindowTestCase {
     func testASmallWindowsPageComesBackAndThenSaysSo() async throws {
         let (server, browser) = try start()
         defer { server.stop(); browser.closeAll() }
-        LittleWindow.show(server.url("/"), for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        testWindows.littleWindows.show(server.url("/"), for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.all.last)
         defer { little.close() }
         try await keepsDyingThenSaysSo(little.tab)
     }
@@ -126,10 +126,10 @@ final class CrashLoopTests: WindowTestCase {
         let (server, leaving) = try start()
         let heir = testWindows.makeWindow(record: WindowRecord())
         defer { server.stop(); leaving.closeAll(); heir.closeAll() }
-        LittleWindow.show(server.url("/"), for: leaving, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        testWindows.littleWindows.show(server.url("/"), for: leaving, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.all.last)
         defer { little.close() }
-        LittleWindow.rehome(from: leaving, to: heir)
+        testWindows.littleWindows.rehome(from: leaving, to: heir)
         XCTAssertTrue(little.tab.web.navigationDelegate === heir)
         try await keepsDyingThenSaysSo(little.tab)
     }

@@ -173,7 +173,7 @@ extension Browser {
     /// prepared, so a tab moved to another window closes in that one.
     func armSwipeClose(_ tab: Tab) {
         // A small window's page: the window sets its own (Little.swift).
-        guard LittleWindow.holding(tab.id) == nil else { return }
+        guard windows.littleWindows.holding(tab.id) == nil else { return }
         guard prefs.swipeBackCloses, !websitePopup, !isPopup,
               tab.opener != nil, tab.pin == nil, !tab.popup, !tab.agent, !tab.bench else {
             tab.leave = nil

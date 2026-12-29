@@ -56,8 +56,8 @@ extension Browser {
     }
 
     /// A small window with the keys: the menus' page commands are its page's,
-    /// not the tab of this window behind it (#2548, LittleWindow.run).
-    var littleInFront: LittleWindow? { LittleWindow.owning(NSApp.keyWindow) }
+    /// not the tab of this window behind it (#2548, windows.littleWindows.run).
+    var littleInFront: LittleWindow? { windows.littleWindows.owning(NSApp.keyWindow) }
 
     /// Hands a page command to the small window in front, if one is.
     func toLittle(_ id: String) -> Bool {

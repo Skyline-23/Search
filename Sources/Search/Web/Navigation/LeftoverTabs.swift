@@ -55,7 +55,7 @@ extension Browser {
             guard let tab = tab(for: webView) else {
                 // A small window opened for a link from another app goes; not
                 // one a tab of yours was lifted into.
-                if let page = littleTab(for: webView), let little = LittleWindow.holding(page.id), !little.lifted {
+                if let page = littleTab(for: webView), let little = windows.littleWindows.holding(page.id), !little.lifted {
                     little.close()
                 }
                 return

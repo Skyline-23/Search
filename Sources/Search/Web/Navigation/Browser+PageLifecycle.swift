@@ -40,7 +40,7 @@ extension Browser {
             // window's does, and closing it closes the page, so its opener
             // sees it closed (#1145). Left alone, the window stayed on the
             // blank page a sign-in ended on.
-            if let page = littleTab(for: webView), let little = LittleWindow.holding(page.id) { little.close() }
+            if let page = littleTab(for: webView), let little = windows.littleWindows.holding(page.id) { little.close() }
             return
         }
         // A popup window is the one page it opened: when that

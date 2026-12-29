@@ -91,8 +91,8 @@ final class PickedSiteTests: WindowTestCase {
         keepClipboard()
         let aside = Search.Tab(services: testWindows.pageServices)
         aside.restore(url: page, title: "Aside")
-        LittleWindow.show(aside, for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.holding(aside.id))
+        testWindows.littleWindows.show(aside, for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.holding(aside.id))
         defer { little.close() }
         for (words, place) in usual {
             copy(words)

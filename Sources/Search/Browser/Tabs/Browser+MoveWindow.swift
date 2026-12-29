@@ -216,7 +216,7 @@ extension Browser {
             tab.setPictureInPicture(false)
         }
         detach(tab)
-        LittleWindow.show(tab, for: self, front: !Store.testing, lifted: true)
+        windows.littleWindows.show(tab, for: self, front: !Store.testing, lifted: true)
         writeSession(now: true)
     }
 

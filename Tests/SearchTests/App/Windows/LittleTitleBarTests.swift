@@ -28,8 +28,8 @@ final class LittleTitleBarTests: WindowTestCase {
         defer { testWindows.preferences.store.set(saved, forKey: "little.frame") }
         testWindows.preferences.store.removeObject(forKey: "little.frame")
         let browser = testWindows.makeWindow(record: WindowRecord())
-        LittleWindow.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        testWindows.littleWindows.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.all.last)
         defer { little.close() }
         let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
         window.contentView?.layoutSubtreeIfNeeded()
@@ -53,8 +53,8 @@ final class LittleTitleBarTests: WindowTestCase {
     /// line closes it, as a click anywhere off it does: no strip to take it.
     func testNoStripWhileTheSpacesMenuIsOpen() throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
-        LittleWindow.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
-        let little = try XCTUnwrap(LittleWindow.all.last)
+        testWindows.littleWindows.show(try XCTUnwrap(URL(string: "about:blank")), for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.all.last)
         defer { little.close() }
         let window = try XCTUnwrap(NSApp.window(withWindowNumber: little.windowNumber))
         little.spaces.open = true

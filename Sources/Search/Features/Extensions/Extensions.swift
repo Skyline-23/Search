@@ -756,7 +756,7 @@ final class Extensions: NSObject, ObservableObject {
             // Lifted into a small window (Little.swift): still a page, just
             // not in the row. Told of as one with no window, the way a peek
             // is, once the row has let it go.
-            if let little = LittleWindow.holding(id) {
+            if let little = registry?.littleWindows.holding(id) {
                 if let adapter = adapters[id] {
                     for (context, open) in openBefore where open.contains(adapter) {
                         context.didCloseTab(adapter, windowIsClosing: false)
