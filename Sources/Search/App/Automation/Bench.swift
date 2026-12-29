@@ -36,7 +36,10 @@ final class Bench {
 
     private weak var registry: Browsers?
 
-    init(windows: Browsers) {
+    private let pageRoom: PageRoom
+
+    init(windows: Browsers, room: PageRoom) {
+        pageRoom = room
         registry = windows
     }
 
@@ -8583,7 +8586,7 @@ final class Bench {
     // MARK: - the room off screen
 
     /// Shared with coding agents (PageRoom, in PageHands.swift).
-    private var room: NSWindow? { PageRoom.shared.window }
+    private var room: NSWindow? { pageRoom.window }
 
     /// A capture state as the bench says it.
     static func said(_ state: WKMediaCaptureState) -> String {
@@ -8664,14 +8667,14 @@ final class Bench {
     /// The stage takes it back the moment you pick its tab, and it comes
     /// here again when the bench next needs it.
     private func house(_ tab: Tab) {
-        PageRoom.shared.house(tab)
+        pageRoom.house(tab)
     }
 
     /// The last page `ai read` read, for `ai check`.
     static var aiRead: AIPage.Read?
 
     private func makeRoom() -> NSWindow {
-        PageRoom.shared.made()
+        pageRoom.made()
     }
 
     private func shoot(_ tab: Tab, to file: URL, width: Double?, _ channel: AutomationReply) {

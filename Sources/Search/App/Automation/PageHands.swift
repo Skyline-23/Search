@@ -652,15 +652,24 @@ enum PageHands {
 /// again when the bench or an agent next needs it.
 @MainActor
 final class PageRoom {
-    static let shared = PageRoom()
+    private final class Offscreen: NSWindow {}
+    private var displays: AnyCancellable?
+
+    /// A view only needs to recognize its host. Never create a room to check it.
+    static func contains(_ window: NSWindow?) -> Bool { window is Offscreen }
+
     private(set) var window: NSWindow?
+
+    deinit {
+        if let window { DispatchQueue.main.async { window.orderOut(nil) } }
+    }
 
     /// The room, made the first time it is needed.
     func made() -> NSWindow {
         if let window { return window }
         // Off every screen, and never key or main: it exists so that a web
         // view has a window, and for nothing else.
-        let window = NSWindow(
+        let window = Offscreen(
             contentRect: NSRect(x: -20000, y: -20000, width: 1280, height: 800),
             styleMask: [.borderless],
             backing: .buffered,
@@ -680,11 +689,11 @@ final class PageRoom {
         // screen, and pulls them onto the one left: the room showed as a
         // grey rectangle on the desktop until Search quit (#1421). Put back
         // far off each time the screens change.
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PageRoom.shared.putBack() }
-            // And once the window server has settled the new layout.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { PageRoom.shared.putBack() }
-        }
+        let changed = NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+        // Recheck once the window server has settled the new layout.
+        displays = changed.merge(with: changed.debounce(for: .seconds(1), scheduler: DispatchQueue.main))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.putBack() }
         return window
     }
 

@@ -14,6 +14,43 @@ final class PageRoomSeenTests: WindowTestCase {
         super.setUp()
     }
 
+    func testRegistriesOnlyCreateAndMoveTheirOwnOffscreenWindows() {
+        _ = NSApplication.shared
+        let first = testWindows.automation.room
+        let other = isolatedWindows()
+        let second = other.automation.room
+        XCTAssertNil(first.window)
+        XCTAssertNil(second.window)
+        let room = showPageRoom()
+        XCTAssertTrue(PageRoom.contains(room))
+        XCTAssertFalse(PageRoom.contains(nil))
+        XCTAssertNil(second.window)
+        let another = second.made()
+        defer { another.orderOut(nil) }
+        XCTAssertFalse(another === room)
+        let aside = NSPoint(x: -19900, y: -19900)
+        room.setFrameOrigin(aside)
+        another.setFrameOrigin(aside)
+        first.putBack()
+        XCTAssertEqual(room.frame.origin, PageRoom.far)
+        XCTAssertEqual(another.frame.origin, aside)
+    }
+
+    func testReleasingARoomUnregistersItAndOrdersOutItsWindow() async {
+        _ = NSApplication.shared
+        weak var reference: PageRoom?
+        let window: NSWindow
+        do {
+            let room = PageRoom()
+            reference = room
+            window = room.made()
+        }
+        XCTAssertNil(reference)
+        // A retained WebKit view must not leave a visible window behind.
+        await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
+        XCTAssertFalse(window.isVisible)
+    }
+
     private func visibility(_ web: WKWebView) async throws -> String {
         try await web.evaluateJavaScript("document.visibilityState") as? String ?? "?"
     }

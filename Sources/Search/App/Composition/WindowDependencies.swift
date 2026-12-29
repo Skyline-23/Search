@@ -2,12 +2,14 @@ import WebKit
 
 @MainActor
 struct AutomationServices {
+    let room: PageRoom
     let bench: Bench
     let agents: AgentControl
 
     init(windows: Browsers, access: AgentAccess) {
-        bench = Bench(windows: windows)
-        agents = AgentControl(windows: windows, access: access)
+        room = PageRoom()
+        bench = Bench(windows: windows, room: room)
+        agents = AgentControl(windows: windows, access: access, room: room)
     }
 }
 

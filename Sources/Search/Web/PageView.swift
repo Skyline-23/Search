@@ -424,7 +424,7 @@ final class PageView: WKWebView, NSTextContent {
     /// point wide on whole pixels.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        if let window, window !== PageRoom.shared.window, !seenScaled,
+        if let window, !PageRoom.contains(window), !seenScaled,
            newSize.width >= 320, newSize.height >= 240 {
             PageView.lastSize = newSize
         }
@@ -454,7 +454,7 @@ final class PageView: WKWebView, NSTextContent {
         // page said `hidden`, stopped its animation frames and left a UI
         // that fades in invisible to read and outline (#1910). Out of it,
         // as any page again.
-        let roomed = window != nil && window === PageRoom.shared.window
+        let roomed = PageRoom.contains(window)
         if roomed != inRoom {
             inRoom = roomed
             PageRoom.seen(self, always: roomed)

@@ -15,13 +15,6 @@ final class AgentControlTests: WindowTestCase {
         super.setUp()
     }
 
-    /// The room the pages were laid out in goes back off the window list:
-    /// later tests count every window ordered in as one shown.
-    override func tearDown() {
-        PageRoom.shared.window?.orderOut(nil)
-        super.tearDown()
-    }
-
     // MARK: - consent
 
     func testFirstReplyCancelsDeadlineAndReleasesRequest() {
@@ -299,7 +292,7 @@ final class AgentControlTests: WindowTestCase {
             c.websiteDataStore = .nonPersistent()
             return c
         }())
-        PageRoom.shared.made().contentView?.addSubview(web)
+        showPageRoom().contentView?.addSubview(web)
         web.loadHTMLString(html, baseURL: URL(string: "https://agent-test.invalid/"))
         for _ in 0..<100 where web.isLoading || web.url == nil {
             try await Task.sleep(nanoseconds: 50_000_000)
@@ -492,7 +485,7 @@ final class AgentControlTests: WindowTestCase {
         configuration.userContentController.addUserScript(
             WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
-        PageRoom.shared.made().contentView?.addSubview(web)
+        showPageRoom().contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         web.loadHTMLString("""
             <!doctype html><title>fill</title>
@@ -537,7 +530,7 @@ final class AgentControlTests: WindowTestCase {
         configuration.userContentController.addUserScript(
             WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
-        PageRoom.shared.made().contentView?.addSubview(web)
+        showPageRoom().contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         web.loadHTMLString("""
             <!doctype html><title>swap</title>
@@ -638,7 +631,7 @@ final class AgentControlTests: WindowTestCase {
         configuration.userContentController.addUserScript(
             WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
-        PageRoom.shared.made().contentView?.addSubview(web)
+        showPageRoom().contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         web.loadHTMLString("""
             <!doctype html><title>own</title>
@@ -675,7 +668,7 @@ final class AgentControlTests: WindowTestCase {
         let web = try await page("<!doctype html><input id=pw type=password value=hunter2><input id=out>")
         defer { web.removeFromSuperview() }
         _ = try await web.evaluateJavaScript("var p = document.getElementById('pw'); p.focus(); p.setSelectionRange(0, 0); true")
-        PageRoom.shared.made().makeFirstResponder(web)
+        testWindows.automation.room.made().makeFirstResponder(web)
         PageHands.key(web, code: 40, characters: "\u{0b}", flags: .control)
         try await Task.sleep(nanoseconds: 300_000_000)
         _ = try await web.evaluateJavaScript("document.getElementById('out').focus(); true")

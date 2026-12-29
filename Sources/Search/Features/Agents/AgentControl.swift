@@ -615,7 +615,10 @@ final class AgentControl: ObservableObject {
     private let access: AgentAccess
     var trust: AgentTrust { access.trust }
 
-    init(windows: Browsers, access: AgentAccess) {
+    private let pageRoom: PageRoom
+
+    init(windows: Browsers, access: AgentAccess, room: PageRoom) {
+        pageRoom = room
         self.access = access
         registry = windows
     }
@@ -1476,7 +1479,7 @@ final class AgentControl: ObservableObject {
                 let tab = browser.benchOpen(url, agent: true)
                 session.own.insert(tab.id)
                 work(on: tab, session)
-                PageRoom.shared.house(tab)
+                pageRoom.house(tab)
                 answer.receive(settled(tab, session, since: since, from: nil, going: true, timeout: request["timeout"] as? Double ?? 20))
             case "go":
                 let tab = try self.tab(request, session, browser, .drive)
@@ -1486,7 +1489,7 @@ final class AgentControl: ObservableObject {
                 answer.receive(settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20))
             case "back", "forward":
                 let tab = try self.tab(request, session, browser, .drive)
-                PageRoom.shared.house(tab)
+                pageRoom.house(tab)
                 let since = Date(), before = tab.address
                 guard verb == "back" ? tab.web.canGoBack : tab.web.canGoForward else {
                     return answer.send(describe(tab, session).merging(["moved": false]) { a, _ in a })
@@ -1529,7 +1532,7 @@ final class AgentControl: ObservableObject {
                                        hint: "Enter, Tab, Escape, Backspace, an arrow, or one character, after shift+, alt+ or ctrl+. Never cmd.")
                 }
                 guard live(session) else { throw AgentRefusal(code: "stopped", message: "Stopped in Search") }
-                PageRoom.shared.house(tab)
+                pageRoom.house(tab)
                 let since = Date(), before = tab.address
                 PageHands.key(tab.web, code: key.code, characters: key.characters, flags: key.flags)
                 answer.receive(settled(tab, session, since: since, from: before, timeout: 10))
@@ -1607,7 +1610,7 @@ final class AgentControl: ObservableObject {
             }
             let web: WKWebView
             if tab.bench {
-                PageRoom.shared.house(tab)
+                pageRoom.house(tab)
                 web = tab.web
             } else if let built = tab.built, !tab.asleep {
                 web = built
@@ -1990,7 +1993,7 @@ final class AgentControl: ObservableObject {
             filled = touch("focus", text).flatMap { [self] focused -> Action in
                 guard live(session) else { return Fail(error: Self.stopped).eraseToAnyPublisher() }
                 let web = tab.web
-                var held = web.window === PageRoom.shared.window
+                var held = web.window != nil && web.window === pageRoom.window
                 if held { web.window?.makeFirstResponder(web) }
                 @MainActor func release() {
                     guard held else { return }

@@ -109,14 +109,6 @@ extension XCTestCase {
         XCTAssertNotNil(tab.built?.url)
         XCTAssertFalse(tab.loading || tab.built?.isLoading == true)
     }
-
-    /// A previous agent test can have ordered out the existing room.
-    func showPageRoom() -> NSWindow {
-        let room = PageRoom.shared.made()
-        if !room.isVisible { room.orderBack(nil) }
-        addTeardownBlock { @MainActor in room.orderOut(nil) }
-        return room
-    }
 }
 
 /// Share services only between windows created by the same test.
@@ -142,6 +134,13 @@ class WindowTestCase: XCTestCase {
         let windows = isolatedWindows(folder: testFolder, profiles: testProfiles, pins: testPins, configure: configure)
         registry = windows
         return windows
+    }
+
+    @MainActor final func showPageRoom() -> NSWindow {
+        let room = testWindows.automation.room.made()
+        if !room.isVisible { room.orderBack(nil) }
+        addTeardownBlock { @MainActor in room.orderOut(nil) }
+        return room
     }
 
     /// Simulate a relaunch with a new model reading the same defaults.

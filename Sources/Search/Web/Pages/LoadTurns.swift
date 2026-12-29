@@ -67,7 +67,7 @@ final class LoadTurns {
     /// (PageRoom).
     static func inSight(_ view: PageView) -> Bool {
         guard let window = view.window else { return false }
-        return window !== PageRoom.shared.window
+        return !PageRoom.contains(window)
     }
 
     /// `load` for `view`: now, if the view is in sight or a turn is free;
