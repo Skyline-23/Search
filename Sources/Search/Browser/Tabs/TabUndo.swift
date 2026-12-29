@@ -13,9 +13,18 @@ final class TabUndo {
         var row: [Tab.ID]?
     }
 
+    enum Kind { case move, split, resize }
+
+    struct Move {
+        weak var browser: Browser?
+        let kind: Kind
+        let before: TabArrangement
+        let after: TabArrangement
+    }
+
     private enum Action {
         case close(Close)
-        case move(Browser.MoveUndo)
+        case move(Move)
     }
 
     private var action: Action?
@@ -56,18 +65,20 @@ final class TabUndo {
         clear()
     }
 
-    func move(in browser: Browser, kind: Browser.MoveUndo.Kind, change: () -> Void) {
+    func move(in browser: Browser, kind: Kind, change: () -> Void) {
         guard !moving else { return change() }
         moving = true
         defer { moving = false }
-        guard let move = browser.captureMove(kind, change) else { return }
+        let before = TabArrangement(browser)
+        change()
+        guard !before.matches(browser) else { return }
         clear()
-        action = .move(move)
+        action = .move(Move(browser: browser, kind: kind, before: before, after: TabArrangement(browser)))
     }
 
-    func moveToUndo(in browser: Browser) -> Browser.MoveUndo? {
+    func moveToUndo(in browser: Browser) -> Move? {
         guard case .move(let last) = action, last.browser === browser,
-              last.space == browser.spaceID, last.scene == browser.moveScene else { return nil }
+              last.before.space == browser.spaceID, last.after.matches(browser) else { return nil }
         return last
     }
 }

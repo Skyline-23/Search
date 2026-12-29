@@ -7,58 +7,13 @@ import Foundation
 // reopens a closed tab on, ⌘Z right after the move puts every one of them
 // back where it was, folders and groups as they were, as it does a close.
 // A split made of two tabs, or one more page added to it, is one step back
-// the same way (MoveUndo.Kind.split).
+// the same way (TabUndo.Kind.split).
 
 extension Browser {
-    /// What the row was just before a move: its order, each tab's group and
-    /// folder, the space's groups and folders, and its splits.
-    struct MoveUndo {
-        enum Kind { case move, split, resize }
-        weak var browser: Browser?
-        let space: UUID
-        let row: [Tab.ID]
-        let groupOf: [Tab.ID: UUID?]
-        let folderOf: [Tab.ID: UUID?]
-        let listedOf: [Tab.ID: Bool]
-        let groups: [TabGroup]
-        let folders: [PinFolder]
-        let splits: [TabSplit]
-        let active: Tab.ID?
-        let kind: Kind
-        /// The row as the move left it: ⌘Z undoes it only while nothing
-        /// has changed since.
-        var scene: [String] = []
-    }
-
-    /// The row as compared for ⌘Z: order, groups, folders and splits.
-    var moveScene: [String] {
-        [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
-            + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders.map { "\($0.id)/\($0.parent?.uuidString ?? "")/\($0.afterPin?.uuidString ?? "")" }
-            + splits.map { split in
-                "\(split.id)/\(split.axis.rawValue)/\(split.tabs.map(\.uuidString).joined(separator: ","))"
-                    + "/\(split.lanes)/\(split.sizes)/\(split.across)/\(split.focused?.uuidString ?? "")"
-            }
-    }
-
     /// `change`, kept as one step for ⌘Z when it moved anything. A move
     /// made inside another is part of that one.
-    func undoableMove(_ kind: MoveUndo.Kind = .move, _ change: () -> Void) {
+    func undoableMove(_ kind: TabUndo.Kind = .move, _ change: () -> Void) {
         windows.undo.move(in: self, kind: kind, change: change)
-    }
-
-    func captureMove(_ kind: MoveUndo.Kind, _ change: () -> Void) -> MoveUndo? {
-        var before = MoveUndo(browser: self, space: spaceID, row: tabs.map(\.id),
-                              groupOf: Dictionary(tabs.map { ($0.id, $0.groupID) }, uniquingKeysWith: { a, _ in a }),
-                              folderOf: Dictionary(tabs.map { ($0.id, $0.pinFolder) }, uniquingKeysWith: { a, _ in a }),
-                              listedOf: Dictionary(tabs.map { ($0.id, $0.listed) }, uniquingKeysWith: { a, _ in a }),
-                              groups: tabGroups, folders: pinFolders, splits: splits,
-                              active: activeID, kind: kind)
-        let was = moveScene
-        change()
-        let now = moveScene
-        guard now != was else { return nil }
-        before.scene = now
-        return before
     }
 
     var canUndoMove: Bool { windows.undo.moveToUndo(in: self) != nil }
@@ -69,25 +24,7 @@ extension Browser {
         guard let last = windows.undo.moveToUndo(in: self) else { return }
         windows.undo.clear()
         objectWillChange.send()
-        // A private window's move saw no folders: none to put back.
-        if !privateWindow { windows.pins.setFolders(spaceID, last.folders, from: self) }
-        tabGroups = last.groups
-        for tab in tabs {
-            if let group = last.groupOf[tab.id] { tab.groupID = group }
-            if let folder = last.folderOf[tab.id] { tab.pinFolder = folder }
-            if last.kind == .split, let listed = last.listedOf[tab.id] { tab.listed = listed }
-        }
-        let place = Dictionary(last.row.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
-        // A tab opened since the move (none while it can be undone) keeps
-        // its place at the end.
-        let row = tabs.enumerated().sorted { a, b in
-            (place[a.element.id] ?? last.row.count + a.offset) < (place[b.element.id] ?? last.row.count + b.offset)
-        }.map(\.element)
-        rearrangeTabs(row)
-        restoreSplits(last.splits)
-        if last.kind == .split, let active = last.active, tabs.contains(where: { $0.id == active }) {
-            activeID = active
-        }
+        last.before.restore(in: self, restoringSplit: last.kind == .split)
         arrangePinFolders()
         writeSession(now: true)
         switch last.kind {
