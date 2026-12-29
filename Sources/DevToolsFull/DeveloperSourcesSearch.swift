@@ -144,7 +144,7 @@ final class DeveloperSourcesSearchModel: ObservableObject {
         return SourceSearch.files(resources: session.resources, contentScripts: session.contentScripts,
                                   authored: session.sourceMaps.authoredResources,
                                   includeContentScripts: DeveloperSourcesPreferences.bool(
-                                      DeveloperSourcesPreferences.searchContentScriptsKey, default: false))
+                                      DeveloperSourcesPreferences.searchContentScriptsKey, default: false, in: session.defaults))
     }
 
     func search() {

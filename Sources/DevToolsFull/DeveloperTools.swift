@@ -71,7 +71,7 @@ final class DeveloperToolsSession: ObservableObject {
     /// The source maps of the page's scripts and stylesheets.
     private(set) lazy var sourceMaps = DeveloperSourceMaps(session: self, queue: files.mapQueue)
     /// The Sources panel's debugger sidebar: scopes, watches, breakpoints.
-    let debugger = DeveloperDebugger()
+    let debugger: DeveloperDebugger
     /// Elements-panel state beyond the tree: hidden nodes, layout badges, fonts.
     let elements = DeveloperElementsState()
 
@@ -213,6 +213,7 @@ final class DeveloperToolsSession: ObservableObject {
         self.files = files
         self.defaults = defaults
         consoleStore = console
+        debugger = DeveloperDebugger(defaults: defaults)
         debugger.session = self
         pump = Task { [weak self] in
             do {

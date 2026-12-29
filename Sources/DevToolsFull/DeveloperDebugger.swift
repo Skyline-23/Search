@@ -56,8 +56,11 @@ final class DeveloperDebugger: ObservableObject {
     private var inlineScopeTask: Task<Void, Never>?
     private var lastScriptSource: (id: String, text: String)?
 
-    init() {
-        let saved = DevDefaults.store.stringArray(forKey: Self.watchesKey) ?? []
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        let saved = defaults.stringArray(forKey: Self.watchesKey) ?? []
         watches = saved.prefix(50).map { Watch(expression: $0) }
         loadIgnoreSettings()
     }
@@ -385,7 +388,7 @@ final class DeveloperDebugger: ObservableObject {
     @Published var ignoreThirdParty = true {
         didSet {
             guard ignoreThirdParty != oldValue else { return }
-            DevDefaults.store.set(ignoreThirdParty, forKey: Self.ignoreThirdPartyKey)
+            defaults.set(ignoreThirdParty, forKey: Self.ignoreThirdPartyKey)
             applyMapIgnoreLists()
         }
     }
@@ -394,7 +397,7 @@ final class DeveloperDebugger: ObservableObject {
     @Published var ignoreAnonymous = false {
         didSet {
             guard ignoreAnonymous != oldValue else { return }
-            DevDefaults.store.set(ignoreAnonymous, forKey: Self.ignoreAnonymousKey)
+            defaults.set(ignoreAnonymous, forKey: Self.ignoreAnonymousKey)
         }
     }
     private var compiledPatterns: [NSRegularExpression] = []
@@ -425,7 +428,6 @@ final class DeveloperDebugger: ObservableObject {
     private var stepping = false
 
     private func loadIgnoreSettings() {
-        let defaults = DevDefaults.store
         if let data = defaults.data(forKey: Self.ignorePatternsKey),
            let saved = try? JSONDecoder().decode([IgnorePattern].self, from: data) {
             ignorePatterns = saved
@@ -438,7 +440,7 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     private func saveIgnorePatterns() {
-        if let data = try? JSONEncoder().encode(ignorePatterns) { DevDefaults.store.set(data, forKey: Self.ignorePatternsKey) }
+        if let data = try? JSONEncoder().encode(ignorePatterns) { defaults.set(data, forKey: Self.ignorePatternsKey) }
     }
 
     private func compilePatterns() {
@@ -1084,7 +1086,7 @@ final class DeveloperDebugger: ObservableObject {
     /// last only while its tools are open, as its Console history does.
     private func saveWatches() {
         guard session?.isPrivate == false else { return }
-        DevDefaults.store.set(watches.map(\.expression), forKey: Self.watchesKey)
+        defaults.set(watches.map(\.expression), forKey: Self.watchesKey)
     }
 
     /// Evaluates every watch in the selected frame, or the page when not paused.
@@ -1356,7 +1358,7 @@ final class DeveloperDebugger: ObservableObject {
     static let asyncStackTracesDisabledKey = "search.devtools.disableAsyncStackTraces"
 
     private func enableAsyncStackTraces() async {
-        let off = DevDefaults.store.bool(forKey: Self.asyncStackTracesDisabledKey)
+        let off = defaults.bool(forKey: Self.asyncStackTracesDisabledKey)
         _ = try? await command("Debugger.setAsyncStackTraceDepth", ["depth": off ? 0 : 32])
     }
 

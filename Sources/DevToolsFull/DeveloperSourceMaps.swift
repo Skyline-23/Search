@@ -500,8 +500,8 @@ final class DeveloperSourceMaps {
     /// Settings › Preferences › Sources, both on by default as in Chrome.
     nonisolated static let javaScriptKey = "DeveloperJavaScriptSourceMaps"
     nonisolated static let cssKey = "DeveloperCSSSourceMaps"
-    static var javaScriptEnabled: Bool { DevDefaults.store.object(forKey: javaScriptKey) as? Bool ?? true }
-    static var cssEnabled: Bool { DevDefaults.store.object(forKey: cssKey) as? Bool ?? true }
+    private var javaScriptEnabled: Bool { defaults.object(forKey: Self.javaScriptKey) as? Bool ?? true }
+    private var cssEnabled: Bool { defaults.object(forKey: Self.cssKey) as? Bool ?? true }
 
     /// The editor and navigator's type for an authored file.
     nonisolated static let authoredType = "Authored"
@@ -558,9 +558,11 @@ final class DeveloperSourceMaps {
     /// Every load made, for the Developer resources drawer tool.
     let resourceLog = DeveloperResourceLog()
 
+    private let defaults: UserDefaults
     private let queue: DeveloperSourceMapQueue
 
     init(session: DeveloperToolsSession, queue: DeveloperSourceMapQueue) {
+        defaults = session.defaults
         self.queue = queue
         self.session = session
     }
@@ -577,7 +579,7 @@ final class DeveloperSourceMaps {
         String(url.prefix { $0 != "?" && $0 != "#" })
     }
 
-    private func enabled(_ entry: Attached) -> Bool { entry.css ? Self.cssEnabled : Self.javaScriptEnabled }
+    private func enabled(_ entry: Attached) -> Bool { entry.css ? cssEnabled : javaScriptEnabled }
 
     // MARK: Events
 
@@ -590,7 +592,7 @@ final class DeveloperSourceMaps {
             let script = Script(id: id, url: url, targetID: targetID, mapURL: map,
                                 startLine: params["startLine"] as? Int ?? 0, startColumn: params["startColumn"] as? Int ?? 0)
             scripts[(targetID ?? "") + "\n" + id] = script
-            if Self.javaScriptEnabled { load(script) }
+            if javaScriptEnabled { load(script) }
         case "Page.frameNavigated":
             guard let frame = params["frame"] as? [String: Any], (frame["parentId"] as? String)?.isEmpty != false else { return }
             // A new document: its scripts parse again and bring their maps.
@@ -610,14 +612,14 @@ final class DeveloperSourceMaps {
 
     /// A setting turned on: the maps already named load now.
     func settingsChanged() {
-        if Self.javaScriptEnabled { for script in scripts.values { load(script) } }
+        if javaScriptEnabled { for script in scripts.values { load(script) } }
         changed()
     }
 
     /// Scripts that parsed before DevTools listened: the hidden frontend
     /// keeps each one's sourceMapURL.
     func noteResources(_ resources: [SourceResource]) {
-        guard Self.javaScriptEnabled, let session else { return }
+        guard javaScriptEnabled, let session else { return }
         let urls = resources.filter { $0.type == "Script" && seeded.insert($0.url).inserted }.map(\.url).prefix(300)
         guard !urls.isEmpty else { return }
         let generation = generation
@@ -654,7 +656,7 @@ final class DeveloperSourceMaps {
     /// names, for one the debugger didn't report (a stylesheet).
     func noteSource(_ resource: SourceResource, text: String) {
         let css = resource.type == "Stylesheet"
-        guard css ? Self.cssEnabled : (resource.type == "Script" && Self.javaScriptEnabled),
+        guard css ? cssEnabled : (resource.type == "Script" && javaScriptEnabled),
               attached[Self.key(resource.url)] == nil, !loading.contains(Self.key(resource.url)) else { return }
         let generation = generation
         reads.append(Task { [weak self] in

@@ -31,22 +31,19 @@ final class DeveloperIssuesModel: ObservableObject {
     @Published private(set) var marks: [Int: [DeveloperIssueMark]] = [:]
     /// A row an Elements underline opened, for the Issues view to scroll to.
     @Published var revealed: String?
-    @Published var options = DeveloperIssueOptions(
-        includeThirdPartyCookies: DevDefaults.store.bool(forKey: DeveloperIssuesModel.thirdPartyKey),
-        groupByCategory: DevDefaults.store.bool(forKey: DeveloperIssuesModel.byCategoryKey),
-        groupByKind: DevDefaults.store.object(forKey: DeveloperIssuesModel.byKindKey) as? Bool ?? true
-    ) {
+    private let defaults: UserDefaults
+    @Published var options: DeveloperIssueOptions {
         didSet {
-            DevDefaults.store.set(options.includeThirdPartyCookies, forKey: Self.thirdPartyKey)
-            DevDefaults.store.set(options.groupByCategory, forKey: Self.byCategoryKey)
-            DevDefaults.store.set(options.groupByKind, forKey: Self.byKindKey)
+            defaults.set(options.includeThirdPartyCookies, forKey: Self.thirdPartyKey)
+            defaults.set(options.groupByCategory, forKey: Self.byCategoryKey)
+            defaults.set(options.groupByKind, forKey: Self.byKindKey)
             if options.includeThirdPartyCookies != oldValue.includeThirdPartyCookies { recompute() }
         }
     }
     /// Chrome keeps low text contrast issues behind a setting; so does this.
-    @Published var showLowContrast = DevDefaults.store.bool(forKey: DeveloperIssuesModel.contrastKey) {
+    @Published var showLowContrast: Bool {
         didSet {
-            DevDefaults.store.set(showLowContrast, forKey: Self.contrastKey)
+            defaults.set(showLowContrast, forKey: Self.contrastKey)
             if showLowContrast { contrastDue = true } else { contrastIssues = []; release(&contrastHolder) }
             recompute()
         }
@@ -141,6 +138,14 @@ final class DeveloperIssuesModel: ObservableObject {
 
     init(session: DeveloperToolsSession) {
         self.session = session
+        let store = session.defaults
+        defaults = store
+        options = DeveloperIssueOptions(
+            includeThirdPartyCookies: store.bool(forKey: Self.thirdPartyKey),
+            groupByCategory: store.bool(forKey: Self.byCategoryKey),
+            groupByKind: store.object(forKey: Self.byKindKey) as? Bool ?? true
+        )
+        showLowContrast = store.bool(forKey: Self.contrastKey)
         contrastDue = showLowContrast
         ingest(session.console)
         session.$console

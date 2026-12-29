@@ -451,8 +451,7 @@ struct DeveloperSourcePane: View {
     }
 
     private var actions: SourceEditorActions {
-        let actions = SourceEditorActions()
-        actions.client = session.client
+        let actions = SourceEditorActions(session: session)
         let session = session
         let document = document
         actions.canSetBreakpoints = canSetBreakpoints
@@ -794,7 +793,15 @@ private struct SourceInfobarStyle: ViewModifier {
 }
 
 final class SourceEditorActions {
-    weak var client: SearchDevToolsHost?
+    private(set) weak var client: SearchDevToolsHost?
+    let defaults: UserDefaults
+
+    @MainActor
+    init(session: DeveloperToolsSession) {
+        client = session.client
+        defaults = session.defaults
+    }
+
     var canSetBreakpoints = false
     /// The breakpoints marked on a shown line.
     var breakpointsAt: (Int) -> [DeveloperDebugger.Breakpoint] = { _ in [] }
@@ -1327,7 +1334,7 @@ final class SourceTextView: NSTextView {
     /// indentation, Default indentation), or, with Tab moves focus on,
     /// the next control, as in Chrome.
     override func insertTab(_ sender: Any?) {
-        let defaults = DevDefaults.store
+        guard let defaults = actions?.defaults else { return super.insertTab(sender) }
         if DeveloperSourcesPreferences.bool(DeveloperSourcesPreferences.tabMovesFocusKey, default: false, in: defaults) {
             window?.selectNextKeyView(sender)
             return
@@ -1341,7 +1348,8 @@ final class SourceTextView: NSTextView {
     }
 
     override func insertBacktab(_ sender: Any?) {
-        if DeveloperSourcesPreferences.bool(DeveloperSourcesPreferences.tabMovesFocusKey, default: false) {
+        if let defaults = actions?.defaults,
+           DeveloperSourcesPreferences.bool(DeveloperSourcesPreferences.tabMovesFocusKey, default: false, in: defaults) {
             window?.selectPreviousKeyView(sender)
             return
         }

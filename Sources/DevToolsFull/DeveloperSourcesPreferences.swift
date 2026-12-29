@@ -34,14 +34,14 @@ enum DeveloperSourcesPreferences {
     ]
     static let defaultIndentation = "    "
 
-    static func bool(_ key: String, default value: Bool, in defaults: UserDefaults = DevDefaults.store) -> Bool {
+    static func bool(_ key: String, default value: Bool, in defaults: UserDefaults) -> Bool {
         defaults.object(forKey: key) as? Bool ?? value
     }
 
     /// The indent the editor's Tab key puts in for a text: the one it
     /// uses already, when Detect indentation is on and it has one, else
     /// the default.
-    static func indentUnit(for text: String, in defaults: UserDefaults = DevDefaults.store) -> String {
+    static func indentUnit(for text: String, in defaults: UserDefaults) -> String {
         let saved = defaults.string(forKey: defaultIndentationKey)
         let fallback = saved.flatMap { value in indentationChoices.contains { $0.value == value } ? value : nil }
             ?? defaultIndentation

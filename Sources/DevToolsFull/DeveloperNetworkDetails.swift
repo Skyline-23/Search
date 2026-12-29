@@ -498,9 +498,8 @@ struct DeveloperRequestDetailsView: View {
     private var response: some View {
         if let details {
             if let text = details.bodyText {
-                let session = session
-                DeveloperResponseSourceView(text: text, url: details.url, mimeType: details.mimeType ?? request.mimeType,
-                                            evaluate: { session.evaluate($0) })
+                DeveloperResponseSourceView(text: text, url: details.url,
+                                            mimeType: details.mimeType ?? request.mimeType, session: session)
                     .id(request.id + ":\(text.utf8.count)")
             } else if let data = details.bodyData {
                 // Chrome's binary view: Base64, Hex viewer or UTF-8.

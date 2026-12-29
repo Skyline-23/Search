@@ -13,11 +13,11 @@ struct DeveloperResponseSourceView: View {
     @State private var position = SourceTextView.Position()
     private let actions: SourceEditorActions
 
-    init(text: String, url: String, mimeType: String?, evaluate: @escaping (String) -> Void) {
+    init(text: String, url: String, mimeType: String?, session: DeveloperToolsSession) {
         _document = StateObject(wrappedValue: SourceDocument(text: text, url: url,
                                                              type: Self.resourceType(mimeType: mimeType)))
-        let actions = SourceEditorActions()
-        actions.evaluate = evaluate
+        let actions = SourceEditorActions(session: session)
+        actions.evaluate = { [weak session] in session?.evaluate($0) }
         actions.canPrettyPrint = true
         actions.canSetBreakpoints = false
         self.actions = actions

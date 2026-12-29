@@ -145,7 +145,7 @@ struct DeveloperQuickSourceView: View {
     }
 
     private func actions(_ document: SourceDocument) -> SourceEditorActions {
-        let actions = SourceEditorActions()
+        let actions = SourceEditorActions(session: session)
         let session = session
         actions.url = document.url
         actions.isPretty = document.pretty
