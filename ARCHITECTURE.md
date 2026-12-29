@@ -16,7 +16,22 @@ A new provider can be wired at the window initializer. A test can then supply a 
 
 The same separation helps diagnose slow work. A test can feed the same bookmark tree to two execution policies, pause either one and switch accounts before the reply arrives. The tests exercise cancellation and revalidation without a production account. For a feature that only needs an immutable value, passing that value directly is enough.
 
-## What to review
+## How the full branch differs from the first pilot
+
+[The first pilot at 55546947](https://github.com/Skyline-23/Search/tree/55546947) covered sign-in providers, History presentation and scheduled bookmark publication. The [next 33 commits](https://github.com/Skyline-23/Search/compare/55546947...bec05d9f) expand the same approach to window and page lifetimes, the address field, file transfers and profile rows. The performance tables under **Pilot measurements** describe the earlier experiment only.
+
+The app builds its dependencies in [App/Composition](Sources/Search/App/Composition). A window's [Browser](Sources/Search/Browser/Browser.swift) still publishes the state that the UI observes. Its feature extensions are part of the same Swift type. They provide places to follow a call, while the separate stores, rules and workers below define the actual boundaries.
+
+| Where to start | Responsibility | Check |
+| --- | --- | --- |
+| [Window creation](Sources/Search/App/Composition/WindowDependencies.swift) | Resolve profile services, reuse shared connections and give the new window its own session state. | [Separate windows](Tests/SearchTests/App/WindowScopeTests.swift) |
+| [Page services](Sources/Search/App/Composition/PageServices.swift) | Keep one loading budget across windows and return a turn when a page is discarded. | [Real WebKit views](Tests/SearchTests/Web/PageServicesTests.swift) |
+| [Form submissions](Sources/Search/Features/Autofill/PageFormSession.swift) | Keep the pending login in the originating tab. A delayed callback carries the request identifier. Provider-specific name rules receive no password. | [Out-of-order replies](Tests/SearchTests/Features/Autofill/PageFormSessionTests.swift) |
+| [Address matching](Sources/Search/Features/Address/AddressWorker.swift) | Rank a snapshot away from the main actor and bind it to the current input. | [Stale searches](Tests/SearchTests/Features/Address/AddressWorkerTests.swift) |
+| [History](Sources/Search/Features/History/HistoryImport.swift) and [bookmark imports](Sources/Search/Features/Bookmarks/BookmarkMergeWorker.swift) | Merge on a worker and recheck the destination before installing a result. | [Concurrent edits](Tests/SearchTests/Features/Bookmarks/BookmarkMergeWorkerTests.swift) |
+| [Space layout](Sources/Search/Browser/Spaces/SpaceLayout.swift) | Interpret ordering and repaired home positions once for all profiles. Invalidate the row on a profile change. | [Order and invalidation](Tests/SearchTests/Browser/Spaces/SpaceLayoutTests.swift) |
+
+## What to review in the pilot
 
 ```mermaid
 flowchart LR
@@ -34,7 +49,7 @@ flowchart LR
 
 | Change | Ownership and behavior |
 | --- | --- |
-| [Window dependencies](Sources/Search/Features/Autofill/SignInServices.swift) | The default Browser initializer assembles a value from the existing providers. Tests pass their own values before the window can use them. Vault, Apple Passwords and passkeys are peers. The production Apple connection and WebAuthn coordinator stay shared. |
+| [Window dependencies](Sources/Search/Features/Autofill/SignInServices.swift) | The application supplies the existing providers at window creation. Tests pass their own values before the window can use them. Vault, Apple Passwords and passkeys are peers. The production Apple connection and WebAuthn coordinator stay shared. |
 | [Autofill tests](Tests/SearchTests/Features/Autofill/SignInServicesTests.swift) | Two windows can receive answers in reverse order. Navigation before an authentication reply prevents a secret read. A passkey choice returns to the coordinator that offered it. |
 | [Scheduled sync](Sources/Search/Features/Sync/BookmarkPublication.swift) | Each sync owner gets a worker. It receives only the local tree and existing bookmark parts. The main actor owns the engine, account and ledger. It checks cancellation, engine identity, join state and both inputs before writing. A changed tree schedules another attempt. Explicit publication, joins and conflict repair keep their synchronous ordering. |
 | [History](Sources/Search/Features/History/HistoryListWorker.swift) | Each open panel owns a worker. It groups a copy-on-write snapshot into days once per store, revision and calendar. Later queries reuse the index. The window checks store, revision and query again before replacing the rows. Closing the panel releases its index. |
@@ -45,31 +60,25 @@ The workers use Swift concurrency. They can run independently of the main actor.
 
 ```text
 Sources/Search/
-  App/                   launch, links, windows
-  Browser/               window state and navigation
-    Spaces/              space behavior and gestures
-    Splits/              split views
-    Tabs/                tab model, sidebar and tab bar
-  Profiles/              profile ownership
-  Features/
-    Autofill/            window dependencies and forms
-      Providers/         Apple Passwords, Vault, passkeys
-      UI/                suggestions and settings
-    Bookmarks/
-    Downloads/
-    History/
-    Settings/
-    Sync/
-  Recall.swift           History panel and shared presentation helpers
-Tests/SearchTests/       related tests grouped alongside feature names
-Packages/SearchCore/
-  Sources/BookmarkFormat/
-  Tests/BookmarkFormatTests/
+  App/Composition/       startup, window creation, service lifetimes
+  Browser/               observable window state and browser actions
+    Session/             window records and restoration
+    Spaces/              ordering and space changes
+    Splits/              pairs of tabs and pane selection
+    Tabs/                tab state, actions, strip and sidebar
+  Profiles/              profile catalog and storage
+  Web/                   page construction and navigation delegates
+    Interaction/         page menus, scrolling and smart zoom
+  Features/              address, autofill, bookmarks, history, import, sync, …
+Tests/SearchTests/       app and feature behavior
+Packages/SearchCore/     independent Foundation targets and tests
 ```
 
-Only the selected files moved. Folder changes leave the existing executable target in place. Keeping most code in one target avoids turning internal types into public API just to reorganize a feature. A reader can review the moves with Git rename detection enabled.
+The executable still contains views, WebKit adapters, feature orchestration and platform integrations. SwiftPM enforces the boundaries between the app and the five portable products. File layout within the executable follows a convention.
 
 ## A small package that both apps could use
+
+The Mac imports five products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and the merge and record rules. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
 
 [BookmarkFormat](Packages/SearchCore/Sources/BookmarkFormat/BookmarkFormat.swift) implements record names, part ordering, splitting and reassembly using Foundation. The Mac app imports this local SwiftPM product. Its [fixtures](Packages/SearchCore/Tests/BookmarkFormatTests/BookmarkFormatTests.swift) exercise exact bytes for small records, continued folders, unknown fields and invalid parts.
 
@@ -83,7 +92,7 @@ I compared the package with the [iPhone split and join functions at d5d62714](ht
 
 A local package lets the Mac app and its tests use the same rules today. If both projects adopt it, a versioned first-party package would let each app pin a supported release and update on its own schedule. Cross-version fixtures should run in both projects before replacing either implementation. This leaves the decisions in [#2756](https://github.com/driceroland/Search/pull/2756) and the work in [Search-iOS #48](https://github.com/driceroland/Search-iOS/pull/48) intact.
 
-## Measurements
+## Pilot measurements
 
 Apple M3 Pro, macOS 27.3.1, Swift 6.4.4. All inputs were synthetic. I measured two different things because a background job can give the window time to respond while taking longer to finish.
 
