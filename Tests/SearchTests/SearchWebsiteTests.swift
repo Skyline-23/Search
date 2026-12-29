@@ -11,9 +11,7 @@ final class SearchWebsiteTests: XCTestCase {
     }
 
     func testHelpMenuOffersTheWebsite() throws {
-        let here = URL(fileURLWithPath: #filePath)
-        let app = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Search/App/App.swift")
+        let app = RepositoryFiles.root.appendingPathComponent("Sources/Search/App/App.swift")
         let source = try String(contentsOf: app, encoding: .utf8)
         XCTAssertTrue(source.contains("Button(\"Search Website\") { Links.openWebsite() }"))
     }

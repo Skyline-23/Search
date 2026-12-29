@@ -294,8 +294,7 @@ final class AgentTrustTests: XCTestCase {
                                                              path: "", added: Date(), used: Date())])
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("Tabs"), "nothing about your tabs is kept")
         // And AgentControl lets a remembered agent in without them, whatever.
-        let source = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/AgentTrustTests.swift",
-                                                                                 with: "Sources/Search/AgentControl.swift"), encoding: .utf8)
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/AgentControl.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("session.consent.answer(allow: true, seesTabs: false)"))
     }
 
@@ -305,8 +304,7 @@ final class AgentTrustTests: XCTestCase {
         if KeychainVault.group == nil {
             XCTAssertFalse(KeychainVault(service: "com.officecommun.search.agents.trusted.tests", account: "x").usable)
         }
-        let source = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/AgentTrustTests.swift",
-                                                                                 with: "Sources/Search/AgentTrust.swift"), encoding: .utf8)
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/AgentTrust.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("out[kSecAttrAccessGroup as String] = group"))
     }
 
@@ -356,8 +354,7 @@ final class AgentTrustTests: XCTestCase {
     /// Only "Always allow" ticked again lifts a suspension; a one-off Allow
     /// doesn't, nor does the stand-in for a test harness outside a test run.
     func testOnlyAlwaysTickedAgainLiftsIt() throws {
-        let source = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/AgentTrustTests.swift",
-                                                                                 with: "Sources/Search/AgentControl.swift"), encoding: .utf8)
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/AgentControl.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("if allow, session.wantsAlways { AgentTrust.shared.resume(client: session.client) }"))
         XCTAssertFalse(source.contains("if allow { AgentTrust.shared.resume"))
         XCTAssertTrue(source.contains("AgentTrust.shared.suspend(client: session.client, also: session.admittedBy)"))

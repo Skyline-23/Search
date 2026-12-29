@@ -30,8 +30,7 @@ final class ExtensionWakeInjectTests: XCTestCase {
 
     /// A worker as WebKit starts it, the whole shim in front of it.
     private func worker() throws -> JSContext {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext(virtualMachine: machine))
         for name in ["frames", "sent", "callIn", "state"] { js.setObject(pages.objectForKeyedSubscript(name), forKeyedSubscript: name as NSString) }

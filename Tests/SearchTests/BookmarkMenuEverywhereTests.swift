@@ -20,9 +20,7 @@ final class BookmarkMenuEverywhereTests: XCTestCase {
     }
 
     func testTheDropdownAndTheManagerUseTheBarsMenu() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Search/Features/Bookmarks/Bookmarks.swift"), encoding: .utf8)
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/Features/Bookmarks/Bookmarks.swift"), encoding: .utf8)
         // Both outlines are given the window, which turns on BookmarkActions.
         XCTAssertTrue(source.contains("BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, browser: browser, commandClickInNewTab: true)"), "the dropdown")
         XCTAssertTrue(source.contains("BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, shown: shown, browser: browser, editable: true)"), "the manager")

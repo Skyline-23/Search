@@ -9,8 +9,7 @@ final class ExtensionPortHurryTests: XCTestCase {
     /// The whole shim, in a page (or a website, `content`), with React
     /// Developer Tools' own way of keeping a port, and a clock to turn.
     private func page(content: Bool) throws -> JSContext {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + (try String(contentsOf: fixture, encoding: .utf8)))
         js.evaluateScript("const fixture = recoveryFixture(\(content)); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")

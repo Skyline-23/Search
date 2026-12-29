@@ -15,9 +15,7 @@ final class WhatsNewTests: XCTestCase {
 
     /// Top-level lines under each section's Added, Changed and Fixed.
     private func changelog() throws -> [String: (changes: Int, fixes: Int)] {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("CHANGELOG.md")
+        let url = RepositoryFiles.root.appendingPathComponent("CHANGELOG.md")
         let text = try String(contentsOf: url, encoding: .utf8)
         var counts: [String: (changes: Int, fixes: Int)] = [:]
         var version: String?, heading = ""
@@ -104,9 +102,7 @@ final class WhatsNewTests: XCTestCase {
         // Tall enough for the title, two lines and the whole email block.
         XCTAssertGreaterThan(host.fittingSize.height, 330)
         XCTAssertEqual(host.fittingSize.width, 420, accuracy: 1)
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Search/WhatsNew.swift"), encoding: .utf8)
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/WhatsNew.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("OptInBlock(source: .whatsNew"))
         XCTAssertFalse(source.contains("Join\") { joining"), "no link in front of the form")
     }

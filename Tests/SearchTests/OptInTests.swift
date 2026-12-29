@@ -74,10 +74,10 @@ final class OptInTests: XCTestCase {
     }
 
     func testCardAndWelcomeMarkItShown() throws {
-        let card = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/WhatsNew.swift"), encoding: .utf8)
+        let card = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/WhatsNew.swift"), encoding: .utf8)
         XCTAssertTrue(card.contains("offering = OptIn.cardOffers()"))
         XCTAssertTrue(card.contains("OptIn.markShown()"))
-        let page = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/OptIn.swift"), encoding: .utf8)
+        let page = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/OptIn.swift"), encoding: .utf8)
         XCTAssertTrue(page.contains(".onAppear { if !forceOnline, start == .idle { OptIn.markShown() } }"))
     }
 

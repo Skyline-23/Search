@@ -9,8 +9,7 @@ final class ExtensionOtherSchemesTests: XCTestCase {
     /// The shim in a page, over a WebKit that refuses what the real one
     /// does and keeps what it was asked in `asked`.
     private func page(hosts: [String]) throws -> JSContext {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let js = try XCTUnwrap(JSContext())
         let manifest: [String: Any] = ["manifest_version": 3, "permissions": ["proxy", "storage"], "host_permissions": hosts]
         let json = String(data: try JSONSerialization.data(withJSONObject: manifest), encoding: .utf8)!

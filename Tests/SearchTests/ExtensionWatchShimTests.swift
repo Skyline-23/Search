@@ -12,8 +12,7 @@ final class ExtensionWatchShimTests: XCTestCase {
     /// that answers the group calls from `groupList` and records every
     /// native port, native call and interval.
     private func page() throws -> JSContext {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)

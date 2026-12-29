@@ -128,8 +128,7 @@ final class ScriptSetsAddressTests: XCTestCase {
         registry.perform(load, with: try Data(contentsOf: sdef) as NSData, with: Bundle.main)
     }
 
-    private static let sdef = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../Search.sdef").standardized
+    private static let sdef = RepositoryFiles.root.appendingPathComponent("Search.sdef")
 }
 
 private extension FourCharCode {

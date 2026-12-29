@@ -10,9 +10,7 @@ import XCTest
 /// keychain, no window.
 @MainActor
 final class FormFieldCorpusTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("FieldFixtures")
+    private static let fixtures = RepositoryFiles.tests.appendingPathComponent("FieldFixtures")
 
     private struct Fixture {
         let file: String

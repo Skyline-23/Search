@@ -6,8 +6,7 @@ import XCTest
 @available(macOS 15.4, *)
 final class ExtensionWorkerPortTests: XCTestCase {
     func testRealShimEntryCoversContentScriptsAndExtensionPages() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         for content in [true, false] {
             let js = try XCTUnwrap(JSContext())
@@ -36,8 +35,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     /// ports can share a number and hear each other's messages (MetaMask got
     /// one page's request once per open page, under each page's site).
     func testContentScriptPortsAreKeyedSoCrossedPortsHearOnlyTheirOwn() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let shim = ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0")
         // The content script's end.
@@ -133,8 +131,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     /// gone: Proton Pass's took its popup for open ever after, and asked its
     /// server and saved its whole cache every 30 seconds (#2858).
     func testAnExtensionPagesPortSaysGoodbyeLastWhenItsPageGoes() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let shim = ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0")
         func context() throws -> JSContext {
@@ -206,8 +203,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     /// the port's name after it. The key went in the id's place, WebKit
     /// threw, and Keeper's script stopped on every page.
     func testAKeyedConnectKeepsEveryShapeChromeTakes() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
@@ -254,8 +250,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     /// sendMessage takes the empty id too: the extension's other pages were
     /// told null rather than the message after it.
     func testAMessageSentWithANullIdIsTheOneOtherPagesAreGiven() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + (try String(contentsOf: fixture, encoding: .utf8)))
         js.evaluateScript("""
@@ -283,8 +278,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     }
 
     func testContentScriptsGetChromeReasonAndPlatformEnums() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
@@ -303,8 +297,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     }
 
     func testCookieChangesWithoutACookieAreNotGivenToListeners() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
@@ -526,8 +519,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
     }
 
     func testWorkerSocketClosedWhileConnectingNeverOpens() throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
@@ -575,8 +567,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
 
     @MainActor
     func testLiveFixtureParsesWithoutWebKitErrors() async throws {
-        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/extension")
+        let folder = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/extension")
         let fixture = try await WKWebExtension(resourceBaseURL: folder)
         XCTAssertTrue(fixture.errors.isEmpty, "The live fixture must not create WebKit manifest errors")
     }

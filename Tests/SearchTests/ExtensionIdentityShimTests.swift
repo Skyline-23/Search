@@ -10,8 +10,7 @@ import XCTest
 final class ExtensionIdentityShimTests: XCTestCase {
     /// The whole shim, as an extension's own page runs it, with `manifest`.
     private func page(_ manifest: [String: Any]) throws -> JSContext {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         let json = String(data: try JSONSerialization.data(withJSONObject: manifest), encoding: .utf8)!
