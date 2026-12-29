@@ -15,6 +15,44 @@ final class ExtensionPageScriptTests: XCTestCase {
         "content_scripts": [["matches": ["https://www.youtube.com/*"], "exclude_matches": ["https://www.youtube.com/embed/*"], "js": ["c.js"]]],
     ]
 
+    @MainActor
+    func testReplayStateFollowsTheExtensionLoadAndKeepsTheRolloverToken() {
+        let a = ExtensionRuns(), b = ExtensionRuns()
+        let first = a["reader"]
+        XCTAssertTrue(first.claim("once"))
+        XCTAssertFalse(first.claim("once"))
+        XCTAssertTrue(b["reader"].claim("once"))
+        XCTAssertTrue(a["another"].claim("once"))
+        a.unload("reader")
+        let replacement = a["reader"]
+        XCTAssertTrue(replacement.claim("once"))
+        first.retry("once")
+        XCTAssertFalse(replacement.claim("once"))
+        replacement.retry("once")
+        for index in 0...1000 { XCTAssertTrue(replacement.claim(String(index))) }
+        XCTAssertFalse(replacement.claim("1000"))
+    }
+
+    func testScriptFileReaderAcceptsOnlySourcesInsideThePackage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let package = directory.appendingPathComponent("package")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = package.appendingPathComponent("read.js")
+        let source = "void 0"
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let reader = ExtensionScriptFiles()
+        let prepared = try await reader.prepare("read.js", in: package, expected: "https://example.test/", token: "a")
+        XCTAssertEqual(prepared, ExtensionPageScript.evaluation(source: source, expected: "https://example.test/", token: "a"))
+        let other = directory.appendingPathComponent("not-in-package.js")
+        try FileManager.default.moveItem(at: path, to: other)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: other)
+        do {
+            _ = try await reader.prepare("read.js", in: package, expected: "https://example.test/", token: "b")
+            XCTFail("A link outside the package must never be read")
+        } catch is ExtensionPageScript.Refused {}
+    }
+
     func testPathsAreDecodedAndPlain() {
         XCTAssertEqual(ExtensionPageScript.normalized("/page.js"), "page.js")
         XCTAssertEqual(ExtensionPageScript.normalized("/%70age.js"), "page.js", "matched as decoded")
@@ -24,6 +62,7 @@ final class ExtensionPageScriptTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testWebAccessibleForThatPage() {
         let ok = { (path: String) in ExtensionPageScript.normalized(path).map { ExtensionPageScript.accessible($0, to: self.page, manifest: self.manifest) } ?? false }
         XCTAssertTrue(ok("/page.js"))
@@ -34,6 +73,7 @@ final class ExtensionPageScriptTests: XCTestCase {
         XCTAssertFalse(ok("/scripts/../hidden.js"))
     }
 
+    @MainActor
     func testMayScriptThatPage() {
         XCTAssertTrue(ExtensionPageScript.mayScript(page, manifest: manifest, hasScripting: false), "a content script for the page")
         XCTAssertFalse(ExtensionPageScript.mayScript(URL(string: "https://www.youtube.com/embed/1")!, manifest: manifest, hasScripting: false), "excluded")

@@ -22,6 +22,22 @@ final class ExtensionRun {
     /// Hosts are owned by the inspected pane. A registration belongs to
     /// this load of this extension and never keeps an inspector alive.
     private(set) lazy var inspectors = NSMapTable<NSString, ExtensionDevtoolsHost>.strongToWeakObjects()
+    private(set) lazy var scripts = ExtensionScriptFiles()
+    private var executed = Set<String>()
+
+    func hasExecuted(_ token: String) -> Bool { executed.contains(token) }
+
+    /// Two concurrent reads can finish together. Claim on the main actor
+    /// immediately before calling WebKit and remember the rollover token.
+    func claim(_ token: String) -> Bool {
+        guard !hasExecuted(token) else { return false }
+        if executed.count >= 1000 { executed.removeAll(keepingCapacity: true) }
+        executed.insert(token)
+        return true
+    }
+
+    func retry(_ token: String) { executed.remove(token) }
+
     var panel = Panel()
     var popups: [String: String] = [:]
     var headers: (version: String, sets: [String: [[String: Any]]])?
