@@ -1659,7 +1659,7 @@ final class Bench {
                     Int(frame.width), Int(frame.height),
                 ]
             }
-            out["keysQuieted"] = PageView.quieted
+            out["keysQuieted"] = browser.pageServices.input.quieted
             // Settings › General › Web Inspector, as each page's WebKit has it.
             let asked = NSSelectorFromString("_developerExtrasEnabled")
             out["inspector"] = browser.tabs.compactMap { tab -> Bool? in
@@ -1825,11 +1825,9 @@ final class Bench {
             guard let tab = find(request, in: browser), let text = request["text"] as? String else { answer(missing(request)); return }
             house(tab)
             let view = tab.web
-            // As a click on the page leaves them (PageView.handedAsClick).
-            PageView.handedAsClick = true
-            view.window?.makeFirstResponder(view)
-            PageView.handedAsClick = false
-            let before = PageView.quieted
+            // As a click on the page leaves them (PageView.takeFocusAsIfClicked).
+            view.takeFocusAsIfClicked()
+            let before = browser.pageServices.input.quieted
             // What WebKit sends back through the app because the page didn't
             // use it: a key press seen here again after it was handed over.
             var pressed: [NSEvent] = []
@@ -1857,7 +1855,7 @@ final class Bench {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 if let watch { NSEvent.removeMonitor(watch) }
-                answer(["typed": text, "sentBackUnused": resent, "quieted": PageView.quieted - before])
+                answer(["typed": text, "sentBackUnused": resent, "quieted": browser.pageServices.input.quieted - before])
             }
 
         case "resize":
@@ -4537,12 +4535,10 @@ final class Bench {
                 return
             }
             // "focus": the peek's page has the keys, as a click on it leaves
-            // them (PageView.handedAsClick).
+            // them (PageView.takeFocusAsIfClicked).
             if request["focus"] as? Bool == true {
                 guard let page = browser.peekTab?.built else { answer(["error": "no peek"]); return }
-                PageView.handedAsClick = true
-                page.window?.makeFirstResponder(page)
-                PageView.handedAsClick = false
+                page.takeFocusAsIfClicked()
                 answer(["keys": page.window?.firstResponder === page])
                 return
             }

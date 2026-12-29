@@ -246,7 +246,7 @@ final class PageView: WKWebView, NSTextContent {
         // still on its way, what was typed next went into the page's search
         // box instead (idea 495). The page says no and the field has them
         // back, where they were; a click on the page still takes them.
-        if !Self.clicked, let browser, browser.fieldShowing, let window, AddressField.keepsKeys(for: browser, in: window) { return false }
+        if !clicked, let browser, browser.fieldShowing, let window, AddressField.keepsKeys(for: browser, in: window) { return false }
         let took = super.becomeFirstResponder()
         if took { emit(.keys) }
         return took
@@ -286,10 +286,17 @@ final class PageView: WKWebView, NSTextContent {
 
     /// The keys handed to a page as a click on it would leave them: the
     /// bench's `key`, in a probe that has no mouse.
-    static var handedAsClick = false
+    private var handedAsClick = false
+
+    func takeFocusAsIfClicked() {
+        let previous = handedAsClick
+        handedAsClick = true
+        defer { handedAsClick = previous }
+        window?.makeFirstResponder(self)
+    }
 
     /// The event in hand is a press of the mouse: the keys go where it was.
-    private static var clicked: Bool {
+    private var clicked: Bool {
         if handedAsClick { return true }
         switch NSApp.currentEvent?.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: return true
@@ -558,12 +565,11 @@ final class PageView: WKWebView, NSTextContent {
     /// the one before. Remembering only the last, every earlier key beeped.
     private var handed: [NSEvent] = []
     /// How many came back unused and were kept quiet, for the bench.
-    static var quieted = 0
 
     override func keyDown(with event: NSEvent) {
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
             handed.remove(at: index)
-            PageView.quieted += 1
+            pageServices.input.quieted += 1
             return
         }
         handed.append(event)

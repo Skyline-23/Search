@@ -20,6 +20,8 @@ final class TestPaymentFrames {
 @MainActor
 final class PageInput {
     private let physical: Bool
+    /// Keys already used by the page which WebKit reported as unused.
+    var quieted = 0
     private(set) lazy var pointer = PointerLock(physical: physical)
     private(set) lazy var escape = FullScreenEscape(present: physical)
 
