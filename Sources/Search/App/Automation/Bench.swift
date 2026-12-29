@@ -2176,7 +2176,7 @@ final class Bench {
                 out["inRows"] = registry.all.reduce(0) { $0 + $1.tabs.count + $1.parkedTabs.count }
                 out["built"] = registry.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.built != nil }.count }
                 out["asleep"] = registry.all.reduce(0) { $0 + ($1.tabs + $1.parkedTabs).filter { $0.asleep }.count }
-                out["log"] = PerfLog.state()
+                out["log"] = registry.performance.state()
                 answer(out)
             })
 

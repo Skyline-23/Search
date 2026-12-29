@@ -1,4 +1,5 @@
-import AppKit
+import Combine
+import Foundation
 
 /// Where the main thread's time goes with many tabs, from the very start
 /// (Tests/perf_many_tabs.py). Test runs started with SEARCH_PERF=1 only:
@@ -10,10 +11,15 @@ import AppKit
 /// hangs afterwards without having been watched live. `mark` notes when a
 /// step of the launch was reached, once.
 @MainActor
-enum PerfLog {
-    static let on = Store.testing && ProcessInfo.processInfo.environment["SEARCH_PERF"] != nil
+final class PerfLog {
+    private let on: Bool
+    private var registration: AnyCancellable?
+    private(set) var observers: [CFRunLoopObserver] = []
+
+    init(enabled: Bool) { on = enabled }
+
     /// When the process started, as the kernel has it.
-    static let started: CFAbsoluteTime = {
+    private lazy var started: CFAbsoluteTime = {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -21,41 +27,47 @@ enum PerfLog {
         let t = info.kp_proc.p_starttime
         return Double(t.tv_sec) + Double(t.tv_usec) / 1e6 - kCFAbsoluteTimeIntervalSince1970
     }()
-    private(set) static var marks: [String: Double] = [:]
+    private(set) var marks: [String: Double] = [:]
     /// [ms since start, ms long] of every pass over 16 ms.
-    private(set) static var long: [[Double]] = []
-    private(set) static var passes = 0
-    private(set) static var busy = 0.0
-    private static var woke: CFAbsoluteTime = 0
-    private static var installed = false
+    private(set) var long: [[Double]] = []
+    private(set) var passes = 0
+    private(set) var busy = 0.0
+    private var woke: CFAbsoluteTime = 0
 
-    static func now() -> Double { ((CFAbsoluteTimeGetCurrent() - started) * 10000).rounded() / 10 }
+    private func now() -> Double { ((CFAbsoluteTimeGetCurrent() - started) * 10000).rounded() / 10 }
 
-    static func mark(_ name: String) {
+    func mark(_ name: String) {
         guard on, marks[name] == nil else { return }
         marks[name] = now()
     }
 
-    static func install() {
-        guard on, !installed else { return }
-        installed = true
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
-            woke = CFAbsoluteTimeGetCurrent()
+    func install() {
+        guard on, registration == nil else { return }
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.woke = CFAbsoluteTimeGetCurrent() }
         }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-            guard woke > 0 else { return }
-            let t = CFAbsoluteTimeGetCurrent()
-            let ms = (t - woke) * 1000
-            passes += 1
-            busy += ms
-            if ms > 16 { long.append([((woke - started) * 1000).rounded(), (ms * 10).rounded() / 10]) }
-            woke = 0
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.finishPass() }
         }
-        for o in [wake, sleep].compactMap({ $0 }) { CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes) }
+        guard let wake, let sleep else { return }
+        observers = [wake, sleep]
+        for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        registration = AnyCancellable { [observers] in
+            for observer in observers { CFRunLoopObserverInvalidate(observer) }
+        }
         mark("installed")
     }
 
-    static func state() -> [String: Any] {
+    private func finishPass() {
+        guard woke > 0 else { return }
+        let ms = (CFAbsoluteTimeGetCurrent() - woke) * 1000
+        passes += 1
+        busy += ms
+        if ms > 16 { long.append([((woke - started) * 1000).rounded(), (ms * 10).rounded() / 10]) }
+        woke = 0
+    }
+
+    func state() -> [String: Any] {
         ["marks": marks, "long": long, "passes": passes, "busyMs": (busy * 10).rounded() / 10, "now": now()]
     }
 

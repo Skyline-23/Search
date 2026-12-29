@@ -52,7 +52,8 @@ extension Browsers {
                          application: AppDependencies, pins: PinLibrary? = nil) -> Browsers {
         let journal = records ?? TestWindowRecords()
         let files = TestSessionRows()
-        return Browsers(pins: pins ?? .isolated, feeds: OfflineFeeds(), records: journal, sessions: files, input: input, application: application)
+        return Browsers(pins: pins ?? .isolated, feeds: OfflineFeeds(), records: journal, sessions: files,
+                        performance: PerfLog(enabled: false), input: input, application: application)
     }
 }
 

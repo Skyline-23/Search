@@ -12,6 +12,33 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testLaunchTimingsAreOptInAndTearDownWithTheirOwner() throws {
+        let first = isolatedWindows(), second = isolatedWindows()
+        XCTAssertFalse(first.performance === second.performance)
+        first.performance.install()
+        first.performance.mark("hidden")
+        XCTAssertTrue(first.performance.observers.isEmpty)
+        XCTAssertTrue(first.performance.marks.isEmpty)
+
+        var active: PerfLog? = PerfLog(enabled: true)
+        let other = PerfLog(enabled: true)
+        weak var installed = active
+        active?.install()
+        let observers = try XCTUnwrap(active?.observers)
+        XCTAssertEqual(observers.count, 2)
+        active?.install()
+        XCTAssertEqual(active?.observers.map(ObjectIdentifier.init), observers.map(ObjectIdentifier.init))
+        XCTAssertTrue(observers.allSatisfy { CFRunLoopObserverIsValid($0) })
+        active?.mark("restored")
+        let restored = try XCTUnwrap(active?.marks["restored"])
+        active?.mark("restored")
+        XCTAssertEqual(active?.marks["restored"], restored)
+        XCTAssertNil(other.marks["restored"])
+        active = nil
+        XCTAssertNil(installed)
+        XCTAssertTrue(observers.allSatisfy { !CFRunLoopObserverIsValid($0) })
+    }
+
     func testTransientPanelsHaveAnApplicationOwner() {
         let left = isolatedWindows(), right = isolatedWindows()
         let first = left.makeWindow(record: WindowRecord())
@@ -329,7 +356,8 @@ final class WindowScopeTests: XCTestCase {
         let app = isolatedApplication()
         let records = TestWindowRecords()
         let rows = TestSessionRows()
-        let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows, application: app)
+        let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows,
+                               performance: PerfLog(enabled: false), application: app)
         let first = windows.makeWindow(record: WindowRecord())
         windows.register(first)
         let other = windows.makeWindow(record: WindowRecord(space: first.spaceID))
@@ -391,7 +419,7 @@ final class WindowScopeTests: XCTestCase {
         }
         let inputs = isolatedApplication()
         let windows = Browsers(pins: .isolated, feeds: OfflineFeeds(), records: records, sessions: rows,
-                               application: UnexpectedStart(fallback: inputs))
+                               performance: PerfLog(enabled: false), application: UnexpectedStart(fallback: inputs))
         XCTAssertTrue(windows.preferences === inputs.preferences)
         XCTAssertTrue(windows.directory === inputs.directory)
         XCTAssertTrue(windows.shortcuts === inputs.tools.shortcuts)

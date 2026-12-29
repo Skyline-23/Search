@@ -139,7 +139,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // is first asked for, and until then Search's own requests would go
         // out directly: making a store happens to ask for it early on
         // macOS 15.4, but on 14 the first update check can beat it.
-        PerfLog.install()
+        windows.performance.install()
         _ = windows.proxy
         (notification.object as? NSApplication)?.receiveScriptCommands(for: scriptProfiles)
         Links.watchForTrouble()
@@ -176,7 +176,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // here, before the first is drawn, once more a turn later, and as
         // each is dressed. Open, with their tabs, and written down as they
         // were, until one is wanted (see Browsers.keepAway).
-        PerfLog.mark("didFinishLaunching")
+        windows.performance.mark("didFinishLaunching")
         windows.putAway()
         DispatchQueue.main.async { [windows] in
             windows.putAway()

@@ -346,6 +346,7 @@ final class SceneSlot: WindowSlot {
 
 @MainActor
 final class Browsers {
+    let performance: PerfLog
     let twins = Twins()
     let pins: PinLibrary
     private let feeds: any FeedLoading
@@ -413,7 +414,8 @@ final class Browsers {
     private(set) lazy var scene = SceneSlot(windows: self)
 
     init(pins: PinLibrary, feeds: any FeedLoading, records: any WindowRecords, sessions: any SessionRows,
-         input: WindowInput? = nil, application: any ApplicationSource) {
+         performance: PerfLog, input: WindowInput? = nil, application: any ApplicationSource) {
+        self.performance = performance
         self.input = input
         self.pins = pins
         self.feeds = feeds
