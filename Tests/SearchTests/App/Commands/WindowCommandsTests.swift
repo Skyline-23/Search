@@ -26,7 +26,7 @@ final class WindowCommandsTests: XCTestCase {
         let input = WindowInput.events(events.handleEvents(receiveSubscription: { _ in installs += 1 },
                                                            receiveCancel: { stops += 1 }).eraseToAnyPublisher())
         var app = AppDependencies.live
-        app.launch = .init { _ in }
+        app.launch = .init()
         let windows = Browsers.isolated(input: input) { app }
         let main = windows.makeWindow(record: WindowRecord())
         let other = windows.makeWindow(record: WindowRecord())

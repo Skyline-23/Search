@@ -24,7 +24,7 @@ extension XCTestCase {
         let store = UserDefaults(suiteName: domain)!
         var app = AppDependencies.live
         app.preferences = Preferences(store: store, environment: .isolated)
-        app.launch = .init { _ in }
+        app.launch = .init()
         app.exports = FileExports()
         app.imports = FileImports()
         app.importRecords = ImportRecords(store: store)

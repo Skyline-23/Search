@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import XCTest
 @testable import Search
@@ -20,7 +21,9 @@ final class WindowScopeTests: XCTestCase {
         var configuration = AppDependencies.live
         configuration.preferences = Preferences(store: store, environment: .isolated)
         configuration.signIn = { signIn }
-        configuration.launch = .init { _ in starts += 1 }
+        configuration.launch = .init()
+        let opening = configuration.launch.first.sink { _ in starts += 1 }
+        defer { opening.cancel() }
         let windows = Browsers.isolated { configuration }
         let parent = windows.makeWindow(record: WindowRecord())
         let popup = parent.windows.makeWindow(record: WindowRecord(space: parent.spaceID), websitePopup: true)
@@ -46,7 +49,7 @@ final class WindowScopeTests: XCTestCase {
 
     func testTwoRegistriesDoNotShareTheFrontWindowOrTheListOfOwners() {
         var configuration = AppDependencies.live
-        configuration.launch = .init { _ in }
+        configuration.launch = .init()
         let one = Browsers.isolated { configuration }
         let two = Browsers.isolated { configuration }
         let first = one.makeWindow(record: WindowRecord(), websitePopup: true)
@@ -75,7 +78,7 @@ final class WindowScopeTests: XCTestCase {
             return [opening]
         }, write: { _, _ in })
         var configuration = AppDependencies.live
-        configuration.launch = .init { _ in }
+        configuration.launch = .init()
         let windows = Browsers.isolated(records: journal) { configuration }
         let first = windows.makeWindow(record: nil)
         defer { first.closeAll() }
@@ -90,7 +93,7 @@ final class WindowScopeTests: XCTestCase {
 
     func testAnInjectedWindowCannotRestoreAnotherRegistrysTabs() throws {
         var app = AppDependencies.live
-        app.launch = .init { _ in }
+        app.launch = .init()
         let left = Browsers.isolated { app }
         let right = Browsers.isolated { app }
         let one = left.makeWindow(record: WindowRecord())
@@ -117,7 +120,7 @@ final class WindowScopeTests: XCTestCase {
         let rows = SessionRows(readIfPresent: { files[$0] },
                                write: { id, row, _ in files[id] = row })
         var app = AppDependencies.live
-        app.launch = .init { _ in }
+        app.launch = .init()
         app.preferences = Preferences(store: store, environment: .isolated)
         let windows = Browsers(pins: .isolated, records: records, sessions: rows) { app }
         let first = windows.makeWindow(record: WindowRecord())

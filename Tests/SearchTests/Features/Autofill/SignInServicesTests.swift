@@ -6,7 +6,7 @@ import XCTest
 extension Browser {
     convenience init(record: WindowRecord?, signIn: SignInServices) {
         var app = AppDependencies.live
-        app.launch = .init { _ in }
+        app.launch = .init()
         app.signIn = { signIn }
         self.init(record: record, dependencies: app.window(for: record, in: Browsers.isolated { app }))
     }

@@ -19,7 +19,7 @@ final class SpaceInputTests: XCTestCase {
             installs += 1
         }).eraseToAnyPublisher())
         var app = AppDependencies.live
-        app.launch = .init { _ in }
+        app.launch = .init()
         let left = Browsers.isolated(input: input) { app }
         let right = isolatedWindows()
         let a = left.makeWindow(record: WindowRecord())

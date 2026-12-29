@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// Production wiring lives here. Construct the long-lived connections once,
@@ -43,7 +44,7 @@ struct AppDependencies {
         signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
         directory: Shared.directory, profile: { $0.dependencies(for: $1) },
         otherDevices: { ICloudSync.shared.offers(for: $0) },
-        launch: FirstWindow(start: startServices)
+        launch: FirstWindow.production()
     )
 
     /// A view can exist before it joins a window. Its relay must work
@@ -64,14 +65,24 @@ struct AppDependencies {
     /// since launching a service can itself cause another window to open.
     @MainActor
     final class FirstWindow {
-        private var start: ((Browser) -> Void)?
+        private let openings = PassthroughSubject<Browser, Never>()
+        private var services: AnyCancellable?
+        private var started = false
 
-        init(start: @escaping (Browser) -> Void) { self.start = start }
+        var first: AnyPublisher<Browser, Never> { openings.eraseToAnyPublisher() }
+
+        fileprivate static func production() -> FirstWindow {
+            let opening = FirstWindow()
+            opening.services = opening.first.sink { AppDependencies.startServices($0) }
+            return opening
+        }
 
         func open(_ window: Browser) {
-            let action = start
-            start = nil
-            action?(window)
+            guard !started else { return }
+            started = true
+            openings.send(window)
+            openings.send(completion: .finished)
+            services = nil
         }
     }
 

@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import WebKit
 import XCTest
@@ -29,15 +30,18 @@ final class WindowDependenciesTests: XCTestCase {
         let window = Browser(record: WindowRecord())
         defer { window.closeAll() }
         var starts = [String]()
-        var one: AppDependencies.FirstWindow?
-        one = .init { window in
+        let one = AppDependencies.FirstWindow()
+        let two = AppDependencies.FirstWindow()
+        var subscriptions = Set<AnyCancellable>()
+        one.first.sink { browser in
             starts.append("one")
-            one?.open(window)
-        }
-        let two = AppDependencies.FirstWindow { _ in starts.append("two") }
-        one?.open(window)
+            one.open(browser)
+        }.store(in: &subscriptions)
+        two.first.sink { _ in starts.append("two") }.store(in: &subscriptions)
+        one.open(window)
         two.open(window)
-        one?.open(window)
+        one.first.sink { _ in XCTFail("A late observer must not see an old window") }.store(in: &subscriptions)
+        one.open(window)
         XCTAssertEqual(starts, ["one", "two"])
     }
 

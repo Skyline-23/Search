@@ -42,7 +42,7 @@ final class TabRowIndexTests: XCTestCase {
         defer { store.removePersistentDomain(forName: name) }
         var app = AppDependencies.live
         app.preferences = Preferences(store: store, environment: .isolated)
-        app.launch = .init { _ in }
+        app.launch = .init()
         let browser = Browsers.isolated { app }.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
