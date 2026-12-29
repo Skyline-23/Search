@@ -13,6 +13,7 @@ final class LiveApplication: ApplicationSource {
     private let deletion = AppProfileDeletion()
     private let sync = SyncEnvironment.application
     private weak var registry: Browsers?
+    private var captured: AnyCancellable?
     private lazy var agentAccess = AgentAccess(folder: folder.appendingPathComponent("Agent"),
                                                vault: KeychainVault.agents)
     private(set) lazy var shortcuts = ShortcutStore(settings: settings)
@@ -52,6 +53,10 @@ final class LiveApplication: ApplicationSource {
         let sessions = WebsiteSessions(settings: settings, directory: directory, folder: folder,
                                        policy: network, observeInput: true, restorations: network.restorations)
         let fetches = Fetches(lists: DownloadDirectory(folder: folder), picker: DownloadPicker(), network: network)
+        let screenshots = Screenshots(settings: settings)
+        captured = screenshots.added.sink { [weak windows, lists = fetches.lists] capture in
+            lists.list(for: windows?.front?.profileID ?? Profile.personalID).add(capture)
+        }
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
@@ -88,7 +93,7 @@ final class LiveApplication: ApplicationSource {
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
-            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: fetches,
+            tools: WindowTools(curtain: Curtain(), floater: Float(), fetches: fetches, screenshots: screenshots,
                                shortcuts: shortcuts, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,

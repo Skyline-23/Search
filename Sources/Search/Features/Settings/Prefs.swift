@@ -1290,10 +1290,7 @@ final class Preferences: ObservableObject {
     /// The Mac's screenshots listed in Downloads as they are taken
     /// (Screenshots.swift). Off unless turned on: it reads a folder of yours.
     @Published var screenshotsInDownloads: Bool {
-        didSet {
-            store.set(screenshotsInDownloads, forKey: Screenshots.key)
-            environment.effects.send(.screenshots(screenshotsInDownloads))
-        }
+        didSet { store.set(screenshotsInDownloads, forKey: Screenshots.key) }
     }
     /// Tab titles in full ink (black or white) instead of the soft greys
     /// used for tabs that aren't the one you're on. Off unless asked for.

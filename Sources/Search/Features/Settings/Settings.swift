@@ -1032,7 +1032,7 @@ struct SettingsPanel: View {
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.speed": Switch(on: $prefs.showsDownloadSpeed)
-        case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs)
+        case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs, screenshots: browser.windowTools.screenshots)
         case "downloads.open":
             Picker("Open Downloads", selection: $prefs.downloadsOpening) {
                 ForEach(DownloadsOpening.allCases) { Text($0.title).tag($0) }

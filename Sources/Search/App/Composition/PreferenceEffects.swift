@@ -59,7 +59,6 @@ extension PreferenceEnvironment {
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): SpotifyPlayer.shared.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
-        case .screenshots(let value): Screenshots.shared.watch(value)
         case .https(let value): HTTPSFirst.on = value
         case .clickIDs(let value): ClickIDs.on = value
         case .contacts(let value): FormRelay.contacts = value

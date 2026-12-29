@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Darwin
 import Foundation
 import SwiftUI
@@ -22,7 +23,6 @@ import SwiftUI
 
 @MainActor
 final class Screenshots: ObservableObject {
-    static let shared = Screenshots()
     nonisolated static let key = "downloads.screenshots"
     /// Test runs only: the folder to watch instead of the Mac's, so a probe
     /// never reads (or makes macOS ask about) a real one.
@@ -31,7 +31,7 @@ final class Screenshots: ObservableObject {
     /// The folder couldn't be read: macOS refused, or it isn't there.
     @Published private(set) var refused: URL?
     /// Being watched, for the bench.
-    private(set) var folder: URL?
+    @Published private(set) var folder: URL?
 
     private var source: DispatchSourceFileSystemObject?
     /// What was in the folder already, by name: never listed.
@@ -39,8 +39,18 @@ final class Screenshots: ObservableObject {
     /// Read again shortly after a change: the system writes a screenshot
     /// under a hidden name first and renames it.
     private var pending = false
-    /// Where a new one goes; in the app, the list of the front window's profile.
-    var add: (Keep) -> Void = { Shared.windows.fetches.lists.list(for: Shared.windows.front?.profileID ?? Profile.personalID).add($0) }
+    private let captures = PassthroughSubject<Keep, Never>()
+    var added: AnyPublisher<Keep, Never> { captures.eraseToAnyPublisher() }
+    private let settings: UserDefaults
+    private var preference: AnyCancellable?
+
+    init(settings: UserDefaults) { self.settings = settings }
+
+    deinit { source?.cancel() }
+
+    func follow(_ enabled: AnyPublisher<Bool, Never>) {
+        preference = enabled.sink { [weak self] in self?.watch($0) }
+    }
 
     /// Each start, so one overtaken by a later one does nothing.
     private var generation = 0
@@ -53,7 +63,7 @@ final class Screenshots: ObservableObject {
         let folder: URL
         if Store.testing {
             // A test run never reads the Mac's own folder: only one it was given.
-            guard let test = Store.settings.string(forKey: Self.testFolderKey) else { refused = nil; return }
+            guard let test = settings.string(forKey: Self.testFolderKey) else { refused = nil; return }
             folder = URL(fileURLWithPath: test, isDirectory: true)
         } else {
             folder = Self.location()
@@ -127,7 +137,7 @@ final class Screenshots: ObservableObject {
         for name in new.sorted() {
             let file = folder.appendingPathComponent(name)
             guard Self.isScreenshot(file) else { continue }
-            add(Keep(name: name, from: "Screenshot", path: file.path, date: Date(), address: nil))
+            captures.send(Keep(name: name, from: "Screenshot", path: file.path, date: Date(), address: nil))
         }
     }
 
@@ -198,7 +208,7 @@ final class Screenshots: ObservableObject {
 /// Settings' switch, saying so when macOS keeps the folder from Search.
 struct ScreenshotsSwitch: View {
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var screenshots = Screenshots.shared
+    @ObservedObject var screenshots: Screenshots
 
     var body: some View {
         HStack(spacing: 8) {

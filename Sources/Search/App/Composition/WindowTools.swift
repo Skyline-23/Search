@@ -40,6 +40,7 @@ struct WindowTools {
     let curtain: Curtain
     let floater: Float
     var fetches: Fetches
+    let screenshots: Screenshots
     let shortcuts: ShortcutStore
     var contacts: any ContactOffering
     let news: any OptIn.Site

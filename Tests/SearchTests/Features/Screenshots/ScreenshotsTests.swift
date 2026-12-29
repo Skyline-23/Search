@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -56,10 +57,6 @@ final class ScreenshotsTests: XCTestCase {
         let suite = "screenshots.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let saved = Store.settings.object(forKey: Screenshots.testFolderKey)
-        Store.settings.removeObject(forKey: Screenshots.testFolderKey)
-        defer { if let saved { Store.settings.set(saved, forKey: Screenshots.testFolderKey) } }
-
         XCTAssertEqual(Screenshots.location(defaults, home: home).path, "/Users/nobody-here/Desktop")
         // Moved to a folder that is there.
         let there = FileManager.default.temporaryDirectory.appendingPathComponent("shots-\(UUID().uuidString)")
@@ -78,32 +75,29 @@ final class ScreenshotsTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         try Data([1]).write(to: folder.appendingPathComponent("Screenshot 2026-11-25 at 09.00.00.png"))
 
-        let saved = Store.settings.object(forKey: Screenshots.testFolderKey)
-        Store.settings.set(folder.path, forKey: Screenshots.testFolderKey)
-        defer {
-            if let saved { Store.settings.set(saved, forKey: Screenshots.testFolderKey) }
-            else { Store.settings.removeObject(forKey: Screenshots.testFolderKey) }
-        }
-
-        let shots = Screenshots()
+        let settings = isolatedSettings()
+        settings.set(folder.path, forKey: Screenshots.testFolderKey)
+        let shots = Screenshots(settings: settings)
+        let other = Screenshots(settings: isolatedSettings())
+        let enabled = CurrentValueSubject<Bool, Never>(false)
         var added: [Keep] = []
-        shots.add = { added.append($0) }
-        shots.watch(true)
+        let arrived = expectation(description: "listed")
+        let observer = shots.added.sink { added.append($0); arrived.fulfill() }
+        defer { observer.cancel() }
         let ready = expectation(description: "watching")
-        func until(_ done: @escaping () -> Bool, _ then: XCTestExpectation) {
-            if done() { then.fulfill(); return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { MainActor.assumeIsolated { until(done, then) } }
-        }
-        until({ shots.folder != nil }, ready)
+        let watching = shots.$folder.compactMap { $0 }.first().sink { _ in ready.fulfill() }
+        defer { watching.cancel() }
+        shots.follow(enabled.eraseToAnyPublisher())
+        other.watch(true)
+        XCTAssertNil(other.folder)
+        enabled.send(true)
         wait(for: [ready], timeout: 5)
         XCTAssertNil(shots.refused)
 
         try Data([2]).write(to: folder.appendingPathComponent("Screenshot 2026-11-25 at 09.05.00.png"))
         try Data([3]).write(to: folder.appendingPathComponent("notes.txt"))
         try Data([4]).write(to: folder.appendingPathComponent(".Screenshot 2026-11-25 at 09.06.00.png"))
-        let came = expectation(description: "listed")
-        until({ !added.isEmpty }, came)
-        wait(for: [came], timeout: 5)
+        wait(for: [arrived], timeout: 5)
         // A moment more for anything that shouldn't come.
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         XCTAssertEqual(added.map(\.name), ["Screenshot 2026-11-25 at 09.05.00.png"])
@@ -111,7 +105,7 @@ final class ScreenshotsTests: XCTestCase {
         XCTAssertNotNil(added.first?.dragged)
 
         // Off: nothing more.
-        shots.watch(false)
+        enabled.send(false)
         try Data([5]).write(to: folder.appendingPathComponent("Screenshot 2026-11-25 at 09.10.00.png"))
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         XCTAssertEqual(added.count, 1)

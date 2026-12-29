@@ -191,7 +191,7 @@ final class Links: NSObject, NSApplicationDelegate {
             // Back to a page's full screen after ⌘Tab (FullScreenReturn.swift).
             FullScreenReturn.start()
             // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).
-            if Shared.prefs.screenshotsInDownloads { Screenshots.shared.watch(true) }
+            Shared.windows.screenshots.follow(Shared.windows.preferences.$screenshotsInDownloads.eraseToAnyPublisher())
             // The pairing with Apple Passwords the last Search kept, picked
             // up with no code while its helper still runs (AppleKeeper.swift),
             // or let go if Apple Passwords has been turned off since: a kept

@@ -940,8 +940,8 @@ final class Bench {
             // test's (downloads.screenshots.folder), never the Mac's.
             guard Store.testing else { answer(["error": "screenshots only works on a --test run"]); return }
             if let on = request["set"] as? Bool { browser.prefs.screenshotsInDownloads = on }
-            answer(["on": browser.prefs.screenshotsInDownloads, "folder": Screenshots.shared.folder?.path ?? "",
-                    "refused": Screenshots.shared.refused?.path ?? "",
+            answer(["on": browser.prefs.screenshotsInDownloads, "folder": browser.windowTools.screenshots.folder?.path ?? "",
+                    "refused": browser.windowTools.screenshots.refused?.path ?? "",
                     "completed": browser.loot.kept.map { ["name": $0.name, "from": $0.from, "path": $0.path] }])
 
         case "pinpreview":
