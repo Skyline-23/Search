@@ -19,10 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.W = "dark-pages"
-sv.SUPPORT = f"{sv.HOME}/Library/Application Support/Search ({sv.W})"
-sv.SUITE = f"com.officecommun.search.test.{sv.W}"
-sv.SOCK = f"{sv.SUPPORT}/bench.sock"
+sv.fresh_world("dark-pages")
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 
 PAGES = {
@@ -89,9 +86,7 @@ def shot(id, name):
 
 try:
     # Nothing set but the look: the setting is off unless turned on.
-    sv.setup()
-    subprocess.run(["defaults", "write", sv.SUITE, "look", "-string", "dark"])
-    sv.launch()
+    sv.launch(arguments=sv.probe_arguments() + ["-look", "dark"])
     if SHOTS: Path(SHOTS).mkdir(parents=True, exist_ok=True)
 
     first = open_(LIGHT)
