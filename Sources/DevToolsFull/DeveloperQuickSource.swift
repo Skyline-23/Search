@@ -11,6 +11,12 @@ import SwiftUI
 /// scroll and caret don't move Sources' view of the same file.
 @MainActor
 final class DeveloperQuickSource {
+    private let choices: SourceFormattingChoices
+
+    init(choices: SourceFormattingChoices) {
+        self.choices = choices
+    }
+
     /// The last few files' documents, so stepping between tabs keeps each
     /// one's place.
     private var documents: [(url: String, text: String, document: SourceDocument)] = []
@@ -21,7 +27,7 @@ final class DeveloperQuickSource {
             return documents[index].document
         }
         guard let text else { return nil }
-        let document = SourceDocument(text: text, url: resource.url, type: resource.type)
+        let document = SourceDocument(text: text, url: resource.url, type: resource.type, choices: choices)
         documents.removeAll { $0.url == resource.url }
         documents.append((resource.url, text, document))
         if documents.count > Self.kept { documents.removeFirst(documents.count - Self.kept) }
@@ -78,7 +84,7 @@ struct DeveloperQuickSourceView: View {
 
     @ViewBuilder private var code: some View {
         if let resource = session.sourceResource,
-           let document = session.models.quickSource.document(
+           let document = session.models.quickSource(choices: session.formatting).document(
                for: resource, text: overrides.activeContent(for: resource.url) ?? session.source) {
             SourceCodeView(document: document, markers: [:], editable: false, actions: actions(document),
                            reveal: reveal(document))

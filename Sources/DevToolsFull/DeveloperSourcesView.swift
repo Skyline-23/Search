@@ -70,17 +70,17 @@ final class SourceDocument: ObservableObject {
     /// it is saved and after: the view shows it when it comes back.
     var editedText: String?
 
-    private static var prettyURLs = Set<String>()
-    private static var dismissedURLs = Set<String>()
+    private let choices: SourceFormattingChoices
 
-    init(text: String, url: String, type: String) {
+    init(text: String, url: String, type: String, choices: SourceFormattingChoices) {
+        self.choices = choices
         positions = selection.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher()
         self.url = url
         original = text
         language = SourceLanguage.detect(url: url, type: type, text: text)
         originalStarts = SourceLexing.lineStarts(text)
         display = Display(id: 0, text: text, lineStarts: originalStarts)
-        offerDismissed = Self.dismissedURLs.contains(url)
+        offerDismissed = choices.dismissedURLs.contains(url)
         let language = language
         Task.detached(priority: .userInitiated) { [weak self] in
             let minified = language.canPrettyPrint && SourceLexing.looksMinified(text)
@@ -91,14 +91,14 @@ final class SourceDocument: ObservableObject {
 
     private func finishPreparing(minified: Bool) {
         self.minified = minified
-        if Self.prettyURLs.contains(url), !pretty { togglePretty() }
+        if choices.prettyURLs.contains(url), !pretty { togglePretty() }
     }
 
     var offersPrettyPrint: Bool { minified && !pretty && !offerDismissed && !formatting && language.canPrettyPrint }
 
     func dismissOffer() {
         offerDismissed = true
-        Self.dismissedURLs.insert(url)
+        choices.dismissedURLs.insert(url)
     }
 
     private func highlight(id: Int, text: String) {
@@ -123,12 +123,12 @@ final class SourceDocument: ObservableObject {
         guard language.canPrettyPrint, !formatting else { return }
         if pretty {
             pretty = false
-            Self.prettyURLs.remove(url)
+            choices.prettyURLs.remove(url)
             let offset = prettyResult.map { originalOffset(ofLine: lineIndex(caret, in: $0.lineStarts), in: $0) } ?? 0
             show(id: 0, text: original, starts: originalStarts, caret: offset)
             return
         }
-        Self.prettyURLs.insert(url)
+        choices.prettyURLs.insert(url)
         if let prettyResult {
             pretty = true
             show(id: 1, text: prettyResult.text, starts: prettyResult.lineStarts, caret: formattedOffset(forOriginal: caret, in: prettyResult))
@@ -2335,4 +2335,12 @@ final class SourceGutterView: NSRulerView {
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .arrow)
     }
+}
+
+/// A regular dock remembers formatting across document reopenings. A private
+/// inspection owns a fresh set, so even its file names expire with the dock.
+@MainActor
+final class SourceFormattingChoices {
+    fileprivate var prettyURLs = Set<String>()
+    fileprivate var dismissedURLs = Set<String>()
 }

@@ -7,8 +7,8 @@ final class SourcePositionTests: XCTestCase {
     @MainActor
     func testInitialSelectionIsRestorableImmediatelyButNotPublishedDuringViewUpdate() async {
         _ = NSApplication.shared
-        let first = SourceDocument(text: "one\ntwo", url: "one", type: "Script")
-        let other = SourceDocument(text: "three", url: "two", type: "Script")
+        let first = SourceDocument(text: "one\ntwo", url: "one", type: "Script", choices: .init())
+        let other = SourceDocument(text: "three", url: "two", type: "Script", choices: .init())
         let container = SourceContainerView()
         let view = container.textView
         view.document = first

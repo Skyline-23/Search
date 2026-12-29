@@ -23,7 +23,10 @@ final class DeveloperSessionModels {
     }
 
     var history: DeveloperPerformanceHistoryStore { reuse(\.history) { DeveloperPerformanceHistoryStore() } }
-    var quickSource: DeveloperQuickSource { reuse(\.quickSource) { DeveloperQuickSource() } }
+
+    func quickSource(choices: SourceFormattingChoices) -> DeveloperQuickSource {
+        reuse(\.quickSource) { DeveloperQuickSource(choices: choices) }
+    }
 
     func css(for session: DeveloperToolsSession) -> DeveloperCSSOverviewModel {
         reuse(\.css) { DeveloperCSSOverviewModel(session: session) }

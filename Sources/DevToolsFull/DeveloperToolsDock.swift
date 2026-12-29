@@ -160,6 +160,12 @@ final class DeveloperTools: ObservableObject {
     let defaults: UserDefaults
     lazy var shell = DeveloperToolsShell(defaults: defaults)
     lazy var theme = DeveloperToolsThemeStore(defaults: defaults)
+    private lazy var formatting = SourceFormattingChoices()
+
+    func sourceFormatting(isPrivate: Bool) -> SourceFormattingChoices {
+        isPrivate ? SourceFormattingChoices() : formatting
+    }
+
     private lazy var commandHistory = ConsoleHistory()
 
     func console(isPrivate: Bool) -> DeveloperConsoleStore {
@@ -210,10 +216,11 @@ final class DeveloperTools: ObservableObject {
     func open(web: WKWebView, panel: DeveloperPanel, point: NSPoint? = nil) -> DeveloperToolsSession {
         if session?.web !== web || session?.connectionFailed == true {
             close()
-            let store = console(isPrivate: owner?.host?.isPrivate(web) ?? true)
+            let isPrivate = owner?.host?.isPrivate(web) ?? true
             let opened = DeveloperToolsSession(web: web, client: owner?.host, defaults: defaults,
                                                shell: shell, files: files, properties: properties,
-                                                   cookieWrites: cookieWrites, console: store, after: closing)
+                                                   cookieWrites: cookieWrites, formatting: sourceFormatting(isPrivate: isPrivate),
+                                                   console: console(isPrivate: isPrivate), after: closing)
             session = opened
             keys.install(on: self)
             if let host = owner?.host {

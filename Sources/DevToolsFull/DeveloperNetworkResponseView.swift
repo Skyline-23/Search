@@ -15,7 +15,7 @@ struct DeveloperResponseSourceView: View {
 
     init(text: String, url: String, mimeType: String?, session: DeveloperToolsSession) {
         _document = StateObject(wrappedValue: SourceDocument(text: text, url: url,
-                                                             type: Self.resourceType(mimeType: mimeType)))
+                                                             type: Self.resourceType(mimeType: mimeType), choices: session.formatting))
         let actions = SourceEditorActions(session: session)
         actions.evaluate = { [weak session] in session?.evaluate($0) }
         actions.canPrettyPrint = true

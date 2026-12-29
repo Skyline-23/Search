@@ -21,9 +21,11 @@ final class DeveloperSourceTabs: ObservableObject {
     @Published private(set) var searchFocus = 0
     /// Each file's document, by address: its scroll, caret and pretty-printing.
     private var documents: [String: SourceDocument] = [:]
+    private let choices: SourceFormattingChoices
 
     init(session: DeveloperToolsSession) {
         self.session = session
+        choices = session.formatting
     }
 
     /// A file opened anywhere (the navigator, ⌘P, a link) gets a tab; the
@@ -88,7 +90,7 @@ final class DeveloperSourceTabs: ObservableObject {
             return cached
         }
         guard let text else { return nil }
-        let document = SourceDocument(text: text, url: resource.url, type: resource.type)
+        let document = SourceDocument(text: text, url: resource.url, type: resource.type, choices: choices)
         documents[resource.url] = document
         return document
     }
