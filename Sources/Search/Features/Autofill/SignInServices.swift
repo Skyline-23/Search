@@ -5,6 +5,7 @@ import WebKit
 /// must not disconnect another or forget its passkey request.
 struct SignInServices {
     let passwords: Passwords
+    let library: any PasswordLibrary
     let apple: ApplePasswords
     let passkeys: any PasskeyHandling
 

@@ -125,8 +125,9 @@ extension Browser {
             return
         }
         dropOffer()
-        let login = offer.login
-        guard Vault.save(host: login.host, user: login.user, password: login.password, used: Date(), clear: login.clear) else {
+        var login = offer.login
+        login.used = Date()
+        guard signIn.library.save(login) else {
             announce("The keychain refused it")
             return
         }
@@ -185,7 +186,7 @@ extension Browser {
     }
 
     func passwordOffersEnabled(on host: String) -> Bool {
-        guard prefs.savesPasswords, !Vault.isNever(host) else { return false }
+        guard prefs.savesPasswords, !signIn.library.isNever(host) else { return false }
         if #available(macOS 15.4, *), Extensions.of(profileID).passwordSavingTakenBy != nil { return false }
         return true
     }
@@ -238,7 +239,7 @@ extension Browser {
     /// you want remembered.
     func neverOffer() {
         guard let offer = offering else { return }
-        Vault.never(offer.login.host)
+        signIn.library.exclude([offer.login.host])
         dropOffer()
         announce("Never for \(offer.login.host)")
     }

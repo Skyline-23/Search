@@ -15,7 +15,7 @@ extension Browser {
         self.init(record: WindowRecord(), signIn: SignInServices(
             passwords: .init(accounts: { _, _ in [] }, ask: { _, _, answer in answer(false) },
                              login: { _ in nil }, touch: { _ in }),
-            apple: apple, passkeys: Passkeys()
+            library: KeychainPasswords(), apple: apple, passkeys: Passkeys()
         ))
     }
 }
@@ -67,7 +67,7 @@ final class SignInServicesTests: XCTestCase {
     private func window(_ accounts: Accounts, _ user: String, keys: Keys) -> Browser {
         Browser(record: WindowRecord(), signIn: SignInServices(
             passwords: accounts.passwords(for: user),
-            apple: ApplePasswords(makeLink: { StandInLink() }), passkeys: keys
+            library: KeychainPasswords(), apple: ApplePasswords(makeLink: { StandInLink() }), passkeys: keys
         ))
     }
 

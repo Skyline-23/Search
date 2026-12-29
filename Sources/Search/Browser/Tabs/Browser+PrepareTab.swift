@@ -151,14 +151,14 @@ extension Browser {
                 return
             }
             guard !updateOnly else { return }
-            let known = Vault.kept(for: login.host)
+            let known = signIn.library.exact(login.host)
             let account = known.first { $0.user == login.user }
             // Nothing to ask about one that is already known. Only that
             // account's secret is read, not every one kept for the site.
-            if var same = account.flatMap(Vault.login), Vault.same(same.password, login.password) {
+            if var same = account.flatMap(signIn.passwords.login), Vault.same(same.password, login.password) {
                 // Where it was last used is where it is offered from now on.
                 same.clear = login.clear
-                Vault.touch(same)
+                signIn.library.touch(same)
                 return
             }
             let offer = Offer(

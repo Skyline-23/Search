@@ -88,13 +88,8 @@ extension Browser {
     /// Returns how many were kept.
     func keep(_ found: Chromium.Found) -> Int {
         var kept = 0
-        for login in found.logins
-        where Vault.save(host: login.host, user: login.user, password: login.password, used: login.used, clear: login.clear) {
-            kept += 1
-        }
-        var never = Vault.never
-        found.never.forEach { never.insert($0) }
-        Vault.never = never
+        for login in found.logins where signIn.library.save(login) { kept += 1 }
+        signIn.library.exclude(Set(found.never))
         relist()
         return kept
     }
@@ -285,8 +280,8 @@ extension Browser {
                 for text in found.passwords {
                     guard !control.isCancelled else { break }
                     let result = await withCheckedContinuation { continuation in
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            continuation.resume(returning: Vault.take(csv: text, control: control))
+                        DispatchQueue.global(qos: .userInitiated).async { [library = signIn.library] in
+                            continuation.resume(returning: library.take(csv: text, control: control))
                         }
                     }
                     kept += result.kept
@@ -298,8 +293,8 @@ extension Browser {
         }
         if kept > 0 || skipped > 0 {
             saved = await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
-                    continuation.resume(returning: Vault.all())
+                DispatchQueue.global(qos: .utility).async { [library = signIn.library] in
+                    continuation.resume(returning: library.all())
                 }
             }
         }

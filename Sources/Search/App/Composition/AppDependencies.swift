@@ -40,7 +40,7 @@ struct AppDependencies {
         SignInServices(
             passwords: .init(accounts: Vault.kept(matching:wide:), ask: Vault.FillProof.ask,
                              login: Vault.login, touch: Vault.touch),
-            apple: Store.testing ? StandInLink.connection() : .shared, passkeys: pagePasskeys
+            library: KeychainPasswords(), apple: Store.testing ? StandInLink.connection() : .shared, passkeys: pagePasskeys
         )
     }
 

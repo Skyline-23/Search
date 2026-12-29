@@ -27,10 +27,10 @@ extension Browser {
         }
     }
 
-    func relist() { saved = Vault.all() }
+    func relist() { saved = signIn.library.all() }
 
     func keep(host: String, user: String, password: String) {
-        guard Vault.save(host: host, user: user, password: password) else {
+        guard signIn.library.save(Login(host: host, user: user, password: password)) else {
             announce("The keychain refused it")
             return
         }
@@ -39,7 +39,7 @@ extension Browser {
     }
 
     func forget(_ login: Kept) {
-        Vault.forget(login)
+        _ = signIn.library.forget(login)
         relist()
     }
 
@@ -60,7 +60,8 @@ extension Browser {
             confirm: "Remove",
             returnCancels: true
         ) { [weak self] in
-            Vault.prove("remove \(many)") { ok in
+            guard let library = self?.signIn.library else { return }
+            library.prove("remove \(many)") { ok in
                 guard ok, let self, !self.forgetting else { return }
                 // A keychain delete is a few milliseconds, a few hundred of
                 // them a second: off the main thread, as imports are (#380).
@@ -68,7 +69,7 @@ extension Browser {
                 DispatchQueue.global(qos: .userInitiated).async {
                     // Counted as the keychain answers, not as asked: one
                     // it kept is not reported gone.
-                    let gone = shown.filter { Vault.forget($0) }.count
+                    let gone = shown.filter { library.forget($0) }.count
                     DispatchQueue.main.async {
                         self.forgetting = false
                         self.relist()
@@ -88,11 +89,11 @@ extension Browser {
     /// of their history, and it is taken off again after a minute and a
     /// half unless something else has been copied since.
     func copy(_ login: Kept) {
-        Vault.prove("copy the password for \(login.host)") { [weak self] ok in
+        signIn.library.prove("copy the password for \(login.host)") { [weak self] ok in
             guard ok, let self else { return }
             // Read here, once the Mac has said who this is: what the panel
             // drew its list from holds no secrets.
-            guard let password = Vault.secret(of: login) else {
+            guard let password = self.signIn.library.secret(of: login) else {
                 self.announce("The keychain refused it")
                 return
             }

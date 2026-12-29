@@ -35,7 +35,7 @@ struct PasswordsPanel: View {
                             ForEach(Array(browser.shownSites.enumerated()), id: \.element.host) { index, site in
                                 if index > 0 { Rule() }
                                 Site(
-                                    host: site.host,
+                                    library: browser.signIn.library, host: site.host,
                                     logins: site.logins,
                                     open: open == site.host,
                                     toggle: { open = open == site.host ? nil : site.host },
@@ -85,6 +85,7 @@ struct PasswordsPanel: View {
 
     /// A site, and under it its accounts once opened.
     private struct Site: View {
+        let library: any PasswordLibrary
         let host: String
         let logins: [Kept]
         let open: Bool
@@ -130,7 +131,7 @@ struct PasswordsPanel: View {
                 if open {
                     VStack(spacing: 0) {
                         ForEach(logins) { login in
-                            Account(login: login, copy: { copy(login) }, forget: { forget(login) })
+                            Account(library: library, login: login, copy: { copy(login) }, forget: { forget(login) })
                         }
                     }
                     .padding(.leading, 30)
@@ -145,6 +146,7 @@ struct PasswordsPanel: View {
     /// One account: the name, the password as dots, and the three things to
     /// do with it. Show asks the Mac who you are first.
     private struct Account: View {
+        let library: any PasswordLibrary
         let login: Kept
         let copy: () -> Void
         let forget: () -> Void
@@ -207,10 +209,10 @@ struct PasswordsPanel: View {
         }
 
         private func reveal() {
-            Vault.prove("show the password for \(login.host)") { ok in
+            library.prove("show the password for \(login.host)") { ok in
                 // Read after the Mac has said who this is, not before: the
                 // secret is asked for here and let go with the row.
-                guard ok, let password = Vault.secret(of: login) else { return }
+                guard ok, let password = library.secret(of: login) else { return }
                 secret = password
                 shown = true
                 // Long enough to read or type across, and not a minute more.

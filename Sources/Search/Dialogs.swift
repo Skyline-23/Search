@@ -489,16 +489,16 @@ extension Browser {
         ask(from: webView, show: { [weak self] in
             guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
             let key = self.httpAuthSpace(for: webView, challenge: challenge)
-            let kept = key.flatMap { Vault.kept(forHTTP: $0).first }
+            let kept = key.flatMap { self.signIn.library.remembered(in: $0) }
             let fill: (Bool) -> Void = { [weak self] allowed in
                 guard let self, self.httpAuthSpace(for: webView, challenge: challenge) == key else {
                     return completionHandler(.cancelAuthenticationChallenge, nil)
                 }
-                let saved = allowed ? key.flatMap { Vault.httpCredential(for: $0) } : nil
+                let saved = allowed ? key.flatMap { self.signIn.library.credential(for: $0) } : nil
                 self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, completionHandler)
             }
             if kept != nil, self.prefs.asksBeforeFilling {
-                Vault.FillProof.ask(challenge.protectionSpace.host, shy: false, fill)
+                self.signIn.passwords.ask(challenge.protectionSpace.host, false, fill)
             } else {
                 fill(true)
             }
@@ -540,12 +540,12 @@ extension Browser {
                 return
             }
             let credential = prompt.credential
-            if let key, self?.httpAuthSpace(for: webView, challenge: challenge) == key {
-                if HTTPAuthentication.submit(credential, for: key, remember: prompt.remember.state == .on,
-                                             remembered: rememberedUser) {
-                    self?.relist()
+            if let self, let key, self.httpAuthSpace(for: webView, challenge: challenge) == key {
+                if self.signIn.library.submit(credential, for: key, remember: prompt.remember.state == .on,
+                                              remembered: rememberedUser) {
+                    self.relist()
                 } else {
-                    self?.announce("The keychain couldn't update this sign-in. It will be used for this session.")
+                    self.announce("The keychain couldn't update this sign-in. It will be used for this session.")
                 }
             }
             completionHandler(.useCredential, credential.credential)
