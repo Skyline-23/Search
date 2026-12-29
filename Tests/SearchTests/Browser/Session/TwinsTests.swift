@@ -19,43 +19,6 @@ final class TwinsTests: WindowTestCase {
 
     // MARK: - plan
 
-    func testATwinNewToTheWindowIsMadeInItsPlace() {
-        let plan = Twins.plan([a, c], twins: [a, b, c], known: [a, b, c])
-        XCTAssertEqual(plan.order, [.kept(0), .made(1), .kept(1)])
-        XCTAssertEqual(plan.gone, [])
-    }
-
-    func testATwinClosedElsewhereGoes() {
-        let plan = Twins.plan([a, b, c], twins: [a, c], known: [a, b, c])
-        XCTAssertEqual(plan.order, [.kept(0), .kept(2)])
-        XCTAssertEqual(plan.gone, [1])
-    }
-
-    func testTheTwinsOrderWins() {
-        let plan = Twins.plan([a, b, c], twins: [c, a, b], known: [a, b, c])
-        XCTAssertEqual(plan.order, [.kept(2), .kept(0), .kept(1)])
-    }
-
-    func testTheWindowsOwnTabsStayAfterTheTabTheyFollowed() {
-        // nil: an empty or private tab; d: a tab no window has said yet.
-        let plan = Twins.plan([nil, a, d, b, nil], twins: [b, a], known: [a, b])
-        XCTAssertEqual(plan.order, [.kept(0), .kept(3), .kept(4), .kept(1), .kept(2)])
-        XCTAssertEqual(plan.gone, [])
-    }
-
-    func testATabNeverSaidIsNotTakenForClosed() {
-        // Turned on with each window's tabs of its own: they come together.
-        let plan = Twins.plan([c, d], twins: [a, b], known: [a, b])
-        XCTAssertEqual(plan.order, [.kept(0), .kept(1), .made(0), .made(1)])
-        XCTAssertEqual(plan.gone, [])
-    }
-
-    func testOneTabForEachTwin() {
-        let plan = Twins.plan([a, a], twins: [a], known: [a])
-        XCTAssertEqual(plan.order, [.kept(0)])
-        XCTAssertEqual(plan.gone, [1])
-    }
-
     // MARK: - groups
 
     func testGroupsAreTheTwinsFoldedAsThisWindowHadThem() {

@@ -1,4 +1,5 @@
 import Combine
+import TabPolicy
 import AppKit
 
 // Same tabs in every window: Settings › Tabs › Windows, off unless asked for.
@@ -49,7 +50,7 @@ final class Twins {
     private var rows: [UUID: [TwinDef]] = [:]
     /// The groups holding them, by space.
     private var groupsBy: [UUID: [TabGroup]] = [:]
-    /// Every twin a window has said this run (see plan).
+    /// Every twin a window has said this run (see MirroredTabs.plan).
     private(set) var known: Set<UUID> = []
     /// Whether the rows here are this run's since the switch last came on.
     private var live = false
@@ -113,53 +114,6 @@ final class Twins {
             }
     }
 
-    // MARK: - a row, worked out
-
-    /// Where each tab of the new row comes from: one this window has, by
-    /// its place in the row it had, or one made for a twin, by its place
-    /// among the twins.
-    enum Place: Equatable {
-        case kept(Int)
-        case made(Int)
-    }
-
-    /// A window's open tabs, by their twins (nil for one that is the
-    /// window's alone: empty, private, or not said yet), set against the
-    /// twins as they now are. The twins come in their order, each the
-    /// window's own tab for it or one made; a tab whose twin was said and
-    /// is gone goes; the window's own tabs, and twins never said, stay,
-    /// each after the tab it followed. `gone`: places in `current`.
-    nonisolated static func plan(_ current: [UUID?], twins: [UUID], known: Set<UUID>) -> (order: [Place], gone: [Int]) {
-        var position: [UUID: Int] = [:]
-        for (index, id) in twins.enumerated() where position[id] == nil { position[id] = index }
-        var held: [Int: Int] = [:]
-        // The window's own tabs, by the twin they came after (-1: first).
-        var after: [Int: [Int]] = [:]
-        var gone: [Int] = []
-        var last = -1
-        for (index, id) in current.enumerated() {
-            if let id, let at = position[id] {
-                // One tab for each twin: a second one goes.
-                guard held[at] == nil else {
-                    gone.append(index)
-                    continue
-                }
-                held[at] = index
-                last = at
-            } else if let id, known.contains(id) {
-                gone.append(index)
-            } else {
-                after[last, default: []].append(index)
-            }
-        }
-        var order = (after[-1] ?? []).map(Place.kept)
-        for at in twins.indices {
-            order.append(held[at].map(Place.kept) ?? .made(at))
-            order += (after[at] ?? []).map(Place.kept)
-        }
-        return (order, gone)
-    }
-
     /// The twins' groups, each folded as this window had it, then the
     /// window's own groups that still hold a tab of its own.
     nonisolated static func merge(_ theirs: [TabGroup], into ours: [TabGroup], holding local: Set<UUID>) -> [TabGroup] {
@@ -174,14 +128,14 @@ final class Twins {
         return out
     }
 
-    /// A row read from its file, as the twins now have it (see plan): the
+    /// A row read from its file, as the twins now have it (see MirroredTabs.plan): the
     /// pins as they were, then the open tabs in the twins' order, each
     /// twin's page, name and group from the twin. The tab in front, gone,
     /// gives way to the one after it; pairs keep only what stays.
     nonisolated static func apply(_ shape: Session.Shape, twins defs: [TwinDef], groups: [TabGroup], known: Set<UUID>) -> Session.Shape {
         let pinned = shape.tabs.indices.filter { shape.tabs[$0].pin != nil }
         let loose = shape.tabs.indices.filter { shape.tabs[$0].pin == nil }
-        let plan = plan(loose.map { shape.tabs[$0].twinID }, twins: defs.map(\.id), known: known)
+        let plan = MirroredTabs.plan(loose.map { shape.tabs[$0].twinID }, twins: defs.map(\.id), known: known)
         let byID = Dictionary(defs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var tabs: [Session.Entry] = []
         var places: [Int: Int] = [:]
@@ -355,14 +309,14 @@ extension Browser {
     }
 
     /// A row of this window's tabs as the twins have it: its pins, then its
-    /// open tabs in their order (see Twins.plan), each following its twin.
+    /// open tabs in their order (see MirroredTabs.plan), each following its twin.
     /// `fresh`: it holds tabs the twins don't have yet, to be said.
     private func twinRow(_ row: [Tab], space: UUID, twins defs: [TwinDef], groups ours: [TabGroup],
                          visible: Set<Tab.ID>) -> (row: [Tab], gone: [Tab], groups: [TabGroup], changed: Bool, fresh: Bool) {
         let pinned = row.filter { $0.pin != nil }
         let loose = row.filter { $0.pin == nil }
         let current = loose.map { twinnable($0) ? $0.twinID : nil }
-        let plan = Twins.plan(current, twins: defs.map(\.id), known: windows.twins.known)
+        let plan = MirroredTabs.plan(current, twins: defs.map(\.id), known: windows.twins.known)
         let byID = Dictionary(defs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var out = pinned
         var changed = !plan.gone.isEmpty
