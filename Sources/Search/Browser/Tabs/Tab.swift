@@ -2307,7 +2307,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         return true
     }
 
-    private var loadGeneration: UInt64 = 0 {
+    private(set) var loadGeneration: UInt64 = 0 {
         didSet {
             readerRequest = nil
             preparingLoad = nil

@@ -26,6 +26,7 @@ extension XCTestCase {
         app.preferences = Preferences(store: store, environment: .isolated)
         app.launch = .init()
         app.web.trust = TrustAnswers()
+        app.web.certificates = ClientCertificates(source: KeychainCertificates())
         app.exports = FileExports()
         app.imports = FileImports()
         app.importRecords = ImportRecords(store: store)

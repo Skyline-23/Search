@@ -353,7 +353,7 @@ extension Browser {
             signIn(webView, challenge, reply)
         case NSURLAuthenticationMethodClientCertificate:
             // Page loads and what they pull in alike (ClientCertificates.swift).
-            clientCertificate(webView, challenge, reply)
+            clientCertificate(webView, space, reply)
         default:
             reply.answer(.performDefaultHandling)
         }

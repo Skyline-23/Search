@@ -41,6 +41,7 @@ struct AppDependencies: ApplicationSource {
         preferences: Shared.prefs,
         curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
         web: WebServices(articles: ArticleRenderer(), trust: TrustAnswers(),
+                         certificates: ClientCertificates(source: KeychainCertificates()),
                          shield: .shared, signIns: SharedSignIns.shared, passkeys: Passkeys.shared,
                          portal: .shared, icons: .shared, appearance: .shared,
                          styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
