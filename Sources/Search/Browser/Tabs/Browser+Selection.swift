@@ -169,9 +169,10 @@ extension Browser {
         }
     }
 
-    func copySelectedTabLinks(to board: NSPasteboard = .general) {
+    func copySelectedTabLinks(to destination: NSPasteboard? = nil) {
         let links = selectedTabLinks
         guard !links.isEmpty else { return }
+        let board = destination ?? pageServices.clipboard.board
         board.clearContents()
         board.setString(links.joined(separator: "\n"), forType: .string)
         announce(links.count == 1 ? "1 address copied" : "\(links.count) addresses copied")

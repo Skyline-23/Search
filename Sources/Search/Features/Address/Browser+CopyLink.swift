@@ -12,7 +12,8 @@ extension Browser {
     /// ⌘⇧C copies the address in front, or the selected tabs' addresses
     /// when enabled. From a tab's right-click menu, copy that tab's address
     /// without bringing it forward (#2061).
-    func copyAddress(of tab: Tab? = nil, to board: NSPasteboard = .general) {
+    func copyAddress(of tab: Tab? = nil, to destination: NSPasteboard? = nil) {
+        let board = destination ?? pageServices.clipboard.board
         if tab == nil, copyAddressUsesSelection {
             copySelectedTabLinks(to: board)
             return
@@ -33,7 +34,7 @@ extension Browser {
     func copyCleanLink(of tab: Tab? = nil) {
         if tab == nil, toLittle("edit.copyCleanLink") { return }
         guard let url = (tab ?? tabInFront)?.address else { return }
-        CleanLink.copy(url)
+        CleanLink.copy(url, to: pageServices.clipboard.board)
         announce("Clean link copied")
     }
 
@@ -49,8 +50,9 @@ extension Browser {
     /// links, not a bare address to explain in your own words.
     func copyMarkdownLink(of tab: Tab? = nil) {
         guard let tab = tab ?? tabInFront, let url = tab.address else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Browser.markdownLink(Browser.ownTitle(of: tab), url), forType: .string)
+        let board = pageServices.clipboard.board
+        board.clearContents()
+        board.setString(Browser.markdownLink(Browser.ownTitle(of: tab), url), forType: .string)
         announce("Link copied")
     }
 

@@ -7,13 +7,10 @@ final class MacExtensionDevices: ExtensionDevices {
     /// Extensions in an application have always used one speech queue.
     private(set) lazy var speech: any ExtensionSpeech = MacExtensionSpeech()
 
-    /// The browser and its extensions share the Mac's clipboard. The
-    /// hidden copy probe can supply a named pasteboard of its own.
-    private(set) lazy var clipboard: NSPasteboard = {
-        guard Store.testing, let name = ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"],
-              !name.isEmpty else { return .general }
-        return NSPasteboard(name: NSPasteboard.Name(name))
-    }()
+    private let source: any ClipboardSource
+    var clipboard: NSPasteboard { source.board }
+
+    init(clipboard: any ClipboardSource) { source = clipboard }
 
     func keepAwake(display: Bool) -> AnyCancellable? {
         var assertion: IOPMAssertionID = 0

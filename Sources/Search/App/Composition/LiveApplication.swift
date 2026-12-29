@@ -139,15 +139,17 @@ final class LiveApplication: ApplicationSource {
                                     sites: .init(fixtures: Store.testing ? settings : nil))
         let icons = Favicons(folder: folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
+        let clipboard = MacClipboard(probe: Store.testing ? ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"] : nil)
         let pages = PageDependencies(
             input: PageInput(physical: !Store.testing, motion: preferences.motion), processes: processes,
             retries: PageRetries(paths: Store.testing ? Empty().eraseToAnyPublisher() : NetworkPathState.system(),
                                  probe: Store.testing ? .init() : nil),
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
+            clipboard: clipboard,
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(folder: folder, settings: preferences.store, proxy: proxy),
-            extensionDevices: MacExtensionDevices(),
+            extensionDevices: MacExtensionDevices(clipboard: clipboard),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),

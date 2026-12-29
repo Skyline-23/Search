@@ -12,7 +12,7 @@ final class PasteAndGoTests: WindowTestCase {
     }
 
     func testAddressUsesItsOwnNativeFieldEditor() throws {
-        let field = AddressField.Field(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        let field = AddressField.Field(frame: NSRect(x: 0, y: 0, width: 240, height: 24), clipboard: testWindows.pageServices.clipboard)
         let ordinary = NSTextField(frame: NSRect(x: 0, y: 28, width: 240, height: 24))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -33,8 +33,7 @@ final class PasteAndGoTests: WindowTestCase {
             let url = try XCTUnwrap(URL(string: "https://example.test/path?q=go#here"))
             XCTAssertTrue(board.writeObjects([url as NSURL]))
             var visited: [URL] = []
-            let clipboard = Clipboard(board)
-            field.clipboard = clipboard
+            let clipboard = try XCTUnwrap(field.clipboard as? Clipboard)
             let paste = field.pastedAddresses.sink { visited.append($0) }
             defer { paste.cancel() }
             XCTAssertEqual(clipboard.reads, 0)
@@ -59,8 +58,7 @@ final class PasteAndGoTests: WindowTestCase {
         browser.newTab()
         let tab = try XCTUnwrap(browser.active)
         XCTAssertTrue(browser.fieldShowing)
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
+        let board = browser.pageServices.clipboard.board
         let url = try XCTUnwrap(URL(string: "http://127.0.0.1:1/paste-and-go"))
         XCTAssertTrue(board.setString(url.absoluteString, forType: .string))
 
@@ -78,7 +76,7 @@ final class PasteAndGoTests: WindowTestCase {
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
         let delegate: AnyObject? = editor.delegate
         let field = try XCTUnwrap(delegate as? AddressField.Field)
-        field.clipboard = Clipboard(board)
+        XCTAssertTrue(field.clipboard === browser.pageServices.clipboard)
         let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                 timestamp: 0, windowNumber: window.windowNumber, context: nil,
                                                 characters: "q", charactersIgnoringModifiers: "q", isARepeat: false, keyCode: 12))
@@ -147,7 +145,7 @@ final class PasteAndGoTests: WindowTestCase {
     }
 
     @MainActor
-    private final class Clipboard: AddressClipboard {
+    private final class Clipboard: ClipboardSource {
         private let value: NSPasteboard
         private(set) var reads = 0
         init(_ value: NSPasteboard) { self.value = value }
@@ -164,8 +162,7 @@ final class PasteAndGoTests: WindowTestCase {
     private func withAddressField(_ body: (AddressField.Field, NSPasteboard, NSEvent) throws -> Void) throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        let field = AddressField.Field(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        field.clipboard = Clipboard(board)
+        let field = AddressField.Field(frame: NSRect(x: 0, y: 0, width: 240, height: 24), clipboard: Clipboard(board))
         let input = Input()
         field.delegate = input
         defer { withExtendedLifetime(input) {} }

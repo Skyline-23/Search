@@ -86,23 +86,14 @@ struct OfflineExtensions: ExtensionRequests {
 
 @MainActor
 final class TestExtensionDevices: ExtensionDevices {
-    private var board: NSPasteboard?
+    private let source: any ClipboardSource
+    var clipboard: NSPasteboard { source.board }
 
-    var clipboard: NSPasteboard {
-        if let board { return board }
-        let made = NSPasteboard.withUniqueName()
-        board = made
-        return made
-    }
+    init(clipboard: any ClipboardSource) { source = clipboard }
 
     let speech: any ExtensionSpeech = TestVoice()
     func keepAwake(display: Bool) -> AnyCancellable? { nil }
     func reportActivity() {}
-
-    func clear() {
-        board?.releaseGlobally()
-        board = nil
-    }
 
     private final class TestVoice: ExtensionSpeech {
         private(set) var isSpeaking = false

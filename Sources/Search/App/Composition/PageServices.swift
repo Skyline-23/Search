@@ -39,6 +39,7 @@ struct PageDependencies {
     let processes: PageProcesses
     var retries: PageRetries
     let learnedSites: LearnedSites
+    let clipboard: any ClipboardSource
     let connections: any PageConnections
     let extensionStorage: any ExtensionStorage
     let extensionDevices: any ExtensionDevices
@@ -73,6 +74,7 @@ final class PageServices {
     let learnedSites: LearnedSites
     let proxy: BrowserProxy
     let loading: PageLoading
+    let clipboard: any ClipboardSource
     let connections: any PageConnections
     let extensions: ExtensionDirectory
     let passkeys: any PasskeyHandling
@@ -122,6 +124,7 @@ final class PageServices {
         proxy = inputs.extensionStorage.proxy
         loading = inputs.loading
         loading.packages.windows = windows
+        clipboard = inputs.clipboard
         connections = inputs.connections
         extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage,
                                         devices: inputs.extensionDevices, processes: processes, motion: prefs.motion)

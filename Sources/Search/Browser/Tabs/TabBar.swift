@@ -2136,7 +2136,7 @@ struct TabAddressField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextField {
         // The caret kept clear of the field's end (RoomyField).
-        let field = browser.renamingTab ? RoomyField() : WebsiteAddressField()
+        let field = browser.renamingTab ? RoomyField() : WebsiteAddressField(clipboard: browser.pageServices.clipboard)
         field.delegate = context.coordinator
         if let addressField = field as? WebsiteAddressField {
             addressField.cell?.baseWritingDirection = .leftToRight

@@ -48,6 +48,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private weak var registry: Browsers?
     fileprivate var icons: Favicons? { target?.pageServices.display.icons }
     private let preferences: Preferences
+    fileprivate let clipboard: any ClipboardSource
     fileprivate let shortcuts: ShortcutStore
 
     private let shortcut: any LauncherShortcut
@@ -56,6 +57,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     init(windows: Browsers, shortcuts: ShortcutStore, shortcut: any LauncherShortcut) {
         self.shortcut = shortcut
         registry = windows
+        clipboard = windows.pageServices.clipboard
         preferences = windows.preferences
         self.shortcuts = shortcuts
     }
@@ -717,7 +719,7 @@ private struct LauncherField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(launcher: launcher) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = WebsiteAddressField()
+        let field = WebsiteAddressField(clipboard: launcher.clipboard)
         field.delegate = context.coordinator
         context.coordinator.paste = field.pastedAddresses.sink { [weak coordinator = context.coordinator] address in
             coordinator?.launcher.submit(address: address)

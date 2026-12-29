@@ -465,7 +465,7 @@ extension Browser {
     /// place — or a search — in the tab you're on.
     func pasteAndGo() {
         if toLittle("tabs.pasteAndGo") { return }
-        guard let text = NSPasteboard.general.string(forType: .string),
+        guard let text = pageServices.clipboard.board.string(forType: .string),
               let url = destination(for: text.trimmingCharacters(in: .whitespacesAndNewlines))
         else {
             refusals += 1

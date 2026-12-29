@@ -663,7 +663,7 @@ struct AddressField: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> Field {
-        let field = Field()
+        let field = Field(clipboard: browser.pageServices.clipboard)
         field.dropsKeysOnMove = Store.testing && browser.defaults.bool(forKey: "test.fieldDropsKeysOnMove")
         let coordinator = context.coordinator
         field.delegate = coordinator
@@ -1194,17 +1194,17 @@ extension AddressMenuDelegate {
     func expandedCopy(_ text: String, selection: NSRange) -> String? { nil }
 }
 
-@MainActor
-protocol AddressClipboard {
-    var board: NSPasteboard { get }
-}
-
-private struct SystemAddressClipboard: AddressClipboard {
-    var board: NSPasteboard { .general }
-}
-
 class WebsiteAddressField: RoomyField {
-    var clipboard: any AddressClipboard = SystemAddressClipboard()
+    let clipboard: any ClipboardSource
+
+    init(frame: NSRect = .zero, clipboard: any ClipboardSource) {
+        self.clipboard = clipboard
+        super.init(frame: frame)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
     fileprivate let pasted = PassthroughSubject<URL, Never>()
     var pastedAddresses: AnyPublisher<URL, Never> { pasted.eraseToAnyPublisher() }
 

@@ -39,7 +39,8 @@ extension XCTestCase {
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
         let transports = ProxySessions()
-        let devices = TestExtensionDevices()
+        let clipboard = TestClipboard()
+        let devices = TestExtensionDevices(clipboard: clipboard)
         let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests, sessions: transports)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
@@ -52,7 +53,7 @@ extension XCTestCase {
         addTeardownBlock { @MainActor in
             writer.drain()
             extensions.clear()
-            devices.clear()
+            clipboard.clear()
             for id in ["lite", "full"] { store.removePersistentDomain(forName: packages.suite(id)) }
             store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
@@ -68,7 +69,7 @@ extension XCTestCase {
             retries: PageRetries(paths: Empty().eraseToAnyPublisher(), probe: .init()),
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: OfflineDescriptions()),
-            connections: connections,
+            clipboard: clipboard, connections: connections,
             extensionStorage: extensions, extensionDevices: devices,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             sessions: sessions,
@@ -353,4 +354,21 @@ struct TestAppleHelper: ApplePasswordHelper {
     var canOffer: Bool { false }
     func makeLink(kept: Bool) throws -> AppleLink { try build() }
     func silence() -> String { reason }
+}
+
+@MainActor
+private final class TestClipboard: ClipboardSource {
+    private var own: NSPasteboard?
+
+    var board: NSPasteboard {
+        if let own { return own }
+        let made = NSPasteboard.withUniqueName()
+        own = made
+        return made
+    }
+
+    func clear() {
+        own?.releaseGlobally()
+        own = nil
+    }
 }

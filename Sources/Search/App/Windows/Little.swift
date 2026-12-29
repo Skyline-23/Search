@@ -639,7 +639,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             browser?.exportPDF(tab)
         case "edit.copyCleanLink":
             guard let url = tab.address else { return NSSound.beep() }
-            CleanLink.copy(url)
+            CleanLink.copy(url, to: tab.services.clipboard.board)
             note.say("Clean link copied")
         case "tabs.pasteAndGo":
             pasteAndGo()
@@ -670,7 +670,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             _ = window.firstResponder?.tryToPerform(#selector(NSTextView.pasteAsPlainText(_:)), with: nil)
             return
         }
-        guard let text = NSPasteboard.general.string(forType: .string),
+        guard let text = tab.services.clipboard.board.string(forType: .string),
               let url = browser?.destination(for: text.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return NSSound.beep() }
         tab.go(to: url)
@@ -737,8 +737,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// said at the foot of the window as the browser's window says it.
     private func copy(markdown: Bool) {
         guard let url = tab.address else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(markdown ? Browser.markdownLink(Browser.ownTitle(of: tab), url) : url.absoluteString, forType: .string)
+        let board = tab.services.clipboard.board
+        board.clearContents()
+        board.setString(markdown ? Browser.markdownLink(Browser.ownTitle(of: tab), url) : url.absoluteString, forType: .string)
         note.say(markdown ? "Link copied" : "Address copied")
     }
 
