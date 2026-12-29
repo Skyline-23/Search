@@ -96,7 +96,7 @@ final class WindowScopeTests: XCTestCase {
     func testChildWindowsInheritProvidersAndDefaultsWithoutSharingInputOrOffers() throws {
         let configuration = isolatedApplication()
         let store = configuration.defaults
-        let signIn = configuration.signIn()
+        let signIn = configuration.signIn.window()
         var starts = 0
         let opening = configuration.launch.first.sink { _ in starts += 1 }
         defer { opening.cancel() }

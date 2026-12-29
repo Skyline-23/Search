@@ -9,9 +9,7 @@ extension XCTestCase {
     func appleWindow(link: AppleLink) -> Browser {
         let windows = isolatedWindows { app in
             let apple = ApplePasswords(makeLink: { link })
-            let keys = app.passkeys
-            app.signIn = { SignInServices(passwords: EmptyPasswords(), library: EmptyPasswords(),
-                                          apple: apple, passkeys: keys) }
+            app.signIn.apple = { apple }
         }
         return windows.makeWindow(record: WindowRecord())
     }
@@ -76,8 +74,8 @@ final class SignInServicesTests: XCTestCase {
     private func window(_ accounts: Accounts, _ user: String, keys: Keys) -> Browser {
         accounts.user = user
         let windows = isolatedWindows { app in
-            let apple = ApplePasswords(makeLink: { StandInLink() })
-            app.signIn = { SignInServices(passwords: accounts, library: EmptyPasswords(), apple: apple, passkeys: keys) }
+            app.signIn.passwords = accounts
+            app.signIn.passkeys = keys
         }
         return windows.makeWindow(record: WindowRecord())
     }

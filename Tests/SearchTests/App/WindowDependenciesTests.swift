@@ -27,7 +27,7 @@ final class WindowDependenciesTests: XCTestCase {
     }
 
     func testIndependentApplicationsDoNotConsumeEachOthersFirstWindow() {
-        let window = Browser(record: WindowRecord())
+        let window = isolatedWindows().makeWindow(record: WindowRecord())
         defer { window.closeAll() }
         var starts = [String]()
         let one = AppDependencies.FirstWindow()
@@ -46,12 +46,17 @@ final class WindowDependenciesTests: XCTestCase {
     }
 
     func testProfileStoresStaySharedButInputAndSelectionsArePerWindow() {
-        let profile = Profiles.shared.add(named: "DI tests")
-        defer { Profiles.shared.delete(profile.id) }
-        let record = WindowRecord(space: profile.home)
-        let first = Browser(record: record)
-        let next = Browser(record: record)
-        let other = Browser(record: WindowRecord(space: Profile.personal.home))
+        let id = UUID()
+        let home = Space(id: UUID(), name: "Home", colour: 3, profile: id)
+        let windows = isolatedWindows { app in
+            let fixture = ProfileFixture([.first(), home], settings: app.defaults)
+            fixture.profiles.append(Profile(id: id, name: "Work", home: home.id))
+            app.directory = fixture.make()
+        }
+        let record = WindowRecord(space: home.id)
+        let first = windows.makeWindow(record: record)
+        let next = windows.makeWindow(record: record)
+        let other = windows.makeWindow(record: WindowRecord(space: Profile.personal.home))
         defer { first.closeAll(); next.closeAll(); other.closeAll() }
 
         XCTAssertTrue(first.prefs === other.prefs)

@@ -36,16 +36,15 @@ struct AppDependencies: ApplicationSource {
     let tools: WindowTools
     let capture: WebCaptureEvents
     let handlers: PageHandlers
-    let passkeys: any PasskeyHandling
     var fileTransfers: TransferServices
-    var signIn: () -> SignInServices
+    var signIn: SignInProviders
     var search: SearchProviders
     var directory: ProfileDirectory
     var launch: FirstWindow
 
     func pages(in windows: Browsers) -> PageServices {
         PageServices(windows: windows, prefs: preferences, directory: directory, display: display, loading: loading,
-                     connections: connections, passkeys: passkeys, capture: capture, handlers: handlers)
+                     connections: connections, passkeys: signIn.passkeys, capture: capture, handlers: handlers)
     }
 
     static let live = AppDependencies(
@@ -61,23 +60,14 @@ struct AppDependencies: ApplicationSource {
         tools: WindowTools(panels: { .shared }, shortcuts: { .shared }, contacts: { MeCard.shared }),
         capture: .observingExtensions(),
         handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: { .shared }),
-        passkeys: Passkeys.shared,
         fileTransfers: TransferServices(store: Shared.prefs.store, imports: FileImports(), exports: FileExports()),
-        signIn: productionSignIn,
+        signIn: SignInProviders(passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),
+                                apple: { Store.testing ? StandInLink.connection() : .shared }, passkeys: Passkeys.shared),
         search: SearchProviders(address: { AddressWorker() }, find: { PageFind() },
                                 otherDevices: { ICloudSync.shared.offers(for: $0) }),
         directory: Shared.directory,
         launch: FirstWindow.production()
     )
-
-    private static let passwordImports = PasswordImport()
-
-    private static func productionSignIn() -> SignInServices {
-        SignInServices(
-            passwords: KeychainPasswords(), library: KeychainPasswords(), importer: passwordImports,
-            apple: Store.testing ? StandInLink.connection() : .shared, passkeys: Passkeys.shared
-        )
-    }
 
     /// The oldest window starts the process services. Mark it started first
     /// since launching a service can itself cause another window to open.

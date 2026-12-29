@@ -22,9 +22,6 @@ extension XCTestCase {
         let dev = DevMode(store: store)
         let media = MediaKeysKeeper(watching: false)
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
-        let keys = TestPasskeys()
-        let signIn = SignInServices(passwords: EmptyPasswords(), library: EmptyPasswords(),
-                                    apple: apple, passkeys: keys)
         let directory = ProfileFixture([.first()], settings: store).make()
         addTeardownBlock { @MainActor in
             store.removePersistentDomain(forName: domain)
@@ -47,9 +44,9 @@ extension XCTestCase {
             tools: WindowTools(panels: { panels }, shortcuts: { shortcuts }, contacts: { EmptyContacts() }),
             capture: WebCaptureEvents(),
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media }),
-            passkeys: keys,
             fileTransfers: TransferServices(store: store, imports: FileImports(), exports: FileExports()),
-            signIn: { signIn },
+            signIn: SignInProviders(passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
+                                    apple: { apple }, passkeys: TestPasskeys()),
             search: SearchProviders(address: { AddressWorker() }, find: { PageFind() }, otherDevices: { _ in [] }),
             directory: directory,
             launch: .init()
