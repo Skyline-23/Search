@@ -1,3 +1,4 @@
+import Combine
 import IOKit.ps
 import WebKit
 
@@ -30,13 +31,62 @@ enum FastPages: String, CaseIterable, Identifiable {
     }
 }
 
-enum FrameRate {
-    /// What Settings says. `fast` follows it, and, for "on power", follows
-    /// the power adapter too.
-    @MainActor static var mode = FastPages.never {
-        didSet {
-            if mode == .onPower { watchPower() }
-            update()
+@MainActor
+protocol PagePower {
+    var connected: AnyPublisher<Bool, Never> { get }
+}
+
+/// IOKit reports power transitions once for the Mac. Only a page owner
+/// currently in On Power mode subscribes to that signal.
+struct SystemPagePower: PagePower {
+    private static let changes = PassthroughSubject<Bool, Never>()
+
+    var connected: AnyPublisher<Bool, Never> {
+        Self.watchPower()
+        return Self.changes.prepend(Self.onPower).eraseToAnyPublisher()
+    }
+
+    /// The Mac is on its adapter, or has no battery to spare: only a laptop
+    /// running on its battery says otherwise.
+    private static var onPower: Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
+        else { return true }
+        return (source as String) != kIOPSBatteryPowerValue
+    }
+
+    /// Told when the adapter is plugged or pulled, from now on. Made once:
+    /// a mode other than "on power" just ignores what it hears.
+    private static var watching = false
+
+    private static func watchPower() {
+        guard !watching,
+              let source = IOPSNotificationCreateRunLoopSource({ _ in
+                  Task { @MainActor in SystemPagePower.changes.send(SystemPagePower.onPower) }
+              }, nil)?.takeRetainedValue()
+        else { return }
+        watching = true
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    }
+}
+
+@MainActor
+final class FrameRate {
+    private let views: NSHashTable<PageView>
+    private let panels: SidePanelPages
+    private var changes: AnyCancellable?
+
+    init(views: NSHashTable<PageView>, panels: SidePanelPages, preferences: Preferences, power: any PagePower) {
+        self.views = views
+        self.panels = panels
+        changes = preferences.$fastPages.removeDuplicates().map { mode -> AnyPublisher<Bool, Never> in
+            switch mode {
+            case .always: return Just(true).eraseToAnyPublisher()
+            case .never: return Just(false).eraseToAnyPublisher()
+            case .onPower: return power.connected
+            }
+        }.switchToLatest().removeDuplicates().sink { [weak self] fast in
+            self?.fast = fast
         }
     }
 
@@ -44,20 +94,20 @@ enum FrameRate {
     ///
     /// Told to every open page at once, and the pages on screen nudged into
     /// using it (see nudge).
-    @MainActor static var fast = false {
+    private(set) var fast = false {
         didSet {
             guard fast != oldValue else { return }
-            let panels = SidePanelPages.shared.siteViews
-            let pages: [WKWebView] = Web.pages.allObjects + panels
+            let panels = self.panels.siteViews
+            let pages: [WKWebView] = views.allObjects + panels
             if fast {
                 for page in pages { apply(to: page.configuration.preferences) }
             } else {
                 // Only the pages this changed are given WebKit's own rate
                 // back; the rest were never touched.
-                for preferences in changed.allObjects { set(true, in: preferences) }
+                for preferences in changed.allObjects { Self.set(true, in: preferences) }
                 changed.removeAllObjects()
             }
-            nudge(pages, including: panels)
+            Self.nudge(pages, including: panels)
         }
     }
 
@@ -67,7 +117,7 @@ enum FrameRate {
     /// screen are hidden for a turn of the run loop and shown again: long
     /// enough for WebKit to hear both, too short to be seen. Pages not on
     /// screen work it out when they next are.
-    @MainActor private static func nudge(_ pages: [WKWebView], including panels: [WKWebView]) {
+    private static func nudge(_ pages: [WKWebView], including panels: [WKWebView]) {
         let shown = pages.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }
         // A view hidden while it has the window's keys hands them to the
         // next key view, and shown again doesn't get them back: a page being
@@ -92,42 +142,15 @@ enum FrameRate {
         }
     }
 
-    @MainActor private static func update() {
-        fast = mode == .always || (mode == .onPower && onPower)
-    }
-
-    /// The Mac is on its adapter, or has no battery to spare: only a laptop
-    /// running on its battery says otherwise.
-    private static var onPower: Bool {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
-        else { return true }
-        return (source as String) != kIOPSBatteryPowerValue
-    }
-
-    /// Told when the adapter is plugged or pulled, from now on. Made once:
-    /// a mode other than "on power" just ignores what it hears.
-    @MainActor private static var watching = false
-
-    @MainActor private static func watchPower() {
-        guard !watching,
-              let source = IOPSNotificationCreateRunLoopSource({ _ in
-                  Task { @MainActor in FrameRate.update() }
-              }, nil)?.takeRetainedValue()
-        else { return }
-        watching = true
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-    }
-
     /// The preferences this has taken past 60, so switching off can undo
     /// exactly those and nothing else.
-    @MainActor private static let changed = NSHashTable<WKPreferences>.weakObjects()
+    private let changed = NSHashTable<WKPreferences>.weakObjects()
 
     /// Before a page's view is made, which is when WebKit reads the flag:
     /// a new tab, one opened by a site, and one woken from sleep.
-    @MainActor static func apply(to preferences: WKPreferences) {
-        guard fast, near60 != nil else { return }
-        set(false, in: preferences)
+    func apply(to preferences: WKPreferences) {
+        guard fast, Self.near60 != nil else { return }
+        Self.set(false, in: preferences)
         changed.add(preferences)
     }
 

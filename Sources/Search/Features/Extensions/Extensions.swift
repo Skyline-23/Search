@@ -1080,7 +1080,7 @@ final class Extensions: NSObject, ObservableObject {
         ExtensionOffscreen.close(for: scoped(id))
         ExtensionCapture.shared.purge(scoped(id))
         // Its side panel, and what it said about it.
-        SidePanelPages.shared.forget(id, in: browsers)
+        Shared.windows.pageServices.panels.forget(id, in: browsers)
         let scope = scoped(id)
         if ExtensionPopup.shared.owner === self, ExtensionPopup.shared.extensionID == id { ExtensionPopup.shared.close() }
         ownDownloads[id] = nil

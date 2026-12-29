@@ -13,6 +13,7 @@ struct PageDependencies {
     let connections: any PageConnections
     var loading: PageLoading
     var display: PageDisplay
+    let panels: SidePanelPages
     let capture: WebCaptureEvents
     let handlers: PageHandlers
 }
@@ -29,12 +30,15 @@ final class PageServices {
     let loading: PageLoading
     let connections: any PageConnections
     let passkeys: any PasskeyHandling
+    let panels: SidePanelPages
     let capture: WebCaptureEvents
     let handlers: PageHandlers
     let directory: ProfileDirectory
     let turns: LoadTurns
     let pace = TabPace()
     let views = NSHashTable<PageView>.weakObjects()
+    private(set) lazy var frameRate = FrameRate(views: views, panels: panels, preferences: prefs, power: display.power)
+    private var erasure: AnyCancellable?
     private var reading: AnyCancellable?
 
     init(windows: Browsers, prefs: Preferences, directory: ProfileDirectory,
@@ -48,9 +52,13 @@ final class PageServices {
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         loading = inputs.loading
         connections = inputs.connections
+        panels = inputs.panels
         capture = inputs.capture
         handlers = inputs.handlers
         turns = LoadTurns(settings: prefs.store)
+        // A parked site can still write to a store after the window closes.
+        // Release it before deleting a space, including a remote deletion.
+        erasure = directory.websites.willErase.sink { [weak panels] in panels?.forgetKept() }
     }
 
     func followReadingChanges() {

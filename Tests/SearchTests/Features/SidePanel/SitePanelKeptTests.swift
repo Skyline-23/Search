@@ -5,8 +5,8 @@ import XCTest
 
 /// A website in the side panel is kept after the panel closes, if chosen.
 @MainActor
-final class SitePanelKeptTests: XCTestCase {
-    private let pages = SidePanelPages.shared
+final class SitePanelKeptTests: WindowTestCase {
+    private var pages: SidePanelPages { testWindows.pageServices.panels }
     private var browser: Browser!
     private var site: URL!
 
@@ -18,7 +18,7 @@ final class SitePanelKeptTests: XCTestCase {
     override func setUp() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.panelLast = [:]
         browser.prefs.keepsPanelSite = true
         site = URL(string: "https://panel.example/new")
@@ -96,8 +96,8 @@ final class SitePanelKeptTests: XCTestCase {
     }
 
     func testOffItStartsOver() async throws {
-        Store.settings.removeObject(forKey: "panel.keeps")
-        XCTAssertFalse(Preferences().keepsPanelSite, "off unless chosen")
+        testWindows.preferences.store.removeObject(forKey: "panel.keeps")
+        XCTAssertFalse(reloadedPreferences().keepsPanelSite, "off unless chosen")
 
         browser.prefs.keepsPanelSite = false
         let web = try await open()
@@ -151,7 +151,7 @@ final class SitePanelKeptTests: XCTestCase {
 
     func testNothingIsKeptOfThePrivateWindow() async throws {
         let shown = browser!
-        browser = Browser(record: WindowRecord(), privateWindow: true)
+        browser = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
         defer { pages.drop(in: browser); pages.forget(in: browser); browser = shown }
         try await open()
         browser.closeSidePanel()
@@ -164,7 +164,7 @@ final class SitePanelKeptTests: XCTestCase {
         browser.closeSidePanel()
         XCTAssertFalse(browser.prefs.panelLast.isEmpty)
         let shown = browser!, place = browser.spaceID
-        browser = Browser(record: WindowRecord(), privateWindow: true)
+        browser = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
         defer { pages.drop(in: browser); pages.forget(in: browser); browser = shown }
         browser.spaceID = place
         browser.toggleSitePanel()
@@ -175,7 +175,7 @@ final class SitePanelKeptTests: XCTestCase {
         try await open()
         browser.closeSidePanel()
         // A space deleted on another Mac, with no window showing it.
-        Spaces.eraseStore(nil, id: UUID())
+        testWindows.directory.eraseSpace(UUID())
         XCTAssertNil(pages.keptSite(in: browser))
         XCTAssertTrue(browser.prefs.panelLast.isEmpty)
     }

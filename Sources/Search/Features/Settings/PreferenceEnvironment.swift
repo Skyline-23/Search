@@ -60,12 +60,10 @@ struct PreferenceEnvironment {
         case initialAutocorrect(Bool)
         case predictions(Bool?)
         case inspectors
-        case frameRate(FastPages)
         case backspace
         case tabLinks
         case mediaKeys
         case pictureInPicture
-        case forgetPanel
         case fullScreen
         case installUpdates
         case unmerge

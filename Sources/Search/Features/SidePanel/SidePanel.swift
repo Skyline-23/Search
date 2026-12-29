@@ -157,8 +157,8 @@ extension Browser {
         // about a page it cannot see, so it doesn't open there.
         guard !holdsPanel(of: context, for: tab) else { return .notHere }
         let content = SidePanelContent.page(extensionID: context.uniqueIdentifier, url: url, tab: tab)
-        guard SidePanelPages.shared.load(url, from: context, in: self, for: tab) else { return .noPanel }
-        if let tab { SidePanelPages.shared.bind(content, to: tab, in: self) }
+        guard pageServices.panels.load(url, from: context, in: self, for: tab) else { return .noPanel }
+        if let tab { pageServices.panels.bind(content, to: tab, in: self) }
         sidePanel = content
         sidePanelShown = true
         return .taken
@@ -192,14 +192,14 @@ extension Browser {
     @discardableResult
     func showSiteInPanel(_ url: URL, resuming: Bool = false, at last: URL? = nil) -> Bool {
         guard prefs.sitesInPanel, PanelSites.allowed(url), !isPopup else { return false }
-        if sidePanelShown, case .site = sidePanel, SidePanelPages.shared.siteArrived(in: self)?.host() == url.host() {
+        if sidePanelShown, case .site = sidePanel, pageServices.panels.siteArrived(in: self)?.host() == url.host() {
             closeSidePanel()
             return true
         }
-        if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
+        if case .page(_, _, let tab?) = sidePanel { pageServices.panels.unbind(tab, in: self) }
         if !resuming || !resumeSitePanel(on: url) {
             let start = last ?? url
-            SidePanelPages.shared.loadSite(start, space: spaceID, in: self)
+            pageServices.panels.loadSite(start, space: spaceID, in: self)
             sidePanel = .site(url: start, space: spaceID)
             sidePanelShown = true
         }
@@ -210,7 +210,7 @@ extension Browser {
     /// The website kept since the panel closed, back as it was left. False
     /// with none for these sign-ins, or one on another site than `url`.
     private func resumeSitePanel(on url: URL? = nil) -> Bool {
-        guard let arrived = SidePanelPages.shared.resumeSite(on: url, in: self) else { return false }
+        guard let arrived = pageServices.panels.resumeSite(on: url, in: self) else { return false }
         sidePanel = .site(url: arrived, space: spaceID)
         sidePanelShown = true
         return true
@@ -236,7 +236,7 @@ extension Browser {
     /// Yours, of the site in the panel now: what Remove offers to take out.
     var panelOwnSite: PanelSites.Own? {
         guard sidePanelShown, case .site(let url, _) = sidePanel else { return nil }
-        return PanelSites.own(SidePanelPages.shared.siteArrived(in: self) ?? url, in: prefs.panelOwnSites)
+        return PanelSites.own(pageServices.panels.siteArrived(in: self) ?? url, in: prefs.panelOwnSites)
             ?? PanelSites.own(url, in: prefs.panelOwnSites)
     }
 
@@ -273,8 +273,8 @@ extension Browser {
             return
         }
         guard !isPopup else { hoarding = true; return }
-        if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
-        SidePanelPages.shared.drop(in: self)
+        if case .page(_, _, let tab?) = sidePanel { pageServices.panels.unbind(tab, in: self) }
+        pageServices.panels.drop(in: self)
         sidePanel = .downloads
         sidePanelShown = true
     }
@@ -289,7 +289,7 @@ extension Browser {
     /// The site in the panel, as a tab of its own, and the panel closed.
     func sitePanelToTab() {
         guard case .site(let first, _) = sidePanel else { return }
-        let url = SidePanelPages.shared.siteArrived(in: self) ?? first
+        let url = pageServices.panels.siteArrived(in: self) ?? first
         closeSidePanel(keeping: false)
         open(url, foreground: true)
     }
@@ -298,8 +298,8 @@ extension Browser {
     /// that space is.
     func sitePanelFollowsSpace() {
         guard case .site(let first, let space) = sidePanel, space != spaceID else { return }
-        let url = SidePanelPages.shared.siteArrived(in: self) ?? first
-        SidePanelPages.shared.loadSite(url, space: spaceID, in: self)
+        let url = pageServices.panels.siteArrived(in: self) ?? first
+        pageServices.panels.loadSite(url, space: spaceID, in: self)
         sidePanel = .site(url: url, space: spaceID)
     }
 
@@ -307,8 +307,8 @@ extension Browser {
     /// its other store, as its tabs do (Browser.setSpaceSignIns).
     func reloadSitePanel() {
         guard case .site(let first, let space) = sidePanel, space == spaceID else { return }
-        let url = SidePanelPages.shared.siteArrived(in: self) ?? first
-        SidePanelPages.shared.loadSite(url, space: spaceID, in: self)
+        let url = pageServices.panels.siteArrived(in: self) ?? first
+        pageServices.panels.loadSite(url, space: spaceID, in: self)
         sidePanel = .site(url: url, space: spaceID)
     }
 
@@ -317,12 +317,12 @@ extension Browser {
     /// unless not `keeping`, and never in the private window: nothing of
     /// it is written down.
     func closeSidePanel(keeping: Bool = true) {
-        if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
-        if case .site = sidePanel, keeping, !privateWindow, prefs.keepsPanelSite, let url = SidePanelPages.shared.keepSite(in: self) {
+        if case .page(_, _, let tab?) = sidePanel { pageServices.panels.unbind(tab, in: self) }
+        if case .site = sidePanel, keeping, !privateWindow, prefs.keepsPanelSite, let url = pageServices.panels.keepSite(in: self) {
             // For once the page is gone. Never a password in an address.
             prefs.panelLast = url.user == nil ? ["place": panelPlace, "url": url.absoluteString] : [:]
         }
-        SidePanelPages.shared.drop(in: self)
+        pageServices.panels.drop(in: self)
         sidePanelShown = false
         sidePanel = nil
     }
@@ -334,7 +334,7 @@ extension Browser {
     /// (`sidePanelHeld`).
     func sidePanelFollows(_ tab: Tab) {
         if case .page(_, _, let bound?) = sidePanel, bound != tab.id {
-            SidePanelPages.shared.park(bound, in: self)
+            pageServices.panels.park(bound, in: self)
             sidePanelShown = false
             sidePanel = nil
         }
@@ -355,7 +355,7 @@ extension Browser {
     /// extension may see.
     private func sidePanelReturns(to tab: Tab) {
         guard #available(macOS 15.4, *), sidePanel == nil,
-              case .page(let id, let url, _)? = SidePanelPages.shared.bound(to: tab.id, in: self),
+              case .page(let id, let url, _)? = pageServices.panels.bound(to: tab.id, in: self),
               let context = Extensions.of(profileID).contexts[id]
         else { return }
         showSidePanel(context, url: url, for: tab.id)
@@ -424,7 +424,16 @@ extension SidePanelPages {
 /// Each window's panel page, and the panels bound to its tabs.
 @MainActor
 final class SidePanelPages: NSObject {
-    static let shared = SidePanelPages()
+    private let preferences: Preferences
+    private var keepChanges: AnyCancellable?
+
+    init(preferences: Preferences) {
+        self.preferences = preferences
+        super.init()
+        keepChanges = preferences.$keepsPanelSite.dropFirst().sink { [weak self] keep in
+            if !keep { self?.forgetKept() }
+        }
+    }
 
     private final class Page {
         let web: WKWebView
@@ -587,7 +596,7 @@ final class SidePanelPages: NSObject {
     /// window's, being rare.
     func forgetKept() {
         dropKept()
-        Shared.prefs.panelLast = [:]
+        preferences.panelLast = [:]
     }
 
     private func close(_ page: Page) {
@@ -607,7 +616,7 @@ final class SidePanelPages: NSObject {
         // this window's tabs are, never another profile's.
         Store.network()
         let configuration = browser.pageServices.configuration(space: space, store: browser.panelStore(space))
-        FrameRate.apply(to: configuration.preferences)
+        browser.pageServices.frameRate.apply(to: configuration.preferences)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let make = { WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration) }
         let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
@@ -624,8 +633,8 @@ final class SidePanelPages: NSObject {
         // The blocker, as on a tab's page (Tab.build): its lists and your
         // own filters, on or off for the site it opens on (#2660). Left
         // out, the panel loaded what every tab blocked.
-        Shield.shared.protect(web.configuration.userContentController)
-        Shield.shared.tune(web.configuration.userContentController, for: browser.curtain.host(of: url))
+        browser.pageServices.loading.shield.protect(web.configuration.userContentController)
+        browser.pageServices.loading.shield.tune(web.configuration.userContentController, for: browser.curtain.host(of: url))
         web.load(URLRequest(url: url))
         pages[ObjectIdentifier(browser)] = Page(web: web, delegate: delegate)
     }
@@ -706,10 +715,19 @@ final class SidePanelPages: NSObject {
 @MainActor
 private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     weak var browser: Browser?
-    init(browser: Browser) { self.browser = browser }
+    private let styles: SiteStyles
+    private let scripts: UserScripts
+    private let shield: Shield
+
+    init(browser: Browser) {
+        self.browser = browser
+        styles = browser.pageServices.display.styles
+        scripts = browser.pageServices.display.scripts
+        shield = browser.pageServices.loading.shield
+    }
     /// Closed and kept out of sight: it opens nothing, and a crash ends it.
     private func isKept(_ web: WKWebView) -> Bool {
-        browser.map { SidePanelPages.shared.keptSite(in: $0) === web } ?? false
+        browser.map { $0.pageServices.panels.keptSite(in: $0) === web } ?? false
     }
 
     /// The window, for a page that asks its size: a site in the panel reads
@@ -731,7 +749,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     private var refreshStyleOnCommit = false
 
     func watch(_ web: WKWebView) {
-        styleChanges = SiteStyles.shared.changed.sink { [weak self, weak web] host in
+        styleChanges = styles.changed.sink { [weak self, weak web] host in
             guard let self, let web, let here = SiteStyles.host(of: arrived),
                   host == nil || host == here else { return }
             if web.isLoading { refreshStyleOnCommit = true }
@@ -759,11 +777,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         }
         refreshStyleOnCommit = false
         let site = SiteStyles.host(of: arrived)
-        SiteFonts.hand(SiteStyles.shared.css(on: site), of: site, to: webView)
+        SiteFonts.hand(styles.css(on: site), of: site, to: webView)
     }
 
     private func applyStyle(to web: WKWebView, host: String) {
-        let css = SiteStyles.shared.css(on: host) ?? ""
+        let css = styles.css(on: host) ?? ""
         web.callInSearch(Self.onSite(SiteStyles.live), arguments: ["host": host, "css": css])
         SiteFonts.hand(css, of: host, to: web)
     }
@@ -780,7 +798,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
 
     private func prepareStyle(for url: URL?, in web: WKWebView) {
         let host = SiteStyles.host(of: url)
-        let css = SiteStyles.shared.css(on: host)
+        let css = styles.css(on: host)
         guard styleScript != nil || css != nil else { return }
         let controller = web.configuration.userContentController
         if let styleScript {
@@ -828,10 +846,10 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     private func updateScripts(in web: WKWebView, for url: URL?) {
-        var next = UserScripts.shared.scripts(for: url)
+        var next = scripts.scripts(for: url)
         // Your filters' answers for this site, as a tab's page gets them
         // (Tab's scripts, Shield.responseScript).
-        if let shield = Shield.shared.responseScript(for: url, in: web) { next.append(shield) }
+        if let script = shield.responseScript(for: url, in: web) { next.append(script) }
         guard !pageScripts.elementsEqual(next, by: ===) else { return }
         let controller = web.configuration.userContentController
         if !pageScripts.isEmpty {
@@ -861,7 +879,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         // The blocker on or off for where it is going, a site paused in
         // its card as well, as for a tab (Browser's decidePolicyFor).
         if let browser {
-            Shield.shared.tune(webView.configuration.userContentController, for: browser.curtain.host(of: url))
+            shield.tune(webView.configuration.userContentController, for: browser.curtain.host(of: url))
         }
         // Settings › Privacy › Tell sites not to sell or share your data,
         // as for a tab: from this navigation, a switch moved since included
@@ -895,7 +913,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if let browser, isKept(webView) { return SidePanelPages.shared.dropKept(in: browser) }
+        if let browser, isKept(webView) { return browser.pageServices.panels.dropKept(in: browser) }
         guard crashes.another() else { return }
         reloads += 1
         webView.reload()
@@ -1102,7 +1120,7 @@ struct SidePanelView: View {
         case .page where head > 0, .site where head > 0:
             VStack(spacing: 0) {
                 // Its own toolbar for each page made, watching that page.
-                let web = SidePanelPages.shared.web(in: browser)
+                let web = browser.pageServices.panels.web(in: browser)
                 SidePanelToolbar(browser: browser, web: web, height: head)
                     .id(web.map(ObjectIdentifier.init))
                 Rectangle().fill(Palette.hairline).frame(height: 1)
@@ -1124,17 +1142,17 @@ struct SidePanelView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 Rectangle().fill(Palette.hairline).frame(height: 1)
-                PanelPage(web: SidePanelPages.shared.web(in: browser))
+                PanelPage(web: browser.pageServices.panels.web(in: browser))
             }
         case .site:
             VStack(spacing: 0) {
                 // Its own line for each page made: a new site's line
                 // watches the new page, not the one let go.
-                if let delegate = SidePanelPages.shared.siteDelegate(in: browser) {
+                if let delegate = browser.pageServices.panels.siteDelegate(in: browser) {
                     SiteLine(browser: browser, delegate: delegate).id(ObjectIdentifier(delegate))
                 }
                 Rectangle().fill(Palette.hairline).frame(height: 1)
-                PanelPage(web: SidePanelPages.shared.web(in: browser))
+                PanelPage(web: browser.pageServices.panels.web(in: browser))
             }
         case .downloads:
             // As tall as the panel, as its list is in a tab.

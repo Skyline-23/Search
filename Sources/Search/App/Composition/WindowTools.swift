@@ -13,7 +13,6 @@ struct WindowTools {
     let curtain: Curtain
     let floater: Float
     var fetches: Fetches
-    let panels: () -> SidePanelPages
     let shortcuts: () -> ShortcutStore
     let contacts: () -> any ContactOffering
 }

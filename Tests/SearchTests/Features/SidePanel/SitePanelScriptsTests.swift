@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SitePanelScriptsTests: XCTestCase {
+final class SitePanelScriptsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,9 +12,9 @@ final class SitePanelScriptsTests: XCTestCase {
 
     func testPanelMatchesTheFinalPageAndDropsScriptsOnTheNextLoad() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let panels = SidePanelPages.shared
-        let scripts = UserScripts.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let panels = browser.pageServices.panels
+        let scripts = testWindows.pageServices.display.scripts
         let wasOn = scripts.on
         let file = scripts.directory.appendingPathComponent("panel-\(UUID()).js")
         defer {

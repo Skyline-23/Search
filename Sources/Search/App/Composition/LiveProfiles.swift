@@ -22,7 +22,7 @@ struct AppProfileDeletion: ProfileDeleting {
 
 @MainActor
 private struct LiveProfileCleanup: ProfileCleanup {
-    func discardPanels() { SidePanelPages.shared.forgetKept() }
+    func discardPanels() { Shared.windows.pageServices.panels.forgetKept() }
 
     func eraseSpace(_ id: UUID) {
         Session.erase(space: id, .forGood)

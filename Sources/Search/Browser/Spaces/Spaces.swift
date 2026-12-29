@@ -218,10 +218,6 @@ enum Spaces {
     /// it go: a space's own, or a profile's (see Profiles.delete).
     /// `store`: nil for one never opened this run, removed by its id alone.
     @MainActor static func eraseStore(_ store: WKWebsiteDataStore?, id: UUID) {
-        // The side panel's website kept behind may be signed in there: it
-        // would hold the store, and could write to it again. Here for a
-        // space deleted on another Mac too, with no window showing it.
-        SidePanelPages.shared.forgetKept()
         // Its saved session cookies, by id: the store may never have been opened.
         SessionCookies.forget(identifier: id)
         SharedSignIns.forget(identifier: id)
@@ -1117,7 +1113,7 @@ extension Browser {
             }
         }
         LittleWindow.rehome(in: id)
-        windowTools.panels().forgetKept()
+        pageServices.panels.forgetKept()
         guard shared else { return }
         // Signed in where the others are, nothing of its own is left behind:
         // its cookies and sign-ins go, and the history it kept alone.
@@ -1197,7 +1193,7 @@ extension Browser {
         for other in windows.all where other !== self { other.forget(space: id) }
         windows.pins.forget(id)
         Twins.forget(id)
-        windowTools.panels().forgetKept()
+        pageServices.panels.forgetKept()
         // A space signed in with the others has nothing of its own to erase:
         // its cookies are theirs.
         if !shared { directory.eraseSpace(id) }

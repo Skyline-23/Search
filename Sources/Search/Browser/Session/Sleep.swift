@@ -124,7 +124,7 @@ extension Browser {
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, let event = self.pressure?.data else { return }
-                if event.contains(.critical), self.prefs.sleepsTabs { SidePanelPages.shared.dropKept() }
+                if event.contains(.critical), self.prefs.sleepsTabs { self.pageServices.panels.dropKept() }
                 self.sleepIdle(within: event.contains(.critical) ? 0 : 5 * 60)
             }
         }

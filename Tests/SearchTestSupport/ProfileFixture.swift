@@ -103,7 +103,7 @@ final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
         ProfileRemoval(windows: windows, cleanup: self).remove(id)
     }
 
-    func discardPanels() { windows?.all.first?.windowTools.panels().forgetKept() }
+    func discardPanels() { windows?.pageServices.panels.forgetKept() }
     func eraseSpace(_ id: UUID) {}
     func eraseBackups(_ spaces: [UUID]) {}
     func eraseExtensions(_ profile: UUID) {}

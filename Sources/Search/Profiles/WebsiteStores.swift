@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// A synchronous operation on the platform store. Keeping these together
@@ -16,6 +17,9 @@ protocol WebsiteDataAccess {
 /// window need the same object. Private browsing stores never enter this map.
 @MainActor
 final class WebsiteStores {
+    private let retiring = PassthroughSubject<Void, Never>()
+    var willErase: AnyPublisher<Void, Never> { retiring.eraseToAnyPublisher() }
+
     private let data: any WebsiteDataAccess
     private var profiles = [UUID: WKWebsiteDataStore]()
     private var spaces = [UUID: WKWebsiteDataStore]()
@@ -73,11 +77,13 @@ final class WebsiteStores {
         guard id != Space.firstID else { return }
         let store = own(id, profile: profile)
         spaces[id] = nil
+        retiring.send(())
         data.erase(store, id: id)
     }
 
     func eraseProfile(_ id: UUID) {
         guard id != Profile.personalID else { return }
+        retiring.send(())
         data.erase(profiles.removeValue(forKey: id), id: id)
     }
 }

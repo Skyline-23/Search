@@ -35,7 +35,7 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertFalse(one.directory.store(for: one.spaceID) === other.directory.store(for: other.spaceID))
         XCTAssertFalse(one.pageServices.display.icons === other.pageServices.display.icons)
         XCTAssertFalse(one.pageServices.loading.shield === other.pageServices.loading.shield)
-        XCTAssertFalse(one.windowTools.panels() === other.windowTools.panels())
+        XCTAssertFalse(one.pageServices.panels === other.pageServices.panels)
         XCTAssertFalse(one.webPermissions.notifications() === other.webPermissions.notifications())
 
         one.fileTransfers.imports.beginTermination()

@@ -1660,7 +1660,6 @@ final class Preferences: ObservableObject {
     @Published var fastPages: FastPages {
         didSet {
             store.set(fastPages.rawValue, forKey: "pages.120.mode")
-            environment.apply(.frameRate(fastPages))
         }
     }
     /// Springs become a short ease-out in Low Power Mode (see Motion.light),
@@ -2075,7 +2074,6 @@ final class Preferences: ObservableObject {
     @Published var keepsPanelSite: Bool {
         didSet {
             store.set(keepsPanelSite, forKey: "panel.keeps")
-            if !keepsPanelSite { environment.apply(.forgetPanel) }
         }
     }
     /// Where it was as the panel closed ("url"), and the profile and space
@@ -2912,7 +2910,6 @@ final class Preferences: ObservableObject {
             ?? (store.object(forKey: "pages.120") as? Bool).map { $0 ? FastPages.always : .never }
             ?? .never
         fastPages = fast
-        environment.apply(.frameRate(fast))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         lightMotion = Retired.on(Motion.lightKey, store)
         animatesDownloads = store.bool(forKey: "motion.downloads")

@@ -84,7 +84,7 @@ extension Browser {
     /// in every space. Clearing it signs you out of everything, which is
     /// the point.
     func clearSites(then done: @escaping () -> Void = {}) {
-        windowTools.panels().forgetKept()
+        pageServices.panels.forgetKept()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
@@ -138,7 +138,7 @@ extension Browser {
         if span == .custom {
             guard let cutoff, cutoff <= now else { return }
         }
-        windowTools.panels().forgetKept()
+        pageServices.panels.forgetKept()
         let all = profileStores.spaces().map(\.id)
         let forgotten: [UUID]
         if let space {

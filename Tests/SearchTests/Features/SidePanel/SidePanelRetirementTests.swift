@@ -26,7 +26,7 @@ final class SidePanelRetirementTests: XCTestCase {
         other.window = otherWindow
         registry.register(browser)
         registry.register(other)
-        let pages = SidePanelPages.shared
+        let pages = browser.pageServices.panels
         let first = Tab(services: browser.pageServices, shy: true)
         let second = Tab(services: browser.pageServices)
         let url = try XCTUnwrap(URL(string: "about:blank"))
@@ -73,7 +73,7 @@ final class SidePanelRetirementTests: XCTestCase {
         window.isReleasedWhenClosed = false
         browser.window = window
         registry.register(browser)
-        let pages = SidePanelPages.shared
+        let pages = browser.pageServices.panels
         defer {
             pages.drop(in: browser)
             registry.discard(browser)

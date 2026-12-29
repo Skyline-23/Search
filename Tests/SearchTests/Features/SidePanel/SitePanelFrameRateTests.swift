@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SitePanelFrameRateTests: XCTestCase {
+final class SitePanelFrameRateTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,15 +12,15 @@ final class SitePanelFrameRateTests: XCTestCase {
 
     func testWebsitePanelFollowsFrameRateAtCreationAndWhileOpen() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let pages = SidePanelPages.shared
-        let original = FrameRate.mode
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let pages = browser.pageServices.panels
+        let original = browser.prefs.fastPages
         defer {
             pages.drop(in: browser)
-            FrameRate.mode = original
+            browser.prefs.fastPages = original
         }
 
-        FrameRate.mode = .always
+        browser.prefs.fastPages = .always
         pages.loadSite(try XCTUnwrap(URL(string: "about:blank")), space: browser.spaceID, in: browser)
         let web = try XCTUnwrap(pages.web(in: browser))
         let preferences = web.configuration.preferences
@@ -28,12 +28,34 @@ final class SitePanelFrameRateTests: XCTestCase {
             throw XCTSkip("WebKit has no frame rate preference")
         }
         XCTAssertEqual(FrameRate.prefersNear60(preferences), false)
-        FrameRate.mode = .never
+        browser.prefs.fastPages = .never
         XCTAssertEqual(FrameRate.prefersNear60(preferences), true)
-        FrameRate.mode = .always
+        browser.prefs.fastPages = .always
         XCTAssertEqual(FrameRate.prefersNear60(preferences), false)
 
         pages.drop(in: browser)
         XCTAssertFalse(pages.siteViews.contains { $0 === web })
+    }
+
+    func testChangingModesStopsListeningToTheOtherSource() {
+        let power = TestPagePower()
+        let other = isolatedWindows { $0.pages.display.power = power }
+        let first = testWindows.pageServices.frameRate
+        let second = other.pageServices.frameRate
+        testWindows.preferences.fastPages = .never
+        other.preferences.fastPages = .onPower
+        XCTAssertFalse(first.fast)
+        XCTAssertTrue(second.fast)
+        power.source.send(false)
+        XCTAssertFalse(second.fast)
+        other.preferences.fastPages = .always
+        XCTAssertTrue(second.fast)
+        power.source.send(true)
+        power.source.send(false)
+        XCTAssertTrue(second.fast)
+        XCTAssertFalse(first.fast)
+        other.preferences.fastPages = .never
+        power.source.send(true)
+        XCTAssertFalse(second.fast)
     }
 }

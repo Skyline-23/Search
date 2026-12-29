@@ -89,12 +89,10 @@ extension PreferenceEnvironment {
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
         case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value)
         case .inspectors: Browser.coatOpenInspectors(in: Shared.windows.all)
-        case .frameRate(let value): FrameRate.mode = value
         case .backspace: Web.backspaceEverywhere()
         case .tabLinks: Web.tabLinksEverywhere()
         case .mediaKeys: MediaKeysKeeper.shared.settingChanged()
         case .pictureInPicture: NativePiP.allowEverywhere()
-        case .forgetPanel: SidePanelPages.shared.forgetKept()
         case .fullScreen: InWindowFullScreen.updatePages()
         case .installUpdates: Updater.shared.install()
         case .unmerge: Shared.windows.unmerge()

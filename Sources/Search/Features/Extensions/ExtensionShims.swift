@@ -8104,7 +8104,7 @@ enum ExtensionShims {
             let target = own?.path == nil ? nil : tab.flatMap { panelTabIDs[scope]?[$0] }
             let home = target.flatMap { target in owner.browsers.first { $0.tabs.contains { $0.id == target } } } ?? browser
             if let target, home.activeID != target {
-                SidePanelPages.shared.bind(.page(extensionID: id, url: url, tab: target), to: target, in: home)
+                home.pageServices.panels.bind(.page(extensionID: id, url: url, tab: target), to: target, in: home)
                 return nil
             }
             // The panel, or, if it can't be made, the page as a tab of its
@@ -8215,7 +8215,7 @@ enum ExtensionShims {
             // whole window says too.
             for browser in owner.browsers {
                 guard case .page(let owner, _, _) = browser.sidePanel, owner == id,
-                      let url = SidePanelPages.shared.web(in: browser)?.url else { continue }
+                      let url = browser.pageServices.panels.web(in: browser)?.url else { continue }
                 add("SIDE_PANEL", url)
             }
             found += ExtensionOffscreen.contexts(for: scope, matching: filter)
@@ -9000,7 +9000,7 @@ enum ExtensionShims {
         for (key, on) in what where on { types.formUnion(map[key] ?? []) }
         // As Clear Browsing Data does: no website kept behind the side panel
         // writes back what goes, nor is its address left with history gone.
-        if what["history"] == true || !types.isEmpty { SidePanelPages.shared.forgetKept() }
+        if what["history"] == true || !types.isEmpty { Shared.windows.pageServices.panels.forgetKept() }
         // The window's profile's sites: its spaces' stores, never another
         // profile's (see Profiles.swift).
         let stores = Spaces.stores(of: browser.profileID)

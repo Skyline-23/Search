@@ -16,7 +16,6 @@ extension XCTestCase {
         let folder = root ?? TestWorld.home.appendingPathComponent(id, isDirectory: true)
         let prefs = Preferences(store: store, environment: .isolated(in: folder))
         let connections = TestPageConnections()
-        let panels = SidePanelPages()
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications()
         let dev = DevMode(store: store)
@@ -34,14 +33,15 @@ extension XCTestCase {
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
-                                 articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero),
+                                 articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero, power: TestPagePower()),
+            panels: SidePanelPages(preferences: prefs),
             capture: WebCaptureEvents(),
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media })
         )
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder)),
-            panels: { panels }, shortcuts: { shortcuts }, contacts: { EmptyContacts() }
+            shortcuts: { shortcuts }, contacts: { EmptyContacts() }
         )
         return AppDependencies(
             preferences: prefs, directory: directory,
@@ -72,6 +72,12 @@ final class TestPageConnections: NSObject, PageConnections, WKURLSchemeHandler {
         task.didFailWithError(URLError(.notConnectedToInternet))
     }
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+@MainActor
+final class TestPagePower: PagePower {
+    let source = CurrentValueSubject<Bool, Never>(true)
+    var connected: AnyPublisher<Bool, Never> { source.eraseToAnyPublisher() }
 }
 
 private struct NoTitles: TabTitleModel {

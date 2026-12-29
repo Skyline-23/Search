@@ -7467,7 +7467,7 @@ final class Bench {
         case "sidepanel":
             // The side panel (SidePanel.swift): what is in it, and, in a test
             // run, JavaScript in its extension page, or closing it.
-            let web = SidePanelPages.shared.web(in: browser)
+            let web = browser.pageServices.panels.web(in: browser)
             var content: [String: Any] = ["kind": "none"]
             switch browser.sidePanel {
             case .page(let id, let url, let tab): content = ["kind": "page", "extension": id, "url": url.absoluteString, "tab": tab.map { $0.uuidString } ?? ""]
@@ -7477,7 +7477,7 @@ final class Bench {
                                                        "profileStore": web.map { page in Spaces.stores(of: browser.profileID).contains { $0 === page.configuration.websiteDataStore } } ?? false,
                                                        "inspectable": web.map { if #available(macOS 13.3, *) { return $0.isInspectable } else { return false } } ?? false,
                                                        "developerExtras": web.flatMap { $0.configuration.preferences.value(forKey: "developerExtrasEnabled") as? Bool } ?? false]
-                .merging(SidePanelPages.shared.siteReport(in: browser)) { a, _ in a }
+                .merging(browser.pageServices.panels.siteReport(in: browser)) { a, _ in a }
             case .downloads: content = ["kind": "downloads"]
             case nil: break
             }
@@ -7501,7 +7501,7 @@ final class Bench {
             state["frame"] = spot(web)
             state["pages"] = all.filter { $0 !== web }.map(spot)
             state["cards"] = browser.asCards
-            state["kept"] = SidePanelPages.shared.keptSite(in: browser)?.url?.absoluteString ?? ""
+            state["kept"] = browser.pageServices.panels.keptSite(in: browser)?.url?.absoluteString ?? ""
             state["windowWidth"] = Int((browser.window ?? Links.window)?.frame.width ?? 0)
             state["tabs"] = browser.tabs.count
             switch request["action"] as? String ?? "state" {
@@ -7548,8 +7548,8 @@ final class Bench {
                 // The panel's website told its process is gone, as WebKit
                 // tells a crash. Test runs only.
                 guard Store.testing else { answer(["error": "sidepanel crash only works on a --test run"]); return }
-                SidePanelPages.shared.siteCrashed(in: browser)
-                answer(SidePanelPages.shared.siteReport(in: browser))
+                browser.pageServices.panels.siteCrashed(in: browser)
+                answer(browser.pageServices.panels.siteReport(in: browser))
             case "totab":
                 guard Store.testing else { answer(["error": "sidepanel totab only works on a --test run"]); return }
                 browser.sitePanelToTab()

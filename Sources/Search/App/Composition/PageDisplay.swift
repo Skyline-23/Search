@@ -9,4 +9,5 @@ struct PageDisplay {
     var articles: any ArticleRendering
     var titleModel: any TabTitleModel
     var titleDelay: Duration
+    var power: any PagePower
 }

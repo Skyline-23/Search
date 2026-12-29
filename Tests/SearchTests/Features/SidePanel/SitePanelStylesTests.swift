@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class SitePanelStylesTests: XCTestCase {
+final class SitePanelStylesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,9 +12,9 @@ final class SitePanelStylesTests: XCTestCase {
 
     func testStyleAtDocumentStartAndLiveEditsStayOnTheirSite() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let pages = SidePanelPages.shared
-        let styles = SiteStyles.shared
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let pages = browser.pageServices.panels
+        let styles = testWindows.pageServices.display.styles
         let host = "127.0.0.1"
         let old = styles.written(on: host)
         let wasOn = styles.on
