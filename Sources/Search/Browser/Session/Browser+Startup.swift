@@ -127,11 +127,10 @@ extension Browser {
             .store(in: &bag)
 
         // And, with Same tabs in every window, the open tabs (Twins.swift).
-        NotificationCenter.default.publisher(for: Twins.changed)
-            .sink { [weak self] note in
-                guard let self, (note.object as? Browser) !== self,
-                      let space = note.userInfo?["space"] as? UUID else { return }
-                twinsChanged(in: space)
+        windows.twins.changes
+            .sink { [weak self] change in
+                guard let self, change.source != ObjectIdentifier(self) else { return }
+                twinsChanged(in: change.space)
             }
             .store(in: &bag)
 

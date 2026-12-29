@@ -346,6 +346,7 @@ final class SceneSlot: WindowSlot {
 
 @MainActor
 final class Browsers {
+    let twins = Twins()
     let pins: PinLibrary
     private(set) lazy var liveFolders = LiveFolders(library: pins, preferences: application.preferences)
     let records: WindowRecords

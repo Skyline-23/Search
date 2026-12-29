@@ -44,25 +44,31 @@ struct TwinDef: Equatable {
 }
 
 @MainActor
-enum Twins {
+final class Twins {
     /// Each space's open tabs, in their order, as a window last said them.
-    private static var rows: [UUID: [TwinDef]] = [:]
+    private var rows: [UUID: [TwinDef]] = [:]
     /// The groups holding them, by space.
-    private static var groupsBy: [UUID: [TabGroup]] = [:]
+    private var groupsBy: [UUID: [TabGroup]] = [:]
     /// Every twin a window has said this run (see plan).
-    private(set) static var known: Set<UUID> = []
+    private(set) var known: Set<UUID> = []
     /// Whether the rows here are this run's since the switch last came on.
-    private static var live = false
+    private var live = false
 
     /// A space's open tabs changed in one window; the others follow.
-    static let changed = Notification.Name("SearchTwinsChanged")
+    struct Change {
+        let space: UUID
+        let source: ObjectIdentifier?
+    }
 
-    static func row(_ space: UUID) -> [TwinDef]? { rows[space] }
-    static func groups(_ space: UUID) -> [TabGroup] { groupsBy[space] ?? [] }
+    private let edited = PassthroughSubject<Change, Never>()
+    var changes: AnyPublisher<Change, Never> { edited.eraseToAnyPublisher() }
+
+    func row(_ space: UUID) -> [TwinDef]? { rows[space] }
+    func groups(_ space: UUID) -> [TabGroup] { groupsBy[space] ?? [] }
 
     /// The switch on, or the first window of a launch with it on: what was
     /// said before it went off is nothing to go by.
-    static func turnedOn() {
+    func turnedOn() {
         guard !live else { return }
         live = true
         rows = [:]
@@ -70,11 +76,11 @@ enum Twins {
         known = []
     }
 
-    static func turnedOff() { live = false }
+    func turnedOff() { live = false }
 
     /// A deleted space can no longer publish an empty row. Keep the IDs
     /// used to recognise closed tabs, but release its titles, URLs and groups.
-    static func forget(_ space: UUID) {
+    func forget(_ space: UUID) {
         rows[space] = nil
         groupsBy[space] = nil
     }
@@ -84,13 +90,13 @@ enum Twins {
     /// of its tabs, each open: folding a group is each window's own. A group
     /// the window didn't give (a space in memory whose groups it hasn't
     /// read) stays as it was here.
-    static func set(_ space: UUID, _ defs: [TwinDef], groups: [TabGroup], from browser: Browser?) {
+    func set(_ space: UUID, _ defs: [TwinDef], groups: [TabGroup], from browser: Browser?) {
         known.formUnion(defs.map(\.id))
-        let shared = sharedGroups(defs, given: groups, before: groupsBy[space] ?? [])
+        let shared = Self.sharedGroups(defs, given: groups, before: groupsBy[space] ?? [])
         guard rows[space] != defs || groupsBy[space] != shared else { return }
         rows[space] = defs
         groupsBy[space] = shared
-        NotificationCenter.default.post(name: changed, object: browser, userInfo: ["space": space])
+        edited.send(Change(space: space, source: browser.map(ObjectIdentifier.init)))
     }
 
     /// The groups that hold a twin, in the order given, each open; one
@@ -259,11 +265,11 @@ extension Browser {
     /// other window's tabs.
     func publishTwins() {
         guard mirrors, twinsJoined else { return }
-        Twins.set(spaceID, twinDefs(tabs), groups: tabGroups, from: self)
+        windows.twins.set(spaceID, twinDefs(tabs), groups: tabGroups, from: self)
         for (space, row) in parked {
             // Never the file read again here: a group it doesn't name stays
-            // as the twins have it (see Twins.set).
-            Twins.set(space, twinDefs(row.tabs), groups: row.groups ?? [], from: self)
+            // as the twins have it (see windows.twins.set).
+            windows.twins.set(space, twinDefs(row.tabs), groups: row.groups ?? [], from: self)
         }
     }
 
@@ -285,7 +291,7 @@ extension Browser {
     /// it had.
     func joinTwins() {
         guard mirrors else { return }
-        Twins.turnedOn()
+        windows.twins.turnedOn()
         twinsJoined = true
         twinsChanged(in: spaceID)
         for space in Array(parked.keys) { twinsChanged(in: space) }
@@ -295,13 +301,13 @@ extension Browser {
     /// The switch off: what this window has stays as it is.
     func leaveTwins() {
         twinsJoined = false
-        Twins.turnedOff()
+        windows.twins.turnedOff()
     }
 
     /// A row read from its file, as the twins have it (see Twins.apply).
     func twinned(_ shape: Session.Shape, space: UUID) -> Session.Shape {
-        guard mirrors, twinsJoined, let defs = Twins.row(space) else { return shape }
-        return Twins.apply(shape, twins: defs, groups: Twins.groups(space), known: Twins.known)
+        guard mirrors, twinsJoined, let defs = windows.twins.row(space) else { return shape }
+        return Twins.apply(shape, twins: defs, groups: windows.twins.groups(space), known: windows.twins.known)
     }
 
     /// Another window changed a space's open tabs: this window's row there
@@ -309,7 +315,7 @@ extension Browser {
     /// closed here, quietly — ⇧⌘T is the other window's — and one opened
     /// there is here asleep, at its page.
     func twinsChanged(in space: UUID) {
-        guard mirrors, let defs = Twins.row(space) else { return }
+        guard mirrors, let defs = windows.twins.row(space) else { return }
         if space == spaceID {
             let old = tabs
             let done = twinRow(tabs, space: space, twins: defs, groups: tabGroups, visible: visibleTabIDs)
@@ -356,7 +362,7 @@ extension Browser {
         let pinned = row.filter { $0.pin != nil }
         let loose = row.filter { $0.pin == nil }
         let current = loose.map { twinnable($0) ? $0.twinID : nil }
-        let plan = Twins.plan(current, twins: defs.map(\.id), known: Twins.known)
+        let plan = Twins.plan(current, twins: defs.map(\.id), known: windows.twins.known)
         let byID = Dictionary(defs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var out = pinned
         var changed = !plan.gone.isEmpty
@@ -379,7 +385,7 @@ extension Browser {
             }
         }
         if !out.elementsEqual(row, by: { $0 === $1 }) { changed = true }
-        let groups = Twins.merge(Twins.groups(space), into: ours, holding: local)
+        let groups = Twins.merge(windows.twins.groups(space), into: ours, holding: local)
         if groups != ours { changed = true }
         return (out, plan.gone.map { loose[$0] }, groups, changed, fresh)
     }

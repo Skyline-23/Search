@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -67,26 +68,50 @@ final class TwinsTests: WindowTestCase {
         XCTAssertEqual(merged.map(\.collapsed), [true, false, false])
     }
 
+    func testSameSpaceIDInTwoApplicationsHasIndependentMirrors() {
+        let left = testWindows.twins
+        let right = isolatedWindows().twins
+        let space = Space.firstID
+        var publications = 0
+        let receipt = left.changes.sink { change in
+            XCTAssertEqual(change.space, space)
+            publications += 1
+        }
+        defer { receipt.cancel() }
+        left.turnedOn()
+        right.turnedOn()
+        left.set(space, [def(a, "a")], groups: [], from: nil)
+        left.set(space, [def(a, "a")], groups: [], from: nil)
+        XCTAssertNil(right.row(space))
+        XCTAssertFalse(right.known.contains(a))
+        right.set(space, [def(b, "b")], groups: [], from: nil)
+        XCTAssertEqual(publications, 1)
+        XCTAssertEqual(left.row(space)?.first?.id, a)
+        left.forget(space)
+        XCTAssertEqual(right.row(space)?.first?.id, b)
+        XCTAssertEqual(right.known, [b])
+    }
+
     func testDeletingASpaceReleasesOnlyItsSharedRowAndGroups() {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let other = UUID(), group = UUID()
-        defer { Twins.forget(other) }
+        let twins = testWindows.twins
         let original = browser.spaceID
         browser.addSpace(named: "Temporary")
         browser.switchSpace(to: original)
         guard let space = browser.spaces.last?.id else { return XCTFail("Missing space") }
         let tab = TwinDef(id: a, url: "https://a.example/", title: "A", name: nil, group: group)
-        Twins.set(space, [tab], groups: [TabGroup(id: group, name: "Work", collapsed: false)], from: browser)
-        Twins.set(other, [def(b, "b")], groups: [], from: browser)
-        XCTAssertEqual(Twins.groups(space).count, 1)
+        twins.set(space, [tab], groups: [TabGroup(id: group, name: "Work", collapsed: false)], from: browser)
+        twins.set(other, [def(b, "b")], groups: [], from: browser)
+        XCTAssertEqual(twins.groups(space).count, 1)
 
         browser.deleteSpace(space)
 
-        XCTAssertNil(Twins.row(space))
-        XCTAssertTrue(Twins.groups(space).isEmpty)
-        XCTAssertEqual(Twins.row(other)?.first?.id, b)
-        XCTAssertTrue(Twins.known.contains(a))
+        XCTAssertNil(twins.row(space))
+        XCTAssertTrue(twins.groups(space).isEmpty)
+        XCTAssertEqual(twins.row(other)?.first?.id, b)
+        XCTAssertTrue(twins.known.contains(a))
     }
 
     func testAGroupNotGivenStaysAsItWas() {

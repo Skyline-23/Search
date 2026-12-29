@@ -1168,7 +1168,7 @@ extension Browser {
         // itself if one was showing it (the list's change moves it).
         for other in windows.all where other !== self { other.forget(space: id) }
         windows.pins.forget(id)
-        Twins.forget(id)
+        windows.twins.forget(id)
         pageServices.panels.forgetKept()
         // A space signed in with the others has nothing of its own to erase:
         // its cookies are theirs.

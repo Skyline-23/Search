@@ -26,7 +26,7 @@ private struct LiveProfileCleanup: ProfileCleanup {
 
     func eraseSpace(_ id: UUID) {
         Session.erase(space: id, .forGood)
-        Twins.forget(id)
+        Shared.windows.twins.forget(id)
     }
 
     func eraseBackups(_ spaces: [UUID]) { Backups.forget(spaces: spaces) }
