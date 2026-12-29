@@ -152,13 +152,13 @@ final class FloatUnseenTests: WindowTestCase {
         let front = testWindows.focus.browser
         testWindows.focus.set(browser)
         let previous = (browser.prefs.floatStyle, browser.prefs.floatsAway)
-        let away = Float.benchAway
-        let hosts = Players.benchHosts
-        if listed { Players.benchHosts.insert("float-unseen.invalid") }
-        Float.benchAway = NSPoint(x: -30000, y: -30000)
+        let away = browser.floater.benchAway
+        let hosts = browser.floater.benchHosts
+        if listed { browser.floater.benchHosts.insert("float-unseen.invalid") }
+        browser.floater.benchAway = NSPoint(x: -30000, y: -30000)
         defer {
-            Float.benchAway = away
-            Players.benchHosts = hosts
+            browser.floater.benchAway = away
+            browser.floater.benchHosts = hosts
             browser.prefs.floatStyle = previous.0
             browser.prefs.floatsAway = previous.1
             testWindows.focus.set(front)

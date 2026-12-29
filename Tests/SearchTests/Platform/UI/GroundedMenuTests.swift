@@ -87,8 +87,8 @@ final class GroundedMenuTests: WindowTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let host = "grounded-cross.invalid"
         let meetHost = "meet-cross.invalid"
-        let away = Float.benchAway
-        let hosts = Players.benchHosts
+        let away = browser.floater.benchAway
+        let hosts = browser.floater.benchHosts
         let oldOnLeave = browser.prefs.floatsOnLeave
         let oldAway = browser.prefs.floatsAway
         let oldStyle = browser.prefs.floatStyle
@@ -96,8 +96,8 @@ final class GroundedMenuTests: WindowTestCase {
         let oldTestHost = testWindows.preferences.store.string(forKey: MeetPiP.testHostKey)
         browser.prefs.groundedSites.set(false, for: host)
         browser.prefs.groundedSites.set(false, for: meetHost)
-        Players.benchHosts.insert(host)
-        Float.benchAway = NSPoint(x: -30000, y: -30000)
+        browser.floater.benchHosts.insert(host)
+        browser.floater.benchAway = NSPoint(x: -30000, y: -30000)
 
         let windowA = testWindows.makeWindow(record: WindowRecord())
         let windowB = testWindows.makeWindow(record: WindowRecord())
@@ -118,8 +118,8 @@ final class GroundedMenuTests: WindowTestCase {
             testWindows.closing(nsB)
             nsA.close()
             nsB.close()
-            Float.benchAway = away
-            Players.benchHosts = hosts
+            browser.floater.benchAway = away
+            browser.floater.benchHosts = hosts
             browser.prefs.floatsOnLeave = oldOnLeave
             browser.prefs.floatsAway = oldAway
             browser.prefs.floatStyle = oldStyle
@@ -167,16 +167,16 @@ final class GroundedMenuTests: WindowTestCase {
     func testGroundingMidFlightRefusesQuietSearchFloatWhileManualWorks() async throws {
         NSApp.setActivationPolicy(.prohibited)
         let host = "grounded-race-search.invalid"
-        let away = Float.benchAway
-        let hosts = Players.benchHosts
+        let away = browser.floater.benchAway
+        let hosts = browser.floater.benchHosts
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldOnLeave = browser.prefs.floatsOnLeave
         let oldAway = browser.prefs.floatsAway
         let oldStyle = browser.prefs.floatStyle
         let oldSpaces = browser.spaces
         browser.prefs.groundedSites.set(false, for: host)
-        Players.benchHosts.insert(host)
-        Float.benchAway = NSPoint(x: -30000, y: -30000)
+        browser.floater.benchHosts.insert(host)
+        browser.floater.benchAway = NSPoint(x: -30000, y: -30000)
 
         let owner = offscreenWindow()
         let stage = StageView(frame: NSRect(x: 0, y: 0, width: 640, height: 360))
@@ -196,8 +196,8 @@ final class GroundedMenuTests: WindowTestCase {
             browser.land(covering: false)
             browser.closeAll()
             owner.close()
-            Float.benchAway = away
-            Players.benchHosts = hosts
+            browser.floater.benchAway = away
+            browser.floater.benchHosts = hosts
             browser.prefs.usesSpaces = oldUsesSpaces
             browser.prefs.floatsOnLeave = oldOnLeave
             browser.prefs.floatsAway = oldAway
@@ -240,14 +240,14 @@ final class GroundedMenuTests: WindowTestCase {
     func testGroundingMidFlightRefusesQuietSystemPiPWhileManualWorks() async throws {
         NSApp.setActivationPolicy(.prohibited)
         let host = "grounded-race-system.invalid"
-        let hosts = Players.benchHosts
+        let hosts = browser.floater.benchHosts
         let oldUsesSpaces = browser.prefs.usesSpaces
         let oldOnLeave = browser.prefs.floatsOnLeave
         let oldAway = browser.prefs.floatsAway
         let oldStyle = browser.prefs.floatStyle
         let oldSpaces = browser.spaces
         browser.prefs.groundedSites.set(false, for: host)
-        Players.benchHosts.insert(host)
+        browser.floater.benchHosts.insert(host)
 
         let owner = offscreenWindow()
         let stage = StageView(frame: NSRect(x: 0, y: 0, width: 640, height: 360))
@@ -267,7 +267,7 @@ final class GroundedMenuTests: WindowTestCase {
             browser.unpicture()
             browser.closeAll()
             owner.close()
-            Players.benchHosts = hosts
+            browser.floater.benchHosts = hosts
             browser.prefs.usesSpaces = oldUsesSpaces
             browser.prefs.floatsOnLeave = oldOnLeave
             browser.prefs.floatsAway = oldAway

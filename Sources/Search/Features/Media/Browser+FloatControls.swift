@@ -13,7 +13,7 @@ extension Browser {
             // meant to dismiss it.
             let came = self.floating
             self.land()
-            Self.returnedTo = nil
+            self.floater.returnedTo = nil
             guard let came else { return }
             if let space = self.parked.first(where: { $0.value.tabs.contains { $0.id == came } })?.key {
                 self.switchSpace(to: space)
@@ -28,7 +28,7 @@ extension Browser {
             // window, a profile's tucked one or a closed one, or the launcher —
             // "a random new window" (idea 1177).
             guard self.isOpen || self.tucked, !self.retired else { return }
-            Self.returnedTo = self
+            self.floater.returnedTo = self
             // Never a test run's: a probe started hidden stays off every screen.
             guard !Store.testing else { return }
             windows.show(self)

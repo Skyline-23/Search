@@ -534,7 +534,7 @@ struct SiteCard: View {
     @ViewBuilder private var grounded: some View {
         if !tab.shy, browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-           Players.knows(url) || tab.playingVideo || tab.noisy, let host = url.host() {
+           Players.knows(url, including: browser.floater.benchHosts) || tab.playingVideo || tab.noisy, let host = url.host() {
             Ground(host: host, sites: browser.prefs.groundedSites)
         }
     }

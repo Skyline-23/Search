@@ -181,8 +181,8 @@ final class SharedPinReuseTests: WindowTestCase {
         prefs.narrowed = false
         prefs.iconsOpened = false
         let floatStyle = prefs.floatStyle
-        let floatPosition = Float.benchAway
-        let hosts = Players.benchHosts
+        let floatPosition = browser.floater.benchAway
+        let hosts = browser.floater.benchHosts
         let spaces = Set(browser.spaces.map(\.id))
         prefs.usesSpaces = true
         prefs.sharesPins = true
@@ -190,8 +190,8 @@ final class SharedPinReuseTests: WindowTestCase {
         prefs.floatsOnLeave = floats
         prefs.splitView = false
         prefs.floatStyle = style
-        Float.benchAway = NSPoint(x: -30000, y: -30000)
-        Players.benchHosts.insert("shared-pin-reuse.invalid")
+        browser.floater.benchAway = NSPoint(x: -30000, y: -30000)
+        browser.floater.benchHosts.insert("shared-pin-reuse.invalid")
         let first = browser.spaceID
         let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 550),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -205,8 +205,8 @@ final class SharedPinReuseTests: WindowTestCase {
             window.contentView = nil
             window.close()
             for space in browser.spaces where !spaces.contains(space.id) { testWindows.directory.known[space.id] = nil }
-            Float.benchAway = floatPosition
-            Players.benchHosts = hosts
+            browser.floater.benchAway = floatPosition
+            browser.floater.benchHosts = hosts
             prefs.floatStyle = floatStyle
             (prefs.sidebar, prefs.showsPlayer, prefs.sideIcons, prefs.narrowed, prefs.iconsOpened, prefs.iconsTurnedByFold) = player
             (prefs.usesSpaces, prefs.sharesPins, prefs.pinsSameTab, prefs.floatsOnLeave, prefs.splitView) = saved

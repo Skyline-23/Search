@@ -5214,9 +5214,9 @@ final class Bench {
             case "left":
                 // The little window off every screen; the page taken for a
                 // player's, and drawn as if seen, so its video plays on.
-                Float.benchAway = NSPoint(x: -20000, y: -20000)
+                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
                 if let tab = browser.active {
-                    if let host = tab.address?.host() { Players.benchHosts.insert(host) }
+                    if let host = tab.address?.host() { browser.floater.benchHosts.insert(host) }
                     let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
                     if tab.web.responds(to: occlusion) {
                         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
@@ -5371,7 +5371,7 @@ final class Bench {
             if request["action"] as? String == "up" {
                 // The window itself, off every screen, with no video to find:
                 // the button and the size are what is under test.
-                Float.benchAway = NSPoint(x: -20000, y: -20000)
+                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
                 browser.floater.lift(NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 247)))
                 answer(["showing": browser.floater.showing])
                 return
@@ -5382,7 +5382,7 @@ final class Bench {
             // taken for a player's: the real site's own answer is under test.
             if request["action"] as? String == "leave" {
                 guard let to = find(["id": request["to"] as Any], in: browser) else { answer(["error": "float leave needs `to`, another tab"]); return }
-                Float.benchAway = NSPoint(x: -20000, y: -20000)
+                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
                 if let tab = browser.active {
                     let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
                     if tab.web.responds(to: occlusion) {
@@ -5401,7 +5401,7 @@ final class Bench {
             // The active tab's video out, as ⇧⌘P lifts it, into the little
             // window off every screen.
             if request["action"] as? String == "lift" {
-                Float.benchAway = NSPoint(x: -20000, y: -20000)
+                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
                 if let tab = browser.active {
                     let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
                     if tab.web.responds(to: occlusion) {
@@ -5427,7 +5427,7 @@ final class Bench {
                 let firstKind = first.map { w in registry.browser(for: w) === owner ? "owner" : registry.browser(for: w) != nil ? "other browser" : "\(type(of: w))" } ?? "none"
                 browser.floater.onReturn?()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    let to = Browser.returnedTo
+                    let to = browser.floater.returnedTo
                     answer(["showing": browser.floater.showing, "floating": registry.all.contains { $0.floating != nil },
                             "owner": owner.flatMap { o in registry.all.firstIndex { $0 === o }.map { $0 + 1 } } ?? 0,
                             "to": to.flatMap { t in registry.all.firstIndex { $0 === t }.map { $0 + 1 } } ?? 0,
@@ -5440,16 +5440,16 @@ final class Bench {
                 }
                 return
             }
-            guard Float.benchAway != nil,
+            guard browser.floater.benchAway != nil,
                   let panel = NSApp.windows.first(where: { "\(type(of: $0))" == "Panel" && $0.isVisible }),
                   let controls = panel.contentView?.subviews.first(where: { "\(type(of: $0))" == "Controls" })
             else { answer(["error": "float needs the floating window up, off screen (film float first)"]); return }
             let screen = NSRect(x: -30000, y: -30000, width: 1440, height: 900)
-            if Float.benchScreens == nil { Float.benchScreens = [screen] }
+            if browser.floater.benchScreens == nil { browser.floater.benchScreens = [screen] }
             func state() -> [String: Any] {
                 let f = panel.frame
-                let first = Float.benchScreens?.first ?? screen
-                let made: [[Int]] = (Float.benchScreens ?? []).map { made in
+                let first = browser.floater.benchScreens?.first ?? screen
+                let made: [[Int]] = (browser.floater.benchScreens ?? []).map { made in
                     [Int(made.minX - first.minX), Int(made.minY - first.minY), Int(made.width), Int(made.height)]
                 }
                 let x = Int((f.minX - first.minX).rounded()), y = Int((f.minY - first.minY).rounded())
@@ -5461,7 +5461,7 @@ final class Bench {
             // Where it goes on its way, every few milliseconds for a second
             // and a bit: how far out it swings, and where it comes to rest.
             func follow() {
-                let first = Float.benchScreens?.first ?? screen
+                let first = browser.floater.benchScreens?.first ?? screen
                 var xs: [Int] = []
                 func look(_ left: Int) {
                     guard channel.pending else { return }
@@ -5505,12 +5505,12 @@ final class Bench {
             switch request["action"] as? String {
             case "screens":
                 // One made-up screen, or two side by side.
-                Float.benchScreens = request["two"] as? Bool == true
+                browser.floater.benchScreens = request["two"] as? Bool == true
                     ? [screen, screen.offsetBy(dx: screen.width, dy: 0)] : [screen]
                 answer(state())
             case "place":
                 guard args.count == 2 else { answer(["error": "float place X Y"]); return }
-                let first = Float.benchScreens?.first ?? screen
+                let first = browser.floater.benchScreens?.first ?? screen
                 panel.setFrameOrigin(NSPoint(x: first.minX + args[0], y: first.minY + args[1]))
                 answer(state())
             case "swipe":
@@ -5536,10 +5536,10 @@ final class Bench {
                 controls.scrollWheel(with: e)
                 follow()
             case "offer":
-                Float.minimizes = request["on"] as? Bool ?? true
+                browser.floater.minimizes = request["on"] as? Bool ?? true
                 answer(state())
             case "minimize":
-                Float.shown?.benchTuck()
+                browser.floater.benchTuck()
                 follow()
             case "click":
                 let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
@@ -5728,7 +5728,7 @@ final class Bench {
             let via = request["via"] as? String ?? "key"
             let other = browser.tabs.first { $0.id != tab.id && !$0.isBlank && !$0.asleep }
             if via == "switch", out, other == nil { answer(["error": "film float via switch needs another tab"]); return }
-            if via != "key", let host = tab.address?.host() { Players.benchHosts.insert(host) }
+            if via != "key", let host = tab.address?.host() { browser.floater.benchHosts.insert(host) }
             func stages(in view: NSView) -> [StageView] {
                 (view as? StageView).map { [$0] } ?? view.subviews.flatMap(stages)
             }
@@ -5738,7 +5738,7 @@ final class Bench {
                   let home = stage.superview
             else { answer(["error": "no stage in the window"]); return }
             let seconds = min(4, max(0.1, request["seconds"] as? Double ?? 1))
-            Float.benchAway = NSPoint(x: -20000, y: -20000)
+            browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
             let hall = self.hall ?? {
                 let hall = NSWindow(contentRect: NSRect(x: -20000, y: -22000, width: 100, height: 100),
                                     styleMask: [.borderless], backing: .buffered, defer: false)

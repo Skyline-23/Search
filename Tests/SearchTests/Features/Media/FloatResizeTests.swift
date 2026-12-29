@@ -187,16 +187,29 @@ final class FloatResizeTests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyThePlayerThatOwnsThePreferenceReceivesChanges() {
+        let first = isolatedApplication()
+        let second = isolatedApplication()
+        let a = first.tools.floater
+        let b = second.tools.floater
+        XCTAssertFalse(a === b)
+        let original = (b.flicks, b.minimizes)
+        first.preferences.floatFlicks = !original.0
+        first.preferences.floatMinimizes = !original.1
+        XCTAssertEqual(a.flicks, !original.0)
+        XCTAssertEqual(a.minimizes, !original.1)
+        XCTAssertEqual(b.flicks, original.0)
+        XCTAssertEqual(b.minimizes, original.1)
+    }
+
+    @MainActor
     func testOffscreenFloatingPanelBuildsAndLaysOutWithResizeCursorRects() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let savedAway = Float.benchAway
-        Float.benchAway = NSPoint(x: -25_000, y: -25_000)
-        let floater = Float()
-        defer {
-            floater.drop()
-            Float.benchAway = savedAway
-        }
+        let prefs = isolatedPreferences()
+        let floater = Float(settings: prefs.store, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes)
+        floater.benchAway = NSPoint(x: -25_000, y: -25_000)
+        defer { floater.drop() }
         floater.lift(NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 247)))
         XCTAssertTrue(floater.showing)
         let panel = NSApp.windows.first { "\(type(of: $0))" == "Panel" && $0.isVisible }

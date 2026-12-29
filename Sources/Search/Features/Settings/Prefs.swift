@@ -1986,18 +1986,12 @@ final class Preferences: ObservableObject {
     /// Two fingers flick the floating video to a corner (see Float.swift).
     /// On unless turned off.
     @Published var floatFlicks: Bool {
-        didSet {
-            store.set(floatFlicks, forKey: "float.flicks")
-            environment.effects.send(.flicks(floatFlicks))
-        }
+        didSet { store.set(floatFlicks, forKey: "float.flicks") }
     }
     /// A button on the floating video tucks it into a corner (see Float.swift).
     /// On unless turned off.
     @Published var floatMinimizes: Bool {
-        didSet {
-            store.set(floatMinimizes, forKey: "float.minimize")
-            environment.effects.send(.minimizes(floatMinimizes))
-        }
+        didSet { store.set(floatMinimizes, forKey: "float.minimize") }
     }
     /// A video playing floats out when another app comes to the front, and
     /// back when Search does (see Browser.appLeft). Off unless asked for.
@@ -2753,13 +2747,9 @@ final class Preferences: ObservableObject {
         holdsHistory = Retired.on("swipe.history", earlier)
         // On for everyone who never touched these three switches (Drice,
         // 27 Sep 2026); a choice made before stands.
-        let flicks = store.object(forKey: "float.flicks") as? Bool ?? true
-        floatFlicks = flicks
-        environment.effects.send(.flicks(flicks))
+        floatFlicks = store.object(forKey: "float.flicks") as? Bool ?? true
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
-        let minimizes = Retired.on("float.minimize", earlier)
-        floatMinimizes = minimizes
-        environment.effects.send(.minimizes(minimizes))
+        floatMinimizes = Retired.on("float.minimize", earlier)
         floatsAway = store.bool(forKey: "float.away")
         floatsScrolled = store.bool(forKey: ScrolledPast.key)
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true

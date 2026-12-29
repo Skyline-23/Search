@@ -649,10 +649,6 @@ final class Browser: NSObject, ObservableObject {
         startWindow(record: record, shown: dependencies.shown)
     }
 
-    /// The window the floating video's return button last brought forward,
-    /// for the bench.
-    static weak var returnedTo: Browser?
-
     var ownBoxWatch: OwnBoxWatch?
 
     /// The active row owns its tab and group order. Rebuilt only on demand.

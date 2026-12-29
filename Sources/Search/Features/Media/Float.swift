@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 // A video that keeps playing after you have gone somewhere else, in a small
@@ -16,6 +17,8 @@ import WebKit
 
 @MainActor
 final class Float {
+    private let settings: UserDefaults
+    private var preferences = Set<AnyCancellable>()
     private var panel: NSPanel?
     private var controls: Controls?
     private weak var page: NSView?
@@ -60,17 +63,25 @@ final class Float {
     /// Where a test run's bench opens the window instead: off every screen,
     /// at the size it would have had, and not remembered (see `film float`
     /// in Bench.swift). Nil everywhere else.
-    static var benchAway: NSPoint?
+    var benchAway: NSPoint?
+    var benchHosts: Set<String> = []
+    /// Last window brought forward by the floating video, for the bench.
+    weak var returnedTo: Browser?
 
     /// Two fingers flick the window to a corner instead of pushing it
     /// along (Settings › General). Off unless asked for.
-    static var flicks = false
+    private(set) var flicks = false
 
     /// A button that tucks the window into a corner (Settings › Browsing).
     /// Off unless asked for. The window up now hears a change at once.
-    static weak var shown: Float?
-    static var minimizes = false {
-        didSet { shown?.controls?.offerMinimize(minimizes) }
+    var minimizes = false {
+        didSet { controls?.offerMinimize(minimizes) }
+    }
+
+    init(settings: UserDefaults, flicks: some Publisher<Bool, Never>, minimizes: some Publisher<Bool, Never>) {
+        self.settings = settings
+        flicks.removeDuplicates().sink { [weak self] in self?.flicks = $0 }.store(in: &preferences)
+        minimizes.removeDuplicates().sink { [weak self] in self?.minimizes = $0 }.store(in: &preferences)
     }
 
     /// The minimize button, pressed with no pointer. For the bench.
@@ -264,7 +275,7 @@ final class Float {
     /// Screens a test run's bench makes up, far off the real ones, for the
     /// window to flick and dock about (see `float` in Bench.swift). Nil
     /// everywhere else.
-    static var benchScreens: [NSRect]?
+    var benchScreens: [NSRect]?
 
     /// `still`: the video as it was in its tab, cut out of a picture of the
     /// page with the rest of it hidden (see `still(of:picture:page:)`),
@@ -277,13 +288,13 @@ final class Float {
         let screen = NSScreen.main?.visibleFrame ?? .zero
         // Where it was last, at the size it was, if a screen still shows it;
         // otherwise the bottom right of this one.
-        var spot = Float.remembered ?? NSRect(
+        var spot = remembered ?? NSRect(
             x: screen.maxX - size.width - 24,
             y: screen.minY + 24,
             width: size.width,
             height: size.height
         )
-        if let away = Float.benchAway { spot.origin = away }
+        if let away = benchAway { spot.origin = away }
 
         let panel = Panel(
             contentRect: spot,
@@ -306,7 +317,7 @@ final class Float {
         panel.hasShadow = false
         panel.isReleasedWhenClosed = false
         // The bench's, off every screen, is left out when a probe is hidden.
-        panel.canHide = Float.benchAway == nil
+        panel.canHide = benchAway == nil
         panel.aspectRatio = size
         // Kept once a move or a resize is over, not on each step of one: at
         // the end of a resize by its edges, as it closes (see drop), and as
@@ -314,7 +325,7 @@ final class Float {
         let keep: (Notification.Name, AnyObject) -> NSObjectProtocol = { name, object in
             NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if let frame = self?.restingFrame { Float.remembered = frame }
+                    if let frame = self?.restingFrame { self?.remembered = frame }
                 }
             }
         }
@@ -357,7 +368,7 @@ final class Float {
         ground.addSubview(cover)
         self.cover = cover
 
-        let controls = Controls(frame: ground.bounds)
+        let controls = Controls(frame: ground.bounds, player: self)
         controls.autoresizingMask = [.width, .height]
         controls.onClose = { [weak self] in self?.onClose?() }
         controls.onReturn = { [weak self] in self?.onReturn?() }
@@ -386,7 +397,6 @@ final class Float {
         panel.contentView = ground
         panel.orderFrontRegardless()
         self.panel = panel
-        Float.shown = self
 
         // Off once the page has drawn a frame at the window's size with the
         // video alone in it, and never later than the limit: a page that
@@ -440,9 +450,9 @@ final class Float {
 
     /// The window's last place and size, kept across closing it and quitting,
     /// and given back only while a screen still shows most of it.
-    private static var remembered: NSRect? {
+    private var remembered: NSRect? {
         get {
-            guard let text = Store.settings.string(forKey: "float.frame") else { return nil }
+            guard let text = settings.string(forKey: "float.frame") else { return nil }
             let frame = NSRectFromString(text)
             let shown = NSScreen.screens.contains {
                 let seen = $0.visibleFrame.intersection(frame)
@@ -452,7 +462,7 @@ final class Float {
         }
         set {
             guard benchAway == nil else { return }
-            Store.settings.set(newValue.map(NSStringFromRect), forKey: "float.frame")
+            settings.set(newValue.map(NSStringFromRect), forKey: "float.frame")
         }
     }
 
@@ -473,12 +483,11 @@ final class Float {
         guard let panel else { return }
         settling.stop()
         cover = nil
-        if let frame = restingFrame { Float.remembered = frame }
+        if let frame = restingFrame { remembered = frame }
         keeping.forEach(NotificationCenter.default.removeObserver)
         keeping = []
         ticker?.invalidate()
         ticker = nil
-        if Float.shown === self { Float.shown = nil }
         (page as? WKWebView)?.allowsMagnification = true
         page?.removeFromSuperview()
         page = nil
@@ -529,6 +538,7 @@ final class Float {
     /// Out of sight until the pointer is over the window — the whole point of
     /// this window is the picture.
     private final class Controls: NSView {
+        private weak var player: Float?
         var onClose: (() -> Void)?
         var onReturn: (() -> Void)?
         var onPlayPause: (() -> Void)?
@@ -573,7 +583,8 @@ final class Float {
         /// Whether the pointer is over the window, where the controls show.
         var isNear: Bool { near }
 
-        override init(frame: NSRect) {
+        init(frame: NSRect, player: Float) {
+            self.player = player
             super.init(frame: frame)
             wantsLayer = true
 
@@ -591,7 +602,7 @@ final class Float {
 
             dress(close, "xmark", 11, round: 15, action: #selector(pressedClose))
             dress(tuck, "minus", 11, round: 15, action: #selector(pressedMinimize))
-            tuck.isHidden = !Float.minimizes
+            tuck.isHidden = !player.minimizes
             dress(back, "arrow.up.forward", 12, round: 15, action: #selector(pressedReturn))
             dress(rewind, "gobackward.15", 15, round: 19, action: #selector(pressedRewind))
             dress(pause, "pause.fill", 17, round: 25, action: #selector(pressedPause))
@@ -801,7 +812,7 @@ final class Float {
             keptAt = nil
             if resizing == nil {
                 // Read once a drag, not on every step of it.
-                rooms = (Float.benchScreens.map { $0.map { ($0, $0) } }
+                rooms = (player?.benchScreens.map { $0.map { ($0, $0) } }
                     ?? NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
                     .map { (screen: $0.0, area: Float.room(frame: $0.0, visible: $0.1)) }
             }
@@ -932,7 +943,7 @@ final class Float {
             }
             resizing = nil
             if let window, tuckedFrom == nil, docked == nil {
-                Float.remembered = window.frame
+                player?.remembered = window.frame
             }
         }
 
@@ -949,7 +960,7 @@ final class Float {
             // Only while fingers are actually down. Letting the glide continue
             // would fling the pointer across the screen after them.
             guard event.momentumPhase == [] else { return }
-            if Float.flicks { return flickWheel(with: event) }
+            if player?.flicks == true { return flickWheel(with: event) }
             // Docked, and flicks turned off since: out first, where it was.
             if docked != nil { return undock() }
 
@@ -1080,7 +1091,7 @@ final class Float {
 
         /// The usable part of the screen the window is on.
         private var area: NSRect? {
-            if let made = Float.benchScreens, let window {
+            if let made = player?.benchScreens, let window {
                 let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
                 return made.first { $0.contains(middle) } ?? made.first
             }
@@ -1091,7 +1102,7 @@ final class Float {
         /// into it.
         private func against() -> Side? {
             guard let window, let area else { return nil }
-            let screens = Float.benchScreens ?? NSScreen.screens.map(\.frame)
+            let screens = player?.benchScreens ?? NSScreen.screens.map(\.frame)
             if window.frame.maxX >= area.maxX - 16,
                Float.dockable(window.frame, right: true, in: area, screens: screens) { return .right }
             if window.frame.minX <= area.minX + 16,
@@ -1386,9 +1397,7 @@ enum Players {
 
     /// Hosts a test run's bench counts as players' (see `film float` in
     /// Bench.swift). Empty everywhere else.
-    static var benchHosts: Set<String> = []
-
-    static func knows(_ url: URL?) -> Bool {
+    static func knows(_ url: URL?, including benchHosts: Set<String> = []) -> Bool {
         guard let url, let host = url.host()?.lowercased() else { return false }
         if benchHosts.contains(host) { return true }
         let path = url.path().lowercased()

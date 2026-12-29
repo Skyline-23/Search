@@ -39,8 +39,6 @@ struct PreferenceEnvironment {
         case scrollbars(Bool)
         case wheelGlide(Bool)
         case instant(Bool)
-        case flicks(Bool)
-        case minimizes(Bool)
         case forgetPasswords
         case forgetCards
         case autocorrect(Bool)

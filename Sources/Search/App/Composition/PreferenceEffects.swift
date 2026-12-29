@@ -62,8 +62,6 @@ extension PreferenceEnvironment {
         case .scrollbars(let value): Scrollbars.fade = value
         case .wheelGlide(let value): WheelGlide.on = value
         case .instant(let value): Motion.instant = value
-        case .flicks(let value): Float.flicks = value
-        case .minimizes(let value): Float.minimizes = value
         case .forgetPasswords: windows?.passwordProtection.forget()
         case .forgetCards: windows?.cardKeeper.proof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)
