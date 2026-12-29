@@ -59,24 +59,20 @@ enum IconBackdrop {
 
     /// The icon's luminance, worked out once and kept by the image itself:
     /// the same NSImage is handed to every square wearing it (Favicons).
-    /// Weakly, so an icon dropped is forgotten with it. nil when it has
-    /// nothing opaque enough to judge.
+    /// Keep an empty result too. Dropping an image releases its measurement
+    /// immediately, even if no more icons are drawn.
     static func shade(of icon: NSImage) -> Shade? {
-        if let known = shades.object(forKey: icon) { return known.value }
-        let measured = measure(icon)
-        shades.setObject(Box(measured), forKey: icon)
-        return measured
+        let key = Unmanaged.passUnretained(Measurement.self as AnyObject).toOpaque()
+        if let known = objc_getAssociatedObject(icon, key) as? Measurement { return known.value }
+        let result = Measurement(measure(icon))
+        objc_setAssociatedObject(icon, key, result, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return result.value
     }
 
-    /// How many times an icon was measured, for the tests.
-    private(set) static var measured = 0
-
-    private final class Box: NSObject {
+    private final class Measurement: NSObject {
         let value: Shade?
         init(_ value: Shade?) { self.value = value }
     }
-
-    private static let shades = NSMapTable<NSImage, Box>.weakToStrongObjects()
 
     /// The live pin's border with Pinned squares in colour, held by the icon
     /// itself, so a new icon starts afresh and the picture goes with the old
@@ -93,15 +89,12 @@ enum IconBackdrop {
     }
 
     static func entry(for icon: NSImage) -> Border {
-        if let known = objc_getAssociatedObject(icon, &borderKey) as? Border { return known }
+        let key = Unmanaged.passUnretained(Border.self as AnyObject).toOpaque()
+        if let known = objc_getAssociatedObject(icon, key) as? Border { return known }
         let entry = Border()
-        objc_setAssociatedObject(icon, &borderKey, entry, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(icon, key, entry, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return entry
     }
-
-    /// Not a weak-keyed table: that keeps a gone icon's picture until it next
-    /// grows or shrinks.
-    private static var borderKey: UInt8 = 0
 
     /// The border, made once per icon and only while the switch is on: a
     /// 5×5 mesh gradient of the icon's colours, 128×128, row 0 the top.
@@ -123,7 +116,6 @@ enum IconBackdrop {
         case .made(let picture): return picture
         case .making(let running): task = running
         case .idle:
-            bordersMade += 1
             task = Task {
                 let size = icon.size
                 guard size.width > 0, size.height > 0 else { return nil }
@@ -139,14 +131,10 @@ enum IconBackdrop {
         return made
     }
 
-    /// How many borders were started, for the tests.
-    private(set) static var bordersMade = 0
-
     /// The mean relative luminance of its pixels that are more there than
     /// not, drawn at 32×32 (a pinned square's icon on a Retina screen), so
     /// a thin stroke isn't blurred into the grey around it.
     private static func measure(_ icon: NSImage) -> Shade? {
-        measured += 1
         let side = 32
         guard let pixels = pixels(of: icon, width: side, height: side) else { return nil }
         var total = 0.0, weight = 0.0, light = 0.0, darkWeight = 0.0

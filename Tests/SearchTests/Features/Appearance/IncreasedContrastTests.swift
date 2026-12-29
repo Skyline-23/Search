@@ -231,27 +231,29 @@ final class IncreasedContrastTests: WindowTestCase {
         }
         .frame(width: 120, height: 68, alignment: .topLeading)
         let host = try show(view, width: 120, height: 68, dark: false)
-        let before = IconBackdrop.bordersMade
-        func made(_ icon: NSImage) -> Bool {
-            if case .made = IconBackdrop.entry(for: icon).state { return true }
+        func idle(_ icon: NSImage) -> Bool {
+            if case .idle = IconBackdrop.entry(for: icon).state { return true }
             return false
+        }
+        func border(_ icon: NSImage) -> CGImage? {
+            if case .made(let image) = IconBackdrop.entry(for: icon).state { return image }
+            return nil
         }
 
         let parked = try await picture(host, "in-sight-parked")
-        XCTAssertEqual(IconBackdrop.bordersMade, before, "parked and hidden: nothing made")
+        XCTAssertTrue(idle(mapIcon) && idle(columnIcon), "parked and hidden: nothing started")
 
         offset.value = -40
         let coming = try await picture(host, "in-sight-coming")
-        XCTAssertTrue(made(mapIcon))
-        XCTAssertFalse(made(columnIcon))
-        XCTAssertEqual(IconBackdrop.bordersMade, before + 1, "the page coming in, and only it")
+        let first = try XCTUnwrap(border(mapIcon))
+        XCTAssertTrue(idle(columnIcon), "the page coming in, and only it")
         XCTAssertGreaterThan(count(coming, beyond: parked) { self.redness($0) > 0.25 }, 50, "its border drawn before the swipe lands")
 
         offset.value = 0
         side.value = 0
         _ = try await picture(host, nil)
-        XCTAssertTrue(made(columnIcon))
-        XCTAssertEqual(IconBackdrop.bordersMade, before + 2, "the column's own, once it is back")
+        XCTAssertNotNil(border(columnIcon), "the column's own, once it is back")
+        XCTAssertTrue(first === border(mapIcon), "the earlier picture is reused")
     }
 
     /// Hovered, the live square's ground thins and its icon's colours show

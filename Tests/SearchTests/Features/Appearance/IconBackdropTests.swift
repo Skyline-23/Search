@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 import XCTest
 @testable import Search
@@ -187,9 +188,7 @@ final class IconBackdropTests: XCTestCase {
     /// asking at once wait for the same one.
     func testBorderOnlyWhenAsked() async {
         let red = icon(.red)
-        let before = IconBackdrop.bordersMade
         _ = IconBackdrop.kind(for: red, dark: false)
-        XCTAssertEqual(IconBackdrop.bordersMade, before, "the switch off, no border")
         guard case .idle = IconBackdrop.entry(for: red).state else { return XCTFail("made before it was asked for") }
         async let first = IconBackdrop.border(of: red)
         async let second = IconBackdrop.border(of: red)
@@ -197,7 +196,6 @@ final class IconBackdropTests: XCTestCase {
         let again = await IconBackdrop.border(of: red)
         XCTAssertNotNil(a)
         XCTAssertTrue(a === b && b === again, "one picture, made once")
-        XCTAssertEqual(IconBackdrop.bordersMade, before + 1)
         guard case .made(let kept?) = IconBackdrop.entry(for: red).state, kept === a else { return XCTFail("kept") }
     }
 
@@ -212,13 +210,30 @@ final class IconBackdropTests: XCTestCase {
         XCTAssertNil(border)
     }
 
+    /// Count actual pixel reads, including those yielding no usable colour.
+    private final class CountingIcon: NSImage {
+        private let count = OSAllocatedUnfairLock(initialState: 0)
+        var reads: Int { count.withLock { $0 } }
+
+        override func cgImage(forProposedRect rect: UnsafeMutablePointer<NSRect>?,
+                              context: NSGraphicsContext?, hints: [NSImageRep.HintKey: Any]?) -> CGImage? {
+            count.withLock { $0 += 1 }
+            return super.cgImage(forProposedRect: rect, context: context, hints: hints)
+        }
+    }
+
     func testMeasuredOncePerIcon() {
-        let pale = icon(.white)
-        let before = IconBackdrop.measured
-        for dark in [false, true, false, true] { _ = IconBackdrop.kind(for: pale, dark: dark) }
-        XCTAssertEqual(IconBackdrop.measured, before + 1)
-        _ = IconBackdrop.kind(for: icon(.white), dark: false)
-        XCTAssertEqual(IconBackdrop.measured, before + 2, "Another image is measured for itself")
+        let icons = [NSColor.white, .white, .clear].map { colour in
+            CountingIcon(size: NSSize(width: 32, height: 32), flipped: false) { rect in
+                colour.setFill()
+                rect.fill()
+                return true
+            }
+        }
+        for dark in [false, true, false, true] {
+            for icon in icons { _ = IconBackdrop.kind(for: icon, dark: dark) }
+        }
+        XCTAssertEqual(icons.map(\.reads), [1, 1, 1])
     }
 
     /// Drawn as a pinned square draws it: the plate shows round a pale icon
