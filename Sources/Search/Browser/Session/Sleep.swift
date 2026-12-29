@@ -130,8 +130,6 @@ extension Browser {
         }
         source.resume()
         pressure = source
-
-        PageLimit.follow()
     }
 
     /// Every tab that has gone long enough without being looked at, the one
@@ -291,7 +289,7 @@ extension Browser {
         guard prefs.siteNotifications, !tab.shy, let url = tab.address,
               let scheme = url.scheme, let host = url.host(), !host.isEmpty else { return false }
         let site = Browser.origin(scheme, host, url.port ?? 0)
-        return Store.settings.object(forKey: SiteNotifications.key(site)) as? Bool == true
+        return prefs.store.object(forKey: SiteNotifications.key(site)) as? Bool == true
     }
 
     /// What the page is in the middle of that letting it go would cut off:

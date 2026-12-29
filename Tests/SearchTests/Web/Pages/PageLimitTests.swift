@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -8,13 +9,17 @@ import XCTest
 /// until the pages left are under it. What each process holds is made up
 /// here, a hundred megabytes a page; the pages and their processes are real.
 @MainActor
-final class PageLimitTests: XCTestCase {
+final class PageLimitTests: WindowTestCase {
     private var browser: Browser!
     private var other: Browser!
-    private var mine: Set<pid_t> = []
+    private let meter = TestMeter()
+    private var monitor: PageMemory { testWindows.pageServices.memory }
+
+    override func configure(_ app: inout AppDependencies) {
+        app.pages.memory = PageMemoryInput(ticks: meter.ticks, meter: meter)
+    }
+
     private let notifying = SiteNotifications.key("https://notify.example")
-    private let keys = [PageLimit.key, "sleep.limit", "tabs.sleep"]
-    private var saved: [(String, Any?)] = []
 
     override class func setUp() {
         TestWorld.enter()
@@ -24,17 +29,14 @@ final class PageLimitTests: XCTestCase {
     override func setUp() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        keys.forEach(Store.settings.removeObject(forKey:))
-        browser = Browser(record: WindowRecord())
-        other = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
-        Shared.windows.register(other)
+        browser = testWindows.makeWindow(record: WindowRecord())
+        other = testWindows.makeWindow(record: WindowRecord())
+        testWindows.register(browser)
+        testWindows.register(other)
         browser.prefs.sleepsTabs = true
         browser.prefs.siteNotifications = true
         browser.prefs.keepsSitesAwake = false
         browser.prefs.awakeSites = []
-        mine = []
     }
 
     override func tearDown() {
@@ -44,67 +46,10 @@ final class PageLimitTests: XCTestCase {
         browser.prefs.awakeSites = []
         for window in [browser!, other!] {
             window.parked = [:]
-            Shared.windows.discard(window)
+            testWindows.discard(window)
         }
         browser = nil
         other = nil
-        Store.settings.removeObject(forKey: notifying)
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
-    }
-
-    // MARK: - which process goes next
-
-    private let now = Date()
-
-    /// A page of a hundred bytes unless said, used `minutes` ago.
-    private func open(_ pid: pid_t, _ minutes: Double, bytes: UInt64 = 100, kept: Bool = false) -> PageLimit.Page {
-        PageLimit.Page(pid: pid, bytes: bytes, touched: now.addingTimeInterval(-minutes * 60), kept: kept)
-    }
-
-    func testTheOneUsedLongestAgoGoesFirst() {
-        let pages = [open(1, 20), open(2, 90), open(3, 40)]
-        XCTAssertEqual(PageLimit.next(pages, over: 250, now: now), 2)
-        XCTAssertEqual(PageLimit.next(pages, over: 250, tried: [2], now: now), 3, "one that wouldn't sleep is passed over")
-        XCTAssertNil(PageLimit.next(pages, over: 250, tried: [1, 2, 3], now: now), "each is tried once a pass, so a pass ends")
-    }
-
-    func testNothingGoesOnceUnderTheLimit() {
-        let pages = [open(1, 20), open(2, 90)]
-        XCTAssertNil(PageLimit.next(pages, over: 200, now: now), "at the limit isn't past it")
-        XCTAssertEqual(PageLimit.next(pages, over: 199, now: now), 2)
-        XCTAssertNil(PageLimit.next([], over: 0, now: now))
-    }
-
-    func testAProcessCountsOnceHoweverManyPagesShareIt() {
-        let pages = [open(1, 20), open(1, 30), open(1, 40), open(2, 10)]
-        XCTAssertNil(PageLimit.next(pages, over: 200, now: now), "two processes of a hundred, not four pages of a hundred")
-    }
-
-    func testAPageUsedInTheLastFiveMinutesStays() {
-        XCTAssertNil(PageLimit.next([open(1, 4.9)], over: 0, now: now))
-        XCTAssertEqual(PageLimit.next([open(1, 5)], over: 0, now: now), 1)
-    }
-
-    func testAKeptPageStaysAndDoesNotStopTheRest() {
-        let pages = [open(1, 90, bytes: 1000, kept: true), open(2, 20)]
-        XCTAssertEqual(PageLimit.next(pages, over: 500, now: now), 2)
-        XCTAssertNil(PageLimit.next([pages[0]], over: 500, now: now), "over the limit, with nothing left that may sleep")
-    }
-
-    /// Nothing comes back from a process until its last page has gone.
-    func testASharedProcessGoesWholeOrNotAtAll() {
-        XCTAssertEqual(PageLimit.next([open(1, 90), open(1, 60, kept: true), open(2, 20)], over: 100, now: now), 2,
-                       "a page that stays keeps its process: putting the other to sleep would free nothing")
-        XCTAssertEqual(PageLimit.next([open(1, 90), open(1, 2), open(2, 20)], over: 100, now: now), 2,
-                       "so does one used just now")
-        XCTAssertEqual(PageLimit.next([open(1, 90), open(1, 10), open(2, 20)], over: 100, now: now), 2,
-                       "a process was last used when its last page was")
-    }
-
-    func testTheShareOfThisMacsMemory() {
-        XCTAssertNil(PageLimit.off.bytes(of: 16_000))
-        XCTAssertEqual(PageLimit.quarter.bytes(of: 16_000), 4_000)
-        XCTAssertEqual(PageLimit.half.bytes(of: 16_000), 8_000)
     }
 
     // MARK: - a pass
@@ -163,7 +108,7 @@ final class PageLimitTests: XCTestCase {
         await look()
         XCTAssertFalse(stuck.asleep)
         XCTAssertTrue(next.asleep, "given up on after a while, the pass goes on to the one after it")
-        let again = await PageLimit.look(weigh: weigh)
+        let again = await monitor.look()
         XCTAssertTrue(again, "and the next pass runs")
     }
 
@@ -180,7 +125,7 @@ final class PageLimitTests: XCTestCase {
         await look()
         XCTAssertTrue(old.asleep)
         XCTAssertFalse(next.asleep, "the first one's memory was on its way back")
-        withExtendedLifetime(held) {}
+        XCTAssertFalse(testWindows.pageServices.views.contains(held), "the retired page left the live registry")
     }
 
     func testAPinInTheSpaceOnScreenSleepsInItsPlace() async throws {
@@ -209,7 +154,7 @@ final class PageLimitTests: XCTestCase {
         browser.activeID = shown.id
         other.activeID = shownThere.id
         pin.pin = "N"
-        Store.settings.set(true, forKey: notifying)
+        testWindows.preferences.store.set(true, forKey: notifying)
         loud.noisy = true
         browser.prefs.keepsSitesAwake = true
         browser.prefs.awakeSites = ["chosen.example"]
@@ -272,11 +217,10 @@ final class PageLimitTests: XCTestCase {
         let front = try await page(in: browser, 0)
         let old = try await page(in: browser, 90)
         browser.activeID = front.id
-        Store.settings.set(1, forKey: "sleep.limit")
-        var asked = 0
-        let ran = await PageLimit.look { _ in asked += 1; return 100 << 20 }
+        testWindows.preferences.store.set(1, forKey: "sleep.limit")
+        let ran = await monitor.look()
         XCTAssertTrue(ran)
-        XCTAssertEqual(asked, 0, "off, no process is even asked what it holds")
+        XCTAssertEqual(meter.calls, 0, "off, no process is even asked what it holds")
         XCTAssertFalse(old.asleep)
 
         limit(1)
@@ -289,36 +233,39 @@ final class PageLimitTests: XCTestCase {
     }
 
     func testTwoWindowsRunOneCheck() async throws {
-        XCTAssertNil(PageLimit.timer, "off, nothing ticks")
+        XCTAssertEqual(meter.subscriptions, 0, "off, nothing ticks")
         limit(1)
-        let timer = try XCTUnwrap(PageLimit.timer)
+        XCTAssertEqual(meter.subscriptions, 1)
         browser.watchForSleep()
         other.watchForSleep()
-        XCTAssertTrue(PageLimit.timer === timer, "one for the app, not one a window")
+        browser.prefs.pageLimit = .quarter
+        XCTAssertEqual(meter.subscriptions, 1, "one for the app, not one a window")
+        XCTAssertEqual(meter.cancellations, 0)
 
         let front = try await page(in: browser, 0)
         let old = try await page(in: browser, 90)
         browser.activeID = front.id
-        let passes = [1, 2].map { _ in Task { await PageLimit.look(weigh: weigh) } }
+        let passes = [1, 2].map { _ in Task { await self.monitor.look() } }
         var ran: [Bool] = []
         for pass in passes { ran.append(await pass.value) }
         XCTAssertEqual(ran.filter { $0 }.count, 1, "a pass still going isn't joined by another")
         XCTAssertTrue(old.asleep)
 
         browser.prefs.pageLimit = .off
-        XCTAssertNil(PageLimit.timer)
-        XCTAssertFalse(timer.isValid, "turned off, it stops at once")
+        XCTAssertEqual(meter.cancellations, 1, "turned off, it stops at once")
+        limit(1)
+        XCTAssertEqual(meter.subscriptions, 2, "reenabling starts one fresh subscription")
     }
 
     // MARK: - the setting
 
     func testOffByDefault() {
-        XCTAssertEqual(Preferences().pageLimit, .off)
-        XCTAssertNil(Store.settings.object(forKey: PageLimit.key), "nothing written for the default")
-        XCTAssertNil(PageLimit.allowed)
+        XCTAssertEqual(reloadedPreferences().pageLimit, .off)
+        XCTAssertNil(testWindows.preferences.store.object(forKey: PageLimit.key), "nothing written for the default")
+        XCTAssertNil(monitor.allowed)
         browser.prefs.pageLimit = .half
-        XCTAssertEqual(Preferences().pageLimit, .half, "kept")
-        XCTAssertEqual(PageLimit.allowed, ProcessInfo.processInfo.physicalMemory / 2)
+        XCTAssertEqual(reloadedPreferences().pageLimit, .half, "kept")
+        XCTAssertEqual(monitor.allowed, ProcessInfo.processInfo.physicalMemory / 2)
     }
 
     func testFindable() throws {
@@ -336,15 +283,50 @@ final class PageLimitTests: XCTestCase {
     // MARK: -
 
     private func limit(_ megabytes: Int) {
-        Store.settings.set(megabytes, forKey: "sleep.limit")
+        testWindows.preferences.store.set(megabytes, forKey: "sleep.limit")
         browser.prefs.pageLimit = .half
     }
 
-    private func look() async { await PageLimit.look(weigh: weigh) }
+    private func look() async { await monitor.look() }
 
-    /// A hundred megabytes for each page made here, nothing for one an
-    /// earlier test left behind.
-    private func weigh(_ pid: pid_t) -> UInt64 { mine.contains(pid) ? 100 << 20 : 0 }
+    func testAChangeWhileSamplingCannotSleepThePage() async throws {
+        let front = try await page(in: browser, 0)
+        let old = try await page(in: browser, 90)
+        browser.activeID = front.id
+        limit(1)
+        let off = meter.samples.sink { [browser] in browser?.prefs.pageLimit = .off }
+        await look()
+        off.cancel()
+        XCTAssertEqual(meter.calls, 1)
+        XCTAssertFalse(old.asleep)
+    }
+
+    func testOnlyTheApplicationWhoseTimerFiredSamplesItsPages() async throws {
+        let old = try await page(in: browser, 90)
+        let front = try await page(in: browser, 0)
+        browser.activeID = front.id
+        limit(1)
+        let second = TestMeter()
+        let separate = isolatedWindows { app in
+            app.pages.memory = PageMemoryInput(ticks: second.ticks, meter: second)
+        }
+        _ = separate.pageServices
+        separate.preferences.pageLimit = .half
+        second.pulse.send()
+        await Task.yield()
+        XCTAssertFalse(old.asleep)
+        XCTAssertEqual(meter.calls, 0)
+        meter.pulse.send()
+        for _ in 0..<100 where !old.asleep { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(old.asleep)
+        XCTAssertEqual(second.calls, 0, "no pages in the second app")
+        XCTAssertTrue(meter.lastIDs.isSubset(of: meter.mine))
+        XCTAssertEqual(second.cancellations, 0)
+        browser.prefs.pageLimit = .off
+        XCTAssertEqual(second.cancellations, 0)
+        separate.preferences.pageLimit = .off
+        XCTAssertEqual(second.cancellations, 1)
+    }
 
     /// A loaded page in a window's row, last looked at `minutes` ago.
     private func page(in window: Browser, _ minutes: Double, _ url: String = "https://plain.example/", beside opener: Tab? = nil,
@@ -356,7 +338,7 @@ final class PageLimitTests: XCTestCase {
             configuration.processPool = opener.web.configuration.processPool
             configuration.setValue(opener.web, forKey: "relatedWebView")
         }
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         _ = tab.web
         window.prepare(tab)
@@ -368,7 +350,7 @@ final class PageLimitTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         tab.touch(at: Date().addingTimeInterval(-minutes * 60))
         let pid = try XCTUnwrap(WebProcess.id(of: tab.web))
-        XCTAssertEqual(mine.insert(pid).inserted, opener == nil, "a process of its own, or its opener's")
+        XCTAssertEqual(meter.mine.insert(pid).inserted, opener == nil, "a process of its own, or its opener's")
         return tab
     }
 
@@ -390,4 +372,30 @@ final class PageLimitTests: XCTestCase {
         }
         XCTFail("the page never said it held something typed")
     }
+}
+
+@MainActor
+private final class TestMeter: PageMeasuring {
+    let pulse = PassthroughSubject<Void, Never>()
+    let samples = PassthroughSubject<Void, Never>()
+    var mine: Set<pid_t> = []
+    var lastIDs: Set<pid_t> = []
+    var calls = 0
+    var subscriptions = 0
+    var cancellations = 0
+
+    var ticks: AnyPublisher<Void, Never> {
+        pulse.handleEvents(receiveSubscription: { [weak self] _ in self?.subscriptions += 1 },
+                           receiveCancel: { [weak self] in self?.cancellations += 1 })
+            .eraseToAnyPublisher()
+    }
+
+    func footprints(_ ids: Set<pid_t>) async -> [pid_t: UInt64] {
+        calls += 1
+        lastIDs = ids
+        samples.send()
+        return Dictionary(uniqueKeysWithValues: ids.intersection(mine).map { ($0, 100 << 20) })
+    }
+
+    func waitForExit(_ id: pid_t) async {}
 }

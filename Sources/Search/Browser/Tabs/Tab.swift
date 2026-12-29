@@ -3024,6 +3024,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             pausedOcclusion = false
             return
         }
+        // WebKit can hold this view through its closing grace period.
+        // A concurrent memory check must only count the remaining pages.
+        services.views.remove(web)
         services.turns.remove(web)
         InWindowFullScreen.ended(web)
         web.inPictureInPicture = false

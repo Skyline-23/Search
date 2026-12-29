@@ -977,7 +977,6 @@ final class Preferences: ObservableObject {
     @Published var pageLimit: PageLimit {
         didSet {
             store.set(pageLimit.rawValue, forKey: PageLimit.key)
-            environment.apply(.pageLimit)
         }
     }
     /// Pages that save by themselves (Google Docs, Sheets, Slides) sleep

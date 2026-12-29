@@ -9,11 +9,13 @@ import PackageDescription
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
      [.product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
-    ("SearchTabTests", ["Browser/Tabs"], []),
+    ("SearchTabTests", ["Browser/Tabs"],
+     [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
                            "Features/Icons", "Features/SidePanel", "Features/Home"],
      [.product(name: "URLRules", package: "SearchCore")]),
-    ("SearchSessionTests", ["Browser/Session"], []),
+    ("SearchSessionTests", ["Browser/Session"],
+     [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchAddressTests", ["Features/Address", "Features/Find"],
      [.product(name: "HistorySearch", package: "SearchCore")]),
     ("SearchLibraryTests", ["Features/Bookmarks", "Features/History"],
@@ -31,9 +33,11 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchDocumentTests", ["Features/Reading", "Features/Documents", "Features/Screenshots"],
      [.product(name: "MarkdownRendering", package: "SearchCore")]),
     ("SearchMediaTests", ["Features/Media"], []),
-    ("SearchSettingsTests", ["Features/Settings", "Features/Shortcuts"], []),
+    ("SearchSettingsTests", ["Features/Settings", "Features/Shortcuts"],
+     [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["SearchPluginAPI"]),
-    ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"], []),
+    ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
+     [.product(name: "TabPolicy", package: "SearchCore")]),
 ]
 
 let appTests: [Target] = suites.map { suite in
@@ -97,6 +101,7 @@ let package = Package(
                 .product(name: "MarkdownRendering", package: "SearchCore"),
                 .product(name: "URLRules", package: "SearchCore"),
                 .product(name: "HistorySearch", package: "SearchCore"),
+                .product(name: "TabPolicy", package: "SearchCore"),
                 .product(name: "SyncModels", package: "SearchCore"),
                 .product(name: "AutofillRules", package: "SearchCore")
             ],

@@ -11,6 +11,7 @@ struct PageHandlers {
 @MainActor
 struct PageDependencies {
     let connections: any PageConnections
+    var memory: PageMemoryInput
     var loading: PageLoading
     var display: PageDisplay
     let panels: SidePanelPages
@@ -35,6 +36,7 @@ final class PageServices {
     let handlers: PageHandlers
     let directory: ProfileDirectory
     let turns: LoadTurns
+    let memory: PageMemory
     let pace = TabPace()
     let views = NSHashTable<PageView>.weakObjects()
     private(set) lazy var frameRate = FrameRate(views: views, panels: panels, preferences: prefs, power: display.power)
@@ -56,6 +58,7 @@ final class PageServices {
         capture = inputs.capture
         handlers = inputs.handlers
         turns = LoadTurns(settings: prefs.store)
+        memory = PageMemory(windows: windows, prefs: prefs, views: views, input: inputs.memory)
         // A parked site can still write to a store after the window closes.
         // Release it before deleting a space, including a remote deletion.
         erasure = directory.websites.willErase.sink { [weak panels] in panels?.forgetKept() }

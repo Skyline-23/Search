@@ -29,6 +29,7 @@ extension XCTestCase {
         }
         let pages = PageDependencies(
             connections: connections,
+            memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: { dev }),
             display: PageDisplay(appearance: Dusk(settings: store),
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
@@ -131,4 +132,9 @@ struct EmptyPasswords: PasswordAccess, PasswordLibrary {
     func remembered(in space: HTTPAuthSpace) -> Kept? { nil }
     func credential(for space: HTTPAuthSpace) -> HTTPAuthCredential? { nil }
     func submit(_ credential: HTTPAuthCredential, for space: HTTPAuthSpace, remember: Bool, remembered: String?) -> Bool { false }
+}
+
+private struct NoProcessSamples: PageMeasuring {
+    func footprints(_ ids: Set<pid_t>) async -> [pid_t: UInt64] { [:] }
+    func waitForExit(_ id: pid_t) async {}
 }

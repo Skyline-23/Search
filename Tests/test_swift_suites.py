@@ -16,6 +16,12 @@ class SwiftSuitesTests(unittest.TestCase):
                  TESTS / "Features/Address/AddressCommandTests.swift"]
         self.assertEqual(self.plan.select(paths), {"HistorySearchTests", "SearchAddressTests"})
 
+    def test_page_limit_checks_logic_and_the_four_adapters(self):
+        chosen = self.plan.select([CORE / "Sources/TabPolicy/PageLimit.swift"])
+        self.assertEqual(chosen & self.plan.pure, {"TabPolicyTests"})
+        self.assertTrue({"SearchTabTests", "SearchSessionTests", "SearchWebTests", "SearchSettingsTests"} <= chosen)
+        self.assertNotIn("SearchSignInTests", chosen)
+
     def test_reverse_edges_cross_package_and_adapter_boundaries(self):
         chosen = self.plan.select([CORE / "Sources/URLRules/Registrable.swift"])
         self.assertEqual(chosen & self.plan.pure, {"URLRulesTests", "HistorySearchTests", "AutofillRulesTests"})

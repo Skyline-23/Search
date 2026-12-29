@@ -12,6 +12,10 @@ struct LiveApplication: ApplicationSource {
         let preferences = Shared.prefs
         let pages = PageDependencies(
             connections: LivePageConnections(),
+            memory: PageMemoryInput(
+                ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
+                    .autoconnect().map { _ in () }.eraseToAnyPublisher(),
+                meter: ProcessFootprints()),
             loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: { .shared }),
             display: PageDisplay(appearance: .shared, styles: .shared, scripts: .shared,
                                  icons: .shared, articles: ArticleRenderer(),

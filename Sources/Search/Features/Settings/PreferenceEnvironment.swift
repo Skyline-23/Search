@@ -28,7 +28,6 @@ struct PreferenceEnvironment {
         case appearance(Look)
         case spotify(Bool)
         case scrollbars(Bool)
-        case pageLimit
         case stopMIDI
         case screenshots(Bool)
         case cookies(Bool)

@@ -7,7 +7,7 @@ import XCTest
 /// whose site may send notifications; pins in the space on screen stay
 /// awake as before (#569). In a test world of its own, nothing shown.
 @MainActor
-final class PinSleepTests: XCTestCase {
+final class PinSleepTests: WindowTestCase {
     private var browser: Browser!
     private let site = "https://pinned.example"
     private var notifying: String { SiteNotifications.key(site) }
@@ -19,13 +19,13 @@ final class PinSleepTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.siteNotifications = true
-        Store.settings.removeObject(forKey: notifying)
+        testWindows.preferences.store.removeObject(forKey: notifying)
     }
 
     override func tearDown() {
-        Store.settings.removeObject(forKey: notifying)
+        testWindows.preferences.store.removeObject(forKey: notifying)
         browser.parked = [:]
         browser.closeAll()
         browser = nil
@@ -35,7 +35,7 @@ final class PinSleepTests: XCTestCase {
     private func pin(_ url: String) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         _ = tab.web
         tab.pin = "P"
@@ -62,7 +62,7 @@ final class PinSleepTests: XCTestCase {
         browser.insert(here, at: browser.tabs.count)
         XCTAssertNil(browser.awake(because: here, byHand: true))
         XCTAssertEqual(browser.awake(because: here), "pinned")
-        Store.settings.set(true, forKey: notifying)
+        testWindows.preferences.store.set(true, forKey: notifying)
         XCTAssertEqual(browser.awake(because: here, byHand: true), "pinned, and its site may send notifications")
     }
 
@@ -75,20 +75,20 @@ final class PinSleepTests: XCTestCase {
     func testPinWhoseSiteMayNotifyStaysAwake() {
         let away = pin(site + "/inbox")
         park([away])
-        Store.settings.set(true, forKey: notifying)
+        testWindows.preferences.store.set(true, forKey: notifying)
         XCTAssertTrue(browser.mayNotify(away))
         XCTAssertNotNil(browser.awake(because: away))
         // Answered no, or notifications off in Settings: it may sleep.
-        Store.settings.set(false, forKey: notifying)
+        testWindows.preferences.store.set(false, forKey: notifying)
         XCTAssertNil(browser.awake(because: away))
-        Store.settings.set(true, forKey: notifying)
+        testWindows.preferences.store.set(true, forKey: notifying)
         browser.prefs.siteNotifications = false
         XCTAssertFalse(browser.mayNotify(away))
         XCTAssertNil(browser.awake(because: away))
     }
 
     func testAnotherSitesPermissionDoesNotCount() {
-        Store.settings.set(true, forKey: notifying)
+        testWindows.preferences.store.set(true, forKey: notifying)
         let other = pin("https://elsewhere.example")
         park([other])
         XCTAssertNil(browser.awake(because: other))
