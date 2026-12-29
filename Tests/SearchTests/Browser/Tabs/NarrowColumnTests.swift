@@ -622,12 +622,15 @@ final class NarrowColumnTests: XCTestCase {
         // Pictures 40 ms apart until three agree: whatever glide the change
         // set off has ended. A fixed half second per width made these
         // tests the slowest here, and still guessed.
+        // A hidden window can spend its first turns without a drawing.
+        // Empty frames provide no evidence that the buttons have settled.
         var last: [CGFloat] = []
         var still = 0
         for _ in 0..<75 {
             try await Task.sleep(for: .milliseconds(40))
+            host.layoutSubtreeIfNeeded()
             let now = try picture(host, width: width).middles(band)
-            still = now == last ? still + 1 : 0
+            still = !now.isEmpty && now == last ? still + 1 : 0
             last = now
             if still == 2 { return now }
         }
