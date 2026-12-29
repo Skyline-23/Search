@@ -599,7 +599,7 @@ extension Browser {
         // An extension's page shares its process with the extension's
         // worker: its ports to apps on the Mac went with it.
         if #available(macOS 15.4, *), tab.address?.scheme == "chrome-extension", !host.isEmpty {
-            ExtensionNative.processEnded(of: host, end.name)
+            extensionOwner.ports.processEnded(of: extensionOwner.scoped(host), end.name)
         }
         // On screen, either half of a pair: straight back, a reload beats a
         // white page with a button on it — unless it keeps dying (see

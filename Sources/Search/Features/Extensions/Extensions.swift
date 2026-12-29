@@ -92,6 +92,7 @@ final class Extensions: NSObject, ObservableObject {
     private let profiles: ProfileDirectory
     private let storage: any ExtensionStorage
     let popupSurface: ExtensionPopup
+    let ports: ExtensionNative
     private let separateProfiles: Bool
     private let root: URL
 
@@ -277,7 +278,8 @@ final class Extensions: NSObject, ObservableObject {
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
     init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
-         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup) {
+         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch, popup: ExtensionPopup, ports: ExtensionNative) {
+        self.ports = ports
         popupSurface = popup
         self.watch = watch
         _ = Self.registerScheme
@@ -1062,7 +1064,7 @@ final class Extensions: NSObject, ObservableObject {
         sessionRulesSpilled.remove(id)
         loadedAt[id] = nil
         // Its ports read as gone only once WebKit has had a turn.
-        DispatchQueue.main.async { ExtensionNative.stopOrphans() }
+        DispatchQueue.main.async { [weak ports] in ports?.stopOrphans() }
         contexts[id] = nil
         actionsChanged += 1
         // Disable/remove must release resources even when WebKit refuses the
@@ -2995,10 +2997,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             throw ExtensionNative.Refused(why: "Access to native messaging requires the nativeMessaging permission.")
         }
         // The worker running as the port arrives, held while the port is open.
-        let worker = recovery.worker(of: id)
-        try ExtensionNative.connect(port, from: id, scope: scoped(id)) { [weak self] in
-            if let worker { self?.recovery.hold(id, worker: worker) }
-        }
+        try self.ports.connect(port, from: id, scope: scoped(id), recovery: recovery)
     }
 }
 

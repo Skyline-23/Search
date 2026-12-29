@@ -17,7 +17,7 @@ import WebKit
 // refuse one they don't know; that is theirs to decide.
 
 @available(macOS 15.4, *)
-enum ExtensionNative {
+final class ExtensionNative {
     /// Why an app's connection ended (#1122: iCloud Passwords' helper went
     /// after a couple of minutes): the host's name and how, never a message.
     /// `log show --predicate 'subsystem == "com.officecommun.search" AND
@@ -37,19 +37,19 @@ enum ExtensionNative {
     /// hosts are stopped as the ports go. Kept so the log can say so (a
     /// 1Password page that "kept crashing" left only a closed connection
     /// in its app's log).
-    @MainActor static var processEnds: [String: (at: Date, why: String)] = [:]
+    @MainActor private var processEnds: [String: (at: Date, why: String)] = [:]
 
     /// An extension's page has lost its process (see Dialogs.pageProcessEnded).
     @MainActor
-    static func processEnded(of extensionID: String, _ why: String) {
+    func processEnded(of extensionID: String, _ why: String) {
         processEnds[extensionID] = (Date(), why)
-        let held = Live.pipes.values.filter { $0.extensionID == extensionID }.count
-        log.notice("An extension's process ended (\(why, privacy: .public)) with \(held, privacy: .public) port(s) to apps open: they go with it")
+        let held = pipes.values.filter { $0.extensionID == extensionID }.count
+        Self.log.notice("An extension's process ended (\(why, privacy: .public)) with \(held, privacy: .public) port(s) to apps open: they go with it")
     }
 
     /// Why an extension let go of a port, as far as Search can tell.
     @MainActor
-    static func letGoReason(of extensionID: String, _ now: Date = Date()) -> String {
+    func letGoReason(of extensionID: String, _ now: Date = Date()) -> String {
         if let end = processEnds[extensionID], abs(now.timeIntervalSince(end.at)) < 3 {
             return "its process had just ended (\(end.why))"
         }
@@ -123,40 +123,41 @@ enum ExtensionNative {
     /// How often a worker holding a port to an app is kept, and the slack
     /// macOS has to batch it. Together well inside the 30 seconds after
     /// which WebKit unloads an idle worker.
-    private static let holdEvery: TimeInterval = 20, holdSlack: TimeInterval = 5
+    private let holdEvery: TimeInterval = 20, holdSlack: TimeInterval = 5
 
     /// `runtime.connectNative`: run, and keep the two talking until either
     /// end lets go. `hold` keeps the worker that opened the port from going
     /// idle; called now and then for as long as the port is open.
     @MainActor
-    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, scope: String,
-                        hold: @escaping @MainActor () -> Void) throws {
+    func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, scope: String,
+                        recovery: ExtensionWorkerRecovery) throws {
         guard let name = port.applicationIdentifier else { throw Refused(why: "No host named") }
-        let program = try host(name, for: extensionID)
+        let program = try Self.host(name, for: extensionID)
         // A new port is often a worker starting over; the one before may
         // have left its host behind.
         stopOrphans()
         let pipe = HostPipe(program: program, origin: "chrome-extension://\(extensionID)/")
         pipe.name = name
         let started = Date()
-        log.notice("Host \(name, privacy: .public) started for a port")
+        Self.log.notice("Host \(name, privacy: .public) started for a port")
         pipe.diagnostics = pipe.terminations.sink { note in
-            log.notice("Host \(name, privacy: .public) ended: \(note, privacy: .public), \(since(started), privacy: .public) after it started")
+            Self.log.notice("Host \(name, privacy: .public) ended: \(note, privacy: .public), \(Self.since(started), privacy: .public) after it started")
         }
         // Listened to before it runs: a host may answer at once. One that
         // can't run is let go as one that has exited.
-        Live.keep(pipe, for: port, of: scope, name: name, started: started)
+        keep(pipe, for: port, of: scope, name: name, started: started)
         do { try pipe.start() } catch { pipe.stop(); throw error }
-        var beating: Timer?
-        port.messageHandler = { message, _ in
-            guard let message else { return }
+        let key = ObjectIdentifier(pipe)
+        let worker = recovery.worker(of: extensionID)
+        port.messageHandler = { [weak self, weak port, weak recovery] message, _ in
+            guard let self, let port, let message, self.pipes[key] != nil else { return }
             // A worker's shim asking whether the port has arrived (see the
             // shim, after its WebSocket): answered here, never passed on.
             if let asked = message as? [String: Any], let word = asked["__searchNative"] {
                 // The shim's answer to "alive" (below) is only the worker
                 // keeping itself: nothing to say back.
                 guard (word as? String) == "here?" else { return }
-                Live.pipes[ObjectIdentifier(pipe)]?.worker = true
+                self.pipes[key]?.worker = true
                 port.sendMessage(["__searchNative": "here"], completionHandler: nil)
                 // Asked, it is a worker's port, and WebKit unloads a worker
                 // that hasn't posted on a port for two minutes: iCloud
@@ -174,32 +175,36 @@ enum ExtensionNative {
                 // in a day, its host with it, until one start failed and
                 // its popup stayed blank (#2592). So the worker is held as
                 // well, from now on.
-                if beating == nil {
-                    hold()
-                    beating = Timer.scheduledTimer(withTimeInterval: holdEvery, repeats: true) { timer in
-                        guard !port.isDisconnected else { timer.invalidate(); return }
-                        MainActor.assumeIsolated { hold() }
+                if self.pipes[key]?.heartbeat == nil {
+                    if let worker { recovery?.hold(extensionID, worker: worker) }
+                    let timer = Timer.publish(every: self.holdEvery, tolerance: self.holdSlack, on: .main, in: .default)
+                    self.pipes[key]?.heartbeat = timer.autoconnect().sink { [weak self, weak port, weak recovery] _ in
+                        guard let port, !port.isDisconnected else {
+                            self?.pipes[key]?.heartbeat = nil
+                            return
+                        }
+                        if let worker { recovery?.hold(extensionID, worker: worker) }
                         port.sendMessage(["__searchNative": "alive"], completionHandler: nil)
                     }
-                    beating?.tolerance = holdSlack
                 }
                 return
             }
             do { try pipe.write(message) } catch {
-                log.notice("A message to host \(name, privacy: .public) wasn't sent: \(error.localizedDescription, privacy: .public)")
+                Self.log.notice("A message to host \(name, privacy: .public) wasn't sent: \(error.localizedDescription, privacy: .public)")
             }
         }
-        port.disconnectHandler = { error in
+        port.disconnectHandler = { [weak self] error in
             // Said at the default level, as the host's end is: a port the
             // extension lets go a moment after its host started was only
             // in the info log, and the log seemed to say nothing. Said a
             // moment later: WebKit may tell of the port before it tells of
             // the process that took it down.
-            let when = since(started), failed = error != nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                log.notice("Port to \(name, privacy: .public) closed by the extension\(failed ? " with an error" : "", privacy: .public): \(letGoReason(of: extensionID), privacy: .public), \(when, privacy: .public) after its host started; its host is stopped")
+            let when = Self.since(started), failed = error != nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self else { return }
+                Self.log.notice("Port to \(name, privacy: .public) closed by the extension\(failed ? " with an error" : "", privacy: .public): \(self.letGoReason(of: scope), privacy: .public), \(when, privacy: .public) after its host started; its host is stopped")
             }
-            beating?.invalidate()
+            self?.pipes[key]?.heartbeat = nil
             pipe.stop()
         }
     }
@@ -212,10 +217,10 @@ enum ExtensionNative {
     /// hosts of ports that have gone are stopped here; a port still
     /// connected keeps its own.
     @MainActor
-    static func stopOrphans() {
-        let gone = Live.pipes.values.filter { $0.port.isDisconnected }
+    func stopOrphans() {
+        let gone = pipes.values.filter { $0.port.isDisconnected }
         for live in gone {
-            log.notice("Stopping host \(live.name, privacy: .public): its port went unannounced (\(letGoReason(of: live.extensionID), privacy: .public)), \(since(live.started), privacy: .public) after it started")
+            Self.log.notice("Stopping host \(live.name, privacy: .public): its port went unannounced (\(self.letGoReason(of: live.extensionID), privacy: .public)), \(Self.since(live.started), privacy: .public) after it started")
             live.pipe.stop()
         }
     }
@@ -229,10 +234,10 @@ enum ExtensionNative {
     /// whose worker has gone. Only a worker's ports ask "here?" (see the
     /// shim), so its pages' ports are left as they are.
     @MainActor
-    static func stopWorkerHosts(of extensionID: String) {
-        let last = Live.pipes.values.filter { $0.worker && $0.extensionID == extensionID }
+    func stopWorkerHosts(of extensionID: String) {
+        let last = pipes.values.filter { $0.worker && $0.extensionID == extensionID }
         for live in last {
-            log.notice("Stopping host \(live.name, privacy: .public): the extension's worker started again (\(letGoReason(of: extensionID), privacy: .public)), \(since(live.started), privacy: .public) after it started")
+            Self.log.notice("Stopping host \(live.name, privacy: .public): the extension's worker started again (\(self.letGoReason(of: extensionID), privacy: .public)), \(Self.since(live.started), privacy: .public) after it started")
             // Its own disconnect handler would log the port as closed by
             // the extension; said above instead. Its keep-alive timer stops
             // itself once the port reads as disconnected.
@@ -251,37 +256,37 @@ enum ExtensionNative {
 
     /// Hosts that are connected, held until they end.
     @MainActor
-    private enum Live {
-        struct Connection {
-            let pipe: HostPipe
-            let port: WKWebExtension.MessagePort
-            let extensionID: String
-            let name: String
-            let started: Date
-            let observation: AnyCancellable
-            var worker = false
-        }
+    private struct Connection {
+        let pipe: HostPipe
+        let port: WKWebExtension.MessagePort
+        let extensionID: String
+        let name: String
+        let started: Date
+        let observation: AnyCancellable
+        var worker = false
+        var heartbeat: AnyCancellable?
+    }
 
-        static var pipes: [ObjectIdentifier: Connection] = [:]
+    @MainActor private var pipes: [ObjectIdentifier: Connection] = [:]
 
-        static func keep(_ pipe: HostPipe, for port: WKWebExtension.MessagePort, of extensionID: String,
-                         name: String, started: Date) {
-            let id = ObjectIdentifier(pipe)
-            let observation = pipe.events.receive(on: DispatchQueue.main).sink { [weak port] event in
-                switch event {
-                case .message(let message):
-                    // A reply queued before a reload must never reach the
-                    // replacement page (idea 797).
-                    guard let port, !port.isDisconnected else { return }
-                    port.sendMessage(message, completionHandler: nil)
-                case .closed:
-                    if let port, !port.isDisconnected { port.disconnect() }
-                    pipes[id] = nil
-                }
+    @MainActor
+    private func keep(_ pipe: HostPipe, for port: WKWebExtension.MessagePort, of extensionID: String,
+                     name: String, started: Date) {
+        let id = ObjectIdentifier(pipe)
+        let observation = pipe.events.receive(on: DispatchQueue.main).sink { [weak self, weak port] event in
+            switch event {
+            case .message(let message):
+                // A reply queued before a reload must never reach the
+                // replacement page (idea 797).
+                guard let port, !port.isDisconnected else { return }
+                port.sendMessage(message, completionHandler: nil)
+            case .closed:
+                if let port, !port.isDisconnected { port.disconnect() }
+                self?.pipes[id] = nil
             }
-            pipes[id] = Connection(pipe: pipe, port: port, extensionID: extensionID,
-                                   name: name, started: started, observation: observation)
         }
+        pipes[id] = Connection(pipe: pipe, port: port, extensionID: extensionID,
+                               name: name, started: started, observation: observation)
     }
 }
 

@@ -38,22 +38,37 @@ final class ExtensionDirectory: ExtensionCommandSource {
     // Search also runs on macOS 14. The controller class is only available
     // from 15.4, so keep the availability boundary in this one directory.
     private var owners: [UUID: NSObject] = [:]
+    @available(macOS 15.4, *)
+    @MainActor private final class Surfaces: NSObject {
+        let popup: ExtensionPopup
+        let ports = ExtensionNative()
+        init(settings: UserDefaults) {
+            popup = ExtensionPopup(settings: settings)
+        }
+    }
+
     private var surface: NSObject?
 
     /// A single presented popover follows the front profile in this
     /// application. Hover checks must not load a controller or a page.
     var popupIsUp: Bool {
-        if #available(macOS 15.4, *) { return (surface as? ExtensionPopup)?.isUp == true }
+        if #available(macOS 15.4, *) { return (surface as? Surfaces)?.popup.isUp == true }
         return false
     }
 
     @available(macOS 15.4, *)
-    var popup: ExtensionPopup {
-        if let surface = surface as? ExtensionPopup { return surface }
-        let surface = ExtensionPopup(settings: storage.preferences(for: Profile.personalID))
+    private var surfaces: Surfaces {
+        if let surface = surface as? Surfaces { return surface }
+        let surface = Surfaces(settings: storage.preferences(for: Profile.personalID))
         self.surface = surface
         return surface
     }
+
+    @available(macOS 15.4, *)
+    var popup: ExtensionPopup { surfaces.popup }
+
+    @available(macOS 15.4, *)
+    var ports: ExtensionNative { surfaces.ports }
 
     init(windows: Browsers, profiles: ProfileDirectory, storage: any ExtensionStorage) {
         self.windows = windows
@@ -68,7 +83,7 @@ final class ExtensionDirectory: ExtensionCommandSource {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
         let owner = Extensions(profile: id, windows: windows, profiles: profiles,
-                               storage: storage, separate: separate, watch: watch, popup: popup)
+                               storage: storage, separate: separate, watch: watch, popup: popup, ports: ports)
         owners[id] = owner
         return owner
     }

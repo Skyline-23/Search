@@ -11,6 +11,19 @@ import XCTest
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionNativePermissionTests: WindowTestCase {
+    func testAProcessExitIsAttributedToOneExtensionScopeInOneApplication() {
+        let this = testExtensions.ports
+        let other = isolatedWindows().pageServices.extensions.ports
+        XCTAssertFalse(this === other)
+        let scope = testExtensions.scoped("same")
+        let earlier = other.letGoReason(of: scope)
+        this.processEnded(of: scope, "Reloaded")
+        XCTAssertTrue(this.letGoReason(of: scope).contains("Reloaded"))
+        XCTAssertEqual(this.letGoReason(of: "another"), earlier)
+        XCTAssertEqual(other.letGoReason(of: scope), earlier)
+        XCTAssertEqual(this.letGoReason(of: scope, Date().addingTimeInterval(4)), earlier)
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
