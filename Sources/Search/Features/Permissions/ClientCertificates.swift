@@ -43,11 +43,11 @@ struct ClientIdentity {
 final class CertificateAsk {
     let tab: Tab.ID
     let site: String
-    private var replies: [(URLSession.AuthChallengeDisposition, URLCredential?) -> Void]
+    private var replies: [AuthenticationReply]
     /// The sheet, once it is up, so a tab going away can take it down.
     weak var alert: NSAlert?
 
-    init(tab: Tab.ID, site: String, reply: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    init(tab: Tab.ID, site: String, reply: AuthenticationReply) {
         self.tab = tab
         self.site = site
         self.replies = [reply]
@@ -55,14 +55,14 @@ final class CertificateAsk {
 
     var open: Bool { !replies.isEmpty }
 
-    func join(_ reply: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    func join(_ reply: AuthenticationReply) {
         replies.append(reply)
     }
 
     func answer(_ disposition: URLSession.AuthChallengeDisposition, _ credential: URLCredential? = nil) {
         let waiting = replies
         replies = []
-        waiting.forEach { $0(disposition, credential) }
+        waiting.forEach { $0.answer(disposition, credential) }
     }
 
     /// Let go without a choice: nothing is sent.
@@ -74,10 +74,6 @@ final class CertificateAsk {
         }
     }
 
-    deinit {
-        let waiting = replies
-        waiting.forEach { $0(.useCredential, nil) }
-    }
 }
 
 enum ClientCertificates {
@@ -200,17 +196,17 @@ extension Browser {
     func clientCertificate(
         _ webView: WKWebView,
         _ challenge: URLAuthenticationChallenge,
-        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        _ reply: AuthenticationReply
     ) {
         let space = challenge.protectionSpace
         // Nothing that isn't one of your tabs' pages answers as you.
         guard let tab = certificateTab(for: webView) else {
-            return completionHandler(.useCredential, nil)
+            return reply.answer(.useCredential, nil)
         }
         // A coding agent's tab never answers as you.
         if tab.agent {
             AgentControl.log.notice("a client certificate asked for in an agent's tab was refused")
-            return completionHandler(.useCredential, nil)
+            return reply.answer(.useCredential, nil)
         }
         let issuers = space.distinguishedNames
         let site = ClientCertificates.site(space)
@@ -219,28 +215,28 @@ extension Browser {
 
         // Yours, set for this site in Keychain Access: no question, as in Safari.
         if let preferred = ClientCertificates.preferred(for: space, issuers: issuers) {
-            return completionHandler(.useCredential, ClientCertificates.credential(preferred))
+            return reply.answer(.useCredential, ClientCertificates.credential(preferred))
         }
         let found = ClientCertificates.matching(issuers)
-        guard !found.isEmpty else { return completionHandler(.performDefaultHandling, nil) }
+        guard !found.isEmpty else { return reply.answer(.performDefaultHandling, nil) }
 
         // Chosen for this site earlier this launch — a private tab: in that
         // tab — and still one it takes.
         let earlier = remembers ? ClientCertificates.chosen[key] : ClientCertificates.chosenInPrivate[tab.id]?[site]
         if let earlier, found.contains(where: { $0.same(as: earlier) }) {
-            return completionHandler(.useCredential, ClientCertificates.credential(earlier))
+            return reply.answer(.useCredential, ClientCertificates.credential(earlier))
         }
         // Cancelled on this page already: nothing more on it asks again,
         // from that site or any other.
         if prompts.certificateDeclined.contains(tab.id) {
-            return completionHandler(.useCredential, nil)
+            return reply.answer(.useCredential, nil)
         }
         // One question per tab at a time. The same site again waits for the
         // same answer; another site gets nothing rather than a second sheet.
         if let asking = prompts.certificateAsks.first(where: { $0.tab == tab.id && $0.open }) {
-            return asking.site == site ? asking.join(completionHandler) : completionHandler(.useCredential, nil)
+            return asking.site == site ? asking.join(reply) : reply.answer(.useCredential, nil)
         }
-        let question = CertificateAsk(tab: tab.id, site: site, reply: completionHandler)
+        let question = CertificateAsk(tab: tab.id, site: site, reply: reply)
         prompts.certificateAsks.append(question)
         let tabID = tab.id
         // nil: nothing sent; `refused` when it was you who said no.

@@ -340,18 +340,23 @@ extension Browser {
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         let space = challenge.protectionSpace
+        let missing: URLSession.AuthChallengeDisposition =
+            space.authenticationMethod == NSURLAuthenticationMethodClientCertificate ? .useCredential : .cancelAuthenticationChallenge
+        let reply = AuthenticationReply(dismissed: (missing, nil)) { replies in
+            replies.sink { disposition, credential in completionHandler(disposition, credential) }
+        }
         switch space.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
-            trust(webView, challenge, completionHandler)
+            trust(webView, challenge, reply)
         case NSURLAuthenticationMethodHTTPBasic,
              NSURLAuthenticationMethodHTTPDigest,
              NSURLAuthenticationMethodNTLM:
-            signIn(webView, challenge, completionHandler)
+            signIn(webView, challenge, reply)
         case NSURLAuthenticationMethodClientCertificate:
             // Page loads and what they pull in alike (ClientCertificates.swift).
-            clientCertificate(webView, challenge, completionHandler)
+            clientCertificate(webView, challenge, reply)
         default:
-            completionHandler(.performDefaultHandling, nil)
+            reply.answer(.performDefaultHandling)
         }
     }
 
@@ -365,10 +370,10 @@ extension Browser {
     private func trust(
         _ webView: WKWebView,
         _ challenge: URLAuthenticationChallenge,
-        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        _ reply: AuthenticationReply
     ) {
         guard let trust = challenge.protectionSpace.serverTrust else {
-            completionHandler(.performDefaultHandling, nil)
+            reply.answer(.performDefaultHandling)
             return
         }
         // Checked away from the main thread: the check may go to the network
@@ -376,9 +381,9 @@ extension Browser {
         // like Gmail or YouTube opens dozens of connections as it loads, each
         // one asking. On the main thread every wait was the window's.
         Dialogs.evaluate(trust) { [weak self] trusted in
-            if trusted { return completionHandler(.performDefaultHandling, nil) }
-            guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
-            self.untrusted(webView, challenge, trust, completionHandler)
+            if trusted { return reply.answer(.performDefaultHandling) }
+            guard let self else { return reply.answer(.cancelAuthenticationChallenge) }
+            self.untrusted(webView, challenge, trust, reply)
         }
     }
 
@@ -387,14 +392,14 @@ extension Browser {
         _ webView: WKWebView,
         _ challenge: URLAuthenticationChallenge,
         _ trust: SecTrust,
-        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        _ reply: AuthenticationReply
     ) {
         let host = challenge.protectionSpace.host.lowercased()
         // The exact certificate that was shown, not the site: another bad one
         // on the same name asks again.
         let excuse = Dialogs.excuse(host, trust)
         if Dialogs.isLoopback(host) || Dialogs.excused.contains(excuse) {
-            completionHandler(.useCredential, URLCredential(trust: trust))
+            reply.answer(.useCredential, URLCredential(trust: trust))
             return
         }
         // A picture, a script, a font from a site with a bad certificate is
@@ -402,7 +407,7 @@ extension Browser {
         guard let tab = tab(for: webView),
               (tab.address?.host() ?? tab.pending?.host())?.lowercased() == host
         else {
-            completionHandler(.performDefaultHandling, nil)
+            reply.answer(.performDefaultHandling)
             return
         }
         // One question for all the page's connections meeting this
@@ -411,9 +416,9 @@ extension Browser {
         let asker = tab.id
         let asks = TrustAnswers.shared.join(excuse, tab: asker) { ok in
             if ok {
-                completionHandler(.useCredential, URLCredential(trust: trust))
+                reply.answer(.useCredential, URLCredential(trust: trust))
             } else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
+                reply.answer(.cancelAuthenticationChallenge)
             }
         }
         guard asks else { return }
@@ -467,10 +472,10 @@ extension Browser {
     private func signIn(
         _ webView: WKWebView,
         _ challenge: URLAuthenticationChallenge,
-        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        _ reply: AuthenticationReply
     ) {
         guard challenge.previousFailureCount < 2 else {
-            completionHandler(.cancelAuthenticationChallenge, nil)
+            reply.answer(.cancelAuthenticationChallenge)
             return
         }
         // A tab behind yours asking for a name and a password would put the
@@ -478,16 +483,16 @@ extension Browser {
         // that page's. It waits for its own tab, as a page's questions do.
         ask(from: webView) { actions in
             actions.sink { [weak self] action in
-                guard action == .present else { return completionHandler(.cancelAuthenticationChallenge, nil) }
-                guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+                guard action == .present else { return reply.answer(.cancelAuthenticationChallenge) }
+                guard let self else { return reply.answer(.cancelAuthenticationChallenge) }
                 let key = self.httpAuthSpace(for: webView, challenge: challenge)
                 let kept = key.flatMap { self.signIn.library.remembered(in: $0) }
                 let fill: (Bool) -> Void = { [weak self] allowed in
                     guard let self, self.httpAuthSpace(for: webView, challenge: challenge) == key else {
-                        return completionHandler(.cancelAuthenticationChallenge, nil)
+                        return reply.answer(.cancelAuthenticationChallenge)
                     }
                     let saved = allowed ? key.flatMap { self.signIn.library.credential(for: $0) } : nil
-                    self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, completionHandler)
+                    self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, reply)
                 }
                 if kept != nil, self.prefs.asksBeforeFilling {
                     // WebKit still needs an answer if the window closes during
@@ -495,7 +500,7 @@ extension Browser {
                     let approval = self.signIn.passwords.ask(challenge.protectionSpace.host, false)
                     Task { @MainActor in
                         for await allowed in approval.values { return fill(allowed) }
-                        completionHandler(.cancelAuthenticationChallenge, nil)
+                        reply.answer(.cancelAuthenticationChallenge)
                     }
                 } else {
                     fill(true)
@@ -520,7 +525,7 @@ extension Browser {
         _ challenge: URLAuthenticationChallenge,
         saved: HTTPAuthCredential?,
         rememberedUser: String?,
-        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        _ reply: AuthenticationReply
     ) {
         let key = httpAuthSpace(for: webView, challenge: challenge)
         let prompt = HTTPAuthPrompt(space: challenge.protectionSpace, failures: challenge.previousFailureCount, canRemember: key != nil)
@@ -535,7 +540,7 @@ extension Browser {
         }
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
             guard answer == .alertFirstButtonReturn else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
+                reply.answer(.cancelAuthenticationChallenge)
                 return
             }
             let credential = prompt.credential
@@ -547,7 +552,7 @@ extension Browser {
                     self.announce("The keychain couldn't update this sign-in. It will be used for this session.")
                 }
             }
-            completionHandler(.useCredential, credential.credential)
+            reply.answer(.useCredential, credential.credential)
         }
         if Store.testing, let answer = HTTPAuthPrompt.answerInTest {
             answer(prompt, finish)
