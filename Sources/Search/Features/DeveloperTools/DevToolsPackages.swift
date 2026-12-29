@@ -948,6 +948,7 @@ struct DevToolsStage: ViewModifier {
 /// Each package the feed offers or that is installed: what it is, what it
 /// adds over Web Inspector, its size and version, and what to do with it.
 struct DevToolsPackageList: View {
+    let updater: Updater
     @ObservedObject var packages = DevToolsPackages.shared
 
     var body: some View {
@@ -1006,9 +1007,9 @@ struct DevToolsPackageList: View {
                 }
             }
         case .removedLoaded:
-            Line(offer.name, "Removed. Restart Search to unload it.") { Pill("Restart") { Updater.shared.relaunch() } }
+            Line(offer.name, "Removed. Restart Search to unload it.") { Pill("Restart") { updater.relaunch() } }
         case .updatedLoaded:
-            Line(offer.name, "Updated. Restart Search to use the new version.") { Pill("Restart") { Updater.shared.relaunch() } }
+            Line(offer.name, "Updated. Restart Search to use the new version.") { Pill("Restart") { updater.relaunch() } }
         case .idle:
             Line(offer.name + (installed.map { " \($0.offer.display)" } ?? ""), "\(offer.summary)\(adds)\n\(version)") {
                 HStack(spacing: 6) {

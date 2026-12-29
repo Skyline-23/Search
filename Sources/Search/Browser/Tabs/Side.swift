@@ -20,7 +20,7 @@ struct SideBar: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject private var agents: AgentControl
-    @ObservedObject private var updater = Updater.shared
+    @ObservedObject private var updater: Updater
     @ObservedObject private var spotify = SpotifyPlayer.shared
     @Environment(\.colorScheme) private var colourScheme
     /// On the window's ground, beside the page's card (see CardEdge): the
@@ -71,6 +71,7 @@ struct SideBar: View {
          edges: HeldEdges? = nil, pointer: ColumnPointer? = nil) {
         self.browser = browser
         self.prefs = prefs
+        updater = browser.windows.updater
         self.onFrame = onFrame
         self.corner = corner
         self.edges = edges
@@ -578,11 +579,11 @@ struct SideBar: View {
                     Group {
                         if icons {
                             HStack(spacing: 0) {
-                                UpdateNoticeTile(prefs: prefs)
+                                UpdateNoticeTile(prefs: prefs, updater: updater)
                                 if titled { Spacer(minLength: 0) }
                             }
                         } else {
-                            UpdateNoticeRow(prefs: prefs)
+                            UpdateNoticeRow(prefs: prefs, updater: updater)
                         }
                     }
                     .padding(.horizontal, 10)

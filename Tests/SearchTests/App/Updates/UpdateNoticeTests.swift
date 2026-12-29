@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -23,7 +24,6 @@ final class UpdateNoticeTests: WindowTestCase {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
         restore?()
-        Updater.shared.setStageForTest(.none)
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(200))
@@ -33,6 +33,39 @@ final class UpdateNoticeTests: WindowTestCase {
     private func release(_ build: Int) -> Updater.Release {
         Updater.Release(version: "9.\(build)", build: build, archive: URL(fileURLWithPath: "/dev/null"),
                         dmg: URL(fileURLWithPath: "/dev/null"), sha256: nil, notes: nil, minimumSystemVersion: nil)
+    }
+
+    func testUpdateChecksDeliverOnlyToTheirOwnApplication() async throws {
+        struct Fixture: UpdateSource {
+            let release: Updater.Release
+            func latest() async -> Updater.Bulletin? {
+                Updater.Bulletin(release: release, engine: nil, packages: [])
+            }
+        }
+        let a = isolatedApplication(), b = isolatedApplication()
+        let next = release(Updater.build + 1)
+        a.defaults.set(false, forKey: Updater.installKey)
+        let first = Updater(settings: a.defaults, source: Fixture(release: next))
+        let second = b.updater
+        let finished = expectation(description: "Checked exactly once")
+        var lines = [String]()
+        var subscriptions = Set<AnyCancellable>()
+        first.messages.sink { lines.append($0) }.store(in: &subscriptions)
+        second.messages.sink { _ in XCTFail("Notice sent to the other application") }.store(in: &subscriptions)
+        second.bulletins.sink { _ in XCTFail("Offers sent to the other application") }.store(in: &subscriptions)
+        first.check().sink(receiveCompletion: { _ in finished.fulfill() }, receiveValue: { result in
+            XCTAssertEqual(result, next)
+        }).store(in: &subscriptions)
+        first.check().sink { _ in XCTFail("A busy check must not inherit another reply") }.store(in: &subscriptions)
+        await fulfillment(of: [finished], timeout: 2)
+        XCTAssertEqual(lines.count, 1)
+        guard case .waiting(let offered) = first.stage else { return XCTFail("Expected the manual install offer") }
+        XCTAssertEqual(offered, next)
+        guard case .none = second.stage else { return XCTFail("Other application changed") }
+        XCTAssertNotNil(a.defaults.object(forKey: "update.checked"))
+        XCTAssertNil(b.defaults.object(forKey: "update.checked"))
+        XCTAssertNil(second.lastChecked)
+        withExtendedLifetime(subscriptions) {}
     }
 
     func testWhatShowsForEachStage() {
@@ -71,7 +104,7 @@ final class UpdateNoticeTests: WindowTestCase {
         prefs.sidePosition = .left
         prefs.showsUpdateReady = true
         prefs.updateHiddenBuild = 0
-        let updater = Updater.shared
+        let updater = testWindows.updater
 
         let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
@@ -159,7 +192,7 @@ final class UpdateNoticeTests: WindowTestCase {
         prefs.sidebar = true
         prefs.addressLine = false
         prefs.stripHelm = false
-        let updater = Updater.shared
+        let updater = testWindows.updater
         XCTAssertFalse(reloadedPreferences().stripHelm, "off unless turned on")
 
         let browser = testWindows.makeWindow(record: WindowRecord())

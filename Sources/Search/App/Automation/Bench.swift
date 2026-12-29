@@ -6340,7 +6340,7 @@ final class Bench {
             // The updater, for a test run pointed at its own feed: `check`
             // is the menu's Check for Updates…, `disk` the Download button.
             guard Store.testing else { answer(["error": "update only works on a --test run"]); return }
-            let updater = Updater.shared
+            let updater = browser.windows.updater
             switch request["action"] as? String {
             case "check": updater.checkByHand()
             case "disk": updater.openDisk()
@@ -6362,7 +6362,7 @@ final class Bench {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 answer(["stage": String(describing: updater.stage), "checking": updater.checking,
-                        "disk": Updater.diskVerdict, "fetchingDisk": updater.fetchingDisk])
+                        "disk": updater.diskVerdict, "fetchingDisk": updater.fetchingDisk])
             }
 
         case "consent":

@@ -45,10 +45,10 @@ enum UpdateNotice {
     static func button(_ kind: Kind) -> String { kind == .ready ? "Restart" : "Install" }
 
     @MainActor
-    static func act(_ kind: Kind) {
+    static func act(_ kind: Kind, with updater: Updater) {
         switch kind {
-        case .ready: Updater.shared.relaunch()
-        case .waiting: Updater.shared.install()
+        case .ready: updater.relaunch()
+        case .waiting: updater.install()
         }
     }
 }
@@ -59,7 +59,7 @@ enum UpdateNotice {
 struct UpdateNoticeRow: View {
     @Environment(\.greys) private var greys
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var updater = Updater.shared
+    @ObservedObject var updater: Updater
 
     @State private var hovering = false
 
@@ -90,7 +90,7 @@ struct UpdateNoticeRow: View {
                     UpdateNoticeCross { prefs.updateHiddenBuild = shown.build }
                         .transition(.opacity)
                 }
-                CardButton(title: UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind) }
+                CardButton(title: UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind, with: updater) }
             }
             .padding(.leading, 10)
             .padding(.trailing, 6)
@@ -107,7 +107,7 @@ struct UpdateNoticeRow: View {
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onHover { hovering = $0 }
             .contextMenu {
-                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind) }
+                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind, with: updater) }
                 Button("Hide") { prefs.updateHiddenBuild = shown.build }
             }
             .help(shown.kind == .ready
@@ -134,13 +134,13 @@ struct UpdateNoticeRow: View {
 struct UpdateNoticeTile: View {
     @Environment(\.greys) private var greys
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var updater = Updater.shared
+    @ObservedObject var updater: Updater
 
     @State private var hovering = false
 
     var body: some View {
         if let shown = UpdateNotice.shown(updater, prefs) {
-            Button { UpdateNotice.act(shown.kind) } label: {
+            Button { UpdateNotice.act(shown.kind, with: updater) } label: {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(hovering ? Palette.ink : Palette.ink.opacity(0.75))
@@ -159,7 +159,7 @@ struct UpdateNoticeTile: View {
             .focusable(false)
             .onHover { hovering = $0 }
             .contextMenu {
-                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind) }
+                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind, with: updater) }
                 Button("Hide") { prefs.updateHiddenBuild = shown.build }
             }
             .help(shown.kind == .ready
@@ -175,13 +175,13 @@ struct UpdateNoticeTile: View {
 /// the click Restart (or Install), Hide on a right-click.
 struct UpdateNoticePill: View {
     @ObservedObject var prefs: Preferences
-    @ObservedObject private var updater = Updater.shared
+    @ObservedObject var updater: Updater
 
     @State private var hovering = false
 
     var body: some View {
         if let shown = UpdateNotice.shown(updater, prefs) {
-            Button { UpdateNotice.act(shown.kind) } label: {
+            Button { UpdateNotice.act(shown.kind, with: updater) } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: 10, weight: .medium))
@@ -201,7 +201,7 @@ struct UpdateNoticePill: View {
             .focusable(false)
             .onHover { hovering = $0 }
             .contextMenu {
-                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind) }
+                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind, with: updater) }
                 Button("Hide") { prefs.updateHiddenBuild = shown.build }
             }
             .help(shown.kind == .ready

@@ -55,7 +55,6 @@ final class AgentCardTests: WindowTestCase {
         for browser in browsers { browser.closeAll() }
         restore?()
         browsers.first?.automation.agents.showForTest(nil)
-        Updater.shared.setStageForTest(.none)
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(200))
@@ -92,7 +91,7 @@ final class AgentCardTests: WindowTestCase {
         prefs.showsUpdateReady = true
         prefs.updateHiddenBuild = 0
         let browser = testWindows.makeWindow(record: WindowRecord())
-        let updater = Updater.shared, agents = browser.automation.agents
+        let updater = testWindows.updater, agents = browser.automation.agents
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false

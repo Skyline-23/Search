@@ -14,6 +14,19 @@ final class LiveApplication: ApplicationSource {
     private let sync = SyncEnvironment.application
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
+    private var updateNotices: AnyCancellable?
+    private var addOns: AnyCancellable?
+    private(set) lazy var updater: Updater = {
+        let updater = Updater(settings: settings, source: SignedUpdates())
+        addOns = updater.bulletins.sink { bulletin in
+            if let offer = bulletin.engine {
+                AIEngine.shared.offered = offer
+                AIEngine.shared.refreshState()
+            }
+            DevToolsPackages.shared.offered = bulletin.packages
+        }
+        return updater
+    }()
     private lazy var agentAccess = AgentAccess(folder: folder.appendingPathComponent("Agent"),
                                                vault: KeychainVault.agents)
     private(set) lazy var shortcuts = ShortcutStore(settings: settings)
@@ -88,7 +101,7 @@ final class LiveApplication: ApplicationSource {
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )
         return AppDependencies(
-            preferences: preferences, directory: directory, agentAccess: agentAccess,
+            updater: updater, preferences: preferences, directory: directory, agentAccess: agentAccess,
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
@@ -101,11 +114,11 @@ final class LiveApplication: ApplicationSource {
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
             search: ApplicationSearch(devices: windows.synchronization),
             sync: sync,
-            launch: FirstWindow.production()
+            launch: FirstWindow.production(self)
         )
     }
 
-    fileprivate static func startServices(_ window: Browser) {
+    fileprivate func startServices(_ window: Browser) {
         let prefs = window.prefs
         window.directory.seedHistories(settings: window.defaults)
         window.pageServices.loading.shield.enabled = prefs.shielded
@@ -125,8 +138,8 @@ final class LiveApplication: ApplicationSource {
         }
         window.welcoming = !prefs.welcomed
         window.newsShowing = WhatsNew.due(prefs: prefs, welcoming: window.welcoming)
-        // Once a day, quietly: is there a newer one?
-        Updater.shared.checkIfDue { [weak window] line in window?.announce(line) }
+        updateNotices = updater.messages.sink { [weak window] line in window?.announce(line) }
+        updater.start()
         // With your other Macs, if that is on (see Sync.swift).
         window.windows.synchronization.folder.start()
         // With iCloud, if that is on instead (see ICloudSync.swift).
@@ -150,9 +163,9 @@ final class FirstWindow {
 
     var first: AnyPublisher<Browser, Never> { openings.eraseToAnyPublisher() }
 
-    static func production() -> FirstWindow {
+    static func production(_ owner: LiveApplication) -> FirstWindow {
         let opening = FirstWindow()
-        opening.services = opening.first.sink { LiveApplication.startServices($0) }
+        opening.services = opening.first.sink { [weak owner] in owner?.startServices($0) }
         return opening
     }
 

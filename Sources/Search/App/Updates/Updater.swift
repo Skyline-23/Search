@@ -28,7 +28,26 @@ import Security
 
 @MainActor
 final class Updater: ObservableObject {
-    static let shared = Updater()
+    struct Bulletin {
+        let release: Release
+        let engine: AIEngine.Offer?
+        let packages: [DevToolsOffer]
+    }
+
+    private let settings: UserDefaults
+    private let source: any UpdateSource
+    private let lines = PassthroughSubject<String, Never>()
+    private let checked = PassthroughSubject<Bulletin, Never>()
+    private var termination: AnyCancellable?
+    private var clock: AnyCancellable?
+
+    var messages: AnyPublisher<String, Never> { lines.eraseToAnyPublisher() }
+    var bulletins: AnyPublisher<Bulletin, Never> { checked.eraseToAnyPublisher() }
+
+    init(settings: UserDefaults, source: any UpdateSource) {
+        self.settings = settings
+        self.source = source
+    }
 
     /// Where the file lives. SEARCH_FEED, for a test run, points somewhere
     /// else — and is the only way plain http is accepted, so a build that
@@ -117,42 +136,24 @@ final class Updater: ObservableObject {
     private var lastKey: String { "update.checked" }
     nonisolated static let installKey = "update.install"
     /// Settings › About › Install updates on its own. On unless switched off.
-    private var installsOnItsOwn: Bool { Store.settings.object(forKey: Updater.installKey) as? Bool ?? true }
-    /// Where a line goes when there is one to say, handed over at launch.
-    private var say: ((String) -> Void)?
+    private var installsOnItsOwn: Bool { settings.object(forKey: Updater.installKey) as? Bool ?? true }
 
-    private init() {
-        // The bundle a swap set aside goes once this process is done with
-        // it — see Swap.sweep for why not sooner.
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { _ in Swap.sweep() }
-    }
-
-    /// At launch, then every hour, quietly. A test run, pointed at its own feed,
-    /// checks every time.
-    func checkIfDue(then say: @escaping (String) -> Void) {
-        self.say = say
+    /// Start only once, after the first window is ready for announcements.
+    func start() {
+        guard clock == nil else { return }
         Swap.sweep()
-        // And again every hour for as long as the app is up — a browser that
-        // is left open for a week would otherwise never look.
-        if clock == nil {
-            clock = Timer.scheduledTimer(withTimeInterval: 60 * 60, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkIfDue() }
-            }
-            clock?.tolerance = 60 * 5
-        }
-        // At every launch, whenever the last look was.
-        check { _ in }
+        termination = NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+            .sink { _ in Swap.sweep() }
+        clock = Timer.publish(every: 60 * 60, tolerance: 60 * 5, on: .main, in: .default)
+            .autoconnect().sink { [weak self] _ in self?.checkIfDue() }
+        check()
     }
-
-    private var clock: Timer?
 
     /// Every hour, give or take the clock's tolerance: one small signed file.
     private func checkIfDue() {
-        let last = Store.settings.object(forKey: lastKey) as? Date ?? .distantPast
+        let last = settings.object(forKey: lastKey) as? Date ?? .distantPast
         guard Updater.overridden || Date().timeIntervalSince(last) > 60 * 50 else { return }
-        check { _ in }
+        check()
     }
 
     /// Search › Check for Updates…: the result is said in the line at the
@@ -160,40 +161,40 @@ final class Updater: ObservableObject {
     func checkByHand() {
         switch stage {
         case .ready(let next):
-            say?("Search \(next.version) is ready — relaunch to use it")
+            lines.send("Search \(next.version) is ready — relaunch to use it")
             return
         case .fetching(let next):
-            say?("Search \(next.version) is downloading…")
+            lines.send("Search \(next.version) is downloading…")
             return
         default: break
         }
         guard !checking else { return }
-        say?("Checking for updates…")
-        check(byHand: true) { [weak self] found in
-            guard let self else { return }
-            if found == nil { self.say?("Search is up to date"); return }
-            // The waiting branch or `take` announces the next state afterward.
-        }
+        lines.send("Checking for updates…")
+        check(byHand: true)
     }
 
-    /// Now, because somebody asked. `done` gets the newer build the feed
-    /// names, or nil when this is the latest; what becomes of it after that
-    /// is said through the line handed to `checkIfDue`.
-    func check(byHand: Bool = false, then done: @escaping (Release?) -> Void) {
-        guard !checking else { return }
+    /// A caller can observe its own check without replacing the notice
+    /// destination or consuming an earlier request's answer.
+    @discardableResult
+    func check(byHand: Bool = false) -> AnyPublisher<Release?, Never> {
+        guard !checking else { return Empty().eraseToAnyPublisher() }
         checking = true
-        Task { [weak self] in
-            let found = await Updater.fetch()
+        let reply = PassthroughSubject<Release?, Never>()
+        Task { [weak self, source] in
+            defer { reply.send(completion: .finished) }
+            let bulletin = await source.latest()
             guard let self else { return }
+            if let bulletin { checked.send(bulletin) }
             checking = false
             lastChecked = Date()
-            Store.settings.set(Date(), forKey: lastKey)
-            guard let found, found.build > Updater.build, found.runsHere else {
+            settings.set(Date(), forKey: lastKey)
+            guard let found = bulletin?.release, found.build > Updater.build, found.runsHere else {
                 stage = Updater.nothingNewer(after: stage)
-                done(nil)
+                if byHand { lines.send("Search is up to date") }
+                reply.send(nil)
                 return
             }
-            done(found)
+            reply.send(found)
             guard !installsOnItsOwn else {
                 // An update that failed to go in after its download isn't
                 // fetched again at every hourly look: once a day at most,
@@ -214,9 +215,10 @@ final class Updater: ObservableObject {
             case .waiting(let known) where known == found: break
             case .none, .offered, .waiting:
                 stage = .waiting(found)
-                say?("Search \(found.version) is out — choose Install Update in the Search menu")
+                lines.send("Search \(found.version) is out — choose Install Update in the Search menu")
             }
         }
+        return reply.eraseToAnyPublisher()
     }
 
     /// The build that last failed to go in after its download, and when.
@@ -228,10 +230,10 @@ final class Updater: ObservableObject {
     typealias Failure = (build: Int, sha: String?, at: Date, count: Int)
 
     private var failedInstall: Failure? {
-        guard let build = Store.settings.object(forKey: Updater.failedBuildKey) as? Int,
-              let at = Store.settings.object(forKey: Updater.failedAtKey) as? Date else { return nil }
-        let sha = (Store.settings.string(forKey: Updater.failedShaKey)).flatMap { $0.isEmpty ? nil : $0 }
-        return (build, sha, at, max(1, Store.settings.integer(forKey: Updater.failedCountKey)))
+        guard let build = settings.object(forKey: Updater.failedBuildKey) as? Int,
+              let at = settings.object(forKey: Updater.failedAtKey) as? Date else { return nil }
+        let sha = (settings.string(forKey: Updater.failedShaKey)).flatMap { $0.isEmpty ? nil : $0 }
+        return (build, sha, at, max(1, settings.integer(forKey: Updater.failedCountKey)))
     }
 
     /// Whether an hourly look fetches this update on its own: always,
@@ -264,12 +266,12 @@ final class Updater: ObservableObject {
     /// hash is the signed feed's and its signature is Office Commun's.
     @Published private(set) var fetchingDisk = false
     /// What a test run decided about a disk image, for the bench.
-    static var diskVerdict = ""
+    private(set) var diskVerdict = ""
 
     func openDisk() {
         guard case .offered(let release) = stage, !fetchingDisk else { return }
         fetchingDisk = true
-        say?("Downloading Search \(release.version)…")
+        lines.send("Downloading Search \(release.version)…")
         Task.detached(priority: .utility) {
             let result: Result<URL, Error>
             do { result = .success(try await Swap.disk(release)) } catch { result = .failure(error) }
@@ -278,10 +280,10 @@ final class Updater: ObservableObject {
                 fetchingDisk = false
                 switch result {
                 case .success(let dmg):
-                    if Store.testing { Updater.diskVerdict = "verified" } else { NSWorkspace.shared.open(dmg) }
+                    if Store.testing { diskVerdict = "verified" } else { NSWorkspace.shared.open(dmg) }
                 case .failure(let error):
-                    Updater.diskVerdict = "refused: \(error)"
-                    say?("That download didn't check out — get Search from searchbrowser.app")
+                    diskVerdict = "refused: \(error)"
+                    lines.send("That download didn't check out — get Search from searchbrowser.app")
                 }
             }
         }
@@ -304,7 +306,7 @@ final class Updater: ObservableObject {
         case .none, .offered, .waiting: break
         }
         stage = .fetching(release)
-        say?("Search \(release.version) is downloading…")
+        lines.send("Search \(release.version) is downloading…")
         Task.detached(priority: .utility) {
             let worked: Bool
             do {
@@ -321,18 +323,18 @@ final class Updater: ObservableObject {
         guard case .fetching(let fetching) = stage, fetching == release else { return }
         if worked {
             for key in [Updater.failedBuildKey, Updater.failedAtKey, Updater.failedShaKey, Updater.failedCountKey] {
-                Store.settings.removeObject(forKey: key)
+                settings.removeObject(forKey: key)
             }
         } else {
             let same = failedInstall.map { $0.build == release.build && $0.sha == release.sha256 } ?? false
             let count = same ? (failedInstall?.count ?? 0) + 1 : 1
-            Store.settings.set(release.build, forKey: Updater.failedBuildKey)
-            Store.settings.set(release.sha256 ?? "", forKey: Updater.failedShaKey)
-            Store.settings.set(Date(), forKey: Updater.failedAtKey)
-            Store.settings.set(count, forKey: Updater.failedCountKey)
+            settings.set(release.build, forKey: Updater.failedBuildKey)
+            settings.set(release.sha256 ?? "", forKey: Updater.failedShaKey)
+            settings.set(Date(), forKey: Updater.failedAtKey)
+            settings.set(count, forKey: Updater.failedCountKey)
         }
         stage = worked ? .ready(release) : .offered(release)
-        say?(worked
+        lines.send(worked
             ? "Search \(release.version) is ready — it's there the next time you open it"
             : "Search \(release.version) is out — choose Download Update in the Search menu")
     }
@@ -371,7 +373,7 @@ final class Updater: ObservableObject {
         try? waiter.run()
     }
 
-    private static func fetch() async -> Release? {
+    fileprivate static func fetch() async -> Bulletin? {
         // The feed as Office Commun signed it: appcast.json.zip, next to the
         // plain one older builds read, holding the same file with its code
         // signature (build.sh). Only what comes out of it, checked, is read:
@@ -399,24 +401,22 @@ final class Updater: ObservableObject {
         release.dmgSha256 = dmgSha.flatMap { $0.isEmpty ? nil : $0 }
         // The AI add-on's engine for this Mac, when the feed offers one: as
         // signed as the release itself (see AIEngine).
+        let addOn: AIEngine.Offer?
         if let engine = (json["ai"] as? [String: Any])?["engine"] as? [String: Any],
            let version = (engine["version"] as? Int) ?? Int(engine["version"] as? String ?? ""),
            let url = link(engine["url"]), url.scheme?.lowercased() == "https",
            let sha = (engine["sha256"] as? String)?.lowercased(), sha.count == 64,
            let size = (engine["size"] as? NSNumber)?.int64Value, size > 0, size < 64 << 20 {
-            let offer = AIEngine.Offer(version: version, url: url, sha256: sha, size: size)
-            await MainActor.run {
-                AIEngine.shared.offered = offer
-                AIEngine.shared.refreshState()
-            }
+            addOn = AIEngine.Offer(version: version, url: url, sha256: sha, size: size)
+        } else {
+            addOn = nil
         }
         // Developer tools packages for this Mac, when the feed lists any (see
         // DevToolsPackages): the list in Settings follows it.
         // https on the feed's host, as the update's own links; plain http
         // only for a test run handed SEARCH_FEED, as the feed itself.
         let offers = DevToolsPackages.offers(from: json["devtools"]) { link($0) }
-        await MainActor.run { DevToolsPackages.shared.offered = offers }
-        return release
+        return Bulletin(release: release, engine: addOn, packages: offers)
     }
 
     private static func get(_ url: URL, limit: Int) async -> Data? {
@@ -569,6 +569,15 @@ final class Updater: ObservableObject {
         guard url.host == feed.host else { return nil }
         return url
     }
+}
+
+@MainActor
+protocol UpdateSource {
+    func latest() async -> Updater.Bulletin?
+}
+
+struct SignedUpdates: UpdateSource {
+    func latest() async -> Updater.Bulletin? { await Updater.fetch() }
 }
 
 /// The part that touches the disk, off the main thread. Every step checks

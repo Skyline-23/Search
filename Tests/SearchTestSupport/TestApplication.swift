@@ -62,7 +62,7 @@ extension XCTestCase {
                                    workspace: NotificationCenter(), preferences: prefs)
         )
         return AppDependencies(
-            preferences: prefs, directory: directory,
+            updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
             pages: pages,
             signIn: SignInProviders(passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
@@ -255,4 +255,8 @@ struct OfflineFilters: FilterDownloads {
         XCTFail("Unexpected filter download")
         throw URLError(.cancelled)
     }
+}
+
+private struct OfflineUpdates: UpdateSource {
+    func latest() async -> Updater.Bulletin? { nil }
 }

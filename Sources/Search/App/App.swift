@@ -639,7 +639,7 @@ struct SearchApp: App {
             // What's New…, this version's card again (idea 968).
             CommandGroup(replacing: .appInfo) {
                 Button("About Search") { AboutWindow.show() }
-                UpdateMenuItem()
+                UpdateMenuItem(updater: Shared.windows.updater)
                 Button("What's New…") { WhatsNew.showAgain(in: browser) }
                     .disabled(WhatsNew.current == nil)
             }
@@ -2070,7 +2070,7 @@ private struct TabImmersionWatch: View {
 /// couldn't install itself, Restart to Update once a newer build is in place.
 /// Its own view, so only the updater's changes redraw it (see SearchApp.body).
 private struct UpdateMenuItem: View {
-    @ObservedObject private var updater = Updater.shared
+    @ObservedObject var updater: Updater
 
     var body: some View {
         switch updater.stage {

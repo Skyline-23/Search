@@ -316,7 +316,7 @@ struct TabBar: View {
                         // Stop, here rather than over the page (AgentBanner).
                         AgentStatus(browser: browser, style: .door)
                         // A newer Search waiting (UpdateNotice).
-                        UpdateNoticePill(prefs: browser.prefs)
+                        UpdateNoticePill(prefs: browser.prefs, updater: browser.windows.updater)
                         // Only while a download is running, and a moment after.
                         FetchDoor(browser: browser, gauge: browser.gauge)
                         ExtensionSlot(browser: browser, puzzle: !browser.prefs.hidesExtensionsDoor)

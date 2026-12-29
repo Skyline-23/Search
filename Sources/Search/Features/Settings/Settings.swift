@@ -25,7 +25,8 @@ struct SettingsPanel: View {
     var news: WhatsNew.Release? = nil
     @Environment(\.asTab) private var asTab
 
-    @ObservedObject private var updater = Updater.shared
+    @ObservedObject private var updater: Updater
+    @State private var updateCheck: AnyCancellable?
     @ObservedObject private var spotify = SpotifyPlayer.shared
     @ObservedObject private var shield: Shield
     @ObservedObject private var sync: Sync
@@ -79,6 +80,7 @@ struct SettingsPanel: View {
         icloud = browser.windows.synchronization.cloud
         profiles = browser.profileStores.profiles
         shortcuts = browser.windows.shortcuts
+        updater = browser.windows.updater
         shield = browser.pageServices.loading.shield
         _page = State(initialValue: Page.named(prefs.store.string(forKey: "settings.page") ?? "") ?? .general)
         _earlier = State(initialValue: prefs.earlierChoices)
@@ -1640,7 +1642,7 @@ struct SettingsPanel: View {
         case "agents":
             if !searched, prefs.agents { RememberedAgents(trust: browser.automation.agents.trust) }
         case "devtools":
-            DevToolsPackageList().under()
+            DevToolsPackageList(updater: updater).under()
         case "passwords.apple":
             ApplePasswordsCard(prefs: prefs, bare: true, apple: browser.applePasswords)
                 .under()
@@ -1904,8 +1906,8 @@ struct SettingsPanel: View {
         switch updater.stage {
         case .none:
             Pill(updater.checking ? "Checking…" : "Check now") {
-                updater.check { found in
-                    if found == nil { browser.announce("This is the latest one") }
+                updateCheck = updater.check().sink { [weak destination = browser] found in
+                    if found == nil { destination?.announce("This is the latest one") }
                 }
             }
             .disabled(updater.checking)

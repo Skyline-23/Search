@@ -266,6 +266,7 @@ final class WindowScopeTests: XCTestCase {
         })
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
+            var updater: Updater { fallback.updater }
             var shortcuts: ShortcutStore { fallback.shortcuts }
             var directory: ProfileDirectory { fallback.directory }
             var preferences: Preferences { fallback.preferences }
