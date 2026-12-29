@@ -362,7 +362,7 @@ final class SidebarPressTests: XCTestCase {
 
         let first = browser.tabs[0].id, second = browser.tabs[1].id
         func anchor(_ id: Search.Tab.ID) -> NSRect? {
-            guard let spot = SiteCardPanel.pin(for: id, in: window) else { return nil }
+            guard let spot = browser.tabEditor.anchors.pin(for: id, in: window) else { return nil }
             return spot.convert(spot.bounds, to: nil)
         }
         let enterFirst = try XCTUnwrap(browser.automation.bench.hoverRows[first])

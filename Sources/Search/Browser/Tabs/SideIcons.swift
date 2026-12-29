@@ -529,7 +529,7 @@ struct IconTile: View {
         }
         .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
         // A tile has no address to open: its card hangs from it (ideas 1081, 1118).
-        .modifier(SiteCardPanel.Square(id: tab.id, on: interactive))
+        .modifier(SiteCardAnchors.Square(anchors: browser.tabEditor.anchors, id: tab.id, on: interactive))
         .background {
             if interactive && prefs.splitView && !half {
                 SplitDropZone(browser: browser, tab: tab, kind: .strip)

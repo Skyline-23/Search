@@ -3703,7 +3703,7 @@ private struct PinSquare: View, Equatable {
         .contextMenu { TabMenu(browser: browser, tab: tab, close: { browser.close(tab) }) }
         // Another space's page draws its squares too: only this space's say
         // where they are.
-        .modifier(SiteCardPanel.Square(id: tab.id, on: !inMap && browser.tabs.contains { $0 === tab }))
+        .modifier(SiteCardAnchors.Square(anchors: browser.tabEditor.anchors, id: tab.id, on: !inMap && browser.tabs.contains { $0 === tab }))
         // The glance says its name, and more.
         // With the glance on, the tooltip stays empty so it isn't covered; VoiceOver still has the meeting.
         .meetingHelp(prefs.pinPreviews ? nil : meeting, prefs.pinPreviews ? "" : tab.label)
@@ -4152,7 +4152,7 @@ private struct SideRow: View, Equatable {
         .onHover(perform: hover)
         // A pinned row's glance, as a square's (PinPreview.swift, #1834), and
         // any row's with Preview every tab on hover on (#2057).
-        .modifier(SiteCardPanel.Square(id: tab.id, on: tab.pin != nil || (hovering && prefs.tabPreviews), row: true))
+        .modifier(SiteCardAnchors.Square(anchors: browser.tabEditor.anchors, id: tab.id, on: tab.pin != nil || (hovering && prefs.tabPreviews), row: true))
         .onAppear { watchHover() }
         .onDisappear { benchHover = nil }
         // Another space's tab come into this row (Browser.rowKey).

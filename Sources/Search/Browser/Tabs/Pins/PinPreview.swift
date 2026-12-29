@@ -117,7 +117,7 @@ final class PinPreview {
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
             return "window not in front"
         }
-        if anchor == nil, SiteCardPanel.pin(for: tab.id, in: window) == nil { return "no place" }
+        if anchor == nil, browser.tabEditor.anchors.pin(for: tab.id, in: window) == nil { return "no place" }
         return nil
     }
 
@@ -145,7 +145,7 @@ final class PinPreview {
         // Still on it, and still nothing in the way. A weak anchor that has
         // gone (its list closed) is a refusal too.
         guard Self.refusal(tab, in: browser, anchor: anchor) == nil, let window = browser.window,
-              let square = anchor ?? SiteCardPanel.pin(for: tab.id, in: window) else { return }
+              let square = anchor ?? browser.tabEditor.anchors.pin(for: tab.id, in: window) else { return }
         hide()
         shownTab = tab
         shownFrom = square.window

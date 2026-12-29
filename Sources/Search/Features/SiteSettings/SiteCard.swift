@@ -31,100 +31,6 @@ enum SiteCardPanel {
     /// The tab the card that is up is about.
     private(set) static weak var shownTab: Tab?
 
-    // MARK: - a pin's square
-
-    /// A pin drawn as a square has no address to open, so the card hangs
-    /// from the square itself (idea 1081): where each square is in its
-    /// window, from the top left, as the square last measured itself.
-    /// Kept as a place rather than as a view of the square's own: SwiftUI
-    /// let go of those views as it drew the squares again — for a pin
-    /// brought back at launch, the one you are on, or one put down — and
-    /// Site Information… did nothing on them (idea 1118).
-    private static var squares: [Tab.ID: (frame: CGRect, owner: UUID)] = [:]
-    /// Where each row is, the same way: only a tab's glance hangs from
-    /// one (PinPreview.swift, #1834). Kept apart from the squares, as
-    /// Site Information… on a row opens under its address instead.
-    private static var rows: [Tab.ID: (frame: CGRect, owner: UUID)] = [:]
-    /// What the card hangs from under a square: a view of no size to speak
-    /// of, never hit, moved onto the square each time.
-    private static var mark: NSView?
-
-    /// The square's place in `window`, made into a view the card can hang
-    /// from; nil when the square isn't drawn there.
-    static func square(for id: Tab.ID, in window: NSWindow?) -> NSView? {
-        spot(squares[id]?.frame, in: window)
-    }
-
-    /// A tab's square, or its row: what its glance hangs from.
-    static func pin(for id: Tab.ID, in window: NSWindow?) -> NSView? {
-        square(for: id, in: window) ?? spot(rows[id]?.frame, in: window)
-    }
-
-    private static func spot(_ frame: CGRect?, in window: NSWindow?) -> NSView? {
-        guard let window, let content = window.contentView, let frame,
-              frame.width > 0, frame.height > 0 else { return nil }
-        let rect = content.isFlipped ? frame
-            : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
-        guard content.bounds.intersects(rect) else { return nil }
-        let view = mark ?? Spot()
-        mark = view
-        if view.superview !== content { view.removeFromSuperview(); content.addSubview(view) }
-        view.frame = rect
-        return view
-    }
-
-    /// Whether `id` has a square drawn somewhere to hang the card from.
-    static func hasSquare(_ id: Tab.ID) -> Bool { squares[id] != nil }
-
-    /// On a pin's square (or a tile of the column of icons): says where it
-    /// is, for its card. The map of every space's rows draws the squares
-    /// too, and leaves this out.
-    struct Square: ViewModifier {
-        let id: Tab.ID
-        /// Off for a square only drawn, as another space's are.
-        var on = true
-        /// A pinned row rather than a square.
-        var row = false
-        @State private var me = UUID()
-        @State private var registered: Tab.ID?
-
-        // A space can put a different tab at exactly the same place.
-        private struct Position: Equatable {
-            let id: Tab.ID
-            let frame: CGRect
-        }
-
-        private func put(_ id: Tab.ID, _ place: (frame: CGRect, owner: UUID)?) {
-            if row { rows[id] = place } else { squares[id] = place }
-        }
-
-        private func placed(_ id: Tab.ID) -> (frame: CGRect, owner: UUID)? {
-            row ? rows[id] : squares[id]
-        }
-
-        private func update(_ position: Position?) {
-            if registered != position?.id {
-                if let registered, placed(registered)?.owner == me { put(registered, nil) }
-                registered = position?.id
-            }
-            if let position { put(position.id, (position.frame, me)) }
-        }
-
-        func body(content: Content) -> some View {
-            content
-                // With tab previews off, a loose row has no card. Reading
-                // its global frame would track every step of the scroll.
-                .onGeometryChange(for: Position?.self) { [on, id] proxy in
-                    on ? Position(id: id, frame: proxy.frame(in: .global)) : nil
-                } action: { update($0) }
-                .onDisappear { update(nil) }
-        }
-    }
-
-    private final class Spot: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-
     /// The card under a pin's square, from its menu's Site Information…;
     /// a click anywhere but the card puts it away, as the address bar's
     /// button's does.
@@ -133,7 +39,7 @@ enum SiteCardPanel {
         // card as an edit ends), so this card isn't put away with it; and
         // where the square is once picking it has settled.
         DispatchQueue.main.async {
-            guard let square = square(for: tab.id, in: browser.window) else { return }
+            guard let square = browser.tabEditor.anchors.square(for: tab.id, in: browser.window) else { return }
             toggle(for: tab, in: browser, under: square, button: square)
         }
     }
@@ -1132,7 +1038,7 @@ extension Browser {
         if activeID != tab.id { select(tab, taking: true) }
         // The column of icons has no address in a tile either: the card
         // hangs from the tile, as from a square.
-        if tab.pin != nil || prefs.iconColumn || prefs.iconsOpened, SiteCardPanel.hasSquare(tab.id) {
+        if tab.pin != nil || prefs.iconColumn || prefs.iconsOpened, tabEditor.anchors.hasSquare(tab.id) {
             if editingTab != nil { cancelTabEdit() }
             SiteCardPanel.show(for: tab, in: self)
         } else {

@@ -7,6 +7,7 @@ import AppKit
 final class TabEditor {
     // These follow the edit across replacement fields. Keep them with
     // this browser so a later window cannot inherit a stale subscription.
+    private(set) lazy var anchors = SiteCardAnchors()
     weak var field: NSView?
     var offersWatch: AnyCancellable?
     var siteCardWatch: AnyCancellable?

@@ -53,9 +53,11 @@ final class SiteCardAnchorTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let a = UUID(), b = UUID()
+        let anchors = SiteCardAnchors()
+        let other = SiteCardAnchors()
         func row(_ id: UUID, previews: Bool, y: CGFloat) -> some View {
             Color.clear.frame(width: 180, height: 40)
-                .modifier(SiteCardPanel.Square(id: id, on: previews, row: true))
+                .modifier(SiteCardAnchors.Square(anchors: anchors, id: id, on: previews, row: true))
                 .offset(y: y)
                 .frame(width: 280, height: 280)
         }
@@ -70,12 +72,13 @@ final class SiteCardAnchorTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
-        func anchor(_ id: UUID) -> CGRect? { SiteCardPanel.pin(for: id, in: window)?.frame }
+        func anchor(_ id: UUID) -> CGRect? { anchors.pin(for: id, in: window)?.frame }
 
         show(a, previews: false, y: 0)
         XCTAssertNil(anchor(a))
         show(a, previews: true, y: 0)
         let initial = try XCTUnwrap(anchor(a))
+        XCTAssertNil(other.pin(for: a, in: window))
         show(a, previews: true, y: 20)
         let moved = try XCTUnwrap(anchor(a))
         XCTAssertNotEqual(initial, moved)
