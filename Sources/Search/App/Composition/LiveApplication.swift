@@ -127,7 +127,7 @@ final class LiveApplication: ApplicationSource {
             sessions: sessions,
             loading: PageLoading(signIns: sessions.sharing, blocking: blocking, dev: dev, packages: packages),
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
-                                 scripts: UserScripts(folder: UserScripts.folder),
+                                 scripts: UserScripts(folder: folder.appendingPathComponent("Scripts", isDirectory: true)),
                                  icons: icons, articles: ArticleRenderer(),
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower(),
                                  contrast: DisplayContrast.changes()),

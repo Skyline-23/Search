@@ -378,13 +378,9 @@ final class UserScript: Identifiable {
     }
 }
 
-/// Manages user-provided page scripts stored in `Store.folder/Scripts`.
+/// Manages page scripts within the application's own Scripts directory.
 @MainActor
 final class UserScripts: ObservableObject {
-
-    /// `~/Library/Application Support/Search/Scripts` in normal runs, and an
-    /// isolated `Scripts` folder inside the test world under `Store.testing`.
-    static var folder: URL { Store.folder.appendingPathComponent("Scripts", isDirectory: true) }
 
     /// Dedicated isolated world for user scripts — completely separate from
     /// `Web.world`, so user scripts never see Search's privileged handlers.
