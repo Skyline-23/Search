@@ -5,7 +5,7 @@ import XCTest
 
 @available(macOS 15.4, *)
 @MainActor
-final class TabCaptureTests: XCTestCase {
+final class TabCaptureTests: StoredPageTestCase {
     private var browser: Browser!
     private var windows: [NSWindow] = []
     private var activationPolicy: NSApplication.ActivationPolicy!
@@ -16,27 +16,32 @@ final class TabCaptureTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    // A synchronous XCTest setup can retain autoreleased WebKit objects
+    // past async teardown, including the store this fixture owns.
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.closeAll()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.forgetCaptureChoices()
         browser.closeAll()
         browser = nil
         for window in windows {
             if let web = window.contentView as? WKWebView {
-                web.setCameraCaptureState(.none, completionHandler: nil)
-                web.setMicrophoneCaptureState(.none, completionHandler: nil)
+                web.setCameraCaptureState(.none) {}
+                web.setMicrophoneCaptureState(.none) {}
+                window.contentView = nil
             }
             window.close()
         }
         windows = []
         NSApp.setActivationPolicy(activationPolicy)
+        try await super.tearDown()
     }
 
     func testClosingTabEndsCaptureWithoutStoppingAnotherTab() async throws {
@@ -103,8 +108,8 @@ final class TabCaptureTests: XCTestCase {
     }
 
     func testRefusingMicrophoneStopsMatchingTabsAcrossWindows() async throws {
-        let otherBrowser = Browser(record: WindowRecord())
-        Shared.windows.register(otherBrowser)
+        let otherBrowser = testWindows.makeWindow(record: WindowRecord())
+        testWindows.register(otherBrowser)
         defer { otherBrowser.closeAll() }
         let first = try await capture(shy: false)
         let second = try await capture(shy: false, owner: otherBrowser)
@@ -157,12 +162,12 @@ final class TabCaptureTests: XCTestCase {
     /// every call for a click on each button (#1905, idea 1595); one never
     /// answered is still "prompt".
     func testMeetHearsGrantedForAlwaysAllowedDevicesOnly() async throws {
-        let wasOn = MeetPiP.on, host = Store.settings.string(forKey: MeetPiP.testHostKey)
-        MeetPiP.on = true
-        Store.settings.set("localhost", forKey: MeetPiP.testHostKey)
+        let wasOn = browser.prefs.meetPiP, host = testWindows.preferences.store.string(forKey: MeetPiP.testHostKey)
+        browser.prefs.meetPiP = true
+        testWindows.preferences.store.set("localhost", forKey: MeetPiP.testHostKey)
         defer {
-            MeetPiP.on = wasOn
-            Store.settings.set(host, forKey: MeetPiP.testHostKey)
+            browser.prefs.meetPiP = wasOn
+            testWindows.preferences.store.set(host, forKey: MeetPiP.testHostKey)
         }
         browser.setSitePermission(true, kind: .camera, origin: "http://localhost")
         let meet = try await page(shy: false, origin: "http://localhost")
@@ -173,7 +178,7 @@ final class TabCaptureTests: XCTestCase {
         let shyStates = try await run(shy, Self.states)
         XCTAssertEqual(shyStates, ["prompt", "prompt"])
         // Meet's mini window off: as anywhere else.
-        MeetPiP.on = false
+        browser.prefs.meetPiP = false
         let offStates = try await run(meet, Self.states)
         XCTAssertEqual(offStates, ["prompt", "prompt"])
     }
@@ -181,17 +186,17 @@ final class TabCaptureTests: XCTestCase {
     /// Only Meet's own origin on Meet's page: a frame of another site in
     /// Meet, or Meet's origin framed elsewhere, is not "granted".
     func testMeetGrantIsForMeetsOwnOriginOnItsPage() {
-        let wasOn = MeetPiP.on
-        MeetPiP.on = true
-        defer { MeetPiP.on = wasOn }
+        let wasOn = browser.prefs.meetPiP
+        browser.prefs.meetPiP = true
+        defer { browser.prefs.meetPiP = wasOn }
         let meet = URL(string: "https://meet.google.com/abc-defg-hij")
-        XCTAssertTrue(MeetPiP.grants(page: meet, asker: "https://meet.google.com"))
-        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "https://example.com"))
-        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "https://meet.google.com.example.com"))
-        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "http://meet.google.com"))
-        XCTAssertFalse(MeetPiP.grants(page: URL(string: "https://example.com/"), asker: "https://meet.google.com"))
-        MeetPiP.on = false
-        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "https://meet.google.com"))
+        XCTAssertTrue(browser.prefs.meetPolicy.grants(page: meet, asker: "https://meet.google.com"))
+        XCTAssertFalse(browser.prefs.meetPolicy.grants(page: meet, asker: "https://example.com"))
+        XCTAssertFalse(browser.prefs.meetPolicy.grants(page: meet, asker: "https://meet.google.com.example.com"))
+        XCTAssertFalse(browser.prefs.meetPolicy.grants(page: meet, asker: "http://meet.google.com"))
+        XCTAssertFalse(browser.prefs.meetPolicy.grants(page: URL(string: "https://example.com/"), asker: "https://meet.google.com"))
+        browser.prefs.meetPiP = false
+        XCTAssertFalse(browser.prefs.meetPolicy.grants(page: meet, asker: "https://meet.google.com"))
     }
 
     /// A refusal stays a refusal: still no device, nothing called granted.
@@ -218,11 +223,11 @@ final class TabCaptureTests: XCTestCase {
 
     /// A page of `origin` in a tab answered by the browser itself.
     private func page(shy: Bool, origin: String) async throws -> WKWebView {
-        let configuration = Web.configuration(shy: shy)
+        let configuration = testWindows.pageServices.configuration(shy: shy)
         guard configuration.preferences.responds(to: NSSelectorFromString("_setMockCaptureDevicesEnabled:")) else {
             throw XCTSkip("WebKit mock capture devices are unavailable")
         }
-        let tab = Tab(shy: shy, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: shy, configuration: configuration)
         browser.prepare(tab)
         browser.insert(tab, at: browser.tabs.count)
         let web = tab.web
@@ -252,12 +257,12 @@ final class TabCaptureTests: XCTestCase {
     }
 
     private func capture(shy: Bool = true, origin: String = "http://localhost", owner: Browser? = nil) async throws -> Tab {
-        let configuration = Web.configuration(shy: shy)
+        let configuration = testWindows.pageServices.configuration(shy: shy)
         // Refuse to use real hardware if WebKit removes its mock-device seam.
         guard configuration.preferences.responds(to: NSSelectorFromString("_setMockCaptureDevicesEnabled:")) else {
             throw XCTSkip("WebKit mock capture devices are unavailable")
         }
-        let tab = Tab(shy: shy, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: shy, configuration: configuration)
         let targetBrowser = owner ?? browser!
         targetBrowser.prepare(tab)
         targetBrowser.insert(tab, at: targetBrowser.tabs.count)

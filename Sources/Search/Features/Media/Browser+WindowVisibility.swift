@@ -7,7 +7,7 @@ extension Browser {
     func leaving(spaceRequest: UUID? = nil) {
         guard prefs.floatsOnLeave, spaceFloat.pending == nil || spaceFloat.pending == spaceRequest else { return }
         // A Meet call gets Meet's own window instead (MeetPiP.switched).
-        if let active, active.meetPiPArmed, MeetPiP.applies(active.built?.url) { return }
+        if let active, active.meetPiPArmed, prefs.meetPolicy.applies(active.built?.url) { return }
         lift(active, quietly: true, otherwise: otherPane, spaceRequest: spaceRequest)
     }
 

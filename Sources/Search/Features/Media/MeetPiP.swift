@@ -33,25 +33,32 @@ import WebKit
 // and gets no camera or microphone of its own. Page-world patches show their
 // source, never hidden (see LiveRate.swift).
 
-enum MeetPiP {
-    /// Settings › Videos. On unless turned off.
-    @MainActor static var on = false
+extension Preferences {
+    /// Capture and playback read the same settings as the tab's scripts.
+    var meetPolicy: MeetPiP {
+        MeetPiP(enabled: meetPiP, testHost: Store.testing ? store.string(forKey: MeetPiP.testHostKey) : nil)
+    }
+}
+
+struct MeetPiP {
+    let enabled: Bool
+    let testHost: String?
 
     /// Where it applies: Meet only. A test run may add one host of its own.
     static let hosts: Set<String> = ["meet.google.com"]
     static let testHostKey = "meetPiP.testHost"
 
-    @MainActor static func applies(_ url: URL?) -> Bool {
-        guard on, let url, let host = url.host()?.lowercased() else { return false }
-        if url.scheme == "https", hosts.contains(host) { return true }
-        return Store.testing && host == Store.settings.string(forKey: testHostKey)
+    func applies(_ url: URL?) -> Bool {
+        guard enabled, let url, let host = url.host()?.lowercased() else { return false }
+        if url.scheme == "https", Self.hosts.contains(host) { return true }
+        return host == testHost
     }
 
     /// navigator.permissions may say "granted" from a remembered "always
     /// allow" (Browser's queryPermission): Meet's own origin, in a tab on
     /// Meet's page. A frame of another site inside it is answered as
     /// anywhere else (#1905, idea 1595).
-    @MainActor static func grants(page: URL?, asker: String) -> Bool {
+    func grants(page: URL?, asker: String) -> Bool {
         applies(page) && applies(URL(string: asker))
     }
 
@@ -324,7 +331,7 @@ enum MeetPiP {
         features: WKWindowFeatures, configuration: WKWebViewConfiguration, browser: Browser
     ) -> Take {
         let now = ProcessInfo.processInfo.systemUptime
-        guard on, action.sourceFrame.isMainFrame, applies(webView.url),
+        guard action.sourceFrame.isMainFrame, browser.prefs.meetPolicy.applies(webView.url),
               let asked = opener.meetPiPAsk, now - asked.at < 2
         else { return .pass }
         let target = action.request.url?.absoluteString ?? ""
@@ -336,9 +343,9 @@ enum MeetPiP {
         opener.meetPiPAuto = nil
         guard switched || opener.popupGesture.take(origin: PopupGesture.origin(action.sourceFrame), mainFrame: true) else { return .pass }
         opener.meetPiPAsk = nil
-        if switched, webView.url?.host().map(Grounded.holds) == true { return .refuse }
+        if switched, webView.url?.host().map(browser.prefs.groundedSites.holds) == true { return .refuse }
         let auto = switched
-        MeetPiPWindow.all.filter { $0.openerID == opener.id }.forEach { $0.close() }
+        browser.pageServices.meetPanels.all.filter { $0.openerID == opener.id }.forEach { $0.close() }
         let size = NSSize(width: features.width?.doubleValue ?? asked.width,
                           height: features.height?.doubleValue ?? asked.height)
         let window = MeetPiPWindow(opener: opener, browser: browser, configuration: configuration,
@@ -350,12 +357,12 @@ enum MeetPiP {
     /// Chrome; the call come back to loses the one that opened by itself.
     @MainActor static func switched(from left: Tab?, to now: Tab?) {
         if let now {
-            MeetPiPWindow.all.filter { $0.openerID == now.id && $0.auto }.forEach { $0.close() }
+            now.services.meetPanels.all.filter { $0.openerID == now.id && $0.auto }.forEach { $0.close() }
         }
-        guard on, let left, left.meetPiPArmed, let web = left.built, applies(web.url),
-              web.url?.host().map(Grounded.holds) != true,
+        guard let left, left.meetPiPArmed, let web = left.built, left.services.prefs.meetPolicy.applies(web.url),
+              web.url?.host().map(left.services.prefs.groundedSites.holds) != true,
               StageView.onCall(web),
-              !MeetPiPWindow.all.contains(where: { $0.openerID == left.id })
+              !left.services.meetPanels.all.contains(where: { $0.openerID == left.id })
         else { return }
         // Chrome's switch is the gesture its handler opens the window with:
         // here, a grant for Meet's window alone (see take).
@@ -380,16 +387,23 @@ final class MeetPiPRelay: NSObject, WKScriptMessageHandler {
                 tab.meetPiPArmed = false
                 tab.meetPiPAsk = nil
             case "armed", "disarmed":
-                tab.meetPiPArmed = kind == "armed" && MeetPiP.applies(web.url)
+                tab.meetPiPArmed = kind == "armed" && tab.services.prefs.meetPolicy.applies(web.url)
             case "ask":
-                guard MeetPiP.applies(web.url), width > 0, height > 0 else { return }
+                guard tab.services.prefs.meetPolicy.applies(web.url), width > 0, height > 0 else { return }
                 tab.meetPiPAsk = (ProcessInfo.processInfo.systemUptime, width, height)
             case "back":
-                MeetPiPWindow.all.first { $0.openerID == tab.id }?.back()
+                tab.services.meetPanels.all.first { $0.openerID == tab.id }?.back()
             default: break
             }
         }
     }
+}
+
+/// Calls can outlive the window that started them. Keep them with the
+/// other pages of this app, so a setting in another app cannot close one.
+@MainActor
+final class MeetPanels {
+    fileprivate(set) var all: [MeetPiPWindow] = []
 }
 
 /// Meet's window: its blank page, in a small panel over every app, in a
@@ -399,7 +413,7 @@ final class MeetPiPRelay: NSObject, WKScriptMessageHandler {
 /// call's tab, and when its page closes it.
 @MainActor
 final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
-    private(set) static var all: [MeetPiPWindow] = []
+    private weak var panels: MeetPanels?
 
     let openerID: UUID
     let web: MeetPiPWebView
@@ -420,6 +434,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         self.auto = auto
         self.host = host
         self.browser = browser
+        panels = browser.pageServices.meetPanels
         // None of the opener's scripts or handlers: a page of the site's own
         // to draw into, nothing of Search's in it.
         configuration.userContentController = WKUserContentController()
@@ -456,7 +471,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         backButton.action = #selector(returnToTab)
         panel.contentView = container
         container.layoutSubtreeIfNeeded()
-        Self.all.append(self)
+        panels?.all.append(self)
         if Self.shows { panel.orderFront(nil) }
     }
 
@@ -492,7 +507,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     func close() {
         guard !closing else { return }
         closing = true
-        Self.all.removeAll { $0 === self }
+        panels?.all.removeAll { $0 === self }
         backButton.target = nil
         panel.delegate = nil
         panel.orderOut(nil)

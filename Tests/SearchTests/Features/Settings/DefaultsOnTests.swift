@@ -142,7 +142,7 @@ final class DefaultsOnTests: XCTestCase {
             XCTAssertTrue(prefs.capturesPages && prefs.sitesStyles && SiteStyles.shared.on && prefs.homeGrid, said)
             XCTAssertTrue(prefs.lightMotion && prefs.floatMinimizes && Float.minimizes && prefs.pinFolders, said)
             XCTAssertTrue(prefs.commandBar && prefs.showsPlayer && prefs.showsPinCounts && prefs.newTabAfterLast, said)
-            XCTAssertTrue(prefs.meetPiP && MeetPiP.on && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory, said)
+            XCTAssertTrue(prefs.meetPiP && prefs.meetPolicy.enabled && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory, said)
             XCTAssertTrue(prefs.showsUpdateReady && prefs.pinsKeepSite && prefs.pinsGoHome && prefs.pinsPeek, said)
             XCTAssertTrue(prefs.recentInNewTab, said)
             XCTAssertFalse(prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
@@ -230,7 +230,7 @@ final class DefaultsOnTests: XCTestCase {
         Retired.honoured = true
         all.forEach(store.removeObject(forKey:))
         let fresh = Preferences()
-        XCTAssertTrue(fresh.showsPinCounts && fresh.undoReopensTab && fresh.pinsKeepSite && fresh.meetPiP && MeetPiP.on)
+        XCTAssertTrue(fresh.showsPinCounts && fresh.undoReopensTab && fresh.pinsKeepSite && fresh.meetPiP && fresh.meetPolicy.enabled)
         XCTAssertFalse(fresh.showsReading || fresh.tabsGive)
         XCTAssertTrue(Retired.earlier().isEmpty, "never touched: no group")
         XCTAssertTrue(all.allSatisfy { store.object(forKey: $0) == nil }, "nothing written")
@@ -271,7 +271,7 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertFalse(prefs.capturesPages || prefs.sitesStyles || SiteStyles.shared.on || prefs.homeGrid)
         XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || Float.minimizes || prefs.pinFolders)
         XCTAssertFalse(prefs.commandBar || prefs.showsPlayer || prefs.showsPinCounts || prefs.newTabAfterLast)
-        XCTAssertFalse(prefs.meetPiP || MeetPiP.on || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
+        XCTAssertFalse(prefs.meetPiP || prefs.meetPolicy.enabled || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
         XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.recentInNewTab)
         XCTAssertTrue(prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
                       && prefs.tabClickAddressOnly)

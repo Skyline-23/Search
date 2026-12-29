@@ -1629,7 +1629,6 @@ final class Preferences: ObservableObject {
     @Published var meetPiP: Bool {
         didSet {
             store.set(meetPiP, forKey: "meet.pip")
-            environment.apply(.meetPiP(meetPiP))
         }
     }
     /// A mouse wheel's notches glide instead of jumping (see WheelGlide.swift).
@@ -2884,9 +2883,7 @@ final class Preferences: ObservableObject {
         let videoKeys = Retired.on("video.keys", store)
         self.videoKeys = videoKeys
         environment.apply(.videoKeys(videoKeys))
-        let meetPiP = Retired.on("meet.pip", store)
-        self.meetPiP = meetPiP
-        environment.apply(.meetPiP(meetPiP))
+        meetPiP = Retired.on("meet.pip", store)
         // Off unless turned on (27 Nov 2026, for 1.0.23): on for everyone
         // from 25 Nov, but each notch cost about four times the CPU and a
         // dozen GPU frames, and Safari doesn't smooth the wheel either. A

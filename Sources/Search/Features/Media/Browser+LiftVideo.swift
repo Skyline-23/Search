@@ -61,7 +61,7 @@ extension Browser {
         // And only with a video playing there, as the page says (see
         // MediaKeys.watch): leaving a paused one on YouTube took a picture
         // of the page and a look through it, 20 to 30 ms, for nothing.
-        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true
+        if quietly, tab.pageAddress?.host().map(tab.services.prefs.groundedSites.holds) == true
             || !(tab.playingVideo || tab.noisy) {
             if let otherwise { lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
@@ -253,7 +253,7 @@ extension Browser {
             if !quietly { announce("Nothing is playing here") }
             return
         }
-        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+        if quietly, tab.pageAddress?.host().map(tab.services.prefs.groundedSites.holds) == true {
             if let frame { tab.built?.evaluateInSearch(Isolate.off, in: frame) }
             tab.built?.evaluateInSearch(Isolate.off)
             if let otherwise { return lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }

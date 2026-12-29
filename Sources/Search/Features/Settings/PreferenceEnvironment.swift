@@ -41,7 +41,6 @@ struct PreferenceEnvironment {
         case scripts(Bool)
         case autoScroll(Bool)
         case videoKeys(Bool)
-        case meetPiP(Bool)
         case wheelGlide(Bool)
         case bounce(Bool)
         case instant(Bool)

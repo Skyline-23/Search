@@ -5237,7 +5237,7 @@ final class Bench {
             // (js, n): in the Nth window's page. "tap" (selector, n): a real
             // click there. "close" (n): its close button, as a hand's.
             guard Store.testing else { answer(["error": "meetpip only works on a --test run"]); return }
-            let windows = MeetPiPWindow.all
+            let windows = browser.pageServices.meetPanels.all
             let n = request["n"] as? Int ?? 0
             switch request["action"] as? String ?? "state" {
             case "eval":
@@ -5263,7 +5263,7 @@ final class Bench {
             case "close":
                 guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
                 windows[n].panel.performClose(nil)
-                answer(["open": MeetPiPWindow.all.count])
+                answer(["open": browser.pageServices.meetPanels.all.count])
             case "shot":
                 // A PNG of the Nth window's page, drawn off screen as `shot`
                 // draws a tab's: the panel stays where it is, never shown.
@@ -5271,7 +5271,7 @@ final class Bench {
                 let path = (request["path"] as? String) ?? NSTemporaryDirectory() + "search-bench-meetpip-\(n).png"
                 shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, channel)
             default:
-                answer(["on": MeetPiP.on, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
+                answer(["on": browser.prefs.meetPiP, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
                         "armed": (browser.tabs + browser.parkedTabs).filter(\.meetPiPArmed).map(\.id.uuidString),
                         "visibleOnScreen": windows.contains { $0.panel.isVisible }])
             }

@@ -1405,21 +1405,24 @@ enum Players {
 /// the page's and the tab's right-click menus (Browser.groundTitle). Only switching tabs or apps is held back; ⇧⌘P
 /// still lifts one by hand. Kept by host, as a site's sound is, and
 /// forgotten with the other site choices (Browser.forgetCaptureChoices).
-enum Grounded {
+struct Grounded {
     static let prefix = "nofloat."
+    let store: UserDefaults
 
-    static func holds(_ host: String) -> Bool {
-        Store.settings.bool(forKey: prefix + host.lowercased())
+    func holds(_ host: String) -> Bool {
+        store.bool(forKey: Self.prefix + host.lowercased())
     }
 
     /// Off keeps nothing, as Autoplay's does.
-    static func set(_ on: Bool, for host: String) {
-        if on {
-            Store.settings.set(true, forKey: prefix + host.lowercased())
-        } else {
-            Store.settings.removeObject(forKey: prefix + host.lowercased())
-        }
+    func set(_ on: Bool, for host: String) {
+        let key = Self.prefix + host.lowercased()
+        if on { store.set(true, forKey: key) }
+        else { store.removeObject(forKey: key) }
     }
+}
+
+extension Preferences {
+    var groundedSites: Grounded { Grounded(store: store) }
 }
 
 extension Browser {
@@ -1428,21 +1431,21 @@ extension Browser {
     /// Not in a private tab, which remembers nothing.
     private func groundHost(_ tab: Tab) -> String? {
         guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-              prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || MeetPiP.applies(url) else { return nil }
+              prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || prefs.meetPolicy.applies(url) else { return nil }
         return url.host()
     }
 
     /// The right-click line as the site now stands, or nil for no line.
     func groundTitle(_ tab: Tab) -> String? {
-        groundHost(tab).map { (Grounded.holds($0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
+        groundHost(tab).map { (prefs.groundedSites.holds($0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
     }
 
     /// The other way round for the tab's site. A video of that site out now,
     /// from this tab or another, in any window, goes back in.
     func toggleGround(_ tab: Tab) {
         guard let host = groundHost(tab) else { return }
-        let on = !Grounded.holds(host)
-        Grounded.set(on, for: host)
+        let on = !prefs.groundedSites.holds(host)
+        prefs.groundedSites.set(on, for: host)
         guard on else { return }
         let target = host.lowercased()
         let browsers = windows.all + (windows.all.contains { $0 === self } ? [] : [self])
@@ -1453,7 +1456,7 @@ extension Browser {
             if let floating = browser.floating, matches.contains(floating) { browser.land() }
             if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
         }
-        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
+        pageServices.meetPanels.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
     }
 }
 

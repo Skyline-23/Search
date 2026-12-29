@@ -5,7 +5,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class GroundedMenuTests: XCTestCase {
+final class GroundedMenuTests: WindowTestCase {
     private var browser: Browser!
     private let off = "Disable Picture in Picture on This Site"
     private let on = "Enable Picture in Picture on This Site"
@@ -17,23 +17,23 @@ final class GroundedMenuTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.floatsOnLeave = true
-        Grounded.set(false, for: "example.com")
+        browser.prefs.groundedSites.set(false, for: "example.com")
     }
 
     override func tearDown() {
         browser.closeAll()
         browser.prefs.floatsOnLeave = true
         browser.prefs.floatsAway = false
-        Grounded.set(false, for: "example.com")
+        browser.prefs.groundedSites.set(false, for: "example.com")
         browser = nil
     }
 
     private func tab(_ url: String, shy: Bool = false) -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(shy: shy, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: shy, configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         browser.prepare(tab)
         return tab
@@ -56,12 +56,12 @@ final class GroundedMenuTests: XCTestCase {
         let page = tab("https://example.com/watch")
         XCTAssertEqual(browser.groundTitle(page), off)
         browser.toggleGround(page)
-        XCTAssertTrue(Grounded.holds("example.com"))
+        XCTAssertTrue(browser.prefs.groundedSites.holds("example.com"))
         XCTAssertEqual(browser.groundTitle(page), on)
         XCTAssertEqual(browser.groundTitle(tab("https://EXAMPLE.com/other")), on)
         XCTAssertEqual(browser.groundTitle(tab("https://example.org")), off)
         browser.toggleGround(page)
-        XCTAssertFalse(Grounded.holds("example.com"))
+        XCTAssertFalse(browser.prefs.groundedSites.holds("example.com"))
         XCTAssertEqual(browser.groundTitle(page), off)
     }
 
@@ -78,7 +78,7 @@ final class GroundedMenuTests: XCTestCase {
         let shown = try menu(["GoBack", "Reload"], on: page)
         let index = try XCTUnwrap(shown.items.firstIndex { $0.title == off })
         shown.performActionForItem(at: index)
-        XCTAssertTrue(Grounded.holds("example.com"))
+        XCTAssertTrue(browser.prefs.groundedSites.holds("example.com"))
         XCTAssertTrue(try menu(["ShowHideMediaControls"], on: page).items.contains { $0.title == on })
         XCTAssertFalse(try menu(["CopyLink"], on: page).items.contains { $0.title == on })
     }
@@ -92,15 +92,15 @@ final class GroundedMenuTests: XCTestCase {
         let oldOnLeave = browser.prefs.floatsOnLeave
         let oldAway = browser.prefs.floatsAway
         let oldStyle = browser.prefs.floatStyle
-        let oldMeetOn = MeetPiP.on
-        let oldTestHost = Store.settings.string(forKey: MeetPiP.testHostKey)
-        Grounded.set(false, for: host)
-        Grounded.set(false, for: meetHost)
+        let oldMeetOn = browser.prefs.meetPiP
+        let oldTestHost = testWindows.preferences.store.string(forKey: MeetPiP.testHostKey)
+        browser.prefs.groundedSites.set(false, for: host)
+        browser.prefs.groundedSites.set(false, for: meetHost)
         Players.benchHosts.insert(host)
         Float.benchAway = NSPoint(x: -30000, y: -30000)
 
-        let windowA = Browser(record: WindowRecord())
-        let windowB = Browser(record: WindowRecord())
+        let windowA = testWindows.makeWindow(record: WindowRecord())
+        let windowB = testWindows.makeWindow(record: WindowRecord())
         windowA.tucked = true
         windowB.tucked = true
         let nsA = offscreenWindow()
@@ -113,9 +113,9 @@ final class GroundedMenuTests: XCTestCase {
         defer {
             windowA.land(covering: false)
             windowA.unpicture()
-            MeetPiPWindow.all.forEach { $0.close() }
-            Shared.windows.closing(nsA)
-            Shared.windows.closing(nsB)
+            testWindows.pageServices.meetPanels.all.forEach { $0.close() }
+            testWindows.closing(nsA)
+            testWindows.closing(nsB)
             nsA.close()
             nsB.close()
             Float.benchAway = away
@@ -123,11 +123,11 @@ final class GroundedMenuTests: XCTestCase {
             browser.prefs.floatsOnLeave = oldOnLeave
             browser.prefs.floatsAway = oldAway
             browser.prefs.floatStyle = oldStyle
-            MeetPiP.on = oldMeetOn
-            if let oldTestHost { Store.settings.set(oldTestHost, forKey: MeetPiP.testHostKey) }
-            else { Store.settings.removeObject(forKey: MeetPiP.testHostKey) }
-            Grounded.set(false, for: host)
-            Grounded.set(false, for: meetHost)
+            browser.prefs.meetPiP = oldMeetOn
+            if let oldTestHost { testWindows.preferences.store.set(oldTestHost, forKey: MeetPiP.testHostKey) }
+            else { testWindows.preferences.store.removeObject(forKey: MeetPiP.testHostKey) }
+            browser.prefs.groundedSites.set(false, for: host)
+            browser.prefs.groundedSites.set(false, for: meetHost)
         }
 
         windowA.prefs.floatStyle = .search
@@ -139,13 +139,13 @@ final class GroundedMenuTests: XCTestCase {
         let tabB = tab("https://\(host)/other")
         windowB.showRow([tabB], active: tabB.id)
         windowB.toggleGround(tabB)
-        XCTAssertTrue(Grounded.holds(host))
+        XCTAssertTrue(browser.prefs.groundedSites.holds(host))
         XCTAssertNil(windowA.floating)
         XCTAssertFalse(windowA.floater.showing)
 
         // Cross-window auto MeetPiP closes while manual MeetPiP stays open.
-        MeetPiP.on = true
-        Store.settings.set(meetHost, forKey: MeetPiP.testHostKey)
+        browser.prefs.meetPiP = true
+        testWindows.preferences.store.set(meetHost, forKey: MeetPiP.testHostKey)
         let callA = tab("https://\(meetHost)/call")
         windowA.showRow([callA], active: callA.id)
         let autoMeet = MeetPiPWindow(
@@ -159,9 +159,9 @@ final class GroundedMenuTests: XCTestCase {
         let callB = tab("https://\(meetHost)/other")
         windowB.showRow([callB], active: callB.id)
         windowB.toggleGround(callB)
-        XCTAssertTrue(Grounded.holds(meetHost))
-        XCTAssertFalse(MeetPiPWindow.all.contains { $0 === autoMeet })
-        XCTAssertTrue(MeetPiPWindow.all.contains { $0 === manualMeet })
+        XCTAssertTrue(browser.prefs.groundedSites.holds(meetHost))
+        XCTAssertFalse(testWindows.pageServices.meetPanels.all.contains { $0 === autoMeet })
+        XCTAssertTrue(testWindows.pageServices.meetPanels.all.contains { $0 === manualMeet })
     }
 
     func testGroundingMidFlightRefusesQuietSearchFloatWhileManualWorks() async throws {
@@ -174,7 +174,7 @@ final class GroundedMenuTests: XCTestCase {
         let oldAway = browser.prefs.floatsAway
         let oldStyle = browser.prefs.floatStyle
         let oldSpaces = browser.spaces
-        Grounded.set(false, for: host)
+        browser.prefs.groundedSites.set(false, for: host)
         Players.benchHosts.insert(host)
         Float.benchAway = NSPoint(x: -30000, y: -30000)
 
@@ -203,11 +203,11 @@ final class GroundedMenuTests: XCTestCase {
             browser.prefs.floatsAway = oldAway
             browser.prefs.floatStyle = oldStyle
             browser.spaces = oldSpaces
-            Grounded.set(false, for: host)
+            browser.prefs.groundedSites.set(false, for: host)
         }
 
         let videoTab = try await playingTab(in: browser, owner: owner, stage: stage, baseURL: "https://\(host)/")
-        let other = Tab(configuration: Web.configuration(space: second))
+        let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: second))
         other.setAddressOptimistically(URL(string: "https://example.org/")!)
         browser.parked[second] = Parked(tabs: [other], active: other.id, splits: [], groups: [])
 
@@ -246,7 +246,7 @@ final class GroundedMenuTests: XCTestCase {
         let oldAway = browser.prefs.floatsAway
         let oldStyle = browser.prefs.floatStyle
         let oldSpaces = browser.spaces
-        Grounded.set(false, for: host)
+        browser.prefs.groundedSites.set(false, for: host)
         Players.benchHosts.insert(host)
 
         let owner = offscreenWindow()
@@ -273,11 +273,11 @@ final class GroundedMenuTests: XCTestCase {
             browser.prefs.floatsAway = oldAway
             browser.prefs.floatStyle = oldStyle
             browser.spaces = oldSpaces
-            Grounded.set(false, for: host)
+            browser.prefs.groundedSites.set(false, for: host)
         }
 
         let videoTab = try await playingTab(in: browser, owner: owner, stage: stage, baseURL: "https://\(host)/", systemPiP: true)
-        let other = Tab(configuration: Web.configuration(space: second))
+        let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: second))
         other.setAddressOptimistically(URL(string: "https://example.org/")!)
         browser.parked[second] = Parked(tabs: [other], active: other.id, splits: [], groups: [])
 
@@ -310,22 +310,22 @@ final class GroundedMenuTests: XCTestCase {
     func testMeetPiPTakeRefusesAutoOpenWhenGroundedMidFlightWithoutBlockingPopup() async throws {
         NSApp.setActivationPolicy(.prohibited)
         let host = "meet-race.invalid"
-        let oldMeetOn = MeetPiP.on
-        let oldTestHost = Store.settings.string(forKey: MeetPiP.testHostKey)
-        MeetPiP.on = true
-        Store.settings.set(host, forKey: MeetPiP.testHostKey)
-        Grounded.set(false, for: host)
+        let oldMeetOn = browser.prefs.meetPiP
+        let oldTestHost = testWindows.preferences.store.string(forKey: MeetPiP.testHostKey)
+        browser.prefs.meetPiP = true
+        testWindows.preferences.store.set(host, forKey: MeetPiP.testHostKey)
+        browser.prefs.groundedSites.set(false, for: host)
 
         let owner = offscreenWindow()
         browser.window = owner
         defer {
-            MeetPiPWindow.all.forEach { $0.close() }
+            testWindows.pageServices.meetPanels.all.forEach { $0.close() }
             browser.closeAll()
             owner.close()
-            MeetPiP.on = oldMeetOn
-            if let oldTestHost { Store.settings.set(oldTestHost, forKey: MeetPiP.testHostKey) }
-            else { Store.settings.removeObject(forKey: MeetPiP.testHostKey) }
-            Grounded.set(false, for: host)
+            browser.prefs.meetPiP = oldMeetOn
+            if let oldTestHost { testWindows.preferences.store.set(oldTestHost, forKey: MeetPiP.testHostKey) }
+            else { testWindows.preferences.store.removeObject(forKey: MeetPiP.testHostKey) }
+            browser.prefs.groundedSites.set(false, for: host)
         }
 
         let call = browser.benchOpen(try XCTUnwrap(URL(string: "about:blank")))
@@ -347,20 +347,20 @@ final class GroundedMenuTests: XCTestCase {
         // Simulate MeetPiP.switched having armed meetPiPAuto just before Grounded turned on.
         let beforeTabs = browser.tabs.count
         call.meetPiPAuto = ProcessInfo.processInfo.systemUptime
-        Grounded.set(true, for: host)
+        browser.prefs.groundedSites.set(true, for: host)
         call.web.evaluateInSearch(MeetPiP.enter)
         try await waitFor { call.meetPiPAuto == nil }
         try await Task.sleep(nanoseconds: 150_000_000)
-        XCTAssertTrue(MeetPiPWindow.all.isEmpty)
+        XCTAssertTrue(testWindows.pageServices.meetPanels.all.isEmpty)
         XCTAssertEqual(browser.tabs.count, beforeTabs)
         XCTAssertTrue(call.blockedPopups.isEmpty)
 
         // Manual in-page click (switched == false) still opens MeetPiPWindow when grounded.
         call.popupGesture.record(origin: "https://\(host):0", kind: "click", mainFrame: true)
         call.web.evaluateJavaScript("documentPictureInPicture.requestWindow({ width: 300, height: 220 }); true;", in: nil, in: .page)
-        try await waitFor { !MeetPiPWindow.all.isEmpty }
-        XCTAssertEqual(MeetPiPWindow.all.count, 1)
-        XCTAssertEqual(MeetPiPWindow.all.first?.auto, false)
+        try await waitFor { !self.testWindows.pageServices.meetPanels.all.isEmpty }
+        XCTAssertEqual(testWindows.pageServices.meetPanels.all.count, 1)
+        XCTAssertEqual(testWindows.pageServices.meetPanels.all.first?.auto, false)
     }
 
     private func offscreenWindow() -> NSWindow {

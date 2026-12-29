@@ -1723,7 +1723,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(LiveRate.script, .atDocumentStart, mainFrameOnly: false, in: .page)
         // Only on Meet, with Settings › Videos › Google Meet's own mini
         // window on: Chrome's little window for a call (see MeetPiP.swift).
-        if MeetPiP.applies(url ?? pageAddress) {
+        if services.prefs.meetPolicy.applies(url ?? pageAddress) {
             add(MeetPiP.page, .atDocumentStart, mainFrameOnly: true, in: .page)
             add(MeetPiP.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }

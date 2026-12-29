@@ -140,7 +140,7 @@ extension Browser {
         // has one, and a blank list read as none (idea 1440).
         // Meet's own origin only, in Meet's tab: a frame of another site
         // inside Meet's page hears "prompt" as it would anywhere else.
-        case true?: completionHandler(MeetPiP.grants(page: webView.url, asker: site) ? .grant : .prompt)
+        case true?: completionHandler(prefs.meetPolicy.grants(page: webView.url, asker: site) ? .grant : .prompt)
         case nil: completionHandler(.prompt)
         }
     }

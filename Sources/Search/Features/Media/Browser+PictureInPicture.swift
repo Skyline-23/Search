@@ -47,7 +47,7 @@ extension Browser {
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
         }
-        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+        if quietly, tab.pageAddress?.host().map(tab.services.prefs.groundedSites.holds) == true {
             if let otherwise { picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
@@ -85,7 +85,7 @@ extension Browser {
                     }
                     switch answer as? String {
                     case "in":
-                        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+                        if quietly, tab.pageAddress?.host().map(tab.services.prefs.groundedSites.holds) == true {
                             page?.evaluateInSearch(NativePiP.off, in: frame)
                             finish()
                             if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }

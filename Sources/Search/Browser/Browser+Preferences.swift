@@ -196,14 +196,14 @@ extension Browser {
             .store(in: &bag)
 
         // Google Meet's own little window: its scripts from the next page
-        // on, as the switch now says (MeetPiP.on is set after this runs);
+        // on, after the new value has been stored;
         // off, the windows open now close.
         prefs.$meetPiP
             .dropFirst()
             .sink { [weak self] on in
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    if !on { MeetPiPWindow.all.forEach { $0.close() } }
+                    if !on { self.pageServices.meetPanels.all.forEach { $0.close() } }
                     for tab in self.tabs + self.parkedTabs {
                         tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
                     }

@@ -10,12 +10,36 @@ final class MeetPiPTests: WindowTestCase {
         super.setUp()
     }
 
+    func testASecondRegistryCannotReadSiteChoicesOrCloseTheCall() async {
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let other = isolatedWindows()
+        let second = other.makeWindow(record: WindowRecord())
+        let call = Tab(services: testWindows.pageServices)
+        let host = "meet.google.com"
+        let url = URL(string: "https://meet.google.com/")
+        let pip = MeetPiPWindow(opener: call, browser: browser, configuration: WKWebViewConfiguration(),
+                                size: NSSize(width: 320, height: 240), host: host, auto: false)
+        defer { pip.close(); browser.closeAll(); second.closeAll() }
+
+        browser.prefs.meetPiP = true
+        second.prefs.groundedSites.set(true, for: host)
+        second.prefs.meetPiP = false
+        // The observer of the setting rearms pages on the next turn.
+        await Task.yield()
+        XCTAssertTrue(browser.prefs.meetPolicy.applies(url))
+        XCTAssertFalse(second.prefs.meetPolicy.applies(url))
+        XCTAssertFalse(browser.prefs.groundedSites.holds(host))
+        XCTAssertTrue(second.prefs.groundedSites.holds(host))
+        XCTAssertTrue(other.pageServices.meetPanels.all.isEmpty)
+        XCTAssertTrue(testWindows.pageServices.meetPanels.all.contains { $0 === pip })
+    }
+
     func testBackButtonChromeLayoutAndHoverReveal() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
-            MeetPiPWindow.all.forEach { $0.close() }
+            testWindows.pageServices.meetPanels.all.forEach { $0.close() }
             browser.closeAll()
         }
         let call = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
@@ -75,7 +99,7 @@ final class MeetPiPTests: WindowTestCase {
         let oldFloatsOnLeave = browser.prefs.floatsOnLeave
         let oldSpaces = browser.spaces
         defer {
-            MeetPiPWindow.all.forEach { $0.close() }
+            testWindows.pageServices.meetPanels.all.forEach { $0.close() }
             browser.closeAll()
             browser.prefs.usesSpaces = oldUsesSpaces
             browser.prefs.floatsOnLeave = oldFloatsOnLeave
@@ -104,12 +128,12 @@ final class MeetPiPTests: WindowTestCase {
 
         // Untrusted JS back() without a recent click on the web view still does nothing.
         pip.back()
-        XCTAssertTrue(MeetPiPWindow.all.contains { $0 === pip })
+        XCTAssertTrue(testWindows.pageServices.meetPanels.all.contains { $0 === pip })
         XCTAssertEqual(browser.spaceID, second)
 
         // Clicking Search's native Back to tab button closes the panel and returns to the call tab.
         pip.backButton.performClick(nil)
-        XCTAssertFalse(MeetPiPWindow.all.contains { $0 === pip })
+        XCTAssertFalse(testWindows.pageServices.meetPanels.all.contains { $0 === pip })
         XCTAssertEqual(browser.spaceID, first)
         XCTAssertEqual(browser.activeID, call.id)
     }

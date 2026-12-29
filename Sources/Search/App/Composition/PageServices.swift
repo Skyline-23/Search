@@ -38,6 +38,7 @@ final class PageServices {
     let turns: LoadTurns
     let memory: PageMemory
     let pace = TabPace()
+    let meetPanels = MeetPanels()
     let views = NSHashTable<PageView>.weakObjects()
     private(set) lazy var frameRate = FrameRate(views: views, panels: panels, preferences: prefs, power: display.power)
     private var erasure: AnyCancellable?

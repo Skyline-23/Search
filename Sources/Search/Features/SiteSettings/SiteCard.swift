@@ -534,7 +534,7 @@ struct SiteCard: View {
         if !tab.shy, browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
            Players.knows(url) || tab.playingVideo || tab.noisy, let host = url.host() {
-            Ground(host: host)
+            Ground(host: host, sites: browser.prefs.groundedSites)
         }
     }
 
@@ -745,9 +745,12 @@ struct SiteCard: View {
         let host: String
         @State private var on: Bool
 
-        init(host: String) {
+        let sites: Grounded
+
+        init(host: String, sites: Grounded) {
             self.host = host
-            _on = State(initialValue: Grounded.holds(host))
+            self.sites = sites
+            _on = State(initialValue: sites.holds(host))
         }
 
         var body: some View {
@@ -762,7 +765,7 @@ struct SiteCard: View {
             .padding(.leading, MenuMetrics.text)
             .padding(.trailing, MenuMetrics.trailing)
             .frame(height: MenuMetrics.row)
-            .onChange(of: on) { _, value in Grounded.set(value, for: host) }
+            .onChange(of: on) { _, value in sites.set(value, for: host) }
         }
     }
 

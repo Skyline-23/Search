@@ -70,7 +70,6 @@ extension PreferenceEnvironment {
         case .scripts(let value): UserScripts.shared.on = value
         case .autoScroll(let value): AutoScroll.on = value
         case .videoKeys(let value): VideoKeys.on = value
-        case .meetPiP(let value): MeetPiP.on = value
         case .wheelGlide(let value): WheelGlide.on = value
         case .bounce(let value): Swipe.bounces = value
         case .instant(let value): Motion.instant = value
