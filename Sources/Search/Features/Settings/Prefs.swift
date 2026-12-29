@@ -1367,10 +1367,7 @@ final class Preferences: ObservableObject {
     /// http:// pages tried over HTTPS first (see Privacy.swift). On unless
     /// turned off.
     @Published var triesHTTPSFirst: Bool {
-        didSet {
-            store.set(triesHTTPSFirst, forKey: "privacy.httpsFirst")
-            environment.effects.send(.https(triesHTTPSFirst))
-        }
+        didSet { store.set(triesHTTPSFirst, forKey: "privacy.httpsFirst") }
     }
     /// Wi-Fi that wants a sign-in first (see CaptivePortal.swift): a bar at
     /// the foot of the window offers the login page. Off unless turned on;
@@ -1381,10 +1378,7 @@ final class Preferences: ObservableObject {
     /// Ad-click IDs taken off links before the page loads (see
     /// Privacy.swift). On unless turned off.
     @Published var removesClickIDs: Bool {
-        didSet {
-            store.set(removesClickIDs, forKey: "privacy.clickIDs")
-            environment.effects.send(.clickIDs(removesClickIDs))
-        }
+        didSet { store.set(removesClickIDs, forKey: "privacy.clickIDs") }
     }
     /// Whether sites may ask for a passkey here. Off sends them to the
     /// password instead — the only thing that works in a build without
@@ -2666,13 +2660,9 @@ final class Preferences: ObservableObject {
         let signals = store.object(forKey: "privacy.gpc") as? Bool ?? true
         sendsPrivacySignal = signals
         // On for everyone who never touched it (Drice, 25 Nov 2026).
-        let https = store.object(forKey: "privacy.httpsFirst") as? Bool ?? true
-        triesHTTPSFirst = https
-        environment.effects.send(.https(https))
+        triesHTTPSFirst = store.object(forKey: "privacy.httpsFirst") as? Bool ?? true
         detectsCaptivePortals = store.bool(forKey: "network.captivePortal")
-        let removes = store.object(forKey: "privacy.clickIDs") as? Bool ?? true
-        removesClickIDs = removes
-        environment.effects.send(.clickIDs(removes))
+        removesClickIDs = store.object(forKey: "privacy.clickIDs") as? Bool ?? true
         // Offered by default only in a build that can actually do them —
         // one with Apple's browser entitlement and its profile embedded. A
         // choice made under the other kind of build is not a choice about
@@ -3113,10 +3103,10 @@ final class Preferences: ObservableObject {
     /// and writes back where it now stands, and flips once more if that
     /// isn't `on`. Any page view will do, since the switch is the app's;
     /// with none open, one made for the purpose and let go.
-    static func switchWebKit(autocorrect on: Bool) {
+    static func switchWebKit(autocorrect on: Bool, page: WKWebView?) {
         let defaults = UserDefaults.standard
         let toggle = NSSelectorFromString("toggleAutomaticSpellingCorrection:")
-        let web: WKWebView = Web.pages.allObjects.first ?? WKWebView(frame: .zero)
+        let web = page ?? WKWebView(frame: .zero)
         if web.responds(to: toggle) {
             defaults.removeObject(forKey: autocorrectKey)
             web.perform(toggle, with: nil)

@@ -55,8 +55,8 @@ extension PageServices {
         // says videos wait (Never Auto-Play, in Safari's words).
         config.mediaTypesRequiringUserActionForPlayback = playback
         PrivacySignal.apply(to: config, on: prefs.sendsPrivacySignal, shy: shy)
-        ClickIDs.apply(to: config.preferences, shy: shy)
-        HTTPSFirst.apply(to: config)
+        ClickIDs.apply(to: config.preferences, on: prefs.removesClickIDs, shy: shy)
+        HTTPSFirst.apply(to: config, on: prefs.triesHTTPSFirst)
         // Answers nothing but a site let reach this Mac's servers; it can't
         // be added once the view is made.
         config.setURLSchemeHandler(connections.servers, forURLScheme: LocalServers.scheme)

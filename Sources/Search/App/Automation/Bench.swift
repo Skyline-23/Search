@@ -1250,7 +1250,7 @@ final class Bench {
             // close let go of has been released. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "alive only works on a --test run"]); return }
             DispatchQueue.main.async {
-                let pages = Web.pages.allObjects
+                let pages = browser.pageServices.views.allObjects
                 let pids = Set(pages.compactMap { $0.value(forKey: "_webProcessIdentifier") as? Int }.filter { $0 > 0 })
                 // The shared helpers too, where this WebKit names them.
                 let ask: (NSObject?, String) -> Int = { object, name in
@@ -2145,7 +2145,7 @@ final class Bench {
             let cpu0 = PerfLog.cpuMs()
             let samples = Bench.timePasses(for: seconds, from: CFAbsoluteTimeGetCurrent())
             channel.keep(samples.sink { passes in
-                let pages = Web.pages.allObjects
+                let pages = browser.pageServices.views.allObjects
                 let pids = Set(pages.compactMap { $0.value(forKey: "_webProcessIdentifier") as? Int }.filter { $0 > 0 })
                 let ask: (NSObject?, String) -> Int = { object, name in
                     guard let object, object.responds(to: NSSelectorFromString(name)) else { return 0 }
@@ -7270,7 +7270,7 @@ final class Bench {
                         "active": row.active.map { id in row.tabs.first { $0.id == id }.map(Bench.short) ?? "" } ?? "",
                     ] as [String: Any])
                 }),
-                "pages": Web.pages.allObjects.map { $0.configuration.websiteDataStore.identifier?.uuidString ?? "default" },
+                "pages": browser.pageServices.views.allObjects.map { $0.configuration.websiteDataStore.identifier?.uuidString ?? "default" },
             ]
             // And the stores WebKit keeps by identifier, a moment later —
             // what a deleted space should have taken with it.

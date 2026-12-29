@@ -52,7 +52,7 @@ extension Browser: WKNavigationDelegate {
                 autoplay.apply(to: preferences, for: url, shy: shy,
                                made: webView.configuration.mediaTypesRequiringUserActionForPlayback)
                 PrivacySignal.apply(to: preferences, on: self?.prefs.sendsPrivacySignal ?? true, shy: shy)
-                HTTPSFirst.apply(to: preferences, for: url)
+                HTTPSFirst.apply(to: preferences, for: url, on: self?.prefs.triesHTTPSFirst ?? true)
             }
             decisionHandler(Browser.staying(policy), preferences)
         }

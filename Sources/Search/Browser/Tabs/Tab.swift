@@ -1356,7 +1356,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // extension can hand over one of its own.
         Web.systemAndWebFonts(configuration.preferences)
         services.frameRate.apply(to: configuration.preferences)
-        ClickIDs.apply(to: configuration.preferences, shy: shy)
+        ClickIDs.apply(to: configuration.preferences, on: services.prefs.removesClickIDs, shy: shy)
         // Born at the size pages last had in a window, not at none: WebKit's
         // PDF viewer fits the pages to the width it has as it first lays
         // them out and keeps that scale through every resize, so a PDF

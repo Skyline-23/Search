@@ -35,19 +35,20 @@ enum Stuck {
     static func watch(_ web: PageView) {
         // An extension's page runs in that extension's own process, with
         // its background page, popup and offscreen documents, none of which
-        // are in Web.pages: busy there is the extension at work, not a
+        // are in the page registry: busy there is the extension at work, not a
         // page left behind.
         if #available(macOS 15.4, *), web.pageServices.extensions.ownsPages(web.configuration.userContentController) { return }
         guard let pid = WebProcess.id(of: web), let born = started(pid), let start = cpu(pid) else { return }
+        weak let pages = web.pageServices.views
         weak let gone = web
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             MainActor.assumeIsolated {
-                guard let end = cpu(pid), end >= start,
+                guard let pages, let end = cpu(pid), end >= start,
                       Double(end - start) / 1e9 >= wait * busy || outOfThreads(pid),
                       isPage(pid) else { return }
                 // A page a link opened can share its opener's process; that
                 // one is still somebody's.
-                let shared = Web.pages.allObjects.contains { $0 !== gone && WebProcess.id(of: $0) == pid }
+                let shared = pages.allObjects.contains { $0 !== gone && WebProcess.id(of: $0) == pid }
                 guard !shared else { return }
                 // The number could have gone to another process since: end
                 // only the one that was there when the view went. Its parent

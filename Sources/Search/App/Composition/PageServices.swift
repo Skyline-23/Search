@@ -99,6 +99,12 @@ final class PageServices {
                     NativePiP.allow(page.configuration.preferences, on: allowed)
                 }
             }.store(in: &switches)
+        prefs.$removesClickIDs.removeDuplicates().dropFirst().sink { [weak views] enabled in
+            for page in views?.allObjects ?? [] {
+                ClickIDs.apply(to: page.configuration.preferences, on: enabled,
+                               shy: !page.configuration.websiteDataStore.isPersistent)
+            }
+        }.store(in: &switches)
         prefs.$tabHighlightsLinks.dropFirst().sink { [weak views] enabled in
             for page in views?.allObjects ?? [] {
                 page.configuration.preferences.tabFocusesLinks = enabled

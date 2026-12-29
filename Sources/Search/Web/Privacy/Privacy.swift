@@ -55,17 +55,6 @@ enum PrivacySignal {
 
 /// Settings › Privacy › Remove click trackers from links.
 enum ClickIDs {
-    /// What Settings says. Told to every open page at once: WebKit reads it
-    /// on each navigation, so a switch moved reaches their next load.
-    @MainActor static var on = true {
-        didSet {
-            guard on != oldValue else { return }
-            for page in Web.pages.allObjects {
-                apply(to: page.configuration.preferences, shy: !page.configuration.websiteDataStore.isPersistent)
-            }
-        }
-    }
-
     /// Whether to offer the switch: the flag is there, on a macOS where it
     /// was seen to take the IDs off (27.2). macOS 26 has the flag too, but
     /// whether its WebPrivacy list strips anything there is unchecked.
@@ -78,7 +67,7 @@ enum ClickIDs {
     /// Before a page's view is made: in Web.configuration, and again as a
     /// Tab builds its view (a new tab, one opened by a site, one woken from
     /// sleep), in case the switch moved since its configuration was made.
-    @MainActor static func apply(to preferences: WKPreferences, shy: Bool) {
+    @MainActor static func apply(to preferences: WKPreferences, on: Bool, shy: Bool) {
         set(on || shy, in: preferences)
     }
 
@@ -118,10 +107,6 @@ enum ClickIDs {
 /// one-word host) are left as asked: a dev server rarely has HTTPS, and
 /// shouldn't wait on a failed attempt first.
 enum HTTPSFirst {
-    /// What Settings says. Read on each navigation, so a switch moved
-    /// reaches every page's next load.
-    nonisolated(unsafe) static var on = false
-
     /// Whether to offer the switch: WebKit's policy is there from 15.2.
     static var possible: Bool {
         if #available(macOS 15.2, *) { return true }
@@ -130,13 +115,13 @@ enum HTTPSFirst {
 
     /// Every view's starting policy, from Web.configuration, so pages whose
     /// navigations no Browser decides (the side panel's) get it too.
-    static func apply(to configuration: WKWebViewConfiguration) {
+    static func apply(to configuration: WKWebViewConfiguration, on: Bool) {
         guard on, #available(macOS 15.2, *) else { return }
         configuration.defaultWebpagePreferences.preferredHTTPSNavigationPolicy = .automaticFallbackToHTTP
     }
 
     /// For one top-level navigation, from Browser's policy decision.
-    static func apply(to preferences: WKWebpagePreferences, for url: URL) {
+    static func apply(to preferences: WKWebpagePreferences, for url: URL, on: Bool) {
         guard #available(macOS 15.2, *) else { return }
         preferences.preferredHTTPSNavigationPolicy = on && !local(url) ? .automaticFallbackToHTTP : .keepAsRequested
     }

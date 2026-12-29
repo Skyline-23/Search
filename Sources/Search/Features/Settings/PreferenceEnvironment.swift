@@ -36,8 +36,6 @@ struct PreferenceEnvironment {
         case spotify(Bool)
         case iCloudSync(Bool)
         case scrollbars(Bool)
-        case https(Bool)
-        case clickIDs(Bool)
         case contacts(Bool)
         case cards(Bool)
         case autoScroll(Bool)

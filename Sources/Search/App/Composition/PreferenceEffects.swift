@@ -59,8 +59,6 @@ extension PreferenceEnvironment {
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): windows?.spotify.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
-        case .https(let value): HTTPSFirst.on = value
-        case .clickIDs(let value): ClickIDs.on = value
         case .contacts(let value): FormRelay.contacts = value
         case .cards(let value): FormRelay.cards = value
         case .autoScroll(let value): AutoScroll.on = value
@@ -72,7 +70,7 @@ extension PreferenceEnvironment {
         case .minimizes(let value): Float.minimizes = value
         case .forgetPasswords: Vault.FillProof.forget()
         case .forgetCards: CardProof.forget()
-        case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value)
+        case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
         case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value, in: .standard)
         case .inspectors: Browser.coatOpenInspectors(in: windows?.all ?? [])
