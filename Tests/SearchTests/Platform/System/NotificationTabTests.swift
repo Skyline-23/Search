@@ -7,7 +7,7 @@ import XCTest
 /// (#776). Only the choice: what shows a tab and brings the app forward is never
 /// run here, no window is made, and no page is loaded.
 @MainActor
-final class NotificationTabTests: XCTestCase {
+final class NotificationTabTests: StoredPageTestCase {
     private let site = "https://chat.example"
     private var browsers: [Browser] = []
 
@@ -22,13 +22,13 @@ final class NotificationTabTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         // A new window starts with the row last saved, and a saved tab in
         // front would load: each test starts from none, and leaves none.
-        Session.write(now: true, Session.Shape(tabs: [], active: 0))
+        testWindows.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
     }
 
     override func tearDown() async throws {
         for browser in browsers { browser.closeAll() }
         browsers = []
-        Session.write(now: true, Session.Shape(tabs: [], active: 0))
+        testWindows.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
         XCTAssertFalse(NSApp.isActive, "the app came forward")
         try await super.tearDown()
@@ -36,7 +36,7 @@ final class NotificationTabTests: XCTestCase {
 
     /// A window that is never put on a screen.
     private func window() -> Browser {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         return browser
     }
@@ -72,8 +72,8 @@ final class NotificationTabTests: XCTestCase {
             XCTAssertEqual(info[SiteNotifications.senderKey] as? String, sender.id.uuidString)
             XCTAssertTrue(SiteNotifications.tabToBringForward(info, from: sender.store, among: browsers)?.1 === sender)
             // On a test run this keeps what it would have posted, for the bench.
-            SiteNotifications.shared.post(id: "page|1", title: "A title", body: "", origin: site, tag: "", info: info)
-            XCTAssertEqual(SiteNotifications.shared.recorded.last?["tab"], sender.id.uuidString)
+            browser.webPermissions.notifications().post(id: "page|1", title: "A title", body: "", origin: site, tag: "", info: info)
+            XCTAssertEqual(browser.webPermissions.notifications().recorded.last?["tab"], sender.id.uuidString)
         }
     }
 
@@ -109,7 +109,7 @@ final class NotificationTabTests: XCTestCase {
         let browser = window()
         let first = try tab(in: browser, at: "https://chat.example/one")
         let sender = try tab(in: browser, at: "https://chat.example/two")
-        browser.receive(Search.Tab()) // In front, so closing the sender selects nothing that would load.
+        browser.receive(Search.Tab(services: testWindows.pageServices)) // In front, so closing the sender selects nothing that would load.
         let id = sender.id.uuidString, store = sender.store
         browser.close(sender)
         XCTAssertFalse(browser.tabs.contains { $0 === sender })
@@ -140,9 +140,9 @@ final class NotificationTabTests: XCTestCase {
         let first = try tab(in: from, at: "https://chat.example/one")
         // Taken across blank and not in front: nothing selected along the
         // way has an address to load. It gets its address on arriving.
-        let sender = Search.Tab()
+        let sender = Search.Tab(services: testWindows.pageServices)
         from.receive(sender)
-        from.receive(Search.Tab())
+        from.receive(Search.Tab(services: testWindows.pageServices))
         from.moveToWindow(sender, to)
         XCTAssertTrue(to.tabs.contains { $0 === sender })
         XCTAssertFalse(from.tabs.contains { $0 === sender })
@@ -158,11 +158,9 @@ final class NotificationTabTests: XCTestCase {
     func testASenderOnAnotherStoreOfItsProfileIsStillFound() throws {
         let browser = window()
         let first = try tab(in: browser, at: "https://chat.example/one")
-        // A bench tab, as any other is put back on the window's store. Its id
-        // is fixed: WebKit keeps a folder per id outside the test world, so
-        // runs share one rather than leave a new one each.
-        let id = try XCTUnwrap(UUID(uuidString: "07760776-0776-4776-8776-077607760776"))
-        let sender = Search.Tab(bench: true, configuration: Web.configuration(store: WKWebsiteDataStore(forIdentifier: id)))
+        // A bench tab keeps its own store. The fixture removes both.
+        let config = testWindows.pageServices.configuration(store: stores.create())
+        let sender = Search.Tab(services: testWindows.pageServices, bench: true, configuration: config)
         browser.receive(sender)
         try go(sender, to: "https://chat.example/two")
         XCTAssertFalse(first.store === sender.store)
@@ -172,7 +170,7 @@ final class NotificationTabTests: XCTestCase {
     func testAPrivateTabIsNeverChosenEvenAsTheSender() throws {
         let browser = window()
         let first = try tab(in: browser, at: "https://chat.example/one")
-        let hidden = Search.Tab(shy: true)
+        let hidden = Search.Tab(services: testWindows.pageServices, shy: true)
         browser.receive(hidden)
         try go(hidden, to: "https://chat.example/two")
         XCTAssertTrue(chosen(tab: hidden.id.uuidString, from: first.store)?.1 === first)

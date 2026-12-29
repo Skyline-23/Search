@@ -235,7 +235,11 @@ final class SiteNotifications: NSObject {
         // Failing the store, a tab of the same profile: never one of another
         // profile, signed in as someone else (see Profiles.swift). The sender
         // answers to this too: moved since, it may be signed in differently.
-        let sameProfile = { (pair: (Browser, Tab)) in store.map { s in Spaces.stores(of: pair.0.profileID).contains { $0 === s } } ?? true }
+        func sameProfile(_ pair: (Browser, Tab)) -> Bool {
+            guard let store else { return true }
+            let browser = pair.0
+            return browser.directory.stores(of: browser.profileID).contains { $0 === store }
+        }
         return found.first(where: { $0.1.id == sender && ($0.1.store === store || sameProfile($0)) })
             ?? found.first(where: { $0.1.store === store })
             ?? found.first(where: sameProfile)

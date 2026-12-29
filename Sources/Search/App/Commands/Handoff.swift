@@ -57,7 +57,7 @@ struct Handoff: View {
     /// out of the others, whose pages stay out of everything else.
     static func address(of tab: Tab) -> URL? {
         let store = tab.store
-        guard !tab.shy, store.isPersistent, Spaces.owner(of: store) == nil,
+        guard !tab.shy, store.isPersistent, tab.services.directory.websites.owner(of: store) == nil,
               let url = tab.committed, web(url)
         else { return nil }
         return url

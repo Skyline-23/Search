@@ -9,7 +9,7 @@ private typealias BrowserTab = Search.Tab
 /// Handoff (Handoff.swift): the page on screen is offered from its window,
 /// and a private tab's never is.
 @MainActor
-final class HandoffTests: XCTestCase {
+final class HandoffTests: StoredPageTestCase {
     private var browser: Browser!
     private var fixture: LocalPageServer!
     private var window: NSWindow!
@@ -20,19 +20,11 @@ final class HandoffTests: XCTestCase {
         super.setUp()
     }
 
-    override class func tearDown() {
-        if let world = Store.world {
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-            try? FileManager.default.removeItem(at: Store.folder)
-        }
-        super.tearDown()
-    }
-
     override func setUp() async throws {
         try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         browser.history.forget()
         fixture = try LocalPageServer(["/page": .init(type: "text/html", body: "<title>Page</title>")])
         window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 400, height: 300),
@@ -47,6 +39,10 @@ final class HandoffTests: XCTestCase {
         browser.history.forget()
         window.close()
         fixture.stop()
+        opened = []
+        browser.window = nil
+        window = nil
+        browser = nil
         try await super.tearDown()
     }
 
@@ -63,7 +59,7 @@ final class HandoffTests: XCTestCase {
     }
 
     func testAPrivateTabIsNeverOffered() async throws {
-        let tab = try await loaded(from: BrowserTab(shy: true))
+        let tab = try await loaded(from: BrowserTab(services: testWindows.pageServices, shy: true))
         XCTAssertNil(Handoff.address(of: tab))
 
         Handoff.offer(tab, in: window)
@@ -71,7 +67,7 @@ final class HandoffTests: XCTestCase {
     }
 
     func testATabWithNoPageIsNeverOffered() {
-        let tab = BrowserTab()
+        let tab = BrowserTab(services: testWindows.pageServices)
         XCTAssertNil(Handoff.address(of: tab))
     }
 
@@ -79,11 +75,10 @@ final class HandoffTests: XCTestCase {
     /// offered, though its store is kept on disk.
     func testASignedOutSpaceIsNeverOffered() async {
         let space = UUID()
-        let tab = BrowserTab(configuration: Web.configuration(space: space))
+        let tab = BrowserTab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: space))
         XCTAssertTrue(tab.store.isPersistent)
-        XCTAssertEqual(Spaces.owner(of: tab.store), space)
+        XCTAssertEqual(testWindows.directory.websites.owner(of: tab.store), space)
         XCTAssertNil(Handoff.address(of: tab))
-        try? await WKWebsiteDataStore.remove(forIdentifier: space)
     }
 
     /// Off unless turned on.

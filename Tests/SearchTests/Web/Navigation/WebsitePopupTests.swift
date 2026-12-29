@@ -4,7 +4,7 @@ import WebKit
 @testable import Search
 
 @MainActor
-final class WebsitePopupTests: XCTestCase {
+final class WebsitePopupTests: StoredPageTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -25,12 +25,12 @@ final class WebsitePopupTests: XCTestCase {
     func testClosingPopupDeniesItsPendingCaptureExactlyOnce() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let popup = Browser(record: WindowRecord(), websitePopup: true)
+        let popup = testWindows.makeWindow(record: WindowRecord(), websitePopup: true)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let relay = CaptureRelay(browser: popup)
         configuration.userContentController.add(relay, name: "fixtureCapture")
-        let tab = Tab(shy: true, configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, shy: true, configuration: configuration)
         popup.prepare(tab)
         popup.showRow([tab], active: tab.id)
         tab.web.loadHTMLString("<script>window.webkit.messageHandlers.fixtureCapture.postMessage(true)</script>",
@@ -47,14 +47,14 @@ final class WebsitePopupTests: XCTestCase {
 
     func testLocationAndNotificationQuestionsUseThePopupAndCancel() async throws {
         for kind in ["location", "notifications"] {
-            let popup = Browser(record: WindowRecord(), websitePopup: true)
+            let popup = testWindows.makeWindow(record: WindowRecord(), websitePopup: true)
             let notifications = popup.prefs.siteNotifications
             popup.prefs.siteNotifications = true
             defer { popup.prefs.siteNotifications = notifications }
-            let configuration = Web.configuration(space: popup.spaceID)
+            let configuration = testWindows.pageServices.configuration(space: popup.spaceID)
             let relay = CaptureRelay(browser: popup)
             configuration.userContentController.add(relay, name: "fixtureCapture")
-            let tab = Tab(configuration: configuration)
+            let tab = Tab(services: testWindows.pageServices, configuration: configuration)
             popup.prepare(tab)
             popup.showRow([tab], active: tab.id)
             tab.web.loadHTMLString("<script>window.webkit.messageHandlers.fixtureCapture.postMessage('\(kind)')</script>",
