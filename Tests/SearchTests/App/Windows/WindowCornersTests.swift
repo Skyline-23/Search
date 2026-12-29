@@ -30,27 +30,29 @@ final class WindowCornersTests: WindowTestCase {
 
     func testSquareAndBackAtOnce() throws {
         let window = window()
+        let corners = WindowCorners()
         let natural = WindowCorners.radius(of: window)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
-        WindowCorners.set(window, square: true, animated: false)
+        corners.set(window, square: true, animated: false)
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "square")
-        WindowCorners.set(window, square: true, animated: false)
+        corners.set(window, square: true, animated: false)
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "asked again, still square")
-        WindowCorners.set(window, square: false, animated: false)
+        corners.set(window, square: false, animated: false)
         XCTAssertEqual(WindowCorners.radius(of: window), natural, accuracy: 0.001, "round as macOS had it")
     }
 
     func testWalkedThere() async throws {
         let window = window()
+        let corners = WindowCorners()
         let natural = WindowCorners.radius(of: window)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
         try XCTSkipIf(Motion.reduced, "Reduce Motion jumps")
-        WindowCorners.set(window, square: true, animated: true)
+        corners.set(window, square: true, animated: true)
         XCTAssertEqual(WindowCorners.radius(of: window), natural, accuracy: 0.001, "not jumped")
         try await Task.sleep(for: .seconds(0.4))
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "square once walked")
         // Called back half way: it turns from where it is.
-        WindowCorners.set(window, square: false, animated: true)
+        corners.set(window, square: false, animated: true)
         try await Task.sleep(for: .seconds(0.05))
         let between = WindowCorners.radius(of: window)
         XCTAssertGreaterThan(between, 0.1)
@@ -63,15 +65,36 @@ final class WindowCornersTests: WindowTestCase {
     /// change at once even when asked to walk, as the column does.
     func testReduceMotionJumps() throws {
         let window = window()
+        let corners = WindowCorners()
         let natural = WindowCorners.radius(of: window)
         try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
         let previous = Motion.testReduceMotion
         Motion.testReduceMotion = true
         defer { Motion.testReduceMotion = previous }
-        WindowCorners.set(window, square: true, animated: true)
+        corners.set(window, square: true, animated: true)
         XCTAssertLessThan(WindowCorners.radius(of: window), 0.1, "square at once")
-        WindowCorners.set(window, square: false, animated: true)
+        corners.set(window, square: false, animated: true)
         XCTAssertEqual(WindowCorners.radius(of: window), natural, accuracy: 0.001, "round at once")
+    }
+
+    func testTheWalkEndsWithItsOwnerAndLeavesOtherWindowsAlone() async throws {
+        let first = window(), second = window()
+        let natural = WindowCorners.radius(of: first)
+        try XCTSkipIf(natural == 0, "this macOS has no _cornerRadius")
+        try XCTSkipIf(Motion.reduced, "Reduce Motion jumps")
+        weak var retired: WindowCorners?
+        do {
+            let corners = WindowCorners()
+            retired = corners
+            corners.set(first, square: true, animated: true)
+        }
+        XCTAssertNil(retired)
+        let active = WindowCorners()
+        active.set(second, square: true, animated: true)
+        try await Task.sleep(for: .seconds(0.4))
+        XCTAssertEqual(WindowCorners.radius(of: first), natural, accuracy: 0.001)
+        XCTAssertLessThan(WindowCorners.radius(of: second), 0.1)
+        withExtendedLifetime(active) {}
     }
 
     func testOnlyFoldedWithTheSwitchOn() {

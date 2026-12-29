@@ -9,6 +9,7 @@ struct ColumnMotion {
         case peek(Bool, fromShortcut: Bool)
     }
 
+    private(set) lazy var corners = WindowCorners()
     /// A keyboard reveal stays out when the pointer leaves the column.
     var held = false
     /// When the folded column last put back in is off the page: the end of

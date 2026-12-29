@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 extension Browser {
     /// The window's own corners square (Preferences.squareFolded): from the
@@ -19,7 +20,7 @@ extension Browser {
 /// rather than jumped. Zero reads as "the system's own", so square is a
 /// radius too small to see. A macOS without the call keeps its corners.
 @MainActor
-enum WindowCorners {
+final class WindowCorners {
     /// Too small to see, and not zero, which AppKit reads as its default.
     private static let flat: Double = 0.01
     /// About as long as the column takes to go or come (Motion.fold).
@@ -30,51 +31,43 @@ enum WindowCorners {
     private typealias Get = @convention(c) (AnyObject, Selector) -> Double
     private typealias Set = @convention(c) (AnyObject, Selector, Double) -> Void
 
-    /// Each window's radius as macOS gave it, read before the first change.
-    /// A closed window's stays behind: a number, and the same for any
-    /// window that might later take its place.
-    private static var natural: [ObjectIdentifier: Double] = [:]
-    /// The walk under way for each window.
-    private static var walks: [ObjectIdentifier: Timer] = [:]
+    /// Remember the first system radius only for the window we measured.
+    /// The next window can reuse its address and have a different radius.
+    private weak var owner: NSWindow?
+    private var natural: Double?
+    private var walk: AnyCancellable?
 
-    /// Square or round, walked there unless `animated` is false or motion is
-    /// reduced. Asked again for where it already is or is going, nothing new
-    /// starts.
-    static func set(_ window: NSWindow?, square: Bool, animated: Bool) {
-        guard let window, window.responds(to: getter), window.responds(to: setter) else { return }
-        let id = ObjectIdentifier(window)
-        let now = radius(of: window)
-        if natural[id] == nil {
-            // Square already, and not by us: nothing to give back later.
-            guard now > flat else { return }
-            natural[id] = now
+    func set(_ window: NSWindow?, square: Bool, animated: Bool) {
+        guard let window, window.responds(to: Self.getter), window.responds(to: Self.setter) else { return }
+        if owner !== window {
+            walk = nil
+            natural = nil
+            owner = window
         }
-        guard let round = natural[id] else { return }
-        let target = square ? flat : round
-        walks[id]?.invalidate()
-        walks[id] = nil
+        let now = Self.radius(of: window)
+        if natural == nil {
+            // Square already, and not by us: nothing to give back later.
+            guard now > Self.flat else { return }
+            natural = now
+        }
+        guard let round = natural else { return }
+        let target = square ? Self.flat : round
+        walk = nil
         guard abs(now - target) > 0.001 else { return }
         guard animated, !Motion.reduced else {
-            apply(target, to: window)
+            Self.apply(target, to: window)
             return
         }
-        let start = now
         let began = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak window] timer in
-            MainActor.assumeIsolated {
-                guard let window else { timer.invalidate(); return }
-                let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
-                // Ease out: most of the way at once, as the column moves.
+        walk = Timer.publish(every: 1.0 / 120, on: .main, in: .common).autoconnect()
+            .sink { [weak self, weak window] _ in
+                guard let self else { return }
+                guard let window else { self.walk = nil; return }
+                let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / Self.duration)
                 let eased = 1 - pow(1 - t, 3)
-                apply(start + (target - start) * eased, to: window)
-                if t >= 1 {
-                    timer.invalidate()
-                    if walks[id] === timer { walks[id] = nil }
-                }
+                Self.apply(now + (target - now) * eased, to: window)
+                if t >= 1 { self.walk = nil }
             }
-        }
-        walks[id] = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 
     /// The system's window radius, read once from a window never shown.

@@ -1613,7 +1613,7 @@ struct ContentView: View {
             // Square corners with the column folded away (see WindowCorners):
             // from the moment ⌘S gives the page the column's room.
             .onChange(of: browser.squareCorners) { _, square in
-                WindowCorners.set(window, square: square, animated: true)
+                browser.columnMotion.corners.set(window, square: square, animated: true)
             }
             // The lights sit on the strip's middle, which moves with its height.
             .onChange(of: browser.prefs.compactStrip) { _, _ in
@@ -2003,7 +2003,7 @@ struct ContentView: View {
         let reveal = FullScreenReveal.of(window, browser: browser)
         if window.styleMask.contains(.fullScreen) { reveal.entering() }
         browser.paintGround(window)
-        WindowCorners.set(window, square: browser.squareCorners, animated: false)
+        browser.columnMotion.corners.set(window, square: browser.squareCorners, animated: false)
         // The strip does the dragging, so the page underneath can't be grabbed
         // by accident while selecting text.
         window.isMovableByWindowBackground = false
