@@ -7,7 +7,7 @@ import XCTest
 /// back, whichever of its three places (Settings, the welcome, after Arc's
 /// spaces came) it was pressed in.
 @MainActor
-final class LikeArcTests: XCTestCase {
+final class LikeArcTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -58,7 +58,7 @@ final class LikeArcTests: XCTestCase {
     }
 
     func testSetUpNamesEveryChangeAndUndoPutsItBack() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         unlike(prefs)
@@ -74,7 +74,7 @@ final class LikeArcTests: XCTestCase {
     }
 
     func testChoicesAlreadyMadeAreLeftAlone() {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let prefs = browser.prefs
         unlike(prefs)

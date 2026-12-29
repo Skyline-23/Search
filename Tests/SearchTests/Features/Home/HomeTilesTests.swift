@@ -7,7 +7,7 @@ import XCTest
 /// how its name is kept, how they're kept in the Home folder, moved and
 /// capped, and what a private tab may do with them.
 @MainActor
-final class HomeTilesTests: XCTestCase {
+final class HomeTilesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -215,7 +215,7 @@ final class HomeTilesTests: XCTestCase {
 
     func testOffUntilTurnedOnAndAPrivateTabChangesNothing() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
@@ -250,7 +250,7 @@ final class HomeTilesTests: XCTestCase {
     /// field shows it without one.
     func testRenamingKeepsTheExactAddress() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
         defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
@@ -272,7 +272,7 @@ final class HomeTilesTests: XCTestCase {
 
     func testHeightFollowsRowsAndWidth() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
@@ -303,7 +303,7 @@ final class HomeTilesTests: XCTestCase {
 
     func testFloatingNewTabFieldShowsAndOpensTiles() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.bookmarks.roots
         let wasTiles = browser.prefs.homeTiles
         let wasFloating = browser.prefs.floatingNewTab
@@ -372,7 +372,7 @@ final class HomeTilesTests: XCTestCase {
 
     func testFloatingOmniboxWithTilesRendersCleanly() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let saved = browser.bookmarks.roots
         let wasTiles = browser.prefs.homeTiles
         let wasFloating = browser.prefs.floatingNewTab
@@ -404,7 +404,7 @@ final class HomeTilesTests: XCTestCase {
     /// TILES_SHOTS says, when it does.
     func testPictures() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles

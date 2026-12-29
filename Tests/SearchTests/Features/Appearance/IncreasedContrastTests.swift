@@ -12,7 +12,7 @@ import XCTest
 /// colorSchemeContrast). SEARCH_RENDER_DIR, when set, keeps every picture
 /// there as a PNG.
 @MainActor
-final class IncreasedContrastTests: XCTestCase {
+final class IncreasedContrastTests: WindowTestCase {
     private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
@@ -85,7 +85,7 @@ final class IncreasedContrastTests: XCTestCase {
         browser.welcoming = false
         browser.folded = false
         let pins = (0..<3).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#pin\(i)")!)
             tab.pin = ["M", "Y", "S"][i]
             tab.pinID = UUID()
@@ -94,7 +94,7 @@ final class IncreasedContrastTests: XCTestCase {
             return tab
         }
         let loose = (0..<3).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#row\(i)")!)
             browser.prepare(tab)
             browser.insert(tab, at: pins.count + i)
@@ -155,7 +155,7 @@ final class IncreasedContrastTests: XCTestCase {
         browser.welcoming = false
         browser.folded = false
         let pins = (0..<3).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#colour\(i)")!)
             tab.pin = ["M", "Y", "S"][i]
             tab.pinID = UUID()
@@ -280,7 +280,7 @@ final class IncreasedContrastTests: XCTestCase {
         browser.welcoming = false
         browser.folded = false
         let tabs = (0..<2).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#live\(i)")!)
             browser.prepare(tab)
             browser.insert(tab, at: i)

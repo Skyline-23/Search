@@ -7,9 +7,8 @@ import XCTest
 /// seamlessly across the window behind translucent chrome, and steps aside on
 /// web pages, internal pages, Split View, or glass.
 @MainActor
-final class HomeBackgroundSidebarTests: XCTestCase {
+final class HomeBackgroundSidebarTests: WindowTestCase {
     private var browsers: [Browser] = []
-    private var restorePrefs: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -20,9 +19,8 @@ final class HomeBackgroundSidebarTests: XCTestCase {
     override func tearDown() async throws {
         for browser in browsers {
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
-        restorePrefs?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         browsers.removeAll()
         try await super.tearDown()
@@ -100,22 +98,12 @@ final class HomeBackgroundSidebarTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let keys = ["home.theme", "home.theme.image", "home.theme.behindSidebar", "window.glass", "tabs.split"]
-        let savedObjects = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        let previous = (prefs.homeTheme, prefs.homeThemeImage, prefs.homeThemeBehindSidebar, prefs.glass, prefs.splitView)
-        restorePrefs = {
-            (prefs.homeTheme, prefs.homeThemeImage, prefs.homeThemeBehindSidebar, prefs.glass, prefs.splitView) = previous
-            for (key, value) in savedObjects {
-                if let value { Store.settings.set(value, forKey: key) }
-                else { Store.settings.removeObject(forKey: key) }
-            }
-        }
+        let prefs = testWindows.preferences
         prefs.homeTheme = .off
         prefs.homeThemeBehindSidebar = false
         prefs.glass = false
         prefs.splitView = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         return browser
     }

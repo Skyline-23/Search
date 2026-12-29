@@ -8,7 +8,7 @@ import XCTest
 /// page's top, bottom, left or right. Kept in the file and in a pinned
 /// split's pins, and a row of pages side by side written as it always was.
 @MainActor
-final class SplitLayoutTests: XCTestCase {
+final class SplitLayoutTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -258,7 +258,7 @@ final class SplitLayoutTests: XCTestCase {
             let pair = try XCTUnwrap(browser.pinnedPair(of: t[1]))
             XCTAssertEqual(pair.lanes, [1, 2])
             browser.writeSession(now: true)
-            let defs = Shared.windows.pins.defs(browser.spaceID).filter { $0.pair == pair.id }
+            let defs = testWindows.pins.defs(browser.spaceID).filter { $0.pair == pair.id }
             XCTAssertEqual(defs.count, 3)
             XCTAssertEqual(defs.compactMap(\.shape).count, 1, "on its first pin only")
             XCTAssertEqual(defs.first?.shape?.lanes, [1, 2])
@@ -472,7 +472,7 @@ final class SplitLayoutTests: XCTestCase {
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)

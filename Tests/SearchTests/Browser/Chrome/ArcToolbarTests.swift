@@ -7,7 +7,7 @@ import XCTest
 /// Split View: all off until chosen, and Show Toolbar is the address above
 /// the page, on and off.
 @MainActor
-final class ArcToolbarTests: XCTestCase {
+final class ArcToolbarTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,11 +15,11 @@ final class ArcToolbarTests: XCTestCase {
 
     func testOffByDefaultAndShowToolbarToggles() throws {
         let keys = ["address.siteOnly", "address.pageColour", "address.paneToolbars", "address.shown", "address.place", "sidebar"]
-        let saved = keys.map { Store.settings.object(forKey: $0) }
-        defer { for (key, value) in zip(keys, saved) { Store.settings.set(value, forKey: key) } }
-        for key in keys { Store.settings.removeObject(forKey: key) }
+        let saved = keys.map { testWindows.preferences.store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { testWindows.preferences.store.set(value, forKey: key) } }
+        for key in keys { testWindows.preferences.store.removeObject(forKey: key) }
 
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.siteOnlyAddress)
         XCTAssertFalse(prefs.paneToolbars)
         XCTAssertFalse(prefs.pageColourAddress)
@@ -39,7 +39,7 @@ final class ArcToolbarTests: XCTestCase {
         prefs.siteOnlyAddress = true
         prefs.paneToolbars = true
         prefs.pageColourAddress = true
-        let again = Preferences()
+        let again = reloadedPreferences()
         XCTAssertTrue(again.pageColourAddress)
         XCTAssertTrue(again.siteOnlyAddress)
         XCTAssertTrue(again.paneToolbars)
@@ -71,7 +71,7 @@ final class ArcToolbarTests: XCTestCase {
 
     private func headerColourWhenAttached(siteOnly: Bool) async throws {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let old = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress, prefs.pageColourAddress)
         defer { (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress, prefs.pageColourAddress) = old }
         prefs.sidebar = true
@@ -84,7 +84,7 @@ final class ArcToolbarTests: XCTestCase {
             <header></header>
             """)])
         defer { server.stop() }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = try XCTUnwrap(browser.active)
         let web = tab.web
