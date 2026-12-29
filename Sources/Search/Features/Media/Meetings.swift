@@ -1,4 +1,5 @@
 import AppKit
+import TabPolicy
 import EventKit
 
 // The next meeting on a pinned calendar site's square, as Arc's favourites
@@ -11,23 +12,9 @@ import EventKit
 // are read only to draw that badge: the next one is held in memory while
 // Search runs, and nothing of them is stored or sent anywhere.
 
-enum Meetings {
-    /// One event as the badge needs it, copied off EventKit's object so it
-    /// can leave the queue that read it.
-    struct Event: Equatable {
-        let title: String
-        let start: Date
-        let end: Date
-        let allDay: Bool
-        let declined: Bool
-        let cancelled: Bool
-        let free: Bool
-        /// From a birthdays or subscribed calendar: nothing to join.
-        let feed: Bool
-        /// Its calendar's identifier, for the calendars you chose to leave out.
-        let calendar: String
-    }
+typealias Meetings = PinnedMeeting
 
+extension PinnedMeeting {
     /// One of the Mac's calendars, for choosing which count: its colour as
     /// sRGB parts, so the list draws the dot Calendar does.
     struct CalendarInfo: Identifiable, Equatable, Sendable {
@@ -37,53 +24,6 @@ enum Meetings {
         let red: Double
         let green: Double
         let blue: Double
-    }
-
-    /// What a calendar pin shows: "5m" or "now" on the square, "Team sync,
-    /// in 5 min" for the tooltip and VoiceOver.
-    struct Next: Equatable {
-        let badge: String
-        let label: String
-        let running: Bool
-    }
-
-    static let ahead: TimeInterval = 15 * 60
-    /// A long block says "now" this long at most, then gives way.
-    static let nowCap: TimeInterval = 2 * 60 * 60
-
-    /// The soonest timed event starting within `ahead`; else the running one
-    /// that started last. An upcoming call is what you can act on, and an
-    /// all-afternoon block must not hide it. Events on a calendar in
-    /// `skipping` don't count: a work pin need not show a family dinner.
-    static func next(in events: [Event], now: Date, skipping: Set<String> = []) -> Next? {
-        let kept = events.filter {
-            !$0.allDay && !$0.declined && !$0.cancelled && !$0.free && !$0.feed && !skipping.contains($0.calendar)
-        }
-        func title(_ event: Event) -> String {
-            let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            return title.isEmpty ? "Event" : title
-        }
-        if let soon = kept.filter({ $0.start > now && $0.start.timeIntervalSince(now) <= ahead }).min(by: { $0.start < $1.start }) {
-            // Rounded up: 20 seconds to go still reads "1m", never "0m".
-            let minutes = Int((soon.start.timeIntervalSince(now) / 60).rounded(.up))
-            return Next(badge: "\(minutes)m", label: "\(title(soon)), in \(minutes) min", running: false)
-        }
-        if let running = kept.filter({ $0.start <= now && now < min($0.end, $0.start + nowCap) }).max(by: { $0.start < $1.start }) {
-            return Next(badge: "now", label: "\(title(running)), now", running: true)
-        }
-        return nil
-    }
-
-    /// A calendar site, by the address the pin goes home to: the sites
-    /// issue #2711 names, Outlook only on its calendar, not its mail.
-    static func isCalendar(_ url: URL?) -> Bool {
-        guard let url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = url.host?.lowercased() else { return false }
-        switch host {
-        case "calendar.google.com", "calendar.notion.so", "calendar.notion.com": return true
-        case "outlook.live.com", "outlook.office.com", "outlook.office365.com": return url.path == "/calendar" || url.path.hasPrefix("/calendar/")
-        default: return false
-        }
     }
 
     /// Whether `tab` is a pin a meeting may be said on: the setting on, a
