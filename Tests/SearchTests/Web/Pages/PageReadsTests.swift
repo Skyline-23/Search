@@ -1,0 +1,56 @@
+import Combine
+import XCTest
+@testable import Search
+
+@MainActor
+final class PageReadsTests: XCTestCase {
+    func testImmediateAnswersDoNotAccumulateOrLoseTheirValue() async {
+        let reads = PageReads()
+        for index in 0..<100 {
+            let answer = reads.start(Just(index), cancelled: -1)
+            XCTAssertEqual(reads.count, 0)
+            let value = await answer.value
+            XCTAssertEqual(value, index)
+        }
+    }
+
+    func testOutOfOrderRepliesRetireOnlyTheirOwnSubscription() async {
+        let reads = PageReads()
+        let a = PassthroughSubject<String, Never>()
+        let b = PassthroughSubject<String, Never>()
+        let first = reads.start(a, cancelled: "gone")
+        let second = reads.start(b, cancelled: "gone")
+        XCTAssertEqual(reads.count, 2)
+        b.send("second")
+        b.send("duplicate")
+        XCTAssertEqual(reads.count, 1)
+        a.send("first")
+        XCTAssertEqual(reads.count, 0)
+        let left = await first.value
+        let right = await second.value
+        XCTAssertEqual(left, "first")
+        XCTAssertEqual(right, "second")
+    }
+
+    func testAnEmptyReadCannotLeaveAWaiterSuspended() async {
+        let reads = PageReads()
+        let answer = reads.start(Empty<Int, Never>(), cancelled: -1)
+        let value = await answer.value
+        XCTAssertEqual(value, -1)
+        XCTAssertEqual(reads.count, 0)
+    }
+
+    func testCancellationResolvesWaitersAndDoesNotDeliverLateResults() async {
+        let reads = PageReads()
+        let messages = PassthroughSubject<Int, Never>()
+        var seen = [Int]()
+        let result = reads.start(messages, cancelled: -1)
+        reads.observe(messages) { $0.sink { seen.append($0) } }
+        reads.cancelAll()
+        messages.send(3)
+        let answer = await result.value
+        XCTAssertEqual(answer, -1)
+        XCTAssertEqual(reads.count, 0)
+        XCTAssertTrue(seen.isEmpty)
+    }
+}
