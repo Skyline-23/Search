@@ -50,11 +50,11 @@ struct PinFolderHeading: View {
         .onHover { on in
             hovering = interactive && on
             // A look inside, folded, when it is asked for (FolderPeek.swift).
-            if measured { FolderPeek.hover(on, folder: folder.id, view: spot.view, in: browser) }
+            if measured { browser.popovers.folderPeek.hover(on, folder: folder.id, view: spot.view, in: browser) }
         }
         // Only while it can open: off, the heading is what it always was.
         .background { if measured { FolderPeek.Holder(spot: spot) } }
-        .onDisappear { if measured { FolderPeek.gone(folder.id, from: browser) } }
+        .onDisappear { if measured { browser.popovers.folderPeek.gone(folder.id, from: browser) } }
         .contextMenu { if interactive { menu } }
         .popover(isPresented: $choosingColor,
                  hangingFrom: prefs.sidePosition == .right ? .leading : .trailing) {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // A look into a folded pin folder or tab group (#1585): rest the pointer on its heading
@@ -13,71 +14,86 @@ import SwiftUI
 // into folded folders and groups; off unless turned on.
 
 @MainActor
-enum FolderPeek {
+final class FolderPeek {
+    private let input: WindowInput?
+
+    init(input: WindowInput?) {
+        self.input = input
+    }
+
+    deinit {
+        if let panel {
+            Task { @MainActor in
+                panel.parent?.removeChildWindow(panel)
+                panel.orderOut(nil)
+            }
+        }
+    }
+
     /// How long the pointer rests on a heading before the list comes.
     static let delay: TimeInterval = 0.5
     /// How long the pointer may be off both, crossing from one to the other.
     static let grace: TimeInterval = 0.3
 
-    private static var panel: Panel?
-    private static weak var browser: Browser?
-    private static var folder: UUID?
-    private static var pages: [Tab.ID] = []
+    private var panel: Panel?
+    private weak var browser: Browser?
+    private var folder: UUID?
+    private var pages: [Tab.ID] = []
     /// The heading on screen, as the list opened.
-    private static var heading: NSRect = .zero
-    private static var awaySince: TimeInterval?
-    private static var waiting: DispatchWorkItem?
+    private var heading: NSRect = .zero
+    private var awaySince: TimeInterval?
+    private var waiting: AnyCancellable?
     /// The heading `waiting` is for. Only its own leaving calls it off: from
     /// one folder to the next, the last one's leaving, and its list going,
     /// come while the next one's is waiting.
-    private static var waitingFor: UUID?
-    private static var watching: DispatchWorkItem?
-    private static var monitor: Any?
-    private static var resign: Any?
+    private var waitingFor: UUID?
+    // A folder can have a heading in more than one window (#2748).
+    private weak var waitingIn: Browser?
+    private var watching: AnyCancellable?
+    private var monitor: AnyCancellable?
+    private var resign: AnyCancellable?
 
-    static var isShown: Bool { panel != nil }
+    var isShown: Bool { panel != nil }
     /// The folder or group whose list is up.
-    static var shown: UUID? { panel == nil ? nil : folder }
+    var shown: UUID? { panel == nil ? nil : folder }
 
     /// A test's window is on no screen and never in front, and the pointer is
     /// wherever it was left: a test says both.
-    static var testInFront = false
-    static var testPointer: NSPoint?
+    var testInFront = false
+    var testPointer: NSPoint?
 
     /// The pointer onto a folder's heading (`on`) or off it. `view` stands
     /// behind the heading, measured only when the list opens.
-    static func hover(_ on: Bool, folder id: UUID, view: NSView?, in browser: Browser) {
-        if on || waitingFor == id { callOff() }
+    func hover(_ on: Bool, folder id: UUID, view: NSView?, in browser: Browser) {
+        if on || (waitingFor == id && waitingIn === browser) { callOff() }
         // Back on the heading from its list: the list stays as it is.
         if folder == id, self.browser === browser, panel != nil { return }
         guard on, refusal(id, in: browser) == nil else { return }
-        let work = DispatchWorkItem { [weak browser, weak view] in
-            MainActor.assumeIsolated {
-                guard let browser, let view else { return }
-                show(id, view: view, in: browser)
-            }
-        }
-        waiting = work
+        waitingIn = browser
         waitingFor = id
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        waiting = Just(id).delay(for: .seconds(Self.delay), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak browser, weak view] id in
+                guard let browser, let view else { return }
+                self?.show(id, view: view, in: browser)
+            }
     }
 
     /// The heading gone from the column: its list with it.
-    static func gone(_ id: UUID, from browser: Browser) {
-        if waitingFor == id { callOff() }
+    func gone(_ id: UUID, from browser: Browser) {
+        if waitingFor == id, waitingIn === browser { callOff() }
         if folder == id, self.browser === browser { putAway() }
     }
 
     /// Why the list for `id` would not be shown now, nil when it would.
     /// `opening`: a button held down is a drag or a click on its way, but
     /// once the list is up, it is the click on one of its rows.
-    static func refusal(_ id: UUID, in browser: Browser, opening: Bool = true) -> String? {
+    func refusal(_ id: UUID, in browser: Browser, opening: Bool = true) -> String? {
         if !browser.prefs.pinFolderPeek { return "off" }
         let foldedFolder = browser.pinFolders.first { $0.id == id }.map { $0.collapsed && !$0.isLive } ?? false
         let foldedGroup = browser.tabGroups.first { $0.id == id }?.collapsed ?? false
         guard foldedFolder || foldedGroup else { return "not a folded folder" }
         if browser.editingPinFolder == id || browser.editingGroupID == id { return "being renamed" }
-        if listed(id, in: browser).isEmpty { return "no pages" }
+        if Self.listed(id, in: browser).isEmpty { return "no pages" }
         if browser.folded && !browser.peeking { return "column away" }
         if opening, NSEvent.pressedMouseButtons != 0 { return "a button is down" }
         guard let window = browser.window, window.isVisible,
@@ -92,10 +108,10 @@ enum FolderPeek {
         browser.pinFolders.contains { $0.id == id } ? browser.folderPeek(id) : browser.groupPeek(id)
     }
 
-    private static func show(_ id: UUID, view: NSView, in browser: Browser) {
+    private func show(_ id: UUID, view: NSView, in browser: Browser) {
         guard refusal(id, in: browser) == nil, let window = view.window, window === browser.window else { return }
         hide()
-        let tabs = listed(id, in: browser)
+        let tabs = Self.listed(id, in: browser)
         let name = browser.pinFolders.first { $0.id == id }?.name ?? browser.tabGroups.first { $0.id == id }?.name ?? ""
         let host = Host(rootView: AnyView(FolderPeekList(browser: browser, name: name, pages: tabs)))
         let size = host.fittingSize
@@ -133,41 +149,34 @@ enum FolderPeek {
 
         // Away at a click or a key anywhere but the list, and as Search goes
         // to the back.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
-            MainActor.assumeIsolated { if event.window !== self.panel { hide() } }
-            return event
-        }
-        resign = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
-                                                        queue: .main) { _ in MainActor.assumeIsolated { hide() } }
-        watch()
-    }
-
-    /// Looked at again ten times a second while it is up: the pointer, the
-    /// folder and its pages, the column. Nothing is watched while it isn't.
-    private static func watch() {
-        let work = DispatchWorkItem {
-            MainActor.assumeIsolated {
-                guard let panel, let browser, let folder else { return putAway() }
-                guard refusal(folder, in: browser, opening: false) == nil, listed(folder, in: browser).map(\.id) == pages
-                else { return putAway() }
-                let pointer = testPointer ?? NSEvent.mouseLocation
-                let now = ProcessInfo.processInfo.systemUptime
-                if heading.insetBy(dx: -4, dy: -2).contains(pointer) || panel.frame.insetBy(dx: -4, dy: -4).contains(pointer) {
-                    awaySince = nil
-                } else if let since = awaySince {
-                    if now - since > grace { return putAway() }
-                } else {
-                    awaySince = now
-                }
-                watch()
+        monitor = input?.publisher(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel])
+            .sink { [weak self] event in
+                guard let self, event.value.window !== self.panel else { return }
+                self.hide()
             }
-        }
-        watching = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+        resign = input?.deactivations.sink { [weak self] in self?.hide() }
+        watching = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+            .sink { [weak self] _ in self?.watch() }
     }
 
-    /// A row clicked: its page, as a click on the pin's own row goes to it.
-    static func open(_ tab: Tab, in browser: Browser) {
+    /// Check the crossing and the list ten times a second while the panel is up.
+    private func watch() {
+        guard let panel, let browser, let folder else { return putAway() }
+        guard refusal(folder, in: browser, opening: false) == nil, Self.listed(folder, in: browser).map(\.id) == pages
+        else { return putAway() }
+        let pointer = testPointer ?? NSEvent.mouseLocation
+        let now = ProcessInfo.processInfo.systemUptime
+        if heading.insetBy(dx: -4, dy: -2).contains(pointer) || panel.frame.insetBy(dx: -4, dy: -4).contains(pointer) {
+            awaySince = nil
+        } else if let since = awaySince {
+            if now - since > Self.grace { putAway() }
+        } else {
+            awaySince = now
+        }
+    }
+
+    /// A row clicked opens its page just like the pin's own row.
+    func open(_ tab: Tab, in browser: Browser) {
         hide()
         guard browser.tabs.contains(where: { $0 === tab }) else { return }
         browser.clearTabSelection()
@@ -175,25 +184,22 @@ enum FolderPeek {
     }
 
     /// The list away, and none on its way either.
-    static func hide() {
+    func hide() {
         callOff()
         putAway()
     }
 
-    private static func callOff() {
-        waiting?.cancel()
+    private func callOff() {
         waiting = nil
         waitingFor = nil
+        waitingIn = nil
     }
 
     /// The list away, one waiting for another heading left to come.
-    private static func putAway() {
+    private func putAway() {
         if let panel { browser?.popovers.pinPreview.hide(ifIn: panel) }
-        watching?.cancel()
         watching = nil
-        if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        if let resign { NotificationCenter.default.removeObserver(resign) }
         resign = nil
         folder = nil
         pages = []
@@ -235,7 +241,7 @@ enum FolderPeek {
 
 /// The list: the folder's name, then a row for each page, its icon and title.
 private struct FolderPeekList: View {
-    let browser: Browser
+    weak var browser: Browser?
     let name: String
     let pages: [Tab]
 
@@ -270,7 +276,7 @@ private struct FolderPeekList: View {
 }
 
 private struct FolderPeekRow: View {
-    let browser: Browser
+    weak var browser: Browser?
     @ObservedObject var tab: Tab
     @State private var hovering = false
     @State private var spot = FolderPeek.Spot()
@@ -290,8 +296,15 @@ private struct FolderPeekRow: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Palette.hover : .clear))
         .contentShape(Rectangle())
         .background(FolderPeek.Holder(spot: spot))
-        .onHover { hovering = $0; browser.popovers.pinPreview.hover($0, tab: tab, in: browser, anchor: spot.view) }
-        .onTapGesture { FolderPeek.open(tab, in: browser) }
+        .onHover { on in
+            guard let browser else { return }
+            hovering = on
+            browser.popovers.pinPreview.hover(on, tab: tab, in: browser, anchor: spot.view)
+        }
+        .onTapGesture {
+            guard let browser else { return }
+            browser.popovers.folderPeek.open(tab, in: browser)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(.isButton)

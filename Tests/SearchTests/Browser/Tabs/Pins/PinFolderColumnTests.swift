@@ -35,6 +35,7 @@ final class PinFolderColumnTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
+        browsers.first?.popovers.folderPeek.hide()
         // Closed, not only emptied: ordered in far off the screens, a window
         // left open counts as shown, and later tests that check nothing was
         // shown (PopupGestureRelayTests, SidePanelPrivacyTests,
@@ -47,7 +48,6 @@ final class PinFolderColumnTests: WindowTestCase {
             testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         }
         made.removeAll()
-        FolderPeek.hide()
         writer.drain()
         try? FileManager.default.removeItem(at: testFolder)
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -407,13 +407,13 @@ final class PinFolderColumnTests: WindowTestCase {
 
         browser.prefs.pinFolderPeek = false
         XCTAssertTrue(browser.folderPeek(work).isEmpty, "off: nothing")
-        XCTAssertEqual(FolderPeek.refusal(work, in: browser), "off")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(work, in: browser), "off")
         browser.prefs.pinFolderPeek = true
         XCTAssertEqual(browser.folderPeek(work).map(\.id), [two.id, one.id, three.id, five.id], "Work's own, not Inner's")
-        XCTAssertEqual(FolderPeek.refusal(work, in: browser), "window not in front")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(work, in: browser), "window not in front")
 
         // Opened from it: in front, Work still folded, the page under its heading.
-        FolderPeek.open(three, in: browser)
+        testWindows.popovers.folderPeek.open(three, in: browser)
         XCTAssertTrue(browser.active === three)
         XCTAssertEqual(browser.pinFolders.first { $0.id == work }?.collapsed, true)
         XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 three"])
@@ -421,8 +421,8 @@ final class PinFolderColumnTests: WindowTestCase {
 
         browser.setPinFolderFolded(work, false)
         XCTAssertTrue(browser.folderPeek(work).isEmpty, "open: nothing to peek into")
-        XCTAssertEqual(FolderPeek.refusal(work, in: browser), "not a folded folder")
-        XCTAssertFalse(FolderPeek.isShown)
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(work, in: browser), "not a folded folder")
+        XCTAssertFalse(testWindows.popovers.folderPeek.isShown)
     }
 
     /// Open pins stay under a folded folder (#1603), in a real window's

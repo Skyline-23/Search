@@ -163,10 +163,10 @@ struct GroupHeading: View {
         .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping))
         .onHover {
             hovering = $0
-            if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
+            if measured { browser.popovers.folderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
         }
         .background { if measured { FolderPeek.Holder(spot: spot) } }
-        .onDisappear { if measured { FolderPeek.gone(group.id, from: browser) } }
+        .onDisappear { if measured { browser.popovers.folderPeek.gone(group.id, from: browser) } }
         .help(peeks ? "" : group.collapsed ? "\(group.name) — folded" : group.name)
         .accessibilityLabel(group.name)
         // Rename Group: no room for the name here, so it is typed beside.
@@ -230,10 +230,10 @@ struct GroupHeading: View {
                                      horizontal: horizontal))
         .onHover {
             hovering = $0
-            if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
+            if measured { browser.popovers.folderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
         }
         .background { if measured { FolderPeek.Holder(spot: spot) } }
-        .onDisappear { if measured { FolderPeek.gone(group.id, from: browser) } }
+        .onDisappear { if measured { browser.popovers.folderPeek.gone(group.id, from: browser) } }
         .onChange(of: editing) { _, now in
             if now {
                 draft = group.name

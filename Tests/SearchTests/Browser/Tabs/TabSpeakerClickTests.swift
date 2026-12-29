@@ -20,7 +20,6 @@ final class TabSpeakerClickTests: WindowTestCase {
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
-        testWindows.popovers.speakers.hovered = []
         restore?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()

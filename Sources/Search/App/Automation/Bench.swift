@@ -6865,10 +6865,10 @@ final class Bench {
                 guard let folder = named("name") else { answer(["error": "no folder “\(request["name"] as? String ?? "")”"]); return }
                 let pages = browser.folderPeek(folder.id)
                 var out: [String: Any] = ["peekOn": browser.prefs.pinFolderPeek, "peek": pages.map(Bench.short),
-                                          "refusal": FolderPeek.refusal(folder.id, in: browser) ?? ""]
+                                          "refusal": browser.popovers.folderPeek.refusal(folder.id, in: browser) ?? ""]
                 if let at = request["open"] as? Int {
                     guard pages.indices.contains(at) else { answer(["error": "nothing at \(at) in that folder's peek"]); return }
-                    FolderPeek.open(pages[at], in: browser)
+                    browser.popovers.folderPeek.open(pages[at], in: browser)
                     out["front"] = browser.active.map(Bench.short) ?? NSNull()
                 }
                 answer(state(out)); return

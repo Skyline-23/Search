@@ -26,6 +26,9 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertFalse(separate.popovers.speakers.hovered.contains(id))
         XCTAssertTrue(first.popovers.pinPreview === second.popovers.pinPreview)
         XCTAssertFalse(first.popovers.pinPreview === separate.popovers.pinPreview)
+        first.popovers.folderPeek.testInFront = true
+        XCTAssertTrue(second.popovers.folderPeek.testInFront)
+        XCTAssertFalse(separate.popovers.folderPeek.testInFront)
         weak var pending: SpaceTip?
         do {
             let tip = SpaceTip(input: nil)

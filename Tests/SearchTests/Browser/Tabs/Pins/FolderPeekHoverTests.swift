@@ -49,14 +49,14 @@ final class FolderPeekHoverTests: WindowTestCase {
             window.contentView?.addSubview(heading)
             headings.append(heading)
         }
-        FolderPeek.testInFront = true
+        testWindows.popovers.folderPeek.testInFront = true
         rest(on: 0)
     }
 
     override func tearDown() async throws {
-        FolderPeek.hide()
-        FolderPeek.testInFront = false
-        FolderPeek.testPointer = nil
+        testWindows.popovers.folderPeek.hide()
+        testWindows.popovers.folderPeek.testInFront = false
+        testWindows.popovers.folderPeek.testPointer = nil
         browser.closeAll()
         testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         window.close()
@@ -70,17 +70,17 @@ final class FolderPeekHoverTests: WindowTestCase {
     /// The pointer over a heading, as the open list's own look at it reads it.
     private func rest(on row: Int) {
         let rect = window.convertToScreen(headings[row].frame)
-        FolderPeek.testPointer = NSPoint(x: rect.midX, y: rect.midY)
+        testWindows.popovers.folderPeek.testPointer = NSPoint(x: rect.midX, y: rect.midY)
     }
 
     private func hover(_ on: Bool, _ row: Int) {
-        FolderPeek.hover(on, folder: groups[row], view: headings[row], in: browser)
+        testWindows.popovers.folderPeek.hover(on, folder: groups[row], view: headings[row], in: browser)
     }
 
     /// Until `folder`'s list is the one up, or two seconds have gone.
     private func shows(_ folder: UUID) async -> Bool {
         for _ in 0..<100 {
-            if FolderPeek.shown == folder { return true }
+            if testWindows.popovers.folderPeek.shown == folder { return true }
             try? await Task.sleep(for: .milliseconds(20))
         }
         return false
@@ -114,25 +114,36 @@ final class FolderPeekHoverTests: WindowTestCase {
     func testAnotherHeadingGone() async {
         rest(on: 1)
         hover(true, 1)
-        FolderPeek.gone(groups[0], from: browser)
+        testWindows.popovers.folderPeek.gone(groups[0], from: browser)
         let shown = await shows(groups[1])
         XCTAssertTrue(shown)
     }
 
     /// Off a heading before its list came: none comes.
+    func testLosingTheSameHeadingInAnotherWindowKeepsThePendingList() async {
+        let other = testWindows.makeWindow(record: WindowRecord())
+        defer { other.closeAll() }
+        hover(true, 0)
+        let peek = testWindows.popovers.folderPeek
+        peek.hover(false, folder: groups[0], view: nil, in: other)
+        peek.gone(groups[0], from: other)
+        let shown = await shows(groups[0])
+        XCTAssertTrue(shown)
+    }
+
     func testLeftBeforeTheDelayNothingComes() async {
         hover(true, 0)
         hover(false, 0)
         try? await Task.sleep(for: .seconds(FolderPeek.delay + 0.2))
-        XCTAssertFalse(FolderPeek.isShown)
+        XCTAssertFalse(testWindows.popovers.folderPeek.isShown)
     }
 
     /// Put away by a click, a key or Search going to the back: a list still
     /// waiting goes with it.
     func testHideCallsOffAListWaiting() async {
         hover(true, 0)
-        FolderPeek.hide()
+        testWindows.popovers.folderPeek.hide()
         try? await Task.sleep(for: .seconds(FolderPeek.delay + 0.2))
-        XCTAssertFalse(FolderPeek.isShown)
+        XCTAssertFalse(testWindows.popovers.folderPeek.isShown)
     }
 }

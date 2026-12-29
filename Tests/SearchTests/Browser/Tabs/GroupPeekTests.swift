@@ -14,12 +14,12 @@ final class GroupPeekTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
+        browsers.first?.popovers.folderPeek.hide()
         for browser in browsers {
             browser.closeAll()
             testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         }
         browsers.removeAll()
-        FolderPeek.hide()
         restorePreferences?()
         try await super.tearDown()
     }
@@ -56,7 +56,7 @@ final class GroupPeekTests: WindowTestCase {
         browser.move(tabs[1], toGroup: group)
         browser.toggleTabGroup(group)
         XCTAssertEqual(Set(browser.groupPeek(group).map(\.id)), Set(tabs.map(\.id)))
-        XCTAssertEqual(FolderPeek.refusal(group, in: browser), "window not in front")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(group, in: browser), "window not in front")
     }
 
     func testAFoldedGroupsPeek() throws {
@@ -75,16 +75,16 @@ final class GroupPeekTests: WindowTestCase {
 
         browser.prefs.pinFolderPeek = false
         XCTAssertTrue(browser.groupPeek(group).isEmpty)
-        XCTAssertEqual(FolderPeek.refusal(group, in: browser), "off")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(group, in: browser), "off")
         browser.prefs.pinFolderPeek = true
         XCTAssertTrue(browser.groupPeek(group).isEmpty, "open: nothing")
-        XCTAssertEqual(FolderPeek.refusal(group, in: browser), "not a folded folder")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(group, in: browser), "not a folded folder")
 
         browser.toggleTabGroup(group)
         XCTAssertFalse(browser.visibleTabIDs.contains(one.id) || browser.visibleTabIDs.contains(two.id), "none on screen, so touched decides")
         XCTAssertEqual(browser.groupPeek(group).map(\.id), [two.id, one.id], "the group's own, not the third, the last touched first")
         XCTAssertEqual(FolderPeek.listed(group, in: browser).count, 2)
-        XCTAssertEqual(FolderPeek.refusal(group, in: browser), "window not in front")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(group, in: browser), "window not in front")
     }
 
     func testRenamingAGroupRefuses() throws {
@@ -93,12 +93,12 @@ final class GroupPeekTests: WindowTestCase {
         let group = browser.addTabGroup(containing: try XCTUnwrap(browser.tabs.last))
         browser.toggleTabGroup(group)
         browser.editingGroupID = group
-        XCTAssertEqual(FolderPeek.refusal(group, in: browser), "being renamed")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(group, in: browser), "being renamed")
     }
 
     func testNoPeekForAGoneGroup() {
         let browser = makeBrowser()
         browser.prefs.pinFolderPeek = true
-        XCTAssertEqual(FolderPeek.refusal(UUID(), in: browser), "not a folded folder")
+        XCTAssertEqual(testWindows.popovers.folderPeek.refusal(UUID(), in: browser), "not a folded folder")
     }
 }
