@@ -17,13 +17,18 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
     /// set, and a message on that list with the one behind gone would reach
     /// this one alone and crash. It lives as long as the window, as this does.
     private var inner: NSWindowDelegate?
+    private weak var windows: Browsers?
     nonisolated(unsafe) private static var key: UInt8 = 0
 
     /// Puts a transition in as `window`'s delegate, the one there before
     /// kept behind it. Asked again it leaves the window as it is.
-    static func adopt(_ window: NSWindow) {
-        if window.delegate is FullScreenTransition { return }
+    static func adopt(_ window: NSWindow, in windows: Browsers) {
+        if let current = window.delegate as? FullScreenTransition {
+            current.windows = windows
+            return
+        }
         let transition = FullScreenTransition()
+        transition.windows = windows
         transition.inner = window.delegate
         // The window holds its delegate weakly: the window keeps this alive.
         objc_setAssociatedObject(window, &key, transition, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -41,7 +46,7 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
 
     func windowShouldClose(_ window: NSWindow) -> Bool {
         guard inner?.windowShouldClose?(window) ?? true else { return false }
-        guard let browser = Shared.windows.browser(for: window) else { return true }
+        guard let browser = windows?.browser(for: window) else { return true }
         return Tab.reviewMarkdownChanges(in: ([browser] + OneWindow.siblings(of: browser)).flatMap(\.tabsWithMarkdownDrafts))
     }
 }

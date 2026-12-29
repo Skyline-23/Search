@@ -5,7 +5,7 @@ import XCTest
 /// The window's delegate in front of SwiftUI's: it forwards what it does not
 /// answer, and leaves the way into and out of full screen to macOS.
 @MainActor
-final class FullScreenTransitionTests: XCTestCase {
+final class FullScreenTransitionTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -28,12 +28,12 @@ final class FullScreenTransitionTests: XCTestCase {
         let window = window()
         let fake = Fake()
         window.delegate = fake
-        FullScreenTransition.adopt(window)
+        FullScreenTransition.adopt(window, in: testWindows)
         let transition = window.delegate as? FullScreenTransition
         XCTAssertNotNil(transition, "The transition takes the delegate's place")
         XCTAssertEqual(window.delegate?.windowShouldClose?(window), false, "What it does not do reaches the one before")
         XCTAssertEqual(fake.askedToClose, 1)
-        FullScreenTransition.adopt(window)
+        FullScreenTransition.adopt(window, in: testWindows)
         XCTAssertTrue(window.delegate === transition, "A second adopt does not wrap it again")
         XCTAssertEqual(window.delegate?.windowShouldClose?(window), false)
         XCTAssertEqual(fake.askedToClose, 2, "Still one hop to the fake, not two")
@@ -49,7 +49,7 @@ final class FullScreenTransitionTests: XCTestCase {
             let fake = Fake()
             gone = fake
             window.delegate = fake
-            FullScreenTransition.adopt(window)
+            FullScreenTransition.adopt(window, in: testWindows)
         }
         XCTAssertNotNil(gone, "Kept alive behind the transition")
         XCTAssertEqual(window.delegate?.windowShouldClose?(window), false, "Still reached")
@@ -61,7 +61,7 @@ final class FullScreenTransitionTests: XCTestCase {
     /// step, and it caught up in jumps (10 Dec 2026).
     func testFullScreenIsLeftToMacOS() {
         let window = window()
-        FullScreenTransition.adopt(window)
+        FullScreenTransition.adopt(window, in: testWindows)
         XCTAssertNil(window.delegate?.customWindowsToEnterFullScreen?(for: window))
         XCTAssertNil(window.delegate?.customWindowsToExitFullScreen?(for: window))
     }
@@ -71,7 +71,7 @@ final class FullScreenTransitionTests: XCTestCase {
     /// these tests can't see a page caught half laid out (#2081).
     func testNoCustomFullScreenAnimationIsAnswered() {
         let window = window()
-        FullScreenTransition.adopt(window)
+        FullScreenTransition.adopt(window, in: testWindows)
         let transition = window.delegate as? FullScreenTransition
         XCTAssertNotNil(transition)
         for name in ["customWindowsToEnterFullScreenForWindow:",

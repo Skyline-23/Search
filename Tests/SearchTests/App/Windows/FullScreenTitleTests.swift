@@ -60,7 +60,7 @@ final class FullScreenTitleTests: WindowTestCase {
         let page = WKWebView(frame: .zero)
         browser.window?.contentView?.addSubview(page)
         defer { page.removeFromSuperview() }
-        FullScreenTitle.follow(page)
+        FullScreenTitle.follow(page, in: testWindows)
         XCTAssertEqual(browser.window?.title, before)
     }
 }

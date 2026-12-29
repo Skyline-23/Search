@@ -1972,7 +1972,7 @@ struct ContentView: View {
         // The delegate that asks about Markdown drafts on closing; full
         // screen is macOS's own way in and out. Again on each setup: should
         // SwiftUI have put its own delegate back, that one goes behind anew.
-        FullScreenTransition.adopt(window)
+        FullScreenTransition.adopt(window, in: browser.windows)
         // No picture of the window for macOS's state restoration: Search
         // brings its windows back itself, from its own files. AppKit drew
         // one a while after launch and after each change, a buffer the

@@ -1433,7 +1433,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 MainActor.assumeIsolated {
                     self?.title = self?.built?.title ?? ""
                     // Its full-screen window keeps its name (FullScreenTitle.swift).
-                    if let page = self?.built, page.fullscreenState == .inFullscreen { FullScreenTitle.follow(page) }
+                    if let page = self?.built, page.fullscreenState == .inFullscreen { FullScreenTitle.follow(page, in: page.pageServices.windows) }
                 }
             },
             web.observe(\.url, options: [.new]) { [weak self] _, _ in
@@ -1525,7 +1525,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                         } else if page.usesInWindowFullScreen {
                             page.pageServices.presentation.syncSession(page)
                         } else {
-                            FullScreenTitle.follow(page)
+                            FullScreenTitle.follow(page, in: page.pageServices.windows)
                         }
                     }
                     // Home behind another tab: its stage puts it away.
