@@ -44,45 +44,6 @@ enum NativePiP {
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, on)
     }
 
-    /// Tabs currently holding a video in macOS's picture in picture, and an
-    /// App Nap activity token while at least one does. While the browser window
-    /// sits behind another app and the PiP video is paused (no audio), macOS
-    /// App Nap can throttle or suspend the background WebContent process, which
-    /// leaves macOS's PiP panel on screen with unresponsive buttons.
-    @MainActor private static let activeTabs = NSHashTable<Tab>.weakObjects()
-    @MainActor private static var activity: NSObjectProtocol?
-    @MainActor private static var sweep: Timer?
-
-    @MainActor static func keepAwake(for tab: Tab, active: Bool) {
-        if active {
-            activeTabs.add(tab)
-        } else {
-            activeTabs.remove(tab)
-        }
-        settleActivity()
-    }
-
-    /// The activity held only while a tab still alive is in picture in
-    /// picture. A weak table drops a freed tab by itself, with no call here,
-    /// so this also runs on a timer while the activity is up.
-    @MainActor private static func settleActivity() {
-        let needed = !activeTabs.allObjects.isEmpty
-        if needed, activity == nil {
-            activity = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiatedAllowingIdleSystemSleep],
-                reason: "Picture in Picture"
-            )
-            sweep = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
-                MainActor.assumeIsolated { settleActivity() }
-            }
-        } else if !needed, let token = activity {
-            activity = nil
-            sweep?.invalidate()
-            sweep = nil
-            ProcessInfo.processInfo.endActivity(token)
-        }
-    }
-
     /// Whether WebKit currently detects window occlusion for `web`.
     @MainActor static func occlusionDetectionEnabled(_ web: WKWebView) -> Bool {
         let get = NSSelectorFromString("_windowOcclusionDetectionEnabled")

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -11,6 +12,54 @@ final class NativePiPTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    private final class CountedActivity: ActivitySource {
+        var begun = 0
+        var ended = 0
+        func start() -> AnyCancellable {
+            begun += 1
+            return AnyCancellable { [weak self] in self?.ended += 1 }
+        }
+    }
+
+    func testOnlyTheLastMediaTabReleasesAnApplicationsActivity() {
+        let counter = CountedActivity()
+        let activity = ProcessActivity(source: counter)
+        let local = isolatedWindows { app in app.pages.display.mediaActivity = activity }
+        let remote = isolatedWindows()
+        func video(_ windows: Browsers) -> Tab {
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = .nonPersistent()
+            return Tab(services: windows.pageServices, shy: true, configuration: config)
+        }
+        let first = video(local)
+        var last: Tab? = video(local)
+        let other = video(remote)
+        XCTAssertFalse(activity.active)
+        first.setPictureInPicture(true)
+        first.setPictureInPicture(true)
+        last?.setPictureInPicture(true)
+        other.setPictureInPicture(true)
+        XCTAssertEqual(counter.begun, 1)
+        first.setPictureInPicture(false)
+        XCTAssertTrue(activity.active)
+        XCTAssertEqual(counter.ended, 0)
+        last = nil
+        XCTAssertFalse(activity.active)
+        XCTAssertEqual(counter.ended, 1)
+        XCTAssertTrue(other.services.display.mediaActivity.active)
+        first.setPictureInPicture(true)
+        XCTAssertEqual(counter.begun, 2)
+        let next = remote.makeWindow(record: WindowRecord())
+        remote.register(next)
+        first.delegate = next
+        XCTAssertFalse(activity.active)
+        XCTAssertEqual(counter.ended, 2)
+        other.setPictureInPicture(false)
+        XCTAssertTrue(remote.pageServices.display.mediaActivity.active)
+        first.setPictureInPicture(false)
+        XCTAssertFalse(remote.pageServices.display.mediaActivity.active)
     }
 
     func testSearchsWindowUnlessChosen() {

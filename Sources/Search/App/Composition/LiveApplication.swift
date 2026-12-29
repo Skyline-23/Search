@@ -153,6 +153,8 @@ final class LiveApplication: ApplicationSource {
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts", isDirectory: true)),
                                  icons: icons, articles: ArticleRenderer(),
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower(),
+                                 mediaActivity: ProcessActivity(source: MacActivity(
+                                    options: .userInitiatedAllowingIdleSystemSleep, reason: "Picture in Picture")),
                                  contrast: DisplayContrast.changes()),
             panels: SidePanelPages(preferences: preferences),
             observeCapture: true,

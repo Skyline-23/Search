@@ -12,5 +12,6 @@ struct PageDisplay {
     var titleModel: any TabTitleModel
     var titleDelay: Duration
     var power: any PagePower
+    var mediaActivity: ProcessActivity
     var contrast: AnyPublisher<Bool, Never>
 }

@@ -67,6 +67,7 @@ extension XCTestCase {
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
                                  articles: ArticleRenderer(), titleModel: NoTitles(), titleDelay: .zero, power: TestPagePower(),
+                                 mediaActivity: ProcessActivity(source: TestActivity()),
                                  contrast: Just(false).eraseToAnyPublisher()),
             panels: SidePanelPages(preferences: prefs),
             observeCapture: false,
@@ -140,6 +141,10 @@ final class TestPageConnections: NSObject, PageConnections, WKURLSchemeHandler {
 final class TestPagePower: PagePower {
     let source = CurrentValueSubject<Bool, Never>(true)
     var connected: AnyPublisher<Bool, Never> { source.eraseToAnyPublisher() }
+}
+
+struct TestActivity: ActivitySource {
+    func start() -> AnyCancellable { AnyCancellable {} }
 }
 
 private struct NoTitles: TabTitleModel {

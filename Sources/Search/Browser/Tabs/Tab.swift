@@ -103,6 +103,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     if Store.testing { services.liveTabs.remove(self) }
                     services = window.pageServices
                     if dnsRetryMade { dnsRetry.moved() }
+                    if mediaActivity != nil { mediaActivity = services.display.mediaActivity.acquire() }
                     if Store.testing { services.liveTabs.add(self) }
                     services.titles.saw(self)
                     if let built {
@@ -455,6 +456,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// True while window occlusion detection was turned off by us (see
     /// settleAwake), so it is restored only when we changed it.
     private var pausedOcclusion = false
+    private var mediaActivity: ProcessActivity.Lease?
     /// Whether the page is using the camera, the microphone or the screen
     /// (StageView.onCall), kept current by `callWatch`.
     @Published private(set) var onCall = false
@@ -2872,7 +2874,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// from that page, froze with it.
     func settleAwake() {
         let needed = inPictureInPicture || onCall
-        NativePiP.keepAwake(for: self, active: needed)
+        mediaActivity = needed ? services.display.mediaActivity.acquire() : nil
         guard let web = built else { return }
         if needed {
             if !pausedOcclusion, NativePiP.occlusionDetectionEnabled(web) {
@@ -3022,7 +3024,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         finishWaiting(.deny)
         cameraPaused = false
         microphonePaused = false
-        NativePiP.keepAwake(for: self, active: false)
+        mediaActivity = nil
         guard let web = built else {
             pausedOcclusion = false
             return
