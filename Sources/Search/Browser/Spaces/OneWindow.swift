@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // Profiles in one window (idea 419; #726, #459): off unless turned on in
@@ -79,7 +80,17 @@ enum OneWindow {
     /// put back once out of full screen (unfitTucked), and what is written
     /// down and cascaded from meanwhile (ownFrame). Kept from the first
     /// fit only; dropped once the window is brought in (place) or closed.
-    private static var ownFrames: [ObjectIdentifier: NSRect] = [:]
+    private final class SavedFrame {
+        let rect: NSRect
+        init(_ rect: NSRect) { self.rect = rect }
+        static var key: UnsafeMutableRawPointer {
+            Unmanaged.passUnretained(SavedFrame.self as AnyObject).toOpaque()
+        }
+    }
+
+    private static func savedFrame(of window: NSWindow) -> NSRect? {
+        (objc_getAssociatedObject(window, SavedFrame.key) as? SavedFrame)?.rect
+    }
 
     /// `window`, out of sight, at the content size of `onScreen`'s: a merged
     /// window's tucked ones kept at its size in full screen, so a trade
@@ -90,8 +101,9 @@ enum OneWindow {
     static func fit(_ window: NSWindow, to onScreen: NSWindow) {
         guard window !== onScreen, !window.styleMask.contains(.fullScreen), let size = onScreen.contentView?.frame.size,
               let content = window.contentView?.frame.size, content != size else { return }
-        let id = ObjectIdentifier(window)
-        if ownFrames[id] == nil { ownFrames[id] = window.frame }
+        if savedFrame(of: window) == nil {
+            objc_setAssociatedObject(window, SavedFrame.key, SavedFrame(window.frame), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
         var frame = window.frame
         frame.origin.y += frame.height
         frame.size.width += size.width - content.width
@@ -124,18 +136,19 @@ enum OneWindow {
 
     /// `window` back at the frame it had before `fit`, if fit changed it.
     static func unfit(_ window: NSWindow) {
-        guard let frame = ownFrames.removeValue(forKey: ObjectIdentifier(window)) else { return }
+        guard let frame = savedFrame(of: window) else { return }
+        dropOwnFrame(window)
         window.setFrame(frame, display: false)
     }
 
     /// `window`'s own frame: the one it had before a fit, while fitted.
     static func ownFrame(of window: NSWindow) -> NSRect {
-        ownFrames[ObjectIdentifier(window)] ?? window.frame
+        savedFrame(of: window) ?? window.frame
     }
 
     /// `window` no longer fitted: brought in at another's frame, or closed.
     static func dropOwnFrame(_ window: NSWindow) {
-        ownFrames[ObjectIdentifier(window)] = nil
+        objc_setAssociatedObject(window, SavedFrame.key, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     /// `show` orders `window` in on the desktop (macOS Space) you are
@@ -453,49 +466,56 @@ extension Browser {
 /// it comes in, any change of size or place it didn't get from a hand on
 /// its edge is undone at once, in the same turn, before it is drawn.
 @MainActor
-enum FrameHold {
-    private static var held: [ObjectIdentifier: (frame: NSRect, until: TimeInterval, watch: NSObjectProtocol)] = [:]
-    /// How long the place is held: a window's own turn of coming in.
-    static let span: TimeInterval = 0.8
+final class FrameHold {
+    nonisolated static let span: TimeInterval = 0.8
+
+    private static var key: UnsafeMutableRawPointer {
+        Unmanaged.passUnretained(FrameHold.self as AnyObject).toOpaque()
+    }
+
+    private let frame: NSRect
+    private let until: TimeInterval
+    private var resize: AnyCancellable?
+    private var expiry: AnyCancellable?
 
     static func hold(_ window: NSWindow, at frame: NSRect, for span: TimeInterval = FrameHold.span) {
-        let key = ObjectIdentifier(window)
-        release(key)
-        let until = ProcessInfo.processInfo.systemUptime + span
-        let watch = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResizeNotification, object: window, queue: nil
-        ) { [weak window] _ in
-            MainActor.assumeIsolated {
-                guard let window else { return }
-                restore(window)
+        let hold = FrameHold(window: window, frame: frame, span: span)
+        objc_setAssociatedObject(window, key, hold, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    static func current(in window: NSWindow) -> FrameHold? {
+        objc_getAssociatedObject(window, key) as? FrameHold
+    }
+
+    private init(window: NSWindow, frame: NSRect, span: TimeInterval) {
+        self.frame = frame
+        until = ProcessInfo.processInfo.systemUptime + span
+        let center = NotificationCenter.default
+        resize = center.publisher(for: NSWindow.didResizeNotification)
+            .sink { [weak self, weak window] note in
+                guard let window, note.object as? NSWindow === window else { return }
+                self?.restore(window)
             }
-        }
-        held[key] = (frame, until, watch)
-        DispatchQueue.main.asyncAfter(deadline: .now() + span) { [weak window] in
-            // A window may be gone before the timer fires. Remove its watch
-            // even then, but leave a later hold on the same key alone.
-            guard held[key]?.until == until else { return }
-            if let window { restore(window) }
-            release(key)
-        }
+        expiry = center.publisher(for: NSWindow.willCloseNotification)
+            .filter { [weak window] note in note.object as? NSWindow === window }
+            .map { _ in () }
+            .merge(with: Just(()).delay(for: .seconds(span), scheduler: DispatchQueue.main))
+            .first()
+            .sink { [weak self, weak window] in
+                if let window { self?.release(window) }
+            }
     }
 
-    /// The window back where it is held, unless the hold is over or the
-    /// change is the person's own (a pull on an edge, full screen).
-    static func restore(_ window: NSWindow) {
-        let key = ObjectIdentifier(window)
-        guard let kept = held[key] else { return }
-        guard ProcessInfo.processInfo.systemUptime <= kept.until, !window.inLiveResize,
-              !window.styleMask.contains(.fullScreen) else {
-            release(key)
-            return
-        }
-        if window.frame != kept.frame { window.setFrame(kept.frame, display: true) }
+    /// A live resize or a turn into full screen belongs to the user.
+    private func restore(_ window: NSWindow) {
+        guard Self.current(in: window) === self else { return }
+        guard ProcessInfo.processInfo.systemUptime <= until, !window.inLiveResize,
+              !window.styleMask.contains(.fullScreen) else { return release(window) }
+        if window.frame != frame { window.setFrame(frame, display: true) }
     }
 
-    static func isHeld(_ key: ObjectIdentifier) -> Bool { held[key] != nil }
-
-    private static func release(_ key: ObjectIdentifier) {
-        if let watch = held.removeValue(forKey: key)?.watch { NotificationCenter.default.removeObserver(watch) }
+    private func release(_ window: NSWindow) {
+        guard Self.current(in: window) === self else { return }
+        objc_setAssociatedObject(window, Self.key, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 }
