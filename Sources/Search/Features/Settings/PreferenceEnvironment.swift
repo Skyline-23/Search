@@ -56,7 +56,6 @@ struct PreferenceEnvironment {
         case initialAutocorrect(Bool)
         case predictions(Bool?)
         case inspectors
-        case mediaKeys
         case pictureInPicture
         case fullScreen
         case installUpdates

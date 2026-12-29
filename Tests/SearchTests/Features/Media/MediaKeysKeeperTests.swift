@@ -1,3 +1,4 @@
+import Combine
 import JavaScriptCore
 import XCTest
 @testable import Search
@@ -11,12 +12,10 @@ final class MediaKeysKeeperTests: XCTestCase {
         func handBack() { handed += 1 }
     }
 
-    private func keeper(active: Bool, keepsInBackground: Bool = false) -> (MediaKeysKeeper, () -> Void) {
-        var on = active
-        let keeper = MediaKeysKeeper(watching: false)
-        keeper.active = { on }
-        keeper.keepsInBackground = { keepsInBackground }
-        return (keeper, { on.toggle() })
+    private func keeper(active: Bool) -> (MediaKeysKeeper, CurrentValueSubject<Bool, Never>) {
+        let activity = CurrentValueSubject<Bool, Never>(active)
+        return (MediaKeysKeeper(activity: activity.eraseToAnyPublisher(),
+                                preference: Just(false).eraseToAnyPublisher()), activity)
     }
 
     func testInFrontThePausedTabKeepsTheKeysForGood() {
@@ -36,21 +35,18 @@ final class MediaKeysKeeperTests: XCTestCase {
     }
 
     func testBriefSwitchBetweenWindowsKeepsAnOlderPause() throws {
-        let (keeper, flip) = keeper(active: true)
+        let (keeper, activity) = keeper(active: true)
         let tab = FakeTab()
         _ = keeper.paused(tab)
         XCTAssertFalse(keeper.handsBack(tab))
-        flip()
-        keeper.resigned()
+        activity.send(!activity.value)
         let first = try XCTUnwrap(keeper.grace)
         XCTAssertEqual(tab.handed, 0)
-        flip()
-        keeper.cancelGrace()
+        activity.send(!activity.value)
         XCTAssertFalse(first.isValid)
         XCTAssertTrue(keeper.keeping)
 
-        flip()
-        keeper.resigned()
+        activity.send(!activity.value)
         first.fire()
         XCTAssertEqual(tab.handed, 0)
         try XCTUnwrap(keeper.grace).fire()
@@ -60,33 +56,30 @@ final class MediaKeysKeeperTests: XCTestCase {
     }
 
     func testQuietTimerExpiringDuringWindowSwitchWaitsForGrace() throws {
-        let (keeper, flip) = keeper(active: true)
+        let (keeper, activity) = keeper(active: true)
         let tab = FakeTab()
         _ = keeper.paused(tab)
-        flip()
-        keeper.resigned()
+        activity.send(!activity.value)
         XCTAssertFalse(keeper.handsBack(tab))
         try XCTUnwrap(keeper.grace).fire()
         XCTAssertEqual(tab.handed, 1)
     }
 
     func testResumingOrPausingAnotherWindowCancelsPendingRelease() throws {
-        let (keeper, flip) = keeper(active: true)
+        let (keeper, activity) = keeper(active: true)
         let first = FakeTab(), second = FakeTab()
         _ = keeper.paused(first)
         XCTAssertFalse(keeper.handsBack(first))
-        flip()
-        keeper.resigned()
+        activity.send(!activity.value)
         let pending = try XCTUnwrap(keeper.grace)
         keeper.played(first)
         XCTAssertFalse(pending.isValid)
         XCTAssertEqual(first.handed, 0)
 
-        flip()
+        activity.send(!activity.value)
         _ = keeper.paused(first)
         XCTAssertFalse(keeper.handsBack(first))
-        flip()
-        keeper.resigned()
+        activity.send(!activity.value)
         let next = try XCTUnwrap(keeper.grace)
         XCTAssertTrue(keeper.paused(second) === first)
         XCTAssertFalse(next.isValid)
@@ -106,29 +99,28 @@ final class MediaKeysKeeperTests: XCTestCase {
     }
 
     func testPlayingAgainEndsTheKeeping() {
-        let (keeper, flip) = keeper(active: true)
+        let (keeper, activity) = keeper(active: true)
         let tab = FakeTab()
         _ = keeper.paused(tab)
         XCTAssertFalse(keeper.handsBack(tab))
         keeper.played(tab)
-        flip()
+        activity.send(!activity.value)
         XCTAssertNil(keeper.left(), "playing: nothing to hand back on leaving")
     }
 
     func testAPauseWhileAnotherAppIsInFrontHandsBackAfterItsTenSeconds() {
-        let (keeper, flip) = keeper(active: false)
+        let (keeper, activity) = keeper(active: false)
         let tab = FakeTab()
         _ = keeper.paused(tab)
-        flip()
+        activity.send(!activity.value)
         XCTAssertFalse(keeper.handsBack(tab), "Search in front again when they ran out: kept")
     }
 
     func testKeepMediaKeysKeepsLastPausedTabInTheBackground() {
-        var keep = true
-        var active = false
-        let keeper = MediaKeysKeeper(watching: false)
-        keeper.active = { active }
-        keeper.keepsInBackground = { keep }
+        let setting = CurrentValueSubject<Bool, Never>(true)
+        let activity = CurrentValueSubject<Bool, Never>(false)
+        let keeper = MediaKeysKeeper(activity: activity.eraseToAnyPublisher(),
+                                     preference: setting.eraseToAnyPublisher())
 
         let first = FakeTab(), second = FakeTab()
         XCTAssertNil(keeper.paused(first))
@@ -143,29 +135,44 @@ final class MediaKeysKeeperTests: XCTestCase {
         XCTAssertTrue(keeper.keeping)
 
         // Turning the setting off while in the background hands back the kept tab.
-        keep = false
-        keeper.settingChanged()
+        setting.send(false)
         XCTAssertEqual(second.handed, 1)
         XCTAssertFalse(keeper.keeping)
 
         // Turning it off while Search is active waits until Search leaves.
-        keep = true
-        active = true
+        setting.send(true)
+        activity.send(true)
         _ = keeper.paused(first)
         XCTAssertFalse(keeper.handsBack(first))
-        keep = false
-        keeper.settingChanged()
+        setting.send(false)
         XCTAssertEqual(first.handed, 0)
-        active = false
+        activity.send(false)
         XCTAssertTrue(keeper.left() === first)
+    }
+
+    func testTurningOffBackgroundKeysOnlyReleasesTheOwningApplicationsTab() {
+        TestWorld.enter()
+        let a = isolatedWindows(), b = isolatedWindows()
+        let first = FakeTab(), second = FakeTab()
+        a.preferences.keepsMediaKeys = true
+        b.preferences.keepsMediaKeys = true
+        let one = a.pageServices.handlers.mediaKeys
+        let other = b.pageServices.handlers.mediaKeys
+        _ = one.paused(first)
+        _ = other.paused(second)
+        XCTAssertFalse(one.handsBack(first))
+        XCTAssertFalse(other.handsBack(second))
+        a.preferences.keepsMediaKeys = false
+        XCTAssertEqual(first.handed, 1)
+        XCTAssertEqual(second.handed, 0)
+        XCTAssertTrue(other.keeping)
+        b.preferences.keepsMediaKeys = false
+        XCTAssertEqual(second.handed, 1)
     }
 
     func testKeepMediaKeysSettingIsOffByDefaultAndFindable() {
         TestWorld.enter()
-        Store.settings.removeObject(forKey: "media.keepKeys")
-        defer { Store.settings.removeObject(forKey: "media.keepKeys") }
-
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         XCTAssertFalse(prefs.keepsMediaKeys)
         XCTAssertTrue(SettingsIndex.find("media keys").contains { $0.id == "media.keepKeys" && $0.advanced && $0.within == "mouse.habits" })
         XCTAssertTrue(SettingsIndex.find("apple music").contains { $0.id == "media.keepKeys" })

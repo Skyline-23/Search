@@ -1759,7 +1759,6 @@ final class Preferences: ObservableObject {
     @Published var keepsMediaKeys: Bool {
         didSet {
             store.set(keepsMediaKeys, forKey: "media.keepKeys")
-            if !keepsMediaKeys { environment.effects.send(.mediaKeys) }
         }
     }
     /// Pins as in Arc: a link from a pinned tab to another site opens in a

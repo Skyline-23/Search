@@ -2790,11 +2790,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         quiet?.invalidate()
         quiet = nil
-        if on { services.handlers.mediaKeys().played(self); fullPace(true) }
+        if on { services.handlers.mediaKeys.played(self); fullPace(true) }
         guard was, !on else { return }
         // The tab that kept the keys while Search was in front gives them
         // up: this one is paused last now (see MediaKeys.swift).
-        services.handlers.mediaKeys().paused(self)?.handBack()
+        services.handlers.mediaKeys.paused(self)?.handBack()
         quiet = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.hush() }
         }
@@ -2943,7 +2943,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if !noisy { fullPace(false) }
         guard !noisy, !floating, !inPictureInPicture, built != nil else { return }
         // Paused last, with Search in front: it keeps the keys (idea 1350).
-        guard services.handlers.mediaKeys().handsBack(self) else { return }
+        guard services.handlers.mediaKeys.handsBack(self) else { return }
         handBack()
     }
 

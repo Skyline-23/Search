@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 // A paused tab gives the media keys back (#512).
@@ -52,43 +53,41 @@ protocol HandsKeysBack: AnyObject {
 /// background for ten seconds or another tab is paused.
 @MainActor
 final class MediaKeysKeeper {
-    static let shared = MediaKeysKeeper()
+    private var active = false
+    private var keepsInBackground = false
+    private var observations: Set<AnyCancellable> = []
 
-    /// Whether Search is the active app.
-    var active: () -> Bool = { NSApp?.isActive ?? false }
-    /// Whether the paused tab keeps the media keys even in the background
-    /// (Settings › Keyboard & Mouse › Advanced › Mouse and key habits, #1989).
-    var keepsInBackground: () -> Bool = { Shared.prefs.keepsMediaKeys }
     /// The tab paused last.
     private weak var last: HandsKeysBack?
     /// Its ten seconds ran out with Search in front: it kept the keys.
     private(set) var keeping = false
-    private var leaving: NSObjectProtocol?
-    private var returning: NSObjectProtocol?
     private(set) var grace: Timer?
 
-    init(watching: Bool = true) {
-        guard watching else { return }
-        leaving = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
-                                                         object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.resigned() }
-        }
-        returning = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                           object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cancelGrace() }
-        }
+    init(activity: AnyPublisher<Bool, Never>, preference: AnyPublisher<Bool, Never>) {
+        preference.removeDuplicates().sink { [weak self] keep in
+            guard let self else { return }
+            keepsInBackground = keep
+            if !keep { settingChanged() }
+        }.store(in: &observations)
+        activity.removeDuplicates().sink { [weak self] inFront in
+            guard let self else { return }
+            active = inFront
+            if inFront { cancelGrace() } else { resigned() }
+        }.store(in: &observations)
     }
 
-    func cancelGrace() {
+    deinit { grace?.invalidate() }
+
+    private func cancelGrace() {
         grace?.invalidate()
         grace = nil
     }
 
     // The tab's quiet timer may have fired already, or may fire during
     // this interval. Only release once both timers have elapsed.
-    func resigned() {
+    private func resigned() {
         cancelGrace()
-        guard last != nil, !keepsInBackground() else { return }
+        guard last != nil, !keepsInBackground else { return }
         grace = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.grace = nil
@@ -121,7 +120,7 @@ final class MediaKeysKeeper {
     /// the media keys on a paused tab is turned on (#1989).
     func handsBack(_ tab: HandsKeysBack) -> Bool {
         guard last === tab else { return true }
-        guard active() || grace != nil || keepsInBackground() else {
+        guard active || grace != nil || keepsInBackground else {
             last = nil
             return true
         }
@@ -132,7 +131,7 @@ final class MediaKeysKeeper {
     /// After the background grace period: the tab that kept the keys, if any.
     /// Left alone while keeping media keys on a paused tab is turned on.
     func left() -> HandsKeysBack? {
-        guard !keepsInBackground() else { return nil }
+        guard !keepsInBackground else { return nil }
         guard keeping else { return nil }
         defer {
             keeping = false
@@ -144,13 +143,13 @@ final class MediaKeysKeeper {
     /// Called when Settings › Keyboard & Mouse › Advanced › Mouse and key
     /// habits › Keep media keys on a paused tab changes: if turned off while
     /// Search is in the background, hand back any tab that was kept.
-    func settingChanged() {
+    private func settingChanged() {
         cancelGrace()
         releaseIfBackgrounded()
     }
 
     private func releaseIfBackgrounded() {
-        guard !active() else { return }
+        guard !active else { return }
         left()?.handBack()
     }
 }

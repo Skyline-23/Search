@@ -5,7 +5,7 @@ import WebKit
 struct PageHandlers {
     let drafts: PageDrafts
     let ambient: YouTubeAmbient
-    let mediaKeys: () -> MediaKeysKeeper
+    let mediaKeys: MediaKeysKeeper
 }
 
 @MainActor

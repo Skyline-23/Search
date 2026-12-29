@@ -28,7 +28,7 @@ struct LiveApplication: ApplicationSource {
             capture: .observingExtensions(),
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
-            handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: { .shared })
+            handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: .application(preferences))
         )
         let signIn = SignInProviders(
             passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),
@@ -106,5 +106,16 @@ final class FirstWindow {
         openings.send(window)
         openings.send(completion: .finished)
         services = nil
+    }
+}
+
+private extension MediaKeysKeeper {
+    static func application(_ preferences: Preferences) -> MediaKeysKeeper {
+        let center = NotificationCenter.default
+        let front = center.publisher(for: NSApplication.didBecomeActiveNotification).map { _ in true }
+        let back = center.publisher(for: NSApplication.didResignActiveNotification).map { _ in false }
+        let activity = front.merge(with: back).prepend(NSApp?.isActive ?? false)
+        return MediaKeysKeeper(activity: activity.eraseToAnyPublisher(),
+                               preference: preferences.$keepsMediaKeys.eraseToAnyPublisher())
     }
 }

@@ -23,7 +23,8 @@ extension XCTestCase {
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(store: store)
-        let media = MediaKeysKeeper(watching: false)
+        let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
+                                    preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
         addTeardownBlock { @MainActor in
             extensions.clear()
@@ -43,7 +44,7 @@ extension XCTestCase {
             panels: SidePanelPages(preferences: prefs),
             capture: WebCaptureEvents(),
             translation: .markers,
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: { media })
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media)
         )
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
