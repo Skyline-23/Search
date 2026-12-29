@@ -195,24 +195,7 @@ enum Web {
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, goesBack)
     }
 
-    /// The switch turned: every page open now follows it, without a reload.
-    /// A page's preferences are its configuration's, shared, and WebKit
-    /// hands a change on to the page.
-    @MainActor static func backspaceEverywhere() {
-        for page in pages.allObjects { backspaceStays(page.configuration.preferences) }
-    }
-
-    /// Tab goes to every link on a page too, not only to fields and
-    /// buttons: Safari's "Press Tab to highlight each item on a webpage",
-    /// off there as here (#2107). ⌥Tab does the other one either way, which
-    /// WebKit decides. Buttons and other controls also follow the Mac's own
-    /// System Settings › Keyboard › Keyboard navigation, as in Safari.
-    static func tabLinks(_ preferences: WKPreferences, settings: UserDefaults = Store.settings) {
+    static func tabLinks(_ preferences: WKPreferences, settings: UserDefaults) {
         preferences.tabFocusesLinks = settings.bool(forKey: Preferences.tabLinksKey)
-    }
-
-    /// The switch turned: every page open now follows it, without a reload.
-    @MainActor static func tabLinksEverywhere() {
-        for page in pages.allObjects { tabLinks(page.configuration.preferences) }
     }
 }

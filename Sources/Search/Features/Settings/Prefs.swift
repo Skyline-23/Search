@@ -1729,7 +1729,6 @@ final class Preferences: ObservableObject {
     @Published var backspaceGoesBack: Bool {
         didSet {
             store.set(backspaceGoesBack, forKey: Preferences.backspaceKey)
-            environment.apply(.backspace)
         }
     }
     nonisolated static let backspaceKey = "keys.backspaceBack"
@@ -1739,7 +1738,6 @@ final class Preferences: ObservableObject {
     @Published var tabHighlightsLinks: Bool {
         didSet {
             store.set(tabHighlightsLinks, forKey: Preferences.tabLinksKey)
-            environment.apply(.tabLinks)
         }
     }
     nonisolated static let tabLinksKey = "keys.tabLinks"
