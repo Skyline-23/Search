@@ -58,6 +58,24 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertEqual(second.tabText.besideName(port, size: 12), width)
     }
 
+    func testColumnGeometryCannotOverwriteAnotherWindowsMeasurements() throws {
+        let app = isolatedWindows()
+        let first = app.makeWindow(record: WindowRecord())
+        let second = app.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); second.closeAll() }
+        let left = try XCTUnwrap(first.columnProbe)
+        let right = try XCTUnwrap(second.columnProbe)
+        let row = UUID()
+        left.liveRows[row] = .zero
+        left.window["units"] = 10
+        left.address = (.zero, 50)
+        right.window["units"] = 20
+        XCTAssertTrue(right.liveRows.isEmpty)
+        XCTAssertNil(right.address)
+        XCTAssertEqual(left.window["units"], 10)
+        XCTAssertEqual(right.window["units"], 20)
+    }
+
     func testDrawCountsFollowTheApplicationAndBookmarkFramesFollowTheWindow() throws {
         let left = isolatedWindows(), right = isolatedWindows()
         let first = left.makeWindow(record: WindowRecord())

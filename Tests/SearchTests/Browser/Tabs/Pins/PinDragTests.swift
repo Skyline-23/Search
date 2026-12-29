@@ -292,14 +292,14 @@ final class PinDragTests: XCTestCase {
         let until = Date().addingTimeInterval(3)
         let expectedFit: CGFloat = 1
         while Date() < until,
-              SideBar.liveRows[tabs[0].id] == nil || SideBar.measured["fits"] != expectedFit {
+              browser.columnProbe?.liveRows[tabs[0].id] == nil || browser.columnProbe?.measured["fits"] != expectedFit {
             try await Task.sleep(for: .milliseconds(50))
         }
         try await settle()
-        let lead = try XCTUnwrap(SideBar.liveRows[tabs[0].id], "the source row is visible").midY
-        let before = try XCTUnwrap(SideBar.measured["drawn"])
-        let rowBefore = SideBar.newTabRow?.midY
-        let fitBefore = try XCTUnwrap(SideBar.measured["fits"])
+        let lead = try XCTUnwrap(browser.columnProbe?.liveRows[tabs[0].id], "the source row is visible").midY
+        let before = try XCTUnwrap(browser.columnProbe?.measured["drawn"])
+        let rowBefore = browser.columnProbe?.newTabRow?.midY
+        let fitBefore = try XCTUnwrap(browser.columnProbe?.measured["fits"])
         XCTAssertEqual(fitBefore, expectedFit, "the viewport fits all original rows")
         let start = point(x: 70, y: lead, in: window)
         let last = try await carry(from: start, through: [
@@ -311,14 +311,14 @@ final class PinDragTests: XCTestCase {
         // is open. An unaffected row moves exactly by that block's height.
         try await Task.sleep(for: .milliseconds(120))
         XCTAssertEqual(browser.pinnedCount, 0)
-        XCTAssertEqual(try XCTUnwrap(SideBar.measured["drawn"]), before, accuracy: 2)
-        XCTAssertEqual(try XCTUnwrap(SideBar.newTabRow).midY - XCTUnwrap(rowBefore), 59, accuracy: 2)
-        XCTAssertEqual(SideBar.measured["fits"], fitBefore, "No artificial scroll room")
+        XCTAssertEqual(try XCTUnwrap(browser.columnProbe?.measured["drawn"]), before, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(browser.columnProbe?.newTabRow).midY - XCTUnwrap(rowBefore), 59, accuracy: 2)
+        XCTAssertEqual(browser.columnProbe?.measured["fits"], fitBefore, "No artificial scroll room")
         try await send(.leftMouseUp, at: last, in: window)
         try await settle()
         XCTAssertEqual(browser.squarePins.map(\.id), [tabs[0].id])
-        XCTAssertEqual(try XCTUnwrap(SideBar.measured["drawn"]), before - prefs.sideRow - 2, accuracy: 2)
-        XCTAssertEqual(try XCTUnwrap(SideBar.newTabRow).midY - XCTUnwrap(rowBefore),
+        XCTAssertEqual(try XCTUnwrap(browser.columnProbe?.measured["drawn"]), before - prefs.sideRow - 2, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(browser.columnProbe?.newTabRow).midY - XCTUnwrap(rowBefore),
                        59 - prefs.sideRow - 2, accuracy: 2)
         browser.unpin(tabs[0])
         window.contentView = nil
@@ -368,12 +368,12 @@ final class PinDragTests: XCTestCase {
             XCTAssertTrue(browser.showsPinFolderRows)
             // The folder, its pin, then the two rows at the top: the second
             // carried onto the last, `over` from its middle.
-            let from = try XCTUnwrap(SideBar.drawnPinFrames[t[1].id])
+            let from = try XCTUnwrap(browser.columnProbe?.drawnPinFrames[t[1].id])
             let start = point(x: 70, y: browser.prefs.stripHeight + from.midY, in: window)
             _ = try await carry(from: start, through: [NSPoint(x: start.x, y: start.y - 8)], in: window)
             try await settle()
             // Aim at the row as drawn after lift, once the gaps have opened.
-            let onto = try XCTUnwrap(SideBar.drawnPinFrames[t[2].id])
+            let onto = try XCTUnwrap(browser.columnProbe?.drawnPinFrames[t[2].id])
             let end = onto.midY + over
             var y = from.midY + 8
             while y < end {

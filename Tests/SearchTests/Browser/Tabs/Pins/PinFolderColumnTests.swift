@@ -164,7 +164,7 @@ final class PinFolderColumnTests: WindowTestCase {
         let (_, two, _, _) = try pinned(browser)
         let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
         _ = browser.newPinFolder(named: "Inner", in: work, rename: false)
-        SideBar.drawnPinLines = []
+        browser.columnProbe?.drawnPinLines = []
         let width = Double(browser.prefs.columnWidth)
         let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: 600))
         host.frame = NSRect(x: 0, y: 0, width: width, height: 600)
@@ -175,7 +175,7 @@ final class PinFolderColumnTests: WindowTestCase {
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(300))
         host.layoutSubtreeIfNeeded()
-        let drawn = SideBar.drawnPinLines.map { "\($0[0]) \($0[1]) \($0[2])" }
+        let drawn = browser.columnProbe?.drawnPinLines.map { "\($0[0]) \($0[1]) \($0[2])" }
         XCTAssertEqual(drawn, ["folder 0 Work", "folder 1 Inner", "pin 1 two", "pin 0 one", "pin 0 three", "pin 0 four"])
         XCTAssertFalse(window.isVisible, "never ordered in")
     }
@@ -191,7 +191,7 @@ final class PinFolderColumnTests: WindowTestCase {
         defer { browser.prefs.roomyTabs = roomy }
         for on in [false, true] {
             browser.prefs.roomyTabs = on
-            SideBar.drawnPinFrames = [:]
+            browser.columnProbe?.drawnPinFrames = [:]
             let width = Double(browser.prefs.columnWidth)
             let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: 360))
             host.appearance = NSAppearance(named: .aqua)
@@ -203,8 +203,8 @@ final class PinFolderColumnTests: WindowTestCase {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(300))
             host.layoutSubtreeIfNeeded()
-            let folder = try XCTUnwrap(SideBar.drawnPinFrames[work])
-            let pin = try XCTUnwrap(SideBar.drawnPinFrames[two.id])
+            let folder = try XCTUnwrap(browser.columnProbe?.drawnPinFrames[work])
+            let pin = try XCTUnwrap(browser.columnProbe?.drawnPinFrames[two.id])
             XCTAssertEqual(folder.height, browser.prefs.sideRow, "roomier \(on)")
             XCTAssertEqual(folder.height, pin.height, "roomier \(on)")
             if let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
@@ -238,13 +238,13 @@ final class PinFolderColumnTests: WindowTestCase {
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)
-        SideBar.drawnPinFrames = [:]
+        browser.columnProbe?.drawnPinFrames = [:]
         try await Task.sleep(for: .milliseconds(300))
         // Where the rows' own space is in the window: the column's 10-point
         // inset, and the lines' tops as they were drawn.
-        func line(_ id: UUID) throws -> CGRect { try XCTUnwrap(SideBar.drawnPinFrames[id]) }
+        func line(_ id: UUID) throws -> CGRect { try XCTUnwrap(browser.columnProbe?.drawnPinFrames[id]) }
         let row = browser.prefs.sideRow + 2
-        let origin = try XCTUnwrap(SideBar.drawnPinTop)
+        let origin = try XCTUnwrap(browser.columnProbe?.drawnPinTop)
         func at(_ y: CGFloat) -> NSPoint { NSPoint(x: 80, y: window.frame.height - (origin + y)) }
 
         // Docs, out of Work, over the pin "three" at the top: to the top.
@@ -282,13 +282,13 @@ final class PinFolderColumnTests: WindowTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         windows.append(window)
-        SideBar.drawnPinFrames = [:]
+        browser.columnProbe?.drawnPinFrames = [:]
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) })
         try await Task.sleep(for: .milliseconds(350))
         func at(_ id: UUID, _ offset: CGFloat = 0) throws -> NSPoint {
-            let frame = try XCTUnwrap(SideBar.drawnPinFrames[id])
-            let top = try XCTUnwrap(SideBar.drawnPinTop)
+            let frame = try XCTUnwrap(browser.columnProbe?.drawnPinFrames[id])
+            let top = try XCTUnwrap(browser.columnProbe?.drawnPinTop)
             return NSPoint(x: 80, y: window.frame.height - (top + frame.midY + offset))
         }
         try await drag(from: at(work), through: [at(one.id), at(four.id, 28)], in: window)

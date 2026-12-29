@@ -70,13 +70,6 @@ struct AddressLine: View {
     /// The room after it, before the tabs across the top.
     static let after: CGFloat = 8
 
-    /// The words as last drawn and the width they ask for, and the line
-    /// round them, in the window. Test runs only.
-    @MainActor static var drawn: (label: CGRect, wants: CGFloat)?
-    @MainActor static var drawnLine: CGRect?
-    /// How the line last drew the site, for the bench. Test runs only.
-    @MainActor static var drawnLook: Look?
-
     /// How the site is drawn. Show only the site centres it, as Arc's line
     /// above the page; with the column's Arc look on as well, the column's
     /// line is Arc's pill instead (#2578): the site at the start on a soft
@@ -245,12 +238,12 @@ struct AddressLine: View {
                 .lineLimit(1)
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
                 .background {
-                    if Store.testing {
+                    if let probe = browser.columnProbe {
                         Color.clear
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { label in
                                 let wants = NSAttributedString(string: address.isEmpty ? "Search or enter address" : shown,
                                                                attributes: [.font: NSFont.systemFont(ofSize: bare ? 13 : 12, weight: bare ? .medium : .regular)]).size().width
-                                AddressLine.drawn = (label, wants)
+                                probe.address = (label, wants)
                             }
                     }
                 }
@@ -352,9 +345,9 @@ struct AddressLine: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                 frame = $0
-                if Store.testing {
-                    AddressLine.drawnLine = $0
-                    AddressLine.drawnLook = pill ? .pill : look == .pill ? .centred : look
+                if let probe = browser.columnProbe {
+                    probe.line = $0
+                    probe.look = pill ? .pill : look == .pill ? .centred : look
                 }
             }
             .onChange(of: editing, initial: true) { _, on in watch(on) }

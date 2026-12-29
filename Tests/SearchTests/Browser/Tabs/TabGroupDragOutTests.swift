@@ -153,10 +153,10 @@ final class TabGroupDragOutTests: XCTestCase {
         func layout(_ enabled: Bool) throws -> (top: CGFloat, height: CGFloat) {
             prefs.showsGroupColourBelowTabs = enabled
             let host = NSHostingView(rootView: SideBar(browser: browser, prefs: prefs))
-            SideBar.window = [:]
+            browser.columnProbe?.window = [:]
             host.frame = NSRect(x: 0, y: 0, width: prefs.columnWidth, height: 400)
             host.layoutSubtreeIfNeeded()
-            return (try XCTUnwrap(SideBar.window["active"]), try XCTUnwrap(SideBar.window["total"]))
+            return (try XCTUnwrap(browser.columnProbe?.window["active"]), try XCTUnwrap(browser.columnProbe?.window["total"]))
         }
         func check(_ inset: CGFloat, line: UInt = #line) throws {
             let before = try layout(false)

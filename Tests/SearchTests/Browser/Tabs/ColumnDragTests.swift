@@ -139,13 +139,13 @@ final class ColumnDragTests: XCTestCase {
         func point(_ width: CGFloat) -> NSPoint {
             NSPoint(x: prefs.sidePosition == .left ? width - 3 : 1000 - width + 3, y: 300)
         }
-        let start = try XCTUnwrap(SideBar.liveRows[row.id]).minY
+        let start = try XCTUnwrap(browser.columnProbe?.liveRows[row.id]).minY
         try await send(.leftMouseDown, at: point(176), in: window)
         // The tab below the five favourites should move by both rows at once.
         for width: CGFloat in [175, 173, 175, 176] {
             try await send(.leftMouseDragged, at: point(width), in: window)
             try await settle()
-            let offset = try XCTUnwrap(SideBar.liveRows[row.id]).minY - start
+            let offset = try XCTUnwrap(browser.columnProbe?.liveRows[row.id]).minY - start
             XCTAssertEqual(offset, width < 176 ? SideBar.helmRow + 55 : 0, accuracy: 1, "width \(width)")
         }
         try await send(.leftMouseUp, at: point(176), in: window)

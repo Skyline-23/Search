@@ -1251,28 +1251,9 @@ struct SideBar: View {
         // scroll that took over at the top of the list rather than on the
         // tab in front (see the scroll's onAppear).
         if now, room.drawn > 0 { room.fitted = (browser.activeID, room.height) }
-        if Store.testing { SideBar.measured = ["room": room.height, "needed": room.needed, "drawn": room.drawn, "fits": now ? 1 : 0] }
+        browser.columnProbe?.measured = ["room": room.height, "needed": room.needed, "drawn": room.drawn, "fits": now ? 1 : 0]
         if measuredFit != now { measuredFit = now }
     }
-
-    /// What the column last measured, for the bench (`columnscroll`). Test runs only.
-    @MainActor static var measured: [String: CGFloat] = [:]
-    /// The tab in front's row as last drawn, in the window. Test runs only.
-    @MainActor static var liveRows: [UUID: CGRect] = [:]
-    /// The New tab row as last drawn, in the window. Test runs only.
-    @MainActor static var newTabRow: CGRect?
-    /// The heading of the group being named as last drawn, in the window.
-    /// Test runs only.
-    @MainActor static var namingRow: CGRect?
-    /// What the scrolled rows last drew of their plan (loose). Test runs only.
-    @MainActor static var window: [String: CGFloat] = [:]
-    /// The pinned rows' lines as last drawn with folders, for the bench
-    /// (`pinfolder`): kind, depth, title, folded. Test runs only.
-    @MainActor static var drawnPinLines: [[Any]] = []
-    /// Where each of those lines was drawn, in the rows' own space. Test runs only.
-    @MainActor static var drawnPinFrames: [UUID: CGRect] = [:]
-    /// Where those lines' own space starts down the window. Test runs only.
-    @MainActor static var drawnPinTop: CGFloat?
 
     /// Another space's rows, drawn with the same pieces as this one's so the
     /// two read as one column while they pass — and nothing to press until
@@ -1499,7 +1480,7 @@ struct SideBar: View {
                 .padding(.leading, group != nil && !icons ? 14 : 0)
                 .padding(.trailing, group.map(groupRowInset) ?? 0)
         case .keep:
-            KeepLine(keys: browser.windowTools.shortcuts, clears: false, arc: arc) {}
+            KeepLine(keys: browser.windowTools.shortcuts, probe: browser.columnProbe, clears: false, arc: arc) {}
         case .newTab:
             newTab
         case .newTabOnTop:
@@ -1882,7 +1863,7 @@ struct SideBar: View {
             if case .pin(let tab, _) = line { return browser.standsInRow(tab) }
             return true
         }
-        if Store.testing { SideBar.drawnPinLines = lines.map(\.described) }
+        browser.columnProbe?.drawnPinLines = lines.map(\.described)
         let bands = PinFolderBand.pieces(lines)
         let heading = PinFolderHeading.height(prefs, compact: icons)
         let lineSteps = lines.map { line -> CGFloat in
@@ -1932,13 +1913,13 @@ struct SideBar: View {
                 .modifier(RowDropMark(line: mark, id: line.id, compact: icons, gap: folderGap))
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("listed")) }) { [pinLineFrames] rect in
                     pinLineFrames.rects[line.id] = rect
-                    if Store.testing { SideBar.drawnPinFrames[line.id] = rect }
+                    browser.columnProbe?.drawnPinFrames[line.id] = rect
                 }
             }
         }
         .coordinateSpace(name: "listed")
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("column")) }) { [frames] in frames.listed = $0 }
-        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { if Store.testing { SideBar.drawnPinTop = $0 } }
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { browser.columnProbe?.drawnPinTop = $0 }
         .padding(.bottom, lines.isEmpty ? 0 : SideBar.gap)
     }
 
@@ -2250,7 +2231,8 @@ struct SideBar: View {
         // column around it and every space's page of the map.
         let active = activeRect(plan)
         return ZStack(alignment: .top) {
-            ColumnWindow(draws: browser.draws, plan: plan, space: browser.spaceID, active: active, whole: fits, room: room) { unit in
+            ColumnWindow(draws: browser.draws, probe: browser.columnProbe, plan: plan,
+                         space: browser.spaceID, active: active, whole: fits, room: room) { unit in
                 if case .row(let row) = unit.kind {
                     // Placed by Carried, which holds it at the hand.
                     looseRow(row, steps: plan.steps, place: unit.y)
@@ -2328,6 +2310,7 @@ struct SideBar: View {
     /// moving it on draws this again and nothing around it.
     fileprivate struct ColumnWindow<Unit: View>: View {
         let draws: ViewDraws
+        let probe: ColumnProbe?
         let plan: ColumnPlan
         /// Whose rows these are: a band measured in another space's rows is
         /// none of this one's.
@@ -2391,9 +2374,9 @@ struct SideBar: View {
         var body: some View {
             let _ = draws.count("window")
             let drawn = shown()
-            if Store.testing {
-                SideBar.window = ["band": CGFloat(band?.at.lowerBound ?? -1), "shown": CGFloat(drawn.count), "units": CGFloat(plan.units.count),
-                                  "total": plan.total, "active": active?.minY ?? -1]
+            if let probe {
+                probe.window = ["band": CGFloat(band?.at.lowerBound ?? -1), "shown": CGFloat(drawn.count),
+                                "units": CGFloat(plan.units.count), "total": plan.total, "active": active?.minY ?? -1]
             }
             return ZStack(alignment: .top) {
                 Color.clear.frame(height: plan.total)
@@ -2461,7 +2444,7 @@ struct SideBar: View {
         case .group(let group, let members, let places, let ghost):
             groupBlock(group, members: members, places: places, ghost: ghost, unit: unit)
         case .keep:
-            KeepLine(keys: browser.windowTools.shortcuts, clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
+            KeepLine(keys: browser.windowTools.shortcuts, probe: browser.columnProbe, clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
         case .newTab:
             newTabButton
         case .ghost(let carried):
@@ -2484,10 +2467,10 @@ struct SideBar: View {
                 // Where the heading being named is drawn, for the bench
                 // (`columnscroll`'s "naming"): the rows are lazy. Test runs only.
                 .background {
-                    if Store.testing && browser.editingGroupID == group.id {
+                    if let probe = browser.columnProbe, browser.editingGroupID == group.id {
                         Color.clear
-                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { SideBar.namingRow = $0 }
-                            .onDisappear { SideBar.namingRow = nil }
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { probe.namingRow = $0 }
+                            .onDisappear { probe.namingRow = nil }
                     }
                 }
             groupRows(group, members: members, places: places, ghost: ghost, unit: unit)
@@ -2973,10 +2956,10 @@ struct SideBar: View {
         .overlay { RightClick(menu: columnMenu) }
         // Where it is drawn, for the bench (`columnscroll`). Test runs only.
         .background {
-            if Store.testing {
+            if let probe = browser.columnProbe {
                 Color.clear
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { SideBar.newTabRow = $0 }
-                    .onDisappear { SideBar.newTabRow = nil }
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { probe.newTabRow = $0 }
+                    .onDisappear { probe.newTabRow = nil }
             }
         }
     }
@@ -4213,10 +4196,10 @@ private struct SideRow: View, Equatable {
                 }
                 // Where the tab in front is drawn, for the bench
                 // (`columnscroll`'s "live"): the rows are lazy. Test runs only.
-                if Store.testing && interactive {
+                if let probe = browser.columnProbe, interactive {
                     Color.clear
-                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { SideBar.liveRows[tab.id] = $0 }
-                        .onDisappear { SideBar.liveRows[tab.id] = nil }
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { probe.liveRows[tab.id] = $0 }
+                        .onDisappear { probe.liveRows[tab.id] = nil }
                 }
                 // Increase contrast on: an edge of ink (the glass is its own).
                 if !liquid { LiveContrastEdge(system: tab.services.contrast, radius: rowCorner) }
@@ -4308,7 +4291,7 @@ struct KeepLine: View {
     static let height: CGFloat = 18
     /// How many are drawn in the column, for the bench (`columnscroll`):
     /// not the map's (inSpaceMap). Test runs only.
-    @MainActor static var drawn = 0
+    let probe: ColumnProbe?
     @Environment(\.inSpaceMap) private var inMap
     /// Whether there is anything under it to clear.
     let clears: Bool
@@ -4352,8 +4335,8 @@ struct KeepLine: View {
         .frame(height: KeepLine.height)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onAppear { if Store.testing, !inMap { KeepLine.drawn += 1 } }
-        .onDisappear { if Store.testing, !inMap { KeepLine.drawn -= 1 } }
+        .onAppear { if !inMap { probe?.keepLines += 1 } }
+        .onDisappear { if !inMap { probe?.keepLines -= 1 } }
         .animation(uiMotion.quick, value: hovering)
     }
 }

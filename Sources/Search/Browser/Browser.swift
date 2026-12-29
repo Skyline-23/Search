@@ -104,6 +104,7 @@ final class Browser: NSObject, ObservableObject {
     let draws: ViewDraws
     let tabText: TabTextMetrics
     let barProbe: BookmarkBarProbe?
+    let columnProbe: ColumnProbe?
     let defaults: UserDefaults
     let profileStores: ProfileDependencies
     let pageServices: PageServices
@@ -641,6 +642,7 @@ final class Browser: NSObject, ObservableObject {
         draws = dependencies.draws
         tabText = dependencies.tabText
         barProbe = draws.enabled ? BookmarkBarProbe() : nil
+        columnProbe = draws.enabled ? ColumnProbe() : nil
         defaults = dependencies.defaults
         signIn = dependencies.signIn
         passwordList = PasswordList(library: dependencies.signIn.library)

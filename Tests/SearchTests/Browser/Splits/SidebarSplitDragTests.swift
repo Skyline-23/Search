@@ -116,13 +116,13 @@ final class SidebarSplitDragTests: XCTestCase {
         let hadDrop = browser.prefs.splitsOnDrop
         defer { browser.prefs.splitsOnDrop = hadDrop }
         browser.prefs.splitsOnDrop = false
-        try await until(2) { SideBar.window["units"] == 4 }
-        let units = try XCTUnwrap(SideBar.window["units"])
+        try await until(2) { browser.columnProbe?.window["units"] == 4 }
+        let units = try XCTUnwrap(browser.columnProbe?.window["units"])
         XCTAssertEqual(units, 4, "fixture has all four original rows before picking one up")
         try await carry(row: 2, toPage: 0.5, in: window)
         try await rest()
         XCTAssertTrue(registry.tabDrag.lift.carrying)
-        XCTAssertEqual(try XCTUnwrap(SideBar.window["units"]), units, "no stale loose-row ghost on the page")
+        XCTAssertEqual(try XCTUnwrap(browser.columnProbe?.window["units"]), units, "no stale loose-row ghost on the page")
         XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id), "still no reordering over the page")
         let start = rowPoint(2, in: window)
         var x = pagePoint(0.5, in: window).x

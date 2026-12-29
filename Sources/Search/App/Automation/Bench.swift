@@ -4813,7 +4813,7 @@ final class Bench {
             // ("y" from the window's top) as AppKit would hand it, so a row
             // that swallowed the wheel would show. Positive goes down the
             // list. Nothing is shown or brought forward. Test runs only.
-            guard Store.testing else { answer(["error": "columnscroll only works on a --test run"]); return }
+            guard let probe = browser.columnProbe else { answer(["error": "columnscroll only works on a --test run"]); return }
             guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
                   browser.prefs.sidebar
             else { answer(["error": "columnscroll needs the tabs down the side"]); return }
@@ -4830,9 +4830,9 @@ final class Bench {
                 }
             }
             func report() {
-                var out: [String: Any] = ["measured": SideBar.measured.mapValues(Double.init),
+                var out: [String: Any] = ["measured": probe.measured.mapValues(Double.init),
                                           "height": Double(window.frame.height), "scrolls": false,
-                                          "lines": KeepLine.drawn]
+                                          "lines": probe.keepLines]
                 out["all"] = scrolls(in: frame).map { view in
                     let rect = view.convert(view.bounds, to: nil)
                     return [Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)]
@@ -4847,17 +4847,17 @@ final class Bench {
                     let rect = scroll.convert(scroll.bounds, to: nil)
                     out["room"] = [Double(window.frame.height - rect.maxY), Double(window.frame.height - rect.minY)]
                 }
-                out["window"] = SideBar.window.mapValues(Double.init)
-                if let id = browser.activeID, let live = SideBar.liveRows[id] {
+                out["window"] = probe.window.mapValues(Double.init)
+                if let id = browser.activeID, let live = probe.liveRows[id] {
                     out["live"] = [Double(live.minY), Double(live.maxY)]
                 }
-                if let row = SideBar.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
-                if browser.editingGroupID != nil, let row = SideBar.namingRow { out["naming"] = [Double(row.minY), Double(row.maxY)] }
-                if let (label, wants) = AddressLine.drawn, let line = AddressLine.drawnLine {
+                if let row = probe.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
+                if browser.editingGroupID != nil, let row = probe.namingRow { out["naming"] = [Double(row.minY), Double(row.maxY)] }
+                if let (label, wants) = probe.address, let line = probe.line {
                     out["address"] = ["label": [Double(label.minX), Double(label.maxX)],
                                       "line": [Double(line.minX), Double(line.maxX)], "wants": Double(wants),
                                       // full, centred or Arc's pill (#2578).
-                                      "look": AddressLine.drawnLook?.rawValue ?? ""]
+                                      "look": probe.look?.rawValue ?? ""]
                 }
                 answer(out)
             }
@@ -6826,7 +6826,7 @@ final class Bench {
             // Folders in pinned rows (PinFolders.swift), as the setting,
             // the menus and a drag make and change them, and the rows read
             // back as drawn. Test runs only: it rearranges your pins.
-            guard Store.testing else { answer(["error": "pinfolder only works on a --test run"]); return }
+            guard let probe = browser.columnProbe else { answer(["error": "pinfolder only works on a --test run"]); return }
             let folders = browser.pinFolders
             func named(_ key: String) -> PinFolder? {
                 guard let name = request[key] as? String, !name.isEmpty else { return nil }
@@ -6956,17 +6956,17 @@ final class Bench {
                 host.frame = NSRect(x: 0, y: 0, width: width, height: 800)
                 let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
                 window.contentView = host
-                SideBar.drawnPinLines = []
-                SideBar.drawnPinFrames = [:]
+                probe.drawnPinLines = []
+                probe.drawnPinFrames = [:]
                 host.layoutSubtreeIfNeeded()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     host.layoutSubtreeIfNeeded()
                     // Each line's kind, title and drawn height, in order.
                     let heights = browser.pinRowLines().map { line -> [Any] in
                         let kind = line.described
-                        return [kind[0], kind[2], SideBar.drawnPinFrames[line.id].map { Double($0.height) } ?? NSNull()]
+                        return [kind[0], kind[2], probe.drawnPinFrames[line.id].map { Double($0.height) } ?? NSNull()]
                     }
-                    answer(state(["drawn": SideBar.drawnPinLines, "heights": heights,
+                    answer(state(["drawn": probe.drawnPinLines, "heights": heights,
                                   "row": Double(browser.prefs.sideRow), "roomy": browser.prefs.roomyTabs]))
                     window.contentView = nil
                 }
@@ -6984,14 +6984,14 @@ final class Bench {
                 host.frame = NSRect(x: 0, y: 0, width: width, height: 2000)
                 let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
                 window.contentView = host
-                SideBar.drawnPinFrames = [:]
+                probe.drawnPinFrames = [:]
                 host.layoutSubtreeIfNeeded()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     host.layoutSubtreeIfNeeded()
                     defer { window.contentView = nil }
                     let lines = browser.pinRowLines()
                     let measured = lines.compactMap { line -> (line: PinTree.Line, frame: CGRect)? in
-                        guard let rect = SideBar.drawnPinFrames[line.id] else { return nil }
+                        guard let rect = probe.drawnPinFrames[line.id] else { return nil }
                         switch line {
                         case .folder(let folder, let depth): return (.folder(folder, depth: depth), rect)
                         case .pin(let tab, let depth): return (.pin(tab.id, depth: depth), rect)
@@ -7006,7 +7006,7 @@ final class Bench {
                     case "below": y = (measured.last?.frame.maxY ?? 0) + 4
                     default:
                         let over = named("over")?.id ?? pinned("over")?.id
-                        guard let over, let rect = SideBar.drawnPinFrames[over] else {
+                        guard let over, let rect = probe.drawnPinFrames[over] else {
                             answer(["error": "nothing drawn for “\(request["over"] as? String ?? "")”"]); return
                         }
                         y = request["part"] as? String == "top" ? rect.minY + 2 : rect.midY + 2
