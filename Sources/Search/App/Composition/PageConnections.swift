@@ -34,7 +34,7 @@ struct LivePageConnections: PageConnections {
         sites.attach(store)
     }
 
-    func notifications(_ page: WKWebView) { PageNotifications.provide(page, for: sites) }
+    func notifications(_ page: WKWebView) { sites.pages.provide(page) }
 }
 
 @MainActor

@@ -63,6 +63,20 @@ final class NotificationTabTests: StoredPageTestCase {
 
     /// What is posted, not just what a click does with it: built from the
     /// page's own web view, it leads back to that tab, either of the two.
+    func testPageProvidersBindOnlyToTheirOwnProcessPool() throws {
+        let other = isolatedWindows()
+        let first = SiteNotifications(preferences: testWindows.preferences, windows: testWindows, deliver: false)
+        let second = SiteNotifications(preferences: other.preferences, windows: other, deliver: false)
+        let a = WKWebView(frame: .zero, configuration: testWindows.pageServices.configuration(shy: true))
+        let b = WKWebView(frame: .zero, configuration: other.pageServices.configuration(shy: true))
+        XCTAssertFalse(first.pages.provide(b))
+        XCTAssertTrue(first.pages.provide(a))
+        XCTAssertTrue(second.pages.provide(b))
+        XCTAssertFalse(second.pages.provide(a))
+        XCTAssertTrue(first.pages.provide(a))
+        XCTAssertTrue(first.recorded.isEmpty && second.recorded.isEmpty)
+    }
+
     func testANotificationNamesTheTabOfThePageThatSentIt() throws {
         let browser = window()
         let first = try tab(in: browser, at: "https://chat.example/one")
