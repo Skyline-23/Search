@@ -44,13 +44,15 @@ final class Bench {
     init(windows: Browsers, room: PageRoom, access: BenchAccess) {
         socket = access.socket
         approval = access.approval
+        activity = access.activity
         pageRoom = room
         registry = windows
     }
 
     /// The column's edge held at a width by "edgetime", or let go (nil).
     static let edgeHeld = Notification.Name("search.bench.edgeHeld")
-    private var awake: NSObjectProtocol?
+    private let activity: ProcessActivity
+    private var awake: ProcessActivity.Lease?
 
     private weak var browser: Browser?
     private var listener: Int32 = -1
@@ -183,11 +185,6 @@ final class Bench {
         let token = Store.testing ? nil : Bench.makeToken()
         guard Store.testing || token != nil else { return }
         self.browser = browser
-        if Store.testing { screens.start() }
-        // Nor App Nap, which a test run behind other windows falls into.
-        if Store.testing, !Store.measuring, awake == nil {
-            awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Bench")
-        }
         let path = socket.path
         try? FileManager.default.createDirectory(
             at: socket.deletingLastPathComponent(), withIntermediateDirectories: true
@@ -224,6 +221,11 @@ final class Bench {
         listener = fd
         self.token = token
         running = true
+        // Only a bound probe can keep Search awake or watch its screens.
+        if Store.testing {
+            screens.start()
+            if !Store.measuring { awake = activity.acquire() }
+        }
         source.resume()
     }
 
@@ -237,6 +239,7 @@ final class Bench {
         clients.values.forEach { $0.client.drop() }
         clients = [:]
         running = false
+        awake = nil
         screens.stop()
         heldPages.removeAll()
         lentFrom.removeAll()

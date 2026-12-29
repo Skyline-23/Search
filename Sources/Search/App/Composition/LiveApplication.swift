@@ -187,7 +187,9 @@ final class LiveApplication: ApplicationSource {
             spotify: spotify, updater: updater, preferences: preferences, directory: directory,
             automation: AutomationAccess(agents: agentAccess,
                                          bench: BenchAccess(socket: folder.appendingPathComponent("bench.sock"),
-                                                            approval: benchApproval)),
+                                                            approval: benchApproval,
+                                                            activity: ProcessActivity(source: MacActivity(
+                                                                options: .userInitiated, reason: "Bench")))),
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),

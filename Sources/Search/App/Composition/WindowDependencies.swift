@@ -10,6 +10,7 @@ protocol SwitchApproval {
 struct BenchAccess {
     let socket: URL
     let approval: any SwitchApproval
+    let activity: ProcessActivity
 }
 
 struct AutomationAccess {

@@ -96,7 +96,8 @@ extension XCTestCase {
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             automation: AutomationAccess(
                 agents: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
-                bench: BenchAccess(socket: folder.appendingPathComponent("bench.sock"), approval: TestApproval())
+                bench: BenchAccess(socket: folder.appendingPathComponent("bench.sock"), approval: TestApproval(),
+                                   activity: ProcessActivity(source: TestActivity()))
             ),
             pages: pages,
             signIn: SignInProviders(protection: protection, cards: cards, passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
