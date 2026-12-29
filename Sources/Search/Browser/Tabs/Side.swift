@@ -380,7 +380,7 @@ struct SideBar: View {
             // A right-click anywhere in the column with nothing of its own
             // there — under the tabs, between groups, the band at the top,
             // round the foot's buttons — brings up the column's menu.
-            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, onDoubleClick: { browser.newTabByHand() },
+            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, tabRow: browser,
                       menu: browser.makingSpace ? nil : columnMenu, moves: !browser.prefs.columnStill)
 
             // The band the lights sit in is this mode's title bar: the window

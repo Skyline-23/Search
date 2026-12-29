@@ -19,7 +19,11 @@ final class DragStripDoubleClickTests: XCTestCase {
     private var originalIsActive: IMP?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
-    private final class TrackingWindow: NSWindow {
+    private final class TrackingWindow: NSWindow, TabRowOwner {
+        var usesTitleBarDoubleClick = false
+        var opened = 0
+        func openTabFromStrip() { opened += 1 }
+
         var zoomCalls = 0
         private var simulatedZoomed = false
 
@@ -75,7 +79,7 @@ final class DragStripDoubleClickTests: XCTestCase {
     }
 
     func testDoubleClickInTitlebarZoomsOnceWhenMovable() async throws {
-        let (window, _) = makeWindow(reserved: 0, trailing: 0, onDoubleClick: nil)
+        let (window, _) = makeWindow(reserved: 0, trailing: 0)
         sendDoubleClick(at: NSPoint(x: 400, y: window.frame.height - 10), in: window)
 
         XCTAssertEqual(window.zoomCalls, 1, "AppKit and DragStrip must not both zoom on one double-click")
@@ -84,7 +88,7 @@ final class DragStripDoubleClickTests: XCTestCase {
     }
 
     func testDoubleClickWhenAlreadyZoomedRestoresOnce() async throws {
-        let (window, _) = makeWindow(reserved: 0, trailing: 0, onDoubleClick: nil)
+        let (window, _) = makeWindow(reserved: 0, trailing: 0)
         window.zoom(nil)
         window.zoomCalls = 0
         XCTAssertTrue(window.isZoomed)
@@ -96,25 +100,23 @@ final class DragStripDoubleClickTests: XCTestCase {
     }
 
     func testDoubleClickInEmptyTabRowOpensNewTabWithoutZooming() async throws {
-        var opened = 0
-        let (window, _) = makeWindow(reserved: 250, trailing: 80) { opened += 1 }
+        let (window, _) = makeWindow(reserved: 250, trailing: 80, tabRow: true)
         sendDoubleClick(at: NSPoint(x: 400, y: window.frame.height - 20), in: window)
 
-        XCTAssertEqual(opened, 1, "empty tab row opens a new tab on double-click")
+        XCTAssertEqual(window.opened, 1, "empty tab row opens a new tab on double-click")
         XCTAssertEqual(window.zoomCalls, 0, "empty tab row double-click must not also zoom the window")
     }
 
     func testDoubleClickAboveReservedTabsZoomsWithoutOpeningNewTab() async throws {
-        var opened = 0
-        let (window, _) = makeWindow(reserved: 300, trailing: 80, band: TabBar.band) { opened += 1 }
+        let (window, _) = makeWindow(reserved: 300, trailing: 80, band: TabBar.band, tabRow: true)
         sendDoubleClick(at: NSPoint(x: 150, y: window.frame.height - 6), in: window)
 
-        XCTAssertEqual(opened, 0, "margin above tabs is title bar, not empty tab row")
+        XCTAssertEqual(window.opened, 0, "margin above tabs is title bar, not empty tab row")
         XCTAssertEqual(window.zoomCalls, 1, "margin above tabs zooms once")
     }
 
     func testDoubleClickBelowNativeTitlebarRectZoomsOnce() async throws {
-        let (window, _) = makeWindow(reserved: 0, trailing: 0, onDoubleClick: nil)
+        let (window, _) = makeWindow(reserved: 0, trailing: 0)
         sendDoubleClick(at: NSPoint(x: 400, y: window.frame.height - 42), in: window)
 
         XCTAssertEqual(window.zoomCalls, 1, "lower part of the 52 pt strip zooms once")
@@ -143,24 +145,27 @@ final class DragStripDoubleClickTests: XCTestCase {
     func testSwitchOffUnlessTurnedOn() {
         TestWorld.enter()
         let key = "tabs.doubleClickTitleBar"
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.removeObject(forKey: key)
-        XCTAssertFalse(Preferences().tabRowDoubleClickLikeTitleBar)
+        XCTAssertFalse(isolatedPreferences().tabRowDoubleClickLikeTitleBar)
         XCTAssertTrue(SettingsIndex.find("title bar").contains { $0.id == key })
         XCTAssertTrue(SettingsIndex.find("double click zoom").contains { $0.id == key })
     }
 
+    func testASettingChangeAffectsOnlyItsTabRow() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        let one = a.makeWindow(record: WindowRecord()), other = b.makeWindow(record: WindowRecord())
+        defer { one.closeAll(); other.closeAll() }
+        XCTAssertFalse(one.usesTitleBarDoubleClick)
+        one.prefs.tabRowDoubleClickLikeTitleBar = true
+        XCTAssertTrue(one.usesTitleBarDoubleClick)
+        XCTAssertFalse(other.usesTitleBarDoubleClick)
+    }
+
     func testEmptyTabRowActsAsTitleBarWhenTurnedOn() async throws {
-        let prefs = Shared.prefs
-        let was = prefs.tabRowDoubleClickLikeTitleBar
-        prefs.tabRowDoubleClickLikeTitleBar = true
-        defer { prefs.tabRowDoubleClickLikeTitleBar = was }
-        var opened = 0
-        let (window, strip) = makeWindow(reserved: 250, trailing: 80) { opened += 1 }
+        let (window, strip) = makeWindow(reserved: 250, trailing: 80, tabRow: true)
+        window.usesTitleBarDoubleClick = true
         strip.performDoubleClick(at: NSPoint(x: 400, y: 26))
 
-        XCTAssertEqual(opened, 0, "turned on, empty tab row no longer opens a new tab")
+        XCTAssertEqual(window.opened, 0, "turned on, empty tab row no longer opens a new tab")
         // Only Minimize and Do Nothing leave the window as it is: unset,
         // Maximize and Fill all zoom (DoubleClick.decide), as the title
         // bar does.
@@ -174,7 +179,7 @@ final class DragStripDoubleClickTests: XCTestCase {
         reserved: CGFloat,
         trailing: CGFloat,
         band: CGFloat? = nil,
-        onDoubleClick: (() -> Void)?
+        tabRow: Bool = false
     ) -> (TrackingWindow, DragStrip.Strip) {
         let window = TrackingWindow(
             contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
@@ -196,7 +201,7 @@ final class DragStripDoubleClickTests: XCTestCase {
         strip.reserved = reserved
         strip.trailing = trailing
         strip.band = band
-        strip.onDoubleClick = onDoubleClick
+        if tabRow { strip.tabRow = window }
         window.contentView?.addSubview(strip)
 
         // Match ContentView.dress + Lights.place: 52 pt titlebar container above contentView.

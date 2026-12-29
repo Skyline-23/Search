@@ -1094,6 +1094,17 @@ struct WindowSetup: NSViewRepresentable {
     }
 }
 
+@MainActor
+protocol TabRowOwner: AnyObject {
+    var usesTitleBarDoubleClick: Bool { get }
+    func openTabFromStrip()
+}
+
+extension Browser: TabRowOwner {
+    var usesTitleBarDoubleClick: Bool { prefs.tabRowDoubleClickLikeTitleBar }
+    func openTabFromStrip() { newTabByHand() }
+}
+
 /// Drag to move, double-click to fill the screen. Lifted from the canvas app —
 /// with the title bar hidden the interface swallows the clicks a title bar
 /// would have handled, and they have to be put back.
@@ -1120,7 +1131,7 @@ struct DragStrip: NSViewRepresentable {
     /// empty tab-row rather than title bar: the empty space below or after
     /// the tabs, where a double-click opens a new tab instead of zooming the
     /// window.
-    var onDoubleClick: (() -> Void)? = nil
+    var tabRow: (any TabRowOwner)? = nil
     /// What a right-click on the strip brings up, if anything: the
     /// column's own menu (ColumnMenu), made when it is asked for.
     var menu: (() -> NSMenu?)? = nil
@@ -1162,7 +1173,7 @@ struct DragStrip: NSViewRepresentable {
         view.below = below
         view.trailing = trailing
         view.band = band
-        view.onDoubleClick = onDoubleClick
+        view.tabRow = tabRow
         view.rightMenu = menu
         view.overPage = overPage
         view.moves = moves
@@ -1181,7 +1192,7 @@ struct DragStrip: NSViewRepresentable {
             guard let band else { return true }
             return abs(inside.y - bounds.height / 2) <= band / 2
         }
-        var onDoubleClick: (() -> Void)?
+        weak var tabRow: (any TabRowOwner)?
         var rightMenu: (() -> NSMenu?)?
         var overPage = false { didSet { if !overPage { passing = [] } } }
         var moves = true
@@ -1551,10 +1562,10 @@ struct DragStrip: NSViewRepresentable {
         func performDoubleClick(at inside: NSPoint) {
             guard let window else { return }
             // Above or below the tabs is title bar, not empty tab row.
-            let onTabRow = onDoubleClick != nil && inside.x >= reserved && inside.x <= bounds.width - trailing
-            switch DoubleClick.decide(onTabRow: onTabRow, likeTitleBar: Shared.prefs.tabRowDoubleClickLikeTitleBar,
+            let onTabRow = tabRow != nil && inside.x >= reserved && inside.x <= bounds.width - trailing
+            switch DoubleClick.decide(onTabRow: onTabRow, likeTitleBar: tabRow?.usesTitleBarDoubleClick ?? false,
                                       system: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
-            case .newTab: onDoubleClick?()
+            case .newTab: tabRow?.openTabFromStrip()
             case .zoom: window.zoom(nil)
             case .minimize: window.miniaturize(nil)
             case .nothing: break
