@@ -230,7 +230,7 @@ private struct SplitTabHalf: View {
     private var rest: AtRest? {
         guard focused && !editing && !narrow, let said = tab.addressLabel(always: prefs.showsAddress) else { return nil }
         guard let titleRoom, !said.warns else { return said }
-        return titleRoom - AtRestLine.besideName(said, size: 12) >= Metrics.tabTitleRoom ? said : nil
+        return titleRoom - browser.tabText.besideName(said, size: 12) >= Metrics.tabTitleRoom ? said : nil
     }
     private var atRest: Bool { rest != nil }
     private var dim: Bool { prefs.dimsSleepingTabs && tab.looksAsleep && !focused && !hovering }

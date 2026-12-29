@@ -350,6 +350,7 @@ final class SceneSlot: WindowSlot {
 final class Browsers {
     let performance: PerfLog
     let draws: ViewDraws
+    private(set) lazy var tabText = TabTextMetrics()
     let twins = Twins()
     let pins: PinLibrary
     private let feeds: any FeedLoading

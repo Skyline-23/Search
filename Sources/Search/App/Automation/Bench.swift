@@ -7459,7 +7459,7 @@ final class Bench {
             }
             // Every group heading measured this much narrower than it is
             // drawn, as another macOS's fonts can make it (TabBar.measures).
-            if let short = request["headingShortfall"] as? Double, Store.testing { GroupHeading.testShortfall = CGFloat(short) }
+            if let short = request["headingShortfall"] as? Double, Store.testing { browser.tabText.testShortfall = CGFloat(short) }
             // The tab on screen clicked again: its address opened, as typed
             // into nothing yet, the site card under it.
             if request["opentab"] as? Bool == true, let tab = browser.active { browser.beginTabEdit(tab) }

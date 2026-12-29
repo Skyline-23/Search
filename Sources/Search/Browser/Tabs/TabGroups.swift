@@ -121,25 +121,6 @@ struct GroupHeading: View {
     /// And in the column of icons.
     static let compactHeight: CGFloat = 18
 
-    /// A test run's stand-in for a name drawn wider than measured here, as on
-    /// another macOS (TabBar.measures): taken off every heading's width.
-    static var testShortfall: CGFloat = 0
-
-    /// Measured once a name: the row asks for every heading's on every redraw.
-    private static var measured: [String: CGFloat] = [:]
-    private static let font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
-    static func width(for name: String, numbered: Bool = false) -> CGFloat {
-        let text: CGFloat
-        if let known = measured[name] {
-            text = known
-        } else {
-            text = ceil((name as NSString).size(withAttributes: [.font: font]).width)
-            if measured.count > 500 { measured.removeAll() }
-            measured[name] = text
-        }
-        return text + 20 + (numbered ? 23 : 0) - testShortfall
-    }
-
     var body: some View {
         if compact { short } else { long }
     }
@@ -192,7 +173,7 @@ struct GroupHeading: View {
                 TextField("Group name", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
-                    .frame(width: horizontal ? max(60, Self.width(for: group.name) - 20) : nil)
+                    .frame(width: horizontal ? max(60, browser.tabText.heading(group.name) - 20) : nil)
                     .keepsNameKeys($focused, while: { editing }, end: commit)
                     .onSubmit(commit)
                     .onExitCommand { browser.editingGroupID = nil }

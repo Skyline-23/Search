@@ -16,21 +16,6 @@ struct AtRestLine: View {
     /// The tab it is on, for a row drawn for the bench (RecordsTitle).
     var record: UUID? = nil
 
-    /// What the line takes beside the name across the top: the open lock
-    /// and its space, the port. Measured once a port.
-    static func besideName(_ rest: AtRest, size: CGFloat) -> CGFloat {
-        var beside: CGFloat = rest.kind == .notSecure ? size + 2 : 0
-        guard !rest.tail.isEmpty else { return beside }
-        let key = "\(size) \(rest.tail)"
-        if let known = measured[key] { return beside + known }
-        let width = ceil((rest.tail as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width)
-        if measured.count > 200 { measured.removeAll() }
-        measured[key] = width
-        beside += width
-        return beside
-    }
-    private static var measured: [String: CGFloat] = [:]
-
     var body: some View {
         HStack(spacing: 0) {
             if rest.kind == .notSecure {

@@ -102,6 +102,7 @@ final class Browser: NSObject, ObservableObject {
     let prefs: Preferences
     let windows: Browsers
     let draws: ViewDraws
+    let tabText: TabTextMetrics
     let barProbe: BookmarkBarProbe?
     let defaults: UserDefaults
     let profileStores: ProfileDependencies
@@ -638,6 +639,7 @@ final class Browser: NSObject, ObservableObject {
         credentials = CredentialSession(settings: dependencies.defaults)
         windows = dependencies.windows
         draws = dependencies.draws
+        tabText = dependencies.tabText
         barProbe = draws.enabled ? BookmarkBarProbe() : nil
         defaults = dependencies.defaults
         signIn = dependencies.signIn

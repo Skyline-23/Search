@@ -36,6 +36,28 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertNotNil(second)
     }
 
+    func testTabNameWidthsFollowTheirApplicationAndFontSize() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        let first = a.makeWindow(record: WindowRecord())
+        let second = a.makeWindow(record: WindowRecord())
+        let other = b.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); second.closeAll(); other.closeAll() }
+        let name = "Group"
+        let normal = other.tabText.heading(name)
+        first.tabText.testShortfall = 6
+        XCTAssertEqual(first.tabText.heading(name), normal - 6)
+        XCTAssertEqual(second.tabText.heading(name, numbered: true), normal - 6 + 23)
+        XCTAssertEqual(other.tabText.heading(name), normal)
+
+        let port = AtRest(kind: .secure, lead: "", name: "example.test", tail: ":8080")
+        let plain = AtRest(kind: .notSecure, lead: "", name: port.name, tail: port.tail)
+        let width = first.tabText.besideName(port, size: 12)
+        XCTAssertGreaterThan(width, 0)
+        XCTAssertEqual(first.tabText.besideName(plain, size: 12), width + 14)
+        XCTAssertGreaterThan(first.tabText.besideName(port, size: 18), width)
+        XCTAssertEqual(second.tabText.besideName(port, size: 12), width)
+    }
+
     func testDrawCountsFollowTheApplicationAndBookmarkFramesFollowTheWindow() throws {
         let left = isolatedWindows(), right = isolatedWindows()
         let first = left.makeWindow(record: WindowRecord())
