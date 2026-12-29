@@ -197,7 +197,7 @@ final class FetchEntryTests: XCTestCase {
         entry.failed(NSError(domain: "DownloadFixture", code: 1), resumeData: nil)
         let fetches = Fetches(lists: .transient(), picker: TestDownloadPicker())
         let target = FileManager.default.temporaryDirectory.appendingPathComponent("retry.zip")
-        let start = try XCTUnwrap(fetches.beginRetry(entry, destination: { target }))
+        let start = try XCTUnwrap(fetches.beginRetry(entry, destination: .picked(target)))
 
         XCTAssertTrue(fetches.accepts(start))
         fetches.removeStarting(entry)

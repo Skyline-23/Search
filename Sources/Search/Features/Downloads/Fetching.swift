@@ -667,13 +667,42 @@ final class Fetches: ObservableObject {
         return StartOperation(entry: entry, webView: webView, helper: helper, request: entry.request, resumeData: data, operationID: token)
     }
 
-    /// `destination` is asked for once the partial file is let go, so a
-    /// retry can have the name back.
-    func beginRetry(_ entry: FetchEntry, destination: () -> URL) -> StartOperation? {
+    /// WebKit can be starting a retry or writing to a staging folder.
+    /// Only the live attempt knows its final name until the file appears.
+    /// Include private transfers without recording them in the list.
+    func available(_ name: String, in folder: URL, excluding current: FetchEntry? = nil) -> URL {
+        var paths = Set<String>()
+        func reserve(_ entry: FetchEntry) {
+            guard entry !== current, entry.state != .failed, let file = entry.destination else { return }
+            paths.insert(file.standardizedFileURL.path)
+        }
+        for entry in entries { reserve(entry) }
+        for transfer in running.values where !transfer.listed {
+            if let entry = transfer.entry { reserve(entry) }
+        }
+        return Browser.free(name, in: folder, reserved: paths)
+    }
+
+    enum RetryDestination {
+        case automatic(URL)
+        case picked(URL)
+    }
+
+    /// Choose a name after releasing the partial file so a retry can
+    /// have its own name back. Honor an explicit Save or Replace choice.
+    func beginRetry(_ entry: FetchEntry, destination: RetryDestination) -> StartOperation? {
         guard entry.canRetry, let request = entry.request, let store = entry.store else { return nil }
         entry.discardOwnedPartialFile()
         let (webView, helper) = Self.view(for: entry, store: store)
-        let token = entry.preparingToStart(destination: destination())
+        let file: URL
+        switch destination {
+        case .automatic(let folder):
+            file = available(entry.retryName, in: folder, excluding: entry)
+        case .picked(let choice):
+            entry.retryName = choice.lastPathComponent
+            file = choice
+        }
+        let token = entry.preparingToStart(destination: file)
         entry.resumeData = nil
         entry.resetProgress()
         return StartOperation(entry: entry, webView: webView, helper: helper, request: request, resumeData: nil, operationID: token)

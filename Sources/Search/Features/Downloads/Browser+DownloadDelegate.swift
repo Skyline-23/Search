@@ -157,7 +157,7 @@ extension Browser: WKDownloadDelegate {
     private func land(_ staged: URL, at file: URL, entry: FetchEntry?) -> URL? {
         let folder = file.deletingLastPathComponent()
         // Another of the same name may have landed meanwhile.
-        let target = Browser.free(file.lastPathComponent, in: folder)
+        let target = fetches.available(file.lastPathComponent, in: folder, excluding: entry)
         if (try? FileManager.default.moveItem(at: staged, to: target)) != nil { return target }
         guard let picked = askWhere(file.lastPathComponent),
               (try? FileManager.default.moveItem(at: staged, to: picked)) != nil else { return nil }

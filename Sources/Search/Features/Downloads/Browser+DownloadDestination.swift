@@ -8,7 +8,7 @@ extension Browser {
     /// out of the folder.
     func whereToSave(_ name: String, listed: Bool) -> URL? {
         let name = Browser.fileName(name)
-        guard prefs.asksWhereToSave else { return Browser.free(name, in: downloadsFolder) }
+        guard prefs.asksWhereToSave else { return fetches.available(name, in: downloadsFolder) }
         let scope = listed ? Preferences.DownloadScope(profile: profileID, space: prefs.usesSpaces ? spaceID : nil) : nil
         let base = downloadsFolder
         let folder = prefs.downloadPanelFolder(for: scope, defaultFolder: base)
@@ -55,8 +55,8 @@ extension Browser {
         let folder = folders.reduce(downloadsFolder) { $0.appendingPathComponent($1, isDirectory: true) }
         guard folder.standardizedFileURL.path.hasPrefix(downloadsFolder.standardizedFileURL.path + "/"),
               (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil
-        else { return Browser.free(name, in: downloadsFolder) }
-        return Browser.free(name, in: folder)
+        else { return fetches.available(name, in: downloadsFolder) }
+        return fetches.available(name, in: folder)
     }
 
     static func fileName(_ name: String) -> String {
@@ -140,47 +140,27 @@ extension Browser {
     /// and the others that failed with it follow without asking again.
     func moveAfterRefusal(_ entry: FetchEntry) {
         guard entry.state == .failed, let refused = entry.destination?.deletingLastPathComponent() else { return }
-        let target: URL
         if downloadsFolder.standardizedFileURL != refused.standardizedFileURL, fetches.picker.canWrite(in: downloadsFolder) {
-            // Not a name another download is about to write: refused together,
-            // they all come here at once, before any file is made.
-            let taken = Set(fetches.entries.compactMap { $0 === entry ? nil : $0.destination?.standardizedFileURL.path })
-            var name = entry.retryName
-            var file = Self.free(name, in: downloadsFolder)
-            var n = 2
-            while taken.contains(file.standardizedFileURL.path) {
-                let stem = (entry.retryName as NSString).deletingPathExtension
-                let ext = (entry.retryName as NSString).pathExtension
-                name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
-                file = Self.free(name, in: downloadsFolder)
-                n += 1
-            }
-            target = file
-        } else {
-            // One question at a time: those that fail while it is up wait
-            // for its answer, and follow the folder picked.
-            if fetches.waitingAfterRefusal != nil {
-                fetches.waitingAfterRefusal?.append((self, entry))
-                return
-            }
-            fetches.waitingAfterRefusal = []
-            let picked = askWhere(entry.retryName)
-            let waiting = fetches.waitingAfterRefusal ?? []
-            fetches.waitingAfterRefusal = nil
-            guard let picked else {
-                announce("Download failed")
-                return
-            }
-            keepDownloadsFolder(picked.deletingLastPathComponent(), for: refused)
-            target = picked
-            defer { for (browser, other) in waiting { browser.moveAfterRefusal(other) } }
+            retryDownload(entry, to: .automatic(downloadsFolder))
+            return
         }
-        entry.retryName = target.lastPathComponent
-        guard let operation = fetches.beginRetry(entry, destination: { target }),
-              let request = operation.request else { return }
-        operation.webView.startDownload(using: request) { download in
-            self.continueDownload(download, operation)
+        if fetches.waitingAfterRefusal != nil {
+            fetches.waitingAfterRefusal?.append((self, entry))
+            return
         }
+        fetches.waitingAfterRefusal = []
+        let picked = askWhere(entry.retryName)
+        let waiting = fetches.waitingAfterRefusal ?? []
+        fetches.waitingAfterRefusal = nil
+        guard let picked else {
+            announce("Download failed")
+            return
+        }
+        keepDownloadsFolder(picked.deletingLastPathComponent(), for: refused)
+        // Reserve the name on the first entry before draining the queue.
+        // WebKit may not have created any file in the new folder yet.
+        retryDownload(entry, to: .picked(picked))
+        for (browser, other) in waiting { browser.moveAfterRefusal(other) }
     }
 
     /// The folder you picked in place of one that refused, kept where the
@@ -212,12 +192,13 @@ extension Browser {
 
     /// WebKit refuses to write over a file that is already there, so the name
     /// gains a number rather than the download quietly failing.
-    nonisolated static func free(_ name: String, in folder: URL) -> URL {
+    nonisolated static func free(_ name: String, in folder: URL, reserved: Set<String> = []) -> URL {
         let stem = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         var candidate = folder.appendingPathComponent(name)
         var n = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
+        while (!reserved.isEmpty && reserved.contains(candidate.standardizedFileURL.path))
+            || FileManager.default.fileExists(atPath: candidate.path) {
             let next = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
             candidate = folder.appendingPathComponent(next)
             n += 1

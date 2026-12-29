@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Darwin
 import Foundation
 import SwiftUI
@@ -212,6 +213,41 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         XCTAssertEqual(picker.requests.count, 1, "the folder picked is kept: not asked again")
         XCTAssertFalse(browser.fetches.entries.contains { $0.id == next.id })
         XCTAssertTrue(browser.loot.kept.allSatisfy { $0.path.hasPrefix(picked.path) })
+    }
+
+    /// Drive the modal panel reentrantly. Both real WebKit entries have
+    /// failed and will ask for the same name on the next full attempt.
+    /// There is no file on disk yet when a third download asks for a path.
+    func testRefusalsDuringAPanelKeepDistinctDestinationsBeforeWebKitWrites() async throws {
+        let tab = try await openFixturePage()
+        let first = try await startDownload("/retry.bin", in: tab)
+        try await waitUntil { first.state == .failed }
+        let second = try await startDownload("/failure.bin", in: tab)
+        try await waitUntil { second.state == .failed }
+        let folder = downloadFolder.appendingPathComponent("picked", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let picker = try XCTUnwrap(browser.fetches.picker as? TestDownloadPicker)
+        picker.answer = .folder(folder)
+        let nested = picker.presented.prefix(1).sink { [browser] _ in
+            browser?.moveAfterRefusal(second)
+        }
+        defer { nested.cancel() }
+
+        browser.moveAfterRefusal(first)
+        XCTAssertEqual(picker.requests, ["fixture.bin"])
+        XCTAssertEqual(first.destination?.lastPathComponent, "fixture.bin")
+        XCTAssertEqual(second.destination?.lastPathComponent, "fixture 2.bin")
+        let next = try XCTUnwrap(browser.whereToSave("fixture.bin", listed: true))
+        XCTAssertEqual(next.lastPathComponent, "fixture 3.bin")
+        guard first.destination != second.destination else { return }
+
+        try await waitUntil { browser.loot.kept.count == 2 }
+        for name in ["fixture.bin", "fixture 2.bin"] {
+            let file = folder.appendingPathComponent(name)
+            XCTAssertEqual(try Data(contentsOf: file), fixture.expectedBytes())
+        }
+        XCTAssertEqual(picker.requests.count, 1)
+        XCTAssertTrue(browser.fetches.entries.isEmpty)
     }
 
     /// The server hung up while you were choosing where to save the file: it

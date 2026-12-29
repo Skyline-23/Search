@@ -125,7 +125,11 @@ extension Browser {
     /// last attempt's half-written file let go first.
     func retryDownload(_ entry: FetchEntry) {
         let folder = entry.destination?.deletingLastPathComponent() ?? downloadsFolder
-        guard let operation = fetches.beginRetry(entry, destination: { Self.free(entry.retryName, in: folder) }),
+        retryDownload(entry, to: .automatic(folder))
+    }
+
+    func retryDownload(_ entry: FetchEntry, to destination: Fetches.RetryDestination) {
+        guard let operation = fetches.beginRetry(entry, destination: destination),
               let request = operation.request else { return }
         operation.webView.startDownload(using: request) { download in
             self.continueDownload(download, operation)
