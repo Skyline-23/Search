@@ -665,12 +665,8 @@ struct AddressField: NSViewRepresentable {
         coordinator.tab = tab
         coordinator.host = context.environment.blankHost
         if coordinator.takesKeys, Self.putsOnShow(tab, for: browser) { typing.shown = field }
-        field.canPasteAndGo = { [weak field] in field?.wantsKeys == true }
-        field.pasteAndGo = { [weak coordinator = context.coordinator] url in
-            coordinator?.browser.submit(address: url)
-        }
-        field.copyExpandedAddress = { [weak coordinator = context.coordinator] text, selection in
-            coordinator?.browser.copiedFieldAddress(text, selection: selection)
+        coordinator.paste = field.pastedAddresses.sink { [weak coordinator] address in
+            coordinator?.browser.submit(address: address)
         }
         field.isBordered = false
         field.drawsBackground = false
@@ -920,7 +916,18 @@ struct AddressField: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, AddressSelection {
+    final class Coordinator: NSObject, AddressSelection, AddressMenuDelegate {
+        var paste: AnyCancellable?
+
+        func acceptsPaste(in field: WebsiteAddressField) -> Bool {
+            guard let field = field as? Field else { return false }
+            return wantsKeys(field)
+        }
+
+        func expandedCopy(_ text: String, selection: NSRange) -> String? {
+            browser.copiedFieldAddress(text, selection: selection)
+        }
+
         var browser: Browser
         var tab: Tab.ID?
         var answered = -1
@@ -1170,11 +1177,34 @@ class RoomyField: NSTextField {
     }
 }
 
+/// AppKit asks these questions synchronously, including when an old
+/// menu item is selected after editing has moved to another field.
+@MainActor
+protocol AddressMenuDelegate: NSTextFieldDelegate {
+    func acceptsPaste(in field: WebsiteAddressField) -> Bool
+    func expandedCopy(_ text: String, selection: NSRange) -> String?
+}
+
+extension AddressMenuDelegate {
+    func expandedCopy(_ text: String, selection: NSRange) -> String? { nil }
+}
+
+@MainActor
+protocol AddressClipboard {
+    var board: NSPasteboard { get }
+}
+
+private struct SystemAddressClipboard: AddressClipboard {
+    var board: NSPasteboard { .general }
+}
+
 class WebsiteAddressField: RoomyField {
-    var pasteAndGo: ((URL) -> Void)?
-    var canPasteAndGo: () -> Bool = { true }
-    var pasteAndGoPasteboard: () -> NSPasteboard = { .general }
-    var copyExpandedAddress: ((String, NSRange) -> String?)?
+    var clipboard: any AddressClipboard = SystemAddressClipboard()
+    fileprivate let pasted = PassthroughSubject<URL, Never>()
+    var pastedAddresses: AnyPublisher<URL, Never> { pasted.eraseToAnyPublisher() }
+
+    fileprivate var menuDelegate: (any AddressMenuDelegate)? { delegate as? any AddressMenuDelegate }
+    fileprivate var canPasteAndGo: Bool { menuDelegate?.acceptsPaste(in: self) == true }
 
     fileprivate lazy var addressEditor: AddressEditor = {
         // This initializer builds the text storage and layout machinery.
@@ -1188,7 +1218,7 @@ class WebsiteAddressField: RoomyField {
     override func menu(for event: NSEvent) -> NSMenu? {
         // If a contextual click lands on the control before it has the keys,
         // let its native editor build the menu just as for an editing field.
-        if pasteAndGo != nil, canPasteAndGo(), currentEditor() == nil {
+        if canPasteAndGo, currentEditor() == nil {
             window?.makeFirstResponder(self)
         }
         return (currentEditor() as? AddressEditor)?.menu(for: event) ?? super.menu(for: event)
@@ -1200,10 +1230,10 @@ private final class AddressEditor: NSTextView {
 
     override func copy(_ sender: Any?) {
         guard let field,
-              let text = field.copyExpandedAddress?(string, selectedRange()) else {
+              let text = field.menuDelegate?.expandedCopy(string, selection: selectedRange()) else {
             return super.copy(sender)
         }
-        let board = NSPasteboard.general
+        let board = field.clipboard.board
         board.clearContents()
         board.setString(text, forType: .string)
     }
@@ -1211,7 +1241,7 @@ private final class AddressEditor: NSTextView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let native = super.menu(for: event)
         guard let native, let field, field.currentEditor() === self,
-              field.pasteAndGo != nil, field.canPasteAndGo(), Self.website(on: field.pasteAndGoPasteboard()) != nil
+              field.canPasteAndGo, Self.website(on: field.clipboard.board) != nil
         else { return native }
 
         let menu = native.copy() as! NSMenu
@@ -1226,9 +1256,9 @@ private final class AddressEditor: NSTextView {
     }
 
     @objc private func go(_ sender: NSMenuItem) {
-        guard let field, field.currentEditor() === self, field.canPasteAndGo(), let navigate = field.pasteAndGo,
-              let url = Self.website(on: field.pasteAndGoPasteboard()) else { return }
-        navigate(url)
+        guard let field, field.currentEditor() === self, field.canPasteAndGo,
+              let url = Self.website(on: field.clipboard.board) else { return }
+        field.pasted.send(url)
     }
 
     private static func website(on pasteboard: NSPasteboard) -> URL? {

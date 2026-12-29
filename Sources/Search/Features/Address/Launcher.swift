@@ -714,9 +714,8 @@ private struct LauncherField: NSViewRepresentable {
     func makeNSView(context: Context) -> NSTextField {
         let field = WebsiteAddressField()
         field.delegate = context.coordinator
-        field.canPasteAndGo = { [weak coordinator = context.coordinator] in coordinator?.launcher.up == true }
-        field.pasteAndGo = { [weak coordinator = context.coordinator] url in
-            coordinator?.launcher.submit(address: url)
+        context.coordinator.paste = field.pastedAddresses.sink { [weak coordinator = context.coordinator] address in
+            coordinator?.launcher.submit(address: address)
         }
         field.isBordered = false
         field.drawsBackground = false
@@ -753,7 +752,11 @@ private struct LauncherField: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, AddressSelection {
+    final class Coordinator: NSObject, AddressSelection, AddressMenuDelegate {
+        var paste: AnyCancellable?
+
+        func acceptsPaste(in field: WebsiteAddressField) -> Bool { launcher.up }
+
         var launcher: Launcher
         var answered = -1
         var synced = ""

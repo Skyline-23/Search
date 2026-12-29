@@ -2136,17 +2136,8 @@ struct TabAddressField: NSViewRepresentable {
         field.delegate = context.coordinator
         if let addressField = field as? WebsiteAddressField {
             addressField.cell?.baseWritingDirection = .leftToRight
-            addressField.canPasteAndGo = { [weak coordinator = context.coordinator] in
-                guard let coordinator, let tab = coordinator.tab else { return false }
-                return coordinator.browser.editingTab == tab && !coordinator.browser.renamingTab
-            }
-            addressField.pasteAndGo = { [weak coordinator = context.coordinator] url in
-                coordinator?.browser.commitTabEdit(address: url)
-            }
-            addressField.copyExpandedAddress = { [weak coordinator = context.coordinator] text, selection in
-                guard let coordinator, let id = coordinator.tab,
-                      let page = coordinator.browser.tabs.first(where: { $0.id == id })?.address else { return nil }
-                return Address.copied(text, selection: selection, from: page)
+            context.coordinator.paste = addressField.pastedAddresses.sink { [weak coordinator = context.coordinator] address in
+                coordinator?.browser.commitTabEdit(address: address)
             }
         }
         field.isBordered = false
@@ -2205,7 +2196,19 @@ struct TabAddressField: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, NSTextFieldDelegate {
+    final class Coordinator: NSObject, AddressMenuDelegate {
+        var paste: AnyCancellable?
+
+        func acceptsPaste(in field: WebsiteAddressField) -> Bool {
+            guard let tab else { return false }
+            return browser.editingTab == tab && !browser.renamingTab
+        }
+
+        func expandedCopy(_ text: String, selection: NSRange) -> String? {
+            guard let tab, let page = browser.tabs.first(where: { $0.id == tab })?.address else { return nil }
+            return Address.copied(text, selection: selection, from: page)
+        }
+
         var browser: Browser
         /// The tab whose edit this field was made for. A field going away
         /// late, as its row settles, ends only its own edit: a double-click

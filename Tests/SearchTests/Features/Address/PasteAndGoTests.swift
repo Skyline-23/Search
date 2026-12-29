@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -32,20 +33,21 @@ final class PasteAndGoTests: WindowTestCase {
             let url = try XCTUnwrap(URL(string: "https://example.test/path?q=go#here"))
             XCTAssertTrue(board.writeObjects([url as NSURL]))
             var visited: [URL] = []
-            var reads = 0
-            field.pasteAndGoPasteboard = { reads += 1; return board }
-            field.pasteAndGo = { visited.append($0) }
-            XCTAssertEqual(reads, 0)
+            let clipboard = Clipboard(board)
+            field.clipboard = clipboard
+            let paste = field.pastedAddresses.sink { visited.append($0) }
+            defer { paste.cancel() }
+            XCTAssertEqual(clipboard.reads, 0)
             let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
             let menu = try XCTUnwrap(editor.menu(for: click))
             XCTAssertTrue(menu.items.contains { $0.action == #selector(NSText.paste(_:)) })
             let item = try XCTUnwrap(menu.items.first { $0.title == "Paste and Go" })
             XCTAssertEqual(item.keyEquivalent, "")
-            XCTAssertEqual(reads, 1)
+            XCTAssertEqual(clipboard.reads, 1)
             XCTAssertTrue(visited.isEmpty)
             XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
             XCTAssertEqual(visited, [url])
-            XCTAssertEqual(reads, 2)
+            XCTAssertEqual(clipboard.reads, 2)
         }
     }
 
@@ -76,7 +78,7 @@ final class PasteAndGoTests: WindowTestCase {
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
         let delegate: AnyObject? = editor.delegate
         let field = try XCTUnwrap(delegate as? AddressField.Field)
-        field.pasteAndGoPasteboard = { board }
+        field.clipboard = Clipboard(board)
         let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                 timestamp: 0, windowNumber: window.windowNumber, context: nil,
                                                 characters: "q", charactersIgnoringModifiers: "q", isARepeat: false, keyCode: 12))
@@ -99,7 +101,8 @@ final class PasteAndGoTests: WindowTestCase {
     func testNonWebClipboardDoesNotOfferPasteAndGo() throws {
         try withAddressField { field, board, click in
             let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-            field.pasteAndGo = { _ in XCTFail("Menu request must never navigate") }
+            let paste = field.pastedAddresses.sink { _ in XCTFail("Menu request must never navigate") }
+            defer { paste.cancel() }
             XCTAssertNil(editor.menu(for: click)?.item(withTitle: "Paste and Go"))
             for text in ["words to look up", "todo", "1.2.3", "name@example.test", "search://settings",
                          "file:///tmp/file", "javascript:alert(1)", "about:blank", "https:///path",
@@ -114,7 +117,8 @@ final class PasteAndGoTests: WindowTestCase {
     func testCopiedWebsiteWithoutSchemeOffersPasteAndGo() throws {
         try withAddressField { field, board, click in
             var visited: URL?
-            field.pasteAndGo = { visited = $0 }
+            let paste = field.pastedAddresses.sink { visited = $0 }
+            defer { paste.cancel() }
             XCTAssertTrue(board.setString("example.test/path?q=go#here", forType: .string))
             let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
             let item = try XCTUnwrap(editor.menu(for: click)?.item(withTitle: "Paste and Go"))
@@ -126,7 +130,8 @@ final class PasteAndGoTests: WindowTestCase {
     func testActionRechecksClipboardAndDoesNotNavigateAfterFocusLeaves() throws {
         try withAddressField { field, board, click in
             let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-            field.pasteAndGo = { _ in XCTFail("An invalid or stale action must not navigate") }
+            let paste = field.pastedAddresses.sink { _ in XCTFail("An invalid or stale action must not navigate") }
+            defer { paste.cancel() }
             XCTAssertTrue(board.setString(" \nhttps://example.test/path\n", forType: .string))
             let menu = try XCTUnwrap(editor.menu(for: click))
             let item = try XCTUnwrap(menu.item(withTitle: "Paste and Go"))
@@ -141,11 +146,29 @@ final class PasteAndGoTests: WindowTestCase {
         }
     }
 
+    @MainActor
+    private final class Clipboard: AddressClipboard {
+        private let value: NSPasteboard
+        private(set) var reads = 0
+        init(_ value: NSPasteboard) { self.value = value }
+        var board: NSPasteboard {
+            reads += 1
+            return value
+        }
+    }
+
+    private final class Input: NSObject, AddressMenuDelegate {
+        func acceptsPaste(in field: WebsiteAddressField) -> Bool { true }
+    }
+
     private func withAddressField(_ body: (AddressField.Field, NSPasteboard, NSEvent) throws -> Void) throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let field = AddressField.Field(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        field.pasteAndGoPasteboard = { board }
+        field.clipboard = Clipboard(board)
+        let input = Input()
+        field.delegate = input
+        defer { withExtendedLifetime(input) {} }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
