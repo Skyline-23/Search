@@ -181,7 +181,7 @@ final class History: ObservableObject {
     /// Its profile deleted: nothing more is written.
     private(set) var retired = false
     private var loading: HistoryLoad?
-    private var duringLoad: [(History) -> Void] = []
+    private var duringLoad: [Change] = []
     private var publishingLoad = false
 
     private let removedPages: PassthroughSubject<URL, Never>?
@@ -209,7 +209,7 @@ final class History: ObservableObject {
     // MARK: - writing
 
     func record(_ url: URL, title: String, at now: Date = Date()) {
-        if loading != nil { duringLoad.append { $0.record(url, title: title, at: now) } }
+        if loading != nil { duringLoad.append(.record(url, title, now)) }
         guard ledger.record(url, title: title, at: now) else { return }
         changed()
         save()
@@ -219,7 +219,7 @@ final class History: ObservableObject {
     /// so a site visited daily for a year outranks one seen once — the day
     /// you switch, the field already knows you.
     func take(_ url: URL, title: String, count: Int, last: Date) {
-        if loading != nil { duringLoad.append { $0.take(url, title: title, count: count, last: last) } }
+        if loading != nil { duringLoad.append(.take(url, title, count, last)) }
         if ledger.take(url, title: title, count: count, last: last) { changed() }
     }
 
@@ -236,29 +236,54 @@ final class History: ObservableObject {
     /// After a batch of `take`s.
     func settle() { save() }
 
-    /// `run` once this history is read from its file: now, if it is.
-    private func whenLoaded(_ run: @escaping (History) -> Void) {
-        if loading != nil { duringLoad.append(run) } else { run(self) }
+    /// A cold file and later edits must be replayed in order. In particular,
+    /// the source of a transfer must be read at its position among those
+    /// edits, even when the destination is still waiting for its own file.
+    private enum Change {
+        case record(URL, String, Date)
+        case take(URL, String, Int, Date)
+        case retitle(URL, String)
+        case clear
+        case since(Date)
+        case range(Date, Date)
+        case forget(Set<String>)
+        case transfer(History)
+        case merge([Visit])
     }
 
-    /// Every visit `other` keeps, taken in as an import takes them, once
-    /// both are read (see Spaces.seedHistories).
-    func takeAll(from other: History) {
-        other.whenLoaded { source in
-            let visits = Array(source.visits.values)
-            self.whenLoaded { history in
-                for visit in visits {
-                    guard let url = URL(string: visit.url) else { continue }
-                    history.take(url, title: visit.title, count: visit.count, last: visit.last)
-                }
-                history.settle()
+    private func apply(_ change: Change) {
+        switch change {
+        case let .record(url, title, date): record(url, title: title, at: date)
+        case let .take(url, title, count, last): take(url, title: title, count: count, last: last)
+        case let .retitle(url, title): retitle(url, title)
+        case .clear: forget()
+        case .since(let date): forget(since: date)
+        case let .range(start, end): forget(from: start, to: end)
+        case .forget(let keys): forget(keys: keys)
+        case .transfer(let destination):
+            destination.afterLoad(.merge(Array(visits.values)))
+        case .merge(let incoming):
+            for visit in incoming {
+                guard let url = URL(string: visit.url) else { continue }
+                take(url, title: visit.title, count: visit.count, last: visit.last)
             }
+            settle()
         }
     }
 
-    /// A page's title usually lands a beat after the page does.
+    private func afterLoad(_ change: Change) {
+        guard !retired else { return }
+        if loading != nil { duringLoad.append(change) } else { apply(change) }
+    }
+
+    /// Seed a new profile only after both files are read (see ProfileDirectory.seedHistories).
+    func takeAll(from other: History) {
+        guard self !== other else { return }
+        other.afterLoad(.transfer(self))
+    }
+
     func retitle(_ url: URL, _ title: String) {
-        if loading != nil { duringLoad.append { $0.retitle(url, title) } }
+        if loading != nil { duringLoad.append(.retitle(url, title)) }
         let key = History.identity(for: url)
         guard !title.isEmpty, let seen = visits[key], seen.title != title else { return }
         // The last few places stay worked out: only this one's title changed.
@@ -332,7 +357,7 @@ final class History: ObservableObject {
     }
 
     func forget() {
-        if loading != nil { duringLoad.append { $0.forget() } }
+        if loading != nil { duringLoad.append(.clear) }
         ledger.clear()
         changed()
         save()
@@ -345,7 +370,7 @@ final class History: ObservableObject {
             forget()
             return
         }
-        if loading != nil { duringLoad.append { $0.forget(since: cutoff) } }
+        if loading != nil { duringLoad.append(.since(cutoff)) }
         removeVisits(visits.values.filter { $0.last >= cutoff })
     }
 
@@ -472,7 +497,7 @@ final class History: ObservableObject {
     /// front doors the list leaves out too, as `forget(since:)` takes them,
     /// but with the icon a bookmark may wear left.
     func forget(from start: Date, to end: Date) {
-        if loading != nil { duringLoad.append { $0.forget(from: start, to: end) } }
+        if loading != nil { duringLoad.append(.range(start, end)) }
         let doomed = visits.values.filter { $0.last >= start && $0.last <= end }
         let keys = Set(doomed.map(\.key))
         // As in forget(keys:): not told from half a history.
@@ -513,7 +538,7 @@ final class History: ObservableObject {
         let homes = loading == nil ? unreferencedHomes(removing: selected).subtracting(selected) : []
         let keys = selected.union(homes)
         if keys.isEmpty { return }
-        if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
+        if loading != nil { duringLoad.append(.forget(keys)) }
         removeVisits(keys.compactMap { visits[$0] }, iconless: homes)
     }
 
@@ -656,7 +681,7 @@ final class History: ObservableObject {
         // file keeps their order, including a clear followed by a new visit.
         let pending = duringLoad
         duringLoad = []
-        for change in pending { change(self) }
+        for change in pending { apply(change) }
         publishingLoad = false
         objectWillChange.send()
         noteRecent()

@@ -114,6 +114,27 @@ final class HistoryLoadingTests: XCTestCase {
         XCTAssertFalse(urls.contains(forgotten.absoluteString))
     }
 
+    func testSeedingSeesOnlyVisitsBeforeTheTransferInEitherLoadOrder() throws {
+        let early = try XCTUnwrap(URL(string: "https://early.example/a"))
+        let later = try XCTUnwrap(URL(string: "https://later.example/b"))
+        for sourceFirst in [true, false] {
+            let source = History(file: "from-\(UUID()).json")
+            let destination = History(file: "to-\(UUID()).json")
+            defer { source.retire(); destination.retire() }
+
+            // No main queue turn between construction, edits and settlement.
+            source.record(early, title: "Before")
+            destination.takeAll(from: source)
+            source.forget()
+            source.record(later, title: "After")
+
+            (sourceFirst ? source : destination).settleLoad()
+            (sourceFirst ? destination : source).settleLoad()
+            XCTAssertEqual(source.everything().map(\.url), [later])
+            XCTAssertEqual(destination.everything().map(\.url), [early])
+        }
+    }
+
     func testClearDuringLoadingWinsAndTheNextVisitIsKept() throws {
         let (name, file) = try fixture()
         defer { try? FileManager.default.removeItem(at: file) }
