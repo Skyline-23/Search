@@ -1258,7 +1258,7 @@ final class Bench {
                     return object.value(forKey: name) as? Int ?? 0
                 }
                 answer([
-                    "tabs": Tab.live.allObjects.count,
+                    "tabs": registry.pageServices.liveTabs.allObjects.count,
                     "pages": pages.count,
                     "processes": pids.sorted(),
                     "inRows": registry.all.reduce(0) { $0 + $1.tabs.count + $1.parkedTabs.count },

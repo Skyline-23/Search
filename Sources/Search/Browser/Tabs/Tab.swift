@@ -100,7 +100,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 if services !== window.pageServices {
                     services.titles.closed(self)
                     tidy = nil
+                    if Store.testing { services.liveTabs.remove(self) }
                     services = window.pageServices
+                    if Store.testing { services.liveTabs.add(self) }
                     services.titles.saw(self)
                     if let built {
                         built.attach(to: services)
@@ -1258,7 +1260,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let configuration = configuration ?? services.configuration(shy: shy)
         made = configuration
         store = configuration.websiteDataStore
-        if Store.testing { Tab.live.add(self) }
+        if Store.testing { services.liveTabs.add(self) }
     }
 
     /// A tab of space `space` whose configuration is made only when its
@@ -1269,7 +1271,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         shy = false
         bench = false
         store = services.directory.store(for: space)
-        if Store.testing { Tab.live.add(self) }
+        if Store.testing { services.liveTabs.add(self) }
     }
 
     /// A tab only drawn, never loaded: another profile's, read from its
@@ -1281,18 +1283,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         self.services = services
         shy = false
         bench = false
-        store = Tab.drawingStore
-        if Store.testing { Tab.live.add(self) }
+        store = services.drawingStore
+        if Store.testing { services.liveTabs.add(self) }
     }
-
-    /// The store of every tab only drawn (init(drawing:)): kept in memory
-    /// alone, and shared by them all.
-    static let drawingStore = WKWebsiteDataStore.nonPersistent()
-
-    /// Every tab still in memory, on a test run, for the bench's `alive`
-    /// (Tests/memory_close.py): a tab closed and still counted here is
-    /// held by something, and so may be its page.
-    static let live = NSHashTable<Tab>.weakObjects()
 
     private func followPullRequests() {
         pullRequestPreference = services.prefs.$showsPullRequestStatus.dropFirst().sink { [weak self] on in

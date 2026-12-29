@@ -12,6 +12,32 @@ final class PageServicesTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testPreviewStoreAndWeakTabCountsAreOwnedByOneApplication() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        let destination = b.makeWindow(record: WindowRecord())
+        let before = b.pageServices.liveTabs.allObjects.count
+        weak var released: Search.Tab?
+        // The Objective-C snapshot returned by allObjects temporarily
+        // retains each tab until the caller's autorelease pool drains.
+        autoreleasepool {
+            let preview = Search.Tab(services: a.pageServices, drawing: ())
+            XCTAssertFalse(preview.store.isPersistent)
+            XCTAssertTrue(preview.store === a.pageServices.drawingStore)
+            XCTAssertFalse(preview.store === b.pageServices.drawingStore)
+            let moved = Search.Tab(services: a.pageServices)
+            released = moved
+            XCTAssertTrue(a.pageServices.liveTabs.contains(moved))
+            XCTAssertFalse(b.pageServices.liveTabs.contains(moved))
+            moved.delegate = destination
+            XCTAssertFalse(a.pageServices.liveTabs.contains(moved))
+            XCTAssertTrue(b.pageServices.liveTabs.contains(moved))
+            XCTAssertEqual(b.pageServices.liveTabs.allObjects.count, before + 1)
+            moved.delegate = nil
+        }
+        XCTAssertNil(released)
+        XCTAssertEqual(b.pageServices.liveTabs.allObjects.count, before)
+    }
+
     private final class DelayedSignIns: PageLoadPrerequisite {
         var requests: [LoadGate] = []
         var cancellations = 0

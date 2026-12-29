@@ -66,6 +66,13 @@ final class PageServices {
     let pace = TabPace()
     private(set) lazy var presentation = InWindowFullScreen()
     let meetPanels = MeetPanels()
+    /// A swipe can show another profile without opening either cookie
+    /// store. Only tabs drawn for this application share the empty store.
+    private(set) lazy var drawingStore = WKWebsiteDataStore.nonPersistent()
+
+    /// The bench's alive count must include closed tabs held by a leak.
+    /// A production launch never allocates this weak table.
+    private(set) lazy var liveTabs = NSHashTable<Tab>.weakObjects()
     let views = NSHashTable<PageView>.weakObjects()
     private(set) lazy var frameRate = FrameRate(views: views, panels: panels, preferences: prefs, power: display.power)
     private var switches: Set<AnyCancellable> = []

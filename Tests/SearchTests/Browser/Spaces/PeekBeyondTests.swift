@@ -37,7 +37,7 @@ final class PeekBeyondTests: WindowTestCase {
         XCTAssertEqual(row.tabs.first?.pinID, pin.id)
         XCTAssertEqual(row.active, row.tabs.last?.id)
         for tab in row.tabs {
-            XCTAssertTrue(tab.store === Tab.drawingStore)
+            XCTAssertTrue(tab.store === browser.pageServices.drawingStore)
             XCTAssertFalse(tab.store.isPersistent)
             XCTAssertNil(tab.built)
             XCTAssertTrue(tab.services === browser.pageServices)
