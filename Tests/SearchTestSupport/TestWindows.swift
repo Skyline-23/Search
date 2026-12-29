@@ -87,3 +87,19 @@ extension XCTestCase {
         return room
     }
 }
+
+/// Share services only between windows created by the same test. XCTest
+/// can retain completed cases until the suite finishes, so release the
+/// registry at teardown even when the case instance stays alive.
+class WindowTestCase: XCTestCase {
+    @MainActor private var registry: Browsers?
+
+    @MainActor final var testWindows: Browsers {
+        if let registry { return registry }
+        TestWorld.enter()
+        let windows = isolatedWindows()
+        registry = windows
+        addTeardownBlock { @MainActor [weak self] in self?.registry = nil }
+        return windows
+    }
+}
