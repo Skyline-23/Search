@@ -157,6 +157,61 @@ final class BrowserView: NSHostingView<ContentView> {
     }
 }
 
+/// Either slot may end a trade. The slots own a single pending move, which
+/// keeps the leaving view alive without keeping either slot or a timer alive
+/// once the move is done.
+@MainActor
+fileprivate final class WindowMove {
+    private weak var front: WindowSlot?
+    private weak var behind: WindowSlot?
+    private let leaving: BrowserView
+    private var covered: Bool
+    private var turn: AnyCancellable?
+
+    init(front: WindowSlot, behind: WindowSlot, leaving: BrowserView, covered: Bool) {
+        self.front = front
+        self.behind = behind
+        self.leaving = leaving
+        self.covered = covered
+    }
+
+    func schedule() {
+        // During a glide SpaceSwipe.arrive ends the move at rest. Doing
+        // its main-thread work on the next turn stalled the glide at its
+        // start. Keep the one-second fallback for interrupted glides.
+        if covered {
+            turn = Just(()).delay(for: .seconds(1), scheduler: DispatchQueue.main)
+                .sink { [weak self] in self?.finish() }
+        } else {
+            turn = Just(()).receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.finish() }
+        }
+    }
+
+    func covers(_ slot: WindowSlot) -> Bool { covered && slot === front }
+
+    func reveal(in slot: WindowSlot) {
+        guard covers(slot) else { return }
+        covered = false
+        leaving.isHidden = true
+        // Until it is hidden the rows must stay out, or they flash back in.
+        leaving.browser.spaceSwipe = 0
+    }
+
+    func finish() {
+        guard turn != nil else { return }
+        turn = nil
+        if front?.move === self { front?.move = nil }
+        if behind?.move === self { behind?.move = nil }
+        let browser = leaving.browser
+        if covered { browser.spaceSwipe = 0 }
+        leaving.removeFromSuperview()
+        // Never leave the tucked window blank on the next switch.
+        leaving.isHidden = false
+        if browser.windows.all.contains(where: { $0 === browser }) { behind?.put(leaving) }
+    }
+}
+
 /// What a browser window shows: the live view of the browser it holds,
 /// and for a turn after a trade in full screen (see Browsers.rehost), the
 /// one leaving, hidden, over it. Each window `open` makes has one as its
@@ -171,12 +226,8 @@ class WindowSlot: NSView {
     var shown: [BrowserView] { subviews.compactMap { $0 as? BrowserView } }
     /// The last step of a trade here still to come, if one is: the leaving
     /// view's move to the window out of sight (Browsers.rehost).
-    fileprivate var move: (() -> Void)?
-    /// The leaving view still to be hidden over the coming one, if it is:
-    /// with rows on their way in, it stays until their glide sets off.
-    fileprivate var reveal: (() -> Void)?
-    /// A leaving view still showing over the coming one (see `reveal`).
-    var revealing: Bool { reveal != nil }
+    fileprivate var move: WindowMove?
+    var revealing: Bool { move?.covers(self) == true }
 
     init(_ browser: Browser) {
         self.browser = browser
@@ -225,15 +276,11 @@ class WindowSlot: NSView {
 
     /// The trade's move still to come here, if one is, done at once: its
     /// leaving view where it was going.
-    func endMove() { move?() }
+    func endMove() { move?.finish() }
 
     /// The coming view shown now, the leaving one hidden over it, if a trade
     /// here left it for this (Browsers.rehost, SpaceSwipe.arrive).
-    func revealComing() {
-        let reveal = reveal
-        self.reveal = nil
-        reveal?()
-    }
+    func revealComing() { move?.reveal(in: self) }
 
     /// `browser` held from now on, drawn at once: its view here if it has
     /// one, or a fresh one.
@@ -769,43 +816,16 @@ final class Browsers {
         // their glide sets off only then (SpaceSwipe.arrive). That frame
         // took 30 to 180 ms of the main thread, and a glide already under
         // way stood still through it, then went on in steps.
-        if next.spaceSwipe != 0 {
-            // Its rows stay out until it is hidden (SpaceSwipe.leave): back in
-            // place while it shows, they came in again for a frame or two.
-            onScreen.reveal = {
-                leaving.isHidden = true
-                current.spaceSwipe = 0
-            }
-        } else {
+        let covered = next.spaceSwipe != 0
+        if !covered {
             leaving.isHidden = true
             // On screen now: from an event, the next turn's move came before the commit.
             CATransaction.flush()
         }
-        var over = false
-        let end = {
-            guard !over else { return }
-            over = true
-            // Moved before it was hidden: its rows back in place as it goes.
-            if onScreen.reveal != nil { current.spaceSwipe = 0 }
-            onScreen.reveal = nil
-            onScreen.move = nil
-            behind.move = nil
-            leaving.removeFromSuperview()
-            // Never left hidden: the tucked window would show blank on the next switch.
-            leaving.isHidden = false
-            // Closed meanwhile (a deleted profile's): its view goes nowhere.
-            if current.windows.all.contains(where: { $0 === current }) { behind.put(leaving) }
-        }
-        onScreen.move = end
-        behind.move = end
-        // Rows on their way in (SpaceSwipe.ready): the move waits until they
-        // stand still (SpaceSwipe.arrive), a second at most. Its main-thread
-        // work, done a turn later, stalled their glide at its start, and they
-        // went the rest of the way in steps.
-        guard next.spaceSwipe == 0 else {
-            return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { end() }
-        }
-        DispatchQueue.main.async { end() }
+        let move = WindowMove(front: onScreen, behind: behind, leaving: leaving, covered: covered)
+        onScreen.move = move
+        behind.move = move
+        move.schedule()
     }
 
     /// A window around `browser`, made here rather than by SwiftUI.
