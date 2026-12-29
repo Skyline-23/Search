@@ -73,7 +73,25 @@ final class ScriptTab: NSObject {
     }
 }
 
+// Cocoa invokes the AppleScript selectors directly on the addressed
+// application or window. These endpoints never own the browser or the
+// profile commands. The two bytes provide stable Objective-C keys only.
+@MainActor
+private final class ScriptRecipient<T: AnyObject> {
+    weak var target: T?
+    init(_ target: T) { self.target = target }
+}
+
 extension NSWindow {
+    @MainActor private static var scriptKey: UInt8 = 0
+    @MainActor func receiveScriptCommands(for browser: Browser) {
+        objc_setAssociatedObject(self, &Self.scriptKey, ScriptRecipient(browser), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    @MainActor fileprivate var scriptBrowser: Browser? {
+        (objc_getAssociatedObject(self, &Self.scriptKey) as? ScriptRecipient<Browser>)?.target
+    }
+
     /// Its own browser's tabs, or a small window's one page, private ones
     /// left out. Any other window — Settings, a panel — has none.
     @MainActor @objc var scriptTabs: [ScriptTab] {
@@ -125,16 +143,23 @@ final class ScriptProfile: NSObject {
 // Cocoa starts its object specifiers at the application. Keep that
 // boundary here and use the receiving app for the entire lookup.
 extension NSApplication {
-    @MainActor private var scripts: ScriptProfiles { ScriptProfiles(windows: Shared.windows) }
+    @MainActor private static var scriptKey: UInt8 = 0
+    @MainActor func receiveScriptCommands(for profiles: ScriptProfiles) {
+        objc_setAssociatedObject(self, &Self.scriptKey, ScriptRecipient(profiles), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
 
-    @MainActor @objc var scriptProfiles: [ScriptProfile] { scripts.scriptProfiles }
+    @MainActor private var scripts: ScriptProfiles? {
+        (objc_getAssociatedObject(self, &Self.scriptKey) as? ScriptRecipient<ScriptProfiles>)?.target
+    }
+
+    @MainActor @objc var scriptProfiles: [ScriptProfile] { scripts?.scriptProfiles ?? [] }
     @MainActor @objc(valueInScriptProfilesWithName:)
-    func scriptProfile(named name: String) -> ScriptProfile? { scripts.scriptProfile(named: name) }
+    func scriptProfile(named name: String) -> ScriptProfile? { scripts?.scriptProfile(named: name) }
     @MainActor @objc(valueInScriptProfilesWithUniqueID:)
-    func scriptProfile(id: String) -> ScriptProfile? { scripts.scriptProfile(id: id) }
+    func scriptProfile(id: String) -> ScriptProfile? { scripts?.scriptProfile(id: id) }
     @MainActor @objc var scriptCurrentProfile: Any? {
-        get { scripts.scriptCurrentProfile }
-        set { scripts.scriptCurrentProfile = newValue }
+        get { scripts?.scriptCurrentProfile }
+        set { scripts?.scriptCurrentProfile = newValue }
     }
 }
 
@@ -237,8 +262,8 @@ enum Scripting {
     private static func browser(in window: NSWindow) -> Browser? {
         // A regular window carries its registry with its slot, including
         // during a full-screen swap. SwiftUI owns the first scene's host.
-        let registry = (window.contentView as? WindowSlot)?.browser.windows ?? Shared.windows
-        return registry.browser(for: window)
+        let host = (window.contentView as? WindowSlot)?.browser ?? window.scriptBrowser
+        return host?.windows.browser(for: window)
     }
 
     static func shown(in window: NSWindow) -> [Tab] {

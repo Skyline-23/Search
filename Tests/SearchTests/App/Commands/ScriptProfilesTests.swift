@@ -13,6 +13,30 @@ final class ScriptProfilesTests: WindowTestCase {
         TestWorld.enter()
     }
 
+    func testAWindowWithoutASlotOnlyAnswersForTheRegisteredScene() throws {
+        _ = NSApplication.shared
+        let one = testWindows.makeWindow(record: WindowRecord())
+        let second = isolatedWindows().makeWindow(record: WindowRecord())
+        registerForTest(one)
+        registerForTest(second)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { one.window = nil; second.window = nil; window.close() }
+        let tab = one.newTab()
+        let other = second.newTab()
+        one.window = window
+        XCTAssertTrue(Scripting.shown(in: window).isEmpty)
+        window.receiveScriptCommands(for: one)
+        XCTAssertTrue(Scripting.shown(in: window).contains { $0 === tab })
+        one.window = nil
+        second.window = window
+        XCTAssertTrue(Scripting.shown(in: window).isEmpty)
+        window.receiveScriptCommands(for: second)
+        XCTAssertTrue(Scripting.shown(in: window).contains { $0 === other })
+        XCTAssertFalse(Scripting.shown(in: window).contains { $0 === tab })
+    }
+
     func testProfilesListNamesIdsAndTheOneInFront() throws {
         let work = testWindows.directory.profiles.add(named: "Script Work")
         defer { testWindows.directory.profiles.delete(work.id) }

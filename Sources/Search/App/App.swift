@@ -1974,6 +1974,7 @@ struct ContentView: View {
         // screen is macOS's own way in and out. Again on each setup: should
         // SwiftUI have put its own delegate back, that one goes behind anew.
         FullScreenTransition.adopt(window, in: browser.windows)
+        window.receiveScriptCommands(for: browser)
         // No picture of the window for macOS's state restoration: Search
         // brings its windows back itself, from its own files. AppKit drew
         // one a while after launch and after each change, a buffer the

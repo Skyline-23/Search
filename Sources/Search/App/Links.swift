@@ -27,6 +27,7 @@ final class Links: NSObject, NSApplicationDelegate {
     private static var watching: [Any] = []
     /// A first quit waits for an import worker to remove its temporary files.
     /// AppKit calls us again when that cleanup has finished.
+    @MainActor private lazy var scriptProfiles = ScriptProfiles(windows: Shared.windows)
     private var sessionSave: AnyCancellable?
     private var terminationPending = false
     private var finishedWaitingForFiles = false
@@ -136,6 +137,9 @@ final class Links: NSObject, NSApplicationDelegate {
         // out directly: making a store happens to ask for it early on
         // macOS 15.4, but on 14 the first update check can beat it.
         MainActor.assumeIsolated { PerfLog.install(); _ = Shared.windows.proxy }
+        MainActor.assumeIsolated {
+            (notification.object as? NSApplication)?.receiveScriptCommands(for: scriptProfiles)
+        }
         Links.watchForTrouble()
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handle(getURL:reply:)),
