@@ -62,6 +62,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var activeID: Tab.ID? {
         didSet {
             guard oldValue != activeID else { return }
+            columnMotion.resetEdge()
             if let id = activeID, let held = prompts.heldDialogs.removeValue(forKey: id) {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 extension NSWindow {
     /// A strip and the page below it can both claim the same title bar.
@@ -20,6 +21,7 @@ final class TitleBarDrag {
     private var hovered = 0
     private var pageHeld = false
     private var zone = Zone()
+    private let targets = OneShotSubscriptions()
 
     fileprivate init(window: NSWindow) {
         self.window = window
@@ -89,6 +91,7 @@ final class TitleBarDrag {
         }
         guard inside else { return releaseForPage(page) }
         if self.page !== page {
+            targets.cancelAll()
             self.page = page
             zone = Zone()
         }
@@ -102,14 +105,16 @@ final class TitleBarDrag {
     private func askZone() {
         guard let window, let page, !zone.asking, let at = zone.at else { return }
         zone.asking = true
-        PageUnder.ask(in: window, at: at) { [weak self, weak page] _, box in
-            guard let self, let page, self.page === page else { return }
-            self.zone.asking = false
-            self.zone.box = box
-            self.zone.answered = at
-            guard let now = self.zone.at else { return }
-            self.setHeld(self.zone.holds(now))
-            if now != at { self.askZone() }
+        targets.observe(PageUnder.target(in: window, at: at)) { target in
+            target.sink { [weak self, weak page] hit in
+                guard let self, let page, self.page === page else { return }
+                self.zone.asking = false
+                self.zone.box = hit?.rect
+                self.zone.answered = at
+                guard let now = self.zone.at else { return }
+                self.setHeld(self.zone.holds(now))
+                if now != at { self.askZone() }
+            }
         }
     }
 

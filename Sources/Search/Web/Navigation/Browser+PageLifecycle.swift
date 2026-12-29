@@ -100,6 +100,7 @@ extension Browser {
             }
             return
         }
+        columnMotion.resetEdge()
         tab.didCommit()
         // A page arriving while the sign-in bar is up: the sign-in page itself,
         // or the first page after it. One look, a moment later (CaptivePortal).

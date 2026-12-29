@@ -495,7 +495,7 @@ extension Browser {
         // (Airtable's button 6 points in): the page's, hover and all
         // (idea 1308). Plain page in the band stays covered (Gmail's rail).
         if prefs.sideHides, (right ? size.width - point.x : point.x) >= Fold.trueEdge,
-           EdgeAsk.pageHas(window, at: point) == true { return false }
+           columnMotion.edge.pageHas(window, at: point) == true { return false }
         return true
     }
 }
@@ -506,54 +506,58 @@ extension Browser {
 /// with a hand for a pointer, text. One question out at a time; the last
 /// answer is kept for the point it was asked at, and the box it named.
 @MainActor
-enum EdgeAsk {
-    private static var answer: (window: ObjectIdentifier, at: NSPoint, box: NSRect?)?
-    private static var out: (point: NSPoint, since: TimeInterval)?
-    private static var next: (window: NSWindow, point: NSPoint)?
-    private static var ticket = 0
+final class EdgeAsk {
+    private weak var window: NSWindow?
+    private var answer: (at: NSPoint, box: NSRect?)?
+    private var since: TimeInterval?
+    private var next: NSPoint?
+    private let targets = OneShotSubscriptions()
 
-    /// What the page has said of `point` (the window's): true, something of
-    /// its own to press there; false, nothing; nil, not asked or not yet.
-    static func pageHas(_ window: NSWindow, at point: NSPoint) -> Bool? {
-        guard let answer, answer.window == ObjectIdentifier(window) else { return nil }
+    /// What the page has said of this point in its own window.
+    func pageHas(_ window: NSWindow, at point: NSPoint) -> Bool? {
+        guard self.window === window, let answer else { return nil }
         if let box = answer.box { return box.insetBy(dx: -0.5, dy: -0.5).contains(point) ? true : nil }
         return hypot(answer.at.x - point.x, answer.at.y - point.y) <= 3 ? false : nil
     }
 
-    /// Asks the page under `point`, unless its answer is in already. Once it
-    /// says it has something there and the pointer is still on it, the page
-    /// is handed the move it was kept from, so it lights up under a pointer
-    /// that hasn't moved since.
-    static func ask(_ window: NSWindow, at point: NSPoint, then: (@MainActor () -> Void)? = nil) {
-        guard pageHas(window, at: point) == nil else { then?(); return }
-        // One at a time, but not behind a page that never answers.
-        if out != nil, !late { next = (window, point); return }
-        out = (point, ProcessInfo.processInfo.systemUptime)
-        ticket &+= 1
-        let mine = ticket
-        PageUnder.ask(in: window, at: point) { [weak window] web, box in
-            if mine == ticket { out = nil }
-            guard let window else { return }
-            answer = (ObjectIdentifier(window), point, box)
-            if box != nil, let page = web as? PageView, page.covered,
-               let move = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
-                                             timestamp: ProcessInfo.processInfo.systemUptime,
-                                             windowNumber: window.windowNumber, context: nil,
-                                             eventNumber: 0, clickCount: 0, pressure: 0) {
-                page.mouseMoved(with: move)
-            }
-            then?()
-            if let waiting = next {
-                next = nil
-                ask(waiting.window, at: waiting.point)
+    /// One request at a time, only the latest move queued behind it.
+    /// A late response must never overwrite a replacement request.
+    func ask(_ window: NSWindow, at point: NSPoint) {
+        guard pageHas(window, at: point) == nil else { return }
+        if self.window === window, since != nil, !late {
+            next = point
+            return
+        }
+        if self.window !== window || late {
+            targets.cancelAll()
+            answer = nil
+            next = nil
+            self.window = window
+        }
+        since = ProcessInfo.processInfo.systemUptime
+        targets.observe(PageUnder.target(in: window, at: point)) { target in
+            target.sink { [weak self, weak window] hit in
+                guard let self, let window, self.window === window else { return }
+                self.since = nil
+                self.answer = (point, hit?.rect)
+                let queued = self.next
+                self.next = nil
+                // Hand a covered button the move it missed while we waited.
+                if let page = hit?.web as? PageView, page.covered,
+                   let move = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil,
+                                                 eventNumber: 0, clickCount: 0, pressure: 0) {
+                    page.mouseMoved(with: move)
+                }
+                if let queued { self.ask(window, at: queued) }
             }
         }
     }
 
-    /// Whether a question has been out longer than the edge waits.
-    static var late: Bool {
-        guard let out else { return false }
-        return ProcessInfo.processInfo.systemUptime - out.since > Fold.askWait
+    var late: Bool {
+        guard let since else { return false }
+        return ProcessInfo.processInfo.systemUptime - since > Fold.askWait
     }
 }
 
@@ -1170,7 +1174,7 @@ struct Fold: View {
             if !prefs.sidebar, Fold.rising(from: last, to: point) { pass() }
             // Off the very edge of a column hidden for good: ask the page
             // what is there before the dwell is out (idea 1308).
-            if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge { EdgeAsk.ask(window, at: point) }
+            if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge { browser.columnMotion.edge.ask(window, at: point) }
             if arriving == nil { arrive() }
         } else if flung {
             pass()
@@ -1293,13 +1297,13 @@ struct Fold: View {
             if !resting, prefs.sidebar, let window = pointer.window {
                 let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
                 let distance = onRight ? window.frame.width - point.x : point.x
-                switch Fold.edgeComes(distance: distance, pageHas: EdgeAsk.pageHas(window, at: point)) {
+                switch Fold.edgeComes(distance: distance, pageHas: browser.columnMotion.edge.pageHas(window, at: point)) {
                 case false?: return
                 case nil:
                     // The page has yet to answer: a moment more, unless it
                     // is too busy to, and the band stays its own.
-                    guard !EdgeAsk.late else { return }
-                    EdgeAsk.ask(window, at: point)
+                    guard !browser.columnMotion.edge.late else { return }
+                    browser.columnMotion.edge.ask(window, at: point)
                     return arrive(after: 0.02)
                 case true?: break
                 }

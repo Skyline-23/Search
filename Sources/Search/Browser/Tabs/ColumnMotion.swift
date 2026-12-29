@@ -10,6 +10,21 @@ struct ColumnMotion {
     }
 
     private(set) lazy var corners = WindowCorners()
+
+    /// Discard both the region and any outstanding WebKit reply when
+    /// the page at the edge changes, without warming unused columns.
+    private var edgeRequest: EdgeAsk?
+    var edge: EdgeAsk {
+        mutating get {
+            if let edgeRequest { return edgeRequest }
+            let request = EdgeAsk()
+            edgeRequest = request
+            return request
+        }
+    }
+
+    mutating func resetEdge() { edgeRequest = nil }
+
     /// A keyboard reveal stays out when the pointer leaves the column.
     var held = false
     /// When the folded column last put back in is off the page: the end of

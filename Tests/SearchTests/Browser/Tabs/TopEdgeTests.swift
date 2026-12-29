@@ -315,6 +315,26 @@ final class TopEdgeTests: WindowTestCase {
         XCTAssertNil(released)
     }
 
+    func testOneEdgeAnswerPerWindowUntilThePageChanges() {
+        _ = NSApplication.shared
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let second = testWindows.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); second.closeAll() }
+        let a = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let b = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let at = NSPoint(x: 10, y: 40)
+        first.columnMotion.edge.ask(a, at: at)
+        second.columnMotion.edge.ask(b, at: at)
+        XCTAssertEqual(first.columnMotion.edge.pageHas(a, at: at), false)
+        XCTAssertEqual(second.columnMotion.edge.pageHas(b, at: at), false)
+        XCTAssertNil(first.columnMotion.edge.pageHas(b, at: at))
+        weak var stale = first.columnMotion.edge
+        first.activeID = nil
+        XCTAssertNil(stale)
+        XCTAssertNil(first.columnMotion.edge.pageHas(a, at: at))
+        XCTAssertEqual(second.columnMotion.edge.pageHas(b, at: at), false)
+    }
+
     // MARK: DragStrip over a page
 
     private func band() -> (NSView, DragStrip.Strip) {

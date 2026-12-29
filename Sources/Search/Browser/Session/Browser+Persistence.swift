@@ -88,6 +88,7 @@ extension Browser {
         // Before it stops being one of the windows listing the same tabs.
         handOffLivePages()
         retired = true
+        columnMotion.resetEdge()
         cancelSpaceCreation()
         stopAwayWatch()
         dozing?.invalidate()

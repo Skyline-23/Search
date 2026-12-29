@@ -2711,9 +2711,9 @@ final class Bench {
             guard let window = browser.window, let x = request["x"] as? Double, let y = request["y"] as? Double
             else { answer(["error": "edgeask needs an x and a y"]); return }
             let point = NSPoint(x: x, y: Double(window.frame.height) - y)
-            EdgeAsk.ask(window, at: point)
+            browser.columnMotion.edge.ask(window, at: point)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                answer(["pages": EdgeAsk.pageHas(window, at: point).map { $0 as Any } ?? NSNull()])
+                answer(["pages": browser.columnMotion.edge.pageHas(window, at: point).map { $0 as Any } ?? NSNull()])
             }
 
         case "loadingline":

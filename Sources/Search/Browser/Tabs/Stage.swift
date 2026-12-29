@@ -1223,7 +1223,7 @@ struct DragStrip: NSViewRepresentable {
         /// The point a question to the page is out for, and the one asked
         /// for while it was, to ask next: one at a time, however fast the
         /// pointer moves.
-        private var asking = false
+        private let targets = OneShotSubscriptions()
         private var askNext: NSPoint?
         /// The page `passing` belongs to, which the press is handed to.
         weak var page: WKWebView?
@@ -1300,10 +1300,19 @@ struct DragStrip: NSViewRepresentable {
 
         override func mouseEntered(with event: NSEvent) { aim(event.locationInWindow) }
         override func mouseMoved(with event: NSEvent) { aim(event.locationInWindow) }
-        override func mouseExited(with event: NSEvent) { hold(false); passing = []; aimed = nil }
+        override func mouseExited(with event: NSEvent) { leaveBand() }
+
+        private func leaveBand() {
+            hold(false)
+            targets.cancelAll()
+            askNext = nil
+            aimed = nil
+            passing = []
+            page = nil
+        }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
-            hold(false)
+            leaveBand()
             super.viewWillMove(toWindow: newWindow)
         }
 
@@ -1325,24 +1334,25 @@ struct DragStrip: NSViewRepresentable {
         /// before the press; a page that has nothing there, or no page, and
         /// the band is title bar.
         private func ask(_ point: NSPoint) {
-            guard !asking else { askNext = point; return }
-            guard let window, PageUnder.web(in: window, at: point) != nil else { passing = []; page = nil; return }
-            asking = true
-            PageUnder.ask(in: window, at: point) { [weak self] web, rect in
-                guard let self else { return }
-                self.asking = false
-                if let web, let rect {
-                    self.page = web
-                    self.passing = [rect]
-                } else {
-                    self.passing = []
-                }
-                if let aimed = self.aimed, let window = self.window, self.askNext == nil {
-                    self.hold(DragStrip.holdsWindow(at: aimed, in: window))
-                }
-                if let next = self.askNext {
-                    self.askNext = nil
-                    self.ask(next)
+            guard targets.count == 0 else { askNext = point; return }
+            guard let window else { return }
+            readNext(in: window, at: point)
+        }
+
+        // The previous subscription completes just after its sink returns.
+        private func readNext(in window: NSWindow, at point: NSPoint) {
+            targets.observe(PageUnder.target(in: window, at: point)) { target in
+                target.sink { [weak self, weak window] hit in
+                    guard let self, let window, self.window === window else { return }
+                    self.page = hit?.web
+                    self.passing = hit.map { [$0.rect] } ?? []
+                    if let aimed = self.aimed, self.askNext == nil {
+                        self.hold(DragStrip.holdsWindow(at: aimed, in: window))
+                    }
+                    if let next = self.askNext {
+                        self.askNext = nil
+                        self.readNext(in: window, at: next)
+                    }
                 }
             }
         }
@@ -1512,22 +1522,26 @@ enum PageUnder {
         return found
     }
 
-    /// Asks the page under `point` (the window's) what a press there is
-    /// for, and hands back that page and the box of it, in the window's
-    /// coordinates, or nil where the page has nothing (or there is no page).
-    @MainActor static func ask(in window: NSWindow, at point: NSPoint,
-                               _ done: @escaping @MainActor (WKWebView?, NSRect?) -> Void) {
-        guard let web = web(in: window, at: point) else { done(nil, nil); return }
+    struct Hit {
+        let web: WKWebView
+        let rect: NSRect
+    }
+
+    /// Read the target once, in Search's isolated world. A view reparented
+    /// while WebKit was answering cannot supply a region for this window.
+    @MainActor static func target(in window: NSWindow, at point: NSPoint) -> AnyPublisher<Hit?, Never> {
+        guard let web = web(in: window, at: point) else { return Just(nil).eraseToAnyPublisher() }
         let scale = max(0.01, web.magnification * web.pageZoom)
         let at = web.convert(point, from: nil)
-        web.evaluateJavaScript(script(x: at.x / scale, y: at.y / scale), in: nil, in: Web.world) { [weak web] result in
-            MainActor.assumeIsolated {
-                guard let web, let box = try? result.get() as? [Double], box.count == 4 else { done(nil, nil); return }
+        return web.evaluation(script(x: at.x / scale, y: at.y / scale))
+            .map { [weak web, weak window] result -> Hit? in
+                guard let window, let web, web.window === window,
+                      let box = result as? [Double], box.count == 4 else { return nil }
                 let rect = NSRect(x: box[0] * scale, y: box[1] * scale,
                                   width: max(0, box[2] - box[0]) * scale, height: max(0, box[3] - box[1]) * scale)
-                done(web, web.convert(rect, to: nil))
+                return Hit(web: web, rect: web.convert(rect, to: nil))
             }
-        }
+            .eraseToAnyPublisher()
     }
 
     /// The page's own answer, in its isolated world: the box, in CSS pixels
