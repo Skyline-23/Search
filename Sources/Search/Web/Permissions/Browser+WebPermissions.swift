@@ -299,7 +299,7 @@ extension Browser {
                 guard !permissionBusy else { return decisionHandler(false) }
                 prompts.decide = PageReply(dismissed: .deny) { answers in
                     answers.sink { [notifications = self.webPermissions.notifications] decision in
-                        if decision == .grant { notifications().authorize() }
+                        if decision == .grant { notifications.authorize() }
                         decisionHandler(decision == .grant)
                     }
                 }

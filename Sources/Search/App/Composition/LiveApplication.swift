@@ -10,8 +10,10 @@ extension AgentAccess {
 struct LiveApplication: ApplicationSource {
     func makeDependencies() -> AppDependencies {
         let preferences = Shared.prefs
+        let notifications = SiteNotifications(preferences: preferences, windows: Shared.windows,
+                                              deliver: !Store.testing)
         let pages = PageDependencies(
-            connections: LivePageConnections(),
+            connections: LivePageConnections(sites: notifications),
             extensionStorage: InstalledExtensions(settings: preferences.store),
             memory: PageMemoryInput(
                 ticks: Timer.publish(every: 60, tolerance: 15, on: .main, in: .common)
@@ -37,7 +39,7 @@ struct LiveApplication: ApplicationSource {
             pages: pages, signIn: signIn,
             permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
-                                        portal: .shared, notifications: { .shared }),
+                                        portal: .shared, notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
                                shortcuts: .shared, contacts: { MeCard.shared }),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),

@@ -22,7 +22,15 @@ import WebKit
 
 @MainActor
 final class SiteNotifications: NSObject {
-    static let shared = SiteNotifications()
+    private let preferences: Preferences
+    fileprivate weak var windows: Browsers?
+    fileprivate let deliver: Bool
+
+    init(preferences: Preferences, windows: Browsers?, deliver: Bool) {
+        self.preferences = preferences
+        self.windows = windows
+        self.deliver = deliver
+    }
 
     /// The tab that sent a notification, in its info: written when it is
     /// posted and read when it is clicked.
@@ -40,9 +48,9 @@ final class SiteNotifications: NSObject {
     static func key(_ origin: String) -> String { "capture.\(origin)|notifications" }
 
     /// Every origin answered, allowed or not.
-    static var choices: [String: Bool] {
+    var choices: [String: Bool] {
         var out: [String: Bool] = [:]
-        for (key, value) in Store.settings.dictionaryRepresentation()
+        for (key, value) in preferences.store.dictionaryRepresentation()
         where key.hasPrefix("capture.") && key.hasSuffix("|notifications") {
             guard let allowed = value as? Bool else { continue }
             out[String(key.dropFirst("capture.".count).dropLast("|notifications".count))] = allowed
@@ -50,12 +58,9 @@ final class SiteNotifications: NSObject {
         return out
     }
 
-    /// The sites allowed to send notifications, for Settings › Privacy.
-    static var allowed: [String] { choices.filter(\.value).map(\.key).sorted() }
-
-    static func forget(_ origin: String) {
-        Store.settings.removeObject(forKey: key(origin))
-        shared.objectWillChange.send()
+    /// A single delivery must not rebuild every permission in the domain.
+    fileprivate func permits(_ origin: String) -> Bool {
+        on && (preferences.store.object(forKey: Self.key(origin)) as? Bool) == true
     }
 
     // MARK: - WebKit
@@ -65,14 +70,14 @@ final class SiteNotifications: NSObject {
         let setter = NSSelectorFromString("set_delegate:")
         guard store.responds(to: setter) else { return }
         store.perform(setter, with: self)
-        if !Store.testing, UNUserNotificationCenter.current().delegate == nil {
+        if deliver, UNUserNotificationCenter.current().delegate == nil {
             UNUserNotificationCenter.current().delegate = self
         }
     }
 
     /// The first site allowed: macOS asks, once, whether Search may notify.
     func authorize() {
-        guard !Store.testing, !authorized else { return }
+        guard deliver, !authorized else { return }
         authorized = true
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
@@ -80,12 +85,12 @@ final class SiteNotifications: NSObject {
         UNUserNotificationCenter.current().setNotificationCategories([site])
     }
 
-    private var on: Bool { Shared.prefs.siteNotifications }
+    fileprivate var on: Bool { preferences.siteNotifications }
 
     /// WebKit asks, as a store opens, what each site was told.
     @objc(notificationPermissionsForWebsiteDataStore:)
     nonisolated func permissions(_ store: WKWebsiteDataStore) -> NSDictionary {
-        let choices = MainActor.assumeIsolated { on ? SiteNotifications.choices : [:] }
+        let choices = MainActor.assumeIsolated { on ? self.choices : [:] }
         return choices.mapValues { NSNumber(value: $0) } as NSDictionary
     }
 
@@ -96,7 +101,7 @@ final class SiteNotifications: NSObject {
             let text = { (key: String) in (data.responds(to: NSSelectorFromString(key)) ? data.value(forKey: key) as? String : nil) ?? "" }
             let origin = text("origin")
             // Only an origin you allowed, and only while the switch is on.
-            guard on, SiteNotifications.choices[origin] == true else { return }
+            guard permits(origin) else { return }
             let id = (data.responds(to: NSSelectorFromString("identifier")) ? data.value(forKey: "identifier") as? NSObject : nil)
                 .map { "\($0)" } ?? UUID().uuidString
             let dictionary = data.responds(to: NSSelectorFromString("dictionaryRepresentation"))
@@ -111,7 +116,7 @@ final class SiteNotifications: NSObject {
     /// What a service worker's getNotifications() finds.
     @objc(websiteDataStore:getDisplayedNotificationsForWorkerOrigin:completionHandler:)
     nonisolated func displayed(_ store: WKWebsiteDataStore, origin: WKSecurityOrigin, completionHandler: @escaping ([NSDictionary]) -> Void) {
-        let site = MainActor.assumeIsolated { Store.testing ? nil : Browser.origin(origin.protocol, origin.host, origin.port) }
+        let site = MainActor.assumeIsolated { !deliver ? nil : Browser.origin(origin.protocol, origin.host, origin.port) }
         guard let site else { return completionHandler([]) }
         UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
             let found = delivered.compactMap { note -> NSDictionary? in
@@ -128,14 +133,14 @@ final class SiteNotifications: NSObject {
     @objc(websiteDataStore:openWindow:fromServiceWorkerOrigin:completionHandler:)
     nonisolated func openWindow(_ store: WKWebsiteDataStore, url: URL, origin: WKSecurityOrigin, completionHandler: @escaping (WKWebView?) -> Void) {
         MainActor.assumeIsolated {
-            guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !Store.testing else { return completionHandler(nil) }
+            guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), deliver, let windows else { return completionHandler(nil) }
             // A window whose space signs in with the worker's store: the page
             // it opens must be the same person's, not the front window's.
-            let fits = Shared.windows.all.filter { !$0.isPopup && Spaces.store(for: $0.spaceID) === store }
-            guard let browser = fits.first(where: { $0 === Shared.windows.front && $0.isOpen }) ?? fits.last(where: \.isOpen) ?? fits.first
+            let fits = windows.all.filter { !$0.isPopup && $0.directory.store(for: $0.spaceID) === store }
+            guard let browser = fits.first(where: { $0 === windows.front && $0.isOpen }) ?? fits.last(where: \.isOpen) ?? fits.first
             else { return completionHandler(nil) }
             let tab = browser.open(url, foreground: true)
-            Shared.windows.show(browser)
+            windows.show(browser)
             completionHandler(tab.web)
         }
     }
@@ -143,7 +148,7 @@ final class SiteNotifications: NSObject {
     // MARK: - posting
 
     func post(id: String, title: String, body: String, origin: String, tag: String, info: [String: Any]) {
-        guard !Store.testing else {
+        guard deliver else {
             recorded.append(["title": title, "body": body, "origin": origin, "tag": tag, "kind": info["search.kind"] as? String ?? "",
                              "tab": info[SiteNotifications.senderKey] as? String ?? ""])
             return
@@ -183,6 +188,7 @@ final class SiteNotifications: NSObject {
 
     /// Clicked: the site's tab in front, and the click to its worker.
     func clicked(_ info: [AnyHashable: Any]) {
+        guard deliver else { return }
         let key = info["search.key"] as? String
         let from = key.flatMap { stores.removeValue(forKey: $0) }
         bringForward(info, from: from)
@@ -195,6 +201,7 @@ final class SiteNotifications: NSObject {
 
     /// Dismissed: the worker hears its notification closed.
     func closed(_ info: [AnyHashable: Any]) {
+        guard deliver else { return }
         let from = (info["search.key"] as? String).flatMap { stores.removeValue(forKey: $0) }
         if info["search.kind"] as? String == "page", let id = (info["search.id"] as? String).flatMap(UInt64.init) {
             return PageNotifications.closed(id)
@@ -212,9 +219,9 @@ final class SiteNotifications: NSObject {
     }
 
     private func bringForward(_ info: [AnyHashable: Any], from store: WKWebsiteDataStore?) {
-        guard let (browser, tab) = SiteNotifications.tabToBringForward(info, from: store, among: Shared.windows.all) else { return }
+        guard let windows, let (browser, tab) = SiteNotifications.tabToBringForward(info, from: store, among: windows.all) else { return }
         browser.select(tab, taking: true)
-        Shared.windows.show(browser)
+        windows.show(browser)
         NSApp.activate()
     }
 
@@ -259,8 +266,8 @@ extension SiteNotifications: UNUserNotificationCenterDelegate {
         let action = response.actionIdentifier
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if action == UNNotificationDismissActionIdentifier { SiteNotifications.shared.closed(info) }
-                else { SiteNotifications.shared.clicked(info) }
+                if action == UNNotificationDismissActionIdentifier { self.closed(info) }
+                else { self.clicked(info) }
             }
             completionHandler()
         }
@@ -363,6 +370,10 @@ private struct WebKitC {
 /// The pages' own path, set once per notification manager.
 @MainActor
 enum PageNotifications {
+    // The provider table is process-wide, as is WebKit's notification
+    // manager. Only the live page adapter registers a recipient. A late
+    // callback must never construct preferences or a new window graph.
+    private static weak var recipient: SiteNotifications?
     private static var managers: [Ref] = []
 
     /// WKNotificationProviderV0, laid out by hand: a version (int), the
@@ -409,7 +420,9 @@ enum PageNotifications {
     }
 
     /// Set on the manager of a (not private) tab's page, once.
-    static func provide(_ web: WKWebView) {
+    static func provide(_ web: WKWebView, for sites: SiteNotifications) {
+        guard recipient == nil || recipient === sites else { return }
+        recipient = sites
         guard let c = WebKitC.loaded, let page = page(of: web), let context = c.pageContext(page),
               let manager = c.manager(context), !managers.contains(manager) else { return }
         managers.append(manager)
@@ -437,14 +450,14 @@ enum PageNotifications {
         // Only a site you allowed, while the switch is on, and never from a
         // private tab, which shares the process pool but keeps nothing.
         let web = Web.pages.allObjects.first { self.page(of: $0) == page }
-        guard Shared.prefs.siteNotifications, SiteNotifications.choices[origin] == true,
+        guard let sites = recipient, sites.permits(origin),
               let web, web.configuration.websiteDataStore.isPersistent else { return }
         let id = c.id(note)
-        SiteNotifications.shared.post(id: "page|\(id)", title: c.text(c.title(note)), body: c.text(c.body(note)),
-                                      origin: origin, tag: c.text(c.tag(note)),
-                                      info: info(id: id, origin: origin, web: web, among: Shared.windows.all))
+        sites.post(id: "page|\(id)", title: c.text(c.title(note)), body: c.text(c.body(note)),
+                   origin: origin, tag: c.text(c.tag(note)),
+                   info: info(id: id, origin: origin, web: web, among: sites.windows?.all ?? []))
         shown[id] = manager
-        SiteNotifications.shared.stores["page|\(id)"] = web.configuration.websiteDataStore
+        sites.stores["page|\(id)"] = web.configuration.websiteDataStore
         c.didShow(manager, id)
     }
 
@@ -456,7 +469,7 @@ enum PageNotifications {
         guard let c = WebKitC.loaded else { return }
         let id = c.id(note)
         forget(id)
-        SiteNotifications.shared.stores["page|\(id)"] = nil
+        recipient?.stores["page|\(id)"] = nil
         closed(id)
     }
 
@@ -468,12 +481,12 @@ enum PageNotifications {
             let id = c.uint64Value(item)
             forget(id)
             shown[id] = nil
-            SiteNotifications.shared.stores["page|\(id)"] = nil
+            recipient?.stores["page|\(id)"] = nil
         }
     }
 
     private static func forget(_ id: UInt64) {
-        guard !Store.testing else { return }
+        guard recipient?.deliver == true else { return }
         UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
             let gone = delivered.filter { $0.request.content.userInfo["search.id"] as? String == String(id)
                 && $0.request.content.userInfo["search.kind"] as? String == "page" }.map(\.request.identifier)
@@ -484,8 +497,8 @@ enum PageNotifications {
     /// What each site was told, as WebKit asks for it (handed over, not kept).
     private static func permissions() -> Ref? {
         guard let c = WebKitC.loaded, let dictionary = c.dictionary() else { return nil }
-        guard Shared.prefs.siteNotifications else { return dictionary }
-        for (origin, allowed) in SiteNotifications.choices {
+        guard let sites = recipient, sites.on else { return dictionary }
+        for (origin, allowed) in sites.choices {
             guard let key = c.string(origin as CFString), let value = c.boolean(allowed) else { continue }
             _ = c.setItem(dictionary, key, value)
             c.release(key)

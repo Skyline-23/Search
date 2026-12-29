@@ -72,8 +72,8 @@ final class NotificationTabTests: StoredPageTestCase {
             XCTAssertEqual(info[SiteNotifications.senderKey] as? String, sender.id.uuidString)
             XCTAssertTrue(SiteNotifications.tabToBringForward(info, from: sender.store, among: browsers)?.1 === sender)
             // On a test run this keeps what it would have posted, for the bench.
-            browser.webPermissions.notifications().post(id: "page|1", title: "A title", body: "", origin: site, tag: "", info: info)
-            XCTAssertEqual(browser.webPermissions.notifications().recorded.last?["tab"], sender.id.uuidString)
+            browser.webPermissions.notifications.post(id: "page|1", title: "A title", body: "", origin: site, tag: "", info: info)
+            XCTAssertEqual(browser.webPermissions.notifications.recorded.last?["tab"], sender.id.uuidString)
         }
     }
 

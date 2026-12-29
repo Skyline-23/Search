@@ -11,15 +11,17 @@ protocol PageConnections {
 }
 
 struct LivePageConnections: PageConnections {
+    let sites: SiteNotifications
+
     func proxy(_ store: WKWebsiteDataStore, profile: UUID) {
         BrowserProxy.shared.attach(store, profile: profile, private: true)
     }
 
     func notifications(_ store: WKWebsiteDataStore) {
-        SiteNotifications.shared.attach(store)
+        sites.attach(store)
     }
 
-    func notifications(_ page: WKWebView) { PageNotifications.provide(page) }
+    func notifications(_ page: WKWebView) { PageNotifications.provide(page, for: sites) }
 
     var servers: any WKURLSchemeHandler { LocalServers.shared }
 }

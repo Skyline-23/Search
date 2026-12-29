@@ -36,7 +36,7 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertFalse(one.pageServices.display.icons === other.pageServices.display.icons)
         XCTAssertFalse(one.pageServices.loading.shield === other.pageServices.loading.shield)
         XCTAssertFalse(one.pageServices.panels === other.pageServices.panels)
-        XCTAssertFalse(one.webPermissions.notifications() === other.webPermissions.notifications())
+        XCTAssertFalse(one.webPermissions.notifications === other.webPermissions.notifications)
 
         one.fileTransfers.imports.beginTermination()
         XCTAssertTrue(two.fileTransfers.imports.isTerminating)
@@ -78,6 +78,32 @@ final class IndependentApplicationTests: XCTestCase {
         let page = tab.web
         XCTAssertEqual(network.provided, [ObjectIdentifier(page)])
         XCTAssertTrue(outside.provided.isEmpty)
+    }
+
+    func testWebKitReadsNotificationAnswersOnlyFromTheOwningApplication() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        let one = a.makeWindow(record: WindowRecord())
+        let other = b.makeWindow(record: WindowRecord())
+        defer { one.closeAll(); other.closeAll() }
+
+        let site = "https://alerts.example"
+        let first = one.webPermissions.notifications
+        let second = other.webPermissions.notifications
+        let source = WKWebsiteDataStore.nonPersistent()
+        one.prefs.siteNotifications = true
+        other.prefs.siteNotifications = true
+        one.setSitePermission(true, kind: .notifications, origin: site)
+        other.setSitePermission(false, kind: .notifications, origin: site)
+        XCTAssertEqual(first.permissions(source)[site] as? Bool, true)
+        XCTAssertEqual(second.permissions(source)[site] as? Bool, false)
+
+        one.prefs.siteNotifications = false
+        XCTAssertEqual(first.permissions(source).count, 0)
+        XCTAssertEqual(first.choices[site], true)
+        other.setSitePermission(nil, kind: .notifications, origin: site)
+        XCTAssertNil(second.choices[site])
+        one.prefs.siteNotifications = true
+        XCTAssertEqual(first.permissions(source)[site] as? Bool, true)
     }
 
     func testCaptureEventsDoNotReachTheNextApplicationOrReplayAPage() {

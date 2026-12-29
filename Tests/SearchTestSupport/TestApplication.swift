@@ -21,7 +21,7 @@ extension XCTestCase {
         let connections = TestPageConnections()
         let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests)
         let shortcuts = ShortcutStore(settings: store)
-        let notifications = SiteNotifications()
+        let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(store: store)
         let media = MediaKeysKeeper(watching: false)
         let apple = ApplePasswords(makeLink: { StandInLink() }, prefs: prefs, entitled: false)
@@ -58,7 +58,7 @@ extension XCTestCase {
                                     apple: { apple }, passkeys: TestPasskeys()),
             permissions: WebPermissions(choices: CaptureChoices(settings: store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),
-                                        portal: CaptivePortal(), notifications: { notifications }),
+                                        portal: CaptivePortal(), notifications: notifications),
             tools: tools,
             fileTransfers: TransferServices(store: store, imports: FileImports(), exports: FileExports()),
             search: SearchProviders(address: { AddressWorker() }, find: { PageFind() }, otherDevices: { _ in [] }),

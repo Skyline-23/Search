@@ -394,7 +394,7 @@ struct SiteCard: View {
     /// One step in: the connection, said in full.
     @State private var deeper: Bool
     @State private var showingPermissions = false
-    @ObservedObject private var notifications = SiteNotifications.shared
+    @ObservedObject private var notifications: SiteNotifications
     /// Whether this Mac trusts the site's certificate. Unknown until it has
     /// been asked, off the main thread: asking can go to the network.
     @State private var certified: Bool?
@@ -404,6 +404,7 @@ struct SiteCard: View {
         self.prefs = browser.prefs
         self.tab = tab
         self.close = close
+        self.notifications = browser.webPermissions.notifications
         _deeper = State(initialValue: deeper)
     }
 

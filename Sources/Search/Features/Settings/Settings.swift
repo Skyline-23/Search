@@ -1600,7 +1600,7 @@ struct SettingsPanel: View {
         case "privacy.forget":
             if !searched {
                 Group {
-                    PermissionSites(browser: browser, prefs: prefs, notifications: browser.webPermissions.notifications())
+                    PermissionSites(browser: browser, prefs: prefs, notifications: browser.webPermissions.notifications)
                     PopupSiteList(prefs: prefs)
                     AppSiteList(prefs: prefs)
                 }

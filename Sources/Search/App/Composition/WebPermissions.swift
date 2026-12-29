@@ -8,7 +8,7 @@ struct WebPermissions {
     var trust: TrustAnswers
     var certificates: ClientCertificates
     let portal: CaptivePortal
-    let notifications: () -> SiteNotifications
+    let notifications: SiteNotifications
 }
 
 /// The frame is valid for the duration of WebKit's call. Deliver it
