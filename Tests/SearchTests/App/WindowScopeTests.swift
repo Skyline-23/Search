@@ -12,6 +12,30 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testDisplayObserverCancellationReleasesOnlyItsSampler() async throws {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else {
+            throw XCTSkip("A display link requires a display")
+        }
+        weak var second: DisplaySampling?
+        let active = autoreleasepool {
+            let other = DisplaySampling()
+            second = other
+            return other.start(on: screen, minimum: 60)
+        }
+        defer { active.cancel() }
+        weak var first: DisplaySampling?
+        do {
+            let sampling = DisplaySampling()
+            first = sampling
+            let observation = sampling.start(on: screen, minimum: 60)
+            observation.cancel()
+            observation.cancel()
+        }
+        for _ in 0..<20 where first != nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(first)
+        XCTAssertNotNil(second)
+    }
+
     func testDrawCountsFollowTheApplicationAndBookmarkFramesFollowTheWindow() throws {
         let left = isolatedWindows(), right = isolatedWindows()
         let first = left.makeWindow(record: WindowRecord())
@@ -45,7 +69,8 @@ final class WindowScopeTests: XCTestCase {
 
         var active: PerfLog? = PerfLog(enabled: true)
         let other = PerfLog(enabled: true)
-        weak var installed = active
+        weak var installed: PerfLog?
+        installed = active
         active?.install()
         let observers = try XCTUnwrap(active?.observers)
         XCTAssertEqual(observers.count, 2)

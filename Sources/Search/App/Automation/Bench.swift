@@ -1954,7 +1954,11 @@ final class Bench {
 
         case "paceframes":
             guard Store.testing else { answer(["error": "paceframes is for test runs"]); return }
-            PaceFrames.run(browser, request, answer)
+            let measurement = Task {
+                do { channel.send(try await PaceFrames.measure(browser, request)) }
+                catch { channel.send(["error": error.localizedDescription]) }
+            }
+            channel.keep(AnyCancellable { measurement.cancel() })
 
         case "foldframes":
             guard Store.testing else { answer(["error": "foldframes is for test runs"]); return }

@@ -219,6 +219,8 @@ fileprivate final class WindowMove {
 /// window keeps its slot, and only the views in it move.
 @MainActor
 class WindowSlot: NSView {
+    /// A hidden zoom probe counts only fits of this particular slot.
+    weak var fittingProbe: SlotFittingProbe?
     private(set) var browser: Browser
     /// Each browser's view here, bottom to top. Empty while the browser
     /// this slot holds is still leaving another window, hidden there for a
