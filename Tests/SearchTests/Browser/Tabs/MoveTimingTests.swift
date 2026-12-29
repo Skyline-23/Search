@@ -5,7 +5,7 @@ import XCTest
 /// Exercise the app's menu validation and its undo capture independently.
 /// The fixture has no views, no network and one profile.
 @MainActor
-final class MoveTimingTests: XCTestCase {
+final class MoveTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -23,7 +23,7 @@ final class MoveTimingTests: XCTestCase {
         }
         _ = NSApplication.shared
         var samples = [Sample]()
-        let window = Browser(record: WindowRecord())
+        let window = testWindows.makeWindow(record: WindowRecord())
         defer { window.closeAll() }
         for size in [12, 118, 418] {
             while window.tabs.count < size { window.insert(Tab(services: window.pageServices), at: window.tabs.count) }

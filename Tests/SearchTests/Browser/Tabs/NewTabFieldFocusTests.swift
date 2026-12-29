@@ -8,7 +8,7 @@ import XCTest
 /// first responder unasked, while yielding to explicit clicks, Tab, Find, or
 /// another text field (#1841).
 @MainActor
-final class NewTabFieldFocusTests: XCTestCase {
+final class NewTabFieldFocusTests: WindowTestCase {
     private lazy var registry = isolatedWindows()
     private var activationPolicy: NSApplication.ActivationPolicy?
 
@@ -388,7 +388,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         try await withBlankInLastSpace { browser, window, blank in
             let last = Space(id: UUID(), name: "Three", colour: 3)
             browser.spaces.append(last)
-            let next = Tab()
+            let next = Tab(services: testWindows.pageServices)
             browser.parked[last.id] = Parked(tabs: [next], active: next.id)
 
             stroke(-160)

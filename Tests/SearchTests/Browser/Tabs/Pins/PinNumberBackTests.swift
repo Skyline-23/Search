@@ -5,7 +5,7 @@ import XCTest
 /// A pin's ⌘ number pressed again on that pin goes back to the tab before
 /// it, with the switch on; with it off, nothing moves (idea 216).
 @MainActor
-final class PinNumberBackTests: XCTestCase {
+final class PinNumberBackTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,17 +14,17 @@ final class PinNumberBackTests: XCTestCase {
     /// Always on since the Settings rework, an old "off" on disk included:
     /// it only gives a key that did nothing something to do.
     func testAlwaysOn() {
-        let saved = Store.settings.object(forKey: "pins.numberBack")
-        defer { Store.settings.set(saved, forKey: "pins.numberBack") }
-        Store.settings.removeObject(forKey: "pins.numberBack")
-        XCTAssertTrue(Preferences().pinNumberGoesBack)
-        Store.settings.set(false, forKey: "pins.numberBack")
-        XCTAssertTrue(Preferences().pinNumberGoesBack)
+        let saved = testWindows.preferences.store.object(forKey: "pins.numberBack")
+        defer { testWindows.preferences.store.set(saved, forKey: "pins.numberBack") }
+        testWindows.preferences.store.removeObject(forKey: "pins.numberBack")
+        XCTAssertTrue(reloadedPreferences().pinNumberGoesBack)
+        testWindows.preferences.store.set(false, forKey: "pins.numberBack")
+        XCTAssertTrue(reloadedPreferences().pinNumberGoesBack)
     }
 
     func testSecondPressGoesBackOnlyWhenOn() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.pinNumberGoesBack, prefs.usesTabGroups)
         defer {
@@ -71,11 +71,11 @@ final class PinNumberBackTests: XCTestCase {
     /// off unless turned on, and on, a pin's number pressed twice stays.
     func testNumberStaysWhenTurnedOn() {
         _ = NSApplication.shared
-        let saved = Store.settings.object(forKey: "tabs.numberStays")
-        defer { Store.settings.set(saved, forKey: "tabs.numberStays") }
-        Store.settings.removeObject(forKey: "tabs.numberStays")
-        XCTAssertFalse(Preferences().tabNumberStays, "Off unless turned on")
-        let browser = Browser(record: WindowRecord())
+        let saved = testWindows.preferences.store.object(forKey: "tabs.numberStays")
+        defer { testWindows.preferences.store.set(saved, forKey: "tabs.numberStays") }
+        testWindows.preferences.store.removeObject(forKey: "tabs.numberStays")
+        XCTAssertFalse(reloadedPreferences().tabNumberStays, "Off unless turned on")
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let groups = prefs.usesTabGroups
         defer {
@@ -93,7 +93,7 @@ final class PinNumberBackTests: XCTestCase {
         defer { browser.unpin(pin) }
         let reading = browser.tabs.first { $0.pin == nil && $0.title == "Tab 3" }!
         XCTAssertTrue(SettingsIndex.apply("tabs.numberStays", true, to: prefs))
-        XCTAssertTrue(Preferences().tabNumberStays, "Kept")
+        XCTAssertTrue(reloadedPreferences().tabNumberStays, "Kept")
         XCTAssertTrue(SettingsIndex.find("cmd 1 toggle").contains { $0.id == "tabs.numberStays" })
         browser.select(reading)
         browser.select(index: 0)

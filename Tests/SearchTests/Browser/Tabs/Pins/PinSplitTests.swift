@@ -6,7 +6,7 @@ import XCTest
 /// together in pins.json and in the row, put down whole by ⌘W, and let go
 /// of by Unpin.
 @MainActor
-final class PinSplitTests: XCTestCase {
+final class PinSplitTests: WindowTestCase {
     private var browsers: [Browser] = []
     /// The tabs each test made, in order: one session serves every suite
     /// in the process, so a window may open with tabs left from another.
@@ -19,14 +19,6 @@ final class PinSplitTests: XCTestCase {
     }
 
     /// This run's world is its own (by pid): gone with it.
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("pin-split-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
-    }
-
     override func tearDown() async throws {
         // Pins are kept for the space in every window (Pins.swift): put
         // down, or the next test's window would hold them too.
@@ -57,7 +49,7 @@ final class PinSplitTests: XCTestCase {
         browser.deletePin(tabs[1])
         XCTAssertFalse(browser.tabs.contains { $0.id == tabs[0].id || $0.id == tabs[1].id }, "both pages go")
         XCTAssertFalse(browser.tabs.contains { $0.pin != nil }, "no pin left behind")
-        XCTAssertTrue(Shared.windows.pins.defs(browser.spaceID).isEmpty)
+        XCTAssertTrue(testWindows.pins.defs(browser.spaceID).isEmpty)
     }
 
     func testAPairIsPinnedTogetherAndStaysTogether() {
@@ -76,7 +68,7 @@ final class PinSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: tabs[1])?.id, pair?.id)
         XCTAssertNil(browser.pinnableSplit(tabs[0]), "already pinned")
 
-        let defs = Shared.windows.pins.defs(browser.spaceID)
+        let defs = testWindows.pins.defs(browser.spaceID)
         XCTAssertEqual(defs.count, 2)
         XCTAssertEqual(Set(defs.map(\.pair)), [pair?.id], "both pins name the same pair")
 
@@ -92,7 +84,7 @@ final class PinSplitTests: XCTestCase {
         XCTAssertNil(tabs[0].pin)
         XCTAssertNil(tabs[1].pin)
         XCTAssertEqual(browser.split(for: tabs[0])?.tabs, [tabs[0].id, tabs[1].id])
-        XCTAssertEqual(Shared.windows.pins.defs(browser.spaceID), [])
+        XCTAssertEqual(testWindows.pins.defs(browser.spaceID), [])
     }
 
     func testTwoPinsPairedTogetherMergeIntoAPinnedSplit() {
@@ -186,9 +178,9 @@ final class PinSplitTests: XCTestCase {
         let tabs = made
         browser.pair(tabs[1], with: tabs[0], onLeft: false)
         browser.pin(tabs[0])
-        let ids = Set(Shared.windows.pins.defs(browser.spaceID).map(\.id))
+        let ids = Set(testWindows.pins.defs(browser.spaceID).map(\.id))
 
-        let other = Browser(record: WindowRecord())
+        let other = testWindows.makeWindow(record: WindowRecord())
         browsers.append(other)
         let pinned = other.splits.filter { pair in
             Set(pair.tabs.compactMap { id in other.tabs.first { $0.id == id }?.pinID }) == ids
@@ -284,7 +276,7 @@ final class PinSplitTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         // Not closeAll() first: a window closed that way writes nothing,
         // pins.json included.
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins)

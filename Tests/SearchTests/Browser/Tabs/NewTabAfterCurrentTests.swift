@@ -8,7 +8,7 @@ import XCTest
 /// pin, after the split from a split, and never into a group. No window is
 /// shown.
 @MainActor
-final class NewTabAfterCurrentTests: XCTestCase {
+final class NewTabAfterCurrentTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -18,7 +18,7 @@ final class NewTabAfterCurrentTests: XCTestCase {
                              _ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.newTabAfterCurrent, prefs.newTabPlace, prefs.newTabEveryTime, prefs.floatingNewTab,
                      prefs.newTabsArePrivate, prefs.usesTabGroups, prefs.splitView)
         prefs.newTabAfterCurrent = false
@@ -28,7 +28,7 @@ final class NewTabAfterCurrentTests: XCTestCase {
         prefs.newTabsArePrivate = false
         prefs.usesTabGroups = false
         prefs.splitView = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         defer {
@@ -50,8 +50,8 @@ final class NewTabAfterCurrentTests: XCTestCase {
     }
 
     func testOffByDefault() {
-        Store.settings.removeObject(forKey: "tabs.newAfterCurrent")
-        XCTAssertFalse(Preferences().newTabAfterCurrent)
+        testWindows.preferences.store.removeObject(forKey: "tabs.newAfterCurrent")
+        XCTAssertFalse(reloadedPreferences().newTabAfterCurrent)
         let item = SettingsIndex.items.first { $0.id == "tabs.newAfterCurrent" }
         XCTAssertEqual(item?.within, "tabs.newPlace", "a line of New tab position, not a row of its own")
     }
@@ -103,7 +103,7 @@ final class NewTabAfterCurrentTests: XCTestCase {
 
     func testFromAPinItGoesFirstAfterThePins() {
         withBrowser(afterCurrent: true) { browser, tabs in
-            let pin = Tab()
+            let pin = Tab(services: testWindows.pageServices)
             pin.pin = "P"
             pin.home = URL(string: "https://pin.example")
             browser.insert(pin, at: 0)

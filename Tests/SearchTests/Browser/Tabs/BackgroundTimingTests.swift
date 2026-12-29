@@ -5,7 +5,7 @@ import XCTest
 /// Repeated decisions about visibility during title, address and icon changes.
 /// No rendering, web process or actual redraw delays are part of this timing.
 @MainActor
-final class BackgroundTimingTests: XCTestCase {
+final class BackgroundTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,12 +17,12 @@ final class BackgroundTimingTests: XCTestCase {
     }
 
     private func measure(row: Int, parked: Int) throws -> [Sample] {
-        let window = Browser(record: WindowRecord())
+        let window = testWindows.makeWindow(record: WindowRecord())
         defer { window.closeAll() }
-        while window.tabs.count < row { window.insert(Tab(space: Space.firstID), at: window.tabs.count) }
+        while window.tabs.count < row { window.insert(Tab(services: testWindows.pageServices, space: Space.firstID), at: window.tabs.count) }
         let front = try XCTUnwrap(window.tabs.first)
         window.activeID = front.id
-        let away = (0..<parked).map { _ in Tab(space: Space.firstID) }
+        let away = (0..<parked).map { _ in Tab(services: testWindows.pageServices, space: Space.firstID) }
         if !away.isEmpty { window.parked[UUID()] = Parked(tabs: away, active: nil) }
         let all = window.tabs + away
         let checks = [front, all[row-1], all[all.count / 2], all[all.count-1]]

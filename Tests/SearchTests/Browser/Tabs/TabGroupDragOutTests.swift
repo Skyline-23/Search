@@ -21,14 +21,6 @@ final class TabGroupDragOutTests: XCTestCase {
         super.setUp()
     }
 
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("group-drag-out-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
-    }
-
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }

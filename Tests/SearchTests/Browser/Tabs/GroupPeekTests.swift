@@ -4,7 +4,7 @@ import XCTest
 
 /// The peek into a folded tab group (FolderPeek.swift), as into a folded pin folder.
 @MainActor
-final class GroupPeekTests: XCTestCase {
+final class GroupPeekTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var restorePreferences: (() -> Void)?
 
@@ -16,7 +16,7 @@ final class GroupPeekTests: XCTestCase {
     override func tearDown() async throws {
         for browser in browsers {
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         }
         browsers.removeAll()
         FolderPeek.hide()
@@ -26,10 +26,10 @@ final class GroupPeekTests: XCTestCase {
 
     private func makeBrowser() -> Browser {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.pinFolderPeek)
         restorePreferences = { (prefs.sidebar, prefs.usesTabGroups, prefs.pinFolderPeek) = previous }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = true

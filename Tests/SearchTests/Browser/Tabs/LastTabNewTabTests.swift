@@ -7,20 +7,20 @@ import XCTest
 /// nothing set (Settings › Tabs › Leave a new tab when the last tab closes,
 /// on since 26 Nov 2026). Turned off, a pin is picked, as before.
 @MainActor
-final class LastTabNewTabTests: XCTestCase {
+final class LastTabNewTabTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testOnAsItComes() {
-        let store = Store.settings
+        let store = testWindows.preferences.store
         let saved = store.object(forKey: "tabs.newAfterLast")
         defer { if let saved { store.set(saved, forKey: "tabs.newAfterLast") } else { store.removeObject(forKey: "tabs.newAfterLast") } }
         store.removeObject(forKey: "tabs.newAfterLast")
-        XCTAssertTrue(Preferences().newTabAfterLast)
+        XCTAssertTrue(reloadedPreferences().newTabAfterLast)
         store.set(false, forKey: "tabs.newAfterLast")
-        XCTAssertFalse(Preferences().newTabAfterLast, "turned off, it stays off")
+        XCTAssertFalse(reloadedPreferences().newTabAfterLast, "turned off, it stays off")
     }
 
     func testTheLastTabBesidePinsLeavesANewTab() throws {
@@ -144,15 +144,15 @@ final class LastTabNewTabTests: XCTestCase {
     private func withPinsAndOneTab(newTabAfterLast: Bool, _ body: (Browser, [Tab], Tab) throws -> Void) throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
-        let store = Store.settings
+        let store = testWindows.preferences.store
         let saved = store.object(forKey: "tabs.newAfterLast")
         defer {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
             if let saved { store.set(saved, forKey: "tabs.newAfterLast") } else { store.removeObject(forKey: "tabs.newAfterLast") }
-            prefs.newTabAfterLast = Preferences().newTabAfterLast
+            prefs.newTabAfterLast = reloadedPreferences().newTabAfterLast
         }
         prefs.newTabAfterLast = newTabAfterLast
         for number in 1...3 {

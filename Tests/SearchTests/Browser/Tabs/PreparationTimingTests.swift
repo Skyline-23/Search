@@ -7,7 +7,7 @@ import XCTest
 /// process allocation counters include unrelated activity during the call.
 /// Use a fresh xctest process and compare medians across repetitions.
 @MainActor
-final class PreparationTimingTests: XCTestCase {
+final class PreparationTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -20,7 +20,7 @@ final class PreparationTimingTests: XCTestCase {
     }
 
     private func measure(_ n: Int, _ iteration: Int, from first: Browser, to second: Browser) -> Sample {
-        let tabs = (0..<n).map { _ in Tab(space: Space.firstID) }
+        let tabs = (0..<n).map { _ in Tab(services: testWindows.pageServices, space: Space.firstID) }
         var start = malloc_statistics_t(), end = malloc_statistics_t()
         malloc_zone_statistics(nil, &start)
         let a = DispatchTime.now().uptimeNanoseconds
@@ -42,7 +42,7 @@ final class PreparationTimingTests: XCTestCase {
             throw XCTSkip("Local benchmark. Set SEARCH_PREPARATION_SAMPLES to enable.")
         }
         _ = NSApplication.shared
-        let a = Browser(record: WindowRecord()), b = Browser(record: WindowRecord())
+        let a = testWindows.makeWindow(record: WindowRecord()), b = testWindows.makeWindow(record: WindowRecord())
         defer { a.closeAll(); b.closeAll() }
         var samples = [Sample]()
         for count in [12, 118, 418] {

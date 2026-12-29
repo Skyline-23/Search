@@ -5,7 +5,7 @@ import XCTest
 /// Read the same model values as a column layout. The first read after
 /// assigning groups includes building its index. Repeats reuse a stable row.
 @MainActor
-final class RowTimingTests: XCTestCase {
+final class RowTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -21,7 +21,7 @@ final class RowTimingTests: XCTestCase {
             throw XCTSkip("Local benchmark. Set SEARCH_ROW_SAMPLES to enable.")
         }
         _ = NSApplication.shared
-        let window = Browser(record: WindowRecord())
+        let window = testWindows.makeWindow(record: WindowRecord())
         defer { window.closeAll() }
         let prefs = window.prefs
         let saved = (prefs.usesTabGroups, prefs.sidebar, prefs.listsPins, prefs.splitView)
@@ -33,7 +33,7 @@ final class RowTimingTests: XCTestCase {
 
         var results = [Sample]()
         for count in [12, 118, 418] {
-            while window.tabs.count < count { window.insert(Tab(), at: window.tabs.count) }
+            while window.tabs.count < count { window.insert(Tab(services: testWindows.pageServices), at: window.tabs.count) }
             let row = window.tabs
             let group = TabGroup(id: UUID(), name: "Group", collapsed: false)
             window.tabGroups = [group]

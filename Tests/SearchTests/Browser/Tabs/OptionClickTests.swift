@@ -9,7 +9,7 @@ import XCTest
 /// screen. The clicks go through NSApp, as a hand's do, so the ⌥ they carry
 /// is the one the tab reads (TabClick.flags); the keyboard's is never held.
 @MainActor
-final class OptionClickTests: XCTestCase {
+final class OptionClickTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?
@@ -18,14 +18,6 @@ final class OptionClickTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("option-click-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
     }
 
     override func tearDown() async throws {
@@ -163,15 +155,15 @@ final class OptionClickTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs)
         restorePreferences = {
             (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
         }
         // The click coordinates below are for four fresh, unpaired tabs.
         // A preceding hosted suite can leave a split in this space's session.
-        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
-        let browser = Browser(record: WindowRecord())
+        testWindows.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false

@@ -6,7 +6,7 @@ import XCTest
 /// double-click on the row open a private tab; the blank tab left when the
 /// last one closes stays a regular one. No window is shown.
 @MainActor
-final class NewTabsPrivateTests: XCTestCase {
+final class NewTabsPrivateTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,12 +14,12 @@ final class NewTabsPrivateTests: XCTestCase {
 
     private func window(floating: Bool = false) throws -> (Browser, () -> Void) {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow, prefs.floatingNewTab)
         prefs.newTabsArePrivate = true
         prefs.privateTabsInSeparateWindow = false
         prefs.floatingNewTab = floating
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         return (browser, {
@@ -29,8 +29,8 @@ final class NewTabsPrivateTests: XCTestCase {
     }
 
     func testTheSettingIsOffByDefault() {
-        Store.settings.removeObject(forKey: "tabs.newPrivate")
-        XCTAssertFalse(Preferences().newTabsArePrivate)
+        testWindows.preferences.store.removeObject(forKey: "tabs.newPrivate")
+        XCTAssertFalse(reloadedPreferences().newTabsArePrivate)
     }
 
     func testCommandTOpensAPrivateTab() throws {

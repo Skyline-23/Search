@@ -7,7 +7,7 @@ import XCTest
 /// borderless window far off every screen (as PinDragTests does), never
 /// activated, the mouse events sent to that window alone.
 @MainActor
-final class IconColumnTests: XCTestCase {
+final class IconColumnTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?
@@ -16,14 +16,6 @@ final class IconColumnTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("bld-ai-iconcol-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
     }
 
     override func tearDown() async throws {
@@ -177,7 +169,7 @@ final class IconColumnTests: XCTestCase {
     /// and the tab you're on stays in front. Before the dwell, or in the
     /// middle, a click picks it as ever.
     func testCloseButtonOnEveryTabWhenTurnedOn() async throws {
-        XCTAssertFalse(Preferences().iconCrossOnEvery, "off unless turned on")
+        XCTAssertFalse(reloadedPreferences().iconCrossOnEvery, "off unless turned on")
         let browser = makeBrowser(count: 3)
         let previous = browser.prefs.iconCrossOnEvery
         defer { browser.prefs.iconCrossOnEvery = previous }
@@ -211,7 +203,7 @@ final class IconColumnTests: XCTestCase {
     /// on; on, the tab you're on closes from a click in the middle at once,
     /// with no dwell, and the corner no longer closes it.
     func testCloseButtonInTheMiddleWhenTurnedOn() async throws {
-        XCTAssertFalse(Preferences().iconCrossInMiddle, "off unless turned on")
+        XCTAssertFalse(reloadedPreferences().iconCrossInMiddle, "off unless turned on")
         let browser = makeBrowser(count: 3)
         let previous = browser.prefs.iconCrossInMiddle
         defer { browser.prefs.iconCrossInMiddle = previous }
@@ -282,7 +274,7 @@ final class IconColumnTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.sideIcons, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.usesSpaces, prefs.sharesPins)
         restorePreferences = {
             (prefs.sidebar, prefs.sideIcons, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.usesSpaces, prefs.sharesPins) = previous
@@ -296,7 +288,7 @@ final class IconColumnTests: XCTestCase {
         where name.hasPrefix("session") && name.hasSuffix(".json") {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.tabsLayout = .icons
         browser.prefs.usesTabGroups = false

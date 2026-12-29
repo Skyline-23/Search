@@ -5,7 +5,7 @@ import XCTest
 /// Sharing a tab's link (or several picked tabs' links) via macOS's native
 /// Share sheet from the tab right-click menu, site card, or File › Share… (#1833).
 @MainActor
-final class TabShareTests: XCTestCase {
+final class TabShareTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var activationPolicy: NSApplication.ActivationPolicy?
@@ -20,7 +20,7 @@ final class TabShareTests: XCTestCase {
         for browser in browsers {
             browser.window = nil
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         for window in windows { window.close() }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -75,7 +75,7 @@ final class TabShareTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let window = NSWindow(
             contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 420),
             styleMask: [.titled],

@@ -6,7 +6,7 @@ import XCTest
 /// Folders among the pinned rows (PinFolders.swift): the files staying
 /// readable both ways, what is drawn, what may go where, and Arc's nested
 /// folders coming in nested. In memory only.
-final class PinFoldersTests: XCTestCase {
+final class PinFoldersTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -188,14 +188,14 @@ final class PinFoldersTests: XCTestCase {
         let site = URL(string: "https://pinned.example/")!
         let work = folder("Work", collapsed: true)
         func restored(_ name: String) -> Search.Tab {
-            let tab = Search.Tab()
+            let tab = Search.Tab(services: testWindows.pageServices)
             tab.restore(url: site, title: name)
             return tab
         }
         func awake(_ name: String) -> Search.Tab {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
-            let tab = Search.Tab(configuration: configuration)
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: configuration)
             tab.setAddressOptimistically(site)
             _ = tab.web
             return tab
@@ -251,7 +251,7 @@ final class PinFoldersTests: XCTestCase {
         let tabs = (0..<3).map { index -> Search.Tab in
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
-            let tab = Search.Tab(configuration: configuration)
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: configuration)
             tab.setAddressOptimistically(URL(string: "https://open\(index).example/")!)
             _ = tab.web
             tab.pin = "\(index)"
@@ -282,13 +282,13 @@ final class PinFoldersTests: XCTestCase {
     @MainActor
     func testOpenPinsUnderAFoldedFolderIsOffAndALineOfThePeekRow() throws {
         let key = "pins.folderKeepsOpen"
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.removeObject(forKey: key)
-        XCTAssertFalse(Preferences().folderKeepsOpen)
-        XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
-        Preferences().folderKeepsOpen = true
-        XCTAssertTrue(Preferences().folderKeepsOpen, "turned on, it stays on")
+        let saved = testWindows.preferences.store.object(forKey: key)
+        defer { testWindows.preferences.store.set(saved, forKey: key) }
+        testWindows.preferences.store.removeObject(forKey: key)
+        XCTAssertFalse(reloadedPreferences().folderKeepsOpen)
+        XCTAssertNil(testWindows.preferences.store.object(forKey: key), "nothing written for the default")
+        reloadedPreferences().folderKeepsOpen = true
+        XCTAssertTrue(reloadedPreferences().folderKeepsOpen, "turned on, it stays on")
         let line = try XCTUnwrap(SettingsIndex.item(key))
         XCTAssertEqual(line.keys, [key])
         XCTAssertEqual(line.within, "pins.folderPeek")

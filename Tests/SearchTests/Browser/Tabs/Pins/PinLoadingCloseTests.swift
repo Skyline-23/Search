@@ -9,21 +9,13 @@ import XCTest
 /// unheard once it was torn down. A local address that takes the request
 /// and never answers keeps the page loading. Nothing is shown.
 @MainActor
-final class PinLoadingCloseTests: XCTestCase {
+final class PinLoadingCloseTests: WindowTestCase {
     private var listener: NWListener?
     private var held: [NWConnection] = []
 
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("pin-loading-close-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
     }
 
     override func tearDown() {
@@ -50,7 +42,7 @@ final class PinLoadingCloseTests: XCTestCase {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let tab = Tab(configuration: configuration)
+        let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.pin = "P"
         tab.go(to: url)
         for _ in 0..<100 where !tab.loading { try await Task.sleep(for: .milliseconds(20)) }
@@ -75,7 +67,7 @@ final class PinLoadingCloseTests: XCTestCase {
     func testClosingAPinnedTabMidLoadStopsItsSpinner() async throws {
         _ = NSApplication.shared
         let url = try await silent()
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.newTab()
         let tab = try XCTUnwrap(browser.tabs.last)

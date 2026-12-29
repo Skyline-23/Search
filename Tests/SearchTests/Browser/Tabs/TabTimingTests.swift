@@ -5,7 +5,7 @@ import XCTest
 /// Set SEARCH_TAB_SAMPLES to a file to measure the model phase of tab
 /// selection. No pages are loaded, no view hierarchy is rendered.
 @MainActor
-final class TabTimingTests: XCTestCase {
+final class TabTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -18,18 +18,18 @@ final class TabTimingTests: XCTestCase {
 
     private func run(visible: Int, parked: Int) async throws -> [Sample] {
         _ = NSApplication.shared
-        let window = Browser(record: WindowRecord())
+        let window = testWindows.makeWindow(record: WindowRecord())
         defer { window.closeAll() }
         let prefs = window.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer { (prefs.usesTabGroups, prefs.splitView) = saved }
         prefs.usesTabGroups = true
         prefs.splitView = true
-        while window.tabs.count < visible { window.insert(Tab(), at: window.tabs.count) }
+        while window.tabs.count < visible { window.insert(Tab(services: testWindows.pageServices), at: window.tabs.count) }
         let row = window.tabs
         XCTAssertEqual(row.count, visible)
         if parked > 0 {
-            window.parked[UUID()] = Parked(tabs: (0..<parked).map { _ in Tab() }, active: nil)
+            window.parked[UUID()] = Parked(tabs: (0..<parked).map { _ in Tab(services: testWindows.pageServices) }, active: nil)
         }
         window.activeID = row[0].id
         var output: [Sample] = []

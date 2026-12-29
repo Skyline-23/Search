@@ -6,7 +6,7 @@ import XCTest
 /// can open, X's included: its links out are target="_blank" links to t.co,
 /// a new window the click asks for, which used to open in the peek.
 @MainActor
-final class PinLinkWayTests: XCTestCase {
+final class PinLinkWayTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -62,14 +62,14 @@ final class PinLinkWayTests: XCTestCase {
     func testPeeksFromPinFollowsTheSetting() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let savedPeek = browser.prefs.pinsPeek, savedTabs = browser.prefs.pinLinksOpenTabs
         defer {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.prefs.pinsPeek = savedPeek
             browser.prefs.pinLinksOpenTabs = savedTabs
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
         browser.tabs.last?.restore(url: x, title: "X")
         let pin = try XCTUnwrap(browser.tabs.last)

@@ -4,7 +4,7 @@ import XCTest
 /// A pin's glance (PinPreview.swift): the unread count a mailbox's title
 /// says, the card refused where it has no business, and on by default.
 @MainActor
-final class PinPreviewTests: XCTestCase {
+final class PinPreviewTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -26,31 +26,31 @@ final class PinPreviewTests: XCTestCase {
     }
 
     func testOnByDefault() {
-        let store = Store.settings
+        let store = testWindows.preferences.store
         let saved = store.object(forKey: "pins.preview")
         defer { if let saved { store.set(saved, forKey: "pins.preview") } else { store.removeObject(forKey: "pins.preview") } }
         store.removeObject(forKey: "pins.preview")
-        XCTAssertTrue(Preferences().pinPreviews)
+        XCTAssertTrue(reloadedPreferences().pinPreviews)
         store.set(false, forKey: "pins.preview")
-        XCTAssertFalse(Preferences().pinPreviews)
+        XCTAssertFalse(reloadedPreferences().pinPreviews)
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "pins.preview" })
         // Every tab's card is a switch of its own under the peek's row, off
         // unless turned on (#2057).
         let saved2 = store.object(forKey: "tabs.preview")
         defer { if let saved2 { store.set(saved2, forKey: "tabs.preview") } else { store.removeObject(forKey: "tabs.preview") } }
         store.removeObject(forKey: "tabs.preview")
-        XCTAssertFalse(Preferences().tabPreviews)
+        XCTAssertFalse(reloadedPreferences().tabPreviews)
         let item = SettingsIndex.items.first { $0.id == "tabs.preview" }
         XCTAssertEqual(item?.within, "pins.folderPeek")
         XCTAssertEqual(item?.findOnly, false)
         // Screenshots in Downloads stays off.
-        XCTAssertFalse(Preferences().screenshotsInDownloads)
+        XCTAssertFalse(reloadedPreferences().screenshotsInDownloads)
     }
 
     func testAPlainTabIsPreviewedToo() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
-        let tab = Tab()
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let tab = Tab(services: testWindows.pageServices)
         let prefs = browser.prefs
         let was = (prefs.pinPreviews, prefs.tabPreviews)
         defer { (prefs.pinPreviews, prefs.tabPreviews) = was }

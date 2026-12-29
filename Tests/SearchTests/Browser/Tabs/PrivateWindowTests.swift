@@ -7,15 +7,15 @@ import XCTest
 /// window is never the one picked to come to the front next. No window is
 /// shown: the browsers here have none.
 @MainActor
-final class PrivateWindowTests: XCTestCase {
+final class PrivateWindowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testTheSettingIsOffByDefault() {
-        Store.settings.removeObject(forKey: "tabs.privateWindow")
-        XCTAssertFalse(Preferences().privateTabsInSeparateWindow)
+        testWindows.preferences.store.removeObject(forKey: "tabs.privateWindow")
+        XCTAssertFalse(reloadedPreferences().privateTabsInSeparateWindow)
     }
 
     func testAnExtensionsPageGoesToARegularWindowOnlyFromAPrivateOne() {
@@ -25,9 +25,9 @@ final class PrivateWindowTests: XCTestCase {
 
     func testTheNextFrontWindowIsARegularOne() {
         _ = NSApplication.shared
-        let first = Browser(record: WindowRecord())
-        let second = Browser(record: WindowRecord())
-        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let second = testWindows.makeWindow(record: WindowRecord())
+        let secret = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
         defer { for browser in [first, second, secret] { browser.closeAll() } }
         XCTAssertFalse(secret.regularWindow)
         XCTAssertTrue(second.regularWindow)
@@ -40,30 +40,30 @@ final class PrivateWindowTests: XCTestCase {
     /// folders were drawn there, empty.
     func testAPrivateWindowShowsNoPinFolders() {
         _ = NSApplication.shared
-        let regular = Browser(record: WindowRecord())
-        let secret = Browser(record: WindowRecord(), privateWindow: true)
-        let before = Shared.windows.pins.folders(regular.spaceID)
+        let regular = testWindows.makeWindow(record: WindowRecord())
+        let secret = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
+        let before = testWindows.pins.folders(regular.spaceID)
         defer {
-            Shared.windows.pins.setFolders(regular.spaceID, before, from: nil)
+            testWindows.pins.setFolders(regular.spaceID, before, from: nil)
             for browser in [regular, secret] { browser.closeAll() }
         }
-        Shared.windows.pins.setFolders(regular.spaceID, [PinFolder(id: UUID(), name: "Work")], from: nil)
+        testWindows.pins.setFolders(regular.spaceID, [PinFolder(id: UUID(), name: "Work")], from: nil)
         XCTAssertEqual(secret.spaceID, regular.spaceID, "the private window sits in the same home space")
         XCTAssertEqual(regular.pinFolders.map(\.name), ["Work"])
         XCTAssertTrue(secret.pinFolders.isEmpty)
         XCTAssertFalse(secret.showsPinFolderRows)
         XCTAssertNil(secret.newPinFolder(rename: false), "no folder is made from a private window")
-        XCTAssertEqual(Shared.windows.pins.folders(regular.spaceID).map(\.name), ["Work"], "nor are the home space's folders written over")
+        XCTAssertEqual(testWindows.pins.folders(regular.spaceID).map(\.name), ["Work"], "nor are the home space's folders written over")
     }
 
     /// #2533: the space's name over the rows stayed in the private window,
     /// naming its profile's home space, which it doesn't belong to.
     func testAPrivateWindowShowsNoSpaceName() {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let (spaces, heading) = (prefs.usesSpaces, prefs.spaceHeading)
-        let regular = Browser(record: WindowRecord())
-        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        let regular = testWindows.makeWindow(record: WindowRecord())
+        let secret = testWindows.makeWindow(record: WindowRecord(), privateWindow: true)
         defer {
             prefs.usesSpaces = spaces
             prefs.spaceHeading = heading

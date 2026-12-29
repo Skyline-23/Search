@@ -6,7 +6,7 @@ import XCTest
 /// typed was lowercased and the address was not, so "readme" never found a
 /// page at /README unless its title said so too.
 @MainActor
-final class TabSearchAddressCaseTests: XCTestCase {
+final class TabSearchAddressCaseTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -38,9 +38,9 @@ final class TabSearchAddressCaseTests: XCTestCase {
     private func withNotes(_ body: (Browser, Search.Tab) throws -> Void) throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.engine, prefs.customEngine, prefs.engineSuggests)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.closeAll()
             (prefs.engine, prefs.customEngine, prefs.engineSuggests) = saved
@@ -52,7 +52,7 @@ final class TabSearchAddressCaseTests: XCTestCase {
         browser.welcoming = false
         browser.newsShowing = false
         let tabs = try [("README", "Notes"), ("page", "Page")].map { path, title in
-            let tab = Search.Tab(configuration: Web.configuration(space: Spaces.current))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: testWindows.directory.current))
             tab.restore(url: try XCTUnwrap(URL(string: "http://127.0.0.1:9/\(path)")), title: title)
             return tab
         }

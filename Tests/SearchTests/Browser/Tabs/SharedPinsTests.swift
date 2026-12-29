@@ -4,7 +4,7 @@ import XCTest
 
 /// Pins every space shows (Pins.shared): moving a pin in and out of them,
 /// a row's order, and pins.json with and without them. In memory only.
-final class SharedPinsTests: XCTestCase {
+final class SharedPinsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -126,7 +126,7 @@ final class SharedPinsTests: XCTestCase {
 /// with the setting off and on. A page playing through a switch, in a window,
 /// is SharedPinReuseTests'.
 @MainActor
-final class SharedPinLandingTests: XCTestCase {
+final class SharedPinLandingTests: WindowTestCase {
     override class func setUp() {
         setenv("SEARCH_PROBE", "shared-pin-landing-\(getpid())", 1)
         super.setUp()
@@ -141,7 +141,7 @@ final class SharedPinLandingTests: XCTestCase {
             _ = source.web
 
             // An extension can supply the same WebKit store in either space.
-            let other = Tab(configuration: Web.configuration(store: source.store))
+            let other = Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(store: source.store))
             browser.prepare(other)
             other.setAddressOptimistically(home)
             other.pin = source.pin
@@ -280,7 +280,7 @@ final class SharedPinLandingTests: XCTestCase {
     }
 
     func testReplacingARowsTabKeepsItsSelectionAndItsPair() {
-        let (pin, loose, live) = (Tab(), Tab(), Tab())
+        let (pin, loose, live) = (Tab(services: testWindows.pageServices), Tab(services: testWindows.pageServices), Tab(services: testWindows.pageServices))
         defer { [pin, loose, live].forEach { $0.close() } }
 
         // In front, and in a pair: the tab taking its place is both.
@@ -388,7 +388,7 @@ final class SharedPinLandingTests: XCTestCase {
     func testThePrivateWindowHoldsNoSharedPages() async throws {
         try await withSharedPin(reuse: true) { browser, _ in
             let first = browser.spaceID
-            let secret = Browser(record: WindowRecord(space: first), privateWindow: true)
+            let secret = testWindows.makeWindow(record: WindowRecord(space: first), privateWindow: true)
             defer { secret.closeAll() }
             XCTAssertEqual(secret.spaceID, first, "its profile's home, where the shared pages are")
             XCTAssertNil(secret.spaceMotion.sharedPinOwner)
@@ -407,7 +407,7 @@ final class SharedPinLandingTests: XCTestCase {
     /// nowhere, and its pin and the spaces added to it are gone afterwards.
     private func withSharedPin(reuse: Bool, _ body: (Browser, Tab) async throws -> Void) async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.leaveFiles()
         let prefs = browser.prefs
         let saved = (prefs.usesSpaces, prefs.pinsSameTab)
@@ -426,7 +426,7 @@ final class SharedPinLandingTests: XCTestCase {
             browser.switchSpace(to: first)
             for tab in browser.tabs where tab.everywhere { browser.unpin(tab) }
             browser.closeAll()
-            for space in browser.spaces where !spaces.contains(space.id) { Spaces.known[space.id] = nil }
+            for space in browser.spaces where !spaces.contains(space.id) { testWindows.directory.known[space.id] = nil }
             (prefs.usesSpaces, prefs.pinsSameTab) = saved
         }
         try await body(browser, pin)
@@ -436,7 +436,7 @@ final class SharedPinLandingTests: XCTestCase {
     /// otherwise (withSharedPin forgets it again).
     private func addSpace(_ name: String, to browser: Browser, sharesSignIns: Bool = true) -> Space {
         let space = Space(id: UUID(), name: name, colour: 1, sharesSignIns: sharesSignIns)
-        Spaces.known[space.id] = space
+        testWindows.directory.known[space.id] = space
         browser.spaces.append(space)
         return space
     }

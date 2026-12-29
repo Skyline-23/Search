@@ -9,7 +9,7 @@ import XCTest
 /// never ordered in, never activated. SEARCH_RENDER_DIR, when set, keeps
 /// every picture there as a PNG.
 @MainActor
-final class PinSpeakerTests: XCTestCase {
+final class PinSpeakerTests: WindowTestCase {
     private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
@@ -37,7 +37,7 @@ final class PinSpeakerTests: XCTestCase {
 
     func testWhenTheSpeakerShows() {
         _ = NSApplication.shared
-        let tab = Search.Tab(configuration: Web.configuration(space: Space.firstID))
+        let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: Space.firstID))
         tab.pin = "P"
         XCTAssertFalse(CornerSpeaker.shows(for: tab), "a quiet page")
         tab.noisy = true
@@ -60,7 +60,7 @@ final class PinSpeakerTests: XCTestCase {
         browser.welcoming = false
         browser.folded = false
         let pins = (0..<3).map { i -> Search.Tab in
-            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            let tab = Search.Tab(services: testWindows.pageServices, configuration: testWindows.pageServices.configuration(space: browser.spaceID))
             tab.setAddressOptimistically(URL(string: "about:blank#pin\(i)")!)
             tab.pin = ["M", "Y", "S"][i]
             tab.pinID = UUID()

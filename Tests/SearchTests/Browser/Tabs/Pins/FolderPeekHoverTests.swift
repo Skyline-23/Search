@@ -6,7 +6,7 @@ import XCTest
 /// (FolderPeek.hover): each heading's list comes, whatever becomes of the
 /// one before it.
 @MainActor
-final class FolderPeekHoverTests: XCTestCase {
+final class FolderPeekHoverTests: WindowTestCase {
     private var browser: Browser!
     private var window: NSWindow!
     private var restorePreferences: (() -> Void)?
@@ -22,10 +22,10 @@ final class FolderPeekHoverTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.pinFolderPeek)
         restorePreferences = { (prefs.sidebar, prefs.usesTabGroups, prefs.pinFolderPeek) = previous }
-        browser = Browser(record: WindowRecord())
+        browser = testWindows.makeWindow(record: WindowRecord())
         prefs.sidebar = true
         prefs.usesTabGroups = true
         prefs.pinFolderPeek = true
@@ -58,7 +58,7 @@ final class FolderPeekHoverTests: XCTestCase {
         FolderPeek.testInFront = false
         FolderPeek.testPointer = nil
         browser.closeAll()
-        Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
+        testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
         window.close()
         (browser, window) = (nil, nil)
         groups.removeAll()

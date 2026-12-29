@@ -5,7 +5,7 @@ import XCTest
 
 /// Measure the production icon delivery subscription, with restored pages still asleep.
 @MainActor
-final class IconTimingTests: XCTestCase {
+final class IconTimingTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,9 +17,9 @@ final class IconTimingTests: XCTestCase {
     }
 
     private func measure(_ count: Int, domains: Int) throws -> [Sample] {
-        let browser = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
-        defer { Shared.windows.discard(browser) }
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        testWindows.register(browser)
+        defer { testWindows.discard(browser) }
         let sites = PassthroughSubject<String, Never>()
         let windows = browser.windows
         windows.observeIconSites(sites.eraseToAnyPublisher())
@@ -30,10 +30,10 @@ final class IconTimingTests: XCTestCase {
             let url = try XCTUnwrap(URL(string: "https://\(i.isMultiple(of: 3) ? "www." : "")\(hosts[i % domains])/a/\(i)"))
             tab.restore(url: url, title: "Page \(i)")
         }
-        while browser.tabs.count < row { browser.insert(Tab(space: Space.firstID), at: browser.tabs.count) }
+        while browser.tabs.count < row { browser.insert(Tab(services: testWindows.pageServices, space: Space.firstID), at: browser.tabs.count) }
         for (i, tab) in browser.tabs.enumerated() { try load(tab, at: i) }
         let parked = try (row..<count).map { i -> Tab in
-            let tab = Tab(space: Space.firstID)
+            let tab = Tab(services: testWindows.pageServices, space: Space.firstID)
             try load(tab, at: i)
             return tab
         }

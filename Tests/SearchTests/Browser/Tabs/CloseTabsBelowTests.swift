@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class CloseTabsBelowTests: XCTestCase {
+final class CloseTabsBelowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -293,10 +293,10 @@ final class CloseTabsBelowTests: XCTestCase {
 
     func testClearTakesEveryLooseTabUnlessTurnedOn() {
         TestWorld.enter()
-        let key = "tabs.clearKeepsFront", was = Store.settings.object(forKey: key)
-        Store.settings.removeObject(forKey: key)
-        XCTAssertFalse(Preferences().clearKeepsFront, "off unless turned on")
-        Store.settings.set(was, forKey: key)
+        let key = "tabs.clearKeepsFront", was = testWindows.preferences.store.object(forKey: key)
+        testWindows.preferences.store.removeObject(forKey: key)
+        XCTAssertFalse(reloadedPreferences().clearKeepsFront, "off unless turned on")
+        testWindows.preferences.store.set(was, forKey: key)
         withBrowser(count: 4) { browser, tabs in
             browser.select(tabs[1])
             browser.extendTabSelection(to: tabs[2], modifiers: .command)
@@ -394,7 +394,7 @@ final class CloseTabsBelowTests: XCTestCase {
     private func withBrowser(count: Int = 4, _ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView, prefs.clearKeepsFront)
         defer {

@@ -6,20 +6,20 @@ import XCTest
 /// switch, its line in Settings, which pins count as away, and the row
 /// told when a pin's page moves.
 @MainActor
-final class PinSlashTests: XCTestCase {
+final class PinSlashTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testOffByDefault() {
-        let saved = Store.settings.object(forKey: "pins.slash")
-        defer { Store.settings.set(saved, forKey: "pins.slash") }
-        Store.settings.removeObject(forKey: "pins.slash")
-        XCTAssertFalse(Preferences().pinSlash)
-        XCTAssertNil(Store.settings.object(forKey: "pins.slash"), "nothing written for the default")
-        Preferences().pinSlash = true
-        XCTAssertTrue(Preferences().pinSlash, "turned on, it stays on")
+        let saved = testWindows.preferences.store.object(forKey: "pins.slash")
+        defer { testWindows.preferences.store.set(saved, forKey: "pins.slash") }
+        testWindows.preferences.store.removeObject(forKey: "pins.slash")
+        XCTAssertFalse(reloadedPreferences().pinSlash)
+        XCTAssertNil(testWindows.preferences.store.object(forKey: "pins.slash"), "nothing written for the default")
+        reloadedPreferences().pinSlash = true
+        XCTAssertTrue(reloadedPreferences().pinSlash, "turned on, it stays on")
     }
 
     func testItsRowInSettings() throws {
@@ -33,7 +33,7 @@ final class PinSlashTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "pins.slash" }, words)
         }
         // Rows are what wear it: nothing to switch without them.
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         let before = (prefs.sidebar, prefs.listsPins)
         defer { (prefs.sidebar, prefs.listsPins) = before }
         (prefs.sidebar, prefs.listsPins) = (true, true)
@@ -46,7 +46,7 @@ final class PinSlashTests: XCTestCase {
     /// at, a trailing slash aside; a square, and a tab that is no pin, never.
     func testWhichPinsAreAway() throws {
         let home = try XCTUnwrap(URL(string: "https://example.com/inbox"))
-        let tab = Tab(bench: true)
+        let tab = Tab(services: testWindows.pageServices, bench: true)
         tab.restore(url: try XCTUnwrap(URL(string: "https://example.com/inbox/42")), title: "Forty-two")
         XCTAssertFalse(PinIconHome.wandered(tab), "not a pin")
         tab.pin = "E"
@@ -61,7 +61,7 @@ final class PinSlashTests: XCTestCase {
     /// The home moving is said to the row, which watches nothing else that
     /// Replace Pinned Page with Current URL changes; the same home is not.
     func testAHomeThatMovesIsSaid() throws {
-        let tab = Tab(bench: true)
+        let tab = Tab(services: testWindows.pageServices, bench: true)
         var said = 0
         let watch = tab.objectWillChange.sink { said += 1 }
         defer { watch.cancel() }

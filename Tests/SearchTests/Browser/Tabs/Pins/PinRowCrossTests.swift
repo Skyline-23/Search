@@ -6,19 +6,19 @@ import XCTest
 /// on: with it off, the minus puts the pin down and keeps it, as in Arc,
 /// and a pin already put down has no mark (#1050).
 @MainActor
-final class PinRowCrossTests: XCTestCase {
+final class PinRowCrossTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
     func testOffByDefault() {
-        let saved = Store.settings.object(forKey: "pins.crossDeletes")
-        defer { Store.settings.set(saved, forKey: "pins.crossDeletes") }
-        Store.settings.removeObject(forKey: "pins.crossDeletes")
-        XCTAssertFalse(Preferences().pinCrossDeletes)
-        Preferences().pinCrossDeletes = true
-        XCTAssertTrue(Preferences().pinCrossDeletes)
+        let saved = testWindows.preferences.store.object(forKey: "pins.crossDeletes")
+        defer { testWindows.preferences.store.set(saved, forKey: "pins.crossDeletes") }
+        testWindows.preferences.store.removeObject(forKey: "pins.crossDeletes")
+        XCTAssertFalse(reloadedPreferences().pinCrossDeletes)
+        reloadedPreferences().pinCrossDeletes = true
+        XCTAssertTrue(reloadedPreferences().pinCrossDeletes)
     }
 
     func testTheMarkUnderThePointer() {
@@ -34,7 +34,7 @@ final class PinRowCrossTests: XCTestCase {
 
     func testDeletePinTakesItAwayAndReopenBringsItBack() throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.tabs.last?.restore(url: URL(string: "about:blank#1")!, title: "One")
         browser.newTab()
@@ -62,7 +62,7 @@ final class PinRowCrossTests: XCTestCase {
     func testCloseTabDisabledOnAlreadyAsleepPins() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let savedGoHome = browser.prefs.pinsGoHome
         let savedPeek = browser.prefs.pinsPeek
         browser.prefs.pinsGoHome = false
@@ -72,7 +72,7 @@ final class PinRowCrossTests: XCTestCase {
             browser.prefs.pinsGoHome = savedGoHome
             browser.prefs.pinsPeek = savedPeek
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
 
         browser.tabs.last?.restore(url: URL(string: "https://one.example/")!, title: "One")
@@ -108,7 +108,7 @@ final class PinRowCrossTests: XCTestCase {
     func testCloseTabRespectsPinnedSplitPartnerState() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let savedSplit = browser.prefs.splitView
         let savedGoHome = browser.prefs.pinsGoHome
         let savedPeek = browser.prefs.pinsPeek
@@ -121,7 +121,7 @@ final class PinRowCrossTests: XCTestCase {
             browser.prefs.pinsGoHome = savedGoHome
             browser.prefs.pinsPeek = savedPeek
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: -1), true)
         }
 
         browser.tabs.last?.restore(url: URL(string: "https://left.example/")!, title: "Left")

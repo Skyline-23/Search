@@ -3,7 +3,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class GroupCommandLinksTests: XCTestCase {
+final class GroupCommandLinksTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,7 +12,7 @@ final class GroupCommandLinksTests: XCTestCase {
     private func withPage(_ check: (Browser, Tab) throws -> Void) throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let saved = (prefs.groupsCommandLinks, prefs.usesTabGroups, prefs.lazyTabs, prefs.privateTabsInSeparateWindow)
         prefs.groupsCommandLinks = true
         prefs.usesTabGroups = true
@@ -20,13 +20,13 @@ final class GroupCommandLinksTests: XCTestCase {
         prefs.privateTabsInSeparateWindow = false
         // Group changes save the session immediately. Don't restore a
         // previous test's group or leave ours for the next window.
-        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
-        let browser = Browser(record: WindowRecord(space: Space.firstID))
+        testWindows.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
+        let browser = testWindows.makeWindow(record: WindowRecord(space: Space.firstID))
         browser.welcoming = false
         browser.newsShowing = false
         defer {
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
+            testWindows.sessions.write(browser.spaceID, Session.Shape(tabs: [], active: 0), true)
             (prefs.groupsCommandLinks, prefs.usesTabGroups, prefs.lazyTabs, prefs.privateTabsInSeparateWindow) = saved
         }
         let page = try XCTUnwrap(browser.tabs.last)
@@ -36,14 +36,14 @@ final class GroupCommandLinksTests: XCTestCase {
 
     func testSwitchIsFindableAndOffByDefault() {
         let key = "tabs.groupCommandLinks"
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.removeObject(forKey: key)
-        let prefs = Preferences()
+        let saved = testWindows.preferences.store.object(forKey: key)
+        defer { testWindows.preferences.store.set(saved, forKey: key) }
+        testWindows.preferences.store.removeObject(forKey: key)
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.groupsCommandLinks)
         XCTAssertTrue(SettingsIndex.find("command click").contains { $0.id == key && $0.within == "tabs.newPlace" })
         prefs.groupsCommandLinks = true
-        XCTAssertTrue(Preferences().groupsCommandLinks)
+        XCTAssertTrue(reloadedPreferences().groupsCommandLinks)
     }
 
     func testOneGroupInClickOrderWithoutEditingOrSelecting() throws {

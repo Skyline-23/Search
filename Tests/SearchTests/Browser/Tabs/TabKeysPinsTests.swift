@@ -4,7 +4,7 @@ import XCTest
 
 /// Which pins count for Next Tab, Previous Tab and ⌘1–9 (#1832, #1963).
 @MainActor
-final class TabKeysPinsTests: XCTestCase {
+final class TabKeysPinsTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,27 +12,27 @@ final class TabKeysPinsTests: XCTestCase {
 
     func testPinChoicesShareNumberingAndCycling() {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
-        let pinsBefore = Shared.windows.pins.defs(browser.spaceID)
+        let pinsBefore = testWindows.pins.defs(browser.spaceID)
         let oldPrefs = (prefs.tabKeyPins, prefs.sidebar, prefs.listsPins, prefs.showsTabShortcuts)
         let keys = [TabKeyPins.key, "sidebar", "pins.list", "tabs.shortcuts"]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        let saved = keys.map { ($0, testWindows.preferences.store.object(forKey: $0)) }
         for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
         defer {
-            Shared.windows.pins.set(browser.spaceID, pinsBefore, from: browser)
+            testWindows.pins.set(browser.spaceID, pinsBefore, from: browser)
             browser.closeAll()
             prefs.tabKeyPins = oldPrefs.0
             prefs.sidebar = oldPrefs.1
             prefs.listsPins = oldPrefs.2
             prefs.showsTabShortcuts = oldPrefs.3
-            for (key, value) in saved { Store.settings.set(value, forKey: key) }
+            for (key, value) in saved { testWindows.preferences.store.set(value, forKey: key) }
         }
         prefs.sidebar = true
         prefs.listsPins = true
         prefs.showsTabShortcuts = true
         let pins = (0..<3).map { n -> Tab in
-            let tab = Tab()
+            let tab = Tab(services: testWindows.pageServices)
             tab.pin = "P\(n)"
             tab.home = URL(string: "https://pin\(n).example")
             tab.listed = n != 0
@@ -40,7 +40,7 @@ final class TabKeysPinsTests: XCTestCase {
             return tab
         }
         let loose = (0..<3).map { n -> Tab in
-            let tab = Tab()
+            let tab = Tab(services: testWindows.pageServices)
             tab.setAddressOptimistically(URL(string: "https://tab\(n).example")!)
             return tab
         }
@@ -98,21 +98,21 @@ final class TabKeysPinsTests: XCTestCase {
     }
 
     func testPreviousPinShortcutPreferenceCarriesOver() {
-        let store = Store.settings
+        let store = testWindows.preferences.store
         let keys = [TabKeyPins.key, TabKeyPins.legacyKey]
         let saved = keys.map { ($0, store.object(forKey: $0)) }
         defer { for (key, value) in saved { store.set(value, forKey: key) } }
         keys.forEach(store.removeObject(forKey:))
 
-        XCTAssertEqual(Preferences().tabKeyPins, .all)
+        XCTAssertEqual(reloadedPreferences().tabKeyPins, .all)
         XCTAssertNil(store.object(forKey: TabKeyPins.key), "reading defaults does not write a preference")
         store.set(false, forKey: TabKeyPins.legacyKey)
-        XCTAssertEqual(Preferences().tabKeyPins, .all)
+        XCTAssertEqual(reloadedPreferences().tabKeyPins, .all)
         store.set(true, forKey: TabKeyPins.legacyKey)
-        XCTAssertEqual(Preferences().tabKeyPins, .none)
+        XCTAssertEqual(reloadedPreferences().tabKeyPins, .none)
 
-        let prefs = Preferences()
+        let prefs = reloadedPreferences()
         prefs.tabKeyPins = .squares
-        XCTAssertEqual(Preferences().tabKeyPins, .squares, "a new choice takes priority over the old switch")
+        XCTAssertEqual(reloadedPreferences().tabKeyPins, .squares, "a new choice takes priority over the old switch")
     }
 }

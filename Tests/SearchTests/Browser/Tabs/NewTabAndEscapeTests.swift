@@ -7,7 +7,7 @@ import XCTest
 /// Settings › Keyboard & Mouse › Escape stops a page that is loading (#1950;
 /// idea 1636). No window is shown.
 @MainActor
-final class NewTabAndEscapeTests: XCTestCase {
+final class NewTabAndEscapeTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,13 +15,13 @@ final class NewTabAndEscapeTests: XCTestCase {
 
     private func window(everyTime: Bool = false, escapeStops: Bool = false) -> (Browser, () -> Void) {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.newTabEveryTime, prefs.escapeStopsLoading, prefs.floatingNewTab, prefs.newTabsArePrivate)
         prefs.newTabEveryTime = everyTime
         prefs.escapeStopsLoading = escapeStops
         prefs.floatingNewTab = false
         prefs.newTabsArePrivate = false
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         return (browser, {
@@ -33,9 +33,9 @@ final class NewTabAndEscapeTests: XCTestCase {
     private var blanks: (Browser) -> [Tab] { { $0.tabs.filter { $0.pin == nil && $0.isBlank } } }
 
     func testBothSwitchesAreOffByDefault() {
-        Store.settings.removeObject(forKey: "tabs.newEveryTime")
-        Store.settings.removeObject(forKey: "keys.escapeStops")
-        let prefs = Preferences()
+        testWindows.preferences.store.removeObject(forKey: "tabs.newEveryTime")
+        testWindows.preferences.store.removeObject(forKey: "keys.escapeStops")
+        let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.newTabEveryTime)
         XCTAssertFalse(prefs.escapeStopsLoading)
     }
@@ -112,7 +112,7 @@ final class NewTabAndEscapeTests: XCTestCase {
         while !tab.loading, Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         try XCTSkipUnless(tab.loading, "the page never started loading here")
         XCTAssertFalse(browser.escapeStops(), "off: Escape is the page's")
-        Shared.prefs.escapeStopsLoading = true
+        testWindows.preferences.escapeStopsLoading = true
         XCTAssertTrue(browser.escapeStops(), "on: Escape is taken to stop the page")
         // That the page really stops, through the key itself, is
         // Tests/escape_stops.py's: a windowless page here goes on loading.

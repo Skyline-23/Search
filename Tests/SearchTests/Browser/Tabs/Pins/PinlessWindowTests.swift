@@ -5,7 +5,7 @@ import XCTest
 /// #2627: a window that leaves its pins out (Pinless.swift). The pins stay in
 /// its row; only drawing, the number keys and the menus pass them by.
 @MainActor
-final class PinlessWindowTests: XCTestCase {
+final class PinlessWindowTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -17,8 +17,8 @@ final class PinlessWindowTests: XCTestCase {
             let saved = prefs.tabsOutPinless
             defer { prefs.tabsOutPinless = saved }
             prefs.tabsOutPinless = false
-            Store.settings.removeObject(forKey: "tabs.outPinless")
-            XCTAssertFalse(Preferences().tabsOutPinless, "off unless turned on")
+            testWindows.preferences.store.removeObject(forKey: "tabs.outPinless")
+            XCTAssertFalse(reloadedPreferences().tabsOutPinless, "off unless turned on")
             XCTAssertFalse(browser.offersPinless, "nobody who never turned it on sees Hide Pins")
             XCTAssertFalse(browser.newWindowRecord().pinless == true, "a dragged-out window keeps its pins with the switch off")
             prefs.tabsOutPinless = true
@@ -65,7 +65,7 @@ final class PinlessWindowTests: XCTestCase {
     private func withPinsAndOneTab(_ body: (Browser, [Tab], Tab) throws -> Void) throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         defer {
             browser.pinless = false
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }

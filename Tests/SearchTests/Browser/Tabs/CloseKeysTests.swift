@@ -4,7 +4,7 @@ import XCTest
 
 /// The opt-in settings for ⌘W, exercised through Close Tab.
 @MainActor
-final class CloseKeysTests: XCTestCase {
+final class CloseKeysTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,13 +15,13 @@ final class CloseKeysTests: XCTestCase {
 
     override func setUp() {
         _ = NSApplication.shared
-        profile = Profiles.shared.add(named: "Close Keys")
-        browser = Browser(record: WindowRecord(space: profile.home))
+        profile = testWindows.directory.profiles.add(named: "Close Keys")
+        browser = testWindows.makeWindow(record: WindowRecord(space: profile.home))
     }
 
     override func tearDown() {
         for key in ["tabs.closeWindowWithPage", "tabs.closeUnderField", "tabs.keepWindow", "tabs.closeGroupedTabs"] {
-            Store.settings.removeObject(forKey: key)
+            testWindows.preferences.store.removeObject(forKey: key)
         }
         browser.prefs.closesWindowWithLastPage = false
         browser.prefs.keepWindowAfterLast = false
@@ -29,12 +29,12 @@ final class CloseKeysTests: XCTestCase {
         browser.prefs.closesGroupedTabs = false
         browser.closeAll()
         browser = nil
-        Profiles.shared.delete(profile.id)
+        testWindows.directory.profiles.delete(profile.id)
         profile = nil
     }
 
     private func page(_ n: Int) -> Tab {
-        let tab = Tab()
+        let tab = Tab(services: testWindows.pageServices)
         tab.setAddressOptimistically(URL(string: "https://page\(n).example/tab")!)
         browser.insert(tab, at: browser.tabs.count)
         return tab
@@ -65,7 +65,7 @@ final class CloseKeysTests: XCTestCase {
         XCTAssertFalse(browser.prefs.keepWindowAfterLast)
 
         // A pin beside it: nothing changes.
-        let pin = Tab()
+        let pin = Tab(services: testWindows.pageServices)
         pin.pin = "P"
         pin.home = URL(string: "https://pin.example")
         browser.insert(pin, at: 0)
@@ -116,7 +116,7 @@ final class CloseKeysTests: XCTestCase {
         browser.spaces = [Space(id: browser.spaceID, name: "First", colour: 1), Space(id: UUID(), name: "Second", colour: 2)]
         browser.prefs.closesWindowWithLastPage = true
         let only = page(1)
-        let pin = Tab()
+        let pin = Tab(services: testWindows.pageServices)
         pin.pin = "P"
         pin.home = URL(string: "https://pin.example")
         browser.insert(pin, at: 0)

@@ -20,14 +20,6 @@ final class PinDragTests: XCTestCase {
     }
 
     /// This run's world is its own (by pid): gone with it.
-    override class func tearDown() {
-        if let world = Store.world, world.hasPrefix("pin-drag-") {
-            try? FileManager.default.removeItem(at: Store.folder)
-            UserDefaults.standard.removePersistentDomain(forName: "com.officecommun.search.test.\(world)")
-        }
-        super.tearDown()
-    }
-
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         // Pins are kept for the space in every window (Pins.swift): put

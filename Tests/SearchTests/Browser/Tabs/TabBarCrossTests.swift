@@ -10,7 +10,7 @@ import XCTest
 /// cross there at once took the second click of a double-click. Drawn in a
 /// borderless window far off every screen, never activated.
 @MainActor
-final class TabBarCrossTests: XCTestCase {
+final class TabBarCrossTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -46,10 +46,10 @@ final class TabBarCrossTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins)
         restore = { (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins) = before }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
@@ -101,10 +101,10 @@ final class TabBarCrossTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let before = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins)
         restore = { (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins) = before }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false

@@ -10,7 +10,7 @@ import XCTest
 /// NSHostingView that is never put in a window, and its thin full-width
 /// lines counted. SEARCH_DIVIDER_PNG=<folder> keeps the pictures.
 @MainActor
-final class SideDividerTests: XCTestCase {
+final class SideDividerTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var restorePreferences: (() -> Void)?
 
@@ -130,7 +130,7 @@ final class SideDividerTests: XCTestCase {
 
     private func makeBrowser(marks: Bool, groups: Bool, folder: Bool) -> Browser {
         _ = NSApplication.shared
-        let prefs = Shared.prefs
+        let prefs = testWindows.preferences
         let previous = (prefs.sidebar, prefs.sideIcons, prefs.sidePosition, prefs.usesTabGroups, prefs.listsPins, prefs.usesSpaces,
                         prefs.sharesPins, prefs.bookmarksBar, prefs.bookmarksInSidebar, prefs.pinFolders)
         restorePreferences = {
@@ -142,7 +142,7 @@ final class SideDividerTests: XCTestCase {
         where name.hasPrefix("session") && name.hasSuffix(".json") {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.tabsLayout = .left
         browser.prefs.usesTabGroups = groups
