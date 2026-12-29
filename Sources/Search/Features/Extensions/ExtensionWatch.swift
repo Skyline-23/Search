@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 // Tab group and idle events, told as they happen.
@@ -22,6 +23,26 @@ import WebKit
 // answer to a hello, "listening", is sent every time, and what the shim
 // may have missed is sent again with it.
 
+/// WebKit owns the inbound callbacks. Outbound events are delivered only
+/// to a connected port and can be tested without starting a worker.
+@MainActor
+protocol ExtensionEventPort: AnyObject {
+    var isDisconnected: Bool { get }
+    func deliver(_ event: [String: Any])
+    func stopListening()
+}
+
+@available(macOS 15.4, *)
+extension WKWebExtension.MessagePort: ExtensionEventPort {
+    func deliver(_ event: [String: Any]) { sendMessage(event, completionHandler: nil) }
+
+    func stopListening() {
+        messageHandler = nil
+        disconnectHandler = nil
+        if !isDisconnected { disconnect() }
+    }
+}
+
 /// One listening context: how to speak to it, and whether it can still hear.
 @MainActor
 final class ExtensionEar {
@@ -29,20 +50,25 @@ final class ExtensionEar {
     /// A worker's ear goes when the worker does, which WebKit doesn't always say.
     var worker = false
     weak var groups: GroupWatch?
-    let say: ([String: Any]) -> Void
-    let hears: () -> Bool
-    let close: () -> Void
+    let port: any ExtensionEventPort
     /// Idle only: how long the Mac must be quiet to be idle for this context,
     /// and the state it was last told (the shim starts from "active").
     var threshold: TimeInterval = 60
     var told = "active"
 
-    init(extensionID: String, say: @escaping ([String: Any]) -> Void, hears: @escaping () -> Bool, close: @escaping () -> Void = {}) {
+    init(extensionID: String, port: any ExtensionEventPort) {
         self.extensionID = extensionID
-        self.say = say
-        self.hears = hears
-        self.close = close
+        self.port = port
     }
+
+    func say(_ event: [String: Any]) {
+        if !port.isDisconnected { port.deliver(event) }
+    }
+}
+
+@MainActor
+protocol ExtensionGroups: AnyObject {
+    func visibleGroups() -> Set<GroupWatch.Shape>
 }
 
 /// Says "changed" to every listening context when the groups an extension is
@@ -57,23 +83,23 @@ final class GroupWatch {
         let collapsed: Bool
     }
 
-    private let read: () -> Set<Shape>
-    private let soon: (@escaping () -> Void) -> Void
+    private weak var source: (any ExtensionGroups)?
+    private let turn: AnyPublisher<Void, Never>
     private var ears: [ExtensionEar] = []
     private var last: Set<Shape> = []
-    private var settling = false
+    private var settling: AnyCancellable?
 
-    init(read: @escaping () -> Set<Shape>, soon: @escaping (@escaping () -> Void) -> Void) {
-        self.read = read
-        self.soon = soon
+    init(source: any ExtensionGroups, turn: AnyPublisher<Void, Never>) {
+        self.source = source
+        self.turn = turn
     }
 
     var isListened: Bool { !ears.isEmpty }
 
     func add(_ ear: ExtensionEar) {
-        ears.removeAll { !$0.hears() }
+        ears.removeAll { $0.port.isDisconnected }
         guard !ears.contains(where: { $0 === ear }) else { return }
-        if ears.isEmpty { last = read() }
+        if ears.isEmpty { last = source?.visibleGroups() ?? [] }
         ears.append(ear)
     }
 
@@ -87,20 +113,27 @@ final class GroupWatch {
     /// it is, and several changes at once (a group closed with its tabs) are
     /// one look.
     func changed() {
-        guard !ears.isEmpty, !settling else { return }
-        settling = true
-        soon { [weak self] in self?.settle() }
+        guard !ears.isEmpty, settling == nil else { return }
+        settling = turn.prefix(1).sink { [weak self] in self?.settle() }
     }
 
     private func settle() {
-        settling = false
-        ears.removeAll { !$0.hears() }
-        guard !ears.isEmpty else { return }
-        let now = read()
+        settling = nil
+        ears.removeAll { $0.port.isDisconnected }
+        guard !ears.isEmpty, let now = source?.visibleGroups() else { return }
         guard now != last else { return }
         last = now
         for ear in ears { ear.say(["changed": true]) }
     }
+}
+
+/// Signals and timer ticks arrive on the main thread. Reading the current
+/// state on demand avoids polling a machine with no listening extensions.
+@MainActor
+protocol IdleSource {
+    var reading: IdleWatch.Reading { get }
+    var signals: AnyPublisher<Void, Never> { get }
+    func tick(after delay: TimeInterval) -> AnyPublisher<Void, Never>
 }
 
 /// Tells each listening context when the Mac becomes idle, locked or active
@@ -112,26 +145,17 @@ final class IdleWatch {
         var quiet: TimeInterval
     }
 
-    private let read: () -> Reading
-    private let after: (TimeInterval, @escaping () -> Void) -> () -> Void
-    private let signals: (@escaping () -> Void) -> () -> Void
+    private let source: any IdleSource
     private var ears: [ExtensionEar] = []
-    private var cancelCheck: (() -> Void)?
-    private var stopSignals: (() -> Void)?
+    private var timer: AnyCancellable?
+    private var changes: AnyCancellable?
 
-    /// `after` runs the closure once, later, and gives back a way to cancel
-    /// it; `signals` calls it whenever the Mac locks or unlocks, and gives
-    /// back a way to stop.
-    init(read: @escaping () -> Reading,
-         after: @escaping (TimeInterval, @escaping () -> Void) -> () -> Void,
-         signals: @escaping (@escaping () -> Void) -> () -> Void) {
-        self.read = read
-        self.after = after
-        self.signals = signals
-    }
+    init(source: any IdleSource) { self.source = source }
 
     /// Whether anything is scheduled or observed: never, with nobody listening.
-    var isRunning: Bool { cancelCheck != nil || stopSignals != nil }
+    var isRunning: Bool { timer != nil || changes != nil }
+
+    func state(threshold: TimeInterval) -> String { Self.state(source.reading, threshold: threshold) }
 
     /// The state chrome.idle reports for a reading: locked beats idle.
     nonisolated static func state(_ reading: Reading, threshold: TimeInterval) -> String {
@@ -157,7 +181,7 @@ final class IdleWatch {
     func add(_ ear: ExtensionEar, threshold: TimeInterval) {
         ear.threshold = threshold
         if !ears.contains(where: { $0 === ear }) { ears.append(ear) }
-        if stopSignals == nil { stopSignals = signals { [weak self] in self?.check() } }
+        if changes == nil { changes = source.signals.sink { [weak self] in self?.check() } }
         check()
     }
 
@@ -167,18 +191,15 @@ final class IdleWatch {
     }
 
     private func stop() {
-        cancelCheck?()
-        cancelCheck = nil
-        stopSignals?()
-        stopSignals = nil
+        timer = nil
+        changes = nil
     }
 
     func check() {
-        cancelCheck?()
-        cancelCheck = nil
-        ears.removeAll { !$0.hears() }
+        timer = nil
+        ears.removeAll { $0.port.isDisconnected }
         guard !ears.isEmpty else { stop(); return }
-        let reading = read()
+        let reading = source.reading
         var next = TimeInterval.infinity
         for ear in ears {
             let state = Self.state(reading, threshold: ear.threshold)
@@ -188,35 +209,31 @@ final class IdleWatch {
             }
             next = min(next, Self.wait(after: state, quiet: reading.quiet, threshold: ear.threshold))
         }
-        cancelCheck = after(next) { [weak self] in self?.check() }
+        guard !ears.isEmpty else { return }
+        timer = source.tick(after: next).prefix(1).sink { [weak self] in self?.check() }
     }
 }
 
-@available(macOS 15.4, *)
 @MainActor
-enum ExtensionWatch {
-    static let groupsPort = ExtensionShims.application + ".groups"
-    static let idlePort = ExtensionShims.application + ".idle"
+struct SystemIdleSource: IdleSource {
+    var reading: IdleWatch.Reading {
+        IdleWatch.Reading(locked: Self.screenLocked, quiet: Self.quietSeconds)
+    }
 
-    static let idle = IdleWatch(
-        read: { IdleWatch.Reading(locked: screenLocked, quiet: quietSeconds) },
-        after: { delay, work in
-            let timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
-                MainActor.assumeIsolated { work() }
-            }
-            // Nothing here is urgent: the system may fire it with other wakes.
-            timer.tolerance = min(delay / 4, 5)
-            return { timer.invalidate() }
-        },
-        signals: { work in
-            let center = DistributedNotificationCenter.default()
-            let tokens = ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"].map { name in
-                center.addObserver(forName: NSNotification.Name(name), object: nil, queue: .main) { _ in
-                    MainActor.assumeIsolated { work() }
-                }
-            }
-            return { tokens.forEach { center.removeObserver($0) } }
-        })
+    var signals: AnyPublisher<Void, Never> {
+        let center = DistributedNotificationCenter.default()
+        return center.publisher(for: Notification.Name("com.apple.screenIsLocked"))
+            .merge(with: center.publisher(for: Notification.Name("com.apple.screenIsUnlocked")))
+            .receive(on: DispatchQueue.main)
+            .map { _ in () }
+            .eraseToAnyPublisher()
+    }
+
+    func tick(after delay: TimeInterval) -> AnyPublisher<Void, Never> {
+        // Nothing here is urgent. Let the system group this with other wakes.
+        Timer.publish(every: delay, tolerance: min(delay / 4, 5), on: .main, in: .default)
+            .autoconnect().map { _ in () }.eraseToAnyPublisher()
+    }
 
     static var screenLocked: Bool {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
@@ -228,44 +245,48 @@ enum ExtensionWatch {
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
     }
 
-    /// What `chrome.idle.queryState` answers.
-    static func idleState(threshold: TimeInterval) -> String {
-        IdleWatch.state(IdleWatch.Reading(locked: screenLocked, quiet: quietSeconds), threshold: threshold)
-    }
+}
+
+/// All extension profiles in a registry share one idle clock. A second
+/// registry has a different set of open ports and separate subscriptions.
+@MainActor
+final class ExtensionWatch {
+    @available(macOS 15.4, *)
+    static let groupsPort = ExtensionShims.application + ".groups"
+    @available(macOS 15.4, *)
+    static let idlePort = ExtensionShims.application + ".idle"
+
+    let idle: IdleWatch
+
+    init(activity: any IdleSource) { idle = IdleWatch(source: activity) }
 
     /// Held from a port's opening until either end lets go.
-    private static var open: [ObjectIdentifier: ExtensionEar] = [:]
+    private var open: [ObjectIdentifier: ExtensionEar] = [:]
 
     /// What is being watched for extensions, for the bench: nothing, with
     /// none listening.
-    static func status(in groups: GroupWatch) -> [String: Any] {
+    func status(in groups: GroupWatch) -> [String: Any] {
         ["groups": groups.isListened, "idle": idle.isRunning, "ports": open.count]
     }
 
     /// A port the shim opened to hear of groups or of idleness. Only to an
     /// extension that asked for the permission, as for the calls the shim
     /// makes: what it is told here is no more than it could ask.
-    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext, owner: Extensions) throws {
+    @available(macOS 15.4, *)
+    func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext, owner: Extensions) throws {
         let id = context.uniqueIdentifier
-        let forIdle = port.applicationIdentifier == idlePort
+        let forIdle = port.applicationIdentifier == Self.idlePort
         let permission = forIdle ? "idle" : "tabGroups"
         guard ExtensionShims.allowed(id, context: context).contains(permission) else {
             throw ExtensionShims.Unsupported(what: "The extension never asked for \u{201C}\(permission)\u{201D}")
         }
         sweep()
-        let ear = ExtensionEar(
-            extensionID: owner.scoped(id),
-            say: { message in if !port.isDisconnected { port.sendMessage(message, completionHandler: nil) } },
-            hears: { !port.isDisconnected },
-            close: {
-                port.messageHandler = nil
-                port.disconnectHandler = nil
-                if !port.isDisconnected { port.disconnect() }
-            })
+        let ear = ExtensionEar(extensionID: owner.scoped(id), port: port)
         if !forIdle { ear.groups = owner.groupWatch }
         open[ObjectIdentifier(ear)] = ear
-        port.messageHandler = { message, _ in
+        port.messageHandler = { [weak self, weak ear] message, _ in
             MainActor.assumeIsolated {
+                guard let self, let ear else { return }
                 guard let hello = message as? [String: Any], hello["listen"] as? Bool == true else { return }
                 ear.worker = hello["worker"] as? Bool == true
                 ear.say(["listening": true])
@@ -273,36 +294,37 @@ enum ExtensionWatch {
                     // What it has missed is said again: it starts from active.
                     ear.told = "active"
                     let every = (hello["every"] as? NSNumber)?.doubleValue ?? 60
-                    idle.add(ear, threshold: every.isFinite ? max(15, every) : 60)
+                    self.idle.add(ear, threshold: every.isFinite ? max(15, every) : 60)
                 } else {
                     ear.groups?.add(ear)
                 }
             }
         }
-        port.disconnectHandler = { _ in
-            MainActor.assumeIsolated { release(ear) }
+        port.disconnectHandler = { [weak self, weak ear] _ in
+            MainActor.assumeIsolated {
+                if let ear { self?.release(ear) }
+            }
         }
         ear.say(["ready": true])
     }
 
-    /// Its port's handlers hold the ear and the ear holds the port: both
-    /// are let go together.
-    private static func release(_ ear: ExtensionEar) {
+    /// End subscriptions before closing the port, including on worker restart.
+    private func release(_ ear: ExtensionEar) {
         ear.groups?.remove(ear)
         idle.remove(ear)
         open[ObjectIdentifier(ear)] = nil
-        ear.close()
+        ear.port.stopListening()
     }
 
     /// Ports WebKit has let go without a word.
-    private static func sweep() {
-        for ear in open.values where !ear.hears() { release(ear) }
+    private func sweep() {
+        for ear in open.values where ear.port.isDisconnected { release(ear) }
     }
 
     /// A worker's ports go with it, and WebKit doesn't always say so (see
     /// ExtensionNative.stopWorkerHosts): as an extension's worker starts
     /// again, the ears its last worker opened are let go.
-    static func workerGone(of extensionID: String) {
+    func workerGone(of extensionID: String) {
         for ear in open.values where ear.worker && ear.extensionID == extensionID { release(ear) }
     }
 }

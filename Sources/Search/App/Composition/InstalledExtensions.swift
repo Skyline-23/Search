@@ -4,6 +4,7 @@ import WebKit
 @MainActor
 final class InstalledExtensions: ExtensionStorage {
     let startsAutomatically = true
+    let activity: any IdleSource = SystemIdleSource()
     private let settings: UserDefaults
 
     init(settings: UserDefaults) { self.settings = settings }

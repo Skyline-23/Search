@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 @testable import Search
 
@@ -6,6 +7,7 @@ import WebKit
 @MainActor
 final class TestExtensions: ExtensionStorage {
     let startsAutomatically = false
+    let activity: any IdleSource = QuietDesktop()
     private let folder: URL
     private let settings: UserDefaults
     private var domains = [UUID: String]()
@@ -52,4 +54,11 @@ extension WindowTestCase {
     @MainActor var testExtensions: Extensions {
         testWindows.pageServices.extensions.owner(for: Profile.personalID)
     }
+}
+
+@MainActor
+private struct QuietDesktop: IdleSource {
+    var reading: IdleWatch.Reading { .init(locked: false, quiet: 0) }
+    var signals: AnyPublisher<Void, Never> { Empty(completeImmediately: false).eraseToAnyPublisher() }
+    func tick(after delay: TimeInterval) -> AnyPublisher<Void, Never> { signals }
 }

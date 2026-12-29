@@ -112,14 +112,9 @@ final class Extensions: NSObject, ObservableObject {
     let defaults: UserDefaults
     let recovery = ExtensionWorkerRecovery()
     let takenBack = ExtensionTakenBack()
+    let watch: ExtensionWatch
     // A group change should only wake workers that can see that group.
-    lazy var groupWatch = GroupWatch(
-        read: { [weak self] in
-            Set((self?.browsers ?? []).flatMap(ExtensionShims.listedGroups).map {
-                GroupWatch.Shape(id: $0.id, name: $0.name, collapsed: $0.collapsed)
-            })
-        },
-        soon: { work in DispatchQueue.main.async { MainActor.assumeIsolated { work() } } })
+    lazy var groupWatch = GroupWatch(source: self, turn: Just(()).receive(on: DispatchQueue.main).eraseToAnyPublisher())
     var askedDownloads: [URL: String] = [:]
     var ownDownloads: [String: Set<String>] = [:]
     private var startWhenShown: AnyCancellable?
@@ -280,7 +275,9 @@ final class Extensions: NSObject, ObservableObject {
 
     private static let registerScheme: Void = WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
 
-    init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory, storage: any ExtensionStorage, separate: Bool) {
+    init(profile: UUID, windows: Browsers?, profiles: ProfileDirectory,
+         storage: any ExtensionStorage, separate: Bool, watch: ExtensionWatch) {
+        self.watch = watch
         _ = Self.registerScheme
         self.profile = profile
         registry = windows
@@ -2984,7 +2981,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             return
         }
         if port.applicationIdentifier == ExtensionWatch.groupsPort || port.applicationIdentifier == ExtensionWatch.idlePort {
-            try ExtensionWatch.connect(port, from: extensionContext, owner: self)
+            try watch.connect(port, from: extensionContext, owner: self)
             return
         }
         if port.applicationIdentifier == ExtensionProxyAuth.name {
@@ -3790,4 +3787,13 @@ private final class HiddenPage: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(true) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(false) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(false) }
+}
+
+@available(macOS 15.4, *)
+extension Extensions: ExtensionGroups {
+    func visibleGroups() -> Set<GroupWatch.Shape> {
+        Set(browsers.flatMap(ExtensionShims.listedGroups).map {
+            GroupWatch.Shape(id: $0.id, name: $0.name, collapsed: $0.collapsed)
+        })
+    }
 }

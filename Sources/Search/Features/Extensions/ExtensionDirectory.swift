@@ -6,6 +6,7 @@ import WebKit
 @MainActor
 protocol ExtensionStorage: AnyObject {
     var startsAutomatically: Bool { get }
+    var activity: any IdleSource { get }
     func directory(for profile: UUID) -> URL
     func preferences(for profile: UUID) -> UserDefaults
     @available(macOS 15.4, *)
@@ -24,6 +25,7 @@ final class ExtensionDirectory {
     private weak var windows: Browsers?
     private let profiles: ProfileDirectory
     private let storage: any ExtensionStorage
+    private let watch: ExtensionWatch
     let separate: Bool
 
     // Search also runs on macOS 14. The controller class is only available
@@ -34,6 +36,7 @@ final class ExtensionDirectory {
         self.windows = windows
         self.profiles = profiles
         self.storage = storage
+        watch = ExtensionWatch(activity: storage.activity)
         self.separate = separate
     }
 
@@ -41,7 +44,8 @@ final class ExtensionDirectory {
     func owner(for profile: UUID) -> Extensions {
         let id = separate ? profile : Profile.personalID
         if let owner = owners[id] as? Extensions { return owner }
-        let owner = Extensions(profile: id, windows: windows, profiles: profiles, storage: storage, separate: separate)
+        let owner = Extensions(profile: id, windows: windows, profiles: profiles,
+                               storage: storage, separate: separate, watch: watch)
         owners[id] = owner
         return owner
     }

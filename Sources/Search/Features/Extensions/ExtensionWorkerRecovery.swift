@@ -134,7 +134,7 @@ final class ExtensionWorkerRecovery {
         // The worker before this one is gone, and its hosts with it.
         let scope = Extensions.owner(of: context)?.scoped(id) ?? id
         ExtensionNative.stopWorkerHosts(of: scope)
-        ExtensionWatch.workerGone(of: scope)
+        Extensions.owner(of: context)?.watch.workerGone(of: scope)
         ExtensionProxyAuth.workerGone(of: scope)
         createdWorker(id, lifetime: background.lifetime)
     }

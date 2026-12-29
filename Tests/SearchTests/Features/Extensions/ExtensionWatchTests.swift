@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -7,10 +8,21 @@ import XCTest
 @MainActor
 final class ExtensionWatchTests: XCTestCase {
     /// A context to speak to, and what it was told.
-    @MainActor private final class Context {
+    @MainActor private final class Port: ExtensionEventPort {
         var told: [[String: Any]] = []
-        var alive = true
-        lazy var ear = ExtensionEar(extensionID: "test", say: { [unowned self] in told.append($0) }, hears: { [unowned self] in alive })
+        var isDisconnected = false
+        func deliver(_ event: [String: Any]) { told.append(event) }
+        func stopListening() { isDisconnected = true }
+    }
+
+    @MainActor private final class Context {
+        let port = Port()
+        var told: [[String: Any]] { port.told }
+        var alive: Bool {
+            get { !port.isDisconnected }
+            set { port.isDisconnected = !newValue }
+        }
+        lazy var ear = ExtensionEar(extensionID: "test", port: port)
     }
 
     // MARK: groups
@@ -19,19 +31,33 @@ final class ExtensionWatchTests: XCTestCase {
         GroupWatch.Shape(id: UUID(uuid: (UInt8(id), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), name: name, collapsed: collapsed)
     }
 
-    @MainActor private final class Groups {
+    @MainActor private final class Groups: ExtensionGroups {
         var now: Set<GroupWatch.Shape> = []
         var reads = 0
-        var deferred: [() -> Void] = []
-        lazy var watch = GroupWatch(read: { [unowned self] in reads += 1; return now }, soon: { [unowned self] in deferred.append($0) })
-        func run() { let work = deferred; deferred = []; work.forEach { $0() } }
+        var deferred = 0
+        let turns = PassthroughSubject<Void, Never>()
+        lazy var watch = GroupWatch(
+            source: self,
+            turn: turns.handleEvents(receiveSubscription: { [weak self] _ in self?.deferred += 1 })
+                .eraseToAnyPublisher()
+        )
+
+        func visibleGroups() -> Set<GroupWatch.Shape> {
+            reads += 1
+            return now
+        }
+
+        func run() {
+            deferred = 0
+            turns.send()
+        }
     }
 
     func testGroupsAreNeitherReadNorScheduledWhileNobodyListens() {
         let groups = Groups()
         for _ in 0..<5 { groups.watch.changed() }
         XCTAssertEqual(groups.reads, 0)
-        XCTAssertTrue(groups.deferred.isEmpty)
+        XCTAssertEqual(groups.deferred, 0)
         XCTAssertFalse(groups.watch.isListened)
     }
 
@@ -45,7 +71,7 @@ final class ExtensionWatchTests: XCTestCase {
 
         groups.now = [shape(1, "Later"), shape(2, "Work")]
         for _ in 0..<4 { groups.watch.changed() }
-        XCTAssertEqual(groups.deferred.count, 1, "several changes at once are one look")
+        XCTAssertEqual(groups.deferred, 1, "several changes at once are one look")
         XCTAssertTrue(first.told.isEmpty, "nothing is said before the change has been made")
         groups.run()
         XCTAssertEqual(groups.reads, 2)
@@ -87,45 +113,57 @@ final class ExtensionWatchTests: XCTestCase {
         XCTAssertFalse(groups.watch.isListened)
         let reads = groups.reads
         groups.watch.changed()
-        XCTAssertTrue(groups.deferred.isEmpty)
+        XCTAssertEqual(groups.deferred, 0)
         XCTAssertEqual(groups.reads, reads)
     }
 
     // MARK: idle
 
     /// A clock that never ticks by itself: what was scheduled and cancelled.
-    @MainActor private final class Idle {
+    @MainActor private final class Idle: IdleSource {
+        final class Tick {
+            let delay: TimeInterval
+            let fire = PassthroughSubject<Void, Never>()
+            var cancelled = false
+            init(_ delay: TimeInterval) { self.delay = delay }
+        }
+
         var reading = IdleWatch.Reading(locked: false, quiet: 0)
-        var scheduled: [(delay: TimeInterval, work: () -> Void, cancelled: Bool)] = []
+        let changes = PassthroughSubject<Void, Never>()
+        var scheduled: [Tick] = []
         var observing = 0
         var stoppedObserving = 0
-        lazy var watch = IdleWatch(
-            read: { [unowned self] in reading },
-            after: { [unowned self] delay, work in
-                scheduled.append((delay, work, false))
-                let index = scheduled.count - 1
-                return { [unowned self] in scheduled[index].cancelled = true }
-            },
-            signals: { [unowned self] _ in
-                observing += 1
-                return { [unowned self] in stoppedObserving += 1 }
-            })
-        var pending: [(delay: TimeInterval, work: () -> Void, cancelled: Bool)] { scheduled.filter { !$0.cancelled } }
-        /// Time passes to the next look, which is made.
-        func tick() { pending.last?.work() }
+        var signals: AnyPublisher<Void, Never> {
+            changes.handleEvents(
+                receiveSubscription: { [weak self] _ in self?.observing += 1 },
+                receiveCancel: { [weak self] in self?.stoppedObserving += 1 }
+            ).eraseToAnyPublisher()
+        }
+
+        func tick(after delay: TimeInterval) -> AnyPublisher<Void, Never> {
+            let tick = Tick(delay)
+            scheduled.append(tick)
+            return tick.fire.handleEvents(receiveCancel: { [weak tick] in tick?.cancelled = true })
+                .eraseToAnyPublisher()
+        }
+
+        var pending: [Tick] { scheduled.filter { !$0.cancelled } }
+        func tick() { pending.last?.fire.send() }
     }
 
     func testNothingIsScheduledOrObservedForIdlenessWhileNobodyListens() {
         let idle = Idle()
-        XCTAssertFalse(idle.watch.isRunning)
+        let watch = IdleWatch(source: idle)
+        XCTAssertFalse(watch.isRunning)
         XCTAssertTrue(idle.scheduled.isEmpty)
         XCTAssertEqual(idle.observing, 0)
     }
 
     func testIdleIsLookedForWhenItCouldBeginNotEveryFifteenSeconds() {
         let idle = Idle(), context = Context()
+        let watch = IdleWatch(source: idle)
         idle.reading = .init(locked: false, quiet: 10)
-        idle.watch.add(context.ear, threshold: 60)
+        watch.add(context.ear, threshold: 60)
         XCTAssertTrue(context.told.isEmpty, "active, as the shim begins")
         XCTAssertEqual(idle.pending.count, 1, "one look, not a timer that repeats")
         XCTAssertEqual(idle.pending.first?.delay, 51, "the 50 s still to go, and a second over")
@@ -140,8 +178,9 @@ final class ExtensionWatchTests: XCTestCase {
 
     func testSomeoneWhoWasActiveInTheMeantimePutsTheLookOff() {
         let idle = Idle(), context = Context()
+        let watch = IdleWatch(source: idle)
         idle.reading = .init(locked: false, quiet: 10)
-        idle.watch.add(context.ear, threshold: 60)
+        watch.add(context.ear, threshold: 60)
         idle.reading = .init(locked: false, quiet: 2)
         idle.tick()
         XCTAssertTrue(context.told.isEmpty)
@@ -150,22 +189,24 @@ final class ExtensionWatchTests: XCTestCase {
 
     func testLockingIsToldAtOnceAndWaitsForTheUnlock() {
         let idle = Idle(), context = Context()
-        idle.watch.add(context.ear, threshold: 60)
+        let watch = IdleWatch(source: idle)
+        watch.add(context.ear, threshold: 60)
         idle.reading = .init(locked: true, quiet: 3)
-        idle.watch.check()
+        idle.changes.send()
         XCTAssertEqual(context.told.map { $0["state"] as? String }, ["locked"])
         XCTAssertEqual(idle.pending.count, 1)
         XCTAssertGreaterThanOrEqual(idle.pending.first?.delay ?? 0, 60, "no quick look while locked")
         idle.reading = .init(locked: false, quiet: 1)
-        idle.watch.check()
+        idle.changes.send()
         XCTAssertEqual(context.told.map { $0["state"] as? String }, ["locked", "active"])
     }
 
     func testTheNearestLookServesEveryListener() {
         let idle = Idle(), short = Context(), long = Context()
+        let watch = IdleWatch(source: idle)
         idle.reading = .init(locked: false, quiet: 20)
-        idle.watch.add(long.ear, threshold: 300)
-        idle.watch.add(short.ear, threshold: 30)
+        watch.add(long.ear, threshold: 300)
+        watch.add(short.ear, threshold: 30)
         XCTAssertEqual(idle.pending.count, 1, "the earlier look is put off, not kept")
         XCTAssertEqual(idle.pending.first?.delay, 11)
         idle.reading = .init(locked: false, quiet: 31)
@@ -176,37 +217,54 @@ final class ExtensionWatchTests: XCTestCase {
 
     func testTheLastListenerGoingEndsTheLooksAndTheObserving() {
         let idle = Idle(), first = Context(), second = Context()
-        idle.watch.add(first.ear, threshold: 60)
-        idle.watch.add(second.ear, threshold: 60)
+        let watch = IdleWatch(source: idle)
+        watch.add(first.ear, threshold: 60)
+        watch.add(second.ear, threshold: 60)
         XCTAssertEqual(idle.observing, 1, "one observer for both")
-        idle.watch.remove(first.ear)
-        XCTAssertTrue(idle.watch.isRunning)
-        idle.watch.remove(second.ear)
-        XCTAssertFalse(idle.watch.isRunning)
+        watch.remove(first.ear)
+        XCTAssertTrue(watch.isRunning)
+        watch.remove(second.ear)
+        XCTAssertFalse(watch.isRunning)
         XCTAssertTrue(idle.pending.isEmpty, "nothing left scheduled")
         XCTAssertEqual(idle.stoppedObserving, 1)
     }
 
     func testAContextThatHasGoneEndsTheLooksAtTheNextOne() {
         let idle = Idle(), context = Context()
-        idle.watch.add(context.ear, threshold: 60)
+        let watch = IdleWatch(source: idle)
+        watch.add(context.ear, threshold: 60)
         context.alive = false
         idle.tick()
-        XCTAssertFalse(idle.watch.isRunning)
+        XCTAssertFalse(watch.isRunning)
         XCTAssertTrue(idle.pending.isEmpty)
     }
 
     func testAListenerAddedAgainIsToldWhatItMayHaveMissed() {
         let idle = Idle(), context = Context()
+        let watch = IdleWatch(source: idle)
         idle.reading = .init(locked: false, quiet: 100)
-        idle.watch.add(context.ear, threshold: 60)
+        watch.add(context.ear, threshold: 60)
         XCTAssertEqual(context.told.count, 1)
         // The shim says hello again (its first may have been lost): it starts
         // from active, so idle is said once more.
         context.ear.told = "active"
-        idle.watch.add(context.ear, threshold: 60)
+        watch.add(context.ear, threshold: 60)
         XCTAssertEqual(context.told.count, 2)
         XCTAssertEqual(idle.pending.count, 1)
+    }
+
+    func testEndingAnIdleWatchCancelsPendingWorkAndNotifications() {
+        let idle = Idle(), context = Context()
+        var watch: IdleWatch? = IdleWatch(source: idle)
+        watch?.add(context.ear, threshold: 60)
+        XCTAssertEqual(idle.pending.count, 1)
+        watch = nil
+        idle.reading.locked = true
+        idle.changes.send()
+        idle.scheduled.first?.fire.send()
+        XCTAssertTrue(context.told.isEmpty)
+        XCTAssertTrue(idle.pending.isEmpty)
+        XCTAssertEqual(idle.stoppedObserving, 1)
     }
 
     func testStateAndWait() {

@@ -8631,7 +8631,7 @@ enum ExtensionShims {
 
         // MARK: idle
         case "idle.queryState":
-            return ExtensionWatch.idleState(threshold: (first as? Double) ?? 60)
+            return owner.watch.idle.state(threshold: (first as? Double) ?? 60)
         case "idle.getAutoLockDelay":
             return 0
 
