@@ -1209,7 +1209,7 @@ struct Fold: View {
         let open = Fold.iconsOpen(opened: prefs.iconsOpened, over: inWindow && !corner && (front || top == window.windowNumber),
                                   distance: distance, width: prefs.columnWidth, pressed: NSEvent.pressedMouseButtons,
                                   holding: onOwnPanel || popup || holding || pointer.edgeHeld
-                                      || browser.namingInColumn || Bench.iconsHeld)
+                                      || browser.namingInColumn || browser.automation.bench.iconsHeld)
         if open {
             if let leaving { leaving.cancel(); self.leaving = nil }
             // A hover's answer, not a slide: the hand is already on its tile,

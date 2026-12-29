@@ -7,7 +7,9 @@ import WebKit
 /// inside this probe's own fixture directory; a normal bench has no such verb.
 @MainActor
 enum MarkdownProbe {
-    static func run(_ request: [String: Any], in browser: Browser, _ answer: @escaping ([String: Any]) -> Void) {
+    static func run(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        let folder = browser.windows.journals.backups.root
         guard Store.testing, Store.world?.hasPrefix("markdown-ui-") == true, NSApp.isHidden,
               let window = browser.window, let root = window.contentView, let tab = browser.active else {
             answer(["error": "local-markdown needs the hidden Markdown test window"]); return
@@ -67,7 +69,7 @@ enum MarkdownProbe {
             answer(["available": item?.isEnabled == true && item?.isHidden == false])
         case "state":
             var state: [String: Any] = [
-                "world": Store.world ?? "", "home": Store.folder.path,
+                "world": Store.world ?? "", "home": folder.path,
                 "enabled": browser.prefs.localMarkdown,
                 "document": doc != nil, "address": tab.address?.absoluteString ?? "",
                 "appearance": window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light"
@@ -115,7 +117,7 @@ enum MarkdownProbe {
                 answer((value as? [String: Any]) ?? ["error": error?.localizedDescription ?? "page has no DOM"])
             }
         default:
-            let fixtures = Store.folder.appendingPathComponent("markdown-fixtures", isDirectory: true).resolvingSymlinksInPath()
+            let fixtures = folder.appendingPathComponent("markdown-fixtures", isDirectory: true).resolvingSymlinksInPath()
             guard let doc, doc.url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path == fixtures.standardizedFileURL.path else {
                 answer(["error": "active document is not a probe fixture"]); return
             }

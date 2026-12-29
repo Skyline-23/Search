@@ -27,12 +27,12 @@ import WebKit
 @MainActor
 final class Bench {
     /// The bookmark button's list held off screen for `dropdown popover`.
-    static var dropdownHeld: NSViewController?
+    private var dropdownHeld: NSViewController?
     /// The icons opened over the page held open while the pointer is
     /// elsewhere, for `icons` with "opened": a probe has no pointer on the
     /// column, and the fold would take the titles back in a moment.
-    static var iconsHeld = false
-    static var dropdownMade: (ms: Double, rows: Int) = (0, 0)
+    var iconsHeld = false
+    private var dropdownMade: (ms: Double, rows: Int) = (0, 0)
 
     private weak var registry: Browsers?
 
@@ -73,7 +73,8 @@ final class Bench {
     /// (see Browser.cover).
     static var foldCovers = 0
     /// "icloudpair": Sync with iCloud over a stand-in, test runs only.
-    static var pair: (sync: ICloudSync, engine: ICloudFolderEngine)?
+    private lazy var pairingSuite = "com.officecommun.search.icloudpair." + UUID().uuidString
+    private var pair: (sync: ICloudSync, engine: ICloudFolderEngine)?
 
     /// See the bench's `caret`.
     static func caret(_ editor: NSTextView, in field: NSTextField) -> [String: Any] {
@@ -112,7 +113,7 @@ final class Bench {
     }
     /// Page views the bench keeps hold of after their tab let them go, for
     /// "holdpage" (Tests/closed_process.py).
-    static var heldPages: [PageView] = []
+    private var heldPages: [PageView] = []
 
     /// A replacement row can appear before the old one disappears (#694).
     /// Route hover to the last visible copy, independent of removal order.
@@ -237,6 +238,16 @@ final class Bench {
         clients = [:]
         running = false
         screens.stop()
+        heldPages.removeAll()
+        lentFrom.removeAll()
+        dropdownHeld = nil
+        iconsHeld = false
+        aiRead = nil
+        if let pair {
+            pair.sync.turnOff()
+            self.pair = nil
+            UserDefaults(suiteName: pairingSuite)?.removePersistentDomain(forName: pairingSuite)
+        }
         // The tabs a script left open go with it.
         if let browser {
             for tab in browser.tabs where tab.bench && !tab.agent { browser.close(tab) }
@@ -1262,15 +1273,15 @@ final class Bench {
             // go of every one held. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "holdpage only works on a --test run"]); return }
             if request["release"] as? Bool == true {
-                Bench.heldPages = []
+                self.heldPages = []
                 answer(["held": 0])
                 return
             }
             if request["id"] != nil {
                 guard let tab = find(request, in: browser), let web = tab.built else { answer(["error": "no page to hold"]); return }
-                Bench.heldPages.append(web)
+                self.heldPages.append(web)
             }
-            answer(["held": Bench.heldPages.count, "closed": Bench.heldPages.map { Web.closed($0) }])
+            answer(["held": self.heldPages.count, "closed": self.heldPages.map { Web.closed($0) }])
 
         case "windows":
             // The windows, oldest first, and what the tests do to them. Only
@@ -2935,12 +2946,12 @@ final class Bench {
                 guard let tab = find(request, in: browser), let web = tab.built else { answer(missing(request)); return }
                 // Where the page was before it was lent, to check it comes back there.
                 if request["action"] as? String == "host" {
-                    Bench.lentFrom[ObjectIdentifier(web)] = web.superview.map { WeakView($0) } ?? WeakView(nil)
+                    self.lentFrom[ObjectIdentifier(web)] = web.superview.map { WeakView($0) } ?? WeakView(nil)
                     pill.host(web)
                 } else {
                     pill.release(web)
                 }
-                let home = Bench.lentFrom[ObjectIdentifier(web)]?.view
+                let home = self.lentFrom[ObjectIdentifier(web)]?.view
                 answer(state(["hosted": pill.hosts(web), "backHome": web.superview === home]))
             case "picture":
                 guard let path = request["path"] as? String, let rep = pill.picture(dark: request["dark"] as? Bool == true),
@@ -3114,18 +3125,18 @@ final class Bench {
                     held.view.frame.size = held.preferredContentSize
                     held.view.layoutSubtreeIfNeeded()
                     held.view.displayIfNeeded()
-                    Bench.dropdownMade = ((CACurrentMediaTime() - start) * 1000, Bench.bodies["bookmarkRow"] ?? 0)
-                    Bench.dropdownHeld = held
-                case "close": Bench.dropdownHeld = nil
+                    self.dropdownMade = ((CACurrentMediaTime() - start) * 1000, Bench.bodies["bookmarkRow"] ?? 0)
+                    self.dropdownHeld = held
+                case "close": self.dropdownHeld = nil
                 default:
                     if let folder = Bookmarks.folders(browser.bookmarks.roots).first(where: { $0.node.title == what }) {
                         BookmarksDropdown.benchToggle.send(folder.node.id)
                     }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    Bench.dropdownHeld?.view.layoutSubtreeIfNeeded()
-                    answer(["popover": Double(Bench.dropdownHeld?.preferredContentSize.height ?? 0),
-                            "madeMs": Bench.dropdownMade.ms, "rowsBuilt": Bench.dropdownMade.rows])
+                    self.dropdownHeld?.view.layoutSubtreeIfNeeded()
+                    answer(["popover": Double(self.dropdownHeld?.preferredContentSize.height ?? 0),
+                            "madeMs": self.dropdownMade.ms, "rowsBuilt": self.dropdownMade.rows])
                 }
                 return
             }
@@ -3654,13 +3665,13 @@ final class Bench {
                     "on": icloud.on, "available": icloud.available, "entitled": ICloudSync.entitled,
                     "scheduled": icloud.isScheduled,
                     "engine": icloud.engine != nil, "joined": icloud.joined, "folderSync": browser.windows.synchronization.folder.on,
-                    "stored": Store.settings.object(forKey: ICloudSync.onKey) != nil,
-                    "file": FileManager.default.fileExists(atPath: Store.file("icloud.json").path),
+                    "stored": browser.defaults.object(forKey: ICloudSync.onKey) != nil,
+                    "file": FileManager.default.fileExists(atPath: browser.windows.journals.backups.root.appendingPathComponent("icloud.json").path),
                     "summary": icloud.summary(otherwise: "off"),
-                    "new": SyncDefault.isNew(Store.settings), "welcoming": browser.welcoming,
+                    "new": SyncDefault.isNew(browser.defaults), "welcoming": browser.welcoming,
                     "starts": { let now = SyncDefault.startsNow(prefs: browser.prefs, cloud: icloud); return ["sync": now.sync, "handoff": now.handoff] }(),
                     "handoff": browser.prefs.handoff,
-                    "handoffStored": Store.settings.object(forKey: "handoff") != nil,
+                    "handoffStored": browser.defaults.object(forKey: "handoff") != nil,
                     "offered": browser.window?.userActivity != nil])
 
         case "icloudpair":
@@ -3671,10 +3682,10 @@ final class Bench {
             // takes what the other wrote (ONLY: records whose names start
             // so), "stop". Test runs only.
             guard Store.testing else { answer(["error": "icloudpair only works on a --test run"]); return }
-            let suite = "com.officecommun.search.icloudpair.\(getpid())"
+            let suite = pairingSuite
             func state(_ extra: [String: Any] = [:]) -> [String: Any] {
-                var out: [String: Any] = ["joined": Bench.pair?.sync.joined ?? false,
-                                          "records": (Bench.pair?.sync.ledger.values.keys.sorted() ?? [])]
+                var out: [String: Any] = ["joined": self.pair?.sync.joined ?? false,
+                                          "records": (self.pair?.sync.ledger.values.keys.sorted() ?? [])]
                 // The open tabs as History › Tabs on Your Other Devices lists
                 // them (idea 1112): this Mac's record as it stands in the
                 // ledger, and each other device's, by section: its group's
@@ -3683,7 +3694,7 @@ final class Bench {
                     tabs.sections.map { ["group": $0.group?.name ?? NSNull(), "colour": $0.group?.colour ?? NSNull(),
                                          "pages": $0.pages.map(\.url)] }
                 }
-                if let sync = Bench.pair?.sync {
+                if let sync = self.pair?.sync {
                     out["mine"] = sync.ledger.values[sync.ledger.deviceKey]
                         .flatMap { SyncRecord.decode(DeviceTabs.self, $0) }.map(sections) ?? []
                     out["others"] = sync.devices.map { ["name": ICloudSync.title($0.tabs), "sections": sections($0.tabs)] }
@@ -3693,33 +3704,33 @@ final class Bench {
             }
             switch request["action"] as? String ?? "state" {
             case "start":
-                guard Bench.pair == nil, let path = request["folder"] as? String, !path.isEmpty else { answer(["error": "start needs FOLDER, once"]); return }
+                guard self.pair == nil, let path = request["folder"] as? String, !path.isEmpty else { answer(["error": "start needs FOLDER, once"]); return }
                 guard let defaults = UserDefaults(suiteName: suite) else { answer(["error": "no defaults"]); return }
                 defaults.removePersistentDomain(forName: suite)
                 let engine = ICloudFolderEngine(folder: URL(fileURLWithPath: path, isDirectory: true))
                 let sync = ICloudSync(local: browser.windows.synchronization.mac, defaults: defaults, file: nil,
                                   available: true, mac: ThisMac.fingerprint,
                                   activity: browser.windows.synchronization.activity, engines: engine)
-            Bench.pair = (sync, engine)
+            self.pair = (sync, engine)
                 sync.turnOn()
                 Task { @MainActor in
                     await sync.join()
                     answer(state(["sent": engine.flush()]))
                 }
             case "sync":
-                guard let pair = Bench.pair else { answer(["error": "not started"]); return }
+                guard let pair = self.pair else { answer(["error": "not started"]); return }
                 pair.sync.publish()
                 answer(state(["sent": pair.engine.flush()]))
             case "fetch":
-                guard let pair = Bench.pair else { answer(["error": "not started"]); return }
+                guard let pair = self.pair else { answer(["error": "not started"]); return }
                 pair.engine.only = request["only"] as? String
                 Task { @MainActor in
                     try? await pair.engine.fetch()
                     answer(state())
                 }
             case "stop":
-                Bench.pair?.sync.turnOff()
-                Bench.pair = nil
+                self.pair?.sync.turnOff()
+                self.pair = nil
                 UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
                 answer(state())
             default:
@@ -4133,12 +4144,12 @@ final class Bench {
                 guard let tab = find(request, in: browser) else { answer(missing(request)); return }
                 Task { @MainActor in
                     guard let read = await AIPage.read(tab) else { answer(["error": "nothing to read"]); return }
-                    Bench.aiRead = read
+                    self.aiRead = read
                     answer(["title": read.title, "text": read.text, "links": read.links.count, "cut": read.cut])
                 }
             case "check":
                 // The last page read, and an answer checked against it.
-                guard let read = Bench.aiRead, let text = request["text"] as? String else {
+                guard let read = self.aiRead, let text = request["text"] as? String else {
                     answer(["error": "ai read a page first, then ai check TEXT"]); return
                 }
                 answer(["strays": AIPage.strays(in: text, from: read)])
@@ -4355,7 +4366,7 @@ final class Bench {
             // "opened": the titles over the page, as the pointer on the icons
             // opens them (Fold.followIcons), held there for the look.
             if let opened = request["opened"] as? Bool {
-                Bench.iconsHeld = opened
+                self.iconsHeld = opened
                 browser.prefs.iconsOpened = opened
                 if !opened { IconTitles.clear() }
             }
@@ -7052,7 +7063,7 @@ final class Bench {
                     "window": profiles.profile(browser.profileID).name,
                     "spaces": browser.spaces.map(\.name),
                     "badge": profiles.several,
-                    "erasing": Store.settings.stringArray(forKey: "spaces.erasing") ?? [],
+                    "erasing": browser.defaults.stringArray(forKey: "spaces.erasing") ?? [],
                     // The space names the dot has shown after a switch, in order.
                     "namesShown": SpaceDot.namesShown,
                 ])
@@ -7267,7 +7278,7 @@ final class Bench {
                 WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
                     MainActor.assumeIsolated {
                         // What is still in the stores of deleted spaces — none, if deleting emptied them.
-                        let erasing = (Store.settings.stringArray(forKey: "spaces.erasing") ?? []).compactMap(UUID.init)
+                        let erasing = (browser.defaults.stringArray(forKey: "spaces.erasing") ?? []).compactMap(UUID.init)
                         guard request["records"] as? Bool == true, !erasing.isEmpty else {
                             answer(out.merging(["stores": ids.map(\.uuidString)]) { a, _ in a })
                             return
@@ -7290,7 +7301,7 @@ final class Bench {
 
         #if DEBUG
         case "local-markdown":
-            MarkdownProbe.run(request, in: browser, answer)
+            MarkdownProbe.run(request, in: browser, channel)
         #endif
 
         case "welcome":
@@ -7650,7 +7661,7 @@ final class Bench {
     /// the system under test; this command is deliberately unavailable in the
     /// browser somebody is using because its actions move and close tabs.
     /// Where a page lent to the recording pill was before, for `recording`.
-    static var lentFrom: [ObjectIdentifier: WeakView] = [:]
+    private var lentFrom: [ObjectIdentifier: WeakView] = [:]
     final class WeakView {
         weak var view: NSView?
         init(_ view: NSView?) { self.view = view }
@@ -8607,7 +8618,7 @@ final class Bench {
     }
 
     /// The last page `ai read` read, for `ai check`.
-    static var aiRead: AIPage.Read?
+    private var aiRead: AIPage.Read?
 
     private func makeRoom() -> NSWindow {
         pageRoom.made()
