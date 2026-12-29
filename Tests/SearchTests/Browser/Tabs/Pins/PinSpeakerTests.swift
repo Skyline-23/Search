@@ -107,7 +107,7 @@ final class PinSpeakerTests: XCTestCase {
         var body: some View {
             ZStack {
                 Palette.ground
-                SideBar(browser: browser, prefs: prefs, onDrag: { _ in })
+                SideBar(browser: browser, prefs: prefs)
             }
         }
     }

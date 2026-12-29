@@ -64,7 +64,14 @@ struct SideBar: View {
     @State private var arcDetent: ArcWidthDetent?
     /// The width while the edge is held, nil once it is let go, for the page
     /// beside the column to follow (see HeldEdges).
-    var onDrag: (CGFloat?) -> Void = { _ in }
+    var edges: HeldEdges?
+    var pointer: ColumnPointer?
+
+    private func updateWidth(_ width: CGFloat?) {
+        pointer?.edgeHeld = width != nil
+        edges?.side = width
+    }
+
     @State private var onEdge = false
     /// Counts the times the edge was let go (see ResizeEdgeCursor.release).
     @State private var letGo = 0
@@ -614,7 +621,7 @@ struct SideBar: View {
             live = note.object as? CGFloat
             grabbed = live == nil ? nil : grabbed ?? prefs.columnWidth
             arcDetent = nil
-            onDrag(live)
+            updateWidth(live)
         }
         .onChange(of: doorsUp) { was, _ in
             // Where they were drawn, kept from here on: left to doorsUp,
@@ -642,7 +649,7 @@ struct SideBar: View {
             live = nil
             grabbed = nil
             arcDetent = nil
-            onDrag(nil)
+            updateWidth(nil)
         }
         // Gone while the edge is held (hidden, or the pane changed), the
         // gesture never ends: let go of the held width, or the page stays
@@ -652,7 +659,7 @@ struct SideBar: View {
             live = nil
             grabbed = nil
             arcDetent = nil
-            onDrag(nil)
+            updateWidth(nil)
         }
         // Rows on their way to or from another space stay in the column.
         .clipped()
@@ -851,11 +858,11 @@ struct SideBar: View {
                             withAnimation(Motion.glide) {
                                 prefs.narrowed = held.narrow
                                 live = held.width
-                                onDrag(live)
+                                updateWidth(live)
                             }
                         } else {
                             live = held.width
-                            onDrag(live)
+                            updateWidth(live)
                         }
                     }
                     .onEnded { _ in
@@ -864,7 +871,7 @@ struct SideBar: View {
                         grabbed = nil
                         arcDetent = nil
                         letGo += 1
-                        onDrag(nil)
+                        updateWidth(nil)
                     }
             )
             .modifier(OneClick(double: true) {

@@ -31,18 +31,13 @@ final class NarrowColumnTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// The column's width while its edge is held, as the window has it.
-    private final class Held: ObservableObject {
-        @Published var width: CGFloat?
-    }
-
     private struct Column: View {
         let browser: Browser
         @ObservedObject var prefs: Preferences
-        @ObservedObject var held: Held
+        @ObservedObject var held: HeldEdges
         var body: some View {
-            SideBar(browser: browser, prefs: prefs, onDrag: { held.width = $0 })
-                .frame(width: held.width ?? prefs.columnWidth, height: NarrowColumnTests.height)
+            SideBar(browser: browser, prefs: prefs, edges: held)
+                .frame(width: held.side ?? prefs.columnWidth, height: NarrowColumnTests.height)
         }
     }
 
@@ -74,7 +69,7 @@ final class NarrowColumnTests: XCTestCase {
         for name in ["Work", "Home", "Read", "Code"] { browser.addSpace(named: name) }
         browser.switchSpace(index: 0)
 
-        let held = Held()
+        let held = HeldEdges()
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: held))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
                               styleMask: .borderless, backing: .buffered, defer: false)
@@ -216,7 +211,7 @@ final class NarrowColumnTests: XCTestCase {
         browser.welcoming = false
         browser.folded = false
         browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A rather long title for a row of the column")
-        let held = Held()
+        let held = HeldEdges()
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: held))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
                               styleMask: .borderless, backing: .buffered, defer: false)
@@ -600,7 +595,7 @@ final class NarrowColumnTests: XCTestCase {
         browser.fullScreen = fullScreen
         browser.folded = false
         browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A rather long title for a row of the column")
-        let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: Held()))
+        let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: HeldEdges()))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import WebKit
 
@@ -581,7 +582,7 @@ struct Fold: View {
     @ObservedObject var prefs: Preferences
     /// The column's width while its edge is held, for the page beside it
     /// (see HeldEdges).
-    var onDrag: (CGFloat?) -> Void = { _ in }
+    var edges: HeldEdges?
 
     /// The column going back in, a moment after the pointer left it.
     @State private var leaving: DispatchWorkItem?
@@ -589,7 +590,7 @@ struct Fold: View {
     @State private var arriving: DispatchWorkItem?
     /// The pointer is over the column.
     @State private var inside = false
-    @State private var pointer = Pointer()
+    @State private var pointer = ColumnPointer()
     @Environment(\.displayScale) private var displayScale
 
     /// How near the edge the pointer has to be.
@@ -835,10 +836,7 @@ struct Fold: View {
                     // own white where the page is no card.
                     // Away exactly when the lights are, which ride with it.
                     SideBar(browser: browser, prefs: prefs, onFrame: browser.asCards || floating,
-                            corner: floating ? Metrics.cardRadius : 0, onDrag: { [pointer, onDrag] width in
-                        pointer.edgeHeld = width != nil
-                        onDrag(width)
-                    })
+                            corner: floating ? Metrics.cardRadius : 0, edges: edges, pointer: pointer)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .modifier(FoldShadow(x: onRight ? -4 : 4, behind: true,
                                              strength: browser.folded && browser.peeking || prefs.iconsOpened ? 1 : 0,
@@ -875,6 +873,7 @@ struct Fold: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity,
                alignment: onRight ? .topTrailing : .topLeading)
         .ignoresSafeArea()
+        .onReceive(pointer.moves) { follow() }
         .onAppear {
             hideLights()
             watch()
@@ -1039,7 +1038,7 @@ struct Fold: View {
     /// to bring out; the rest of the time no move of it costs anything.
     private func watch() {
         if folding || opensIcons {
-            pointer.start { follow() }
+            pointer.start()
             // What the pointer is already doing: one that came to the edge
             // or the icons before the watch began never moved again, and
             // the column waited for a move that didn't come.
@@ -1580,7 +1579,10 @@ private struct FoldShadow: ViewModifier {
 /// this app's windows, and over everything else while another app is in
 /// front, since the edge is still the edge with Search behind.
 @MainActor
-private final class Pointer {
+final class ColumnPointer {
+    private let movement = PassthroughSubject<Void, Never>()
+    var moves: AnyPublisher<Void, Never> { movement.eraseToAnyPublisher() }
+
     weak var window: NSWindow?
     /// The pointer is over the window, or just went off the column's edge from
     /// it and hasn't gone further.
@@ -1603,7 +1605,7 @@ private final class Pointer {
     /// watch ends.
     private var accepted = false
 
-    func start(_ moved: @escaping @MainActor () -> Void) {
+    func start() {
         guard local == nil, let window else { return }
         crossing = false
         last = nil
@@ -1613,12 +1615,12 @@ private final class Pointer {
         // lasts, and no longer.
         accepted = window.acceptsMouseMovedEvents
         window.acceptsMouseMovedEvents = true
-        local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { event in
-            MainActor.assumeIsolated { moved() }
+        local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+            MainActor.assumeIsolated { self?.movement.send() }
             return event
         }
-        global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { _ in
-            MainActor.assumeIsolated { moved() }
+        global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.movement.send() }
         }
     }
 

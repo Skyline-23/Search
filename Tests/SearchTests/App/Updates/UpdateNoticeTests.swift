@@ -225,7 +225,7 @@ final class UpdateNoticeTests: XCTestCase {
         var body: some View {
             ZStack {
                 if prefs.glass { GlassGround(prefs: prefs, look: nil) }
-                SideBar(browser: browser, prefs: prefs, onDrag: { _ in })
+                SideBar(browser: browser, prefs: prefs)
             }
         }
     }

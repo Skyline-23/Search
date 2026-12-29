@@ -31,7 +31,7 @@ final class TabSpeakerClickTests: XCTestCase {
 
     func testTheColumnsSpeakerMutesWithoutTakingThePage() async throws {
         let (browser, playing, other) = playingPair()
-        let window = try await show(SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in }),
+        let window = try await show(SideBar(browser: browser, prefs: browser.prefs),
                                     width: Metrics.side, height: 240)
         // The window is never on screen: hover it from the outside, as a
         // real pointer would, just before the press.

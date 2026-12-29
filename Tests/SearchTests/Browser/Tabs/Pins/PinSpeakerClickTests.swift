@@ -36,7 +36,7 @@ final class PinSpeakerClickTests: XCTestCase {
         let (browser, playing) = pinned(3)
         let other = try XCTUnwrap(browser.tabs.last)
         browser.select(other)
-        let window = try await show(SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in }),
+        let window = try await show(SideBar(browser: browser, prefs: browser.prefs),
                                     width: Metrics.side, height: 240)
 
         try await clickSpeaker(of: playing, in: window)

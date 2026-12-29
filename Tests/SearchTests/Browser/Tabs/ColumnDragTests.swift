@@ -190,9 +190,9 @@ final class ColumnDragTests: XCTestCase {
         let prefs = browser.prefs
         prefs.sidePanelWidth = Preferences.sidePanelStart
         let start = prefs.sidePanelWidth
-        var live: [CGFloat?] = []
+        let edges = HeldEdges()
         let panel = SidePanelBeside(browser: browser, prefs: prefs, onLeft: false, card: true, width: start,
-                                    onDrag: { live.append($0) })
+                                    edges: edges)
         let window = makeWindow(root: panel, width: Metrics.cardGap + start, height: 500)
         try await settle()
         count(browser)
@@ -207,7 +207,7 @@ final class ColumnDragTests: XCTestCase {
         }
         let moved = CGFloat(steps) * 4
         print("side panel handle, \(steps) steps held: \(published) settings published, \(heard) window changes, \(written) defaults written")
-        XCTAssertEqual(live.last ?? nil, start + moved, "The width as drawn follows the handle")
+        XCTAssertEqual(edges.panel, start + moved, "The width as drawn follows the handle")
         XCTAssertEqual(published, 0, "Nothing about the settings is published while the handle is held")
         XCTAssertEqual(prefs.sidePanelWidth, start, "The setting waits for the handle to be let go")
 
@@ -215,7 +215,7 @@ final class ColumnDragTests: XCTestCase {
         try await settle()
         XCTAssertEqual(prefs.sidePanelWidth, start + moved, "Let go, the width is kept")
         XCTAssertEqual(published, 1, "and published once")
-        XCTAssertNil(live.last ?? nil, "and the window goes back to the setting")
+        XCTAssertNil(edges.panel, "and the window goes back to the setting")
     }
 
     // MARK: - helpers

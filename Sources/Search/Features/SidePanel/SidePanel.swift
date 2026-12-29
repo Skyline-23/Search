@@ -1239,7 +1239,7 @@ struct SidePanelBeside: View {
     var head: CGFloat = 0
     /// The width while the handle is held, nil once it is let go, for the
     /// window to draw the panel and the page at (see HeldEdges).
-    var onDrag: (CGFloat?) -> Void = { _ in }
+    var edges: HeldEdges?
 
     @State private var start: CGFloat?
     /// The width while the handle is held. The setting is written once, when
@@ -1288,13 +1288,13 @@ struct SidePanelBeside: View {
                         let wanted = from + (onLeft ? moved : -moved)
                         let kept = Preferences.sidePanelWidths
                         live = min(max(wanted, kept.lowerBound), kept.upperBound)
-                        onDrag(live)
+                        edges?.panel = live
                     }
                     .onEnded { _ in
                         if let live { prefs.sidePanelWidth = live }
                         live = nil
                         start = nil
-                        onDrag(nil)
+                        edges?.panel = nil
                     }
             )
             // Double-click: back to where it starts.
@@ -1304,7 +1304,7 @@ struct SidePanelBeside: View {
                 guard live != nil else { return }
                 live = nil
                 start = nil
-                onDrag(nil)
+                edges?.panel = nil
             }
     }
 }

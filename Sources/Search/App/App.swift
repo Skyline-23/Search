@@ -1180,7 +1180,7 @@ struct ContentView: View {
     private var sidePanel: some View {
         SidePanelBeside(browser: browser, prefs: browser.prefs, onLeft: sideOnRight,
                         card: panelCard, width: panelWidth, head: panelHead,
-                        onDrag: { [edges] in edges.panel = $0 })
+                        edges: edges)
             .padding(.top, panelTop)
             .padding(.bottom, farGap)
             .padding(sideOnRight ? .leading : .trailing, farGap)
@@ -1508,7 +1508,7 @@ struct ContentView: View {
             // The column folded away, and out again at the edge (see Fold.swift).
             .overlay(alignment: sideOnRight ? .trailing : .leading) {
                 if fullscreenTab == nil {
-                    Fold(browser: browser, prefs: browser.prefs, onDrag: { [edges] in edges.side = $0 })
+                    Fold(browser: browser, prefs: browser.prefs, edges: edges)
                 }
             }
             .overlay(alignment: .bottom) { bars }
