@@ -90,18 +90,15 @@ final class SpaceRoutesTests: XCTestCase {
     }
 
     func testOffByDefaultFindableAndKeptBetweenRuns() {
-        let keys = [SpaceRoutes.key, SpaceRoutes.rulesKey, SpaceRoutes.otherKey]
-        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
-        keys.forEach(Store.settings.removeObject(forKey:))
-        let prefs = Preferences()
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
         XCTAssertFalse(prefs.sendsLinksToSpaces)
         XCTAssertTrue(prefs.spaceRoutes.isEmpty)
         prefs.spaceRoutes = [SpaceRoute(site: "figma.com", space: work.id)]
-        XCTAssertEqual(Preferences().spaceRoutes, prefs.spaceRoutes)
+        XCTAssertEqual(isolatedPreferences(store: store).spaceRoutes, prefs.spaceRoutes)
         XCTAssertNil(prefs.spaceForOtherLinks)
         prefs.spaceForOtherLinks = home.id
-        XCTAssertEqual(Preferences().spaceForOtherLinks, home.id)
+        XCTAssertEqual(isolatedPreferences(store: store).spaceForOtherLinks, home.id)
         for words in ["send links", "air traffic control", "open in space", "routing", "default space", "everything else"] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "spaces.links" }, words)
         }

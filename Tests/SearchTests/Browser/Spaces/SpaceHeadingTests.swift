@@ -11,18 +11,13 @@ final class SpaceHeadingTests: XCTestCase {
     }
 
     func testOffByDefaultAndOnlyWithSpaces() {
-        let saved = (Store.settings.object(forKey: Preferences.spaceHeadingKey), Store.settings.object(forKey: "spaces"))
-        defer {
-            Store.settings.set(saved.0, forKey: Preferences.spaceHeadingKey)
-            Store.settings.set(saved.1, forKey: "spaces")
-        }
-        Store.settings.removeObject(forKey: Preferences.spaceHeadingKey)
-        let prefs = Preferences()
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
         XCTAssertFalse(prefs.spaceHeading, "off unless turned on")
         XCTAssertFalse(prefs.showsSpaceHeading)
 
         prefs.spaceHeading = true
-        XCTAssertTrue(Preferences().spaceHeading, "kept once turned on")
+        XCTAssertTrue(isolatedPreferences(store: store).spaceHeading, "kept once turned on")
         prefs.usesSpaces = false
         XCTAssertFalse(prefs.showsSpaceHeading, "not without spaces")
         prefs.usesSpaces = true

@@ -121,17 +121,18 @@ final class LinkChooserTests: XCTestCase {
     }
 
     func testAskIsOffByDefault() {
-        XCTAssertFalse(Preferences().asksSpaceForLinks)
-        XCTAssertTrue(Preferences().linkChoices.isEmpty)
+        let prefs = isolatedPreferences()
+        XCTAssertFalse(prefs.asksSpaceForLinks)
+        XCTAssertTrue(prefs.linkChoices.isEmpty)
     }
 
     func testLinkChoicesRoundTrip() {
-        let prefs = Preferences()
+        let store = isolatedSettings()
+        let prefs = isolatedPreferences(store: store)
         let choices = [LinkChooser.Choice(site: "example.com", space: UUID()),
                        LinkChooser.Choice(site: "example.org", space: UUID())]
         prefs.linkChoices = choices
-        defer { prefs.linkChoices = [] }
-        XCTAssertEqual(Preferences().linkChoices, choices)
+        XCTAssertEqual(isolatedPreferences(store: store).linkChoices, choices)
     }
 
     func testClearingAProfileDropsItsChoices() {
