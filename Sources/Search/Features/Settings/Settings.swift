@@ -1670,7 +1670,7 @@ struct SettingsPanel: View {
             }
         case "spaces.links":
             if !searched, prefs.usesSpaces, prefs.sendsLinksToSpaces {
-                SpaceRouteList(prefs: prefs)
+                SpaceRouteList(prefs: prefs, profiles: browser.profileStores.profiles, directory: browser.directory)
                     .under()
             }
         case "translate.target":

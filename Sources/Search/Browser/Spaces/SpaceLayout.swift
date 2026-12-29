@@ -70,14 +70,21 @@ struct SpaceLayout {
 @MainActor
 final class SpaceRows {
     private let load: () -> SpaceLayout
-    private var cached: [UUID: [Space]]?
+    private var cached: (all: [Space], rows: [UUID: [Space]])?
 
     init(load: @escaping () -> SpaceLayout) { self.load = load }
 
-    func spaces(for profile: UUID) -> [Space] {
-        if cached == nil { cached = load().rows() }
-        return cached?[profile] ?? []
+    private func read() -> (all: [Space], rows: [UUID: [Space]]) {
+        if let cached { return cached }
+        let layout = load()
+        let value = (all: layout.all, rows: layout.rows())
+        cached = value
+        return value
     }
+
+    var all: [Space] { read().all }
+
+    func spaces(for profile: UUID) -> [Space] { read().rows[profile] ?? [] }
 
     func fresh() -> [UUID: [Space]] { load().rows() }
 

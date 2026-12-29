@@ -433,7 +433,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // Sent to a space, by a rule or as everything else: the tab that has
         // it there, once the window shows that space (goToOpen looks only in
         // windows already showing it).
-        if Shared.prefs.linksFindTabs, SpaceRoutes.space(forOutside: url)?.id == browser.spaceID,
+        if Shared.prefs.linksFindTabs, browser.windows.routes.outsideLink(url)?.id == browser.spaceID,
            let tab = browser.openTab(for: url) {
             tab.goToSection(of: url)
             browser.bringForward(tab.id)
@@ -584,7 +584,7 @@ final class Links: NSObject, NSApplicationDelegate {
         let prefs = Shared.prefs
         let markdown = LocalMarkdown.accepts(url, enabled: prefs.localMarkdown)
         // A site sent to a space opens there, with that space's sign-ins.
-        if SpaceRoutes.space(for: url) != nil { return false }
+        if Shared.windows.routes.pageLink(url) != nil { return false }
         if prefs.linksFindTabs, goToOpen(url, includingSmallWindows: !markdown && prefs.littleLinks, markdown: markdown) { return true }
         if markdown { return false }
         if asksSpace(for: url) {
@@ -649,7 +649,7 @@ final class Links: NSObject, NSApplicationDelegate {
             return true
         }
         let windows = [Shared.windows.front].compactMap { $0 } + Shared.windows.all.reversed()
-        let space = SpaceRoutes.space(forOutside: url)?.id
+        let space = Shared.windows.routes.outsideLink(url)?.id
         for browser in windows where browser.isOpen && (space == nil || browser.spaceID == space) {
             guard let tab = browser.openTab(for: url, markdown: markdown) else { continue }
             // Windows a small window's launch kept off screen come back

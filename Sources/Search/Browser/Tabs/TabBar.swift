@@ -2632,9 +2632,9 @@ struct TabMenu: View {
            let site = tab.address.flatMap(SpaceRoutes.site(of:)) {
             let space = browser.space
             if browser.prefs.spaceRoutes.contains(SpaceRoute(site: site, space: space.id)) {
-                Button("Stop Opening \(site) in \(space.name)") { SpaceRoutes.remove(site) }
+                Button("Stop Opening \(site) in \(space.name)") { browser.prefs.removeSpaceRoute(site) }
             } else {
-                Button("Always Open \(site) in \(space.name)") { SpaceRoutes.set(site, to: space.id) }
+                Button("Always Open \(site) in \(space.name)") { browser.prefs.setSpaceRoute(site, to: space.id) }
             }
         }
         if browser.prefs.splitView {

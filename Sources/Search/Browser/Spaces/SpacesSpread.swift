@@ -1493,9 +1493,9 @@ private struct SpreadTabMenu: View {
         if browser.prefs.usesSpaces, browser.prefs.sendsLinksToSpaces, !tab.shy, !tab.bench,
            let site = tab.address.flatMap(SpaceRoutes.site(of:)) {
             if browser.prefs.spaceRoutes.contains(SpaceRoute(site: site, space: here)) {
-                Button("Stop Opening \(site) in \(space.name)") { SpaceRoutes.remove(site) }
+                Button("Stop Opening \(site) in \(space.name)") { browser.prefs.removeSpaceRoute(site) }
             } else {
-                Button("Always Open \(site) in \(space.name)") { SpaceRoutes.set(site, to: here) }
+                Button("Always Open \(site) in \(space.name)") { browser.prefs.setSpaceRoute(site, to: here) }
             }
         }
         if tab.pin == nil, !tab.bench, browser.prefs.littleLinks {

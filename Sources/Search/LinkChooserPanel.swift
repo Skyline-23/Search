@@ -266,7 +266,7 @@ final class LinkChooserPanel: ObservableObject {
         guard let site else { return }
         let prefs = Shared.prefs
         prefs.linkChoices = LinkChooser.remembered(prefs.linkChoices, site: site, space: space)
-        if makesRule { SpaceRoutes.set(site, to: space) }
+        if makesRule { Shared.prefs.setSpaceRoute(site, to: space) }
     }
 
     /// Never opened somewhere else instead: the panel says the space is
