@@ -249,7 +249,7 @@ extension Browser {
     }
 
     func visible(_ group: TabGroup, among members: [Tab], off: Set<Tab.ID>) -> [Tab] {
-        let shown = members.filter { !off.contains($0.id) }
+        let shown = off.isEmpty ? members : members.filter { !off.contains($0.id) }
         return group.collapsed ? shown.filter { $0.id == (activeSplit?.left ?? activeID) } : shown
     }
 

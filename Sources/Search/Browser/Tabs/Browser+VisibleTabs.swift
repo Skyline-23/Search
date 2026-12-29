@@ -29,8 +29,10 @@ extension Browser {
         return ids
     }
 
-    var hiddenRowIDs: Set<Tab.ID> {
-        var off = pairedOff
+    var hiddenRowIDs: Set<Tab.ID> { hiddenRowIDs(including: pairedOff) }
+
+    func hiddenRowIDs(including paired: Set<Tab.ID>) -> Set<Tab.ID> {
+        var off = paired
         if let active, active.isFloatingPlaceholder, !splits.contains(where: { $0.contains(active.id) }) {
             off.insert(active.id)
         }
