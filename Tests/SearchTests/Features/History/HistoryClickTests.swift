@@ -107,7 +107,7 @@ final class HistoryClickTests: WindowTestCase {
         let stream = events.handleEvents(receiveSubscription: { _ in installed += 1 },
                                          receiveCancel: { removed += 1 })
         let windows = isolatedWindows(input: .events(stream.eraseToAnyPublisher()))
-        let keys = windows.historyKeys
+        let keys = windows.keyPresses
         XCTAssertEqual(installed, 0)
         let first = keys.sink { _ in }
         let second = keys.sink { _ in }

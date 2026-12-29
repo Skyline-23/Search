@@ -1328,9 +1328,6 @@ struct SpaceDot: View {
         return spaces.indices.contains(next) ? spaces[next].id : nil
     }
 
-    /// Every name shown so, on a test run, for a probe to read.
-    @MainActor static var namesShown: [String] = []
-
     /// Shows `space`'s name, or queues it behind the one now up when a quick
     /// run across the spaces would otherwise pass it by unseen. Not where
     /// another profile's window brought you (idea 1114).
@@ -1385,7 +1382,7 @@ struct SpaceDot: View {
         named = next.name
         namedID = next.id
         shownAt = Date()
-        if Store.testing { Self.namesShown.append(next.name) }
+        if Store.testing { browser.windows.automation.bench.spaceNames.append(next.name) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             guard turn == naming else { return }
             named = nil
@@ -1465,10 +1462,8 @@ struct SpaceButtons: View {
     @State private var target = 0
     /// Escape pressed mid-drag: the rest of that drag is ignored.
     @State private var calledOff = false
-    @State private var escape: Any?
+    @State private var escape: AnyCancellable?
 
-    /// When a drag last ended: the click that ends it isn't a click.
-    @MainActor static var dropped = Date.distantPast
     private static let gap: CGFloat = 2
     @State private var widths: [UUID: CGFloat] = [:]
     private static let row = "spaceButtons"
@@ -1510,6 +1505,7 @@ struct SpaceButtons: View {
                 if plus, browser.prefs.spacePlus { NewSpaceButton(browser: browser, squeezes: squeezes) }
             }
             .coordinateSpace(name: Self.row)
+            .onDisappear { stopWatching() }
         }
     }
 
@@ -1566,7 +1562,7 @@ struct SpaceButtons: View {
                 defer { calledOff = false }
                 stopWatching()
                 guard !calledOff, held == space.id else { return }
-                SpaceButtons.dropped = Date()
+                browser.spaceMotion.dropped()
                 let off = abs(vertical ? value.translation.width : value.translation.height)
                 let to = target
                 if off < 40, to != index {
@@ -1589,21 +1585,21 @@ struct SpaceButtons: View {
 
     private func watchEscape(back index: Int) {
         stopWatching()
-        escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53, held != nil else { return event }
+        escape = browser.windows.keyPresses.sink { input in
+            guard !input.consumed, input.value.keyCode == 53, held != nil,
+                  let window = browser.window, input.value.window === window else { return }
+            input.consume()
             calledOff = true
-            SpaceButtons.dropped = Date()
+            browser.spaceMotion.dropped()
             withAnimation(uiMotion.settle) {
                 held = nil
                 travel = 0
                 target = index
             }
-            return nil
         }
     }
 
     private func stopWatching() {
-        if let escape { NSEvent.removeMonitor(escape) }
         escape = nil
     }
 }
@@ -1621,7 +1617,7 @@ struct NewSpaceButton: View {
     var body: some View {
         Button {
             // The click that lets go of a space's drag isn't a click here.
-            guard Date().timeIntervalSince(SpaceButtons.dropped) > 0.3 else { return }
+            guard browser.spaceMotion.acceptsClick() else { return }
             browser.askForSpace()
         } label: {
             Image(systemName: "plus")
@@ -1747,7 +1743,7 @@ private struct SpaceButton: View {
     var body: some View {
         Button {
             // The click that lets go of a drag doesn't switch or open the menu.
-            guard Date().timeIntervalSince(SpaceButtons.dropped) > 0.3 else { return }
+            guard browser.spaceMotion.acceptsClick() else { return }
             if current { SpaceMenu.show(for: browser) } else { browser.goToSpace(space.id) }
         } label: {
             ZStack {

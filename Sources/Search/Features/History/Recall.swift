@@ -187,7 +187,7 @@ struct HistoryPanel: View {
         .onChange(of: clearing) { _, clearing in
             if clearing { clearSelection() }
         }
-        .onReceive(browser.windows.historyKeys) { input in
+        .onReceive(browser.windows.keyPresses) { input in
             guard !clearing, !traces.isEmpty,
                   let command = picks.command(input, in: browser.window, searchFocused: hunting) else { return }
             input.consume()

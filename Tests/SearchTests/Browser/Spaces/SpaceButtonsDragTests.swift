@@ -4,6 +4,17 @@ import XCTest
 /// Where a space's button dragged along the row lands (#1758): its centre
 /// past another's centre takes that one's place.
 final class SpaceButtonsDragTests: XCTestCase {
+    @MainActor
+    func testAReleaseSuppressesOnlyItsOwnWindowsTrailingClick() {
+        let left = SpaceTransition(), right = SpaceTransition()
+        left.dropped(at: 8)
+        XCTAssertFalse(left.acceptsClick(at: 8.29))
+        XCTAssertTrue(right.acceptsClick(at: 8.29))
+        right.dropped(at: 8.2)
+        XCTAssertFalse(right.acceptsClick(at: 8.31))
+        XCTAssertTrue(left.acceptsClick(at: 8.31))
+    }
+
     private let even: [CGFloat] = [26, 26, 26, 26]
 
     func testStaysPutUntilPastTheNextCentre() {

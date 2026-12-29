@@ -51,6 +51,8 @@ final class Bench {
 
     private let pageRoom: PageRoom
     let screens = BenchScreens()
+    /// One probe follows space names even when the active profile window changes.
+    var spaceNames: [String] = []
     private var scrollProbe: ScrollFrames?
 
     private let approval: any SwitchApproval
@@ -7085,7 +7087,7 @@ final class Bench {
                     "badge": profiles.several,
                     "erasing": browser.defaults.stringArray(forKey: "spaces.erasing") ?? [],
                     // The space names the dot has shown after a switch, in order.
-                    "namesShown": SpaceDot.namesShown,
+                    "namesShown": self.spaceNames,
                 ])
             }
 

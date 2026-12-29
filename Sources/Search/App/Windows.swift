@@ -409,7 +409,7 @@ final class Browsers {
     private(set) lazy var stayBehind = StayBehind(windows: self)
     /// One monitor while any History list is mounted. Each list only
     /// handles keys from its own window and leaves text editing alone.
-    private(set) lazy var historyKeys: AnyPublisher<WindowInput.Event, Never> =
+    private(set) lazy var keyPresses: AnyPublisher<WindowInput.Event, Never> =
         input?.publisher(matching: .keyDown).share().eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
     private(set) lazy var settingsWheel = input.map { SettingsWheel(input: $0, motion: preferences.motion) }
     private(set) lazy var tabDrag = TabDrag(input: input)

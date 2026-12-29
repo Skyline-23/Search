@@ -26,6 +26,18 @@ final class SpaceCreation {
 final class SpaceTransition {
     var creation: SpaceCreation?
 
+    /// Releasing a drag can also send a click to a neighbouring button.
+    /// Ignore that click in this window only.
+    private var lastDrop: TimeInterval = -.infinity
+
+    func dropped(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        lastDrop = time
+    }
+
+    func acceptsClick(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        time - lastDrop > 0.3
+    }
+
     /// The space on its way in while its rows slide into place, before the
     /// column takes it (SpaceSwipe.bring): drawn in the place beside this one.
     var coming: UUID?
