@@ -46,54 +46,7 @@ For example, the autofill session receives account and authorization providers f
 - **Feature workers** handle expensive operations such as ranking history or preparing bookmark records. They receive snapshots. The owner checks cancellation, identity and revision before applying a result.
 - **SearchCore** contains portable rules, formats and models in SwiftPM targets. Platform adapters and account policy stay in each app. Search-iOS adoption remains a separate decision.
 
-### Completion criteria
-
-The migration is complete when feature callers receive narrow inputs, remaining shared access has a documented owner, and isolated tests pass in different orders without production state. Verification also covers late replies after navigation or profile changes, full app and package test results, and a Release comparison of main-loop delays, operation time and memory at 118 and 418 tabs. Report regressions and skipped checks alongside improvements.
-
-## Background
-
-This branch is a working example for [Search #2917](https://github.com/driceroland/Search/issues/2917). It starts at [92ae8dfb](https://github.com/driceroland/Search/commit/92ae8dfb). The changes are separate commits so we can discuss service ownership, file layout, shared code and execution independently.
-
-**The question is how soon the window can handle another input while work is in progress.** Moving work can cost extra time overall. PureDI makes the dependencies explicit. The scheduling change comes from passing immutable inputs to a separate actor and awaiting its result.
-
-### Why start here?
-
-A window used to reach into several sign-in sources directly. Some tests replaced the Apple connection after creating the window. That made it hard to tell which connection would answer a delayed prompt. Meanwhile the History panel built every row before returning to the event loop, and scheduled sync could encode and split a large bookmark tree in the same turn.
-
-These are different problems. A shared service can be safe when one owner serializes its state. Creating a second service per window could even break a pending WebAuthn request. The useful distinction is between state that must be coordinated and work that can run on a snapshot.
-
-### How maintenance changes
-
-A new provider can be wired at the window initializer. A test can then supply a different provider without replacing a reference in a live window. Required initializer arguments make missing dependencies visible during compilation. The app keeps a shared instance where the connection must survive a window closing. Prompts and temporary selections belong to the window.
-
-The same separation helps diagnose slow work. A test can feed the same bookmark tree to two execution policies, pause either one and switch accounts before the reply arrives. The tests exercise cancellation and revalidation without a production account. For a feature that only needs an immutable value, passing that value directly is enough.
-
 ## Current implementation
-
-[The first pilot at 55546947](https://github.com/Skyline-23/Search/tree/55546947) covered sign-in providers, History presentation and scheduled bookmark publication. The [subsequent changes](https://github.com/Skyline-23/Search/compare/55546947...feat/2917-search-architecture) extend that approach to profiles, tabs and WebKit navigation. For example, the requesting window owns autofill authorization, and a queued navigation owns its loading turn. Unloaded tabs share window observation.
-
-### Window ownership and responsiveness
-
-[Agent controls](https://github.com/Skyline-23/Search/commit/243ec53b) now use the window registry that started the listener. That keeps the agent name, consent prompt and Stop button tied to the same set of windows, even when another window becomes active.
-
-Two changes address different reasons the main thread might stall. [Certificate discovery](https://github.com/Skyline-23/Search/commit/17f9a912) runs keychain enumeration and chain building on a serial executor, then rechecks the tab and document before delivering a result. [Automation replies](https://github.com/Skyline-23/Search/commit/dee717cd) use bounded writes and resume when the client can read more. A slow reader can therefore wait without a retry loop on the main queue.
-
-| Swift source under `Sources/Search` | [d12e4f63](https://github.com/Skyline-23/Search/commit/d12e4f63) | [8209120c](https://github.com/Skyline-23/Search/commit/8209120c) |
-| --- | ---: | ---: |
-| Lines referencing `Shared.windows` | 180 | 124 |
-| Files containing those lines | 44 | 42 |
-| Lines referencing any `Shared` member, including `windows` | 274 | 218 |
-| Lines declaring `static let shared` or `static var shared` | 56 | 52 |
-
-These counts exclude lines starting with `//` after indentation. They show where to review dependencies. A single line can hide several accesses, and the counts say nothing about elapsed time or frame delivery.
-
-### Remaining work
-
-- **Feature dependencies.** Split [WebServices](Sources/Search/App/Composition/WindowDependencies.swift) and [AppDependencies](Sources/Search/App/Composition/AppDependencies.swift) by feature. Keep assembly at app startup and window creation. A sign-in session should receive its account and authorization providers without gaining access to unrelated services such as media controls or local servers.
-- **Test isolation.** [SignInServicesTests at bf6c0b24](https://github.com/Skyline-23/Search/blob/bf6c0b24/Tests/SearchTests/Features/Autofill/SignInServicesTests.swift#L8-L13) starts from `AppDependencies.live`. Copying that value can retain references to production services. Build fixtures from independent stores and test providers. Verify that two windows in separate test environments can receive replies in reverse order without sharing selections or writing to production stores. Repeat the tests in different orders.
-- **Dependency ownership.** Review each caller, pass the relevant window or service into features, and document any remaining app-wide access at startup. Tests should be able to supply isolated windows.
-- **Main actor.** Check the remaining work in browser actions and callbacks. Keep WebKit and UI changes on the main actor. Profile expensive computation and verify that late worker results cannot update a different tab or profile.
-- **Validation.** Run the full app and package suites, report failures and skips, then compare Release builds at 118 and 418 tabs. Record main-loop stalls and memory alongside operation duration, including the scroll and space-switch cases that regressed in the pilot.
 
 The app builds its dependencies in [App/Composition](Sources/Search/App/Composition). A window's [Browser](Sources/Search/Browser/Browser.swift) still publishes the state that the UI observes. Its feature extensions are part of the same Swift type. They provide places to follow a call, while the separate stores, rules and workers below define the actual boundaries.
 
@@ -105,31 +58,22 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 | [Address matching](Sources/Search/Features/Address/AddressWorker.swift) | Rank a snapshot away from the main actor and bind it to the current input. | [Stale searches](Tests/SearchTests/Features/Address/AddressWorkerTests.swift) |
 | [History](Sources/Search/Features/History/HistoryImport.swift) and [bookmark imports](Sources/Search/Features/Bookmarks/BookmarkMergeWorker.swift) | Merge on a worker and recheck the destination before installing a result. | [Concurrent edits](Tests/SearchTests/Features/Bookmarks/BookmarkMergeWorkerTests.swift) |
 | [Space layout](Sources/Search/Browser/Spaces/SpaceLayout.swift) | Interpret ordering and repaired home positions once for all profiles. Invalidate the row on a profile change. | [Order and invalidation](Tests/SearchTests/Browser/Spaces/SpaceLayoutTests.swift) |
+| [Sign-in providers](Sources/Search/Features/Autofill/SignInServices.swift) | Keep authorization with the requesting window while sharing the Apple connection and WebAuthn coordinator. | [Window replies](Tests/SearchTests/Features/Autofill/SignInServicesTests.swift) |
 
-## What to review in the pilot
+### Window ownership and responsiveness
 
-```mermaid
-flowchart LR
-    Window[Browser initializer] --> Services[SignInServices]
-    Services --> Vault
-    Services --> Apple[Apple Passwords]
-    Services --> Passkeys
-    Panel[History panel] -->|snapshot and query| List[HistoryListWorker]
-    List -->|rows for current revision| Panel
-    Sync[ICloudSync] -->|tree and previous parts| Worker[BookmarkWorker]
-    Worker --> Format[BookmarkFormat]
-    Worker -->|prepared parts| Sync
-    Sync -->|after validation| Ledger[Sync ledger]
-```
+[Agent controls](https://github.com/Skyline-23/Search/commit/243ec53b) use the window registry that started the listener. [Certificate discovery](https://github.com/Skyline-23/Search/commit/17f9a912) runs on a serial executor and rechecks the tab and document before delivery. [Automation replies](https://github.com/Skyline-23/Search/commit/dee717cd) resume when the client can read more.
 
-| Change | Ownership and behavior |
-| --- | --- |
-| [Window dependencies](Sources/Search/Features/Autofill/SignInServices.swift) | The application supplies the existing providers at window creation. Tests pass their own values before the window can use them. Vault, Apple Passwords and passkeys are peers. The production Apple connection and WebAuthn coordinator stay shared. |
-| [Autofill tests](Tests/SearchTests/Features/Autofill/SignInServicesTests.swift) | Two windows can receive answers in reverse order. Navigation before an authentication reply prevents a secret read. A passkey choice returns to the coordinator that offered it. |
-| [Scheduled sync](Sources/Search/Features/Sync/BookmarkPublication.swift) | Each sync owner gets a worker. It receives only the local tree and existing bookmark parts. The main actor owns the engine, account and ledger. It checks cancellation, engine identity, join state and both inputs before writing. A changed tree schedules another attempt. Explicit publication, joins and conflict repair keep their synchronous ordering. |
-| [History](Sources/Search/Features/History/HistoryListWorker.swift) | Each open panel owns a worker. It groups a copy-on-write snapshot into days once per store, revision and calendar. Later queries reuse the index. The window checks store, revision and query again before replacing the rows. Closing the panel releases its index. |
+[History panels](Sources/Search/Features/History/HistoryListWorker.swift) reuse an index until the store, revision or calendar changes. [Scheduled bookmark publication](Sources/Search/Features/Sync/BookmarkPublication.swift) prepares records on a worker and checks the engine, account state and inputs before writing. Cancellation can prevent a stale update even when computation finishes.
 
-The workers use Swift concurrency. They can run independently of the main actor. They do not reserve dedicated threads. Cancelling a job prevents applying obsolete output, although an encoding operation that has already started may still finish. Copy-on-write can also allocate when the source changes during a read. View updates, WebKit access and applying prepared records still take time on the main actor.
+## Remaining work
+
+### Completion criteria
+
+- **Feature boundaries.** Split [WebServices](Sources/Search/App/Composition/WindowDependencies.swift) and [AppDependencies](Sources/Search/App/Composition/AppDependencies.swift) by feature. Review direct `Shared.windows` calls and document any remaining app-wide access.
+- **Test isolation.** Replace `AppDependencies.live` fixtures. Check that independent windows can receive replies in reverse order without sharing selections or writing to production stores.
+- **Modular tests.** Separate feature tests from AppKit and WebKit integration tests. Compare build, setup and execution times for affected targets and the full suite. Check for missing tests and order dependence.
+- **Responsiveness.** Check late replies after navigation and profile changes. Run the full app and package suites, report failures and skips, and repeat Release measurements at 118 and 418 tabs. Include main-loop delays, operation time, memory and the scroll and space-switch regressions.
 
 ## Current directory layout
 
@@ -170,7 +114,9 @@ A local package lets the Mac app and its tests use the same rules today. If both
 
 ## Pilot measurements
 
-Apple M3 Pro, macOS 27.3.1, Swift 6.4.4. All inputs were synthetic. I measured two different things because a background job can give the window time to respond while taking longer to finish.
+The [initial pilot](https://github.com/Skyline-23/Search/tree/55546947) started from [92ae8dfb](https://github.com/driceroland/Search/commit/92ae8dfb). PureDI lets the tests vary the scheduling policy. Moving computation to a worker can free the main actor even when the operation takes longer overall.
+
+Apple M3 Pro, macOS 27.3.1, Swift 6.4.4. All inputs were synthetic.
 
 ### Does injection itself keep the UI available?
 
