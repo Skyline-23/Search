@@ -15,10 +15,11 @@ final class SiteSearchTests: XCTestCase {
             }
         }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { Disk.drain(); try? FileManager.default.removeItem(at: root) }
+        let writer = FileWriter(backups: nil)
+        defer { writer.drain(); try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("sites.json")
         let descriptions = Descriptions()
-        let sites = LearnedSites(file: file, descriptions: descriptions)
+        let sites = LearnedSites(file: file, writer: writer, descriptions: descriptions)
         let url = try XCTUnwrap(URL(string: "https://local.example/"))
         let page = sites.generation
         sites.forget()
@@ -33,7 +34,7 @@ final class SiteSearchTests: XCTestCase {
         XCTAssertEqual(sites.suggestions(for: Profile.personalID).map(\.host), ["local.example"])
         XCTAssertTrue(sites.suggestions(for: UUID()).isEmpty)
         sites.forget()
-        Disk.drain()
+        writer.drain()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 

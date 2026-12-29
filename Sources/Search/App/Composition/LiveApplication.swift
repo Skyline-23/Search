@@ -107,7 +107,7 @@ final class LiveApplication: ApplicationSource {
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
             input: PageInput(physical: !Store.testing), processes: processes,
-            learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"),
+            learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
                                        descriptions: PersonalSiteDescriptions(proxy: proxy)),
             connections: LivePageConnections(network: network, routing: proxy, sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(settings: preferences.store, proxy: proxy),

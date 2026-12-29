@@ -297,7 +297,10 @@ final class LearnedSites {
     private let descriptions: any SiteDescriptions
     private(set) var generation = UUID()
 
-    init(file: URL, descriptions: any SiteDescriptions) {
+    private let writer: FileWriter
+
+    init(file: URL, writer: FileWriter, descriptions: any SiteDescriptions) {
+        self.writer = writer
         self.file = file
         self.descriptions = descriptions
     }
@@ -345,14 +348,14 @@ final class LearnedSites {
         if list.count > most { list.removeFirst(list.count - most) }
         loaded = list
         let snapshot = list
-        Disk.write(file) { try? JSONEncoder().encode(snapshot) }
+        writer.writeJSON(snapshot, to: file)
     }
 
     /// Forgotten, all of them: with the history (Browser.clearHistory).
     func forget() {
         generation = UUID()
         loaded = []
-        Disk.remove(file)
+        writer.remove(file)
     }
 }
 
