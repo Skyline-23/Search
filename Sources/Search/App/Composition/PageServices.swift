@@ -10,6 +10,7 @@ struct PageHandlers {
 
 @MainActor
 struct PageDependencies {
+    let learnedSites: LearnedSites
     let connections: any PageConnections
     let extensionStorage: any ExtensionStorage
     var memory: PageMemoryInput
@@ -34,6 +35,7 @@ final class PageServices {
     let display: PageDisplay
     let titles: TidyTitles
     let sessions: WebsiteSessions
+    let learnedSites: LearnedSites
     let proxy: BrowserProxy
     let loading: PageLoading
     let connections: any PageConnections
@@ -66,6 +68,7 @@ final class PageServices {
         titles = TidyTitles(windows: windows, preferences: prefs,
                             model: inputs.display.titleModel, delay: inputs.display.titleDelay)
         sessions = inputs.sessions
+        learnedSites = inputs.learnedSites
         proxy = inputs.extensionStorage.proxy
         loading = inputs.loading
         loading.packages.windows = windows

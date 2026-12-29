@@ -110,7 +110,7 @@ final class AddressQuery {
 extension Browser {
     fileprivate func addressCatalog(field: Bool) -> SiteSearch.Catalog? {
         guard field, siteChip == nil, prefs.searchesSites else { return nil }
-        return SiteSearch.catalog(learnedToo: profileID == Profile.personalID, keywords: prefs.keywords)
+        return SiteSearch.catalog(learned: pageServices.learnedSites.suggestions(for: profileID), keywords: prefs.keywords)
     }
 
     fileprivate func addressInput(_ text: String, field: Bool, scope: AddressQuery.Scope) -> AddressInput? {

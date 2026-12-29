@@ -19,7 +19,7 @@ final class SiteSearchVisitTests: XCTestCase {
             Keyword(keyword: "zqsecond", template: "https://second.example/?q=%s"),
             Keyword(keyword: "zqthird", template: "https://second.example/other?q=%s")
         ]
-        let match = SiteSearch.match("zq", learnedToo: false, keywords: shortcuts) { sites in
+        let match = SiteSearch.match("zq", learned: [], keywords: shortcuts) { sites in
             let counts = history.visits(to: sites.map(\.host))
             XCTAssertEqual(counts["second.example"], 6)
             return counts
@@ -28,7 +28,7 @@ final class SiteSearchVisitTests: XCTestCase {
     }
 
     func testOneExactNameNeedsNoHistory() {
-        let match = SiteSearch.match("google", learnedToo: false) { _ in
+        let match = SiteSearch.match("google", learned: []) { _ in
             XCTFail("only Google is named in full")
             return [:]
         }

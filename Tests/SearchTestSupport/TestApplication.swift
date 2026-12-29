@@ -41,6 +41,8 @@ extension XCTestCase {
         let blocking = PageBlocking(store: nil, settings: store, cache: folder.appendingPathComponent("Filters"),
                                     downloads: OfflineFilters())
         let pages = PageDependencies(
+            learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"),
+                                       descriptions: OfflineDescriptions()),
             connections: connections,
             extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
@@ -263,4 +265,8 @@ struct OfflineFilters: FilterDownloads {
 
 private struct OfflineUpdates: UpdateSource {
     func latest() async -> Updater.Bulletin? { nil }
+}
+
+private struct OfflineDescriptions: SiteDescriptions {
+    func template(at description: URL, for host: String) async -> String? { nil }
 }

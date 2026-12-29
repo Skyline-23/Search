@@ -174,7 +174,7 @@ extension Browser {
             // are the searches learned from sites visited (SiteSearch.swift).
             // Every space shares them, so they go whichever history does.
             pageServices.display.icons.forgetAll()
-            SiteSearch.forget()
+            pageServices.learnedSites.forget()
             fetches.forgetAddresses(of: profileID)
             // The copies Backups keeps of every row of tabs are where you have
             // been too: all of them go, whichever history was cleared.

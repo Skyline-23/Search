@@ -3039,7 +3039,7 @@ final class Bench {
                 var out: [String: Any] = [
                     "offer": browser.siteOffer?.name ?? "", "chip": browser.siteChip?.name ?? "",
                     "typed": browser.typed, "offers": browser.offers.map { [$0.key, $0.url.absoluteString] },
-                    "editing": browser.editing, "learned": SiteSearch.learned.map { [$0.name, $0.host, $0.template] },
+                    "editing": browser.editing, "learned": browser.pageServices.learnedSites.learned.map { [$0.name, $0.host, $0.template] },
                     "address": browser.active?.address?.absoluteString ?? "",
                 ]
                 out.merge(extra) { _, new in new }
@@ -3061,14 +3061,18 @@ final class Bench {
                       let description = (request["description"] as? String).flatMap(URL.init(string:)) else {
                     answer(["error": "sitesearch learn needs page and description"]); return
                 }
-                SiteSearch.learn(from: page, description: description, proxy: browser.pageServices.proxy)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { answer(state()) }
+                let sites = browser.pageServices.learnedSites
+                let visit = sites.generation
+                Task { @MainActor in
+                    await sites.learn(from: page, description: description, since: visit)
+                    answer(state())
+                }
             case "adopt":
                 // A learned site kept as learn keeps one, past the fetch: the
                 // name a description gives itself is never read.
-                SiteSearch.adopt(host: request["host"] as? String ?? "", template: request["template"] as? String ?? "")
+                browser.pageServices.learnedSites.adopt(host: request["host"] as? String ?? "", template: request["template"] as? String ?? "")
                 answer(state())
-            case "forget": SiteSearch.forget(); answer(state())
+            case "forget": browser.pageServices.learnedSites.forget(); answer(state())
             default: answer(state())
             }
 

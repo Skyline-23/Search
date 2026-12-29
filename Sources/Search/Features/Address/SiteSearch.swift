@@ -94,16 +94,16 @@ enum SiteSearch {
     /// one before a learned one, and at a tie the one you go to most. A site
     /// you go to far more often still wins over a shorter name (`visits`:
     /// how often each has been visited, from the window's own history).
-    /// `learnedToo`: the sites learned from visits are Personal's (see
+    /// `learned`: the sites learned from visits are Personal's (see
     /// Profiles.swift); another profile's window is offered the built-in
     /// ones only, so no profile's field says where another has been.
-    static func match(_ typed: String, learnedToo: Bool = true, keywords: [Keyword] = [],
+    static func match(_ typed: String, learned: [SearchSite], keywords: [Keyword] = [],
                       visits: ([SearchSite]) -> [String: Int] = { _ in [:] }) -> SearchSite? {
-        catalog(learnedToo: learnedToo, keywords: keywords).match(typed, visits: visits)
+        catalog(learned: learned, keywords: keywords).match(typed, visits: visits)
     }
 
-    static func catalog(learnedToo: Bool, keywords: [Keyword]) -> Catalog {
-        Catalog(builtIn: builtIn, learned: learnedToo ? learned : [], keywords: keywords)
+    static func catalog(learned: [SearchSite], keywords: [Keyword]) -> Catalog {
+        Catalog(builtIn: builtIn, learned: learned, keywords: keywords)
     }
 
     /// Only the profile owner can read learned sites. Ranking needs no
@@ -257,21 +257,6 @@ enum SiteSearch {
 
     // MARK: - learned from sites you visit (OpenSearch)
 
-    private static var file: URL { Store.file("search-sites.json") }
-    private static var loaded: [SearchSite]?
-    /// Never more than this many: the oldest go first.
-    static let most = 40
-
-    static var learned: [SearchSite] {
-        if let loaded { return loaded }
-        let read = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([SearchSite].self, from: $0) } ?? []
-        // Named by their address, whatever an earlier build wrote.
-        let kept = read.filter { Keyword.accepts($0.template) && sameSite($0.template, $0.host) }
-            .map { SearchSite(name: $0.host, host: $0.host, template: $0.template) }
-        loaded = kept
-        return kept
-    }
-
     /// What a page's `<link rel="search">` asks, in Search's own world: the
     /// description's address, only on the page's own site and over https.
     static let lookup = """
@@ -281,62 +266,13 @@ enum SiteSearch {
     })();
     """
 
-    /// A site's own home page, open in an ordinary tab, has said where its
-    /// search is: the description is read from that site — https only, 64 KB
-    /// at most, without the browser's cookies — and the site joins the list.
-    /// Nothing is ever fetched for a site not visited, in the background or
-    /// from a private tab (see Browser, where this is called).
-    static func learn(from page: URL, description: URL, proxy: BrowserProxy) {
-        guard page.scheme == "https", description.scheme == "https",
-              let host = siteHost(page.absoluteString), sameSite(description.absoluteString, host),
-              !builtIn.contains(where: { Vault.registrable(bare($0.host)) == Vault.registrable(host) }),
-              !learned.contains(where: { $0.host == host }) else { return }
-        var request = URLRequest(url: description, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        request.httpShouldHandleCookies = false
-        // Redirected only within the site: nothing is read from one not visited.
-        let configuration = URLSessionConfiguration.ephemeral
-        // Read for a page of Personal's: it goes the way that page did.
-        proxy.stamp(configuration, for: Profile.personalID)
-        let session = URLSession(configuration: configuration, delegate: SameSiteRedirects(host: host), delegateQueue: .main)
-        session.dataTask(with: request) { data, response, _ in
-            defer { session.finishTasksAndInvalidate() }
-            guard let data, data.count <= 64 * 1024, (response as? HTTPURLResponse)?.statusCode == 200,
-                  let found = OpenSearch.parse(data) else { return }
-            let template = found.template
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    adopt(host: host, template: template)
-                }
-            }
-        }.resume()
-    }
-
-    /// A learned site kept: named by its address, the only name it can't
-    /// choose for itself, so the row and the chip say where the words go.
-    /// (Its description's own name is left unread for that reason.)
-    static func adopt(host: String, template: String) {
-        guard Keyword.accepts(template), sameSite(template, host),
-              !learned.contains(where: { $0.host == host }) else { return }
-        var list = learned + [SearchSite(name: host, host: host, template: template)]
-        if list.count > most { list.removeFirst(list.count - most) }
-        loaded = list
-        let snapshot = list
-        Disk.write(file) { try? JSONEncoder().encode(snapshot) }
-    }
-
-    /// Forgotten, all of them: with the history (Browser.clearHistory).
-    static func forget() {
-        loaded = []
-        try? FileManager.default.removeItem(at: file)
-    }
-
-    private static func bare(_ host: String) -> String {
+    fileprivate static func bare(_ host: String) -> String {
         let first = host.split(separator: "/").first.map(String.init) ?? host
         return first.hasPrefix("www.") ? String(first.dropFirst(4)) : first
     }
 
     /// An address's host, without its www — a template's with its %s filled.
-    private static func siteHost(_ address: String) -> String? {
+    fileprivate static func siteHost(_ address: String) -> String? {
         guard let url = URL(string: address.replacingOccurrences(of: "%s", with: "x")),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
@@ -350,6 +286,96 @@ enum SiteSearch {
         guard let other = siteHost(address) else { return false }
         let mine = bare(host)
         return other == mine || Vault.registrable(other) == Vault.registrable(mine)
+    }
+}
+
+/// Personal's site descriptions are shared by the windows of one
+/// application. Clear history invalidates pending page and network reads.
+@MainActor
+final class LearnedSites {
+    private let file: URL
+    private let descriptions: any SiteDescriptions
+    private(set) var generation = UUID()
+
+    init(file: URL, descriptions: any SiteDescriptions) {
+        self.file = file
+        self.descriptions = descriptions
+    }
+
+    func suggestions(for profile: UUID) -> [SearchSite] {
+        profile == Profile.personalID ? learned : []
+    }
+
+    private var loaded: [SearchSite]?
+    /// Never more than this many: the oldest go first.
+    private let most = 40
+
+    var learned: [SearchSite] {
+        if let loaded { return loaded }
+        let read = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([SearchSite].self, from: $0) } ?? []
+        // Named by their address, whatever an earlier build wrote.
+        let kept = read.filter { Keyword.accepts($0.template) && SiteSearch.sameSite($0.template, $0.host) }
+            .map { SearchSite(name: $0.host, host: $0.host, template: $0.template) }
+        loaded = kept
+        return kept
+    }
+
+    /// A site's own home page, open in an ordinary tab, has said where its
+    /// search is: the description is read from that site — https only, 64 KB
+    /// at most, without the browser's cookies — and the site joins the list.
+    /// Nothing is ever fetched for a site not visited, in the background or
+    /// from a private tab (see Browser, where this is called).
+    func learn(from page: URL, description: URL, since visit: UUID) async {
+        guard visit == generation, page.scheme == "https", description.scheme == "https",
+              let host = SiteSearch.siteHost(page.absoluteString), SiteSearch.sameSite(description.absoluteString, host),
+              !SiteSearch.builtIn.contains(where: { Vault.registrable(SiteSearch.bare($0.host)) == Vault.registrable(host) }),
+              !learned.contains(where: { $0.host == host }) else { return }
+        guard let template = await descriptions.template(at: description, for: host),
+              !Task.isCancelled, visit == generation else { return }
+        adopt(host: host, template: template)
+    }
+
+    /// A learned site kept: named by its address, the only name it can't
+    /// choose for itself, so the row and the chip say where the words go.
+    /// (Its description's own name is left unread for that reason.)
+    func adopt(host: String, template: String) {
+        guard Keyword.accepts(template), SiteSearch.sameSite(template, host),
+              !learned.contains(where: { $0.host == host }) else { return }
+        var list = learned + [SearchSite(name: host, host: host, template: template)]
+        if list.count > most { list.removeFirst(list.count - most) }
+        loaded = list
+        let snapshot = list
+        Disk.write(file) { try? JSONEncoder().encode(snapshot) }
+    }
+
+    /// Forgotten, all of them: with the history (Browser.clearHistory).
+    func forget() {
+        generation = UUID()
+        loaded = []
+        Disk.remove(file)
+    }
+}
+
+@MainActor
+protocol SiteDescriptions {
+    func template(at description: URL, for host: String) async -> String?
+}
+
+struct PersonalSiteDescriptions: SiteDescriptions {
+    let proxy: BrowserProxy
+
+    func template(at description: URL, for host: String) async -> String? {
+        var request = URLRequest(url: description, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpShouldHandleCookies = false
+        // Redirected only within the site: nothing is read from one not visited.
+        let configuration = URLSessionConfiguration.ephemeral
+        // Read for a page of Personal's: it goes the way that page did.
+        proxy.stamp(configuration, for: Profile.personalID)
+        let session = URLSession(configuration: configuration, delegate: SameSiteRedirects(host: host), delegateQueue: .main)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(for: request),
+              data.count <= 64 * 1024, (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return await Task.detached(priority: .utility) { OpenSearch.parse(data)?.template }.value
     }
 }
 

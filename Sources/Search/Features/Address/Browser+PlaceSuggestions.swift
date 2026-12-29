@@ -107,7 +107,7 @@ extension Browser {
                 SearchSite(name: $0.name, host: $0.name, template: $0.template)
             }
             + SiteSearch.builtIn
-            + (profileID == Profile.personalID ? SiteSearch.learned : [])
+            + pageServices.learnedSites.suggestions(for: profileID)
         let asked = typed.trimmingCharacters(in: .whitespaces).lowercased()
         var seen = Set<String>()
         return list.compactMap { place in

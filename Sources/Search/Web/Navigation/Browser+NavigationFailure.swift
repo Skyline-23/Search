@@ -75,11 +75,13 @@ extension Browser {
             history(of: tab).record(typed, title: tab.title)
         }
         // A site's home page that says where its search is (OpenSearch):
-        // with Search a site on, it joins the list (see SiteSearch.learn).
+        // with Search a site on, it joins the list (see LearnedSites.learn).
         if prefs.searchesSites, profileID == Profile.personalID, url.scheme == "https", url.path.isEmpty || url.path == "/" {
-            webView.evaluateInSearch(SiteSearch.lookup) { [proxy = pageServices.proxy] value in
+            let sites = pageServices.learnedSites
+            let visit = sites.generation
+            webView.evaluateInSearch(SiteSearch.lookup) { [weak sites] value in
                 guard let text = value as? String, let description = URL(string: text) else { return }
-                MainActor.assumeIsolated { SiteSearch.learn(from: url, description: description, proxy: proxy) }
+                Task { @MainActor [weak sites] in await sites?.learn(from: url, description: description, since: visit) }
             }
         }
     }

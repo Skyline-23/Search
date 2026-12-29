@@ -53,7 +53,7 @@ extension Browser {
             site = matches.site
         } else {
             site = prefs.searchesSites && !summoning
-                ? SiteSearch.match(typed, learnedToo: profileID == Profile.personalID, keywords: prefs.keywords) { [history] in
+                ? SiteSearch.match(typed, learned: pageServices.learnedSites.suggestions(for: profileID), keywords: prefs.keywords) { [history] in
                     history.visits(to: $0.map(\.host))
                 } : nil
         }
