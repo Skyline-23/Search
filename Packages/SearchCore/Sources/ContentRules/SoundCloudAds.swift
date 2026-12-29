@@ -14,7 +14,6 @@ import Foundation
 // Aditude script and AdsWizz's listener id scripts, loaded only for ads,
 // are blocked from SoundCloud's pages only: podcast players elsewhere fetch
 // their episodes through AdsWizz and must keep working.
-@MainActor
 enum SoundCloudAds {
     /// The audio ads endpoint, and nothing else of the API.
     static let audioAds = "^https?://api-v2\\.soundcloud\\.com(:[0-9]+)?/audio-ads"
@@ -26,11 +25,11 @@ enum SoundCloudAds {
         [
             ["trigger": ["url-filter": audioAds], "action": ["type": "block"]],
             [
-                "trigger": ["url-filter": Shield.networkFilter(for: "adswizz.com"), "if-domain": sites],
+                "trigger": ["url-filter": BuiltInRules.networkFilter(for: "adswizz.com"), "if-domain": sites],
                 "action": ["type": "block"],
             ],
             [
-                "trigger": ["url-filter": Shield.networkFilter(for: "htlbid.com"), "if-domain": sites],
+                "trigger": ["url-filter": BuiltInRules.networkFilter(for: "htlbid.com"), "if-domain": sites],
                 "action": ["type": "block"],
             ],
             [

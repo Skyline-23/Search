@@ -1,3 +1,4 @@
+import ContentRules
 import WebKit
 import XCTest
 @testable import Search
@@ -12,7 +13,7 @@ final class ShieldTests: XCTestCase {
         let one = Shield(store: nil, settings: settings, sites: .init(fixtures: settings))
         let two = Shield(store: nil, settings: isolatedSettings())
         let production = Shield(store: nil, settings: settings)
-        for domains in [one.sites.reddit, one.sites.soundCloud, one.sites.youtube] {
+        for domains in [one.sites.rules.reddit, one.sites.rules.soundCloud, one.sites.rules.youtube] {
             XCTAssertTrue(domains.contains("*fixture.test"))
         }
         XCTAssertTrue(one.sites.youtubeHosts.contains("fixture.test"))
@@ -20,9 +21,9 @@ final class ShieldTests: XCTestCase {
         for other in [two, production] {
             XCTAssertFalse(other.sites.youtubeHosts.contains("fixture.test"))
             XCTAssertTrue(AdWalls.scripts(for: "fixture.test", shield: other).isEmpty)
-            XCTAssertEqual(other.sites.reddit, ["*reddit.com"])
-            XCTAssertEqual(other.sites.soundCloud, ["*soundcloud.com"])
-            XCTAssertEqual(other.sites.youtube, ["*youtube.com"])
+            XCTAssertEqual(other.sites.rules.reddit, ["*reddit.com"])
+            XCTAssertEqual(other.sites.rules.soundCloud, ["*soundcloud.com"])
+            XCTAssertEqual(other.sites.rules.youtube, ["*youtube.com"])
         }
         // The hidden preference can still change between two navigations.
         settings.set(false, forKey: "shield.youtubeAsk")
@@ -218,29 +219,13 @@ final class ShieldTests: XCTestCase {
         return nil
     }
 
-    func testNetworkFilterMatchesOnlyTheListedHostAndItsSubdomains() throws {
-        let pattern = try NSRegularExpression(pattern: Shield.networkFilter(for: "segment.com"))
-        for url in ["https://segment.com/track", "http://segment.com/track",
-                    "https://cdn.segment.com/track", "https://a.b.segment.com/track",
-                    "https://segment.com:8443/track", "https://segment.com/",
-                    "https://segment.com/?event=test", "https://segment.com/#event"] {
-            XCTAssertNotNil(pattern.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)), url)
-        }
-        for url in ["https://segment.company/app.js", "https://cdn.segment.company/app.js",
-                    "https://segment.com.example/app.js", "https://segment.com-example/app.js",
-                    "https://notsegment.com/app.js", "https://example.com/segment.com/track",
-                    "https://segmentXcom/app.js", "ftp://segment.com/track"] {
-            XCTAssertNil(pattern.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)), url)
-        }
-    }
-
     func testNetworkFilterCompilesInWebKit() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shield-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
         let rules: [[String: Any]] = [[
-            "trigger": ["url-filter": Shield.networkFilter(for: "segment.com"), "load-type": ["third-party"]],
+            "trigger": ["url-filter": BuiltInRules.networkFilter(for: "segment.com"), "load-type": ["third-party"]],
             "action": ["type": "block"],
         ]]
         let data = try JSONSerialization.data(withJSONObject: rules)

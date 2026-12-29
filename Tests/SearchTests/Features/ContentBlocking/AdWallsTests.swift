@@ -1,3 +1,4 @@
+import ContentRules
 import JavaScriptCore
 import WebKit
 import XCTest
@@ -88,7 +89,7 @@ final class AdWallsTests: XCTestCase {
 
     func testAnsweredRequestsAreOnlyTheTestsAndEveryOneIsAnAdServerShieldBlocks() throws {
         let filters = try ["casalemedia.com", "rubiconproject.com"].map {
-            try NSRegularExpression(pattern: Shield.networkFilter(for: $0))
+            try NSRegularExpression(pattern: BuiltInRules.networkFilter(for: $0))
         }
         for site in AdWalls.sites {
             for url in site.answered {

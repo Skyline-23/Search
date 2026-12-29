@@ -38,7 +38,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["SearchPluginAPI"]),
     ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
-     [.product(name: "TabPolicy", package: "SearchCore")]),
+     [.product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
 ]
 
 let appTests: [Target] = suites.map { suite in
@@ -100,6 +100,7 @@ let package = Package(
             name: "Search",
             dependencies: [
                 "SearchPluginAPI",
+                .product(name: "ContentRules", package: "SearchCore"),
                 .product(name: "BookmarkFormat", package: "SearchCore"),
                 .product(name: "MarkdownRendering", package: "SearchCore"),
                 .product(name: "TranslationRules", package: "SearchCore"),
