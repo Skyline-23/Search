@@ -98,6 +98,24 @@ final class ExtensionUpdateTests: WindowTestCase {
         XCTAssertFalse(Extensions.updateDue(checked: .distantPast, retry: now.addingTimeInterval(7200), now: now.addingTimeInterval(3600)))
     }
 
+    func testAProbeCanRedirectOnlyItsOwnUpdateChecks() async {
+        let a = RecordingStore(), b = RecordingStore()
+        let first = Browsers.isolated(application: isolatedApplication(extensionRequests: a))
+        let second = Browsers.isolated(application: isolatedApplication(extensionRequests: b))
+        let local = first.pageServices.extensions.owner(for: Profile.personalID)
+        let normal = second.pageServices.extensions.owner(for: Profile.personalID)
+        local.updateEndpoint = "http://127.0.0.1:8123/fixture"
+        let item = Installed(id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", name: "Offline update",
+                             version: "1", enabled: false, fromStore: true, permissions: [])
+        _ = await local.update(item)
+        _ = await normal.update(item)
+        XCTAssertEqual(a.request?.url?.host, "127.0.0.1")
+        XCTAssertEqual(b.request?.url?.host, "clients2.google.com")
+        XCTAssertEqual(a.request?.value(forHTTPHeaderField: "X-Goog-Update-AppId"), item.id)
+        XCTAssertEqual(a.request?.url?.query, b.request?.url?.query)
+        XCTAssertEqual(Crx.downloadURL(for: item.id).host, "clients2.google.com")
+    }
+
     func testPendingUpdateIsNotStartedTwiceAndFailureAllowsRetry() async {
         _ = NSApplication.shared
         let response = UpdateResponse()
@@ -151,5 +169,15 @@ private final class UpdateResponse: ExtensionRequests {
         let reply = pending
         pending = nil
         reply?.resume()
+    }
+}
+
+@MainActor
+private final class RecordingStore: ExtensionRequests {
+    private(set) var request: URLRequest?
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        self.request = request
+        throw URLError(.notConnectedToInternet)
     }
 }

@@ -99,7 +99,7 @@ enum Crx {
     }
 
     static func downloadURL(for id: String) -> URL {
-        var parts = URLComponents(string: "https://clients2.google.com/service/update2/crx")!
+        var parts = URLComponents(string: storeEndpoint)!
         parts.queryItems = [
             URLQueryItem(name: "response", value: "redirect"),
             URLQueryItem(name: "prodversion", value: chromeVersion),
@@ -120,7 +120,7 @@ enum Crx {
     /// likely a rollout in stages, idea 992). Search has no Update button,
     /// so it asks as one: an update gets what a new install gets. No ping,
     /// brand or language: nothing about the person or their use.
-    static func updateCheckRequest(id: String, version: String, base: String = updateBase) -> URLRequest? {
+    static func updateCheckRequest(id: String, version: String, base: String) -> URLRequest? {
         guard var parts = URLComponents(string: base) else { return nil }
         #if arch(arm64)
         let arch = "arm64", nacl = "arm"
@@ -156,9 +156,7 @@ enum Crx {
         return request
     }
 
-    /// Where updates are asked about; a test run may point it elsewhere
-    /// (the bench's ext-check), to see a failed check retried.
-    static var updateBase = "https://clients2.google.com/service/update2/crx"
+    static let storeEndpoint = "https://clients2.google.com/service/update2/crx"
 
     static func fetch(_ id: String, using requests: any ExtensionRequests) async throws -> Data {
         var request = URLRequest(url: downloadURL(for: id))

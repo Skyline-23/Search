@@ -8362,7 +8362,7 @@ final class Bench {
             // once the round is over, with what is planned next.
             guard Store.testing else { answer(["error": "ext-check only works on a --test run"]); return }
             let settings = extensions.defaults
-            if let base = request["base"] as? String { Crx.updateBase = base }
+            if let base = request["base"] as? String { extensions.updateEndpoint = base }
             if let age = request["age"] as? Double {
                 for key in [Extensions.checkedKey, Extensions.retryKey] {
                     if let date = settings.object(forKey: key) as? Date { settings.set(date.addingTimeInterval(-age), forKey: key) }

@@ -1931,6 +1931,9 @@ final class Extensions: NSObject, ObservableObject {
     private(set) var updateClock: Timer?
     private var updating: Set<String> = []
     /// The round of checks under way, so another waits for it to end.
+    /// A hidden probe may redirect this profile's update check to a
+    /// loopback server. A download always uses the real store address.
+    var updateEndpoint = Crx.storeEndpoint
     private(set) var updateRound: Task<Void, Never>?
 
     static let checkedKey = "extensions.checked"
@@ -2004,7 +2007,7 @@ final class Extensions: NSObject, ObservableObject {
         guard updating.insert(item.id).inserted else { return true }
         var handedOn = false
         defer { if !handedOn { updating.remove(item.id) } }
-        guard let request = Crx.updateCheckRequest(id: item.id, version: item.version),
+        guard let request = Crx.updateCheckRequest(id: item.id, version: item.version, base: updateEndpoint),
               let (data, response) = try? await storage.requests.data(for: request),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               let xml = String(data: data, encoding: .utf8),
