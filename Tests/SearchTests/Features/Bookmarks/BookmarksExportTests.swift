@@ -104,10 +104,10 @@ final class BookmarksExportTests: XCTestCase {
         let name = "bookmarks-export-backup.json"
         let library = isolatedLibrary()
         let list = library.bookmarks(name)
-        Backups.forgetBookmarks(of: name)
+        library.backups.forgetBookmarks(of: name)
         list.adopt([site("Before", "https://before.example/")])
         list.replace(with: [site("First", "https://first.example/")], from: "Search Bookmarks")
-        let first = try XCTUnwrap(Backups.bookmarkCopies(of: name).first)
+        let first = try XCTUnwrap(library.backups.bookmarkCopies(of: name).first)
         let kept = try JSONDecoder().decode([Bookmark].self, from: Data(contentsOf: first))
         XCTAssertEqual(kept.map(\.title), ["Before"], "the ones replaced, as they were")
         XCTAssertTrue(first.lastPathComponent.hasPrefix("bookmarks-export-backup."))
@@ -116,13 +116,13 @@ final class BookmarksExportTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.002)
             list.replace(with: [site("Next \(n)", "https://next\(n).example/")], from: "Search Bookmarks")
         }
-        let copies = Backups.bookmarkCopies(of: name)
+        let copies = library.backups.bookmarkCopies(of: name)
         XCTAssertEqual(copies.count, Backups.bookmarkCopies)
         let newest = try JSONDecoder().decode([Bookmark].self, from: Data(contentsOf: copies[0]))
         XCTAssertEqual(newest.map(\.title), ["Next 5"], "newest first")
 
         list.retire()
-        XCTAssertTrue(Backups.bookmarkCopies(of: name).isEmpty, "a deleted profile's copies go with it")
+        XCTAssertTrue(library.backups.bookmarkCopies(of: name).isEmpty, "a deleted profile's copies go with it")
     }
 
     /// Nothing here: nothing to keep.
@@ -132,9 +132,9 @@ final class BookmarksExportTests: XCTestCase {
         let library = isolatedLibrary()
         let list = library.bookmarks(name)
         defer { list.retire() }
-        Backups.forgetBookmarks(of: name)
+        library.backups.forgetBookmarks(of: name)
         list.replace(with: [site("New", "https://new.example/")], from: "Search Bookmarks")
-        XCTAssertTrue(Backups.bookmarkCopies(of: name).isEmpty)
+        XCTAssertTrue(library.backups.bookmarkCopies(of: name).isEmpty)
     }
 
     /// Links that aren't web addresses are left out, and counted, for the

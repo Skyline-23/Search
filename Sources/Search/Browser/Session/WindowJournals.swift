@@ -4,13 +4,14 @@ import Foundation
 /// application roots. Only an opened profile reads its archive from disk.
 @MainActor
 final class WindowJournals {
-    private let folder: URL
+    let backups: Backups
+    private var folder: URL { backups.root }
     let writer: FileWriter
     private(set) lazy var closed = ClosedWindows(file: folder.appendingPathComponent("closed-windows.json"), writer: writer)
     private var archives: [UUID: Archive] = [:]
 
-    init(folder: URL, writer: FileWriter) {
-        self.folder = folder
+    init(backups: Backups, writer: FileWriter) {
+        self.backups = backups
         self.writer = writer
     }
 

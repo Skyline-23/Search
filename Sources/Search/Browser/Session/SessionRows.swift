@@ -11,20 +11,20 @@ protocol SessionRows {
 }
 
 struct DiskSessionRows: SessionRows {
-    let folder: URL
+    let backups: Backups
     let writer: FileWriter
 
     /// The first space's is the session there always was; each other space
     /// keeps its own beside it.
     private func file(_ space: UUID) -> URL {
-        folder.appendingPathComponent(space == Space.firstID ? "session.json" : "session-\(space.uuidString).json")
+        backups.root.appendingPathComponent(space == Space.firstID ? "session.json" : "session-\(space.uuidString).json")
     }
 
     /// A space deleted: its file set aside in Backups (see Backups.Going),
     /// so tabs a sync took away, or a slip, can still be found.
     func erase(_ space: UUID, _ going: Backups.Going) {
         guard space != Space.firstID else { return }
-        writer.retire(file(space)) { Backups.setAside($0, going) }
+        writer.retire(file(space)) { backups.setAside($0, going) }
     }
 
     func readIfPresent(_ space: UUID) -> Session.Shape? {

@@ -14,9 +14,9 @@ final class HistoryQuitTests: XCTestCase {
 
     func testAVisitJustBeforeQuittingIsWritten() throws {
         let profile = UUID()
-        let storage = ProfileFixture([.first()])
+        let storage = ProfileFixture([.first()], library: isolatedLibrary())
         let windows = isolatedWindows { $0.directory = storage.make() }
-        let file = Store.file(storage.prefix + "history-\(profile.uuidString).json")
+        let file = storage.library.folder.appendingPathComponent("history-\(profile.uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         let history = windows.directory.libraries.history(.profile(profile))
 

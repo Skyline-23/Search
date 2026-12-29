@@ -29,7 +29,7 @@ final class FileWriterTests: XCTestCase {
         let space = UUID()
         let file = folder.appendingPathComponent("session-\(space.uuidString).json")
         let writer = FileWriter(backups: nil)
-        let rows = DiskSessionRows(folder: folder, writer: writer)
+        let rows = DiskSessionRows(backups: Backups(root: folder), writer: writer)
         let old = Paused()
         writer.write(old, to: file)
         XCTAssertEqual(old.started.wait(timeout: .now() + 3), .success)

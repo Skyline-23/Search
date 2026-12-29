@@ -242,7 +242,7 @@ struct SettingsPanel: View {
     }
 
     private func restoreBookmarks() {
-        let copies = Backups.bookmarkCopies(of: "bookmarks.json")
+        let copies = browser.windows.journals.backups.bookmarkCopies(of: "bookmarks.json")
         guard !copies.isEmpty else {
             browser.announce("No bookmark backups on this Mac yet")
             return
@@ -1015,7 +1015,7 @@ struct SettingsPanel: View {
             Switch(on: Binding(get: { sync.on }, set: { $0 ? sync.choose() : sync.turnOff() }))
         case "handoff": Switch(on: $prefs.handoff)
         case "icloud":
-            if browser.profileID == Profile.personalID, !Backups.bookmarkCopies(of: "bookmarks.json").isEmpty {
+            if browser.profileID == Profile.personalID, !browser.windows.journals.backups.bookmarkCopies(of: "bookmarks.json").isEmpty {
                 Pill("Restore Bookmarks…") { restoreBookmarks() }
             }
             // Off limits in a build not signed for iCloud.

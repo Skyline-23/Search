@@ -23,7 +23,7 @@ private struct LiveProfileCleanup: ProfileCleanup {
         windows.twins.forget(id)
     }
 
-    func eraseBackups(_ spaces: [UUID]) { Backups.forget(spaces: spaces) }
+    func eraseBackups(_ spaces: [UUID]) { windows.journals.backups.forget(spaces: spaces) }
 
     func eraseExtensions(_ profile: UUID) {
         if #available(macOS 15.4, *) { windows.pageServices.extensions.forget(profile) }

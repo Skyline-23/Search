@@ -35,6 +35,7 @@ final class Bookmarks {
     /// profile (see Profiles.swift).
     private let file: URL
     private let writer: FileWriter
+    private let backups: Backups
     private var fileName: String { file.lastPathComponent }
     private let settings: UserDefaults
     private let changes: NotificationCenter
@@ -47,10 +48,11 @@ final class Bookmarks {
     private(set) var sideOpen: Set<Bookmark.ID> = []
     private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
 
-    init(file: URL, writer: FileWriter, settings: UserDefaults,
+    init(file: URL, writer: FileWriter, backups: Backups, settings: UserDefaults,
          changes: NotificationCenter, prepare: any BookmarkMerging = BookmarkMergeWorker()) {
         self.file = file
         self.writer = writer
+        self.backups = backups
         self.settings = settings
         self.changes = changes
         self.prepare = prepare
@@ -68,7 +70,7 @@ final class Bookmarks {
     func retire() {
         retired = true
         writer.remove(file)
-        Backups.forgetBookmarks(of: fileName)
+        backups.forgetBookmarks(of: fileName)
         settings.removeObject(forKey: sideOpenKey)
     }
 
@@ -416,7 +418,7 @@ final class Bookmarks {
     func replace(with nodes: [Bookmark], from name: String) -> Int {
         // What goes, kept first in Backups (the last five), as it was.
         if !roots.isEmpty, let data = try? JSONEncoder().encode(roots) {
-            Backups.keepBookmarks(data, list: fileName)
+            backups.keepBookmarks(data, list: fileName)
         }
         roots = nodes
         settings.set(name, forKey: Bookmarks.topKey)

@@ -180,23 +180,22 @@ final class ClearHistorySpanTests: WindowTestCase {
     /// older days stay.
     func testPartialClearTakesBackupsFromTheCutoffsDayOn() throws {
         let files = FileManager.default
-        try? files.removeItem(at: Backups.folder)
-        defer { try? files.removeItem(at: Backups.folder) }
+        let backups = isolatedLibrary().backups
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15)))
         for sub in ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "latest", "shrunk", "deleted"] {
-            let dir = Backups.folder.appendingPathComponent(sub, isDirectory: true)
+            let dir = backups.folder.appendingPathComponent(sub, isDirectory: true)
             try files.createDirectory(at: dir, withIntermediateDirectories: true)
             try Data("[]".utf8).write(to: dir.appendingPathComponent("windows.json"))
         }
         let cutoff = try XCTUnwrap(History.Span.todayAndYesterday.cutoff(now: now, calendar: calendar))
-        Backups.wipe(since: cutoff, calendar: calendar)
-        let left = try files.contentsOfDirectory(atPath: Backups.folder.path).sorted()
+        backups.wipe(since: cutoff, calendar: calendar)
+        let left = try files.contentsOfDirectory(atPath: backups.folder.path).sorted()
         XCTAssertEqual(left, ["2026-11-27", "2026-11-28", "deleted"])
 
-        Backups.wipe(since: now.addingTimeInterval(-3600), calendar: calendar)
-        XCTAssertEqual(try files.contentsOfDirectory(atPath: Backups.folder.path).sorted(), ["2026-11-27", "2026-11-28", "deleted"])
+        backups.wipe(since: now.addingTimeInterval(-3600), calendar: calendar)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: backups.folder.path).sorted(), ["2026-11-27", "2026-11-28", "deleted"])
     }
 
     /// Clearing the last hour through the browser takes today's copies too.
@@ -205,9 +204,10 @@ final class ClearHistorySpanTests: WindowTestCase {
         let browser = testWindows.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let files = FileManager.default
-        let today = Backups.folder.appendingPathComponent(Backups.day(of: Date()), isDirectory: true)
-        let old = Backups.folder.appendingPathComponent("2001-01-01", isDirectory: true)
-        let latest = Backups.folder.appendingPathComponent("latest", isDirectory: true)
+        let backups = testWindows.journals.backups
+        let today = backups.folder.appendingPathComponent(Backups.day(of: Date()), isDirectory: true)
+        let old = backups.folder.appendingPathComponent("2001-01-01", isDirectory: true)
+        let latest = backups.folder.appendingPathComponent("latest", isDirectory: true)
         for dir in [today, old, latest] { try files.createDirectory(at: dir, withIntermediateDirectories: true) }
         defer { try? files.removeItem(at: old) }
         browser.clearHistory(span: .lastHour)

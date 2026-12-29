@@ -9005,7 +9005,7 @@ enum ExtensionShims {
         }
         if what["history"] == true, origins == nil {
             // Tabs Backups kept copies of are history too, whatever the range.
-            await MainActor.run { Backups.wipe() }
+            await MainActor.run { browser.windows.journals.backups.wipe() }
             browser.history.forget(since: since)
             browser.fetches.forgetAddresses(of: browser.profileID)
         }

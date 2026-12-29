@@ -25,20 +25,21 @@ enum TestProfiles {
     case pages(TestWebsiteStores)
 
     @MainActor
-    func make(settings: UserDefaults, folder: URL, writer: FileWriter, deletion: (any ProfileDeleting)?) -> ProfileDirectory {
+    func make(library: TestLibrary, deletion: (any ProfileDeleting)?) -> ProfileDirectory {
         switch self {
         case .memory:
-            return ProfileFixture([.first()], settings: settings).make(deletion: deletion)
+            return ProfileFixture([.first()], library: library).make(deletion: deletion)
         case .pages(let stores):
-            return ProfileFixture([.first()], settings: settings, stores: stores).make(deletion: deletion)
+            return ProfileFixture([.first()], library: library, stores: stores).make(deletion: deletion)
         case .files:
             precondition(Store.testing)
-            let fixture = ProfileFixture([.first()], settings: settings)
-            let libraries = DiskLibraries(folder: folder, writer: writer, settings: settings, changes: NotificationCenter())
+            let fixture = ProfileFixture([.first()], library: library)
+            let files = ProfileFiles(folder: library.folder, backups: library.backups)
+            let libraries = DiskLibraries(backups: library.backups, writer: library.writer,
+                                          settings: library.settings, changes: library.changes)
             return ProfileDirectory(websites: WebsiteStores(data: fixture),
                                     libraries: ProfileLibraries(files: libraries),
-                                    storage: DiskProfiles(files: ProfileFiles(folder: Store.folder, backups: ProfileArchives()),
-                                                          settings: settings),
+                                    storage: DiskProfiles(files: files, settings: library.settings),
                                     deletion: deletion ?? fixture)
         }
     }
@@ -47,10 +48,7 @@ enum TestProfiles {
 /// Use real WebKit identities without opening the user's persistent stores.
 @MainActor
 final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
-    let prefix = UUID().uuidString
-    private let writer = FileWriter(backups: nil)
-    private let bookmarkChanges = NotificationCenter()
-    private lazy var folder = TestWorld.home.appendingPathComponent(prefix, isDirectory: true)
+    let library: TestLibrary
     private let stores: TestWebsiteStores?
     let personal: WKWebsiteDataStore
     var settings: UserDefaults
@@ -62,12 +60,18 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     var announcements = [[Space]]()
     var acceptsSave = true
 
-    init(_ spaces: [Space], settings: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!,
-         personal: WKWebsiteDataStore? = nil, stores: TestWebsiteStores? = nil) {
+    convenience init(_ spaces: [Space], settings: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!,
+                     personal: WKWebsiteDataStore? = nil, stores: TestWebsiteStores? = nil) {
+        let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        self.init(spaces, library: TestLibrary(in: folder, settings: settings), personal: personal, stores: stores)
+    }
+
+    init(_ spaces: [Space], library: TestLibrary, personal: WKWebsiteDataStore? = nil, stores: TestWebsiteStores? = nil) {
+        self.library = library
         self.stores = stores
         self.personal = personal ?? stores?.create() ?? .nonPersistent()
         saved = spaces
-        self.settings = settings
+        self.settings = library.settings
     }
 
     func create(_ id: UUID) -> WKWebsiteDataStore { stores?.create(id) ?? .nonPersistent() }
@@ -77,12 +81,11 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     func sweep() {}
     func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
     func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
-        History(file: folder.appendingPathComponent(file), writer: writer, reader: TestHistoryInput.bytes(nil),
-                removedPages: removedPages)
+        History(file: library.folder.appendingPathComponent(file), writer: library.writer,
+                reader: TestHistoryInput.bytes(nil), removedPages: removedPages)
     }
     func openBookmarks(_ file: String) -> Bookmarks {
-        Bookmarks(file: folder.appendingPathComponent(file), writer: writer,
-                  settings: settings, changes: bookmarkChanges)
+        library.bookmarks(file)
     }
     func remove(_ file: String) { removed.append(file) }
 
@@ -199,7 +202,7 @@ final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
         windows?.twins.forget(id)
     }
     func eraseBackups(_ spaces: [UUID]) {
-        if includeBackups { Backups.forget(spaces: spaces) }
+        if includeBackups { windows?.journals.backups.forget(spaces: spaces) }
     }
     func eraseExtensions(_ profile: UUID) {
         if #available(macOS 15.4, *) { windows?.pageServices.extensions.forget(profile) }

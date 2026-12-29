@@ -176,16 +176,8 @@ class ProfileFileTestCase: WindowTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        let manager = FileManager.default
-        for name in ["profiles.json", "spaces.json"] {
-            let url = Store.file(name)
-            let previous = try? Data(contentsOf: url)
-            if previous != nil { try manager.removeItem(at: url) }
-            addTeardownBlock {
-                if let previous { try previous.write(to: url, options: .atomic) }
-                else if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
-            }
-        }
+        try FileManager.default.createDirectory(at: testFolder, withIntermediateDirectories: true)
+        addTeardownBlock { [testFolder] in try? FileManager.default.removeItem(at: testFolder) }
     }
 }
 

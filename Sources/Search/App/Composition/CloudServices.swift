@@ -14,21 +14,23 @@ private struct ThisComputer: SyncComputer {
 }
 
 private struct LocalBookmarkCopies: SyncBookmarkCopies {
+    let backups: Backups
+
     /// One copy a day for bookmarks deleted one by one elsewhere, and one
     /// each time several go at once: with a copy for each, five deletions
     /// would push out the copy worth having.
     func keep(_ roots: [Bookmark], lost: Int) throws {
-        if lost < 3, let last = Backups.bookmarkCopies(of: "bookmarks.json").first,
+        if lost < 3, let last = backups.bookmarkCopies(of: "bookmarks.json").first,
            let when = try? last.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
            Date().timeIntervalSince(when) < 24 * 3600 { return }
         let data = try JSONEncoder().encode(roots)
-        guard Backups.keepBookmarks(data, list: "bookmarks.json") != nil else { throw BookmarkSync.Failure.backup }
+        guard backups.keepBookmarks(data, list: "bookmarks.json") != nil else { throw BookmarkSync.Failure.backup }
     }
 }
 
 extension SyncEnvironment {
-    static var application: Self {
-        Self(root: Store.folder, computer: ThisComputer(), copies: LocalBookmarkCopies(), notifications: .default,
+    static func application(backups: Backups) -> Self {
+        Self(root: backups.root, computer: ThisComputer(), copies: LocalBookmarkCopies(backups: backups), notifications: .default,
              ticks: Timer.publish(every: 30, tolerance: 5, on: .main, in: .default)
                 .autoconnect().map { _ in () }.eraseToAnyPublisher(),
              cloudAvailable: !Store.testing && ICloudSync.entitled, engines: CloudKitEngines())

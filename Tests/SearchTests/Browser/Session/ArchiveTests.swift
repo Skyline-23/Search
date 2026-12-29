@@ -14,7 +14,7 @@ final class ArchiveTests: XCTestCase {
 
     private let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private let writer = FileWriter(backups: nil)
-    private lazy var journals = WindowJournals(folder: folder, writer: writer)
+    private lazy var journals = WindowJournals(backups: Backups(root: folder), writer: writer)
 
     override func tearDown() {
         writer.drain()
@@ -116,7 +116,7 @@ final class ArchiveTests: XCTestCase {
 
     func testReusingAProfileIDCannotShareOrReviveAnArchive() {
         let otherWriter = FileWriter(backups: nil)
-        let other = WindowJournals(folder: folder.appendingPathComponent("other"), writer: otherWriter)
+        let other = WindowJournals(backups: Backups(root: folder.appendingPathComponent("other")), writer: otherWriter)
         let id = Profile.personalID
         let deleted = journals.archive(for: id)
         let kept = other.archive(for: id)

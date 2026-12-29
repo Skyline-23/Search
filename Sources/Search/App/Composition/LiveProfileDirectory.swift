@@ -82,33 +82,28 @@ private final class WebKitData: WebsiteDataAccess {
 
 @MainActor
 struct DiskLibraries: LibraryFiles {
-    let folder: URL
+    let backups: Backups
     let writer: FileWriter
     let settings: UserDefaults
     let changes: NotificationCenter
 
     func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
-        History(file: folder.appendingPathComponent(file), writer: writer, reader: HistoryFile(),
+        History(file: backups.root.appendingPathComponent(file), writer: writer, reader: HistoryFile(),
                 removedPages: removedPages)
     }
     func openBookmarks(_ file: String) -> Bookmarks {
-        Bookmarks(file: folder.appendingPathComponent(file), writer: writer, settings: settings, changes: changes)
+        Bookmarks(file: backups.root.appendingPathComponent(file), writer: writer, backups: backups,
+                  settings: settings, changes: changes)
     }
 
-    func remove(_ file: String) { writer.remove(folder.appendingPathComponent(file)) }
-}
-
-struct ProfileArchives: ProfileFileBackups {
-    func restore(_ file: URL, reads: (Data) -> Bool) -> Data? { Store.recover(file, reads: reads) }
-    func before(replacing file: URL, bytes: Int) { Backups.before(replacing: file, with: bytes) }
-    func wrote(_ file: URL, _ data: Data) { Backups.wrote(file, data) }
+    func remove(_ file: String) { writer.remove(backups.root.appendingPathComponent(file)) }
 }
 
 extension ProfileDirectory {
-    static func production(settings: UserDefaults, folder: URL, writer: FileWriter,
+    static func production(settings: UserDefaults, backups: Backups, writer: FileWriter,
                            deletion: any ProfileDeleting, proxy: BrowserProxy) -> ProfileDirectory {
-        let files = ProfileFiles(folder: folder, backups: ProfileArchives())
-        let libraries = DiskLibraries(folder: folder, writer: writer, settings: settings, changes: .default)
+        let files = ProfileFiles(folder: backups.root, backups: backups)
+        let libraries = DiskLibraries(backups: backups, writer: writer, settings: settings, changes: .default)
         let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings, proxy: proxy)),
                                          libraries: ProfileLibraries(files: libraries),
                                          storage: DiskProfiles(files: files, settings: settings),

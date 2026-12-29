@@ -10,10 +10,11 @@ import WebKit
 final class LiveApplication: ApplicationSource {
     private let settings: UserDefaults
     private let folder: URL
-    private let writer = FileWriter(backups: ProfileArchives())
-    private(set) lazy var journals = WindowJournals(folder: folder, writer: writer)
+    private let writer: FileWriter
+    private let backups: Backups
+    private(set) lazy var journals = WindowJournals(backups: backups, writer: writer)
     private let deletion = AppProfileDeletion()
-    private let sync = SyncEnvironment.application
+    private let sync: SyncEnvironment
     private weak var registry: Browsers?
     private var captured: AnyCancellable?
     private var locationNotice: AnyCancellable?
@@ -52,7 +53,7 @@ final class LiveApplication: ApplicationSource {
         return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxySessions(),
                             separateProfiles: separate)
     }()
-    private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder, writer: writer,
+    private(set) lazy var directory = ProfileDirectory.production(settings: settings, backups: backups, writer: writer,
                                                                  deletion: deletion, proxy: proxy)
     private lazy var network = WebsiteNetwork(stores: directory.websites)
     private(set) lazy var preferences: Preferences = {
@@ -65,11 +66,15 @@ final class LiveApplication: ApplicationSource {
     init(settings: UserDefaults, folder: URL) {
         self.settings = settings
         self.folder = folder
+        let backups = Backups(root: folder)
+        self.backups = backups
+        writer = FileWriter(backups: backups)
+        sync = .application(backups: backups)
     }
 
     func makeWindows() -> Browsers {
         precondition(registry == nil)
-        let rows = DiskSessionRows(folder: folder, writer: writer)
+        let rows = DiskSessionRows(backups: backups, writer: writer)
         let files = DiskPinFiles(folder: folder, writer: writer, sessions: rows, spaces: directory.spaceFiles)
         let pins = PinLibrary(files: files, changes: .default)
         let records = DiskWindowRecords(file: folder.appendingPathComponent("windows.json"), writer: writer)

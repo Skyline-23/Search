@@ -25,13 +25,21 @@ enum TestHistoryInput: HistoryReading {
 /// Reuse the fixture only to reopen the same test's files.
 @MainActor
 struct TestLibrary {
-    let folder: URL
+    var folder: URL { backups.root }
     let writer: FileWriter
+    let backups: Backups
     let settings: UserDefaults
     let changes = NotificationCenter()
 
+    init(in folder: URL, settings: UserDefaults) {
+        let backups = Backups(root: folder)
+        self.backups = backups
+        self.writer = FileWriter(backups: backups)
+        self.settings = settings
+    }
+
     func bookmarks(_ file: String = "bookmarks.json", prepare: any BookmarkMerging = BookmarkMergeWorker()) -> Bookmarks {
-        Bookmarks(file: folder.appendingPathComponent(file), writer: writer, settings: settings,
+        Bookmarks(file: folder.appendingPathComponent(file), writer: writer, backups: backups, settings: settings,
                   changes: changes, prepare: prepare)
     }
 
@@ -47,11 +55,11 @@ extension XCTestCase {
     func isolatedLibrary(settings: UserDefaults? = nil) -> TestLibrary {
         TestWorld.enter()
         let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let writer = FileWriter(backups: nil)
-        addTeardownBlock {
-            writer.drain()
+        let library = TestLibrary(in: folder, settings: settings ?? isolatedSettings())
+        addTeardownBlock { @MainActor in
+            library.writer.drain()
             try? FileManager.default.removeItem(at: folder)
         }
-        return TestLibrary(folder: folder, writer: writer, settings: settings ?? isolatedSettings())
+        return library
     }
 }

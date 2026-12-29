@@ -41,8 +41,8 @@ final class ProfilesTests: ProfileFileTestCase {
         XCTAssertEqual(testWindows.directory.known[work.id]?.sharesSignIns, false)
         XCTAssertEqual(testWindows.directory.profile(of: work.id), Profile.personalID)
         // Nothing written about profiles until there is a second one.
-        XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file("profiles.json").path))
-        XCTAssertEqual(ProfileFiles(folder: Store.folder, backups: nil).readProfiles().map(\.id), [Profile.personalID])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: testFolder.appendingPathComponent("profiles.json").path))
+        XCTAssertEqual(ProfileFiles(folder: testFolder, backups: nil).readProfiles().map(\.id), [Profile.personalID])
     }
 
     func testTheHomeSpaceCanBeMovedAndTheOrderSurvives() throws {
@@ -78,7 +78,7 @@ final class ProfilesTests: ProfileFileTestCase {
         var expected = before
         expected.swapAt(expected.count - 1, expected.count - 2)
         XCTAssertEqual(testWindows.directory.profiles.list.map(\.id), expected)
-        XCTAssertEqual(ProfileFiles(folder: Store.folder, backups: nil).readProfiles().map(\.id), expected)
+        XCTAssertEqual(ProfileFiles(folder: testFolder, backups: nil).readProfiles().map(\.id), expected)
         let expectedSpaces = expected.flatMap { testWindows.directory.spaces(of: $0).map(\.id) }
         XCTAssertEqual(browser.everySpace.map(\.id), expectedSpaces)
     }
@@ -186,7 +186,7 @@ final class ProfilesTests: ProfileFileTestCase {
         testWindows.journals.writer.drain()
         XCTAssertFalse(testWindows.directory.profiles.list.contains { $0.id == made.id })
         XCTAssertTrue(testWindows.directory.spaces(of: made.id).isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file("history-\(made.id.uuidString).json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: testFolder.appendingPathComponent("history-\(made.id.uuidString).json").path))
         XCTAssertFalse(testWindows.directory.libraries.history(.profile(made.id)).everything().contains { $0.url == url }, "a deleted profile's history is not read back")
     }
 

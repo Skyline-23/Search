@@ -17,8 +17,9 @@ extension XCTestCase {
         let store = UserDefaults(suiteName: domain)!
         // A local socket address has room for only 104 bytes.
         let folder = root ?? TestWorld.home.appendingPathComponent(id, isDirectory: true)
-        let writer = FileWriter(backups: nil)
-        let directory = profiles.make(settings: store, folder: folder, writer: writer, deletion: deletion)
+        let library = TestLibrary(in: folder, settings: store)
+        let writer = library.writer
+        let directory = profiles.make(library: library, deletion: deletion)
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
         let transports = ProxySessions()
@@ -79,7 +80,7 @@ extension XCTestCase {
                                    workspace: NotificationCenter(), preferences: prefs)
         )
         return AppDependencies(
-            journals: WindowJournals(folder: folder, writer: writer),
+            journals: WindowJournals(backups: library.backups, writer: writer),
             spotify: SpotifyPlayer(source: .quiet, sessions: nil),
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),

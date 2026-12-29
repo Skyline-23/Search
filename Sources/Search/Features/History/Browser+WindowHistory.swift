@@ -99,7 +99,7 @@ extension Browser {
         }
         cleared.notify(queue: .main, execute: done)
         // And the tabs Backups kept copies of (see Backups).
-        Backups.wipe()
+        windows.journals.backups.wipe()
         announce("Signed out of everything")
     }
 
@@ -165,7 +165,7 @@ extension Browser {
             // A partial clear: where files came from in the range, and the
             // copies Backups kept of the rows of tabs from that day on.
             fetches.forgetAddresses(of: profileID, since: cutoff)
-            Backups.wipe(since: cutoff, calendar: calendar)
+            windows.journals.backups.wipe(since: cutoff, calendar: calendar)
         } else {
             // Where links went is a list of where you have been, too.
             let choices = LinkChooser.cleared(prefs.linkChoices, spaces: Set(forgotten))
@@ -178,7 +178,7 @@ extension Browser {
             fetches.forgetAddresses(of: profileID)
             // The copies Backups keeps of every row of tabs are where you have
             // been too: all of them go, whichever history was cleared.
-            Backups.wipe()
+            windows.journals.backups.wipe()
         }
         switch span {
         case .lastHour: announce("Cleared the last hour")
