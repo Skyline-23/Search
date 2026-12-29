@@ -32,11 +32,15 @@ struct AppDependencies {
         launch: FirstWindow(start: startServices)
     )
 
+    /// A view can exist before it joins a window. Its relay must work
+    /// then as well, using the same coordinator as regular windows.
+    static let pagePasskeys = Passkeys.shared
+
     private static func productionSignIn() -> SignInServices {
         SignInServices(
             passwords: .init(accounts: Vault.kept(matching:wide:), ask: Vault.FillProof.ask,
                              login: Vault.login, touch: Vault.touch),
-            apple: Store.testing ? StandInLink.connection() : .shared, passkeys: Passkeys.shared
+            apple: Store.testing ? StandInLink.connection() : .shared, passkeys: pagePasskeys
         )
     }
 

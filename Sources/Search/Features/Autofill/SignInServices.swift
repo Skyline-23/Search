@@ -6,7 +6,7 @@ import WebKit
 struct SignInServices {
     let passwords: Passwords
     let apple: ApplePasswords
-    let passkeys: any PasskeySuggestions
+    let passkeys: any PasskeyHandling
 
     /// Listing names never reads a secret. Keep the read separate from
     /// the prompt so the browser can check the destination again in between.
@@ -19,9 +19,13 @@ struct SignInServices {
 }
 
 @MainActor
-protocol PasskeySuggestions {
+protocol PasskeyHandling: AnyObject {
+    func perform(_ body: [String: Any], from caller: Passkeys.Caller, delegated: Bool,
+                 answer: @escaping ([String: Any]) -> Void)
+    func cancel(token: String?)
+    func forget(_ web: WKWebView)
     func offered(in web: WKWebView?) -> [Passkeys.Offered]
     func sign(in web: WKWebView, with id: Data)
 }
 
-extension Passkeys: PasskeySuggestions {}
+extension Passkeys: PasskeyHandling {}

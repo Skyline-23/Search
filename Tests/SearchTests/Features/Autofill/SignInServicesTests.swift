@@ -43,9 +43,23 @@ final class SignInServicesTests: XCTestCase {
         }
     }
 
-    private final class Keys: PasskeySuggestions {
+    private final class Keys: PasskeyHandling {
         var offers: [Passkeys.Offered] = []
         var signed: [Data] = []
+        var requests = [ObjectIdentifier]()
+        var cancelled = [String]()
+        var forgotten = [ObjectIdentifier]()
+
+        func perform(_ body: [String: Any], from caller: Passkeys.Caller, delegated: Bool,
+                     answer: @escaping ([String: Any]) -> Void) {
+            XCTAssertFalse(delegated)
+            if let web = caller.web { requests.append(ObjectIdentifier(web)) }
+            answer(["handled": true])
+        }
+
+        func cancel(token: String?) { if let token { cancelled.append(token) } }
+        func forget(_ web: WKWebView) { forgotten.append(ObjectIdentifier(web)) }
+
         func offered(in web: WKWebView?) -> [Passkeys.Offered] { offers }
         func sign(in web: WKWebView, with id: Data) { signed.append(id) }
     }
@@ -125,5 +139,39 @@ final class SignInServicesTests: XCTestCase {
         XCTAssertEqual(keys.signed, [id])
         XCTAssertNil(accounts.answer)
         XCTAssertTrue(accounts.reads.isEmpty)
+    }
+
+    func testPageRequestsCancellationAndTeardownUseTheWindowCoordinator() async throws {
+        let first = Keys(), next = Keys()
+        let a = window(Accounts(), "ann", keys: first)
+        let b = window(Accounts(), "bob", keys: next)
+        defer { a.closeAll(); b.closeAll() }
+        a.newTab()
+        let tab = try XCTUnwrap(a.tabs.last)
+        let web = tab.web
+        let id = ObjectIdentifier(web)
+        func message(_ kind: String) async throws {
+            _ = try await web.callAsyncJavaScript(
+                "return await window.webkit.messageHandlers.officePasskeys.postMessage({kind, token: 'probe'});",
+                arguments: ["kind": kind], in: nil, contentWorld: Web.world)
+        }
+        try await message("request")
+        try await message("cancel")
+        XCTAssertEqual(first.requests, [id])
+        XCTAssertEqual(first.cancelled, ["probe"])
+        XCTAssertTrue(next.requests.isEmpty)
+
+        first.forgotten.removeAll()
+        a.prepare(tab)
+        XCTAssertTrue(first.forgotten.isEmpty)
+        tab.didCommit()
+        XCTAssertEqual(first.forgotten, [id])
+
+        b.prepare(tab)
+        XCTAssertEqual(first.forgotten, [id, id])
+        try await message("request")
+        XCTAssertEqual(next.requests, [id])
+        tab.close()
+        XCTAssertEqual(next.forgotten, [id])
     }
 }

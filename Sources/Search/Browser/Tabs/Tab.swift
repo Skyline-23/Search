@@ -493,6 +493,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// the page is built, whenever that is.
     weak var delegate: (WKNavigationDelegate & WKUIDelegate)? {
         didSet {
+            if let window = delegate as? Browser {
+                passkeyRelay.bind(window.signIn.passkeys, page: built)
+            }
             built?.navigationDelegate = delegate
             built?.uiDelegate = uiDelegate(delegate)
         }
@@ -617,7 +620,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if translator != nil || translation != nil || !translateFrames.isEmpty { translationGone(sleeping: false) }
         // A new document: whatever the old one waited for under its field
         // went with it.
-        if let built { Passkeys.shared.forget(built) }
+        if let built { passkeyRelay.forget(built) }
         // What was paused from the tab went with the old page's tracks, and
         // what it waited for with the old page.
         dropWaiting()
@@ -1186,7 +1189,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var translateLanguages: Set<String> = []
     var translateOnWake: (url: URL, to: String)?
     private let translateRelay = TranslateRelay()
-    private let passkeyRelay = PasskeyRelay()
+    private let passkeyRelay = PasskeyRelay(standalone: { AppDependencies.pagePasskeys })
     private let hovered = HoveredLink()
     private let ears = AudioWatch()
     /// Its hidden page's timers kept at full pace while it plays (fullPace).
@@ -3906,7 +3909,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // a change: left as it was, a pin put down showed Back lit, and Back
         // did nothing. A tab that slept says it again as its history returns.
         steps()
-        Passkeys.shared.forget(web)
+        passkeyRelay.forget(web)
         let controller = web.configuration.userContentController
         Web.release(controller)
         controller.removeAllUserScripts()

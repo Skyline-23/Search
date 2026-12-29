@@ -1046,6 +1046,28 @@ private struct CBOR {
 /// The page's side: requests handed over, answers handed back.
 final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "officePasskeys"
+
+    // The script handler belongs to the tab. Bind it again when a tab
+    // changes windows. Production windows share the same coordinator, so
+    // dragging a tab between them leaves a pending request intact.
+    @MainActor private var bound: (any PasskeyHandling)?
+    private let standalone: @MainActor () -> any PasskeyHandling
+
+    init(standalone: @escaping @MainActor () -> any PasskeyHandling) {
+        self.standalone = standalone
+    }
+
+    @MainActor private var coordinator: any PasskeyHandling { bound ?? standalone() }
+
+    @MainActor func bind(_ next: any PasskeyHandling, page: WKWebView?) {
+        if let page, coordinator !== next { coordinator.forget(page) }
+        bound = next
+    }
+
+    @MainActor func forget(_ web: WKWebView) {
+        coordinator.forget(web)
+    }
+
     /// The page's word to Search's side, and the answer back (see `bridge`).
     static let asked = "search-passkeys-ask"
     static let answered = "search-passkeys-answer"
@@ -1058,7 +1080,7 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
         MainActor.assumeIsolated {
             guard let body = message.body as? [String: Any] else { return replyHandler(nil, "Not a request") }
             if body["kind"] as? String == "cancel" {
-                Passkeys.shared.cancel(token: body["token"] as? String)
+                coordinator.cancel(token: body["token"] as? String)
                 return replyHandler(true, nil)
             }
             let caller = Passkeys.Caller(
@@ -1069,7 +1091,7 @@ final class PasskeyRelay: NSObject, WKScriptMessageHandlerWithReply {
                 web: message.webView,
                 frame: message.frameInfo
             )
-            Passkeys.shared.perform(body, from: caller) { replyHandler($0, nil) }
+            coordinator.perform(body, from: caller, delegated: false) { replyHandler($0, nil) }
         }
     }
 
