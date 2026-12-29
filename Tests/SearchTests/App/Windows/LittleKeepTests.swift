@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -15,6 +16,38 @@ final class LittleKeepTests: WindowTestCase {
     override func setUp() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+    }
+
+    func testChoosingADestinationDismissesTheMenuBeforeSendingTheChoice() {
+        let here = UUID()
+        let menu = LittleSpaces(windows: testWindows, chosen: here)
+        XCTAssertEqual(menu.home, here)
+        var choices = [UUID?]()
+        let subscription = menu.destinations.sink { choice in
+            XCTAssertFalse(menu.open)
+            XCTAssertNil(menu.marked)
+            choices.append(choice)
+        }
+        let there = UUID()
+        menu.toggle()
+        menu.marked = there
+        menu.choose(there)
+        menu.choose()
+        XCTAssertEqual(choices, [there, nil])
+        subscription.cancel()
+        menu.choose(there)
+        XCTAssertEqual(choices.count, 2)
+    }
+
+    func testAClosedWindowCannotMoveItsPageAgainFromARetainedMenu() throws {
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        let tab = Tab(services: testWindows.pageServices)
+        testWindows.littleWindows.show(tab, for: browser, front: false)
+        let little = try XCTUnwrap(testWindows.littleWindows.holding(tab.id))
+        little.close()
+        let before = testWindows.all.map { $0.tabs.map(\.id) }
+        little.spaces.choose()
+        XCTAssertEqual(testWindows.all.map { $0.tabs.map(\.id) }, before)
     }
 
     func testKeptTheClosedWindowHoldsNothingThatCouldTakeThePageBack() throws {
