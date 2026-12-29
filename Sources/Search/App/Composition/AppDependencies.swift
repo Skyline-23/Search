@@ -104,17 +104,7 @@ struct AppDependencies {
         // An icon that arrives is looked for again by every tab showing
         // that site, in every window, not only the one that asked for it:
         // each puts on its own page's, or its nearest neighbour's.
-        window.webServices.icons.arrived = { [weak windows = window.windows] site in
-            let lower = site.lowercased()
-            for browser in windows?.all ?? [] {
-                for tab in browser.tabs + browser.parkedTabs {
-                    guard let tabHost = tab.address.flatMap(Favicons.site) else { continue }
-                    if tabHost == lower || tabHost == "www." + lower || lower == "www." + tabHost {
-                        tab.adoptIcon()
-                    }
-                }
-            }
-        }
+        window.webServices.icons.arrived = { [weak windows = window.windows] in windows?.refreshIcons(for: $0) }
         // What a deleted space left behind, if WebKit wouldn't let it go then.
         Spaces.sweep()
     }

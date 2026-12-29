@@ -56,7 +56,13 @@ final class Favicons {
         let missing: Bool
         init(_ image: NSImage?) { self.image = image; missing = image == nil }
     }
-    private var lookups: [String: Lookup] = [:]
+    private struct LookupKey: Hashable {
+        let site: String
+        let page: String?
+        let dark: Bool
+        let shy: Bool
+    }
+    private var lookups: [LookupKey: Lookup] = [:]
     private var loaded = false
     private var saving = false
     /// Icons a page stopped wearing, to be deleted once no page wears them.
@@ -277,10 +283,14 @@ final class Favicons {
     /// private tab (`shy`) also sees what its own pages wore; nothing else
     /// does.
     func cached(for url: URL?, shy: Bool = false) -> NSImage? {
+        cached(for: url, site: url.flatMap(Favicons.site), shy: shy, dark: nil)
+    }
+
+    func cached(for url: URL?, site: String?, shy: Bool, dark: Bool?) -> NSImage? {
         guard let url else { return nil }
         if let icon = extensionIcon(for: url) { return icon }
-        guard let site = Favicons.site(url) else { return nil }
-        return lookup(site, page: Favicons.page(url), shy: shy)
+        guard let site else { return nil }
+        return lookup(site, page: Favicons.page(url), shy: shy, dark: dark)
     }
 
     /// An extension's own page wears the extension's icon, as it does in
@@ -306,21 +316,21 @@ final class Favicons {
     /// recently seen page wore.
     func cached(_ site: String) -> NSImage? { lookup(site.lowercased(), page: nil, shy: false) }
 
-    private func lookup(_ site: String, page: String?, shy: Bool) -> NSImage? {
+    private func lookup(_ site: String, page: String?, shy: Bool, dark: Bool? = nil) -> NSImage? {
         load()
-        let key = "\(Favicons.dark) \(shy) \(site) \(page ?? "")"
+        let dark = dark ?? Favicons.dark
+        let key = LookupKey(site: site, page: page, dark: dark, shy: shy)
         if let known = lookups[key] {
             if let image = known.image { return image }
             if known.missing { return nil }
         }
         let other = site.hasPrefix("www.") ? String(site.dropFirst(4)) : "www." + site
-        let found = nearest(site, page: page, shy: shy) ?? nearest(other, page: page, shy: shy)
+        let found = nearest(site, page: page, shy: shy, dark: dark) ?? nearest(other, page: page, shy: shy, dark: dark)
         lookups[key] = Lookup(found)
         return found
     }
 
-    private func nearest(_ site: String, page: String?, shy: Bool) -> NSImage? {
-        let dark = Favicons.dark
+    private func nearest(_ site: String, page: String?, shy: Bool, dark: Bool) -> NSImage? {
         let kept = shy ? (pages[site] ?? [:]).merging(shyPages[site] ?? [:]) { _, shy in shy } : pages[site] ?? [:]
         if let page, let exact = kept[page], let hit = image(exact, dark: dark) { return hit }
         guard !kept.isEmpty else { return nil }

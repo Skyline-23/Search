@@ -131,8 +131,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         didSet { if title != oldValue { TidyTitles.saw(self) } }
     }
     @Paced private(set) var address: URL? {
-        didSet { if address != oldValue { clearPullRequestStatus() } }
+        didSet {
+            guard address != oldValue else { return }
+            iconSite = address.flatMap(Favicons.site)
+            clearPullRequestStatus()
+        }
     }
+    /// Compare arrivals without parsing every other tab's URL. Keep only
+    /// the site and port. The path is read when that tab needs its icon.
+    private(set) var iconSite: String?
     @Published private(set) var pullRequestStatus: PullRequestStatus?
     private var pullRequestRead: UUID?
     private var pullRequestPreference: AnyCancellable?
@@ -421,14 +428,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         return host.first.map { String($0).uppercased() } ?? "•"
     }
 
-    func adoptIcon() {
+    func adoptIcon(dark: Bool? = nil) {
         // Its own page's, while it is on that page: not the one another tab
         // of the site just drew.
         if page == nil, keepsLiveIcon() { return }
         // Set only when it is another picture: each setting draws this tab's
         // row again, and an icon arriving for a site sets it on every tab of
         // that site in every window.
-        let new = page.map(\.glyph) ?? services.web.icons.cached(for: address, shy: shy)
+        let new = page.map(\.glyph) ?? services.web.icons.cached(for: address, site: iconSite, shy: shy, dark: dark)
         if icon !== new { icon = new }
     }
 
@@ -444,7 +451,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// so wears it; one gone to another page lets it go.
     @discardableResult
     func keepsLiveIcon() -> Bool {
-        guard let live = liveIcon, let address, Favicons.site(address) == live.site, Favicons.page(address) == live.page else {
+        guard let live = liveIcon, let address, iconSite == live.site, Favicons.page(address) == live.page else {
             liveIcon = nil
             return false
         }
@@ -1544,9 +1551,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     // By site, port included: localhost:3000 to localhost:5173
                     // is another project, with another icon. Another path on
                     // the same host may be another app, with one of its own.
-                    let moved = Favicons.site(fresh) != self.address.flatMap(Favicons.site)
-                        || fresh.path() != self.address?.path()
+                    let previous = self.address
+                    let previousSite = self.iconSite
                     self.address = fresh
+                    let moved = previousSite != self.iconSite || previous?.path() != fresh.path()
                     // Within the same origin — history.pushState, a fragment —
                     // the page on screen is the one at the new address.
                     if let now = self.committed, now.scheme == fresh.scheme, now.host() == fresh.host(), now.port == fresh.port {
