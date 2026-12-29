@@ -140,9 +140,11 @@ try:
     launch()
 
     idle = sv.page("idle")
+    t.ok("before the call: no media activity", not sv.sp("state")["mediaAwake"])
     call = sv.page("call")
     t.ok("the call starts", until(lambda: sv.ev(call, "window.state") == "started"), sv.ev(call, "window.state"))
     t.ok("WebKit says the tab is on a call", until(lambda: tab(call)["onCall"]), tab(call))
+    t.ok("a call holds the media activity", until(lambda: sv.sp("state")["mediaAwake"]))
     # A covered window would hide the page from WebKit and stall the call (Tab.settleAwake).
     t.ok("on a call: occlusion detection is off", until(lambda: not tab(call)["occlusionDetection"]), tab(call))
     t.ok("no call: occlusion detection stays on", tab(idle)["occlusionDetection"], tab(idle))
@@ -194,11 +196,21 @@ try:
         sv.sp("mouse", points=[[x, y], [x, y]], to="view"); time.sleep(0.5)
         t.ok("back: a click reaches the call's page", sv.ev(call, "clicks") >= 1, sv.ev(call, "clicks"))
 
+    # A second call holds the same activity. Ending either one must
+    # leave the remaining tab able to work behind another app.
+    second = sv.page("call-two")
+    t.ok("another call starts", until(lambda: tab(second)["onCall"]), tab(second))
+    t.ok("both call pages are active", tab(call)["onCall"] and tab(second)["onCall"])
+    sv.ev(second, "stream.getTracks().forEach(t => t.stop()); pa.close(); pb.close(); 1")
+    t.ok("the second call ends", until(lambda: not tab(second)["onCall"]), tab(second))
+    t.ok("the first call still holds the activity", tab(call)["onCall"] and sv.sp("state")["mediaAwake"])
+
     # The call ends while another tab is in front: the page leaves the window.
     sv.sp("select", id=other); time.sleep(1)
     t.ok("away again: kept", tab(call)["heldForCall"], tab(call))
     sv.ev(call, "stream.getTracks().forEach(t => t.stop()); pa.close(); pb.close(); 1")
     t.ok("call over behind: WebKit says so", until(lambda: not tab(call)["onCall"]), tab(call))
+    t.ok("the last call releases the activity", until(lambda: not sv.sp("state")["mediaAwake"]))
     t.ok("call over: occlusion detection is back on", until(lambda: tab(call)["occlusionDetection"]), tab(call))
     t.ok("call over behind: the page leaves the window",
          until(lambda: not tab(call)["inWindow"] and not tab(call)["heldForCall"]), tab(call))

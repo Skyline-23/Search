@@ -8166,6 +8166,7 @@ final class Bench {
             },
             "activeID": short(browser.activeID),
             "displayedIDs": browser.displayedTabs.map { Bench.short($0) },
+            "mediaAwake": browser.pageServices.display.mediaActivity.active,
             "visibleIDs": browser.tabs.filter { browser.visibleTabIDs.contains($0.id) }.map { Bench.short($0) },
             "shownIDs": browser.shownTabs.map { Bench.short($0) },
             "groups": browser.tabGroups.map { ["id": $0.id.uuidString, "collapsed": $0.collapsed] as [String: Any] },
