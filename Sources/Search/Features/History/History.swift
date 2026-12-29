@@ -184,7 +184,11 @@ final class History: ObservableObject {
     private var duringLoad: [(History) -> Void] = []
     private var publishingLoad = false
 
-    init(file: String = "history.json", read: @escaping @Sendable (URL) -> Data? = { try? Data(contentsOf: $0) }) {
+    private let removedPages: PassthroughSubject<URL, Never>?
+
+    init(file: String = "history.json", removedPages: PassthroughSubject<URL, Never>? = nil,
+         read: @escaping @Sendable (URL) -> Data? = { try? Data(contentsOf: $0) }) {
+        self.removedPages = removedPages
         fileName = file
         load(read: read)
     }
@@ -353,7 +357,7 @@ final class History: ObservableObject {
     private func removeVisits(_ doomed: [Visit], iconless: Set<String> = []) {
         guard !doomed.isEmpty else { return }
         for visit in doomed where !iconless.contains(visit.key) {
-            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
+            if let url = URL(string: visit.url) { removedPages?.send(url) }
         }
         ledger.remove(Set(doomed.map(\.key)))
         changed()

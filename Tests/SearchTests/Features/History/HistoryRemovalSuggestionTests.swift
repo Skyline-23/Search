@@ -93,21 +93,48 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
     /// hidden home along must not take that icon, which bookmarks wear.
     func testTheHiddenHomeGoesButTheSitesIconStays() async throws {
         _ = NSApplication.shared
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
-                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                                 isPlanar: false, colorSpaceName: .deviceRGB,
-                                                 bytesPerRow: 0, bitsPerPixel: 0))
-        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let png = try image()
         let host = "icon-kept-\(UUID().uuidString.prefix(8).lowercased()).example"
-        await Favicons.shared.adopt(png, for: host)
-        XCTAssertNotNil(Favicons.shared.cached(host))
-        let history = History(file: "remove-home-icon-\(UUID()).json")
+        let app = isolatedWindows()
+        let icons = app.pageServices.display.icons
+        await icons.adopt(png, for: host)
+        XCTAssertNotNil(icons.cached(host))
+        let history = app.directory.libraries.history(.profile(Profile.personalID))
         defer { history.retire() }
         history.settleLoad()
         let page = try XCTUnwrap(URL(string: "https://\(host)/trip"))
         history.record(page, title: "Trip")
         history.forget(History.identity(for: page))
         XCTAssertTrue(history.suggestions(for: String(host.prefix(12))).isEmpty, "the hidden home went")
-        XCTAssertNotNil(Favicons.shared.cached(host), "the site's own icon stays")
+        XCTAssertNotNil(icons.cached(host), "the site's own icon stays")
+    }
+
+    func testForgettingAVisitedHomeEvictsOnlyThisApplicationsIcon() async throws {
+        _ = NSApplication.shared
+        let png = try image()
+        let host = "visited-home.example"
+        let page = try XCTUnwrap(URL(string: "https://\(host)/"))
+        let a = isolatedWindows()
+        let b = isolatedWindows()
+        for root in [a, b] {
+            let icons = root.pageServices.display.icons
+            await icons.adopt(png, for: host)
+            XCTAssertNotNil(icons.cached(host))
+        }
+        let history = a.directory.libraries.history(.profile(Profile.personalID))
+        defer { history.retire() }
+        history.settleLoad()
+        history.record(page, title: "Home")
+        history.forget(History.identity(for: page))
+        XCTAssertNil(a.pageServices.display.icons.cached(host))
+        XCTAssertNotNil(b.pageServices.display.icons.cached(host))
+    }
+
+    private func image() throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 }

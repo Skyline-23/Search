@@ -31,6 +31,8 @@ struct LiveApplication: ApplicationSource {
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
                                     cache: Store.file("Shield Filters"), downloads: SubscriptionDownloads())
+        let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
+                             network: ProfileIconNetwork())
         let pages = PageDependencies(
             connections: LivePageConnections(sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(settings: preferences.store),
@@ -42,7 +44,7 @@ struct LiveApplication: ApplicationSource {
             loading: PageLoading(signIns: Shared.sessions.sharing, blocking: blocking, dev: dev),
             display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
-                                 icons: .shared, articles: ArticleRenderer(),
+                                 icons: icons, articles: ArticleRenderer(),
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower()),
             panels: SidePanelPages(preferences: preferences),
             capture: .observingExtensions(),

@@ -71,7 +71,9 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     func isPersonal(_ id: UUID) -> Bool { personal.identifier == id }
     func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
     func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
-    func openHistory(_ file: String) -> History { History(file: prefix + file, read: { _ in nil }) }
+    func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
+        History(file: prefix + file, removedPages: removedPages, read: { _ in nil })
+    }
     func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, settings: settings, changes: NotificationCenter()) }
     func remove(_ file: String) { removed.append(file) }
 

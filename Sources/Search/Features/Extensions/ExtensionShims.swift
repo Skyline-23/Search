@@ -7577,17 +7577,10 @@ enum ExtensionShims {
         return bitmap.representation(using: .png, properties: [:]).map { "data:image/png;base64," + $0.base64EncodedString() }
     }
 
-    /// Each icon drawn once; the image is held so its identity stays its own.
-    private static var favIcons: [ObjectIdentifier: (icon: NSImage, url: String)] = [:]
-    static func forgetIcons() { favIcons.removeAll() }
-
     private static func favIconURL(_ tab: Tab) -> String? {
-        guard let icon = tab.icon ?? tab.services.display.icons.cached(for: tab.address, shy: tab.shy) else { return nil }
-        if let known = favIcons[ObjectIdentifier(icon)] { return known.url }
-        guard let url = pngURL(icon, side: 32) else { return nil }
-        if favIcons.count > 500 { favIcons.removeAll() }
-        favIcons[ObjectIdentifier(icon)] = (icon, url)
-        return url
+        let icons = tab.services.display.icons
+        guard let icon = tab.icon ?? icons.cached(for: tab.address, shy: tab.shy) else { return nil }
+        return icons.encodedURL(for: icon) { pngURL($0, side: 32) }
     }
 
     /// Where extension clipboard shims read and write: the Mac's clipboard,

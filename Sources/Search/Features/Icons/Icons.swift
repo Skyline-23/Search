@@ -42,9 +42,6 @@ struct ProfileIconNetwork: IconNetworking {
 
 @MainActor
 final class Favicons: ObservableObject {
-    static let shared = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
-                                 network: ProfileIconNetwork())
-
     /// Tab icons update synchronously. Site changes have multiple
     /// observers without giving one application another's delivery hook.
     private let sites = PassthroughSubject<String, Never>()
@@ -134,7 +131,20 @@ final class Favicons: ObservableObject {
     }
 
     private var index: URL { folder.appendingPathComponent("pages.json") }
-    private static let disk = DispatchQueue(label: "Favicons.disk", qos: .utility)
+    private let disk = DispatchQueue(label: "Favicons.disk", qos: .utility)
+
+    /// An extension can list every tab repeatedly. Keep the encoding with
+    /// its original image so an address reused by a new image cannot hit.
+    private var encoded: [ObjectIdentifier: (icon: NSImage, url: String)] = [:]
+
+    func encodedURL(for icon: NSImage, draw: (NSImage) -> String?) -> String? {
+        let id = ObjectIdentifier(icon)
+        if let known = encoded[id] { return known.url }
+        guard let url = draw(icon) else { return nil }
+        if encoded.count > 500 { encoded.removeAll() }
+        encoded[id] = (icon, url)
+        return url
+    }
 
     /// Clear History: every icon kept on disk goes. The tabs open now keep
     /// theirs until they are closed.
@@ -151,7 +161,7 @@ final class Favicons: ObservableObject {
         failed.removeAll()
         unreachable.removeAll()
         absent.removeAll()
-        if #available(macOS 15.4, *) { ExtensionShims.forgetIcons() }
+        encoded.removeAll()
     }
 
     /// One address forgotten from History: its page goes from the index,
@@ -278,7 +288,7 @@ final class Favicons: ObservableObject {
             for file in gone { try? FileManager.default.removeItem(at: file) }
         }
         // sync also waits out any write of the index already queued.
-        if now { Favicons.disk.sync(execute: put) } else { Favicons.disk.async(execute: put) }
+        if now { disk.sync(execute: put) } else { disk.async(execute: put) }
     }
 
     /// Forgets the pages seen longest ago once there are too many, and says
@@ -779,7 +789,7 @@ final class Favicons: ObservableObject {
         let file = self.file(ident), source = self.svg(ident)
         let dir = folder
         pendingImages[ident] = png
-        Favicons.disk.async { [weak self] in
+        disk.async { [weak self] in
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try? png.write(to: file, options: .atomic)
             if let svg { try? svg.write(to: source, options: .atomic) }

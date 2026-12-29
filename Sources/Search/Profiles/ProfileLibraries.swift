@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A profile and a signed-out space can never address each other's files,
@@ -21,7 +22,7 @@ enum LibraryOwner: Hashable {
 
 @MainActor
 protocol LibraryFiles {
-    func openHistory(_ file: String) -> History
+    func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History
     func openBookmarks(_ file: String) -> Bookmarks
     func remove(_ file: String)
 }
@@ -30,6 +31,9 @@ protocol LibraryFiles {
 /// bookmarks. Removing a space must never retire the profile's files.
 @MainActor
 final class ProfileLibraries {
+    private let removals = PassthroughSubject<URL, Never>()
+    var removedPages: AnyPublisher<URL, Never> { removals.eraseToAnyPublisher() }
+
     private let files: any LibraryFiles
     private var histories = [LibraryOwner: History]()
     private var collections = [UUID: Bookmarks]()
@@ -38,7 +42,7 @@ final class ProfileLibraries {
 
     func history(_ owner: LibraryOwner) -> History {
         if let found = histories[owner] { return found }
-        let history = files.openHistory(owner.historyFile)
+        let history = files.openHistory(owner.historyFile, removedPages: removals)
         histories[owner] = history
         return history
     }

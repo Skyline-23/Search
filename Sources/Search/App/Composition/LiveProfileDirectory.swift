@@ -19,7 +19,9 @@ private struct WebKitData: WebsiteDataAccess {
 
 @MainActor
 struct DiskLibraries: LibraryFiles {
-    func openHistory(_ file: String) -> History { History(file: file) }
+    func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
+        History(file: file, removedPages: removedPages)
+    }
     func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: file) }
     func remove(_ file: String) { Disk.remove(Store.file(file)) }
 }

@@ -75,6 +75,9 @@ final class PageServices {
         turns = LoadTurns(settings: prefs.store)
         memory = PageMemory(windows: windows, prefs: prefs, views: views, input: inputs.memory)
         display.styles.follow(prefs).store(in: &switches)
+        directory.libraries.removedPages
+            .sink { [weak icons = display.icons] url in icons?.forget(url) }
+            .store(in: &switches)
         prefs.$userScripts.removeDuplicates()
             .assign(to: \.on, on: display.scripts)
             .store(in: &switches)
