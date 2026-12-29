@@ -104,13 +104,22 @@ final class ClosedWindowsHistoryTests: XCTestCase {
     /// already uses — so a pinned tab comes back pinned, not as a second,
     /// ordinary tab beside it.
     func testRestoredWindowKeepsPinsAsPinsNotAsDuplicateTabs() {
-        let profile = UUID()
-        let shape = row(["https://pinned.example", "https://ordinary.example"], pinned: ["https://pinned.example"])
-        ClosedWindows.remember(record(shape), profileID: profile)
-        guard let entry = ClosedWindows.all(profileID: profile).first else {
+        // The space's pins are authoritative. Only the first window in a
+        // fresh store seeds them from its session. Other tests may already
+        // have opened a window and loaded the shared definitions.
+        let profile = Profiles.shared.add(named: "Window restore")
+        defer { Profiles.shared.delete(profile.id) }
+        let pin = PinDef(id: UUID(), letter: "p", home: "https://pinned.example", title: "Pinned", name: nil)
+        Pins.adopt([profile.home: [pin]], in: [profile.home], shared: [], profile: profile.id)
+        let shape = row([pin.home, "https://ordinary.example"], pinned: [pin.home])
+        ClosedWindows.remember(record(space: profile.home, shape), profileID: profile.id)
+        guard let entry = ClosedWindows.all(profileID: profile.id).first else {
             return XCTFail("expected a closed window to restore")
         }
         let restored = Browser(record: entry.record)
+        defer { restored.closeAll() }
+        XCTAssertEqual(restored.tabs.filter { $0.address?.absoluteString == "https://ordinary.example" }.count, 1)
+        XCTAssertEqual(restored.tabs.first { $0.address?.absoluteString == pin.home }?.pinID, pin.id)
         XCTAssertEqual(restored.tabs.filter { $0.address?.absoluteString == "https://pinned.example" }.count, 1,
                         "the pinned tab comes back once, pinned — not again as a plain tab")
         XCTAssertEqual(restored.tabs.first { $0.address?.absoluteString == "https://pinned.example" }?.pin, "p")
