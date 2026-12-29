@@ -47,7 +47,7 @@ final class Bench {
     private weak var browser: Browser?
     private var listener: Int32 = -1
     private var accepting: DispatchSourceRead?
-    private var clients: [Int32: Client] = [:]
+    private var clients: [Int32: (client: BenchClient, watch: AnyCancellable)] = [:]
     private var pictures: [UUID: AnyCancellable] = [:]
 
     /// Where the socket is. Beside the session file, so a test run's bench is
@@ -235,6 +235,7 @@ final class Bench {
 
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self] in self?.accept() }
+        source.setCancelHandler { close(fd) }
         accepting = source
         listener = fd
         self.token = token
@@ -247,10 +248,9 @@ final class Bench {
         token = nil
         accepting?.cancel()
         accepting = nil
-        close(listener)
         listener = -1
         unlink(Bench.socket.path)
-        clients.values.forEach { $0.drop() }
+        clients.values.forEach { $0.client.drop() }
         clients = [:]
         pictures.removeAll()
         running = false
@@ -272,91 +272,13 @@ final class Bench {
             close(fd)
             return
         }
-        let client = Client(fd: fd) { [weak self] request, answer in
-            self?.handle(request, answer)
-        } gone: { [weak self] fd in
+        guard let client = BenchClient(fd: fd) else { return }
+        let watch = client.requests.sink { [weak self] _ in
             self?.clients[fd] = nil
+        } receiveValue: { [weak self, weak client] request in
+            self?.handle(request) { [weak client] in client?.say($0) }
         }
-        clients[fd] = client
-    }
-
-    // MARK: - one connection
-
-    /// Reads until a newline, hands the line up, writes the answer, closes.
-    private final class Client {
-        let fd: Int32
-        private var bytes = Data()
-        private let source: DispatchSourceRead
-        private let handle: ([String: Any], @escaping ([String: Any]) -> Void) -> Void
-        private let gone: (Int32) -> Void
-        private var answered = false
-
-        init(
-            fd: Int32,
-            handle: @escaping ([String: Any], @escaping ([String: Any]) -> Void) -> Void,
-            gone: @escaping (Int32) -> Void
-        ) {
-            self.fd = fd
-            self.handle = handle
-            self.gone = gone
-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
-            source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-            source.setEventHandler { [weak self] in self?.read() }
-            source.resume()
-        }
-
-        private func read() {
-            var chunk = [UInt8](repeating: 0, count: 65536)
-            let count = Darwin.read(fd, &chunk, chunk.count)
-            if count <= 0 {
-                if count == 0 || errno != EAGAIN { drop() }
-                return
-            }
-            bytes.append(contentsOf: chunk[0..<count])
-            // A line that never ends is not a request.
-            if bytes.count > 4_000_000 {
-                say(["error": "request too long"])
-                return
-            }
-            guard let newline = bytes.firstIndex(of: 0x0A) else { return }
-            let line = bytes[bytes.startIndex..<newline]
-            bytes = Data()
-            source.cancel()
-            guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else {
-                say(["error": "not a JSON object"])
-                return
-            }
-            handle(json) { [weak self] answer in self?.say(answer) }
-        }
-
-        private func say(_ answer: [String: Any]) {
-            guard !answered else { return }
-            answered = true
-            var answer = answer
-            // The socket's queue is the main one.
-            let caught = MainActor.assumeIsolated { Bench.caught }
-            if !caught.isEmpty { answer["onScreen"] = caught }
-            var out = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data("{\"error\":\"unwritable answer\"}".utf8)
-            out.append(0x0A)
-            out.withUnsafeBytes { raw in
-                var sent = 0
-                while sent < raw.count {
-                    let n = write(fd, raw.baseAddress! + sent, raw.count - sent)
-                    if n <= 0 {
-                        if errno == EAGAIN { usleep(2000); continue }
-                        break
-                    }
-                    sent += n
-                }
-            }
-            drop()
-        }
-
-        func drop() {
-            if !source.isCancelled { source.cancel() }
-            close(fd)
-            gone(fd)
-        }
+        clients[fd] = (client, watch)
     }
 
     // MARK: - the commands
