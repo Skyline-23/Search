@@ -10,9 +10,9 @@ import XCTest
 /// TabDrag as the drag gesture would tell it, through `testPointer`.
 @MainActor
 final class SplitZonesTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -21,10 +21,8 @@ final class SplitZonesTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        Shared.windows.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -106,7 +104,7 @@ final class SplitZonesTests: XCTestCase {
         try await carry(t[2], to: 0.5, in: window, browser: browser)
         XCTAssertNotNil(browser.windows.tabDrag.over)
         // Back over the column's side of the window, off the page.
-        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(x: 40, y: 200, width: 0, height: 0)).origin
+        registry.tabDrag.testPointer = window.convertToScreen(NSRect(x: 40, y: 200, width: 0, height: 0)).origin
         _ = browser.windows.tabDrag.update(browser: browser, tab: t[2], translation: .zero)
         XCTAssertNil(browser.windows.tabDrag.over, "gone off the page")
         _ = browser.windows.tabDrag.finish(browser: browser, tab: t[2])
@@ -125,10 +123,7 @@ final class SplitZonesTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.usesTabGroups, prefs.splitView)
-        restorePreferences = { (prefs.usesTabGroups, prefs.splitView) = previous }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = true
@@ -157,14 +152,14 @@ final class SplitZonesTests: XCTestCase {
         let end = 200 + 600 * share
         while x < end {
             x = min(end, x + 8)
-            Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(x: x, y: 200, width: 0, height: 0)).origin
+            registry.tabDrag.testPointer = window.convertToScreen(NSRect(x: x, y: 200, width: 0, height: 0)).origin
             _ = browser.windows.tabDrag.update(browser: browser, tab: tab, translation: CGSize(width: x - 40, height: 0))
             try await Task.sleep(for: .milliseconds(10))
         }
     }
 
     private func update(_ tab: Search.Tab, at share: CGFloat, in window: NSWindow, browser: Browser) async throws {
-        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(x: 200 + 600 * share, y: 200, width: 0, height: 0)).origin
+        registry.tabDrag.testPointer = window.convertToScreen(NSRect(x: 200 + 600 * share, y: 200, width: 0, height: 0)).origin
         _ = browser.windows.tabDrag.update(browser: browser, tab: tab, translation: .zero)
         try await Task.sleep(for: .milliseconds(30))
     }

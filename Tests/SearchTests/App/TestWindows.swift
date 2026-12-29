@@ -19,7 +19,7 @@ extension Browsers {
 extension XCTestCase {
     /// A drawing or gesture test has real windows and controls. Only the
     /// application domain and persistence are private to this test case.
-    func isolatedWindows(configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
+    func isolatedWindows(input: WindowInput? = nil, configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
         let domain = "windows-\(UUID())"
         let store = UserDefaults(suiteName: domain)!
         var app = AppDependencies.live
@@ -29,7 +29,7 @@ extension XCTestCase {
         app.imports = FileImports()
         app.importRecords = ImportRecords(store: store)
         configure(&app)
-        let registry = Browsers.isolated { app }
+        let registry = Browsers.isolated(input: input) { app }
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
             for browser in registry.all.reversed() { registry.discard(browser) }

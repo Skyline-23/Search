@@ -11,9 +11,9 @@ import XCTest
 /// a frame of a 120 Hz display is 8.3. Nothing is published now.
 @MainActor
 final class ColumnDragPaceTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browser: Browser?
     private var window: NSWindow?
-    private var restore: (() -> Void)?
     private var activation: NSApplication.ActivationPolicy?
     private var bag: Set<AnyCancellable> = []
     private var published = 0
@@ -24,11 +24,9 @@ final class ColumnDragPaceTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        Shared.windows.tabDrag.testPointer = nil
         bag.removeAll()
         if let window { window.contentView = nil; window.close() }
         browser?.closeAll()
-        restore?()
         if let activation { NSApp.setActivationPolicy(activation) }
         window = nil
         browser = nil
@@ -95,13 +93,7 @@ final class ColumnDragPaceTests: XCTestCase {
         _ = NSApplication.shared
         activation = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.sidePosition, prefs.usesTabGroups, prefs.splitView,
-                      prefs.listsPins, prefs.roomyTabs, prefs.sideHides)
-        restore = {
-            (prefs.sidebar, prefs.sidePosition, prefs.usesTabGroups, prefs.splitView,
-             prefs.listsPins, prefs.roomyTabs, prefs.sideHides) = before
-        }
+        let prefs = registry.application.preferences
         prefs.sidebar = true
         prefs.sidePosition = .left
         prefs.usesTabGroups = false
@@ -109,7 +101,7 @@ final class ColumnDragPaceTests: XCTestCase {
         prefs.listsPins = false
         prefs.roomyTabs = false
         prefs.sideHides = false
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         self.browser = browser
         for n in 0..<25 {
             if browser.tabs.last?.isBlank == false || browser.tabs.isEmpty { browser.newTab() }
@@ -132,7 +124,7 @@ final class ColumnDragPaceTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in browser: Browser) throws {
         let window = try XCTUnwrap(browser.window)
-        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        registry.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

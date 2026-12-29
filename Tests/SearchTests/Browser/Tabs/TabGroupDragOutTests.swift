@@ -11,9 +11,9 @@ import XCTest
 /// a borderless window far off every screen.
 @MainActor
 final class TabGroupDragOutTests: XCTestCase {
+    private lazy var registry = isolatedWindows(input: .application)
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -32,9 +32,7 @@ final class TabGroupDragOutTests: XCTestCase {
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
-        Shared.windows.tabDrag.testPointer = nil
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -147,7 +145,6 @@ final class TabGroupDragOutTests: XCTestCase {
     }
 
     func testGroupColourInsetKeepsTheNextRowClear() throws {
-        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
         let browser = makeBrowser()
         let prefs = browser.prefs
         let previous = prefs.showsGroupColourBelowTabs
@@ -216,7 +213,7 @@ final class TabGroupDragOutTests: XCTestCase {
         let ids = browser.tabs.map(\.id)
         let window = try makeTopRow(browser)
         try await settle()
-        Shared.windows.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let y = Metrics.strip / 2
         try await send(.leftMouseDown, at: NSPoint(x: 160, y: y), in: window)
         for x in stride(from: CGFloat(170), through: 950, by: 20) {
@@ -259,7 +256,7 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         let window = makeWindow(browser)
         try await settle()
-        Shared.windows.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         // Down the rows from their top: the heading 0–28, one 30–58, two
         // 60–88, then three, four, five and New tab; empty from about 190.
         let grab: CGFloat = 44
@@ -321,7 +318,7 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         let window = try makeTopRow(browser)
         try await settle()
-        Shared.windows.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let y = Metrics.strip / 2
         // The heading at about 100, one from 160 to 300, then two, three,
         // four, and five ending near 930, before the buttons.
@@ -343,13 +340,7 @@ final class TabGroupDragOutTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs, prefs.sideIcons)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs, prefs.sideIcons) = previous
-        }
-        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = true

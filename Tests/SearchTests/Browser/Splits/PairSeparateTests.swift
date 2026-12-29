@@ -10,9 +10,9 @@ import XCTest
 /// is told to TabDrag through `testPointer`, since the mouse is elsewhere.
 @MainActor
 final class PairSeparateTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -29,10 +29,8 @@ final class PairSeparateTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        Shared.windows.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -132,12 +130,7 @@ final class PairSeparateTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
-        }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
@@ -179,7 +172,7 @@ final class PairSeparateTests: XCTestCase {
     /// `y` down the rows from their top.
     private func send(_ type: NSEvent.EventType, at y: CGFloat, in window: NSWindow) async throws {
         let point = NSPoint(x: 70, y: window.frame.height - Metrics.strip - y)
-        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        registry.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

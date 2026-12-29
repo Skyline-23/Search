@@ -30,7 +30,6 @@ final class SidebarSplitDragTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        registry.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }

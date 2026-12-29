@@ -10,8 +10,8 @@ import XCTest
 /// Tests/move_picked.py, where the pins have their files.
 @MainActor
 final class MovePickedTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -22,13 +22,10 @@ final class MovePickedTests: XCTestCase {
     override func tearDown() async throws {
         for browser in browsers {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
-            Shared.windows.pins.setFolders(browser.spaceID, [], from: browser)
+            registry.pins.setFolders(browser.spaceID, [], from: browser)
             browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
-        Shared.windows.undo.clear()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(100))
         try await super.tearDown()
@@ -106,7 +103,7 @@ final class MovePickedTests: XCTestCase {
 
     func testDraggingPickedTabsToAnotherWindowMovesAllInOrder() {
         let (browser, t, _, picked) = setUpPicked()
-        let destination = Browser(record: WindowRecord(space: browser.spaceID))
+        let destination = registry.makeWindow(record: WindowRecord(space: browser.spaceID))
         browsers.append(destination)
 
         browser.moveToWindow(browser.carried(with: picked[2]), destination)
@@ -117,7 +114,7 @@ final class MovePickedTests: XCTestCase {
 
     func testDraggingOneUnpickedTabMovesOnlyThatTab() {
         let (browser, t, _, picked) = setUpPicked()
-        let destination = Browser(record: WindowRecord(space: browser.spaceID))
+        let destination = registry.makeWindow(record: WindowRecord(space: browser.spaceID))
         browsers.append(destination)
 
         browser.moveToWindow(browser.carried(with: t[0]), destination)
@@ -185,10 +182,7 @@ final class MovePickedTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins)
-        restorePreferences = { (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins) = previous }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = true
