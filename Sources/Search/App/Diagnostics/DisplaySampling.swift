@@ -16,7 +16,7 @@ final class DisplaySampling: NSObject {
         frames.send(link.timestamp)
     }
 
-    func start(on screen: NSScreen, minimum: Swift.Float) -> AnyCancellable {
+    func start(on screen: NSScreen, minimum: Swift.Float? = nil, after delay: TimeInterval = 0) -> AnyCancellable {
         let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.woke = CFAbsoluteTimeGetCurrent() }
         }
@@ -26,9 +26,19 @@ final class DisplaySampling: NSObject {
         let observers = [wake, sleep].compactMap { $0 }
         for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
         let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: minimum, maximum: 120, preferred: 120)
-        link.add(to: .main, forMode: .common)
+        if let minimum {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: minimum, maximum: 120, preferred: 120)
+        }
+        let pending: AnyCancellable?
+        if delay > 0 {
+            pending = Just(()).delay(for: .seconds(delay), scheduler: DispatchQueue.main)
+                .sink { link.add(to: .main, forMode: .common) }
+        } else {
+            pending = nil
+            link.add(to: .main, forMode: .common)
+        }
         return AnyCancellable {
+            pending?.cancel()
             link.invalidate()
             for observer in observers { CFRunLoopObserverInvalidate(observer) }
         }

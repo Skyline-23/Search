@@ -50,6 +50,7 @@ final class Bench {
 
     private let pageRoom: PageRoom
     let screens = BenchScreens()
+    private var scrollProbe: ScrollFrames?
 
     private let approval: any SwitchApproval
 
@@ -240,6 +241,8 @@ final class Bench {
         running = false
         awake = nil
         screens.stop()
+        scrollProbe?.stop()
+        scrollProbe = nil
         heldPages.removeAll()
         lentFrom.removeAll()
         dropdownHeld = nil
@@ -1972,7 +1975,9 @@ final class Bench {
             // A page flung up and down, frame by frame, in the staged window
             // or a bare WKWebView beside it (ScrollFrames.swift).
             guard Store.testing else { answer(["error": "scrollframes is for test runs"]); return }
-            ScrollFrames.run(browser, request, answer)
+            let scroll = scrollProbe ?? ScrollFrames()
+            scrollProbe = scroll
+            scroll.run(browser, request, channel)
 
         case "foldtime":
             // ⌘S, timed: each pass of the main run loop for the next 0.7 s,
