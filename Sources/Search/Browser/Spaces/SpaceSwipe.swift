@@ -19,6 +19,8 @@ import SwiftUI
 @MainActor
 final class SpaceSwipe {
     let slides = SwipeGlide.Player()
+    let column = ColumnCarry()
+    private var columnArrival: AnyCancellable?
     private var arrivals: [UUID: AnyCancellable] = [:]
     private weak var windows: Browsers?
     private let input: WindowInput?
@@ -254,35 +256,45 @@ final class SpaceSwipe {
     /// rows coming in from the other side (see OneWindow.swift).
     private func leave(_ browser: Browser, for space: UUID, step: Int) {
         // The switch under a picture still to come (ColumnCarry.afterTurn).
-        guard ColumnCarry.pending == nil else { return }
+        guard column.pending == nil else { return }
         let width = SpaceSwipe.page(browser)
         land(browser)
         browser.spaceMotion.step = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
-        let arrived = {
-            SpaceSwipe.switchProfile(browser, to: space, arriving: step)
-            guard let next = browser.windows.front, next !== browser, next.spaceID == space else { return }
-            self.browser = next
-            // Drawn ready for the next stroke on from there.
-            DispatchQueue.main.async { [weak next] in next?.lookBeyond() }
-        }
         // In full screen the column slides out on Core Animation, through
         // the switch's long turn; the switch a turn later, once it is on screen.
-        if ColumnCarry.start(browser, step: step, speed: letGoSpeed) {
-            ColumnCarry.afterTurn(browser, arrived)
-            return
-        }
+        if carryColumn(browser, to: space, step: step, swipe: true) { return }
         // These rows slide out and that profile's tabs glide in once its
         // window has taken this one's place (#2026). Carried into place
         // beside these (PeekBeyond), its window came in with nothing left
         // to glide and the switch read as a jump (Browser.drawsBeyond,
         // OneWindowSwipeTests).
-        guard !Motion.reduced else { return arrived() }
+        guard !Motion.reduced else { return finishSwipe(browser, to: space, step: step) }
         let glide = SwipeGlide(browser, to: CGFloat(-step) * width, speed: letGoSpeed)
-        slides.play(glide, observing: glide.phases.sink { phase in
-            if phase == .finished { arrived() }
+        slides.play(glide, observing: glide.phases.sink { [weak self, weak browser] phase in
+            guard phase == .finished, let browser else { return }
+            self?.finishSwipe(browser, to: space, step: step)
         })
+    }
+
+    /// Both the menu and the trackpad defer a full-screen profile change
+    /// by one turn. Only a swipe continues tracking the new front window.
+    func carryColumn(_ browser: Browser, to space: UUID, step: Int, swipe: Bool) -> Bool {
+        guard column.start(browser, step: step, speed: swipe ? letGoSpeed : nil) else { return false }
+        columnArrival = column.afterTurn(browser).sink { [weak self] source in
+            if swipe { self?.finishSwipe(source, to: space, step: step) }
+            else { Self.switchProfile(source, to: space, arriving: step) }
+        }
+        return true
+    }
+
+    private func finishSwipe(_ source: Browser, to space: UUID, step: Int) {
+        Self.switchProfile(source, to: space, arriving: step)
+        guard let next = source.windows.front, next !== source, next.spaceID == space else { return }
+        browser = next
+        // Drawn ready for the next stroke on from there.
+        DispatchQueue.main.async { [weak next] in next?.lookBeyond() }
     }
 
     /// `browser` gone to another profile's space `space`, its rows `step`'s

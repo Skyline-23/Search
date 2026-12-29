@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -10,30 +11,27 @@ import XCTest
 final class ColumnCarryTests: XCTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
-    private var kept: (sidebar: Bool, side: SidebarPosition, motion: Bool?)?
+    private lazy var registry = isolatedWindows()
+    private var column: ColumnCarry { registry.swipes.column }
+    private var keptMotion: Bool?
 
     override func setUp() {
         super.setUp()
-        let prefs = Shared.prefs
-        kept = (prefs.sidebar, prefs.sidePosition, Motion.testReduceMotion)
+        let prefs = registry.application.preferences
+        keptMotion = Motion.testReduceMotion
         prefs.sidebar = true
         prefs.sidePosition = .left
         Motion.testReduceMotion = false
     }
 
     override func tearDown() {
-        ColumnCarry.pending = nil
-        if let kept {
-            Shared.prefs.sidebar = kept.sidebar
-            Shared.prefs.sidePosition = kept.side
-            Motion.testReduceMotion = kept.motion
-        }
+        Motion.testReduceMotion = keptMotion
         super.tearDown()
     }
 
     /// A browser shown in a slot of a window in full screen, or not.
-    private func shown(full: Bool = true) -> (Browser, WindowSlot) {
-        let browser = Browser(record: WindowRecord())
+    private func shown(full: Bool = true, in other: Browsers? = nil) -> (Browser, WindowSlot) {
+        let browser = (other ?? registry).makeWindow(record: WindowRecord())
         let window = OneWindowFullScreenTests.Stand(false, full: full)
         let slot = WindowSlot(browser)
         window.contentView = slot
@@ -41,14 +39,14 @@ final class ColumnCarryTests: XCTestCase {
         slot.shown.first?.frame = slot.bounds
         browser.window = window
         browser.spaceMotion.columnRows = nil
-        addTeardownBlock { ColumnCarry.cancel(in: slot) }
+        addTeardownBlock { @MainActor in browser.windows.swipes.column.cancel(in: slot) }
         return (browser, slot)
     }
 
     func testOnlyTheRowsBandIsPictured() throws {
         let (browser, slot) = shown()
         browser.spaceMotion.columnRows = CGRect(x: 10, y: 100, width: 200, height: 300)
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         let width = browser.prefs.columnWidth
         // The view fills the slot; flipped or not, the band is 100 down from the top.
@@ -56,10 +54,10 @@ final class ColumnCarryTests: XCTestCase {
     }
 
     func testTheRowsBandOnTheRight() throws {
-        Shared.prefs.sidePosition = .right
+        registry.application.preferences.sidePosition = .right
         let (browser, slot) = shown()
         browser.spaceMotion.columnRows = CGRect(x: 600, y: 100, width: 200, height: 300)
-        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: -1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         let width = browser.prefs.columnWidth
         XCTAssertEqual(clip.frame, CGRect(x: 800 - width + 1, y: slot.isFlipped ? 100 : 200, width: width - 1, height: 300))
@@ -68,7 +66,7 @@ final class ColumnCarryTests: XCTestCase {
     func testNoRowsBandMeansTheWholeColumn() throws {
         let (browser, slot) = shown()
         browser.spaceMotion.columnRows = CGRect(x: 0, y: 40, width: 200, height: 0)
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         XCTAssertEqual(clip.frame.height, 600)
     }
@@ -95,7 +93,7 @@ final class ColumnCarryTests: XCTestCase {
     func testLeftColumnGoingRightStaysInTheColumn() {
         let (browser, slot) = shown()
         let width = browser.prefs.columnWidth
-        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: -1, speed: nil))
         assertClipped(slot, to: CGRect(x: 0, y: 0, width: width - 1, height: 600))
     }
 
@@ -104,24 +102,24 @@ final class ColumnCarryTests: XCTestCase {
     func testTheInnerEdgeStaysOutOfThePicture() throws {
         let (browser, slot) = shown()
         let width = browser.prefs.columnWidth
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         XCTAssertEqual(clip.frame.maxX, width - 1, "the hairline's point, width - 1 ..< width, is bare")
     }
 
     func testRightColumnGoingLeftStaysInTheColumn() {
-        Shared.prefs.sidePosition = .right
+        registry.application.preferences.sidePosition = .right
         let (browser, slot) = shown()
         let width = browser.prefs.columnWidth
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         assertClipped(slot, to: CGRect(x: 800 - width + 1, y: 0, width: width - 1, height: 600))
     }
 
     /// The turn before the switch: another ⌃N or menu pick does nothing.
     func testASecondGoWhileTheSwitchIsPendingDoesNothing() {
         let (browser, _) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
-        XCTAssertNotNil(ColumnCarry.pending)
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
+        XCTAssertNotNil(column.pending)
         let heading = UUID()
         browser.spaceHeading = heading
         browser.goToSpace(UUID())
@@ -133,46 +131,75 @@ final class ColumnCarryTests: XCTestCase {
     /// back, the switch never made.
     func testTheDeferredSwitchGivesUpOnStaleState() {
         let (browser, slot) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         var switched = false
-        ColumnCarry.afterTurn(browser) { switched = true }
+        let arrival = column.afterTurn(browser).sink { _ in switched = true }
+        defer { arrival.cancel() }
         browser.tucked = true
         let done = expectation(description: "one turn")
         DispatchQueue.main.async { done.fulfill() }
         wait(for: [done], timeout: 2)
         XCTAssertFalse(switched)
-        XCTAssertNil(ColumnCarry.pending)
+        XCTAssertNil(column.pending)
         XCTAssertTrue(overlays(slot).isEmpty)
         XCTAssertEqual(browser.spaceSwipe, 0)
     }
 
     func testTheDeferredSwitchGoesOnWhenNothingChanged() {
         let (browser, _) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         var switched = false
-        ColumnCarry.afterTurn(browser) { switched = true }
+        let arrival = column.afterTurn(browser).sink { _ in switched = true }
+        defer { arrival.cancel() }
         let done = expectation(description: "one turn")
         DispatchQueue.main.async { done.fulfill() }
         wait(for: [done], timeout: 2)
         XCTAssertTrue(switched)
-        XCTAssertNil(ColumnCarry.pending)
+        XCTAssertNil(column.pending)
+    }
+
+    func testTwoApplicationsCanCarryColumnsIndependently() {
+        let other = isolatedWindows()
+        other.application.preferences.sidebar = true
+        let (first, firstSlot) = shown()
+        let (second, secondSlot) = shown(in: other)
+        let sibling = other.swipes.column
+        XCTAssertFalse(column.start(second, step: 1, speed: nil))
+        XCTAssertTrue(column.start(first, step: 1, speed: nil))
+        XCTAssertTrue(sibling.start(second, step: -1, speed: nil))
+        column.cancel(in: firstSlot)
+        XCTAssertFalse(column.sliding)
+        XCTAssertTrue(sibling.sliding)
+        XCTAssertEqual(overlays(secondSlot).count, 1)
+    }
+
+    func testAnOlderTurnCannotClearAReplacementInTheSameSpace() {
+        let (browser, _) = shown()
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
+        let old = column.afterTurn(browser).sink { _ in XCTFail("An older turn should be superseded") }
+        defer { old.cancel() }
+        XCTAssertTrue(column.start(browser, step: -1, speed: nil))
+        let done = expectation(description: "older delivery finished")
+        DispatchQueue.main.async { done.fulfill() }
+        wait(for: [done], timeout: 2)
+        XCTAssertEqual(column.pending, browser.spaceID)
     }
 
     func testStartPutsOneOverlayOverTheColumnAndParksTheRows() throws {
         let (browser, slot) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
         let layer = try XCTUnwrap(overlays(slot).first)
         XCTAssertEqual(overlays(slot).count, 1)
         let width = browser.prefs.columnWidth
         XCTAssertEqual(layer.bounds.size, CGSize(width: width - 1, height: 600))
         XCTAssertNotNil(picture(slot)?.contents)
         XCTAssertEqual(browser.spaceSwipe, -1 * 4 * SpaceSwipe.page(browser))
-        XCTAssertTrue(ColumnCarry.sliding)
+        XCTAssertTrue(column.sliding)
     }
 
     func testTheOverlaySpringsOutTheWayOfTheStep() throws {
         let (browser, slot) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: -400))
+        XCTAssertTrue(column.start(browser, step: 1, speed: -400))
         let layer = try XCTUnwrap(picture(slot))
         let spring = try XCTUnwrap(layer.animation(forKey: "carry") as? CASpringAnimation)
         XCTAssertEqual(spring.keyPath, "position.x")
@@ -188,47 +215,47 @@ final class ColumnCarryTests: XCTestCase {
 
     func testASecondStartReplacesTheFirst() {
         let (browser, slot) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
-        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: -1, speed: nil))
         XCTAssertEqual(overlays(slot).count, 1)
     }
 
     func testNoOverlayOutOfFullScreenFoldedOrReduced() {
         let (windowed, inWindow) = shown(full: false)
-        XCTAssertFalse(ColumnCarry.start(windowed, step: 1, speed: nil))
+        XCTAssertFalse(column.start(windowed, step: 1, speed: nil))
         XCTAssertTrue(overlays(inWindow).isEmpty)
         XCTAssertEqual(windowed.spaceSwipe, 0, "rows left as they are")
 
         let (folded, foldedSlot) = shown()
         folded.folded = true
-        XCTAssertFalse(ColumnCarry.start(folded, step: 1, speed: nil))
+        XCTAssertFalse(column.start(folded, step: 1, speed: nil))
         XCTAssertTrue(overlays(foldedSlot).isEmpty)
 
         let (reduced, reducedSlot) = shown()
         Motion.testReduceMotion = true
-        XCTAssertFalse(ColumnCarry.start(reduced, step: 1, speed: nil))
+        XCTAssertFalse(column.start(reduced, step: 1, speed: nil))
         XCTAssertTrue(overlays(reducedSlot).isEmpty)
         Motion.testReduceMotion = false
 
         let (barred, barredSlot) = shown()
-        Shared.prefs.sidebar = false
-        XCTAssertFalse(ColumnCarry.start(barred, step: 1, speed: nil))
+        registry.application.preferences.sidebar = false
+        XCTAssertFalse(column.start(barred, step: 1, speed: nil))
         XCTAssertTrue(overlays(barredSlot).isEmpty)
     }
 
     func testRetireRemovesTheOverlay() {
         let (browser, slot) = shown()
-        Shared.windows.register(browser)
-        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
-        Shared.windows.discard(browser)
+        registry.register(browser)
+        XCTAssertTrue(column.start(browser, step: 1, speed: nil))
+        registry.discard(browser)
         XCTAssertTrue(overlays(slot).isEmpty)
-        XCTAssertFalse(ColumnCarry.sliding)
+        XCTAssertFalse(column.sliding)
     }
 
     func testRightColumnSlidesFromTheRight() throws {
-        Shared.prefs.sidePosition = .right
+        registry.application.preferences.sidePosition = .right
         let (browser, slot) = shown()
-        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        XCTAssertTrue(column.start(browser, step: -1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         let layer = try XCTUnwrap(picture(slot))
         let width = browser.prefs.columnWidth

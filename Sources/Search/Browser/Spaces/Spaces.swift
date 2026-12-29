@@ -636,7 +636,7 @@ extension Browser {
     func goToSpace(_ id: UUID, step forced: Int? = nil) {
         // A switch to another profile one turn away (ColumnCarry): nothing
         // else this turn, this profile's spaces included.
-        guard ColumnCarry.pending == nil else { return }
+        guard windows.swipes.column.pending == nil else { return }
         let shown = spaceMotion.coming ?? spaceID
         let glides = !Motion.reduced && (!NSApp.isHidden || windows.swipes.glidesHidden)
         guard showsSpaces, id != shown, !makingSpace, glides,
@@ -652,10 +652,7 @@ extension Browser {
             // Core Animation, and the switch comes a turn later, under it.
             // Only where switchSpace joins it: never rows parked for no switch.
             if let step, merges, !spaces.contains(where: { $0.id == id }), directory.known[id] != nil,
-               ColumnCarry.start(self, step: step, speed: nil) {
-                ColumnCarry.afterTurn(self) { SpaceSwipe.switchProfile(self, to: id, arriving: step) }
-                return
-            }
+               windows.swipes.carryColumn(self, to: id, step: step, swipe: false) { return }
             switchSpace(to: id, arriving: step)
             return
         }

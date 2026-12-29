@@ -1010,7 +1010,7 @@ final class Browsers {
             // pages sleep, as Safari and Chrome close theirs: the tabs are
             // there when it comes back, the one in front woken.
             browser.shut = true
-            slot(of: window).map(ColumnCarry.cancel(in:))
+            slot(of: window).map(swipes.column.cancel(in:))
             browser.flushSession()
             save(now: true)
             // Its sound stops with it (#1825); a moment on, once WebKit
@@ -1052,7 +1052,7 @@ final class Browsers {
         // A trade's move still to come through its window is done now: with
         // the browser out of `all`, a view of its leaving goes nowhere.
         browser.window.flatMap(slot(of:))?.endMove()
-        browser.window.flatMap(slot(of:)).map(ColumnCarry.cancel(in:))
+        browser.window.flatMap(slot(of:)).map(swipes.column.cancel(in:))
         // Its tabs in small windows (Open in Small Window) stay open: another
         // window of the profile keeps them, and writes them down now.
         if let heir = all.first(where: { $0.isOpen && $0.regularWindow && $0.profileID == browser.profileID }) {
@@ -1083,7 +1083,7 @@ final class Browsers {
             // Traded in full screen (rehost): the move done now, nothing
             // pending of a browser whose tabs are about to go.
             heir.window.flatMap(slot(of:))?.endMove()
-            heir.window.flatMap(slot(of:)).map(ColumnCarry.cancel(in:))
+            heir.window.flatMap(slot(of:)).map(swipes.column.cancel(in:))
         }
         let window = browser.window
         retire(browser, remembered: false)

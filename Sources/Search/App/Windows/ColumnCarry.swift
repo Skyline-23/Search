@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Off to another profile's space in full screen (SpaceSwipe.leave, and
@@ -10,36 +11,42 @@ import SwiftUI
 /// goes on. The real rows are parked out of sight under the picture the
 /// same turn, so they never show as it moves away.
 @MainActor
-enum ColumnCarry {
+final class ColumnCarry {
     /// The column's clip with the picture in it, under way, if one is.
-    private static var overlay: CALayer?
+    private var overlay: CALayer?
     /// A picture on its way out, for the tests.
-    static var sliding: Bool { overlay != nil }
+    var sliding: Bool { overlay != nil }
     /// The space shown as a picture set off, until the switch under it a
     /// turn later (afterTurn): meanwhile another go to a space acted on
     /// rows already parked and a switch not yet made, and does nothing.
-    static var pending: UUID?
+    private(set) var pending: UUID?
+    private var generation: UInt64 = 0
 
-    /// `go`, the switch, on the next turn, once the picture is on screen;
-    /// given up if `browser` was switched away meanwhile, the picture taken
-    /// down and its rows back in place.
-    static func afterTurn(_ browser: Browser, _ go: @escaping () -> Void) {
-        DispatchQueue.main.async {
-            let before = pending
-            pending = nil
-            guard !browser.tucked, browser.spaceID == before else {
-                if let overlay { remove(overlay) }
-                var still = Transaction()
-                still.disablesAnimations = true
-                // Not while a trade still shows its view (SpaceSwipe.rowsStayOut).
-                let revealing = browser.window.flatMap(browser.windows.slot(of:))?.revealing == true
-                if !SpaceSwipe.rowsStayOut(tucked: browser.tucked, revealing: revealing) {
-                    withTransaction(still) { browser.spaceSwipe = 0 }
+    /// Publish the origin on the next main turn, after Core Animation can
+    /// display the picture. A replacement must keep its own parked rows.
+    func afterTurn(_ browser: Browser) -> AnyPublisher<Browser, Never> {
+        Just(generation)
+            .receive(on: DispatchQueue.main)
+            .compactMap { [weak self, weak browser] turn -> Browser? in
+                guard let self, self.generation == turn, let before = self.pending else { return nil }
+                self.pending = nil
+                guard let browser, !browser.retired, !browser.tucked, browser.spaceID == before else {
+                    if let overlay = self.overlay { self.remove(overlay) }
+                    if let browser { self.restoreRows(of: browser) }
+                    return nil
                 }
-                return
+                return browser
             }
-            go()
-        }
+            .eraseToAnyPublisher()
+    }
+
+    private func restoreRows(of browser: Browser) {
+        // Not while a trade still shows its view (SpaceSwipe.rowsStayOut).
+        let revealing = browser.window.flatMap(browser.windows.slot(of:))?.revealing == true
+        guard !SpaceSwipe.rowsStayOut(tucked: browser.tucked, revealing: revealing) else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { browser.spaceSwipe = 0 }
     }
 
     /// The column's picture put over it in `browser`'s slot and sprung out
@@ -47,7 +54,8 @@ enum ColumnCarry {
     /// rows' offset; nil from rest). False, with nothing done, unless in
     /// full screen with the column out and motion allowed: the caller then
     /// carries the rows as before.
-    static func start(_ browser: Browser, step: Int, speed: CGFloat?) -> Bool {
+    func start(_ browser: Browser, step: Int, speed: CGFloat?) -> Bool {
+        guard browser.windows.swipes.column === self else { return false }
         let prefs = browser.prefs
         guard let window = browser.window, window.styleMask.contains(.fullScreen),
               prefs.sidebar, !browser.folded, !browser.peeking, !Motion.reduced,
@@ -98,9 +106,9 @@ enum ColumnCarry {
         let from = picture.position.x
         spring.fromValue = from
         spring.toValue = from - CGFloat(step) * width
-        CATransaction.setCompletionBlock {
+        CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
-                if overlay === clip { remove(clip) }
+                if self?.overlay === clip { self?.remove(clip) }
             }
         }
         picture.position.x = from - CGFloat(step) * width
@@ -113,6 +121,7 @@ enum ColumnCarry {
         still.disablesAnimations = true
         withTransaction(still) { browser.spaceSwipe = SpaceSwipe.parked(browser, step: step) }
         overlay = clip
+        generation &+= 1
         pending = browser.spaceID
         // On screen before the switch, a turn later, holds the main thread.
         CATransaction.flush()
@@ -121,12 +130,12 @@ enum ColumnCarry {
 
     /// The picture taken down if it is in `slot`: its window closing, or
     /// leaving full screen.
-    static func cancel(in slot: WindowSlot) {
+    func cancel(in slot: WindowSlot) {
         guard let overlay, overlay.superlayer === slot.layer else { return }
         remove(overlay)
     }
 
-    private static func remove(_ layer: CALayer) {
+    private func remove(_ layer: CALayer) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.removeFromSuperlayer()

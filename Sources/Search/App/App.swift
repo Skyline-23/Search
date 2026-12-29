@@ -1673,7 +1673,7 @@ struct ContentView: View {
                     browser.fullScreen = false
                     FullScreenReveal.of(window, browser: browser).leaving()
                     // The column's picture is full screen's alone (ColumnCarry).
-                    browser.windows.slot(of: window).map(ColumnCarry.cancel(in:))
+                    browser.windows.slot(of: window).map(browser.windows.swipes.column.cancel(in:))
                 }
             }
             // And as it is once there, or back: a way in that macOS gave up
