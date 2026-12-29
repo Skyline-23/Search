@@ -9,9 +9,8 @@ import XCTest
 /// another text field (#1841).
 @MainActor
 final class NewTabFieldFocusTests: XCTestCase {
-    private var browsers: [Browser] = []
+    private lazy var registry = isolatedWindows()
     private var activationPolicy: NSApplication.ActivationPolicy?
-    private var restorePrefs: (() -> Void)?
 
     override class func setUp() {
         TestWorld.enter()
@@ -19,14 +18,7 @@ final class NewTabFieldFocusTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for browser in browsers {
-            browser.window = nil
-            browser.closeAll()
-            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
-        }
-        restorePrefs?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
-        browsers.removeAll()
         try await super.tearDown()
     }
 
@@ -507,17 +499,12 @@ final class NewTabFieldFocusTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
-        Shared.windows.register(browser)
-        browsers.append(browser)
+        registry.register(browser)
 
         let prefs = browser.prefs
-        let saved = (prefs.floatingNewTab, prefs.splitView, prefs.fieldOnWindow, prefs.newTabEveryTime, prefs.addressLine)
-        restorePrefs = {
-            (prefs.floatingNewTab, prefs.splitView, prefs.fieldOnWindow, prefs.newTabEveryTime, prefs.addressLine) = saved
-        }
 
         prefs.splitView = true
         prefs.fieldOnWindow = false
@@ -625,13 +612,10 @@ final class NewTabFieldFocusTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let prev = prefs.floatingNewTab
-        restorePrefs = { prefs.floatingNewTab = prev }
+        let prefs = registry.application.preferences
         prefs.floatingNewTab = false
-        let browser = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
-        browsers.append(browser)
+        let browser = registry.makeWindow(record: WindowRecord())
+        registry.register(browser)
         browser.tabs[0].restore(url: URL(string: "https://example.com")!, title: "Example")
         browser.newTab()
         return browser

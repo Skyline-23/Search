@@ -106,8 +106,8 @@ final class GroundedMenuTests: XCTestCase {
         let nsB = offscreenWindow()
         windowA.window = nsA
         windowB.window = nsB
-        Shared.windows.register(windowA)
-        Shared.windows.register(windowB)
+        registerForTest(windowA)
+        registerForTest(windowB)
 
         defer {
             windowA.land(covering: false)

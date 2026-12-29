@@ -10,10 +10,9 @@ import XCTest
 final class RowCarryTests: XCTestCase {
     // Releasing the mouse can create a second window even when the
     // assertion is about the lift. Own every child of this gesture.
-    private lazy var registry = Browsers(pins: .isolated, records: WindowRecords(read: { [] }, write: { _, _ in })) { .live }
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -30,10 +29,8 @@ final class RowCarryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for child in registry.all { registry.discard(child) }
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -532,11 +529,6 @@ final class RowCarryTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
-        }
         let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true

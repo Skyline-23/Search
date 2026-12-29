@@ -3,6 +3,7 @@ import XCTest
 
 @MainActor
 final class SwitchOfferLabelTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -22,7 +23,7 @@ final class SwitchOfferLabelTests: XCTestCase {
     }
 
     func testOnlyARealOtherTabCanBeCalledASwitch() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
         browser.welcoming = false
         let tab = try XCTUnwrap(browser.active)

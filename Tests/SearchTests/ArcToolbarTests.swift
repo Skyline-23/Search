@@ -97,7 +97,7 @@ final class ArcToolbarTests: XCTestCase {
         XCTAssertNil(web.window)
         XCTAssertNil(tab.pageColor, "No provisional white tint while the header cannot be sampled")
 
-        let window = PageRoom.shared.made()
+        let window = showPageRoom()
         window.contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         for _ in 0..<200 {

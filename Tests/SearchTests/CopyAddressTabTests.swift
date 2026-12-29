@@ -7,6 +7,7 @@ import XCTest
 /// (#2061).
 @MainActor
 final class CopyAddressTabTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -14,23 +15,28 @@ final class CopyAddressTabTests: XCTestCase {
 
     func testCopyAddressFollowsPeekAndLeavesOtherTabsWhereTheyAre() async throws {
         _ = NSApplication.shared
+        let policy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
+        defer { NSApp.setActivationPolicy(policy) }
         let origin = try LocalDownloadServer(size: 0)
         let destination = try LocalDownloadServer(size: 0)
-        defer { origin.stop(); destination.stop() }
+        // Only /page serves HTML. /other is an attachment, so a fast
+        // download can already have cleared its temporary tab's address.
+        let background = try LocalDownloadServer(size: 0)
+        defer { origin.stop(); destination.stop(); background.stop() }
         let board = NSPasteboard(name: NSPasteboard.Name("CopyAddressTabTests-\(getpid())"))
         defer { board.releaseGlobally() }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         defer { browser.closePeek(); browser.closeAll() }
         let tab = browser.benchOpen(origin.url("page"))
-        let other = browser.benchOpen(origin.url("other"))
+        let other = browser.benchOpen(background.url("page"))
         browser.activeID = tab.id
         try await waitForAddress(tab)
         try await waitForAddress(other)
 
         // A tab's right-click menu: that tab's address, the one in front kept.
         browser.copyAddress(of: other, to: board)
-        XCTAssertEqual(board.string(forType: .string), origin.url("other").absoluteString)
+        XCTAssertEqual(board.string(forType: .string), background.url("page").absoluteString)
         XCTAssertEqual(browser.activeID, tab.id)
 
         browser.copyAddress(to: board)
@@ -53,7 +59,7 @@ final class CopyAddressTabTests: XCTestCase {
     private func waitForAddress(_ tab: Search.Tab) async throws {
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if tab.address != nil, !tab.loading { return }
+            if tab.committed != nil, tab.address == tab.committed, !tab.loading { return }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("The tab never got its address")

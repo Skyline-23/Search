@@ -63,7 +63,7 @@ final class PopupOpenerSleepTests: XCTestCase {
                               styleMask: [.titled, .closable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         other.window = window
-        Shared.windows.register(other)
+        registerForTest(other)
         others.append(other)
         windows.append(window)
         return other

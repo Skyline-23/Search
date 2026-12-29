@@ -11,9 +11,9 @@ import XCTest
 /// measured is the picture itself.
 @MainActor
 final class NarrowColumnTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -24,7 +24,6 @@ final class NarrowColumnTests: XCTestCase {
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -53,13 +52,7 @@ final class NarrowColumnTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesSpaces, prefs.spaceButtons, prefs.foldButton, prefs.sideWidth, prefs.sideHides,
-                        prefs.sidePosition, prefs.narrowsToIcons)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesSpaces, prefs.spaceButtons, prefs.foldButton, prefs.sideWidth, prefs.sideHides,
-             prefs.sidePosition, prefs.narrowsToIcons) = previous
-        }
+        let prefs = registry.application.preferences
         // Titles all the way down to the least width, as before narrowing
         // to icons was built in (27 Nov 2026): the insets there still count
         // for a column held under the line while the edge is dragged.
@@ -73,7 +66,7 @@ final class NarrowColumnTests: XCTestCase {
         prefs.sideWidth = Metrics.side
         let zoom = zoomEnd()
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
@@ -164,7 +157,7 @@ final class NarrowColumnTests: XCTestCase {
     /// reload never go down under the lights there either, where they are
     /// already above the page (Toolbar).
     func testTheFoldDoorGivesWayWhenTheDoorsFillTheRow() {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let saved = (prefs.foldButton, prefs.hidesBack, prefs.hidesForward, prefs.hidesReload,
                      prefs.sidebar, prefs.addressLine, prefs.addressPlace)
         defer {
@@ -209,11 +202,7 @@ final class NarrowColumnTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesSpaces, prefs.sideWidth, prefs.sideHides, prefs.sidePosition, prefs.narrowsToIcons)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesSpaces, prefs.sideWidth, prefs.sideHides, prefs.sidePosition, prefs.narrowsToIcons) = previous
-        }
+        let prefs = registry.application.preferences
         // Titles under the line too, as before narrowing to icons was built in.
         prefs.narrowsToIcons = false
         prefs.sidebar = true
@@ -222,7 +211,7 @@ final class NarrowColumnTests: XCTestCase {
         prefs.usesSpaces = false
         prefs.sideWidth = Metrics.side
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
@@ -524,14 +513,14 @@ final class NarrowColumnTests: XCTestCase {
 
     /// Off unless turned on, with nothing written for it, and kept once on.
     func testSpacingOutIsOffUnlessTurnedOn() {
-        let saved = Store.settings.object(forKey: "sidebar.evenHelm")
-        defer { Store.settings.set(saved, forKey: "sidebar.evenHelm") }
-        Store.settings.removeObject(forKey: "sidebar.evenHelm")
-        let prefs = Preferences()
+        let saved = registry.application.defaults.object(forKey: "sidebar.evenHelm")
+        defer { registry.application.defaults.set(saved, forKey: "sidebar.evenHelm") }
+        registry.application.defaults.removeObject(forKey: "sidebar.evenHelm")
+        let prefs = Preferences(store: registry.application.defaults, environment: .isolated)
         XCTAssertFalse(prefs.evenHelm, "the doors keep to the row's start unless asked")
-        XCTAssertNil(Store.settings.object(forKey: "sidebar.evenHelm"), "nothing written for the default")
+        XCTAssertNil(registry.application.defaults.object(forKey: "sidebar.evenHelm"), "nothing written for the default")
         prefs.evenHelm = true
-        XCTAssertTrue(Preferences().evenHelm, "kept across launches")
+        XCTAssertTrue(Preferences(store: registry.application.defaults, environment: .isolated).evenHelm, "kept across launches")
     }
 
     /// A line of The column under Appearance › Advanced, beside Buttons at
@@ -578,15 +567,7 @@ final class NarrowColumnTests: XCTestCase {
     /// the least width, back, forward and reload all shown and nothing else
     /// in the lights' row, the address (when shown) in the column.
     private func columnPrefs() -> Preferences {
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesSpaces, prefs.foldButton, prefs.doorsUp, prefs.sideWidth, prefs.sideHides,
-                        prefs.sidePosition, prefs.narrowsToIcons, prefs.addressPlace, prefs.addressLine, prefs.hidesBack,
-                        prefs.hidesForward, prefs.hidesReload, prefs.evenHelm, prefs.lightsInFullScreen, prefs.sideIcons)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesSpaces, prefs.foldButton, prefs.doorsUp, prefs.sideWidth, prefs.sideHides,
-             prefs.sidePosition, prefs.narrowsToIcons, prefs.addressPlace, prefs.addressLine, prefs.hidesBack,
-             prefs.hidesForward, prefs.hidesReload, prefs.evenHelm, prefs.lightsInFullScreen, prefs.sideIcons) = previous
-        }
+        let prefs = registry.application.preferences
         prefs.narrowsToIcons = false
         prefs.sidebar = true
         prefs.sideIcons = false
@@ -613,7 +594,7 @@ final class NarrowColumnTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let prefs = columnPrefs()
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.fullScreen = fullScreen

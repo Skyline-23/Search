@@ -5,6 +5,7 @@ import XCTest
 
 @MainActor
 final class OmniboxTransitionTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -12,7 +13,7 @@ final class OmniboxTransitionTests: XCTestCase {
 
     func testFloatingFieldReopensAndDismissesWithAndWithoutSplitView() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         let prefs = browser.prefs
@@ -72,7 +73,7 @@ final class OmniboxTransitionTests: XCTestCase {
 
     func testBlankFieldUsesTheWindowCenterWhenRequested() async throws {
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
         let prefs = browser.prefs

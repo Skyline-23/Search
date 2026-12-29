@@ -13,6 +13,7 @@ import XCTest
 /// switches off, ⌘S folds the column and the edge brings it out, as before.
 @MainActor
 final class FoldIconsEdgeTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browser: Browser?
     private var restore: (() -> Void)?
 
@@ -28,7 +29,7 @@ final class FoldIconsEdgeTests: XCTestCase {
     }
 
     private func set(foldsToIcons: Bool, staysPut: Bool) -> (Preferences, Browser) {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let previous = (prefs.tabsLayout, prefs.sideHides, prefs.foldsToIcons, prefs.narrowsToIcons,
                         prefs.iconsTurnedByFold, prefs.foldStaysPut)
         restore = {
@@ -47,7 +48,7 @@ final class FoldIconsEdgeTests: XCTestCase {
         prefs.foldsToIcons = foldsToIcons
         prefs.foldStaysPut = staysPut
         _ = NSApplication.shared
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         self.browser = browser
         browser.folded = false
         return (prefs, browser)

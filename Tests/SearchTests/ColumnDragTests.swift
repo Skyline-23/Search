@@ -10,9 +10,9 @@ import XCTest
 /// heard by every window and everything in it.
 @MainActor
 final class ColumnDragTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
     private var bag: Set<AnyCancellable> = []
     private var published = 0
@@ -28,7 +28,6 @@ final class ColumnDragTests: XCTestCase {
         bag.removeAll()
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -225,12 +224,7 @@ final class ColumnDragTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.splitView, prefs.sideWidth, prefs.sideHides, prefs.sidePanelWidth)
-        restorePreferences = {
-            (prefs.sidebar, prefs.splitView, prefs.sideWidth, prefs.sideHides, prefs.sidePanelWidth) = previous
-        }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.splitView = false

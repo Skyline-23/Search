@@ -13,13 +13,13 @@ import XCTest
 /// with its own page in front. A space's own pinned split is as it always was.
 @MainActor
 final class SharedPinSplitTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     /// The tabs each test made, in order: one session serves every suite
     /// in the process, so a window may open with tabs left from another.
     private var made: [Tab] = []
     /// The spaces each test added, forgotten again afterwards, pins and all.
     private var added: [UUID] = []
-    private var restorePreferences: (() -> Void)?
 
     override class func setUp() {
         TestWorld.enter()
@@ -32,16 +32,15 @@ final class SharedPinSplitTests: XCTestCase {
         for browser in browsers {
             if let first = browser.spaces.first(where: { !added.contains($0.id) }) { browser.switchSpace(to: first.id) }
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
-            if !Shared.windows.pins.shared(browser.profileID).isEmpty { Shared.windows.pins.setShared([], from: browser) }
+            if !registry.pins.shared(browser.profileID).isEmpty { registry.pins.setShared([], from: browser) }
             for space in added {
                 browser.parked.removeValue(forKey: space)?.tabs.forEach { $0.close() }
-                Shared.windows.pins.forget(space)
+                registry.pins.forget(space)
                 Spaces.known[space] = nil
             }
             browser.spaces.removeAll { added.contains($0.id) }
             browser.closeAll()
         }
-        restorePreferences?()
         browsers.removeAll()
         made.removeAll()
         added.removeAll()
@@ -60,12 +59,12 @@ final class SharedPinSplitTests: XCTestCase {
         browser.shareEverywhere(tabs[0])
 
         XCTAssertTrue(tabs[0].everywhere && tabs[1].everywhere, "both pages are kept in every space")
-        let shared = Shared.windows.pins.shared(browser.profileID)
+        let shared = registry.pins.shared(browser.profileID)
         XCTAssertEqual(shared.map(\.id), [tabs[0].pinID, tabs[1].pinID], "both pins, in the split's order")
         XCTAssertEqual(Set(shared.map(\.pair)), [pair.id], "both name the split")
         XCTAssertEqual(shared.first?.shape?.sizes, [0.75, 0.25], "its sizes go with it, side by side as it is")
         XCTAssertNil(shared.last?.shape, "on its first pin only")
-        XCTAssertFalse(Shared.windows.pins.defs(browser.spaceID).contains { $0.pair == pair.id }, "none left among the space's own")
+        XCTAssertFalse(registry.pins.defs(browser.spaceID).contains { $0.pair == pair.id }, "none left among the space's own")
         let here = try XCTUnwrap(browser.pinnedPair(of: tabs[0]), "still a split here")
         XCTAssertEqual(here.id, pair.id, "the same split")
         XCTAssertEqual(here.sizes, [0.75, 0.25], "its sizes as they were, not made even")
@@ -79,7 +78,7 @@ final class SharedPinSplitTests: XCTestCase {
         browser.shareEverywhere(tabs[1])
 
         XCTAssertTrue(tabs[0].everywhere && tabs[1].everywhere, "the page not asked for goes too")
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID).map(\.id), [tabs[0].pinID, tabs[1].pinID], "both pins, in order")
+        XCTAssertEqual(registry.pins.shared(browser.profileID).map(\.id), [tabs[0].pinID, tabs[1].pinID], "both pins, in order")
         XCTAssertEqual(browser.pinnedPair(of: tabs[1])?.id, pair.id, "still one split")
     }
 
@@ -124,7 +123,7 @@ final class SharedPinSplitTests: XCTestCase {
         let parked = addSpace("Parked", to: browser, loaded: true)
         browser.shareEverywhere(t[2])
 
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID).map(\.id), [t[0], t[1], t[2]].map(\.pinID), "all three pages")
+        XCTAssertEqual(registry.pins.shared(browser.profileID).map(\.id), [t[0], t[1], t[2]].map(\.pinID), "all three pages")
         let row = try XCTUnwrap(browser.parked[parked.id], "the parked space's row")
         let theirs = try XCTUnwrap(sharedSplit(row.splits, in: row.tabs), "the parked space shows the split")
         XCTAssertEqual(theirs.lanes, [1, 2], "one page on the left, two stacked on its right")
@@ -147,8 +146,8 @@ final class SharedPinSplitTests: XCTestCase {
         browser.keepHere(tabs[1])
 
         XCTAssertFalse(tabs[0].everywhere || tabs[1].everywhere, "both pages are this space's again")
-        XCTAssertTrue(Shared.windows.pins.shared(browser.profileID).isEmpty, "none left in every space")
-        XCTAssertEqual(Shared.windows.pins.defs(browser.spaceID).map(\.id), [tabs[0], tabs[1], tabs[2]].map(\.pinID),
+        XCTAssertTrue(registry.pins.shared(browser.profileID).isEmpty, "none left in every space")
+        XCTAssertEqual(registry.pins.defs(browser.spaceID).map(\.id), [tabs[0], tabs[1], tabs[2]].map(\.pinID),
                        "first among the space's own, in the split's order")
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.id, pair.id, "still the split here")
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.sizes, [0.75, 0.25], "at its sizes")
@@ -158,7 +157,7 @@ final class SharedPinSplitTests: XCTestCase {
 
         // The space's own again: written as an own pinned split always was.
         browser.writeSession(now: true)
-        XCTAssertNil(Shared.windows.pins.defs(browser.spaceID).first?.shape, "a split side by side keeps no shape among a space's own")
+        XCTAssertNil(registry.pins.defs(browser.spaceID).first?.shape, "a split side by side keeps no shape among a space's own")
     }
 
     /// Separate Split Tabs in one space: apart in every space, and a visit
@@ -174,7 +173,7 @@ final class SharedPinSplitTests: XCTestCase {
 
         browser.detachSplit(tabs[0])
         browser.writeSession(now: true)
-        XCTAssertTrue(Shared.windows.pins.shared(browser.profileID).allSatisfy { $0.pair == nil }, "no split among the pins")
+        XCTAssertTrue(registry.pins.shared(browser.profileID).allSatisfy { $0.pair == nil }, "no split among the pins")
         let row = try XCTUnwrap(browser.parked[parked.id], "the parked space's row")
         XCTAssertEqual(row.tabs.filter { $0.pin != nil }.count, 2, "both pages still pins there")
         XCTAssertTrue(row.splits.isEmpty, "and apart there too")
@@ -185,7 +184,7 @@ final class SharedPinSplitTests: XCTestCase {
         browser.switchSpace(to: first)
         XCTAssertNil(browser.split(for: tabs[0]), "still apart here")
         XCTAssertTrue(tabs[0].everywhere && tabs[1].everywhere, "both pages still in every space")
-        XCTAssertTrue(Shared.windows.pins.shared(browser.profileID).allSatisfy { $0.pair == nil }, "still no split among the pins")
+        XCTAssertTrue(registry.pins.shared(browser.profileID).allSatisfy { $0.pair == nil }, "still no split among the pins")
     }
 
     /// A divider moved in one space moves in the others, either way round.
@@ -242,7 +241,7 @@ final class SharedPinSplitTests: XCTestCase {
         XCTAssertNil(tabs[0].pin, "the page asked for comes out")
         XCTAssertNil(tabs[1].pin, "and so does the other")
         XCTAssertEqual(browser.split(for: tabs[0])?.tabs, [tabs[0].id, tabs[1].id], "still a Split View among the tabs here")
-        XCTAssertTrue(Shared.windows.pins.shared(browser.profileID).isEmpty, "out of every space")
+        XCTAssertTrue(registry.pins.shared(browser.profileID).isEmpty, "out of every space")
         let row = try XCTUnwrap(browser.parked[parked.id], "the parked space's row")
         XCTAssertFalse(row.tabs.contains { $0.pin != nil }, "the other space closes its pages")
         XCTAssertTrue(row.splits.isEmpty, "and lets go of the split")
@@ -264,7 +263,7 @@ final class SharedPinSplitTests: XCTestCase {
         browser.keepHere(tabs[2])
         XCTAssertFalse(tabs[2].everywhere, "the other pin is this space's alone")
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.sizes, [0.375, 0.625], "the split keeps the sizes just set")
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID).first?.shape?.sizes, [0.375, 0.625], "and pins.json has them")
+        XCTAssertEqual(registry.pins.shared(browser.profileID).first?.shape?.sizes, [0.375, 0.625], "and pins.json has them")
     }
 
     /// The same a moment after Separate Split Tabs: the pages stay apart.
@@ -280,7 +279,7 @@ final class SharedPinSplitTests: XCTestCase {
         browser.keepHere(tabs[2])
         XCTAssertFalse(tabs[2].everywhere, "the other pin is this space's alone")
         XCTAssertNil(browser.split(for: tabs[0]), "the pages stay apart")
-        XCTAssertTrue(Shared.windows.pins.shared(browser.profileID).allSatisfy { $0.pair == nil }, "and pins.json has no split")
+        XCTAssertTrue(registry.pins.shared(browser.profileID).allSatisfy { $0.pair == nil }, "and pins.json has no split")
     }
 
     /// Remove from Split View on the first page of a split of three kept in
@@ -337,7 +336,7 @@ final class SharedPinSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: t[0])?.tabs, [t[0].id, t[2].id], "the other two one split here")
         XCTAssertEqual(browser.tabs.filter(\.everywhere).map(\.id), [t[0].id, t[2].id, t[1].id],
                        "the page out after the other two among the pins")
-        let shared = Shared.windows.pins.shared(browser.profileID)
+        let shared = registry.pins.shared(browser.profileID)
         XCTAssertEqual(shared.map(\.id), [t[0].pinID, t[2].pinID, t[1].pinID], "pins.json in that order")
         XCTAssertEqual(shared.map(\.pair), [pair.id, pair.id, nil], "the other two one split there")
         let row = try XCTUnwrap(browser.parked[parked.id], "the parked space's row")
@@ -388,17 +387,17 @@ final class SharedPinSplitTests: XCTestCase {
         browser.switchSpace(to: first)
         Disk.drain()
         browser.parked.removeValue(forKey: other.id)?.tabs.forEach { $0.close() }
-        let before = Shared.windows.pins.shared(browser.profileID)
+        let before = registry.pins.shared(browser.profileID)
         var heard = 0
-        let listening = NotificationCenter.default.addObserver(forName: Pins.changed, object: nil, queue: nil) { note in
+        let listening = registry.pins.changes.addObserver(forName: Pins.changed, object: nil, queue: nil) { note in
             let shared = note.userInfo?["shared"] as? Bool == true
             MainActor.assumeIsolated { if shared { heard += 1 } }
         }
-        defer { NotificationCenter.default.removeObserver(listening) }
+        defer { registry.pins.changes.removeObserver(listening) }
         browser.switchSpace(to: other.id)
         XCTAssertEqual(sharedSplit(browser.splits, in: browser.tabs)?.id, pair.id, "read from its file, the pins' split")
         browser.switchSpace(to: first)
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID), before, "the pins as they were")
+        XCTAssertEqual(registry.pins.shared(browser.profileID), before, "the pins as they were")
         XCTAssertEqual(heard, 0, "no change to them told to the other windows")
     }
 
@@ -453,7 +452,7 @@ final class SharedPinSplitTests: XCTestCase {
         let browser = makeBrowser()
         let tabs = made
         let pair = try pinnedSplit(tabs[0], tabs[1], in: browser)
-        let other = Browser(record: WindowRecord())
+        let other = registry.makeWindow(record: WindowRecord())
         browsers.append(other)
         browser.shareEverywhere(tabs[0])
 
@@ -517,10 +516,10 @@ final class SharedPinSplitTests: XCTestCase {
         let pair = try pinnedSplit(tabs[0], tabs[1], in: browser)
         let parked = addSpace("Parked", to: browser, loaded: true)
 
-        let defs = Shared.windows.pins.defs(first)
+        let defs = registry.pins.defs(first)
         XCTAssertEqual(Set(defs.map(\.pair)), [pair.id], "both pins name the split")
         XCTAssertTrue(defs.allSatisfy { $0.shape == nil }, "side by side: no shape in pins.json, as before")
-        XCTAssertTrue(Shared.windows.pins.shared(browser.profileID).isEmpty, "none in every space")
+        XCTAssertTrue(registry.pins.shared(browser.profileID).isEmpty, "none in every space")
         XCTAssertFalse(browser.parked[parked.id]?.tabs.contains { $0.pin != nil } ?? true, "the other space never shows it")
 
         browser.switchSpace(to: parked.id)
@@ -564,7 +563,7 @@ final class SharedPinSplitTests: XCTestCase {
         browser.setSplitSizes(pair.id, sizes)
         browser.writeSession(now: true)
         let sized = try XCTUnwrap(browser.pinnedPair(of: tabs[0])?.sizes, "still the split")
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID).first?.shape?.sizes, sized, "pins.json has the sizes the split has")
+        XCTAssertEqual(registry.pins.shared(browser.profileID).first?.shape?.sizes, sized, "pins.json has the sizes the split has")
         XCTAssertTrue(browser.canUndoMove, "⌘Z takes the resize back")
 
         // The pins changed in another window: made again, the same split.
@@ -575,20 +574,20 @@ final class SharedPinSplitTests: XCTestCase {
 
         // Two trips to a space read from its file, and back.
         let other = addSpace("Other", to: browser)
-        let pins = Shared.windows.pins.shared(browser.profileID)
+        let pins = registry.pins.shared(browser.profileID)
         var heard = 0
-        let listening = NotificationCenter.default.addObserver(forName: Pins.changed, object: nil, queue: nil) { note in
+        let listening = registry.pins.changes.addObserver(forName: Pins.changed, object: nil, queue: nil) { note in
             let shared = note.userInfo?["shared"] as? Bool == true
             MainActor.assumeIsolated { if shared { heard += 1 } }
         }
-        defer { NotificationCenter.default.removeObserver(listening) }
+        defer { registry.pins.changes.removeObserver(listening) }
         for _ in 0..<2 {
             browser.switchSpace(to: other.id)
             XCTAssertEqual(sharedSplit(browser.splits, in: browser.tabs)?.sizes, sized, "the other space has the same sizes")
             browser.switchSpace(to: first)
         }
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.sizes, sized, "here, the sizes as they were")
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID), pins, "the pins as they were")
+        XCTAssertEqual(registry.pins.shared(browser.profileID), pins, "the pins as they were")
         XCTAssertEqual(heard, 0, "pins.json not written again, nothing told to the other windows")
 
         // Another resize, the pins changed elsewhere, then ⌘Z.
@@ -598,7 +597,7 @@ final class SharedPinSplitTests: XCTestCase {
         XCTAssertTrue(browser.canUndoMove, "⌘Z takes the new resize back")
         browser.undoMove()
         XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.sizes, sized, "back at the sizes before")
-        XCTAssertEqual(Shared.windows.pins.shared(browser.profileID).first?.shape?.sizes, sized, "and so in pins.json")
+        XCTAssertEqual(registry.pins.shared(browser.profileID).first?.shape?.sizes, sized, "and so in pins.json")
     }
 
     /// The split in `splits` made of pins every space shows.
@@ -624,13 +623,9 @@ final class SharedPinSplitTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         // Not closeAll() first: a window closed that way writes nothing,
         // pins.json included.
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         let prefs = browser.prefs
-        let saved = (prefs.usesSpaces, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins, prefs.pinsSameTab)
-        restorePreferences = {
-            (prefs.usesSpaces, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins, prefs.pinsSameTab) = saved
-        }
         prefs.usesSpaces = true
         prefs.usesTabGroups = false
         prefs.splitView = true

@@ -282,7 +282,7 @@ final class ExtensionSitePatternsTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         let ext = try await WKWebExtension(resourceBaseURL: folder)
         let browser = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
+        registerForTest(browser)
         defer { browser.closeAll() }
         let owner = Extensions.shared
         let was = owner.answerForTests

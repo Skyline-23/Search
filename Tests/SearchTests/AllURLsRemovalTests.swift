@@ -40,7 +40,7 @@ final class AllURLsRemovalTests: XCTestCase {
 
         // The shim answers only with a browser window to answer for.
         let browser = Browser(record: WindowRecord())
-        Shared.windows.register(browser)
+        registerForTest(browser)
         defer { browser.closeAll() }
         let reply = try await ExtensionShims.answer(["api": "permissions.removeWebsites", "args": []],
                                                     from: context, owner: Extensions.shared) as? [String: Any]

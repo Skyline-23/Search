@@ -10,6 +10,7 @@ import XCTest
 /// every picture there as a PNG.
 @MainActor
 final class PinSpeakerTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -47,14 +48,14 @@ final class PinSpeakerTests: XCTestCase {
     }
 
     func testDrawnOnPinnedSquares() async throws {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass) = before }
         prefs.sideHides = false
         prefs.sidePosition = .left
         prefs.glass = false
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false

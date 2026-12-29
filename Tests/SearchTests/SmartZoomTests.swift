@@ -23,7 +23,7 @@ final class SmartZoomTests: XCTestCase {
         config.websiteDataStore = .nonPersistent()
         let page = PageView(frame: CGRect(x: 0, y: 0, width: 1000, height: 640), configuration: config)
         page.allowsMagnification = true
-        PageRoom.shared.made().contentView?.addSubview(page)
+        showPageRoom().contentView?.addSubview(page)
         defer { page.removeFromSuperview() }
         page.pageZoom = zoom
         // With the two 12px margins the column fits at exactly 2×.

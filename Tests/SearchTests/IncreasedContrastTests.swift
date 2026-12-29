@@ -13,6 +13,7 @@ import XCTest
 /// there as a PNG.
 @MainActor
 final class IncreasedContrastTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
@@ -71,7 +72,7 @@ final class IncreasedContrastTests: XCTestCase {
     // MARK: - the column and the strip
 
     func testTabInFrontStandsClearInColumnAndStrip() async throws {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs) = before }
         prefs.sideHides = false
@@ -79,7 +80,7 @@ final class IncreasedContrastTests: XCTestCase {
         prefs.glass = false
         prefs.liquidTabs = false
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
@@ -137,7 +138,7 @@ final class IncreasedContrastTests: XCTestCase {
     /// colour, white on light and black on dark, so its border on top would
     /// hide the edge.
     func testEdgeOverPinColours() async throws {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs, prefs.pinColours, prefs.glyph)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs, prefs.pinColours, prefs.glyph) = before }
         prefs.sidebar = true
@@ -149,7 +150,7 @@ final class IncreasedContrastTests: XCTestCase {
         prefs.pinColours = true
         prefs.glyph = .icons
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
@@ -264,7 +265,7 @@ final class IncreasedContrastTests: XCTestCase {
 
     /// Increase contrast turned on while the column is up: it follows.
     func testFollowsTheSettingLive() async throws {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs) = before }
         prefs.sidebar = true
@@ -274,7 +275,7 @@ final class IncreasedContrastTests: XCTestCase {
         prefs.glass = false
         prefs.liquidTabs = false
 
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false

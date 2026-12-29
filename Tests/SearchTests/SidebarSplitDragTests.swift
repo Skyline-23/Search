@@ -12,14 +12,10 @@ import XCTest
 /// column beside a stand-in for the page that carries the stage's marker.
 @MainActor
 final class SidebarSplitDragTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
-    /// The windows there were before the test, so the ones a tab left for
-    /// are closed after it.
-    private var before: Set<ObjectIdentifier> = []
-
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -37,11 +33,6 @@ final class SidebarSplitDragTests: XCTestCase {
         TabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
-        for other in Shared.windows.all where !before.contains(ObjectIdentifier(other)) {
-            other.window?.close()
-            other.closeAll()
-        }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -173,7 +164,7 @@ final class SidebarSplitDragTests: XCTestCase {
 
     /// The windows made since the test began.
     private func made() -> [Browser] {
-        Shared.windows.all.filter { !before.contains(ObjectIdentifier($0)) }
+        registry.all
     }
 
     /// The column and the page mid-carry, for looking at by eye: only when
@@ -200,14 +191,8 @@ final class SidebarSplitDragTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs)
-        restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
-        }
-        let browser = Browser(record: WindowRecord())
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
-        before = Set(Shared.windows.all.map(ObjectIdentifier.init))
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = true

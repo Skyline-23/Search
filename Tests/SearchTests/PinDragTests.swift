@@ -9,9 +9,9 @@ import XCTest
 /// the mouse events go to that window alone.
 @MainActor
 final class PinDragTests: XCTestCase {
+    private lazy var registry = isolatedWindows()
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {
@@ -37,7 +37,6 @@ final class PinDragTests: XCTestCase {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
         }
-        restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
         browsers.removeAll()
@@ -362,7 +361,7 @@ final class PinDragTests: XCTestCase {
     /// the row under it went nowhere (carried up, it moved). The carried
     /// row, drawn under the hand, was found there first.
     func testPinnedRowCarriedDownAmongFolders() async throws {
-        let prefs = Shared.prefs
+        let prefs = registry.application.preferences
         let hadFolders = prefs.pinFolders
         defer { prefs.pinFolders = hadFolders }
         for (over, expected) in [(CGFloat(-6), [0, 1, 2]), (4, [0, 2, 1]), (12, [0, 2, 1])] {
@@ -502,20 +501,10 @@ final class PinDragTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
-                        prefs.usesSpaces, prefs.sharesPins)
-        // Once a test: a second window in it would keep the first's.
-        if restorePreferences == nil {
-            restorePreferences = {
-                (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
-                 prefs.usesSpaces, prefs.sharesPins) = previous
-            }
-        }
         // These coordinates describe exactly the rows made below, not a
         // session that an earlier hosted window left in the test world.
-        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
-        let browser = Browser(record: WindowRecord())
+        registry.sessions.write(Space.firstID, Session.Shape(tabs: [], active: 0), true)
+        let browser = registry.makeWindow(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
@@ -590,7 +579,7 @@ final class PinDragTests: XCTestCase {
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
         }
-        let room = Shared.prefs.sideWidth - 20
+        let room = registry.application.preferences.sideWidth - 20
         for (name, rows) in [("row-over-grid", false), ("pin-over-rows", false), ("row-over-pinned-rows", true), ("first-pin", false), ("pair-refused", false)] {
             let browser = makeBrowser(count: 5, rows: rows)
             let t = browser.tabs

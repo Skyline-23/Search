@@ -28,9 +28,9 @@ final class ExtensionPopupWindowTests: XCTestCase {
         let second = Browser(record: WindowRecord())
         let popup = Browser(record: WindowRecord())
         popup.extensionPopup = "some-extension"
-        Shared.windows.register(first)
-        Shared.windows.register(popup)
-        Shared.windows.register(second)
+        registerForTest(first)
+        registerForTest(popup)
+        registerForTest(second)
         XCTAssertTrue(Shared.windows.saved.contains { $0 === first })
         XCTAssertTrue(Shared.windows.saved.contains { $0 === second })
         XCTAssertFalse(Shared.windows.saved.contains { $0 === popup })

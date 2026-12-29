@@ -20,7 +20,7 @@ final class PageRoomSeenTests: XCTestCase {
 
     func testAPageInTheRoomIsSeenAndOutOfItIsNot() async throws {
         _ = NSApplication.shared
-        let room = PageRoom.shared.made()
+        let room = showPageRoom()
         let page = PageView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: WKWebViewConfiguration())
         room.contentView?.addSubview(page)
         defer { page.removeFromSuperview() }
