@@ -44,9 +44,9 @@ enum SyncDefault {
     }
 
     /// The same, for this Mac as it stands.
-    @MainActor static func startsNow() -> (sync: Bool, handoff: Bool) {
-        starts(new: isNew(Store.settings), welcomed: Shared.prefs.welcomed,
-               syncOn: ICloudSync.shared.on, handoffOn: Shared.prefs.handoff)
+    @MainActor static func startsNow(prefs: Preferences, cloud: ICloudSync) -> (sync: Bool, handoff: Bool) {
+        starts(new: isNew(prefs.store), welcomed: prefs.welcomed,
+               syncOn: cloud.on, handoffOn: prefs.handoff)
     }
 
     /// The welcome left: the two switches as they stand there take effect,

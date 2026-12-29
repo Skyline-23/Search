@@ -67,6 +67,7 @@ extension XCTestCase {
             tools: tools,
             fileTransfers: TransferServices(store: store, imports: FileImports(), exports: FileExports()),
             search: TestSearch(),
+            sync: .isolated(root: folder),
             launch: .init()
         )
     }
@@ -191,4 +192,29 @@ struct TestSearch: SearchProviders {
     var worker: (any AddressSearching)?
     func address() -> any AddressSearching { worker ?? AddressWorker() }
     func offers(for typed: String) -> [Suggestion] { [] }
+}
+
+@MainActor
+final class TestBookmarkCopies: SyncBookmarkCopies {
+    private(set) var losses = [Int]()
+    func keep(_ roots: [Bookmark], lost: Int) throws { losses.append(lost) }
+}
+
+private struct TestComputer: SyncComputer {
+    let name = "Test Mac"
+    let fingerprint: String? = nil
+}
+
+private struct OfflineCloud: ICloudEngineFactory {
+    func makeEngine(for owner: ICloudSync, state: Data?) -> any ICloudEngine {
+        preconditionFailure("An unavailable account cannot create an engine")
+    }
+}
+
+extension SyncEnvironment {
+    static func isolated(root: URL) -> Self {
+        Self(root: root, computer: TestComputer(), copies: TestBookmarkCopies(),
+             notifications: NotificationCenter(), ticks: Empty().eraseToAnyPublisher(),
+             cloudAvailable: false, engines: OfflineCloud())
+    }
 }

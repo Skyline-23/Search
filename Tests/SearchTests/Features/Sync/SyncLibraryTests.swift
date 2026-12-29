@@ -21,7 +21,7 @@ final class SyncLibraryTests: XCTestCase {
             app.sessions.write(gone.id, Session.Shape(tabs: [], active: 0), true)
             app.twins.set(gone.id, [], groups: [], from: nil)
         }
-        let mac = MacSide(windows: first)
+        let mac = first.synchronization.mac
         mac.adopt(spaces: [.first(), site], removing: true)
         XCTAssertEqual(mac.spaces(), [.first(), site])
         XCTAssertEqual(first.directory.spaces(of: work.id), sibling)
@@ -43,8 +43,8 @@ final class SyncLibraryTests: XCTestCase {
     func testAnExplicitChoiceAndThePersonalBookmarksBelongToTheReceivingApp() throws {
         let left = isolatedWindows()
         let right = isolatedWindows()
-        let mine = MacSide(windows: left)
-        let theirs = MacSide(windows: right)
+        let mine = left.synchronization.mac
+        let theirs = right.synchronization.mac
         left.preferences.usesSpaces = false
         left.preferences.listsPins = false
         mine.showSpaces()
@@ -73,11 +73,85 @@ final class SyncLibraryTests: XCTestCase {
         let pin = PinDef(id: UUID(), letter: "P", home: "https://example.test", title: "Pinned")
         windows.pins.adopt([space.id: [pin]], in: [space.id], shared: [], profile: Profile.personalID)
         fixture.acceptsSave = false
-        SyncLibrary(windows: windows).remove(space, from: Profile.personalID)
+        windows.synchronization.mac.adopt(spaces: [.first()], removing: true)
         XCTAssertEqual(fixture.saved, [.first(), space])
         XCTAssertNotNil(windows.sessions.readIfPresent(space.id))
         XCTAssertNotNil(windows.twins.row(space.id))
         XCTAssertEqual(windows.pins.defs(space.id), [pin])
         XCTAssertTrue(fixture.erased.isEmpty)
+    }
+
+    func testMenusAndWelcomeCanReadCloudStateWithoutCreatingFolderIdentities() throws {
+        let left = isolatedWindows()
+        let right = isolatedWindows()
+        let cloud = left.synchronization.cloud
+        XCTAssertTrue(cloud === left.synchronization.cloud)
+        XCTAssertFalse(cloud === right.synchronization.cloud)
+        XCTAssertNil(left.preferences.store.string(forKey: Sync.deviceKey))
+        XCTAssertNil(right.preferences.store.string(forKey: Sync.deviceKey))
+
+        SyncDefault.welcomeLeft(sync: true, handoff: true, prefs: left.preferences, icloud: cloud)
+        XCTAssertTrue(cloud.on)
+        XCTAssertFalse(cloud.isScheduled)
+        XCTAssertFalse(right.synchronization.cloud.on)
+        XCTAssertNil(right.preferences.store.object(forKey: ICloudSync.onKey))
+        XCTAssertNil(left.preferences.store.string(forKey: Sync.deviceKey))
+        XCTAssertNotEqual(left.synchronization.folder.device, right.synchronization.folder.device)
+        XCTAssertEqual(left.synchronization.folder.device, left.preferences.store.string(forKey: Sync.deviceKey))
+        XCTAssertEqual(left.synchronization.mac.deviceName, "Test Mac")
+    }
+
+    func testStoppingFolderSyncRemovesOnlyItsOwnAgreementAndDeviceFiles() throws {
+        let files = FileManager.default
+        let root = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? files.removeItem(at: root) }
+        let first = root.appendingPathComponent("first")
+        let second = root.appendingPathComponent("second")
+        let shared = root.appendingPathComponent("shared")
+        let scope = shared.appendingPathComponent(Sync.inside).appendingPathComponent("app")
+        for directory in [first, second, scope] {
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let left = isolatedWindows(folder: first)
+        let right = isolatedWindows(folder: second)
+        let mine = left.synchronization.folder
+        let theirs = right.synchronization.folder
+        mine.turnOn(shared)
+        theirs.turnOn(shared)
+        defer { theirs.turnOff() }
+        let agreement = first.appendingPathComponent("sync-app.json")
+        let sibling = second.appendingPathComponent("sync-app.json")
+        let device = scope.appendingPathComponent(mine.device + ".json")
+        let other = scope.appendingPathComponent(theirs.device + ".json")
+        let record = Data("{}".utf8)
+        for file in [agreement, sibling, device, other] { try record.write(to: file) }
+        mine.turnOff()
+        XCTAssertFalse(files.fileExists(atPath: agreement.path))
+        XCTAssertFalse(files.fileExists(atPath: device.path))
+        XCTAssertEqual(try Data(contentsOf: sibling), record)
+        XCTAssertEqual(try Data(contentsOf: other), record)
+        XCTAssertNil(left.preferences.store.object(forKey: Sync.folderKey))
+        XCTAssertEqual(right.preferences.store.string(forKey: Sync.folderKey), shared.path)
+        XCTAssertTrue(theirs.on)
+    }
+
+    func testCopiesAndProfileUpdatesStayWithTheirOwner() throws {
+        let one = isolatedApplication()
+        let two = isolatedApplication()
+        let first = Browsers.isolated(application: one)
+        let other = Browsers.isolated(application: two)
+        try first.synchronization.mac.backUpBookmarks([], lost: 4)
+        XCTAssertEqual((one.sync.copies as? TestBookmarkCopies)?.losses, [4])
+        XCTAssertEqual((two.sync.copies as? TestBookmarkCopies)?.losses, [])
+        let work = first.directory.profiles.add(named: "Work")
+        let before = first.directory.spaces(of: Profile.personalID)
+        let pages = first.directory.spaces(of: work.id)
+        let local = Space(id: UUID(), name: "Research", colour: 2, profile: work.id)
+        let received = SyncItems.spaces(pages + [local])
+        first.synchronization.folder.apply(received, to: work)
+        XCTAssertEqual(first.directory.spaces(of: work.id).map(\.id), (pages + [local]).map(\.id))
+        XCTAssertEqual(first.directory.spaces(of: Profile.personalID), before)
+        XCTAssertEqual(other.directory.profiles.list.map(\.id), [Profile.personalID])
+        XCTAssertEqual(first.synchronization.mac.spaces(), before)
     }
 }

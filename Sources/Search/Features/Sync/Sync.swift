@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import SystemConfiguration
 
 // Sync Macs through a folder (once "Sync with your other Macs"): a folder you choose.
 //
@@ -144,8 +143,6 @@ enum SyncSettings {
 
 @MainActor
 final class Sync: ObservableObject {
-    static let shared = Sync(windows: Shared.windows, defaults: Store.settings)
-
     /// The folder chosen; nil while sync is off.
     @Published private(set) var folder: URL?
     @Published private(set) var lastSynced: Date?
@@ -185,7 +182,10 @@ final class Sync: ObservableObject {
     }
 
     private var bag: Set<AnyCancellable> = []
-    private var timer: Timer?
+    private let stateDirectory: URL
+    private let computer: any SyncComputer
+    private let notifications: NotificationCenter
+    private let ticks: AnyPublisher<Void, Never>
     private var pending: DispatchWorkItem?
     private var watchers: [String: DispatchSourceFileSystemObject] = [:]
     private var running = false
@@ -193,10 +193,15 @@ final class Sync: ObservableObject {
     /// changes writes nothing and changes nothing here.
     private var generation = 0
 
-    init(windows: Browsers, defaults: UserDefaults) {
-        registry = SyncLibrary(windows: windows)
-        self.defaults = defaults
-        device = Sync.device(in: defaults, mac: ThisMac.fingerprint)
+    init(library: SyncLibrary, root: URL, computer: any SyncComputer,
+         notifications: NotificationCenter, ticks: AnyPublisher<Void, Never>) {
+        registry = library
+        defaults = library.preferences.store
+        stateDirectory = root
+        self.computer = computer
+        self.notifications = notifications
+        self.ticks = ticks
+        device = Sync.device(in: defaults, mac: computer.fingerprint)
     }
 
     // MARK: - on and off
@@ -227,7 +232,7 @@ final class Sync: ObservableObject {
         stop()
         // Always as a Mac joining: what it agreed with another folder, or
         // with this one long ago, says nothing about what is there now.
-        for scope in scopes { try? FileManager.default.removeItem(at: Sync.stateFile(scope)) }
+        for scope in scopes { try? FileManager.default.removeItem(at: stateFile(scope)) }
         defaults.set(url.path, forKey: Sync.folderKey)
         folder = url
         begin()
@@ -242,7 +247,7 @@ final class Sync: ObservableObject {
                 try? FileManager.default.removeItem(at: root.appendingPathComponent(scope).appendingPathComponent(device + ".json"))
             }
         }
-        for scope in scopes { try? FileManager.default.removeItem(at: Sync.stateFile(scope)) }
+        for scope in scopes { try? FileManager.default.removeItem(at: stateFile(scope)) }
         stop()
         defaults.removeObject(forKey: Sync.folderKey)
         folder = nil
@@ -255,22 +260,17 @@ final class Sync: ObservableObject {
         let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
         registry.directory.changes.sink { [weak self] _ in self?.schedule() }.store(in: &bag)
         for name in [Pins.changed, Bookmarks.saved, NSApplication.didBecomeActiveNotification] {
-            let center = name == Pins.changed ? registry.pins.changes : NotificationCenter.default
+            let center = name == Pins.changed ? registry.pins.changes : notifications
             center.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
         registry.preferences.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pass() }
-        }
-        timer?.tolerance = 5 // Lets macOS batch this wakeup with others.
+        ticks.sink { [weak self] in self?.pass() }.store(in: &bag)
         schedule(after: 1)
     }
 
     private func stop() {
         generation += 1
         bag.removeAll()
-        timer?.invalidate()
-        timer = nil
         pending?.cancel()
         pending = nil
         for watcher in watchers.values { watcher.cancel() }
@@ -296,7 +296,7 @@ final class Sync: ObservableObject {
 
     /// What this Mac last agreed with the folder, per scope: in Search's own
     /// folder, never in the shared one.
-    nonisolated static func stateFile(_ scope: String) -> URL { Store.file("sync-\(scope).json") }
+    private func stateFile(_ scope: String) -> URL { stateDirectory.appendingPathComponent("sync-\(scope).json") }
 
     // MARK: - a pass
 
@@ -409,7 +409,7 @@ final class Sync: ObservableObject {
                      apply: ([String: String]) -> Void, always: Bool = false,
                      live: () -> Bool) async -> [String] {
         let folder = root.appendingPathComponent(scope, isDirectory: true)
-        let stateURL = Sync.stateFile(scope)
+        let stateURL = stateFile(scope)
         let device = self.device
         let own = folder.appendingPathComponent(device + ".json")
         let got = await Task.detached(priority: .utility) {
@@ -433,7 +433,7 @@ final class Sync: ObservableObject {
         let live = SyncMerge.live(merged)
         if live != here || always { apply(live) }
         // This Mac's file, only when it says something new.
-        let name = Sync.macName
+        let name = computer.name
         let newFile = got.written?.items != merged || got.written?.name != name
         let changed = merged != base
         guard changed || newFile else { return got.names }
@@ -468,10 +468,6 @@ final class Sync: ObservableObject {
         source.setCancelHandler { close(descriptor) }
         source.resume()
         watchers[scope] = source
-    }
-
-    nonisolated static var macName: String {
-        (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
     }
 
     // MARK: - a profile's things

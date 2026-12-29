@@ -17,8 +17,8 @@ struct WelcomePanel: View {
     @State private var page = 0
     // Sync with iCloud and Handoff, as they will be once the welcome is
     // left (SyncDefault.starts).
-    @State private var syncs = SyncDefault.startsNow().sync
-    @State private var handsOff = SyncDefault.startsNow().handoff
+    @State private var syncs: Bool
+    @State private var handsOff: Bool
     @State private var forward = true
 
     // Bringing things over. Nil until one is picked, which means the first:
@@ -64,6 +64,18 @@ struct WelcomePanel: View {
     /// once it has been seen, since the panel, and everything here, is only
     /// made while it is up (App.swift's panels).
     nonisolated(unsafe) static var shown = 0
+
+    init(browser: Browser, prefs: Preferences, startPage: Int = 0,
+         optInStart: OptInForm.Phase = .idle, optInEmail: String = "") {
+        self.browser = browser
+        self.prefs = prefs
+        self.startPage = startPage
+        self.optInStart = optInStart
+        self.optInEmail = optInEmail
+        let starts = SyncDefault.startsNow(prefs: prefs, cloud: browser.windows.synchronization.cloud)
+        _syncs = State(initialValue: starts.sync)
+        _handsOff = State(initialValue: starts.handoff)
+    }
 
     var body: some View {
         ZStack {
@@ -595,7 +607,7 @@ struct WelcomePanel: View {
     }
 
     private func finish() {
-        SyncDefault.welcomeLeft(sync: syncs, handoff: handsOff, prefs: prefs, icloud: ICloudSync.shared)
+        SyncDefault.welcomeLeft(sync: syncs, handoff: handsOff, prefs: prefs, icloud: browser.windows.synchronization.cloud)
         prefs.welcomed = true
         withAnimation(Motion.settle) { browser.welcoming = false }
     }

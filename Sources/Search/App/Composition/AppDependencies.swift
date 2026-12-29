@@ -5,6 +5,9 @@ import Foundation
 @MainActor
 protocol ApplicationSource {
     func makeDependencies() -> AppDependencies
+    // File and History menus can ask about iCloud before the first
+    // window. They must not start WebKit or allocate a folder device.
+    func makeSync(in windows: Browsers) -> SyncServices
 }
 
 /// Only the application and window factories see the whole graph. Each
@@ -20,10 +23,16 @@ struct AppDependencies: ApplicationSource {
     var tools: WindowTools
     let fileTransfers: TransferServices
     var search: any SearchProviders
+    let sync: SyncEnvironment
     let launch: FirstWindow
 
     var defaults: UserDefaults { preferences.store }
     func makeDependencies() -> AppDependencies { self }
+
+    func makeSync(in windows: Browsers) -> SyncServices {
+        SyncServices(library: SyncLibrary(windows: windows, preferences: preferences, directory: directory),
+                     environment: sync)
+    }
 
     func makePages(in windows: Browsers) -> PageServices {
         let services = PageServices(windows: windows, prefs: preferences, directory: directory,

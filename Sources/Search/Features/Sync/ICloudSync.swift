@@ -1714,9 +1714,16 @@ final class ICloudSync: ObservableObject {
 final class MacSide: ICloudLocal {
     private let registry: SyncLibrary
 
-    init(windows: Browsers) { registry = SyncLibrary(windows: windows) }
+    private let computer: any SyncComputer
+    private let copies: any SyncBookmarkCopies
 
-    var deviceName: String { Sync.macName }
+    init(library: SyncLibrary, computer: any SyncComputer, copies: any SyncBookmarkCopies) {
+        registry = library
+        self.computer = computer
+        self.copies = copies
+    }
+
+    var deviceName: String { computer.name }
 
     func openTabs() -> [DeviceTabs.Page] {
         // Each tab's group while groups are on (idea 1093); off, none, and
@@ -1789,15 +1796,8 @@ final class MacSide: ICloudLocal {
 
     func bookmarks() -> [Bookmark] { registry.directory.libraries.bookmarks(Profile.personalID).roots }
 
-    /// One copy a day for bookmarks deleted one by one elsewhere, and one
-    /// each time several go at once: with a copy for each, five deletions
-    /// would push out the copy worth having.
     func backUpBookmarks(_ roots: [Bookmark], lost: Int) throws {
-        if lost < 3, let last = Backups.bookmarkCopies(of: "bookmarks.json").first,
-           let when = try? last.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-           Date().timeIntervalSince(when) < 24 * 3600 { return }
-        let data = try JSONEncoder().encode(roots)
-        guard Backups.keepBookmarks(data, list: "bookmarks.json") != nil else { throw BookmarkSync.Failure.backup }
+        try copies.keep(roots, lost: lost)
     }
 
     func adopt(bookmarks roots: [Bookmark]) { registry.directory.libraries.bookmarks(Profile.personalID).adopt(roots) }

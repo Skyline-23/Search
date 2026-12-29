@@ -58,7 +58,9 @@ extension PreferenceEnvironment {
         switch effect {
         case .initialAppearance(let value): NSApplication.shared.appearance = value.appearance
         case .appearance(let value): value.apply()
-        case .iCloudSync(let enabled): enabled ? ICloudSync.shared.turnOnOrWait() : ICloudSync.shared.turnOff()
+        case .iCloudSync(let enabled):
+            let cloud = Shared.windows.synchronization.cloud
+            enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): SpotifyPlayer.shared.setEnabled(value)
         case .scrollbars(let value): Scrollbars.fade = value
         case .screenshots(let value): Screenshots.shared.watch(value)

@@ -353,6 +353,7 @@ final class Browsers {
     let sessions: any SessionRows
     private let source: any ApplicationSource
     private lazy var application = source.makeDependencies()
+    private(set) lazy var synchronization = source.makeSync(in: self)
     var preferences: Preferences { application.preferences }
     var fetches: Fetches { application.tools.fetches }
     private(set) lazy var quitConfirmation = QuitConfirmation(settings: preferences.store)

@@ -25,7 +25,7 @@ struct SearchApp: App {
     /// Only for the File menu's Profile list, once there is a second one.
     @ObservedObject private var profiles = Profiles.shared
     /// Only for History's tabs on your other devices (Sync with iCloud).
-    @ObservedObject private var icloud = ICloudSync.shared
+    @ObservedObject private var icloud = Shared.windows.synchronization.cloud
     /// Only for Help › Search for iPhone…, for now (IPhoneAsk.swift).
     @ObservedObject private var iphoneAsk = IPhoneAskWatch.shared
     /// Links from other apps, and the Dock icon.

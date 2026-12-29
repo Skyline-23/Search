@@ -28,8 +28,8 @@ struct SettingsPanel: View {
     @ObservedObject private var updater = Updater.shared
     @ObservedObject private var spotify = SpotifyPlayer.shared
     @ObservedObject private var shield: Shield
-    @ObservedObject private var sync = Sync.shared
-    @ObservedObject private var icloud = ICloudSync.shared
+    @ObservedObject private var sync: Sync
+    @ObservedObject private var icloud: ICloudSync
     /// The keys rows name, as Settings › Shortcuts has them now.
     @ObservedObject private var shortcuts: ShortcutStore
     @ObservedObject private var profiles: Profiles
@@ -76,6 +76,8 @@ struct SettingsPanel: View {
         self.found = found
         self.tabID = tabID
         self.news = news
+        sync = browser.windows.synchronization.folder
+        icloud = browser.windows.synchronization.cloud
         profiles = browser.profileStores.profiles
         shortcuts = browser.windows.shortcuts
         shield = browser.pageServices.loading.shield

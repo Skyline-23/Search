@@ -3638,9 +3638,9 @@ final class Bench {
             // leaves the welcome as Skip or Start browsing does, with its
             // switches as they start unless "sync" or "handoff" say otherwise.
             guard Store.testing else { answer(["error": "icloud only works on a --test run"]); return }
-            let icloud = ICloudSync.shared
+            let icloud = browser.windows.synchronization.cloud
             if request["turn"] as? String == "on" { icloud.turnOn() }
-            let starts = SyncDefault.startsNow()
+            let starts = SyncDefault.startsNow(prefs: browser.prefs, cloud: icloud)
             if request["leave"] as? Bool == true, browser.welcoming {
                 SyncDefault.welcomeLeft(sync: request["sync"] as? Bool ?? starts.sync,
                                         handoff: request["handoff"] as? Bool ?? starts.handoff,
@@ -3652,7 +3652,7 @@ final class Bench {
             // read from the process alone; nothing asks CloudKit.
             // The open tabs as this Mac's device record would carry them,
             // groups and all (idea 1093), whether or not sync is on.
-            let side = MacSide(windows: browser.windows)
+            let side = browser.windows.synchronization.mac
             let pages = side.openTabs()
             let record = DeviceTabs(name: "probe", platform: "macos", at: Date(timeIntervalSinceReferenceDate: 0),
                                     tabs: pages, groups: side.openGroups(for: pages))
@@ -3660,12 +3660,12 @@ final class Bench {
             answer(["published": published,
                     "on": icloud.on, "available": icloud.available, "entitled": ICloudSync.entitled,
                     "scheduled": icloud.isScheduled,
-                    "engine": icloud.engine != nil, "joined": icloud.joined, "folderSync": Sync.shared.on,
+                    "engine": icloud.engine != nil, "joined": icloud.joined, "folderSync": browser.windows.synchronization.folder.on,
                     "stored": Store.settings.object(forKey: ICloudSync.onKey) != nil,
                     "file": FileManager.default.fileExists(atPath: Store.file("icloud.json").path),
                     "summary": icloud.summary(otherwise: "off"),
                     "new": SyncDefault.isNew(Store.settings), "welcoming": browser.welcoming,
-                    "starts": { let now = SyncDefault.startsNow(); return ["sync": now.sync, "handoff": now.handoff] }(),
+                    "starts": { let now = SyncDefault.startsNow(prefs: browser.prefs, cloud: icloud); return ["sync": now.sync, "handoff": now.handoff] }(),
                     "handoff": browser.prefs.handoff,
                     "handoffStored": Store.settings.object(forKey: "handoff") != nil,
                     "offered": browser.window?.userActivity != nil])
@@ -3704,9 +3704,9 @@ final class Bench {
                 guard let defaults = UserDefaults(suiteName: suite) else { answer(["error": "no defaults"]); return }
                 defaults.removePersistentDomain(forName: suite)
                 let engine = ICloudFolderEngine(folder: URL(fileURLWithPath: path, isDirectory: true))
-                let sync = ICloudSync(local: MacSide(windows: browser.windows), defaults: defaults, file: nil,
+                let sync = ICloudSync(local: browser.windows.synchronization.mac, defaults: defaults, file: nil,
                                   available: true, mac: ThisMac.fingerprint,
-                                  activity: .application(browser.prefs), engines: engine)
+                                  activity: browser.windows.synchronization.activity, engines: engine)
             Bench.pair = (sync, engine)
                 sync.turnOn()
                 Task { @MainActor in

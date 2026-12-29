@@ -11,10 +11,10 @@ struct SyncLibrary {
     private let twins: Twins
     private weak var windows: Browsers?
 
-    init(windows: Browsers) {
+    init(windows: Browsers, preferences: Preferences, directory: ProfileDirectory) {
         self.windows = windows
-        preferences = windows.preferences
-        directory = windows.directory
+        self.preferences = preferences
+        self.directory = directory
         pins = windows.pins
         sessions = windows.sessions
         twins = windows.twins

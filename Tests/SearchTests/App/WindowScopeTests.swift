@@ -266,6 +266,10 @@ final class WindowScopeTests: XCTestCase {
         })
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
+            func makeSync(in windows: Browsers) -> SyncServices {
+                XCTFail("A fresh launch must not initialize synchronization")
+                return fallback.makeSync(in: windows)
+            }
             func makeDependencies() -> AppDependencies {
                 XCTFail("A fresh launch must finish before services and windows start")
                 return fallback

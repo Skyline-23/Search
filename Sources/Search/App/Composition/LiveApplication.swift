@@ -14,6 +14,13 @@ extension AgentAccess {
 /// Process-owned adapters are only selected here. Resolving a window or
 /// a test fixture never falls back to these providers implicitly.
 struct LiveApplication: ApplicationSource {
+    private let sync = SyncEnvironment.application
+
+    func makeSync(in windows: Browsers) -> SyncServices {
+        SyncServices(library: SyncLibrary(windows: windows, preferences: Shared.prefs, directory: Shared.directory),
+                     environment: sync)
+    }
+
     func makeDependencies() -> AppDependencies {
         let preferences = Shared.prefs
         let notifications = SiteNotifications(preferences: preferences, windows: Shared.windows,
@@ -52,7 +59,8 @@ struct LiveApplication: ApplicationSource {
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
                                shortcuts: .shared, contacts: SystemContacts()),
             fileTransfers: TransferServices(store: preferences.store, imports: FileImports(), exports: FileExports()),
-            search: ApplicationSearch(),
+            search: ApplicationSearch(devices: Shared.windows.synchronization),
+            sync: sync,
             launch: FirstWindow.production()
         )
     }
@@ -80,9 +88,9 @@ struct LiveApplication: ApplicationSource {
         // Once a day, quietly: is there a newer one?
         Updater.shared.checkIfDue { [weak window] line in window?.announce(line) }
         // With your other Macs, if that is on (see Sync.swift).
-        Sync.shared.start()
+        window.windows.synchronization.folder.start()
         // With iCloud, if that is on instead (see ICloudSync.swift).
-        ICloudSync.shared.start()
+        window.windows.synchronization.cloud.start()
         // An icon that arrives is looked for again by every tab showing
         // that site, in every window, not only the one that asked for it:
         // each puts on its own page's, or its nearest neighbour's.
@@ -130,5 +138,6 @@ private extension MediaKeysKeeper {
 
 /// Do not start reading the cloud ledger when an empty window is created.
 private struct ApplicationSearch: SearchProviders {
-    func offers(for typed: String) -> [Suggestion] { ICloudSync.shared.offers(for: typed) }
+    let devices: any DeviceSuggestions
+    func offers(for typed: String) -> [Suggestion] { devices.offers(for: typed) }
 }
