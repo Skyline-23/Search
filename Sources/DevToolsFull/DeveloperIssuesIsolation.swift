@@ -79,6 +79,8 @@ struct DeveloperIsolationResponse: Equatable {
 }
 
 extension DeveloperIssueRules {
+    private static let blockedResourceURL = try? NSRegularExpression(pattern: #"(?:load(?: to)?|display) ['"]?((?:https?):[^\s'"]+)"#)
+
     // MARK: Cross-origin isolation
 
     /// The values each header takes; anything else is ignored by browsers.
@@ -176,7 +178,7 @@ extension DeveloperIssueRules {
             return DeveloperIssue(code: .sharedArrayBuffer, key: "sab|" + place, resources: resources)
         }
         guard text.contains("Cross-Origin-Embedder-Policy") || text.contains("Cross-Origin-Resource-Policy") else { return nil }
-        let url = first(#"(?:load(?: to)?|display) ['"]?((?:https?):[^\s'"]+)"#, in: text).map(trimmedURL)
+        let url = first(blockedResourceURL, in: text).map(trimmedURL)
         var resources: [DeveloperAffectedResource] = []
         if let url {
             resources.append(DeveloperAffectedResource(kind: .request, label: url, detail: "Blocked", url: url))

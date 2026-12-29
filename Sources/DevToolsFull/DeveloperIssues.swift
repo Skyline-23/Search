@@ -585,9 +585,9 @@ enum DeveloperIssueRules {
         let trustedTypes = text.contains("TrustedHTML") || text.contains("TrustedScript") || text.contains("Trusted Type")
             || text.contains("require-trusted-types-for")
         guard trustedTypes || (text.hasPrefix("Refused to") && text.contains("Content Security Policy")) else { return nil }
-        let directive = first(#"the ([A-Za-z-]+) directive"#, in: text)
-            ?? first(#"directive:? ["“]([^"”]+)["”]"#, in: text).map { $0.split(separator: " ").first.map(String.init) ?? $0 }
-            ?? first(#"['"]?(require-trusted-types-for|trusted-types)"#, in: text)
+        let directive = first(namedDirective, in: text)
+            ?? first(quotedDirective, in: text).map { $0.split(separator: " ").first.map(String.init) ?? $0 }
+            ?? first(trustedTypesDirective, in: text)
         let code: DeveloperIssueCode
         var blocked: String?
         if trustedTypes {
@@ -619,7 +619,7 @@ enum DeveloperIssueRules {
 
     /// The address a CSP message says was refused, quoted or not.
     static func blockedURL(_ text: String) -> String? {
-        guard let url = first(#"Refused to [^'"]*?['"]?((?:https?|wss?|data|blob|ftp|file):[^\s'"]+)"#, in: text) else { return nil }
+        guard let url = first(refusedURL, in: text) else { return nil }
         return trimmedURL(url)
     }
 
@@ -635,19 +635,19 @@ enum DeveloperIssueRules {
         let text = message.text
         let url: String?
         let status: String
-        if let found = first(#"requested insecure content from (\S+?)\.?\s+This (?:content|request) (?:was|has been) automatically upgraded"#, in: text) {
+        if let found = first(upgradedContent, in: text) {
             url = found
             status = "Automatically upgraded"
-        } else if let groups = groups(#"The page at \S+ (was not allowed|was allowed) to (?:display|run) insecure content from (\S+)"#, in: text),
+        } else if let groups = groups(insecureContent, in: text),
                   groups.count == 2 {
             url = groups[1]
             status = groups[0] == "was allowed" && !text.hasPrefix("[blocked]") ? "Warned" : "Blocked"
-        } else if let groups = groups(#"Mixed Content: The page at '[^']*' was loaded over HTTPS, but requested an insecure \S+ '([^']+)'\. (.*)"#, in: text),
+        } else if let groups = groups(mixedContent, in: text),
                   groups.count == 2 {
             url = groups[0]
             let rest = groups[1].lowercased()
             status = rest.contains("blocked") ? "Blocked" : rest.contains("upgraded") ? "Automatically upgraded" : "Warned"
-        } else if let found = first(#"requested insecure content from (\S+)"#, in: text) {
+        } else if let found = first(insecureRequest, in: text) {
             url = found
             status = text.contains("blocked") ? "Blocked" : "Warned"
         } else {
@@ -707,7 +707,7 @@ enum DeveloperIssueRules {
     /// "Fetch API cannot load URL due to access control checks.",
     /// "XMLHttpRequest cannot load URL …", "Cannot load image URL …".
     static func corsURL(_ text: String) -> String? {
-        first(#"(?:cannot|Cannot) load (?:image |font |script |stylesheet )?(\S+) due to access control checks"#, in: text).map(trimmedURL)
+        first(accessControlURL, in: text).map(trimmedURL)
     }
 
     private static func corsIssue(_ code: DeveloperIssueCode, reason: String?, url: String?,
@@ -1020,28 +1020,26 @@ enum DeveloperIssueRules {
 
     // MARK: Text
 
-    private static var expressions: [String: NSRegularExpression] = [:]
-    private static let expressionsLock = NSLock()
-
-    private static func expression(_ pattern: String) -> NSRegularExpression? {
-        expressionsLock.lock()
-        defer { expressionsLock.unlock() }
-        if let found = expressions[pattern] { return found }
-        let made = try? NSRegularExpression(pattern: pattern)
-        expressions[pattern] = made
-        return made
-    }
+    private static let namedDirective = try? NSRegularExpression(pattern: #"the ([A-Za-z-]+) directive"#)
+    private static let quotedDirective = try? NSRegularExpression(pattern: #"directive:? ["“]([^"”]+)["”]"#)
+    private static let trustedTypesDirective = try? NSRegularExpression(pattern: #"['"]?(require-trusted-types-for|trusted-types)"#)
+    private static let refusedURL = try? NSRegularExpression(pattern: #"Refused to [^'"]*?['"]?((?:https?|wss?|data|blob|ftp|file):[^\s'"]+)"#)
+    private static let upgradedContent = try? NSRegularExpression(pattern: #"requested insecure content from (\S+?)\.?\s+This (?:content|request) (?:was|has been) automatically upgraded"#)
+    private static let insecureContent = try? NSRegularExpression(pattern: #"The page at \S+ (was not allowed|was allowed) to (?:display|run) insecure content from (\S+)"#)
+    private static let mixedContent = try? NSRegularExpression(pattern: #"Mixed Content: The page at '[^']*' was loaded over HTTPS, but requested an insecure \S+ '([^']+)'\. (.*)"#)
+    private static let insecureRequest = try? NSRegularExpression(pattern: #"requested insecure content from (\S+)"#)
+    private static let accessControlURL = try? NSRegularExpression(pattern: #"(?:cannot|Cannot) load (?:image |font |script |stylesheet )?(\S+) due to access control checks"#)
 
     /// The capture groups of a pattern's first match.
-    static func groups(_ pattern: String, in text: String) -> [String]? {
-        guard let regex = expression(pattern),
+    private static func groups(_ pattern: NSRegularExpression?, in text: String) -> [String]? {
+        guard let regex = pattern,
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         return (1..<max(1, match.numberOfRanges)).map { index in
             Range(match.range(at: index), in: text).map { String(text[$0]) } ?? ""
         }
     }
 
-    static func first(_ pattern: String, in text: String) -> String? {
+    static func first(_ pattern: NSRegularExpression?, in text: String) -> String? {
         groups(pattern, in: text)?.first
     }
 
