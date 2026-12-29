@@ -110,7 +110,7 @@ def probe_copy():
     app = work / "Search.app"
     if app.exists():
         return str(app)
-    shutil.copytree(Path(sv.ROOT, "build", "Search.app"), app, symlinks=True)
+    sv.copy_app(app)
     subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Set :CFBundleIdentifier {BUNDLE}",
                     str(app / "Contents/Info.plist")], check=True)
     (app / "Contents/embedded.provisionprofile").unlink(missing_ok=True)

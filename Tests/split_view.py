@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -28,6 +29,11 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "build" / "Search.app")
 HOME = os.path.expanduser("~")
+def copy_app(destination):
+    """Keep the harness-selected build when a probe needs its own bundle ID."""
+    return shutil.copytree(APP, destination, symlinks=True)
+
+
 def use(name):
     """This checkout's own world for a suite: the name, then a tag made from
     the checkout's path. Two checkouts testing at once (a worktree beside

@@ -139,8 +139,7 @@ def play(within=12):
 def main():
     t = sv.T()
     fixture()
-    sv.APP = str(work / "Search.app")
-    shutil.copytree(Path(sv.ROOT, "build", "Search.app"), sv.APP, symlinks=True)
+    sv.APP = str(sv.copy_app(work / "Search.app"))
     subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Set :CFBundleIdentifier {BUNDLE}", sv.APP + "/Contents/Info.plist"], check=True)
     Path(sv.APP, "Contents/embedded.provisionprofile").unlink(missing_ok=True)
     subprocess.run(["codesign", "-f", "-s", "-", "--entitlements", str(Path(sv.ROOT, "Search.entitlements")), "--deep", sv.APP],
