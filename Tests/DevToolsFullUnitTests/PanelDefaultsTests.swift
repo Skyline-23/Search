@@ -12,11 +12,13 @@ final class PanelDefaultsTests: XCTestCase {
         left.shell.drawerOpen = true
         left.shell.numberKeysSwitchPanels = true
         left.theme.theme = .dark
+        left.reloads.enabled = true
 
         XCTAssertEqual(right.shell.scale, 1)
         XCTAssertFalse(right.shell.drawerOpen)
         XCTAssertFalse(right.shell.numberKeysSwitchPanels)
         XCTAssertEqual(right.theme.theme, .system)
+        XCTAssertFalse(right.reloads.enabled)
         XCTAssertFalse(left.recorder === right.recorder)
         XCTAssertFalse(left.shortcuts === right.shortcuts)
         XCTAssertFalse(left.sheets === right.sheets)
@@ -26,5 +28,6 @@ final class PanelDefaultsTests: XCTestCase {
         XCTAssertTrue(restored.shell.drawerOpen)
         XCTAssertTrue(restored.shell.numberKeysSwitchPanels)
         XCTAssertEqual(restored.theme.theme, .dark)
+        XCTAssertTrue(restored.reloads.enabled)
     }
 }

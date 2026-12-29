@@ -109,11 +109,19 @@ extension DeveloperServiceWorkers {
 /// a new worker is asked to take over, which the next load then uses.
 @MainActor
 final class DeveloperServiceWorkerReloads: ObservableObject {
-    static let shared = DeveloperServiceWorkerReloads()
+    private let defaults: UserDefaults
+    private let inspection: DeveloperInspection
+
+    init(defaults: UserDefaults, inspection: DeveloperInspection) {
+        self.defaults = defaults
+        self.inspection = inspection
+        enabled = defaults.bool(forKey: Self.key)
+    }
+
     private static let key = "developerTools.serviceWorkers.updateOnReload"
 
-    @Published var enabled = DevDefaults.store.bool(forKey: DeveloperServiceWorkerReloads.key) {
-        didSet { DevDefaults.store.set(enabled, forKey: Self.key) }
+    @Published var enabled: Bool {
+        didSet { defaults.set(enabled, forKey: Self.key) }
     }
 
     private weak var web: WKWebView?
@@ -132,7 +140,7 @@ final class DeveloperServiceWorkerReloads: ObservableObject {
     }
 
     private func loaded() {
-        guard enabled, let web, DeveloperTools.shared.session?.web === web else { return }
+        guard enabled, let web, inspection.session?.web === web else { return }
         Task { try? await DeveloperServiceWorkers.updateAll(in: web) }
     }
 }

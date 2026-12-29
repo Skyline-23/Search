@@ -14,7 +14,7 @@ struct DeveloperServiceWorkersView: View {
     @State private var syncTag: [String: String] = [:]
     @State private var busy: String?
     @State private var tick = 0
-    @ObservedObject private var reloads = DeveloperServiceWorkerReloads.shared
+    @ObservedObject var reloads: DeveloperServiceWorkerReloads
 
     var body: some View {
         ScrollView {

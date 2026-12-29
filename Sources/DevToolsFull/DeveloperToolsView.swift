@@ -471,7 +471,7 @@ struct DeveloperToolsView: View {
         case .console: return AnyView(DeveloperConsoleView(session: session))
         case .network: return AnyView(DeveloperNetworkView(session: session, options: $networkOptions))
         case .sources: return AnyView(sources)
-        case .storage: return AnyView(DeveloperApplicationView(session: session))
+        case .storage: return AnyView(DeveloperApplicationView(session: session, reloads: tools.reloads))
         case .performance: return AnyView(DeveloperPerformanceView(session: session))
         case .memory: return AnyView(DeveloperMemoryView(session: session, memory: .store(for: session)))
         // Lite's, the same code in both packages (Shared/).

@@ -139,6 +139,7 @@ final class DeveloperInspection {
 @MainActor
 final class DeveloperTools: ObservableObject {
     let inspection = DeveloperInspection()
+    lazy var reloads = DeveloperServiceWorkerReloads(defaults: defaults, inspection: inspection)
     lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
     static let shared = DeveloperTools(defaults: DevDefaults.store)
     let defaults: UserDefaults

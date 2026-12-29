@@ -5,6 +5,7 @@ import WebKit
 
 struct DeveloperApplicationView: View {
     @ObservedObject var session: DeveloperToolsSession
+    let reloads: DeveloperServiceWorkerReloads
     @State private var query = DeveloperApplicationQuery()
     @State private var filter = ""
     @State private var page: URL?
@@ -68,7 +69,7 @@ struct DeveloperApplicationView: View {
             }
             .onReceive(web.publisher(for: \.isLoading)) { loading = $0 }
             .onAppear {
-                DeveloperServiceWorkerReloads.shared.watch(web)
+                reloads.watch(web)
             }
             .onChange(of: request) { _, _ in editingValue = nil }
             .onChange(of: query.store) { _, _ in startKeyDraft = query.startKey ?? "" }
@@ -166,7 +167,7 @@ struct DeveloperApplicationView: View {
                     query.resource = url
                 }
             } else if query.section == .workers, page.flatMap(DeveloperApplication.origin) != nil, !loading {
-                DeveloperServiceWorkersView(session: session, refresh: refresh)
+                DeveloperServiceWorkersView(session: session, refresh: refresh, reloads: reloads)
             } else if query.section == .storage, let page, DeveloperApplication.origin(of: page) != nil, !loading {
                 DeveloperStorageOverviewView(session: session, page: page, refresh: refresh) { refresh += 1 }
             } else if showsQuery, let snapshot {
