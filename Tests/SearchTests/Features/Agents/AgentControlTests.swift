@@ -380,9 +380,11 @@ final class AgentControlTests: XCTestCase {
     // MARK: - the socket
 
     func testSocketIsThisUsersOnly() throws {
-        let control = isolatedWindows().automation.agents
-        let path = AgentControl.socket.path, dir = AgentControl.folder.path
-        try FileManager.default.createDirectory(at: AgentControl.folder, withIntermediateDirectories: true)
+        let access = AgentAccess(folder: Store.file("Agent"), vault: MemoryVault())
+        let windows = isolatedWindows { $0.agentAccess = access }
+        let control = windows.automation.agents
+        let path = access.socket.path, dir = access.folder.path
+        try FileManager.default.createDirectory(at: access.folder, withIntermediateDirectories: true)
         // A folder left open to everyone, and a file there before, are not kept as they were.
         chmod(dir, 0o777)
         FileManager.default.createFile(atPath: path, contents: Data(), attributes: [.posixPermissions: 0o666])
@@ -391,7 +393,7 @@ final class AgentControlTests: XCTestCase {
         control.start()
         defer {
             control.stop()
-            try? FileManager.default.removeItem(at: AgentControl.folder)
+            try? FileManager.default.removeItem(at: access.folder)
         }
         XCTAssertTrue(control.running)
         var info = stat()
@@ -412,18 +414,20 @@ final class AgentControlTests: XCTestCase {
 
     // L4: a folder that is a link to somewhere else is not listened in.
     func testALinkedFolderIsRefused() throws {
-        let control = isolatedWindows().automation.agents
+        let access = AgentAccess(folder: Store.file("Agent"), vault: MemoryVault())
+        let windows = isolatedWindows { $0.agentAccess = access }
+        let control = windows.automation.agents
         let elsewhere = FileManager.default.temporaryDirectory.appendingPathComponent("agent-elsewhere-\(getpid())")
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: AgentControl.folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: AgentControl.folder)
-        try FileManager.default.createSymbolicLink(at: AgentControl.folder, withDestinationURL: elsewhere)
+        try FileManager.default.createDirectory(at: access.folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: access.folder)
+        try FileManager.default.createSymbolicLink(at: access.folder, withDestinationURL: elsewhere)
         defer {
             control.stop()
-            try? FileManager.default.removeItem(at: AgentControl.folder)
+            try? FileManager.default.removeItem(at: access.folder)
             try? FileManager.default.removeItem(at: elsewhere)
         }
-        XCTAssertNil(AgentControl.listen())
+        XCTAssertNil(AgentControl.listen(folder: access.folder, socket: access.socket))
         control.start()
         XCTAssertFalse(control.running)
         XCTAssertFalse(FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent("agent.sock").path))

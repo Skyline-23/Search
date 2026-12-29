@@ -546,7 +546,7 @@ final class AgentSession: ObservableObject, Identifiable {
 
     /// Why "Always allow" isn't offered, or nil when it is.
     var noAlways: String? {
-        guard AgentTrust.shared.usable else { return "this copy of Search has nowhere safe to keep it" }
+        guard trust.usable else { return "this copy of Search has nowhere safe to keep it" }
         guard let launcher else { return "Search couldn't tell which program started it" }
         return launcher.unrememberable
     }
@@ -572,7 +572,10 @@ final class AgentSession: ObservableObject, Identifiable {
     fileprivate var snaps: [String: Int] = [:]
     private var counter = 0
 
-    fileprivate init(fd: Int32, program: String) {
+    private let trust: AgentTrust
+
+    fileprivate init(fd: Int32, program: String, trust: AgentTrust) {
+        self.trust = trust
         self.fd = fd
         self.program = program
     }
@@ -597,16 +600,16 @@ final class AgentSession: ObservableObject, Identifiable {
 final class AgentControl: ObservableObject {
     private weak var registry: Browsers?
 
-    init(windows: Browsers) {
+    private let access: AgentAccess
+    var trust: AgentTrust { access.trust }
+
+    init(windows: Browsers, access: AgentAccess) {
+        self.access = access
         registry = windows
     }
 
     nonisolated static let log = Logger(subsystem: "com.officecommun.search", category: "Agent")
 
-    /// In a folder of its own beside the session file, 0700 and this
-    /// user's: a test world's is its own.
-    nonisolated static var folder: URL { Store.file("Agent") }
-    nonisolated static var socket: URL { folder.appendingPathComponent("agent.sock") }
     /// Past this much unsent, a client isn't reading, and is let go.
     static let most = 64 << 20
     /// After Don't Allow or Stop, no new connection for this long.
@@ -647,7 +650,7 @@ final class AgentControl: ObservableObject {
     // MARK: starting and stopping
 
     func start() {
-        guard !running, let fd = Self.listen(backlog: SOMAXCONN) else { return }
+        guard !running, let fd = Self.listen(folder: access.folder, socket: access.socket, backlog: SOMAXCONN) else { return }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.accept() } }
         source.resume()
@@ -665,8 +668,7 @@ final class AgentControl: ObservableObject {
     /// Also the Apple Passwords keeper's (AppleKeeper.swift), in its own folder.
     /// `backlog`: the agents' is wide, for several starting at once; the
     /// keeper's, which takes one Search at a time, stays narrow.
-    nonisolated static func listen(folder: URL = AgentControl.folder, socket: URL = AgentControl.socket,
-                                   backlog: Int32 = 4) -> Int32? {
+    nonisolated static func listen(folder: URL, socket: URL, backlog: Int32 = 4) -> Int32? {
         let dir = folder.path, name = socket.lastPathComponent, path = socket.path
         try? FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
         if mkdir(dir, 0o700) != 0, errno != EEXIST { return nil }
@@ -723,7 +725,7 @@ final class AgentControl: ObservableObject {
         accepting = nil
         close(listener)
         listener = -1
-        unlink(Self.socket.path)
+        unlink(access.socket.path)
         running = false
         Self.log.notice("closed")
     }
@@ -768,7 +770,7 @@ final class AgentControl: ObservableObject {
             Self.log.notice("refused a connection: \(Self.mostAgents, privacy: .public) already")
             return
         }
-        let session = AgentSession(fd: fd, program: Self.program(of: fd))
+        let session = AgentSession(fd: fd, program: Self.program(of: fd), trust: trust)
         session.token = AgentIdentity.token(of: fd)
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self, weak session] in
@@ -965,7 +967,7 @@ final class AgentControl: ObservableObject {
         // Stopped, let in without asking or not: never let in again without
         // asking, until you tick "Always allow" for it again in the question.
         if why.hasPrefix("stopped"), was == .allowed {
-            AgentTrust.shared.suspend(client: session.client, also: session.admittedBy)
+            trust.suspend(client: session.client, also: session.admittedBy)
             Self.log.notice("stopped: \(session.client, privacy: .public) is asked about again from now on")
         }
         session.hello?(AgentRefusal(code: "stopped", message: "Stopped in Search").said)
@@ -1084,7 +1086,7 @@ final class AgentControl: ObservableObject {
         guard Store.testing else { return }
         guard let client, let browser else { sessions = []; allowed = []; return }
         guard registry === browser.windows else { return }
-        let session = AgentSession(fd: -1, program: "test")
+        let session = AgentSession(fd: -1, program: "test", trust: trust)
         session.client = client
         session.browser = browser
         session.consent.hello()
@@ -1118,15 +1120,15 @@ final class AgentControl: ObservableObject {
         // box isn't there otherwise, and this says so again.
         // "Always allow" ticked again: whatever Stop suspended under its
         // name may let it in again. A one-off Allow leaves it suspended.
-        if allow, session.wantsAlways { AgentTrust.shared.resume(client: session.client) }
+        if allow, session.wantsAlways { trust.resume(client: session.client) }
         // The bench's stand-in, in a test run, for a launcher a harness
         // can't have signed: remembered by its own requirement.
         if allow, session.simulated, Store.testing, session.noAlways != nil, let launcher = session.launcher,
            !launcher.requirement.isEmpty {
-            AgentTrust.shared.rememberSimulated(client: session.client, requirement: launcher.requirement)
+            trust.rememberSimulated(client: session.client, requirement: launcher.requirement)
         }
         if allow, session.wantsAlways, session.noAlways == nil, let launcher = session.launcher,
-           AgentTrust.shared.remember(client: session.client, launcher: launcher) {
+           trust.remember(client: session.client, launcher: launcher) {
             Self.log.notice("always allowed from now on: \(session.client, privacy: .public), started by \(launcher.identifier, privacy: .public) of team \(launcher.team, privacy: .public)")
         }
         let hello = session.hello
@@ -1224,7 +1226,6 @@ final class AgentControl: ObservableObject {
     /// that to (AgentTrust.match, checked afresh on every connection), or
     /// the question goes up.
     private func greet(_ session: AgentSession, passed: Set<String>) {
-        let trust = AgentTrust.shared
         // "Always allow" is for a program, not a profile: a space of another
         // profile than the window's, or one that isn't there, is asked.
         let sameProfile = session.askedFor == nil || session.wanted.map { $0.profileID == session.browser?.profileID } == true
@@ -1427,7 +1428,7 @@ final class AgentControl: ObservableObject {
             // (the signature is checked on disk); then let in if remembered,
             // or asked.
             let token = session.token
-            let requirements = AgentTrust.shared.requirements(for: session.client)
+            let requirements = trust.requirements(for: session.client)
             DispatchQueue.global(qos: .userInitiated).async { [weak self, weak session] in
                 let seen = token.flatMap { AgentIdentity.examine($0, against: requirements) }
                 DispatchQueue.main.async {

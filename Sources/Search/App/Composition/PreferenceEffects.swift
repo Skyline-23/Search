@@ -15,7 +15,7 @@ extension PreferenceEnvironment {
 
     static var live: Self {
         Self(testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: Store.folder),
-             permitted: permitted, authorize: authorize, forgetAgents: { AgentTrust.shared.forgetAll() },
+             permitted: permitted, authorize: authorize, forgetAgents: { AgentAccess.live.trust.forgetAll() },
              downloads: downloads,
              darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
              multipleProfiles: { Profiles.shared.several },

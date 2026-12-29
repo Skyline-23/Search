@@ -1,6 +1,10 @@
 import Combine
 import WebKit
 
+extension AgentAccess {
+    static let live = AgentAccess(folder: Store.file("Agent"), vault: KeychainVault.agents)
+}
+
 /// Session migration needs a window journal before any process services
 /// are started. The composition root resolves the graph on first use.
 @MainActor
@@ -24,6 +28,7 @@ struct AppDependencies: ApplicationSource {
     let curtain: Curtain
     let floater: Float
     var fetches: Fetches
+    var agentAccess: AgentAccess
     var web: WebServices
     var importRecords: ImportRecords
     var historyImport: HistoryImport
@@ -39,6 +44,7 @@ struct AppDependencies: ApplicationSource {
     static let live = AppDependencies(
         preferences: Shared.prefs,
         curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
+        agentAccess: .live,
         web: WebServices(articles: ArticleRenderer(), trust: TrustAnswers(),
                          certificates: ClientCertificates(source: KeychainCertificates()),
                          shield: .shared, signIns: SharedSignIns.shared, passkeys: Passkeys.shared,

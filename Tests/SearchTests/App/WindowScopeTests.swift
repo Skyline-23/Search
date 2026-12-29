@@ -12,6 +12,25 @@ final class WindowScopeTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testAgentListenerAndTrustArePrivateToTheApplication() throws {
+        let first = isolatedWindows(), second = isolatedWindows()
+        let a = first.automation.agents, b = second.automation.agents
+        let firstPath = first.application.agentAccess.socket.path
+        let secondPath = second.application.agentAccess.socket.path
+        XCTAssertNotEqual(firstPath, secondPath)
+        XCTAssertTrue(a.trust.rememberSimulated(client: "Demo", requirement: "demo"))
+        XCTAssertTrue(b.trust.remembered.isEmpty)
+        a.start()
+        b.start()
+        defer { a.stop(); b.stop() }
+        XCTAssertTrue(a.running)
+        XCTAssertTrue(b.running)
+        a.stop()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: firstPath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secondPath))
+        XCTAssertTrue(b.running)
+    }
+
     func testAgentMarksAndControlsFollowOnlyTheirOwnApplication() throws {
         let first = isolatedWindows(), second = isolatedWindows()
         let one = first.makeWindow(record: WindowRecord())

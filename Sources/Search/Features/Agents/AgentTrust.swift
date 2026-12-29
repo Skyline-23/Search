@@ -338,10 +338,23 @@ final class MemoryVault: AgentVault {
     func erase() { data = nil }
 }
 
+/// A listener and its trust decisions belong to the same application.
+/// Opening the first window should not read the Keychain on its own.
+@MainActor
+final class AgentAccess {
+    let folder: URL
+    var socket: URL { folder.appendingPathComponent("agent.sock") }
+    private let vault: any AgentVault
+    private(set) lazy var trust = AgentTrust(vault: vault)
+
+    init(folder: URL, vault: any AgentVault) {
+        self.folder = folder
+        self.vault = vault
+    }
+}
+
 @MainActor
 final class AgentTrust: ObservableObject {
-    static let shared = AgentTrust(vault: KeychainVault.agents)
-
     @Published private(set) var remembered: [RememberedAgent] = []
     private let vault: AgentVault
     /// Whether this copy can keep anyone, asked once.

@@ -899,15 +899,15 @@ final class Bench {
             case "trust":
                 // "agedDays": granted that many days ago, to see it run out.
                 let added = Date().addingTimeInterval(-86_400 * (request["agedDays"] as? Double ?? 0))
-                let ok = AgentTrust.shared.rememberSimulated(client: request["client"] as? String ?? "",
+                let ok = agents.trust.rememberSimulated(client: request["client"] as? String ?? "",
                                                              requirement: request["requirement"] as? String ?? "",
                                                              added: added)
                 guard ok else { answer(["error": "nothing remembered: this build has nowhere safe to keep it"]); return }
             case "forget":
                 if let client = request["client"] as? String {
-                    for entry in AgentTrust.shared.remembered where entry.client == client { AgentTrust.shared.forget(entry.id) }
+                    for entry in agents.trust.remembered where entry.client == client { agents.trust.forget(entry.id) }
                 } else {
-                    AgentTrust.shared.forgetAll()
+                    agents.trust.forgetAll()
                 }
             // Idle and letting go sooner, in seconds.
             case "idle":
@@ -950,8 +950,8 @@ final class Bench {
             default: break
             }
             var out = agents.state
-            out["usable"] = AgentTrust.shared.usable
-            out["trusted"] = AgentTrust.shared.remembered.map { ["client": $0.client, "requirement": $0.requirement,
+            out["usable"] = agents.trust.usable
+            out["trusted"] = agents.trust.remembered.map { ["client": $0.client, "requirement": $0.requirement,
                                                                  "team": $0.team, "suspended": $0.suspended ?? false,
                                                                  "expires": $0.expires.timeIntervalSince1970,
                                                                  "used": $0.used.timeIntervalSince1970] }

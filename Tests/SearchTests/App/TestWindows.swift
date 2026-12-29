@@ -25,6 +25,8 @@ extension XCTestCase {
         var app = AppDependencies.live
         app.preferences = Preferences(store: store, environment: .isolated)
         app.launch = .init()
+        let agentFolder = FileManager.default.temporaryDirectory.appendingPathComponent("sa-\(UUID().uuidString.prefix(12))")
+        app.agentAccess = AgentAccess(folder: agentFolder, vault: MemoryVault())
         app.web.trust = TrustAnswers()
         app.web.certificates = ClientCertificates(source: KeychainCertificates())
         app.exports = FileExports()
@@ -35,6 +37,8 @@ extension XCTestCase {
         addTeardownBlock { @MainActor in
             // A release outside a strip can make its own child window.
             for browser in registry.all.reversed() { registry.discard(browser) }
+            registry.automation.agents.stop()
+            try? FileManager.default.removeItem(at: agentFolder)
             store.removePersistentDomain(forName: domain)
         }
         return registry

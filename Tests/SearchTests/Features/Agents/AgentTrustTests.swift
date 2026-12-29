@@ -212,8 +212,8 @@ final class AgentTrustTests: XCTestCase {
             Store.settings.removeObject(forKey: "agents.trusted")
             Store.settings.removeObject(forKey: "trusted")
         }
-        try? FileManager.default.createDirectory(at: AgentControl.folder, withIntermediateDirectories: true)
-        let file = AgentControl.folder.appendingPathComponent("trusted.json")
+        try? FileManager.default.createDirectory(at: Store.file("Agent"), withIntermediateDirectories: true)
+        let file = Store.file("Agent").appendingPathComponent("trusted.json")
         try forged.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
 
@@ -355,9 +355,9 @@ final class AgentTrustTests: XCTestCase {
     /// doesn't, nor does the stand-in for a test harness outside a test run.
     func testOnlyAlwaysTickedAgainLiftsIt() throws {
         let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/Features/Agents/AgentControl.swift"), encoding: .utf8)
-        XCTAssertTrue(source.contains("if allow, session.wantsAlways { AgentTrust.shared.resume(client: session.client) }"))
-        XCTAssertFalse(source.contains("if allow { AgentTrust.shared.resume"))
-        XCTAssertTrue(source.contains("AgentTrust.shared.suspend(client: session.client, also: session.admittedBy)"))
+        XCTAssertTrue(source.contains("if allow, session.wantsAlways { trust.resume(client: session.client) }"))
+        XCTAssertFalse(source.contains("if allow { trust.resume"))
+        XCTAssertTrue(source.contains("trust.suspend(client: session.client, also: session.admittedBy)"))
         XCTAssertTrue(source.contains("if allow, session.simulated, Store.testing,"))
         XCTAssertTrue(source.contains("browser.folded || browser.prefs.iconColumn ||"), "icons only: said as when folded")
     }

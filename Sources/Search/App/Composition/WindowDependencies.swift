@@ -36,7 +36,7 @@ struct AutomationServices {
 
     init(windows: Browsers) {
         bench = Bench(windows: windows)
-        agents = AgentControl(windows: windows)
+        agents = AgentControl(windows: windows, access: windows.application.agentAccess)
     }
 }
 

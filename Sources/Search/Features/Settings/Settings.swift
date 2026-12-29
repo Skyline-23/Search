@@ -1651,7 +1651,7 @@ struct SettingsPanel: View {
                 .under()
             }
         case "agents":
-            if !searched, prefs.agents { RememberedAgents() }
+            if !searched, prefs.agents { RememberedAgents(trust: browser.automation.agents.trust) }
         case "devtools":
             DevToolsPackageList().under()
         case "passwords.apple":
@@ -2637,7 +2637,7 @@ private struct PermissionSiteRow: View {
 /// signed the program that starts it and when it was last let in, and
 /// Forget. Under "Let coding agents use Search".
 private struct RememberedAgents: View {
-    @ObservedObject private var trust = AgentTrust.shared
+    @ObservedObject var trust: AgentTrust
 
     var body: some View {
         ForEach(trust.remembered) { entry in
