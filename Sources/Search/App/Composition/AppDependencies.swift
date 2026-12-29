@@ -32,10 +32,8 @@ struct AppDependencies: ApplicationSource {
     var web: WebServices
     var fileTransfers: TransferServices
     var signIn: () -> SignInServices
-    var makeAddressWorker: () -> any AddressSearching
-    var makePageFind: () -> any PageFinding
+    var search: SearchProviders
     var directory: ProfileDirectory
-    let otherDevices: (String) -> [Suggestion]
     var launch: FirstWindow
 
     static let live = AppDependencies(
@@ -55,9 +53,10 @@ struct AppDependencies: ApplicationSource {
                              if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
                          }),
         fileTransfers: TransferServices(store: Shared.prefs.store, imports: FileImports(), exports: FileExports()),
-        signIn: productionSignIn, makeAddressWorker: { AddressWorker() }, makePageFind: { PageFind() },
+        signIn: productionSignIn,
+        search: SearchProviders(address: { AddressWorker() }, find: { PageFind() },
+                                otherDevices: { ICloudSync.shared.offers(for: $0) }),
         directory: Shared.directory,
-        otherDevices: { ICloudSync.shared.offers(for: $0) },
         launch: FirstWindow.production()
     )
 

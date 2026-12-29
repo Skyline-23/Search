@@ -67,8 +67,8 @@ extension AppDependencies {
                                   preferences: preferences,
                                   defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
                                   fileTransfers: fileTransfers, automation: windows.automation,
-                                  signIn: signIn(), addressWorker: makeAddressWorker(),
-                                  pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)
+                                  signIn: signIn(), addressWorker: search.address(),
+                                  pageFind: search.find(), otherDevices: search.otherDevices, launch: launch)
     }
 }
 

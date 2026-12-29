@@ -45,7 +45,7 @@ final class AddressWorkerTests: XCTestCase {
         let profile = Profiles.shared.add(named: "Address tests")
         defer { Profiles.shared.delete(profile.id) }
         var app = AppDependencies.live
-        app.makeAddressWorker = { worker }
+        app.search.address = { worker }
         let record = WindowRecord(space: profile.home)
         let browser = Browser(record: record, dependencies: app.window(for: record, in: Browsers.isolated(application: app)))
         defer { browser.closeAll() }
