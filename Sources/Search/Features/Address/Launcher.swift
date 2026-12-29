@@ -569,7 +569,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         Self.bringUp(owner)
     }
 
-    private func comeForward() { Links.comeForward(lookedAt: true) }
+    private func comeForward() { Links.comeForward(interactiveLauncher: !benchDriven) }
 
     /// The window what was asked for went to, on screen: out of the Dock
     /// first, since bringing a window to the front doesn't take it out

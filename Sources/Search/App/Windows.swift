@@ -390,6 +390,7 @@ final class Browsers {
     private(set) lazy var linkChooser = LinkChooserPanel(windows: self)
     private(set) lazy var about = AboutWindow(windows: self)
     let incomingLinks = IncomingLinks()
+    let linkActivation = LinkActivation()
     let linkProbe = LinkProbe()
     private(set) lazy var mail = Mail(options: preferences, probe: linkProbe)
     private(set) lazy var stayBehind = StayBehind(windows: self)

@@ -122,9 +122,9 @@ final class LinkChooserPanel: ObservableObject {
 
     /// The link at the head of the queue, with the rows as they are now.
     private func start() {
-        guard let current = queue.current else { return }
+        guard let current = queue.current, let activation = windows?.linkActivation else { return }
         if batch == nil {
-            batch = Batch(pid: current.pid, hidden: Links.cameWhileHidden, forward: Links.broughtForward)
+            batch = Batch(pid: current.pid, hidden: activation.cameWhileHidden, forward: activation.broughtForward)
         }
         let prefs = preferences
         let pruned = LinkChooser.pruned(prefs.linkChoices, known: Set(directory.known.keys))
@@ -198,7 +198,7 @@ final class LinkChooserPanel: ObservableObject {
     /// before the app has finished launching: SwiftUI's window, which comes
     /// then and is put away, would take the keys from it.
     private func present() {
-        guard windows?.launcher.benchDriven == false, Links.launched else { return }
+        guard windows?.launcher.benchDriven == false, windows?.linkActivation.launched == true else { return }
         room = LauncherPanel.room
         let panel = self.panel ?? makePanel()
         self.panel = panel

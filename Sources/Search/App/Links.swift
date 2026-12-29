@@ -17,14 +17,6 @@ final class Links: NSObject, NSApplicationDelegate {
 
     /// The window in front's, or the first one's, once there is one.
     @MainActor static var window: NSWindow? { Shared.windows.front?.window ?? Shared.windows.primary?.window }
-    /// Whether the app has finished launching: a link that comes before
-    /// then is what launched it (see keepWindowsAway).
-    private(set) static var launched = false
-    /// When the app was last shown after ⌘H, and last brought in front
-    /// (see watchShowing).
-    private static var shownAt: Date?
-    private static var activatedAt: Date?
-    private static var watching: [Any] = []
     /// A first quit waits for an import worker to remove its temporary files.
     /// AppKit calls us again when that cleanup has finished.
     @MainActor private lazy var scriptProfiles = ScriptProfiles(windows: Shared.windows)
@@ -145,7 +137,11 @@ final class Links: NSObject, NSApplicationDelegate {
             self, andSelector: #selector(handle(getURL:reply:)),
             forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
         )
-        Links.watchShowing()
+        MainActor.assumeIsolated {
+            if let app = notification.object as? NSApplication {
+                Shared.windows.linkActivation.watch(app)
+            }
+        }
         // Which app was in front before Search, for a small window to leave
         // the browser's windows behind it (StayBehind).
         MainActor.assumeIsolated { Shared.windows.stayBehind.start() }
@@ -176,7 +172,7 @@ final class Links: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 Shared.windows.putAway()
-                Links.launched = true
+                Shared.windows.linkActivation.didLaunch()
                 Shared.windows.linkChooser.launched()
             }
         }
@@ -246,46 +242,6 @@ final class Links: NSObject, NSApplicationDelegate {
         return NSRunningApplication(processIdentifier: pid)
     }
 
-    /// macOS shows a hidden app (⌘H), and brings it in front, about 40 ms
-    /// before it hands it a link: by the time the link comes the app is
-    /// neither hidden nor behind, so when it last was is kept here.
-    private static func watchShowing() {
-        let center = NotificationCenter.default
-        watching = [
-            center.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { _ in
-                shownAt = Date()
-            },
-            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-                activatedAt = Date()
-            },
-        ]
-    }
-
-    /// Whether a link came while the app was hidden, or behind another app:
-    /// it is so now, or stopped being so less than a second ago.
-    static func cameWhile(_ now: Bool, endedAgo seconds: TimeInterval?) -> Bool {
-        now || (seconds ?? .infinity) < 1
-    }
-
-    /// A link that came while the app was hidden (⌘H).
-    @MainActor static var cameWhileHidden: Bool {
-        cameWhile(NSApp.isHidden, endedAgo: since(shownAt))
-    }
-
-    /// A link that brought the app in front: one that launched it, or came
-    /// while another app was in front.
-    @MainActor static var broughtForward: Bool {
-        !launched || cameWhile(!NSApp.isActive, endedAgo: since(activatedAt))
-    }
-
-    private static func since(_ date: Date?) -> TimeInterval? {
-        date.map { Date().timeIntervalSince($0) }
-    }
-
-    /// Files and anything else the system opens with the app: an address, or
-    /// a page on this Mac — an .html or .xhtml double-clicked in the Finder
-    /// once Search is the Mac's browser (it says it can open them, see
-    /// build.sh), which this used to drop without a word.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !Store.testing else { return }
         for url in urls where url.isFileURL || Links.takes(url) {
@@ -456,7 +412,7 @@ final class Links: NSObject, NSApplicationDelegate {
     /// isn't in front a moment later, it asks again the way it did before
     /// macOS 14.
     ///
-    /// `lookedAt`: a test world opened to be looked at (./fresh.sh, with no
+    /// `interactiveLauncher`: a test world opened to be looked at (./fresh.sh, with no
     /// script driving it) comes forward too — the launcher's Return there is
     /// how the launcher is tried by hand. Never one the bench drives.
     ///
@@ -468,9 +424,9 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Mac to its desktop. Activated as NSRunningApplication activates,
     /// only the key and main windows come (`aloneActivation`).
     @MainActor
-    static func comeForward(lookedAt: Bool = false, alone: Bool = false) {
+    static func comeForward(interactiveLauncher: Bool = false, alone: Bool = false) {
         // Never a test run's: a probe started hidden stays off every screen.
-        guard !Store.testing || (lookedAt && !Shared.windows.launcher.benchDriven) else { return }
+        guard !Store.testing || interactiveLauncher else { return }
         guard #available(macOS 14, *) else {
             if alone {
                 NSRunningApplication.current.activate(options: aloneActivation.union(.activateIgnoringOtherApps))
@@ -583,12 +539,12 @@ final class Links: NSObject, NSApplicationDelegate {
 
     /// The browser's windows kept away for a link that launched the app, as
     /// a launch's are, or one that came while it was hidden (⌘H): the app is
-    /// shown again with every window it had (see watchShowing), and the
+    /// shown again with every window it had (see LinkActivation), and the
     /// browser's came up beside the small window or the panel, as if the
     /// link had opened twice.
     @MainActor
     private static func keepWindowsAway(in windows: Browsers) {
-        guard !launched || cameWhileHidden else { return }
+        guard !windows.linkActivation.launched || windows.linkActivation.cameWhileHidden else { return }
         windows.keepAway()
         windows.putAway()
     }

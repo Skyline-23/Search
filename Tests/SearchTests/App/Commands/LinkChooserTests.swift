@@ -82,11 +82,11 @@ final class LinkChooserTests: XCTestCase {
     }
 
     func testHiddenCountsUntilJustBeforeTheLink() {
-        XCTAssertTrue(Links.cameWhile(true, endedAgo: nil))
+        XCTAssertTrue(LinkActivation.cameWhile(true, endedAgo: nil))
         // macOS shows a hidden app about 40 ms before it hands the link over.
-        XCTAssertTrue(Links.cameWhile(false, endedAgo: 0.04))
-        XCTAssertFalse(Links.cameWhile(false, endedAgo: 5))
-        XCTAssertFalse(Links.cameWhile(false, endedAgo: nil))
+        XCTAssertTrue(LinkActivation.cameWhile(false, endedAgo: 0.04))
+        XCTAssertFalse(LinkActivation.cameWhile(false, endedAgo: 5))
+        XCTAssertFalse(LinkActivation.cameWhile(false, endedAgo: nil))
     }
 
     func testTitleNamesSenderWhenKnown() {
