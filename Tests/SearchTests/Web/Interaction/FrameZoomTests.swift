@@ -207,7 +207,7 @@ final class FrameZoomTests: XCTestCase {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             config.userContentController.addUserScript(
-                Armed.script(FrameZoom.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
+                PageScriptCache().script(FrameZoom.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
             web = WKWebView(frame: NSRect(x: 0, y: 0, width: 880, height: 900), configuration: config)
             // A window it is never shown in: a view in none lays nothing out.
             window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 880, height: 900),

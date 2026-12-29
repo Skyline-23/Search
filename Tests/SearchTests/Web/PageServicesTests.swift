@@ -12,6 +12,21 @@ final class PageServicesTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testIdenticalScriptSitesReuseOnlyTheirOwnApplicationsObject() {
+        let a = isolatedWindows(), b = isolatedWindows()
+        func cached(_ owner: Browsers, _ source: String, world: WKContentWorld? = nil) -> WKUserScript {
+            owner.pageServices.loading.scripts.script(source, .atDocumentStart, mainFrameOnly: true, in: world ?? Web.world)
+        }
+        let first = cached(a, "1")
+        XCTAssertTrue(cached(a, "1") === first)
+        XCTAssertFalse(cached(b, "1") === first)
+        XCTAssertFalse(cached(a, "1", world: .page) === first)
+        _ = cached(b, "2")
+        XCTAssertTrue(cached(a, "1") === first)
+        XCTAssertFalse(cached(a, "2") === first)
+        XCTAssertEqual(first.source, "1")
+    }
+
     func testPreviewStoreAndWeakTabCountsAreOwnedByOneApplication() {
         let a = isolatedWindows(), b = isolatedWindows()
         let destination = b.makeWindow(record: WindowRecord())

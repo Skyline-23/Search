@@ -101,12 +101,12 @@ enum YouTubeAds {
     /// The scripts for the next document of a tab on `site` (its main
     /// frame's host, without www): none while Shield is off or paused there.
     @MainActor
-    static func scripts(for site: String?, shield: Shield) -> [WKUserScript] {
+    static func scripts(for site: String?, shield: Shield, cache: PageScriptCache) -> [WKUserScript] {
         guard shield.blocks(site) else { return [] }
         let hosts = shield.sites.youtubeHosts
         return [
-            Armed.script(page(hosts: hosts, asks: shield.asksYouTube), .atDocumentStart, mainFrameOnly: false, in: .page),
-            Armed.script(skipper(hosts: hosts), .atDocumentStart, mainFrameOnly: false, in: Web.world),
+            cache.script(page(hosts: hosts, asks: shield.asksYouTube), .atDocumentStart, mainFrameOnly: false, in: .page),
+            cache.script(skipper(hosts: hosts), .atDocumentStart, mainFrameOnly: false, in: Web.world),
         ]
     }
 

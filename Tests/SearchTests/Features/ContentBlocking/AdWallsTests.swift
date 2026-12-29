@@ -104,12 +104,12 @@ final class AdWallsTests: XCTestCase {
         let shield = Shield(store: nil, settings: isolatedSettings())
         shield.enabled = true
         shield.pause("youmath.it", false)
-        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield).count, 1)
-        XCTAssertEqual(AdWalls.scripts(for: "example.com", shield: shield).count, 0)
+        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield, cache: PageScriptCache()).count, 1)
+        XCTAssertEqual(AdWalls.scripts(for: "example.com", shield: shield, cache: PageScriptCache()).count, 0)
         shield.pause("youmath.it", true)
-        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield).count, 0)
+        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield, cache: PageScriptCache()).count, 0)
         shield.pause("youmath.it", false)
         shield.enabled = false
-        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield).count, 0)
+        XCTAssertEqual(AdWalls.scripts(for: "youmath.it", shield: shield, cache: PageScriptCache()).count, 0)
     }
 }

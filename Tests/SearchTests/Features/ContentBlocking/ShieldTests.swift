@@ -18,18 +18,18 @@ final class ShieldTests: XCTestCase {
             XCTAssertTrue(domains.contains("*fixture.test"))
         }
         XCTAssertTrue(one.sites.youtubeHosts.contains("fixture.test"))
-        XCTAssertEqual(AdWalls.scripts(for: "fixture.test", shield: one).count, 1)
+        XCTAssertEqual(AdWalls.scripts(for: "fixture.test", shield: one, cache: PageScriptCache()).count, 1)
         for other in [two, production] {
             XCTAssertFalse(other.sites.youtubeHosts.contains("fixture.test"))
-            XCTAssertTrue(AdWalls.scripts(for: "fixture.test", shield: other).isEmpty)
+            XCTAssertTrue(AdWalls.scripts(for: "fixture.test", shield: other, cache: PageScriptCache()).isEmpty)
             XCTAssertEqual(other.sites.rules.reddit, ["*reddit.com"])
             XCTAssertEqual(other.sites.rules.soundCloud, ["*soundcloud.com"])
             XCTAssertEqual(other.sites.rules.youtube, ["*youtube.com"])
         }
         // The hidden preference can still change between two navigations.
         settings.set(false, forKey: "shield.youtubeAsk")
-        let first = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: one).first)
-        let second = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: two).first)
+        let first = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: one, cache: PageScriptCache()).first)
+        let second = try XCTUnwrap(YouTubeAds.scripts(for: "youtube.com", shield: two, cache: PageScriptCache()).first)
         XCTAssertFalse(first.source.contains(YouTubeAds.askParams))
         XCTAssertTrue(second.source.contains(YouTubeAds.askParams))
     }

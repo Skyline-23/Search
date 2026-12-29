@@ -74,9 +74,9 @@ enum AdWalls {
     /// The script for the next document of a tab on `host`: none while
     /// Shield is off or paused there, or for a site not listed.
     @MainActor
-    static func scripts(for host: String?, shield: Shield) -> [WKUserScript] {
+    static func scripts(for host: String?, shield: Shield, cache: PageScriptCache) -> [WKUserScript] {
         guard shield.blocks(host), let site = site(for: host, extra: shield.sites.adWalls) else { return [] }
-        return [Armed.script(page(site), .atDocumentStart, mainFrameOnly: true, in: .page)]
+        return [cache.script(page(site), .atDocumentStart, mainFrameOnly: true, in: .page)]
     }
 
     static func json(_ value: Any) -> String {

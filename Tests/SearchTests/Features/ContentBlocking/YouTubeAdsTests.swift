@@ -657,11 +657,11 @@ final class YouTubeAdsTests: XCTestCase {
         let shield = Shield(store: nil, settings: isolatedSettings())
         shield.enabled = true
         shield.pause("youtube.com", false)
-        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com", shield: shield).count, 2)
+        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com", shield: shield, cache: PageScriptCache()).count, 2)
         shield.pause("youtube.com", true)
-        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com", shield: shield).count, 0)
-        XCTAssertEqual(YouTubeAds.scripts(for: "example.com", shield: shield).count, 2)
+        XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com", shield: shield, cache: PageScriptCache()).count, 0)
+        XCTAssertEqual(YouTubeAds.scripts(for: "example.com", shield: shield, cache: PageScriptCache()).count, 2)
         shield.enabled = false
-        XCTAssertEqual(YouTubeAds.scripts(for: "example.com", shield: shield).count, 0)
+        XCTAssertEqual(YouTubeAds.scripts(for: "example.com", shield: shield, cache: PageScriptCache()).count, 0)
     }
 }

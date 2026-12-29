@@ -6,6 +6,7 @@ import WebKit
 @MainActor
 struct PageLoading {
     var signIns: any PageLoadPrerequisite
+    let scripts: PageScriptCache
     let blocking: PageBlocking
     var shield: Shield { blocking.shield }
     var filters: CustomFilters { blocking.filters }

@@ -1640,10 +1640,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         veils = css
         guard let controller = contentController else { return }
         let options = incoming ?? DocumentOptions(services.prefs)
+        let cache = services.loading.scripts
         var scripts: [WKUserScript] = []
         func add(_ source: String, _ time: WKUserScriptInjectionTime, mainFrameOnly: Bool, in world: WKContentWorld,
                  line: UInt = #line) {
-            scripts.append(Armed.script(source, time, mainFrameOnly: mainFrameOnly, in: world, line: line))
+            scripts.append(cache.script(source, time, mainFrameOnly: mainFrameOnly, in: world, line: line))
         }
         add(PopupGestureRelay.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         add(ScrollRelay.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
@@ -1785,7 +1786,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
         let youtubeHosts = services.loading.shield.sites.youtubeHosts
-        scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress), shield: services.loading.shield)
+        scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress),
+                                      shield: services.loading.shield, cache: cache)
         // Resume after an ad even where Shield is paused (#2794).
         add(YouTubePlayback.script(hosts: youtubeHosts), .atDocumentStart, mainFrameOnly: false, in: .page)
         // YouTube's settings menu stops at its end instead of scrolling the
@@ -1800,7 +1802,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             scripts.append(script)
         }
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
-        scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress), shield: services.loading.shield)
+        scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress),
+                                   shield: services.loading.shield, cache: cache)
         if !css.isEmpty {
             add(Veiling.style(css), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
@@ -1817,7 +1820,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             scripts += services.display.scripts.scripts(for: url ?? pageAddress, shy: shy)
         }
         // A woken page's sessionStorage, back before its scripts (KeptSession).
-        // Made here rather than through Armed, whose cache held the
+        // Made here because the shared script cache used to hold the
         // page's storage (up to 512 KB) after the page committed and its tab
         // closed. It saved only a resend of the scripts between a
         // wake and its commit, when arm runs again for a redirect.
@@ -3065,7 +3068,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             PopupGestureRelay.install(on: controller)
             controller.addUserScript(PopupGestureRelay.userScript)
             controller.add(services.handlers.drafts, contentWorld: Web.world, name: PageDrafts.name)
-            controller.addUserScript(Armed.script(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
+            controller.addUserScript(services.loading.scripts.script(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
         }
         web.stopLoading()
         // Every handler below is an empty closure rather than nil: some WebKit
