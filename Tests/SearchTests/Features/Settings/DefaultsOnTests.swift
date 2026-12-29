@@ -30,25 +30,16 @@ final class DefaultsOnTests: XCTestCase {
         return styles.on
     }
 
-    /// Observe what this instance sends to its adapters, without changing
-    /// the global WebKit defaults or the UI of another test.
+    /// Check the configured models without changing WebKit or another test’s UI.
     private func load(_ store: UserDefaults, environment input: PreferenceEnvironment? = nil) -> Preferences {
         let environment = input ?? .isolated
-        var glide: Bool?
-        let effects = environment.effects.sink { effect in
-            switch effect {
-            case .wheelGlide(let value): glide = value
-            default: break
-            }
-        }
         let prefs = isolatedPreferences(store: store, environment: environment)
-        effects.cancel()
         XCTAssertEqual(prefs.triesHTTPSFirst, store.object(forKey: "privacy.httpsFirst") as? Bool ?? true)
         XCTAssertEqual(DocumentOptions(prefs).videoKeys, prefs.videoKeys)
         let player = Search.Float(settings: store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes)
         XCTAssertEqual(player.minimizes, prefs.floatMinimizes)
         XCTAssertEqual(player.flicks, prefs.floatFlicks)
-        XCTAssertEqual(glide, prefs.wheelGlides)
+        XCTAssertEqual(prefs.wheelGlides, store.object(forKey: "wheel.smooth") as? Bool ?? false)
         return prefs
     }
 

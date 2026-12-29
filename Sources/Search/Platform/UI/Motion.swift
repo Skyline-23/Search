@@ -55,11 +55,14 @@ final class Motion {
     /// Whether interface transitions should be immediate, following the
     /// Mac's own accessibility setting or Search's Reduce animations.
     private var transitions: TransitionPolicy {
-        TransitionPolicy(instant: instant, reduceMotion: !instant &&
-                         (testReduceMotion ?? system.reduceMotion()))
+        TransitionPolicy(instant: instant, reduceMotion: !instant && systemReducesMotion)
     }
 
     var reduced: Bool { transitions.reduced }
+
+    /// Mouse wheel smoothing has its own opt-in and follows the Mac's
+    /// accessibility preference even when app transitions are immediate.
+    var systemReducesMotion: Bool { testReduceMotion ?? system.reduceMotion() }
 
     /// A test run's stand-in for the Mac's Reduce Motion, so what Reduce
     /// animations does alone can be seen on a Mac that has it on.
@@ -167,7 +170,7 @@ final class Motion {
     /// means at once (see `instant`).
     var fadesColumn: Bool {
         !instant && slide(out: true) != nil
-            && (testReduceMotion ?? system.reduceMotion())
+            && systemReducesMotion
     }
 
     /// That fade's length.

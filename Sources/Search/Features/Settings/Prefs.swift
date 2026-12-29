@@ -1641,7 +1641,6 @@ final class Preferences: ObservableObject {
     @Published var wheelGlides: Bool {
         didSet {
             store.set(wheelGlides, forKey: "wheel.smooth")
-            environment.effects.send(.wheelGlide(wheelGlides))
         }
     }
     /// Pages bounce at their top and bottom, as in Safari, rather than stop
@@ -2854,9 +2853,7 @@ final class Preferences: ObservableObject {
         // from 25 Nov, but each notch cost about four times the CPU and a
         // dozen GPU frames, and Safari doesn't smooth the wheel either. A
         // line saying on, written by someone who turned it on, stands.
-        let glides = store.object(forKey: "wheel.smooth") as? Bool ?? false
-        wheelGlides = glides
-        environment.effects.send(.wheelGlide(glides))
+        wheelGlides = store.object(forKey: "wheel.smooth") as? Bool ?? false
         bounces = store.bool(forKey: "pages.bounce")
         // "pages.120" was a switch before it was three choices: on is now
         // always, an explicit off never. Never touched: Never. It was On

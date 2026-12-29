@@ -2701,8 +2701,9 @@ private struct SettingsScrollKept: ViewModifier {
         // Always there, so a key coming or going never makes the section
         // a new view (it would lose its place, and its state, itself).
         let offset = goingTo ? nil : key.flatMap { browser.tabSettings.scrolls[$0] }
+        let wheel = browser.prefs.wheelGlides ? browser.windows.settingsWheel : nil
         content
-            .background(ScrollKept(offset: offset, positions: positions))
+            .background(ScrollKept(offset: offset, positions: positions, wheel: wheel))
             .onReceive(positions) { position in
                 if let key { browser.tabSettings.scrolls[key] = position }
             }

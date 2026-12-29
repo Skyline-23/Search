@@ -411,6 +411,7 @@ final class Browsers {
     /// handles keys from its own window and leaves text editing alone.
     private(set) lazy var historyKeys: AnyPublisher<WindowInput.Event, Never> =
         input?.publisher(matching: .keyDown).share().eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()
+    private(set) lazy var settingsWheel = input.map { SettingsWheel(input: $0, motion: preferences.motion) }
     private(set) lazy var tabDrag = TabDrag(input: input)
     private(set) lazy var popovers = WindowPopovers(input: input, motion: preferences.motion)
     let undo = TabUndo()

@@ -2,6 +2,19 @@ import AppKit
 import Combine
 import SwiftUI
 
+/// Subscribe only while smoothing is enabled and a settings view is
+/// attached. Several sections in one application share one local monitor.
+@MainActor
+final class SettingsWheel {
+    let events: AnyPublisher<WindowInput.Event, Never>
+    let motion: Motion
+
+    init(input: WindowInput, motion: Motion) {
+        self.motion = motion
+        events = input.publisher(matching: .scrollWheel).share().eraseToAnyPublisher()
+    }
+}
+
 /// Where a scroll view was read to, said as it moves and given back when
 /// the view is drawn again. A Settings tab is drawn only while it is the
 /// tab on screen: gone to another tab and back, it was a new scroll view,
@@ -13,16 +26,19 @@ struct ScrollKept: NSViewRepresentable {
     let offset: CGFloat?
     /// Each move, with how far down it is now.
     let positions: PassthroughSubject<CGFloat, Never>
+    var wheel: SettingsWheel?
 
     func makeNSView(context: Context) -> ScrollKeeper {
         let keeper = ScrollKeeper()
         keeper.pending = offset
         keeper.positions = positions
+        keeper.source = wheel
         return keeper
     }
 
     func updateNSView(_ keeper: ScrollKeeper, context: Context) {
         keeper.positions = positions
+        keeper.source = wheel
     }
 
     static func dismantleNSView(_ keeper: ScrollKeeper, coordinator: ()) {
@@ -42,8 +58,37 @@ final class ScrollKeeper: NSView {
     /// on the way (laid out at its top first) aren't kept over it.
     private var restoring = false
     /// Smooth scrolling with a mouse wheel, here as on a page (WheelGlide).
-    private var wheel: Any?
-    private lazy var glider = WheelGlide(self) { [weak self] in self?.enclosingScrollView?.scrollWheel(with: $0) }
+    var source: SettingsWheel? {
+        didSet { if oldValue !== source { followWheel() } }
+    }
+    private var wheel: AnyCancellable?
+    private var steps: AnyCancellable?
+    private var glider: WheelGlide?
+
+    private func followWheel() {
+        stopWheel()
+        guard let source, window != nil else { return }
+        let glide = WheelGlide(self)
+        glider = glide
+        steps = glide.events.sink { [weak self] event in
+            // Deliver directly so the step never returns to the monitor.
+            self?.enclosingScrollView?.scrollWheel(with: event)
+        }
+        wheel = source.events.sink { [weak self, weak glide, motion = source.motion] input in
+            let event = input.value
+            guard !input.consumed, let self, let scroll = self.enclosingScrollView,
+                  let window = self.window, event.window === window,
+                  scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return }
+            if glide?.take(event, motion: motion) == true { input.consume() }
+        }
+    }
+
+    private func stopWheel() {
+        wheel = nil
+        steps = nil
+        glider?.stop()
+        glider = nil
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -52,16 +97,7 @@ final class ScrollKeeper: NSView {
         guard window != nil else { return stop() }
         guard let scroll = enclosingScrollView else { return }
         attach(to: scroll.contentView)
-        // A made step goes to the scroll view itself, so it never comes back here.
-        if let wheel { NSEvent.removeMonitor(wheel) }
-        wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            let took = MainActor.assumeIsolated {
-                guard let self, let scroll = self.enclosingScrollView, event.window === self.window,
-                      scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return false }
-                return self.glider.take(event)
-            }
-            return took ? nil : event
-        }
+        followWheel()
         // A turn later, once SwiftUI has laid the content out: before that
         // the document has no height to go down into.
         layoutPass = Just(()).receive(on: DispatchQueue.main)
@@ -117,9 +153,7 @@ final class ScrollKeeper: NSView {
         layoutPass = nil
         deadline = nil
         watching = nil
-        if let wheel { NSEvent.removeMonitor(wheel) }
-        wheel = nil
-        glider.stop()
+        stopWheel()
         clip = nil
     }
 }

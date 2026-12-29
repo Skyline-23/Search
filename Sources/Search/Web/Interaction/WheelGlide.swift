@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QuartzCore
 import WebGeometry
 
@@ -17,33 +18,29 @@ import WebGeometry
 
 @MainActor
 final class WheelGlide: NSObject {
-    /// Settings › Keyboard & Mouse › Smooth scrolling with a mouse wheel.
-    static var on = false
-
     nonisolated static let line = WheelSpring.line
 
     private weak var view: NSView?
     /// Where a made step goes: straight to what scrolls, past this glide.
-    private let send: (NSEvent) -> Void
+    private let steps = PassthroughSubject<NSEvent, Never>()
+    var events: AnyPublisher<NSEvent, Never> { steps.eraseToAnyPublisher() }
     /// The notch the steps are made from: its window, place and flags.
     private var template: CGEvent?
     private var spring = WheelSpring()
     private var link: CADisplayLink?
-    private var timer: Timer?
+    private var timer: AnyCancellable?
     private var last: CFTimeInterval = 0
-    /// For the bench: steps sent since the last notch.
-    private(set) var steps = 0
+    var active: Bool { link != nil || timer != nil }
 
-    init(_ view: NSView, send: @escaping (NSEvent) -> Void) {
-        self.view = view
-        self.send = send
-    }
+    init(_ view: NSView) { self.view = view }
 
     /// Takes a mouse wheel's notch, or says no and leaves it to the page.
-    func take(_ event: NSEvent) -> Bool {
-        guard Self.on, !event.hasPreciseScrollingDeltas, event.phase == [], event.momentumPhase == [],
+    func take(_ event: NSEvent, motion: Motion) -> Bool {
+        // Do not let the rest of a mouse notch fight a trackpad gesture (#2821).
+        guard !event.hasPreciseScrollingDeltas else { stop(); return false }
+        guard event.phase == [], event.momentumPhase == [],
               event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              !motion.systemReducesMotion,
               let view, let cg = event.cgEvent?.copy()
         else { return false }
         let add = CGVector(dx: event.scrollingDeltaX * Self.line, dy: event.scrollingDeltaY * Self.line)
@@ -59,7 +56,6 @@ final class WheelGlide: NSObject {
             return false
         }
         spring.add(dx: add.dx, dy: add.dy)
-        steps = 0
         if link == nil, timer == nil {
             last = 0
             // In step with the screen (requesting 120 Hz on ProMotion displays);
@@ -70,11 +66,8 @@ final class WheelGlide: NSObject {
                 link.add(to: .main, forMode: .common)
                 self.link = link
             } else {
-                let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.frame(nil) }
-                }
-                RunLoop.main.add(timer, forMode: .common)
-                self.timer = timer
+                timer = Timer.publish(every: 1.0 / 120, on: .main, in: .common).autoconnect()
+                    .sink { [weak self] _ in self?.frame(nil) }
             }
         }
         return true
@@ -84,7 +77,7 @@ final class WheelGlide: NSObject {
     func stop() {
         link?.invalidate()
         link = nil
-        timer?.invalidate()
+        template = nil
         timer = nil
         last = 0
         spring = WheelSpring()
@@ -104,8 +97,7 @@ final class WheelGlide: NSObject {
 
         let step = spring.step(dt: dt)
         if step.dx != 0 || step.dy != 0, let event = make(step.dx, step.dy), view != nil {
-            steps += 1
-            send(event)
+            steps.send(event)
         }
         if step.settled || view == nil {
             stop()

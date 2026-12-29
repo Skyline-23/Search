@@ -83,6 +83,38 @@ final class SettingsScrollKeptTests: WindowTestCase {
         XCTAssertEqual(keeper.pending, 220)
     }
 
+    func testOneWheelSubscriptionAcrossSettingsViewsWhileEnabled() {
+        _ = NSApplication.shared
+        var listening = 0
+        let events = PassthroughSubject<WindowInput.Event, Never>()
+        let input = events.handleEvents(receiveSubscription: { _ in listening += 1 },
+                                        receiveCancel: { listening -= 1 })
+        let source = SettingsWheel(input: .events(input.eraseToAnyPublisher()),
+                                   motion: testWindows.pageServices.prefs.motion)
+        let frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = NSScrollView(frame: frame)
+        view.documentView = NSView(frame: frame)
+        window.contentView = view
+        let first = ScrollKeeper(), second = ScrollKeeper()
+        view.documentView?.addSubview(first)
+        view.documentView?.addSubview(second)
+        XCTAssertEqual(listening, 0)
+        first.source = source
+        second.source = source
+        XCTAssertEqual(listening, 1)
+        first.removeFromSuperview()
+        XCTAssertEqual(listening, 1)
+        second.source = nil
+        XCTAssertEqual(listening, 0)
+        view.documentView?.addSubview(first)
+        XCTAssertEqual(listening, 1)
+        first.removeFromSuperview()
+        XCTAssertEqual(listening, 0)
+    }
+
     func testClosingSettingsForgetsOnlyThatTabsState() throws {
         _ = NSApplication.shared
         let browser = testWindows.makeWindow(record: WindowRecord())

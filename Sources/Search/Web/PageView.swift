@@ -41,6 +41,7 @@ final class PageView: WKWebView, NSTextContent {
         pageServices.midi.reset(self)
         pageServices.turns.remove(self)
         pageServices.views.remove(self)
+        glider?.stop()
         pageServices = services
         services.views.add(self)
         InWindowFullScreen.update(self)
@@ -829,7 +830,23 @@ final class PageView: WKWebView, NSTextContent {
     var zoomState = PageZoomState()
 
     /// A mouse wheel's notches eased over a few frames (WheelGlide.swift).
-    private(set) lazy var glider = WheelGlide(self) { [weak self] in self?.glide($0) }
+    private(set) var glider: WheelGlide?
+    private var glideSteps: AnyCancellable?
+
+    /// Precise scrolling and an untouched preference should not allocate
+    /// a display clock or a Combine pipeline for each page.
+    private func smooth(_ event: NSEvent) -> Bool {
+        if event.hasPreciseScrollingDeltas || !pageServices.prefs.wheelGlides {
+            if glider?.active == true { glider?.stop() }
+            return false
+        }
+        if glider == nil {
+            let glide = WheelGlide(self)
+            glideSteps = glide.events.sink { [weak self] event in self?.glide(event) }
+            glider = glide
+        }
+        return glider?.take(event, motion: pageServices.prefs.motion) ?? false
+    }
 
     /// A step of a glided notch, straight to WebKit: it is no swipe.
     func glide(_ event: NSEvent) {
@@ -843,11 +860,7 @@ final class PageView: WKWebView, NSTextContent {
             emit(.wheelZoom(factor))
             return
         }
-        if WheelGlide.on, stops == nil {
-            if glider.take(event) { return }
-            // Fingers on a trackpad take over from what is left of a notch.
-            if event.hasPreciseScrollingDeltas { glider.stop() }
-        }
+        if stops == nil, smooth(event) { return }
         if event.phase == .mayBegin || event.phase == .began {
             went = false
             wheelRoute = nil
