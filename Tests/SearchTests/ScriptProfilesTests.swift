@@ -84,32 +84,32 @@ final class ScriptProfilesTests: XCTestCase {
         prefs.profilesInOneWindow = false
         let work = Profiles.shared.add(named: "Script Switch")
         defer { Profiles.shared.delete(work.id) }
-        let previous = Front.shared.browser
-        defer { Front.shared.set(previous) }
+        let previous = Shared.windows.focus.browser
+        defer { Shared.windows.focus.set(previous) }
         let personal = Browser(record: WindowRecord(space: Space.firstID))
         // Its window closed and let go, not only its tabs: left open, it
         // was still on the list for every test after (SidePanelPrivacyTests
         // "a window was shown", SidePanelRetirementTests' last window).
-        defer { Browsers.discard(personal) }
-        Browsers.open(personal, frame: nil)
-        Front.shared.set(personal)
+        defer { Shared.windows.discard(personal) }
+        Shared.windows.open(personal, frame: nil)
+        Shared.windows.focus.set(personal)
 
         let app = NSApplication.shared
         XCTAssertEqual((app.scriptCurrentProfile as? ScriptProfile)?.profileID, Profile.personalID)
 
         app.scriptCurrentProfile = "No Such Profile"
-        XCTAssertEqual(Browsers.front.map(\.profileID), Profile.personalID)
+        XCTAssertEqual(Shared.windows.front.map(\.profileID), Profile.personalID)
 
         app.scriptCurrentProfile = "Script Switch"
-        let opened = try XCTUnwrap(Browsers.all.last { $0.profileID == work.id })
-        defer { Browsers.discard(opened) }
-        Front.shared.set(opened)
+        let opened = try XCTUnwrap(Shared.windows.all.last { $0.profileID == work.id })
+        defer { Shared.windows.discard(opened) }
+        Shared.windows.focus.set(opened)
         XCTAssertEqual((app.scriptCurrentProfile as? ScriptProfile)?.profileID, work.id)
 
         // Back by the profile itself: Personal's window, not a new one.
-        let count = Browsers.all.count
+        let count = Shared.windows.all.count
         app.scriptCurrentProfile = ScriptProfile(Profile.personalID)
-        XCTAssertEqual(Browsers.all.count, count)
+        XCTAssertEqual(Shared.windows.all.count, count)
     }
 }
 

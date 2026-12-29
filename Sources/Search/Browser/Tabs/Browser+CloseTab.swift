@@ -58,7 +58,7 @@ extension Browser {
     /// Dock, as Safari does, rather than a second window made beside it.
     func comeBackIfShut() {
         if shut, !isPopup, !tucked {
-            Browsers.show(self)
+            windows.show(self)
         } else if !isPopup, let window, window.isMiniaturized {
             window.deminiaturize(nil)
         }

@@ -296,7 +296,7 @@ final class FullScreenEscape {
                 }
             }
         }
-        let tab = Browsers.all.lazy.flatMap(\.tabs).first { $0.built === page }
+        let tab = Shared.windows.all.lazy.flatMap(\.tabs).first { $0.built === page }
         immersion = tab?.immersion.sink { [weak self] on in
             MainActor.assumeIsolated { if !on { self?.disarm() } }
         }

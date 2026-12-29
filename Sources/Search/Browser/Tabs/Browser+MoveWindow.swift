@@ -76,7 +76,7 @@ extension Browser {
     }
 
     private func finishWindowMove(_ moving: [Tab], _ target: Browser?, at point: NSPoint?) {
-        let destination = target ?? Browser(record: newWindowRecord())
+        let destination = target ?? windows.makeWindow(record: newWindowRecord())
         for tab in moving {
             // With Same tabs in every window, it is there already: that window
             // goes to it, and this one keeps it (see Twins.swift).
@@ -97,7 +97,7 @@ extension Browser {
                 else { return placed }
                 return Browser.keep(placed, in: screen)
             }
-            Browsers.open(destination, frame: frame)
+            windows.open(destination, frame: frame)
         } else {
             destination.window?.makeKeyAndOrderFront(nil)
         }
@@ -128,9 +128,9 @@ extension Browser {
         // this one, only a window in front of it at that point counts.
         let over: Browser?
         if past {
-            over = Browsers.all.first { $0.isOpen && takes($0) && $0.window?.frame.contains(point) == true }
+            over = windows.all.first { $0.isOpen && takes($0) && $0.window?.frame.contains(point) == true }
         } else {
-            over = Browser.front(at: point, among: Browsers.all.filter { $0.isOpen && $0.window?.frame.contains(point) == true })
+            over = Browser.front(at: point, among: windows.all.filter { $0.isOpen && $0.window?.frame.contains(point) == true })
                 .flatMap { $0 !== self && takes($0) ? $0 : nil }
         }
         guard canTearOff(moving, to: over) else { return false }

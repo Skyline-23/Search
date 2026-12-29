@@ -1724,7 +1724,7 @@ final class MacSide: ICloudLocal {
         // Each tab's group while groups are on (idea 1093); off, none, and
         // the record is as it was before groups.
         let grouped = Shared.prefs.usesTabGroups
-        let windows = Browsers.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
+        let windows = Shared.windows.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
         var rows: [(url: URL?, title: String, shy: Bool, pinned: Bool, group: UUID?)] = []
         for browser in windows {
             for tab in browser.tabs + browser.parkedTabs where !tab.bench {
@@ -1739,7 +1739,7 @@ final class MacSide: ICloudLocal {
     /// parked ones.
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? {
         guard Shared.prefs.usesTabGroups else { return nil }
-        let windows = Browsers.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
+        let windows = Shared.windows.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
         var all: [TabGroup] = []
         for browser in windows {
             all += browser.tabGroups
@@ -1766,7 +1766,7 @@ final class MacSide: ICloudLocal {
     /// the folder sync does, Sync.removeSpace).
     private func remove(_ space: Space) {
         let profile = Profile.personalID
-        if let window = Browsers.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
+        if let window = Shared.windows.all.first(where: { $0.profileID == profile && !$0.isPopup && $0.spaces.contains { $0.id == space.id } }) {
             window.deleteSpace(space.id, bySync: true)
             return
         }
@@ -1832,7 +1832,7 @@ final class MacSide: ICloudLocal {
         let old = home()
         guard old != space, spaces().contains(where: { $0.id == space }) else { return }
         Profiles.shared.rehome(profile, to: space)
-        let windows = Browsers.all.filter { $0.profileID == profile && !$0.isPopup }
+        let windows = Shared.windows.all.filter { $0.profileID == profile && !$0.isPopup }
         for window in windows { window.followHome(from: old) }
         // The old home, its tabs gone with the windows: as an import leaves
         // an untouched home (Browser.takeArc), it goes. One still holding

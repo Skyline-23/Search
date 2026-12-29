@@ -20,7 +20,7 @@ enum AboutWindow {
         }
         let host = NSHostingView(rootView: AboutView(whatsNew: {
             AboutWindow.close()
-            let browser = Browsers.frontBrowser
+            let browser = Shared.windows.frontBrowser
             browser.window?.makeKeyAndOrderFront(nil)
             WhatsNew.showAgain(in: browser)
         }))

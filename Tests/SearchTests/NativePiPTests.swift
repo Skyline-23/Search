@@ -288,8 +288,8 @@ final class NativePiPTests: XCTestCase {
         let onScreen = NSRect(origin: screen?.frame.origin ?? .zero, size: NSSize(width: 640, height: 360))
 
         let browser = Browser(record: WindowRecord())
-        let front = Front.shared.browser
-        Front.shared.set(browser)
+        let front = Shared.windows.focus.browser
+        Shared.windows.focus.set(browser)
         let saved = (browser.prefs.floatStyle, browser.prefs.floatsAway)
         browser.prefs.floatStyle = .system
         browser.prefs.floatsAway = true
@@ -305,7 +305,7 @@ final class NativePiPTests: XCTestCase {
         defer {
             browser.prefs.floatStyle = saved.0
             browser.prefs.floatsAway = saved.1
-            Front.shared.set(front)
+            Shared.windows.focus.set(front)
             browser.window = nil
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
             browser.closeAll()
@@ -357,7 +357,7 @@ final class NativePiPTests: XCTestCase {
         browser.windowMoved(appActive: false)
         let other = Browser(record: WindowRecord())
         defer { other.closeAll() }
-        Front.shared.set(other)
+        Shared.windows.focus.set(other)
         browser.appBack()
         XCTAssertTrue(browser.playback.liftedAway, "Activating Search through another window leaves PiP out while the source is covered")
         browser.windowReturned(appActive: true)

@@ -209,15 +209,15 @@ final class PlayerOtherProfileTests: XCTestCase {
         let prefs = Shared.prefs
         let sidebar = prefs.sidebar, shows = prefs.showsPlayer, oneWindow = prefs.profilesInOneWindow
         let work = Profiles.shared.add(named: "Player Work")
-        let previous = Front.shared.browser
+        let previous = Shared.windows.focus.browser
         let personal = Browser(record: WindowRecord(space: Space.firstID))
         let other = Browser(record: WindowRecord(space: work.home))
         defer {
             personal.closeAll()
             other.closeAll()
-            Browsers.discard(other)
-            Browsers.discard(personal)
-            Front.shared.set(previous)
+            Shared.windows.discard(other)
+            Shared.windows.discard(personal)
+            Shared.windows.focus.set(previous)
             Profiles.shared.delete(work.id)
             prefs.sidebar = sidebar
             prefs.showsPlayer = shows
@@ -227,8 +227,8 @@ final class PlayerOtherProfileTests: XCTestCase {
         prefs.showsPlayer = true
         prefs.profilesInOneWindow = true
         // Registered, not opened: no window is ever made or shown.
-        Browsers.register(personal)
-        Browsers.register(other)
+        Shared.windows.register(personal)
+        Shared.windows.register(other)
         let merge = UUID()
         personal.mergeID = merge
         other.mergeID = merge

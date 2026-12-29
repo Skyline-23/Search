@@ -142,7 +142,7 @@ extension NSApplication {
     /// there is AppleScript's "Can't get" error, and nothing changes.
     @MainActor @objc var scriptCurrentProfile: Any? {
         get {
-            guard let browser = Browsers.front, browser.active?.shy != true else { return nil }
+            guard let browser = Shared.windows.front, browser.active?.shy != true else { return nil }
             return ScriptProfile(browser.profileID)
         }
         set {
@@ -152,7 +152,7 @@ extension NSApplication {
                 command?.scriptErrorString = (newValue as? String).map { "Can't get profile \"\($0)\"." } ?? "Can't get that profile."
                 return
             }
-            Browsers.open(profile: id)
+            Shared.windows.open(profile: id)
         }
     }
 }
@@ -185,7 +185,7 @@ enum Scripting {
 
     /// Why `go` would refuse, or nil when it would go.
     static func refusal(_ tab: Tab, in window: NSWindow?, to text: String) -> String? {
-        guard let window, LittleWindow.owning(window) == nil, let browser = Browsers.browser(for: window)
+        guard let window, LittleWindow.owning(window) == nil, let browser = Shared.windows.browser(for: window)
         else { return "Only a browser window's tabs can be sent somewhere." }
         guard browser.prefs.scriptsSetAddress
         else { return "Turn on Settings › Developer › Let scripts change a tab's address first." }
@@ -209,7 +209,7 @@ enum Scripting {
     /// The tabs a script may see in a window: its browser's, or a small
     /// window's page, without the private ones.
     static func shown(in window: NSWindow) -> [Tab] {
-        (LittleWindow.owning(window).map { [$0.tab] } ?? Browsers.browser(for: window)?.tabs ?? []).filter { !$0.shy }
+        (LittleWindow.owning(window).map { [$0.tab] } ?? Shared.windows.browser(for: window)?.tabs ?? []).filter { !$0.shy }
     }
 
     /// A window's tab in front, with its place among the ones shown, the
@@ -225,7 +225,7 @@ enum Scripting {
             let space = Spaces.known[little.loadedSpace]
             return (little.tab, 0, space?.name, space?.profileID)
         }
-        guard let browser = Browsers.browser(for: window), let active = browser.active, !active.shy,
+        guard let browser = Shared.windows.browser(for: window), let active = browser.active, !active.shy,
               let index = shown(in: window).firstIndex(where: { $0 === active })
         else { return nil }
         // With spaces off, the space is the profile's first, whose tabs and

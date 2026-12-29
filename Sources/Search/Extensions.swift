@@ -92,7 +92,7 @@ final class Extensions: NSObject, ObservableObject {
     static let separate = Store.settings.bool(forKey: "profiles.extensions")
     private static var owners: [UUID: Extensions] = [:]
     static var shared: Extensions { of(Profile.personalID) }
-    static var front: Extensions { of(Browsers.front?.profileID ?? Profile.personalID) }
+    static var front: Extensions { of(Shared.windows.front?.profileID ?? Profile.personalID) }
 
     static func of(_ profile: UUID) -> Extensions {
         let id = separate ? profile : Profile.personalID
@@ -137,7 +137,7 @@ final class Extensions: NSObject, ObservableObject {
     private var retired = false
     private let websites: WKWebsiteDataStore
     var browsers: [Browser] {
-        Self.separate ? Browsers.all.filter { $0.profileID == profile } : Browsers.all
+        Self.separate ? Shared.windows.all.filter { $0.profileID == profile } : Shared.windows.all
     }
 
     func scoped(_ id: String) -> String {
@@ -182,7 +182,7 @@ final class Extensions: NSObject, ObservableObject {
     /// The browser to act in when an extension opens something or is told
     /// something: the window in front's (see Windows.swift).
     var browser: Browser? {
-        if let front = Browsers.front, !Self.separate || front.profileID == profile { return front }
+        if let front = Shared.windows.front, !Self.separate || front.profileID == profile { return front }
         return browsers.first(where: \.regularWindow) ?? browsers.first
     }
     private var adapters: [Tab.ID: ExtensionTab] = [:]
@@ -1096,7 +1096,7 @@ final class Extensions: NSObject, ObservableObject {
             cleanup?(nil)
             if !port.isDisconnected { port.disconnect() }
         }
-        Browsers.closePopups(of: id, in: browsers)
+        Shared.windows.closePopups(of: id, in: browsers)
         // What it kept going outside WebKit goes with it: its offscreen
         // page, and a Mac kept awake on its behalf.
         ExtensionOffscreen.close(for: scoped(id))
@@ -1739,7 +1739,7 @@ final class Extensions: NSObject, ObservableObject {
         // Its first window will load the saved copy, including its worker.
         if Self.separate && !startingUp && !started {
             installing.insert(id)
-            Browsers.front?.announce("\(name) was added to \(Profiles.shared.profile(profile).name)")
+            Shared.windows.front?.announce("\(name) was added to \(Profiles.shared.profile(profile).name)")
             return
         }
         // Loaded in WebKit's first five seconds, a new extension would be
@@ -2809,7 +2809,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
         // The private window in front, and an extension not let into private
         // tabs: in the regular window you were last in, as Chrome opens it.
         if browser.privateWindow, !extensionContext.hasAccessToPrivateData {
-            browser = Browsers.regularWindow(profile: browser.profileID, foreground: configuration.shouldBeActive)
+            browser = browser.windows.regularWindow(profile: browser.profileID, foreground: configuration.shouldBeActive)
         }
         // No address is Chrome's New Tab page, ⌘T's blank tab here. Vimium C
         // asks this way when its New tab URL is about:newtab.
@@ -2878,7 +2878,8 @@ extension Extensions: WKWebExtensionControllerDelegate {
             ? { let home = Spaces.home(of: profile); return Spaces.profile(of: home) == profile ? home : nil }()
             : Space.firstID
         guard let space = moving.first?.from.spaceID ?? browser?.spaceID ?? fallback else { return nil }
-        let fresh = Browser(record: WindowRecord(space: space))
+        let windows = browser?.windows ?? Shared.windows
+        let fresh = windows.makeWindow(record: WindowRecord(space: space))
         // A popup, as a password manager's vault or a sign-in opens: a small
         // window of the page, not another browser window.
         if popup {
@@ -2902,8 +2903,8 @@ extension Extensions: WKWebExtensionControllerDelegate {
         if frame == nil, fresh.extensionPopup != nil, let screen = (browser?.window?.screen ?? NSScreen.main)?.visibleFrame {
             frame = Self.popupFrame(asked: asked, on: screen)
         }
-        Browsers.open(fresh, frame: frame)
-        if !configuration.shouldBeFocused { Browsers.front?.window?.makeKeyAndOrderFront(nil) }
+        windows.open(fresh, frame: frame)
+        if !configuration.shouldBeFocused { windows.front?.window?.makeKeyAndOrderFront(nil) }
         return window(of: fresh)
     }
 
@@ -3237,7 +3238,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
 
     func focus(for context: WKWebExtensionContext) async throws {
         guard let browser else { return }
-        Browsers.show(browser)
+        browser.windows.show(browser)
     }
 
     /// windows.remove.

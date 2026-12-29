@@ -20,7 +20,7 @@ final class HistoryQuitTests: XCTestCase {
 
         history.record(try XCTUnwrap(URL(string: "https://example.com/")), title: "Last page")
         // What applicationWillTerminate runs, well inside the 1.5 s pause.
-        Browsers.flush()
+        Shared.windows.flush()
 
         let data = try Data(contentsOf: file)
         let written = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])

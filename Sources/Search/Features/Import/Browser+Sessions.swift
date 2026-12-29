@@ -14,7 +14,7 @@ extension Browser {
     func takeArc(_ sidebar: ArcSidebar, from source: ImportSource? = nil, profile: String? = nil)
         -> (spaces: Int, pins: Int, tabs: Int) {
         if privateWindow {
-            return Browsers.regularWindow(profile: profileID, foreground: true).takeArc(sidebar, from: source, profile: profile)
+            return windows.regularWindow(profile: profileID, foreground: true).takeArc(sidebar, from: source, profile: profile)
         }
         var made = 0, pins = 0, added = 0
         // This profile's home as it was before: replaced by the spaces that
@@ -142,7 +142,7 @@ extension Browser {
             if target.profile == profileID {
                 pinsChanged(in: target.id)
                 added += takeAsleep(pages, into: target.id)
-            } else if let owner = Browsers.all.first(where: { $0.profileID == target.profile && $0.usesFiles }) {
+            } else if let owner = windows.all.first(where: { $0.profileID == target.profile && $0.usesFiles }) {
                 // Another profile's window holds that space's row.
                 owner.pinsChanged(in: target.id)
                 added += owner.takeAsleep(pages, into: target.id)
@@ -202,7 +202,7 @@ extension Browser {
     func takeSession(_ snapshot: SessionImport.Snapshot, from source: ImportSource? = nil, profile: String? = nil)
         -> (pins: Int, tabs: Int, groups: Int) {
         if privateWindow {
-            return Browsers.regularWindow(profile: profileID, foreground: true).takeSession(snapshot, from: source, profile: profile)
+            return windows.regularWindow(profile: profileID, foreground: true).takeSession(snapshot, from: source, profile: profile)
         }
         let all = snapshot.capped().windows.joined()
         var brought: [URL] = []

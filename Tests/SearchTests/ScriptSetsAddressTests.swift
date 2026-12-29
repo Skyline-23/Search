@@ -31,8 +31,8 @@ final class ScriptSetsAddressTests: XCTestCase {
     /// A browser window, opened, with one page a script can see.
     private func window(private secret: Bool = false) throws -> (Browser, NSWindow, Tab) {
         let browser = Browser(record: WindowRecord(), privateWindow: secret)
-        Browsers.open(browser, frame: nil)
-        addTeardownBlock { @MainActor in Browsers.discard(browser) }
+        Shared.windows.open(browser, frame: nil)
+        addTeardownBlock { @MainActor in Shared.windows.discard(browser) }
         let tab = browser.open(URL(string: "http://127.0.0.1:9/start")!, foreground: true)
         return (browser, try XCTUnwrap(browser.window), tab)
     }

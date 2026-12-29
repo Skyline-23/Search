@@ -39,7 +39,7 @@ enum OneWindow {
     /// The other windows of its merged window.
     static func siblings(of browser: Browser) -> [Browser] {
         guard let id = browser.mergeID else { return [] }
-        return Browsers.all.filter { $0 !== browser && $0.mergeID == id && !$0.isPopup }
+        return browser.windows.all.filter { $0 !== browser && $0.mergeID == id && !$0.isPopup }
     }
 
     /// The one of its merged window that isn't tucked: on screen, or closed
@@ -51,9 +51,9 @@ enum OneWindow {
 
     /// Every merged window as it should be: exactly one of it untucked, and
     /// a window left on its own no longer merged.
-    static func tidy() {
+    static func tidy(in windows: Browsers) {
         var seen = Set<UUID>()
-        for browser in Browsers.all {
+        for browser in windows.all {
             guard let id = browser.mergeID, seen.insert(id).inserted else { continue }
             let group = [browser] + siblings(of: browser)
             if group.count == 1 {
@@ -245,7 +245,7 @@ extension Browsers {
     /// rows in place, for a frame before they went (a quick swipe).
     /// The window that shows it now.
     @discardableResult
-    static func join(space id: UUID, from current: Browser, arriving step: Int? = nil) -> Browser {
+    func join(space id: UUID, from current: Browser, arriving step: Int? = nil) -> Browser {
         let profile = Spaces.profile(of: id)
         guard profile != current.profileID else {
             current.enter(id)
@@ -271,7 +271,7 @@ extension Browsers {
     /// Another profile chosen in `current` (its badge, the Profile menu):
     /// its window takes this one's place, at the space it was last in.
     @discardableResult
-    static func join(profile id: UUID, from current: Browser) -> Browser {
+    func join(profile id: UUID, from current: Browser) -> Browser {
         if let next = OneWindow.siblings(of: current).first(where: { $0.profileID == id }) {
             bring(next, over: current)
             return next
@@ -284,7 +284,7 @@ extension Browsers {
     /// The window of `profile` in `current`'s merged window: the one already
     /// there, a window of that profile standing on its own, on screen or
     /// out of sight (it joins), or a new one, made out of sight at `space`.
-    static func sibling(of current: Browser, in profile: UUID, at space: UUID) -> Browser {
+    func sibling(of current: Browser, in profile: UUID, at space: UUID) -> Browser {
         let group = current.mergeID ?? UUID()
         current.mergeID = group
         current.window?.animationBehavior = .none
@@ -297,7 +297,7 @@ extension Browsers {
             alone.window?.animationBehavior = .none
             return alone
         }
-        let made = Browser(record: WindowRecord(space: space))
+        let made = makeWindow(record: WindowRecord(space: space))
         made.mergeID = group
         made.tucked = true
         open(made, frame: current.window?.frame)
@@ -307,7 +307,7 @@ extension Browsers {
     /// `next` takes `current`'s place: its frame on its screen, full screen
     /// or not, the column folded or not; `current` goes out of sight, kept
     /// as it is.
-    static func bring(_ next: Browser, over current: Browser) {
+    func bring(_ next: Browser, over current: Browser) {
         guard next !== current else { return }
         next.tucked = false
         current.tucked = true
@@ -343,7 +343,7 @@ extension Browsers {
             old?.orderOut(nil)
         } else {
             OneWindow.swap(window, over: old, leaving: { current.tucked }, coming: { !next.tucked },
-                           rehost: trade ? { rehost(next, over: current) } : nil)
+                           rehost: trade ? { self.rehost(next, over: current) } : nil)
         }
         becameKey(next)
         save()
@@ -351,7 +351,7 @@ extension Browsers {
 
     /// Profiles in one window turned off: every tucked window comes out as
     /// a window of its own, a step down and to the right of where it was.
-    static func unmerge() {
+    func unmerge() {
         for browser in all where browser.mergeID != nil {
             browser.mergeID = nil
             guard browser.tucked, let window = browser.window else {

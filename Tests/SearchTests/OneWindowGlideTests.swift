@@ -19,7 +19,7 @@ final class OneWindowGlideTests: XCTestCase {
 
     override func tearDown() {
         // Closed as a deleted profile's are, as other tests close theirs.
-        for browser in opened where Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
+        for browser in opened where Shared.windows.all.contains(where: { $0 === browser }) { Shared.windows.discard(browser) }
         opened = []
         Motion.testReduceMotion = motion
         super.tearDown()
@@ -43,7 +43,7 @@ final class OneWindowGlideTests: XCTestCase {
         let (from, to) = back ? (made.home, Space.firstID) : (Space.firstID, made.home)
         let a = Browser(record: WindowRecord(space: from))
         a.tucked = true
-        Browsers.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        Shared.windows.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         opened.append(a)
         a.goToSpace(to)
         let next = try XCTUnwrap(OneWindow.head(of: a))

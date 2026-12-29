@@ -28,12 +28,12 @@ final class ExtensionPopupWindowTests: XCTestCase {
         let second = Browser(record: WindowRecord())
         let popup = Browser(record: WindowRecord())
         popup.extensionPopup = "some-extension"
-        Browsers.register(first)
-        Browsers.register(popup)
-        Browsers.register(second)
-        XCTAssertTrue(Browsers.saved.contains { $0 === first })
-        XCTAssertTrue(Browsers.saved.contains { $0 === second })
-        XCTAssertFalse(Browsers.saved.contains { $0 === popup })
+        Shared.windows.register(first)
+        Shared.windows.register(popup)
+        Shared.windows.register(second)
+        XCTAssertTrue(Shared.windows.saved.contains { $0 === first })
+        XCTAssertTrue(Shared.windows.saved.contains { $0 === second })
+        XCTAssertFalse(Shared.windows.saved.contains { $0 === popup })
     }
 
     func testExtensionsSeeAPopupAsOne() async throws {

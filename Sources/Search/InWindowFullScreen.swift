@@ -91,7 +91,7 @@ enum InWindowFullScreen {
     static func beginWindowFullScreen(_ page: PageView) {
         guard page.usesInWindowFullScreen else { return }
         guard page.fullscreenState == .enteringFullscreen || page.fullscreenState == .inFullscreen else { return }
-        guard let window = page.window, let browser = Browsers.browser(for: window),
+        guard let window = page.window, let browser = Shared.windows.browser(for: window),
               window.isOnActiveSpace else { return }
         _ = windowWatches
         if let session = sessions.object(forKey: window) {

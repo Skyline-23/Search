@@ -86,8 +86,8 @@ final class WebsitePopupTests: XCTestCase {
         XCTAssertEqual(Pins.defs(popup.spaceID), pins, "opening a popup must not erase a Space's pins")
         XCTAssertEqual(popup.record.rows.count, before.count)
         XCTAssertTrue(popup.tabs.isEmpty, "pin changes must not add hidden tabs")
-        Browsers.register(popup)
-        XCTAssertFalse(Browsers.saved.contains { $0 === popup })
+        Shared.windows.register(popup)
+        XCTAssertFalse(Shared.windows.saved.contains { $0 === popup })
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible })
     }
 }

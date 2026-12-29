@@ -219,7 +219,7 @@ enum OwnPageWheel {
         depth += 1
         guard depth == 1, monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
-            guard let browser = Browsers.all.first(where: { $0.window === event.window }),
+            guard let browser = Shared.windows.all.first(where: { $0.window === event.window }),
                   browser.handlesOwnPageZoom
             else { return event }
             if event.type == .magnify {

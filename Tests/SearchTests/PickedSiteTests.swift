@@ -109,12 +109,12 @@ final class PickedSiteTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        let previous = Front.shared.browser
-        Front.shared.set(browser)
+        let previous = Shared.windows.focus.browser
+        Shared.windows.focus.set(browser)
         let launcher = Launcher()
         defer {
             launcher.dismiss(keeping: false)
-            Front.shared.set(previous)
+            Shared.windows.focus.set(previous)
             window.close()
         }
         for (words, place) in usual {

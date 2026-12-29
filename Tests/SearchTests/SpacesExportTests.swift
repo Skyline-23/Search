@@ -19,12 +19,12 @@ final class SpacesExportTests: XCTestCase {
         Shared.prefs.mirrorsTabs = false
         let profile = Profiles.shared.add(named: "Multi Window")
         let one = Browser(record: WindowRecord(space: profile.home))
-        Browsers.register(one)
+        Shared.windows.register(one)
         let two = Browser(record: WindowRecord(space: profile.home))
-        Browsers.register(two)
+        Shared.windows.register(two)
         defer {
-            Browsers.discard(two)
-            Browsers.discard(one)
+            Shared.windows.discard(two)
+            Shared.windows.discard(one)
             Profiles.shared.delete(profile.id)
             Shared.prefs.mirrorsTabs = mirrored
         }
@@ -75,11 +75,11 @@ final class SpacesExportTests: XCTestCase {
         Session.write(now: true, space: profile.home, .init(tabs: [page], active: 0))
         let secret = Browser(record: WindowRecord(space: profile.home), privateWindow: true)
         let popup = Browser(record: WindowRecord(space: profile.home), websitePopup: true)
-        Browsers.register(secret)
-        Browsers.register(popup)
+        Shared.windows.register(secret)
+        Shared.windows.register(popup)
         defer {
-            Browsers.discard(popup)
-            Browsers.discard(secret)
+            Shared.windows.discard(popup)
+            Shared.windows.discard(secret)
             Profiles.shared.delete(profile.id)
         }
         let saved = SpacesExport.gather().profiles.first { $0.name == profile.name }

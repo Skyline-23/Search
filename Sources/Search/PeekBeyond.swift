@@ -58,11 +58,11 @@ extension Browser {
             // own: nothing made, and one on its own joins only on a switch
             // (Browsers.sibling), never for a stroke that may not get there.
             guard let profile = profileBeyond(step),
-                  !Browsers.all.contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
+                  !windows.all.contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
                   let space = spaceBeyond(step) else { continue }
             // Made at this window's frame (Browsers.sibling); its first
             // layout now too, at the size it will come in at.
-            Browsers.sibling(of: self, in: profile, at: space).window?.contentView?.layoutSubtreeIfNeeded()
+            windows.sibling(of: self, in: profile, at: space).window?.contentView?.layoutSubtreeIfNeeded()
         }
     }
 

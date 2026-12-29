@@ -1201,14 +1201,14 @@ final class AgentControl: ObservableObject {
     /// going there, as a click on the space would take it; otherwise a
     /// window of the space's profile, gone to it.
     private static func window(at space: Space) -> Browser {
-        if let there = Browsers.all.first(where: { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }) {
-            Browsers.show(there)
+        if let there = Shared.windows.all.first(where: { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }) {
+            Shared.windows.show(there)
             return there
         }
-        if let front = Browsers.front, front.isOpen, front.merges {
-            return Browsers.join(space: space.id, from: front)
+        if let front = Shared.windows.front, front.isOpen, front.merges {
+            return Shared.windows.join(space: space.id, from: front)
         }
-        let window = Browsers.regularWindow(profile: space.profileID, foreground: true)
+        let window = Shared.windows.regularWindow(profile: space.profileID, foreground: true)
         window.enter(space.id)
         return window
     }
@@ -1337,7 +1337,7 @@ final class AgentControl: ObservableObject {
     /// For the bench's `agents`.
     var state: [String: Any] {
         // Every tab wearing the dot, in every window.
-        let marked = Browsers.all.flatMap(\.tabs).filter(\.agentWorking).map { Bench.short($0) }
+        let marked = Shared.windows.all.flatMap(\.tabs).filter(\.agentWorking).map { Bench.short($0) }
         // The one asked about, else the newest, at the top as when there
         // was only ever one; each of them under "sessions".
         guard let session = asking ?? sessions.last else {
@@ -1398,12 +1398,12 @@ final class AgentControl: ObservableObject {
             // is key, and that was the first profile's window rather than
             // yours (#1910): the one last in front, which stays known (a
             // popup's never).
-            let key = Browsers.all.first { $0.window?.isKeyWindow == true }
-                ?? Browsers.front.flatMap { front in
-                    Browsers.all.contains { $0 === front } && front.isOpen && !front.isPopup ? front : nil
+            let key = Shared.windows.all.first { $0.window?.isKeyWindow == true }
+                ?? Shared.windows.front.flatMap { front in
+                    Shared.windows.all.contains { $0 === front } && front.isOpen && !front.isPopup ? front : nil
                 }
-            session.browser = key.map { $0.privateWindow ? Browsers.regularWindow(profile: $0.profileID, foreground: true) : $0 }
-                ?? Browsers.primary
+            session.browser = key.map { $0.privateWindow ? Shared.windows.regularWindow(profile: $0.profileID, foreground: true) : $0 }
+                ?? Shared.windows.primary
             guard session.browser != nil else {
                 refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
                 end(session, "no window")
@@ -1427,7 +1427,7 @@ final class AgentControl: ObservableObject {
             }
             return
         }
-        guard let browser = session.browser, Browsers.all.contains(where: { $0 === browser }) else {
+        guard let browser = session.browser, Shared.windows.all.contains(where: { $0 === browser }) else {
             refuse(AgentRefusal(code: "stopped", message: "Its window was closed"))
             end(session, "the window closed")
             return

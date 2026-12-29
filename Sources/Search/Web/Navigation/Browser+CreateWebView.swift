@@ -183,7 +183,7 @@ extension Browser: WKUIDelegate {
         }
         if prefs.popupWindows, windowFeatures.width != nil || windowFeatures.height != nil {
             let sourceSpace = parked.first { $0.value.tabs.contains { $0 === opener } }?.key ?? spaceID
-            let popup = Browser(record: WindowRecord(space: sourceSpace), websitePopup: true)
+            let popup = windows.makeWindow(record: WindowRecord(space: sourceSpace), websitePopup: true)
             popup.prepare(tab)
             popup.tabs = [tab]
             popup.activeID = tab.id
@@ -191,7 +191,7 @@ extension Browser: WKUIDelegate {
             let screen = (webView.window?.screen ?? NSScreen.main)?.visibleFrame
             let frame = screen.map { Browsers.popupFrame(width: windowFeatures.width?.doubleValue,
                                                         height: windowFeatures.height?.doubleValue, on: $0) }
-            Browsers.open(popup, frame: frame)
+            windows.open(popup, frame: frame)
             return tab.web
         }
         // The link menu's Open Link in New Tab: behind this tab, where a
@@ -265,7 +265,7 @@ extension Browser: WKUIDelegate {
         let foreground = click == .shiftCommand
         let opener = view.flatMap { popupTab(for: $0) }
         if let made = opener?.popupGesture.claim(),
-           let tab = Browsers.all.lazy.flatMap(\.tabs).first(where: { $0.id == made }) {
+           let tab = windows.all.lazy.flatMap(\.tabs).first(where: { $0.id == made }) {
             let run = runBeforeScript?.tab == made ? runBeforeScript?.run : nil
             runBeforeScript = nil
             if !foreground, activeID == tab.id, let source, tabs.contains(where: { $0.id == source.id }) {

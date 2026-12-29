@@ -14,7 +14,7 @@ extension Browser {
             Session.write(now: now, space: space, shape)
         } else {
             record.rows[space.uuidString] = shape
-            if now { Browsers.save(now: true) } else { Browsers.saveSoon() }
+            if now { windows.save(now: true) } else { windows.saveSoon() }
         }
     }
 

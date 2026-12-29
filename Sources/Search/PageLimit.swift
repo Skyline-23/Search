@@ -159,7 +159,7 @@ extension PageLimit {
     /// pop-up window's: those never slept on their own.
     private static var tabs: [ObjectIdentifier: (browser: Browser, tab: Tab)] {
         var found: [ObjectIdentifier: (browser: Browser, tab: Tab)] = [:]
-        for browser in Browsers.all where !browser.isPopup {
+        for browser in Shared.windows.all where !browser.isPopup {
             for tab in browser.tabs + browser.parkedTabs {
                 if let web = tab.built { found[ObjectIdentifier(web)] = (browser, tab) }
             }

@@ -78,7 +78,7 @@ extension Browser {
         // leave left it on for good, to lift the video at any later
         // occlusion change while Search was in the background.
         stopAwayWatch()
-        guard prefs.floatsAway, spaceFloat.pending == nil, Browsers.front == nil || Browsers.front === self else { return }
+        guard prefs.floatsAway, spaceFloat.pending == nil, windows.front == nil || windows.front === self else { return }
         // The video stays in its page while the window is still in view on
         // any screen. Window managers may move it after Search loses focus.
         if let window, window.occlusionState.contains(.visible), !Self.windowAway(window) {

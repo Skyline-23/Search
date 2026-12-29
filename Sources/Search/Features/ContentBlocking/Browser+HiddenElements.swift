@@ -116,7 +116,7 @@ extension Browser {
             guard tab.built != nil else { return }
             tab.applyVeils(css + tab.passingCSS)
         }
-        for browser in Browsers.all {
+        for browser in windows.all {
             for tab in browser.tabs + browser.parkedTabs + browser.allPeekPages { dress(tab) }
         }
         for little in LittleWindow.all { dress(little.tab) }

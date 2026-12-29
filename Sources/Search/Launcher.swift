@@ -108,7 +108,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A browser window on screen, not in the Dock.
     static var windowShowing: Bool {
-        Browsers.all.contains { browser in
+        Shared.windows.all.contains { browser in
             guard browser.isOpen, !browser.isPopup, let window = browser.window else { return false }
             return window.isVisible && !window.isMiniaturized
         }
@@ -229,7 +229,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     func show() {
         guard Shared.prefs.launcher, !up else { return }
-        target = Browsers.front.flatMap { $0.isPopup ? nil : $0 } ?? Browsers.primary ?? SceneSlot.shared.browser
+        target = Shared.windows.front.flatMap { $0.isPopup ? nil : $0 } ?? Shared.windows.primary ?? Shared.windows.scene.browser
         up = true
         typed = draftIsPrivate && target?.active?.shy != true ? "" : draft
         draft = ""
@@ -462,7 +462,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// The windows of the profile the field was raised for, the one in
     /// front first.
     private func windows(for target: Browser) -> [Browser] {
-        ([target] + Browsers.all.reversed().filter { $0 !== target })
+        ([target] + Shared.windows.all.reversed().filter { $0 !== target })
             .filter { $0.isOpen && !$0.isPopup && $0.profileID == target.profileID }
     }
 
@@ -481,11 +481,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// raised over. The same order as Browser.submit.
     func submit(address: URL? = nil) {
         if address == nil { query.resolve() } else { query.cancel() }
-        guard up, let target = target ?? Browsers.front else { return }
+        guard up, let target = target ?? Shared.windows.front else { return }
         let chosen = address == nil ? picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil } : nil
 
         if let chosen, let id = chosen.tab,
-           let owner = Browsers.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
+           let owner = Shared.windows.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
             dismiss(keeping: false, away: .opened)
             go(to: id, in: owner)
             comeForward()
@@ -495,7 +495,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         // A command is only ever on top, and there it is what Return does.
         if address == nil, case .command(let command) = (chosen ?? offers.first)?.kind {
             dismiss(keeping: false, away: .opened)
-            let browser = Browsers.ensureWindow()
+            let browser = Shared.windows.ensureWindow()
             command.run(on: browser)
             Self.bringUp(browser)
             comeForward()
@@ -519,7 +519,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         dismiss(keeping: false, away: .opened)
         // search://settings and the rest: the page's own tab, one of each.
         if let page = InternalPage(url: url) {
-            let browser = Browsers.ensureWindow()
+            let browser = Shared.windows.ensureWindow()
             browser.show(page)
             Self.bringUp(browser)
         } else if Shared.prefs.launcherLittle {
@@ -556,7 +556,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A tab already open, in its window, on screen.
     private func go(to id: Tab.ID, in owner: Browser) {
-        Browsers.bringBack()
+        Shared.windows.bringBack()
         owner.bringForward(id)
         Self.bringUp(owner)
     }
@@ -569,7 +569,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// the commands opened in it and left nothing to see.
     static func bringUp(_ browser: Browser) {
         if let window = browser.window, window.isMiniaturized { window.deminiaturize(nil) }
-        Browsers.show(browser)
+        Shared.windows.show(browser)
     }
 }
 

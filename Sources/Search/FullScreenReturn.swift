@@ -58,7 +58,7 @@ enum FullScreenReturn {
             // AppKit and WebKit have settled.
             center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
                 MainActor.assumeIsolated {
-                    guard let window = note.object as? NSWindow, Browsers.browser(for: window) != nil else { return }
+                    guard let window = note.object as? NSWindow, Shared.windows.browser(for: window) != nil else { return }
                     let clicked = mouseDown(in: window)
                     DispatchQueue.main.async { MainActor.assumeIsolated { landed(on: window, clicked: clicked) } }
                 }
@@ -66,7 +66,7 @@ enum FullScreenReturn {
             // The Space of a browser's window that is already key come into view.
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
-                    guard NSApp.isActive, let window = NSApp.keyWindow, Browsers.browser(for: window) != nil else { return }
+                    guard NSApp.isActive, let window = NSApp.keyWindow, Shared.windows.browser(for: window) != nil else { return }
                     let clicked = mouseDown(in: window)
                     DispatchQueue.main.async { MainActor.assumeIsolated { landed(on: window, clicked: clicked) } }
                 }
@@ -87,7 +87,7 @@ enum FullScreenReturn {
     /// it has its page in WebKit's full-screen window, that window key and
     /// front again (`landing`). Never in a test run.
     static func landed(on window: NSWindow, clicked: Bool) {
-        guard !Store.testing, let browser = Browsers.browser(for: window),
+        guard !Store.testing, let browser = Shared.windows.browser(for: window),
               NSApp.keyWindow === window, let tab = browser.active
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -161,7 +161,7 @@ enum FullScreenReturn {
     /// Whether `window` is WebKit's full-screen window for a tab's page: the
     /// page is in it, not in its browser's window, and full screen.
     static func holdsFullScreenPage(_ window: NSWindow) -> Bool {
-        Browsers.all.contains { browser in
+        Shared.windows.all.contains { browser in
             window !== browser.window && browser.tabs.contains { tab in
                 guard let page = tab.built else { return false }
                 return page.window === window && page.fullscreenState == .inFullscreen

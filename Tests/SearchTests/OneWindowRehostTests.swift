@@ -11,20 +11,20 @@ final class OneWindowRehostTests: XCTestCase {
 
     /// What a window's slot draws, bottom to top.
     private func drawn(_ window: NSWindow) -> [Browser]? {
-        Browsers.slot(of: window)?.shown.map(\.browser)
+        Shared.windows.slot(of: window)?.shown.map(\.browser)
     }
 
     /// Each browser's live view in a window, bottom to top: the objects
     /// themselves, so a view made again would show.
     private func views(_ window: NSWindow) -> [ObjectIdentifier] {
-        Browsers.slot(of: window)?.shown.map(ObjectIdentifier.init) ?? []
+        Shared.windows.slot(of: window)?.shown.map(ObjectIdentifier.init) ?? []
     }
 
     /// `next` and `current` traded, the leaving view's move done at once
     /// rather than on the next turn.
     private func trade(_ next: Browser, over current: Browser) {
-        Browsers.rehost(next, over: current)
-        next.window.flatMap(Browsers.slot(of:))?.endMove()
+        Shared.windows.rehost(next, over: current)
+        next.window.flatMap(Shared.windows.slot(of:))?.endMove()
     }
 
     /// Well past the turn a move that went on would have taken: for one
@@ -77,8 +77,8 @@ final class OneWindowRehostTests: XCTestCase {
     func testRehostHidesTheLeavingViewAndMovesItNextTurn() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first), vb = try XCTUnwrap(Browsers.slot(of: wb)?.shown.first)
-        Browsers.rehost(b, over: a)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first), vb = try XCTUnwrap(Shared.windows.slot(of: wb)?.shown.first)
+        Shared.windows.rehost(b, over: a)
         XCTAssertTrue(b.window === wa && a.window === wb, "the bookkeeping at once")
         XCTAssertEqual(drawn(wa), [b, a], "b's view under a's")
         XCTAssertEqual(views(wa), [ObjectIdentifier(vb), ObjectIdentifier(va)], "the same views, moved")
@@ -98,13 +98,13 @@ final class OneWindowRehostTests: XCTestCase {
     func testTheLeavingViewStaysPutUntilItsMove() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first)
         let moves = Moves()
         va.addSubview(moves)
         moves.count = 0
-        Browsers.rehost(b, over: a)
+        Shared.windows.rehost(b, over: a)
         XCTAssertEqual(moves.count, 0, "a's view never left the window on screen")
-        XCTAssertTrue(va.superview === Browsers.slot(of: wa))
+        XCTAssertTrue(va.superview === Shared.windows.slot(of: wa))
         XCTAssertEqual(nextTurn { moves.count }, 2, "out of the window on screen and into the other, once")
     }
 
@@ -114,15 +114,15 @@ final class OneWindowRehostTests: XCTestCase {
     func testTheMoveWaitsForTheRowsComingIn() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first)
         b.spaceSwipe = 40
         defer { b.spaceSwipe = 0 }
-        Browsers.rehost(b, over: a)
+        Shared.windows.rehost(b, over: a)
         XCTAssertFalse(va.isHidden, "a's over b's until b's first frame is drawn")
         XCTAssertEqual(nextTurn { [self] in views(wb) }, [], "not moved a turn later while the rows come")
-        Browsers.slot(of: wa)?.revealComing()
+        Shared.windows.slot(of: wa)?.revealComing()
         XCTAssertTrue(va.isHidden, "hidden as the rows set off")
-        Browsers.slot(of: wa)?.endMove()
+        Shared.windows.slot(of: wa)?.endMove()
         XCTAssertEqual(views(wb), [ObjectIdentifier(va)], "moved once they stand still")
         XCTAssertFalse(va.isHidden)
     }
@@ -133,14 +133,14 @@ final class OneWindowRehostTests: XCTestCase {
     func testTheLeavingRowsStayOutWhileTheLeavingViewShows() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first)
         a.spaceSwipe = -120
         b.spaceSwipe = 40
         defer { a.spaceSwipe = 0; b.spaceSwipe = 0 }
-        Browsers.rehost(b, over: a)
+        Shared.windows.rehost(b, over: a)
         XCTAssertEqual(a.spaceSwipe, -120, "still out while its view shows")
         XCTAssertFalse(va.isHidden)
-        Browsers.slot(of: wa)?.revealComing()
+        Shared.windows.slot(of: wa)?.revealComing()
         XCTAssertTrue(va.isHidden)
         XCTAssertEqual(a.spaceSwipe, 0, "back in place once hidden")
     }
@@ -150,12 +150,12 @@ final class OneWindowRehostTests: XCTestCase {
     func testTheLeavingRowsComeBackWhenTheMoveComesFirst() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first)
         a.spaceSwipe = -120
         b.spaceSwipe = 40
         defer { a.spaceSwipe = 0; b.spaceSwipe = 0 }
-        Browsers.rehost(b, over: a)
-        Browsers.slot(of: wa)?.endMove()
+        Shared.windows.rehost(b, over: a)
+        Shared.windows.slot(of: wa)?.endMove()
         XCTAssertEqual(a.spaceSwipe, 0)
         XCTAssertEqual(views(wb), [ObjectIdentifier(va)])
         XCTAssertFalse(va.isHidden)
@@ -166,9 +166,9 @@ final class OneWindowRehostTests: XCTestCase {
     func testEndingTheMoveMovesTheLeavingViewAtOnce() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
-        Browsers.rehost(b, over: a)
-        Browsers.slot(of: wa)?.endMove()
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first)
+        Shared.windows.rehost(b, over: a)
+        Shared.windows.slot(of: wa)?.endMove()
         XCTAssertEqual(drawn(wa), [b])
         XCTAssertEqual(views(wb), [ObjectIdentifier(va)])
         XCTAssertFalse(va.isHidden, "never left hidden")
@@ -180,10 +180,10 @@ final class OneWindowRehostTests: XCTestCase {
     func testRehostBackBeforeTheMove() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first), vb = try XCTUnwrap(Browsers.slot(of: wb)?.shown.first)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first), vb = try XCTUnwrap(Shared.windows.slot(of: wb)?.shown.first)
         let before = (views(wa), views(wb))
-        Browsers.rehost(b, over: a)
-        Browsers.rehost(a, over: b)
+        Shared.windows.rehost(b, over: a)
+        Shared.windows.rehost(a, over: b)
         XCTAssertTrue(a.window === wa && b.window === wb)
         XCTAssertEqual(drawn(wa), [a, b], "a's view back under b's, b's hidden")
         XCTAssertFalse(va.isHidden, "a's shown again as it came back")
@@ -201,9 +201,9 @@ final class OneWindowRehostTests: XCTestCase {
         let (a, b) = tuckedPair()
         let wb = try XCTUnwrap(b.window)
         let wa = try XCTUnwrap(a.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
-        Browsers.rehost(b, over: a)
-        Browsers.discard(a)
+        let va = try XCTUnwrap(Shared.windows.slot(of: wa)?.shown.first)
+        Shared.windows.rehost(b, over: a)
+        Shared.windows.discard(a)
         XCTAssertEqual(drawn(wa), [b], "the move ended at once")
         XCTAssertFalse(va.isHidden, "never left hidden, even going nowhere")
         XCTAssertEqual(drawn(wb), [])
@@ -218,7 +218,7 @@ final class OneWindowRehostTests: XCTestCase {
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
         wa.userActivity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
         wb.userActivity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
-        Browsers.rehost(b, over: a)
+        Shared.windows.rehost(b, over: a)
         XCTAssertNil(wa.userActivity)
         XCTAssertNil(wb.userActivity)
     }
@@ -226,33 +226,33 @@ final class OneWindowRehostTests: XCTestCase {
     func testRehostTwiceGoesBack() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        Browsers.rehost(b, over: a)
-        Browsers.rehost(a, over: b)
+        Shared.windows.rehost(b, over: a)
+        Shared.windows.rehost(a, over: b)
         XCTAssertTrue(a.window === wa && b.window === wb)
     }
 
     func testRehostKeepsTuckedOnTheBrowsers() {
         let (a, b) = tuckedPair()
         a.tucked = false
-        Browsers.rehost(b, over: a)
+        Shared.windows.rehost(b, over: a)
         XCTAssertFalse(a.tucked, "rehost leaves the browser flags to bring")
         XCTAssertTrue(b.tucked)
     }
 
     func testHoldGivesTheSceneAnotherBrowserAndBack() {
-        let scene = SceneSlot.shared.browser
+        let scene = Shared.windows.scene.browser
         let other = Browser(record: WindowRecord())
-        SceneSlot.shared.hold(other)
-        XCTAssertTrue(SceneSlot.shared.browser === other && other.inScene && !scene.inScene)
-        SceneSlot.shared.hold(scene)
-        XCTAssertTrue(SceneSlot.shared.browser === scene && scene.inScene && !other.inScene)
+        Shared.windows.scene.hold(other)
+        XCTAssertTrue(Shared.windows.scene.browser === other && other.inScene && !scene.inScene)
+        Shared.windows.scene.hold(scene)
+        XCTAssertTrue(Shared.windows.scene.browser === scene && scene.inScene && !other.inScene)
     }
 
     /// Through SwiftUI's window, both ways: the scene's browser leaving it
     /// (it is `current`), then coming back (it is `next`). The scene's own
     /// view is SwiftUI's and stays; the slot changes instead.
     func testRehostTradesTheSceneWindowBothWays() throws {
-        let scene = SceneSlot.shared.browser
+        let scene = Shared.windows.scene.browser
         let sceneWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800),
                                    styleMask: [.titled], backing: .buffered, defer: true)
         sceneWindow.isReleasedWhenClosed = false
@@ -263,15 +263,15 @@ final class OneWindowRehostTests: XCTestCase {
         let sceneView = sceneWindow.contentView
 
         trade(b, over: scene)
-        XCTAssertTrue(SceneSlot.shared.browser === b && b.inScene && !scene.inScene)
+        XCTAssertTrue(Shared.windows.scene.browser === b && b.inScene && !scene.inScene)
         XCTAssertTrue(b.window === sceneWindow && scene.window === wb)
         XCTAssertTrue(sceneWindow.contentView === sceneView, "SwiftUI's window keeps its own view")
-        XCTAssertTrue(Browsers.slot(of: sceneWindow) === SceneSlot.shared)
+        XCTAssertTrue(Shared.windows.slot(of: sceneWindow) === Shared.windows.scene)
         XCTAssertEqual(drawn(sceneWindow), [b])
         XCTAssertEqual(drawn(wb), [scene], "the scene's browser in b's window")
 
         trade(scene, over: b)
-        XCTAssertTrue(SceneSlot.shared.browser === scene && scene.inScene && !b.inScene)
+        XCTAssertTrue(Shared.windows.scene.browser === scene && scene.inScene && !b.inScene)
         XCTAssertTrue(scene.window === sceneWindow && b.window === wb)
         XCTAssertTrue(sceneWindow.contentView === sceneView)
         XCTAssertEqual(drawn(sceneWindow), [scene])
@@ -286,10 +286,10 @@ extension XCTestCase {
     @MainActor func tuckedPair() -> (Browser, Browser) {
         let a = Browser(record: WindowRecord()), b = Browser(record: WindowRecord())
         a.tucked = true; b.tucked = true
-        Browsers.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
-        Browsers.open(b, frame: NSRect(x: 50, y: 50, width: 700, height: 500))
+        Shared.windows.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        Shared.windows.open(b, frame: NSRect(x: 50, y: 50, width: 700, height: 500))
         addTeardownBlock {
-            for browser in [a, b] where Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
+            for browser in [a, b] where Shared.windows.all.contains(where: { $0 === browser }) { Shared.windows.discard(browser) }
         }
         return (a, b)
     }
@@ -299,7 +299,7 @@ extension XCTestCase {
     @MainActor func afterTheMove(in window: NSWindow) {
         let done = expectation(description: "the move over")
         func check() {
-            if (Browsers.slot(of: window)?.shown.count ?? 0) <= 1 { return done.fulfill() }
+            if (Shared.windows.slot(of: window)?.shown.count ?? 0) <= 1 { return done.fulfill() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { check() }
         }
         check()

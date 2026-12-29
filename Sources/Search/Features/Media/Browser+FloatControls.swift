@@ -31,7 +31,7 @@ extension Browser {
             Self.returnedTo = self
             // Never a test run's: a probe started hidden stays off every screen.
             guard !Store.testing else { return }
-            Browsers.show(self)
+            windows.show(self)
         }
         floater.onSkip = { [weak self] seconds in
             guard let self, let id = self.floating,

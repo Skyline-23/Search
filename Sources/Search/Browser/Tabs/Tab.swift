@@ -3610,7 +3610,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let markdown, markdown.isDirty, let owner = delegate as? Browser {
             let editor = markdownEditor, wasPrivate = shy
             DispatchQueue.main.async {
-                let browser = owner.retired ? Browsers.regularWindow(profile: owner.profileID, foreground: true) : owner
+                let browser = owner.retired ? Shared.windows.regularWindow(profile: owner.profileID, foreground: true) : owner
                 browser.keepMarkdown(markdown, editor: editor, shy: wasPrivate)
             }
         }
@@ -3633,7 +3633,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // The last private tab gone, in every window: what its pages wore
         // goes with it.
         guard shy else { return }
-        let others = Browsers.all.flatMap { $0.tabs + $0.parkedTabs }
+        let others = Shared.windows.all.flatMap { $0.tabs + $0.parkedTabs }
         if !others.contains(where: { $0.shy && $0 !== self }) { Favicons.shared.forgetShy() }
     }
 
@@ -4291,7 +4291,7 @@ final class PageView: WKWebView, NSTextContent {
     /// take, and the page zooms as usual. Also how a test pinches.
     @discardableResult
     func peekPinch(_ phase: NSEvent.Phase, by amount: CGFloat) -> Bool {
-        guard let browser = Browsers.all.first(where: { $0.peekTab?.web === self }),
+        guard let browser = Shared.windows.all.first(where: { $0.peekTab?.web === self }),
               magnification <= 1.001 || peekSpread != 0 else { return false }
         switch phase {
         case .began:
@@ -4847,7 +4847,7 @@ final class PageView: WKWebView, NSTextContent {
     /// The browser of the window the page is in.
     private var browser: Browser? {
         guard let window else { return nil }
-        return Browsers.all.first { $0.window === window }
+        return Shared.windows.all.first { $0.window === window }
     }
 
     /// Whether the event is under cover, and if so, the page told so. A

@@ -218,9 +218,9 @@ final class ColumnCarryTests: XCTestCase {
 
     func testRetireRemovesTheOverlay() {
         let (browser, slot) = shown()
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
-        Browsers.discard(browser)
+        Shared.windows.discard(browser)
         XCTAssertTrue(overlays(slot).isEmpty)
         XCTAssertFalse(ColumnCarry.sliding)
     }

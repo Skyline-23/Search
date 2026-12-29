@@ -142,17 +142,17 @@ final class LauncherTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        let previous = Front.shared.browser
+        let previous = Shared.windows.focus.browser
         let prefs = browser.prefs
         let saved = (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop)
         let launcher = Launcher()
         let query = "kettlebell symposium"
         browser.history.record(page, title: "Kettlebell symposium")
-        Front.shared.set(browser)
+        Shared.windows.focus.set(browser)
         defer {
             launcher.dismiss(keeping: false)
             (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop) = saved
-            Front.shared.set(previous)
+            Shared.windows.focus.set(previous)
             browser.history.forget(History.identity(for: page))
             browser.closeAll()
             window.close()
@@ -192,17 +192,17 @@ final class LauncherTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        let previous = Front.shared.browser
+        let previous = Shared.windows.focus.browser
         let prefs = browser.prefs
         let saved = (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop)
         let launcher = Launcher()
         let query = "independent launcher"
         browser.history.record(page, title: "Independent launcher")
-        Front.shared.set(browser)
+        Shared.windows.focus.set(browser)
         defer {
             launcher.dismiss(keeping: false)
             (prefs.launcher, prefs.launcherLittle, prefs.bench, prefs.returnTakesTop) = saved
-            Front.shared.set(previous)
+            Shared.windows.focus.set(previous)
             browser.history.forget(History.identity(for: page))
             browser.closeAll()
             window.close()

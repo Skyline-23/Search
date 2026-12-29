@@ -9417,7 +9417,7 @@ enum ExtensionAuth {
     }
 
     private static func exists(_ id: Tab.ID) -> Bool {
-        Browsers.all.contains { browser in
+        Shared.windows.all.contains { browser in
             browser.tabs.contains { $0.id == id } || browser.parked.values.contains { $0.tabs.contains { $0.id == id } }
         }
     }
@@ -9451,7 +9451,7 @@ enum ExtensionAuth {
         watches.removeValue(forKey: key)?.invalidate()
         if from.id != entry.tab { browser.close(from) }
         // The flow's tab, in whichever window it is now.
-        for home in Browsers.all {
+        for home in Shared.windows.all {
             if let tab = home.tabs.first(where: { $0.id == entry.tab }) { home.close(tab) }
         }
         return true

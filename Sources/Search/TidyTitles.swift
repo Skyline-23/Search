@@ -39,7 +39,7 @@ enum TidyTitles {
 
     static func turned(_ on: Bool) {
         guard on else { return forget() }
-        Browsers.all.flatMap { $0.tabs + $0.parkedTabs }.forEach(saw)
+        Shared.windows.all.flatMap { $0.tabs + $0.parkedTabs }.forEach(saw)
     }
 
     static func closed(_ tab: Tab) {
@@ -55,7 +55,7 @@ enum TidyTitles {
         waiting = []
         made = [:]
         order = []
-        Browsers.all.flatMap { $0.tabs + $0.parkedTabs }.forEach { $0.tidy = nil }
+        Shared.windows.all.flatMap { $0.tabs + $0.parkedTabs }.forEach { $0.tidy = nil }
     }
 
     private static func wanted(_ tab: Tab) -> Bool {

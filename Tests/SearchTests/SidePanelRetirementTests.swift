@@ -23,8 +23,8 @@ final class SidePanelRetirementTests: XCTestCase {
         otherWindow.isReleasedWhenClosed = false
         browser.window = window
         other.window = otherWindow
-        Browsers.register(browser)
-        Browsers.register(other)
+        Shared.windows.register(browser)
+        Shared.windows.register(other)
         let pages = SidePanelPages.shared
         let first = Tab(shy: true)
         let second = Tab()
@@ -36,8 +36,8 @@ final class SidePanelRetirementTests: XCTestCase {
             pages.unbind(first.id, in: browser)
             pages.unbind(second.id, in: browser)
             pages.unbind(second.id, in: other)
-            if Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
-            Browsers.discard(other)
+            if Shared.windows.all.contains(where: { $0 === browser }) { Shared.windows.discard(browser) }
+            Shared.windows.discard(other)
             browser.window = nil
             other.window = nil
         }
@@ -53,9 +53,9 @@ final class SidePanelRetirementTests: XCTestCase {
         XCTAssertNotNil(pages.web(in: browser))
         XCTAssertNotNil(pages.bound(to: second.id, in: browser))
 
-        Browsers.closing(window)
+        Shared.windows.closing(window)
 
-        XCTAssertFalse(Browsers.all.contains { $0 === browser })
+        XCTAssertFalse(Shared.windows.all.contains { $0 === browser })
         XCTAssertNil(pages.web(in: browser), "the retired window's panel page goes")
         XCTAssertNil(pages.bound(to: first.id, in: browser))
         XCTAssertNil(pages.bound(to: second.id, in: browser), "bindings for other tabs go too")
@@ -70,11 +70,11 @@ final class SidePanelRetirementTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         let pages = SidePanelPages.shared
         defer {
             pages.drop(in: browser)
-            Browsers.discard(browser)
+            Shared.windows.discard(browser)
             browser.window = nil
         }
         let url = try XCTUnwrap(URL(string: "about:blank"))
@@ -83,7 +83,7 @@ final class SidePanelRetirementTests: XCTestCase {
         browser.sidePanelShown = true
         let web = try XCTUnwrap(pages.web(in: browser))
 
-        Browsers.closing(window)
+        Shared.windows.closing(window)
 
         XCTAssertTrue(browser.shut)
         XCTAssertTrue(pages.web(in: browser) === web)

@@ -92,7 +92,7 @@ extension Browser {
 
     /// A setting changed while another window was showing this question.
     static func cancelSiteQuestions(keys: Set<String>, including source: Browser) {
-        let browsers = Browsers.all + (Browsers.all.contains { $0 === source } ? [] : [source])
+        let browsers = source.windows.all + (source.windows.all.contains { $0 === source } ? [] : [source])
         for browser in browsers where !browser.prompts.askedAbout.isEmpty && keys.contains("capture." + browser.prompts.askedAbout) {
             browser.cancelCapture()
         }
@@ -106,7 +106,7 @@ extension Browser {
         webServices.notifications().objectWillChange.send()
         guard value == false, kind.media else { return }
 
-        let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
+        let browsers = windows.all + (windows.all.contains { $0 === self } ? [] : [self])
         let tabs = browsers.flatMap { $0.tabs + $0.parkedTabs + $0.allPeekPages }
             + LittleWindow.all.map(\.tab)
         var visited: Set<ObjectIdentifier> = []

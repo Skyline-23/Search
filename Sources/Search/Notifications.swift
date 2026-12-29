@@ -131,11 +131,11 @@ final class SiteNotifications: NSObject {
             guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), !Store.testing else { return completionHandler(nil) }
             // A window whose space signs in with the worker's store: the page
             // it opens must be the same person's, not the front window's.
-            let fits = Browsers.all.filter { !$0.isPopup && Spaces.store(for: $0.spaceID) === store }
-            guard let browser = fits.first(where: { $0 === Browsers.front && $0.isOpen }) ?? fits.last(where: \.isOpen) ?? fits.first
+            let fits = Shared.windows.all.filter { !$0.isPopup && Spaces.store(for: $0.spaceID) === store }
+            guard let browser = fits.first(where: { $0 === Shared.windows.front && $0.isOpen }) ?? fits.last(where: \.isOpen) ?? fits.first
             else { return completionHandler(nil) }
             let tab = browser.open(url, foreground: true)
-            Browsers.show(browser)
+            Shared.windows.show(browser)
             completionHandler(tab.web)
         }
     }
@@ -212,9 +212,9 @@ final class SiteNotifications: NSObject {
     }
 
     private func bringForward(_ info: [AnyHashable: Any], from store: WKWebsiteDataStore?) {
-        guard let (browser, tab) = SiteNotifications.tabToBringForward(info, from: store, among: Browsers.all) else { return }
+        guard let (browser, tab) = SiteNotifications.tabToBringForward(info, from: store, among: Shared.windows.all) else { return }
         browser.select(tab, taking: true)
-        Browsers.show(browser)
+        Shared.windows.show(browser)
         NSApp.activate()
     }
 
@@ -438,7 +438,7 @@ enum PageNotifications {
         let id = c.id(note)
         SiteNotifications.shared.post(id: "page|\(id)", title: c.text(c.title(note)), body: c.text(c.body(note)),
                                       origin: origin, tag: c.text(c.tag(note)),
-                                      info: info(id: id, origin: origin, web: web, among: Browsers.all))
+                                      info: info(id: id, origin: origin, web: web, among: Shared.windows.all))
         shown[id] = manager
         SiteNotifications.shared.stores["page|\(id)"] = web.configuration.websiteDataStore
         c.didShow(manager, id)

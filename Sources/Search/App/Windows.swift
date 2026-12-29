@@ -64,7 +64,6 @@ struct WindowRecord: Codable {
 /// item's state follows the window you are in.
 @MainActor
 final class Front: ObservableObject {
-    static let shared = Front()
     @Published private(set) var browser: Browser?
     /// The last regular window in front (see Browser.regularWindow): the one
     /// a private window's links to Settings, a compose page or an
@@ -271,19 +270,18 @@ class WindowSlot: NSView {
 /// again, comes with a fresh browser rather than the old one.
 @MainActor
 final class SceneSlot: WindowSlot {
-    static let shared = SceneSlot()
-
-    private init() {
-        let browser = Browser()
+    init(windows: Browsers) {
+        let browser = windows.makeWindow(record: nil)
         browser.inScene = true
         super.init(browser)
-        Browsers.register(browser)
+        windows.register(browser)
     }
 
     /// Its browser gone with its window: the next time the scene shows, a
     /// fresh one, counted once its window is really there.
     func refresh() {
-        let fresh = Browser(record: WindowRecord(space: Browsers.front?.spaceID ?? Space.firstID))
+        let windows = browser.windows
+        let fresh = windows.makeWindow(record: WindowRecord(space: windows.front?.spaceID ?? Space.firstID))
         fresh.inScene = true
         hold(fresh)
     }
@@ -300,53 +298,64 @@ final class SceneSlot: WindowSlot {
 }
 
 @MainActor
-enum Browsers {
+final class Browsers {
+    let records: WindowRecords
+    private let build: @MainActor () -> AppDependencies
+    private(set) lazy var application = build()
+    let focus = Front()
+    private(set) lazy var scene = SceneSlot(windows: self)
+
+    init(records: WindowRecords? = nil, application: @escaping @MainActor () -> AppDependencies) {
+        self.records = records ?? .disk
+        build = application
+    }
+
     /// Every window's browser, oldest first. The first is the one whose tabs
     /// the session files hold.
-    private(set) static var all: [Browser] = []
+    private(set) var all: [Browser] = []
     /// The window around each browser that isn't the scene's: kept, since
     /// AppKit only lends it.
-    private static var frames: [ObjectIdentifier: NSWindow] = [:]
+    private var frames: [ObjectIdentifier: NSWindow] = [:]
     /// Windows closed while others were open, newest last, for ⇧⌘T.
-    private(set) static var closed: [(record: WindowRecord, at: Date)] = []
+    private(set) var closed: [(record: WindowRecord, at: Date)] = []
 
     /// SwiftUI's window's id, which is also the name its frame is kept
     /// under (#204); a test run's own.
     static let sceneID = Store.world.map { "search (\($0))" } ?? "search"
 
-    static var primary: Browser? { all.first { $0.regularWindow } }
-    static var front: Browser? { Front.shared.browser ?? all.last }
+    var primary: Browser? { all.first { $0.regularWindow } }
+    var front: Browser? { focus.browser ?? all.last }
     /// The browser to act on when a menu or a link needs one.
-    static var acting: Browser { front ?? SceneSlot.shared.browser }
+    var acting: Browser { front ?? scene.browser }
     /// As `acting`, but never a popup's: with one in front, the first
     /// window's. The one whose space a link from another app takes when
     /// nothing asks for another.
-    static var frontBrowser: Browser {
+    var frontBrowser: Browser {
         if let front, front.privateWindow, let regular = lastRegular(profile: front.profileID) { return regular }
-        return front.flatMap { $0.regularWindow ? $0 : nil } ?? primary ?? SceneSlot.shared.browser
+        return front.flatMap { $0.regularWindow ? $0 : nil } ?? primary ?? scene.browser
     }
 
-    static func register(_ browser: Browser) {
+    func register(_ browser: Browser) {
         guard !all.contains(where: { $0 === browser }) else { return }
         all.append(browser)
-        if Front.shared.browser == nil { Front.shared.set(browser) }
+        if focus.browser == nil { focus.set(browser) }
         // Start each controller once, then attach subsequent windows to it.
         if #available(macOS 15.4, *) { Extensions.of(browser.profileID).start(for: browser) }
     }
 
-    static func browser(for window: NSWindow?) -> Browser? {
+    func browser(for window: NSWindow?) -> Browser? {
         guard let window else { return nil }
         return all.first { $0.window === window }
     }
 
     /// Whether `window` holds a browser other than `mine` by now: a trade
     /// (rehost) gave it away after a view of `mine` was put in it.
-    static func tradedAway(_ window: NSWindow, from mine: Browser) -> Bool {
+    func tradedAway(_ window: NSWindow, from mine: Browser) -> Bool {
         browser(for: window).map { $0 !== mine } ?? false
     }
 
     /// A window of ours came to the front.
-    static func becameKey(_ browser: Browser) {
+    func becameKey(_ browser: Browser) {
         // One kept away for a small window, brought forward by something
         // other than bringBack: off screen again (see putAway).
         if keptAway, isAway(browser.window) { return putAway() }
@@ -368,7 +377,7 @@ enum Browsers {
         if !browser.tucked, let window = browser.window, window.isExcludedFromWindowsMenu { window.isExcludedFromWindowsMenu = false }
         browser.shut = false
         if !browser.isPopup, !browser.tucked, browser.window?.isVisible == true { everShown = true }
-        Front.shared.set(browser)
+        focus.set(browser)
         // A private window's space is only its profile's home: new pages
         // stay in the space of the regular window you were in.
         if !browser.privateWindow { Spaces.current = browser.spaceID }
@@ -382,14 +391,14 @@ enum Browsers {
     /// whichever space it was asked for in, as Safari and Chrome keep
     /// theirs. Made when there is none. `add` puts the tab in before the
     /// window comes forward, so a new one never opens empty.
-    static func privateWindow<Result>(profile: UUID, _ add: (Browser) -> Result) -> Result {
+    func privateWindow<Result>(profile: UUID, _ add: (Browser) -> Result) -> Result {
         if let there = all.first(where: { $0.privateWindow && $0.profileID == profile && $0.window != nil }) {
             let result = add(there)
             show(there)
             if let window = there.window, window.isMiniaturized { window.deminiaturize(nil) }
             return result
         }
-        let made = Browser(record: WindowRecord(space: Profiles.shared.profile(profile).home), privateWindow: true)
+        let made = makeWindow(record: WindowRecord(space: Profiles.shared.profile(profile).home), privateWindow: true)
         let result = add(made)
         open(made, frame: nil)
         return result
@@ -402,8 +411,8 @@ enum Browsers {
     }
 
     /// An open regular window of the profile, the one last in front first.
-    static func lastRegular(profile: UUID) -> Browser? {
-        let last = Front.shared.regular.flatMap { regular in all.first { $0 === regular } }
+    func lastRegular(profile: UUID) -> Browser? {
+        let last = focus.regular.flatMap { regular in all.first { $0 === regular } }
         return ([last].compactMap { $0 } + all.reversed())
             .first { $0.isOpen && $0.regularWindow && $0.profileID == profile }
     }
@@ -412,7 +421,7 @@ enum Browsers {
     /// hold: Search's own pages, an extension's, a compose page that needs
     /// your sign-ins. The one you were last in; the one closed but kept; or
     /// a new one. `foreground` false leaves the private window in front.
-    static func regularWindow(profile: UUID, foreground: Bool) -> Browser {
+    func regularWindow(profile: UUID, foreground: Bool) -> Browser {
         if let there = lastRegular(profile: profile) {
             if foreground {
                 show(there)
@@ -432,7 +441,7 @@ enum Browsers {
             return kept
         }
         if foreground { return open(profile: profile) }
-        let made = Browser(record: WindowRecord(space: lastSpace(profile: profile)))
+        let made = makeWindow(record: WindowRecord(space: lastSpace(profile: profile)))
         open(made, frame: nil, foreground: false)
         return made
     }
@@ -441,8 +450,8 @@ enum Browsers {
     /// windows open with a private window: the private window, when private
     /// tabs have one of their own; otherwise the regular window below, with
     /// a private tab in front.
-    static func newWindow() {
-        let prefs = Shared.prefs
+    func newWindow() {
+        let prefs = application.preferences
         if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
             let profile = front?.profileID ?? Spaces.profile(of: Spaces.current)
             privateWindow(profile: profile) { $0.newShyTab() }
@@ -456,7 +465,7 @@ enum Browsers {
     /// closed with the app running — comes back first, with its tabs, as a
     /// window always did; otherwise a new one, with one empty tab, in the
     /// space of the window in front.
-    private static func regularWindowForNew() -> Browser? {
+    private func regularWindowForNew() -> Browser? {
         if bringBack() { return front }
         if let kept = all.first(where: { !$0.isOpen && !$0.tucked }) {
             show(kept)
@@ -466,18 +475,18 @@ enum Browsers {
         // From a private window, in the space you were last in.
         var fresh = WindowRecord(space: front.map { $0.privateWindow ? Spaces.current : $0.spaceID } ?? Space.firstID)
         if front?.isPopup == false, front?.folded == true { fresh.folded = true }
-        let browser = Browser(record: fresh)
+        let browser = makeWindow(record: fresh)
         open(browser, frame: nil)
         return browser
     }
 
     /// The window whose row holds the tab.
-    static func holding(_ tab: Tab) -> Browser? {
+    func holding(_ tab: Tab) -> Browser? {
         all.first { browser in browser.tabs.contains { $0.id == tab.id } }
     }
 
     /// Brings a browser's window on screen, the scene's included.
-    static func show(_ browser: Browser) {
+    func show(_ browser: Browser) {
         // One tucked behind another profile's window: it takes that one's place.
         if browser.tucked {
             if let head = OneWindow.head(of: browser) {
@@ -507,13 +516,13 @@ enum Browsers {
     /// Some window on screen for a link or a menu to act in: the one in
     /// front, or one brought back.
     @discardableResult
-    static func ensureWindow() -> Browser {
+    func ensureWindow() -> Browser {
         bringBack()
         if let front, front.isOpen, front.regularWindow { return front }
         // A private window in front: the window of its profile you were last in.
         if let front, front.privateWindow, let regular = lastRegular(profile: front.profileID) { return regular }
         if let open = all.last(where: { $0.isOpen && $0.regularWindow }) { return open }
-        let kept = all.first { $0.shut && $0.regularWindow } ?? primary ?? SceneSlot.shared.browser
+        let kept = all.first { $0.shut && $0.regularWindow } ?? primary ?? scene.browser
         if kept.shut, kept.prefs.startsFresh { kept.startFreshAgain() }
         show(kept)
         return kept
@@ -527,7 +536,7 @@ enum Browsers {
     /// nothing, the browser nowhere to be seen (idea 1047). So one comes
     /// whenever none is in sight; one already in sight is macOS's to bring
     /// forward with the app.
-    static func reopening(anyShown: Bool) -> Bool {
+    func reopening(anyShown: Bool) -> Bool {
         if !anyShown || keptAway { return true }
         return !all.contains { browser in
             guard browser.isOpen, !browser.isPopup, let window = browser.window, !isAway(window) else { return false }
@@ -540,7 +549,7 @@ enum Browsers {
     /// AppKit takes one out of the Dock itself only when nothing of the app
     /// is shown; a window left invisible without being minimised still needs
     /// to be ordered in (#2003).
-    static func reopen(anyShown: Bool) {
+    func reopen(anyShown: Bool) {
         let browser = ensureWindow()
         guard !browser.isPopup, let window = browser.window else { return }
         guard anyShown || (!window.isVisible && !window.isMiniaturized) else { return }
@@ -551,7 +560,7 @@ enum Browsers {
     /// Whether a browser window has already been shown and made key since
     /// launch, so launch recovery never pulls a window back that the user
     /// already saw and moved away from.
-    private(set) static var everShown = false
+    private(set) var everShown = false
 
     /// What launch recovery should do when startup finishes with no visible
     /// browser window on screen (#2003).
@@ -588,13 +597,13 @@ enum Browsers {
     /// Non-popup, non-tucked browser windows currently in `windows`, ignoring
     /// panels, small windows, and internal AppKit windows such as
     /// `_NSGlassEffectWindow`.
-    static func browserWindows(in windows: [NSWindow]) -> [NSWindow] {
+    func browserWindows(in windows: [NSWindow]) -> [NSWindow] {
         windows.filter { isBrowserWindow($0) }
     }
 
     /// True if any browser window in `windows` is currently visible on screen
     /// or intentionally miniaturised in the Dock.
-    static func hasShownBrowserWindow(in windows: [NSWindow]) -> Bool {
+    func hasShownBrowserWindow(in windows: [NSWindow]) -> Bool {
         browserWindows(in: windows).contains { window in
             window.isMiniaturized || (window.isVisible && window.occlusionState.contains(.visible))
         }
@@ -602,7 +611,7 @@ enum Browsers {
 
     /// Brings an existing unshown browser window key and front at launch.
     @discardableResult
-    static func frontLaunchWindow() -> Bool {
+    func frontLaunchWindow() -> Bool {
         let candidate = [front, primary]
             .compactMap { browser -> NSWindow? in
                 guard let browser, !browser.isPopup, !browser.tucked, let window = browser.window,
@@ -621,10 +630,10 @@ enum Browsers {
     /// A window showing the space `id`, found from the one ensureWindow
     /// gives (see SpaceRoutes.window). Nil when the space is gone, and
     /// while spaces are off, even for a space a window shows.
-    static func window(showing id: UUID) -> Browser? {
+    func window(showing id: UUID) -> Browser? {
         // Before ensureWindow, which brings the windows kept away back:
         // for a choice that opens nowhere, they stay away.
-        guard Shared.prefs.usesSpaces, let space = Spaces.known[id] else { return nil }
+        guard application.preferences.usesSpaces, let space = Spaces.known[id] else { return nil }
         return SpaceRoutes.window(for: space, from: ensureWindow())
     }
 
@@ -634,13 +643,13 @@ enum Browsers {
     /// merged window's tucked ones are, until a space of the profile is
     /// chosen (see open(profile:)). Not by keepAway, which takes every
     /// browser window off screen.
-    static func outOfSight(profile id: UUID) -> Browser {
+    func outOfSight(profile id: UUID) -> Browser {
         if let there = all.last(where: { $0.profileID == id && $0.regularWindow }) { return there }
         let space = lastSpace(profile: id)
         // With profiles in one window, tucked behind the one in front, where
         // choosing that profile's space looks for it.
         if OneWindow.on { return sibling(of: frontBrowser, in: id, at: space) }
-        let made = Browser(record: WindowRecord(space: space))
+        let made = makeWindow(record: WindowRecord(space: space))
         made.tucked = true
         open(made, frame: nil)
         return made
@@ -649,7 +658,7 @@ enum Browsers {
     /// What a window made here holds for `browser`: a slot showing its
     /// ContentView, or a popup's own view, no smaller than it can be laid
     /// out in.
-    static func host(for browser: Browser) -> NSView {
+    func host(for browser: Browser) -> NSView {
         if browser.isPopup {
             let view = NSHostingView(rootView: PopupWindowView(browser: browser).frame(minWidth: 200, minHeight: 150))
             view.sizingOptions = [.minSize]
@@ -659,9 +668,9 @@ enum Browsers {
     }
 
     /// The slot of a browser window: one `open` made, or SwiftUI's.
-    static func slot(of window: NSWindow) -> WindowSlot? {
+    func slot(of window: NSWindow) -> WindowSlot? {
         if let slot = window.contentView as? WindowSlot { return slot }
-        return window === SceneSlot.shared.browser.window ? SceneSlot.shared : nil
+        return window === scene.browser.window ? scene : nil
     }
 
     /// `next` and `current` trade windows, each window staying where it is,
@@ -681,7 +690,7 @@ enum Browsers {
     /// next, once the frame is drawn: the move, measured once at about
     /// 55–114 ms of main-thread work, never holds the switch up. A move
     /// still to come is done at once first.
-    static func rehost(_ next: Browser, over current: Browser) {
+    func rehost(_ next: Browser, over current: Browser) {
         guard next !== current else { return }
         guard let there = current.window, let here = next.window,
               let onScreen = slot(of: there), let behind = slot(of: here) else {
@@ -690,7 +699,7 @@ enum Browsers {
         }
         onScreen.endMove()
         behind.endMove()
-        let scene = SceneSlot.shared.browser.window
+        let scene = self.scene.browser.window
         // Each one's key monitor compares events to the window its view was
         // in, which now holds the other browser: gone, and watched again as
         // each moved view sets itself up in its new window (ContentView.setUp).
@@ -763,7 +772,7 @@ enum Browsers {
             // Never left hidden: the tucked window would show blank on the next switch.
             leaving.isHidden = false
             // Closed meanwhile (a deleted profile's): its view goes nowhere.
-            if all.contains(where: { $0 === current }) { behind.put(leaving) }
+            if current.windows.all.contains(where: { $0 === current }) { behind.put(leaving) }
         }
         onScreen.move = end
         behind.move = end
@@ -778,9 +787,9 @@ enum Browsers {
     }
 
     /// A window around `browser`, made here rather than by SwiftUI.
-    static func open(_ browser: Browser, frame: NSRect?, foreground: Bool = true) {
+    func open(_ browser: Browser, frame: NSRect?, foreground: Bool = true) {
         let popup = browser.isPopup
-        let host = Self.host(for: browser)
+        let host = self.host(for: browser)
         // A new window from one in full screen: in full screen of its own,
         // in a Space of its own, as Safari and Chrome do — sized as a window
         // for when it leaves full screen, not as the screen.
@@ -867,10 +876,10 @@ enum Browsers {
     /// them back. Put away, never closed: a window closed while another is
     /// open is retired (see closing), its tabs out of the session and
     /// windows.json, and a launch with several windows came back with one.
-    private(set) static var keptAway = false
-    private static var away: [NSWindow] = []
+    private(set) var keptAway = false
+    private var away: [NSWindow] = []
 
-    static func keepAway() {
+    func keepAway() {
         keptAway = true
         // Each time the app is shown again after ⌘H, it brings back every
         // window it had when it was hidden: the browser's came up beside
@@ -878,12 +887,12 @@ enum Browsers {
         guard unhiding == nil else { return }
         unhiding = NotificationCenter.default.addObserver(
             forName: NSApplication.didUnhideNotification, object: nil, queue: .main
-        ) { _ in MainActor.assumeIsolated { putAway() } }
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.putAway() } }
     }
-    private static var unhiding: Any?
+    private var unhiding: Any?
 
     /// Whether a window is one kept off screen — for the bench.
-    static func isAway(_ window: NSWindow?) -> Bool { away.contains { $0 === window } }
+    func isAway(_ window: NSWindow?) -> Bool { away.contains { $0 === window } }
 
     /// Every browser window there is now goes off screen, kept as it is.
     /// Asked as the app finishes launching and as each window is dressed,
@@ -892,7 +901,7 @@ enum Browsers {
     /// screen while they are kept away — the app shown again after ⌘H, or
     /// SwiftUI bringing its window forward after all — since only
     /// bringBack is meant to bring them. One in the Dock stays there.
-    static func putAway() {
+    func putAway() {
         guard keptAway else { return }
         for window in NSApp.windows where isBrowserWindow(window) && !window.isMiniaturized
             && (!isAway(window) || window.isVisible) {
@@ -903,17 +912,17 @@ enum Browsers {
 
     /// A browser's window, or SwiftUI's own before ContentView has tied it to
     /// its browser: known then by the name its frame is kept under.
-    static func isBrowserWindow(_ window: NSWindow) -> Bool {
+    func isBrowserWindow(_ window: NSWindow) -> Bool {
         guard window.contentView != nil, !(window is NSPanel), LittleWindow.owning(window) == nil else { return false }
         if let browser = browser(for: window) { return !browser.isPopup && !browser.tucked }
-        return window.frameAutosaveName == sceneID
+        return window.frameAutosaveName == Self.sceneID
     }
 
     /// The windows kept away, back on screen all together, with any of last
     /// time's not brought back yet, the one in front key. True if there were
     /// any to bring.
     @discardableResult
-    static func bringBack() -> Bool {
+    func bringBack() -> Bool {
         guard keptAway else { return false }
         keptAway = false
         let windows = away
@@ -933,7 +942,7 @@ enum Browsers {
     /// first, never in front, or ⌘Tab would bring the app back with none.
     /// Never while it is hidden: a window ordered in shows it, a hidden
     /// probe's too.
-    static func hideAgain() {
+    func hideAgain() {
         keptAway = false
         for window in away { window.orderBack(nil) }
         away = []
@@ -942,11 +951,11 @@ enum Browsers {
 
     /// An extension unloaded, turned off or removed: the popup windows it
     /// opened go with it.
-    static func closePopups(of id: String, in browsers: [Browser]) {
+    func closePopups(of id: String, in browsers: [Browser]) {
         for browser in browsers where browser.extensionPopup == id { browser.window?.close() }
     }
 
-    private static func comeForward() {
+    private func comeForward() {
         // Never a test run's: a probe started hidden stays off every screen.
         guard !Store.testing else { return }
         if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
@@ -960,9 +969,9 @@ enum Browsers {
     /// closed while others stay open goes, tabs and all, and ⇧⌘T can bring
     /// it back.
     /// The app is quitting: windows closing are not windows closed.
-    static var quitting = false
+    var quitting = false
 
-    static func closing(_ window: NSWindow) {
+    func closing(_ window: NSWindow) {
         guard !quitting, let browser = browser(for: window) else { return }
         browser.cancelFileImport()
         browser.cancelDisplay()
@@ -1007,7 +1016,7 @@ enum Browsers {
         retire(browser)
     }
 
-    private static func retire(_ browser: Browser, remembered: Bool = true) {
+    private func retire(_ browser: Browser, remembered: Bool = true) {
         let wasPrimary = browser === primary
         // Its profile's session files: to another window of the profile, or
         // kept as they are for the next one (see Profiles.swift).
@@ -1038,12 +1047,12 @@ enum Browsers {
         browser.closeAll()
         ContentView.forget(browser)
         frames[ObjectIdentifier(browser)] = nil
-        if Front.shared.browser === browser {
+        if focus.browser === browser {
             // A regular window, never a private one or a popup: what comes
             // to the front next takes new pages and links from other apps.
-            Front.shared.set(Browsers.nextFront(in: all))
+            focus.set(Browsers.nextFront(in: all))
         }
-        if browser.inScene { SceneSlot.shared.refresh() }
+        if browser.inScene { scene.refresh() }
         if owned, let heir = all.first(where: { $0.profileID == browser.profileID && $0.regularWindow }) { heir.takeFiles() }
         if wasPrimary, let next = primary { next.becomePrimary() }
         save(now: true)
@@ -1051,7 +1060,7 @@ enum Browsers {
 
     /// A window gone with its profile (see Profiles.delete): closed, its
     /// tabs not kept for ⇧⌘T.
-    static func discard(_ browser: Browser) {
+    func discard(_ browser: Browser) {
         // The one on screen of a merged window: another of it takes its place.
         if !browser.tucked, let heir = OneWindow.siblings(of: browser).first(where: \.tucked) {
             bring(heir, over: browser)
@@ -1067,10 +1076,10 @@ enum Browsers {
 
     /// ⇧⌘T, when the last thing closed was a window rather than a tab: the
     /// window comes back where it was, with its tabs, asleep until looked at.
-    static func reopenWindow() -> Bool {
+    func reopenWindow() -> Bool {
         guard let last = closed.popLast() else { return false }
         ClosedWindows.take(last.record.id)
-        let browser = Browser(record: last.record)
+        let browser = makeWindow(record: last.record)
         open(browser, frame: last.record.rect)
         // The windows that were tucked behind it, back behind it.
         if OneWindow.on, let merge = last.record.merge {
@@ -1078,12 +1087,12 @@ enum Browsers {
             while let sibling = closed.last, sibling.record.merge == merge {
                 closed.removeLast()
                 ClosedWindows.take(sibling.record.id)
-                let tucked = Browser(record: sibling.record)
+                let tucked = makeWindow(record: sibling.record)
                 tucked.mergeID = merge
                 tucked.tucked = true
                 open(tucked, frame: browser.window?.frame ?? sibling.record.rect)
             }
-            OneWindow.tidy()
+            OneWindow.tidy(in: self)
         }
         save()
         return true
@@ -1092,7 +1101,7 @@ enum Browsers {
     /// Closed windows of `spaces` closed since `cutoff` (nil: all of them),
     /// gone with the history: ⇧⌘T no longer brings back a window whose pages
     /// were cleared (#749).
-    static func forgetClosed(spaces: Set<UUID>, since cutoff: Date?) {
+    func forgetClosed(spaces: Set<UUID>, since cutoff: Date?) {
         closed.removeAll { window in
             spaces.contains(window.record.space) && (cutoff.map { window.at >= $0 } ?? true)
         }
@@ -1100,13 +1109,13 @@ enum Browsers {
 
     /// When the newest closed window was closed, to weigh against the newest
     /// closed tab.
-    static var lastClosedAt: Date? { closed.last?.at }
+    var lastClosedAt: Date? { closed.last?.at }
 
     // MARK: - saving
 
     /// A window's state as a record: frame, space, and — for any but the
     /// oldest, or when it is going away — its rows.
-    static func record(of browser: Browser, rows: Bool, keeping: Bool = false) -> WindowRecord {
+    func record(of browser: Browser, rows: Bool, keeping: Bool = false) -> WindowRecord {
         var record = browser.record
         record.sharedPinOwner = browser.prefs.reusesSharedPins
             ? browser.spaceMotion.sharedPinOwner : nil
@@ -1121,14 +1130,13 @@ enum Browsers {
         return record
     }
 
-    private static var file: URL { Store.file("windows.json") }
 
     /// The windows that are written down, oldest first: popups never come back.
-    static var saved: [Browser] { all.filter { $0.regularWindow } }
+    var saved: [Browser] { all.filter { $0.regularWindow } }
 
     /// windows.json: the oldest window's frame and space first, then every
     /// other window whole.
-    static func save(now: Bool = false) {
+    func save(now: Bool = false) {
         guard let primary else { return }
         var records = [record(of: primary, rows: false)]
         records[0].rows = [:]
@@ -1137,10 +1145,8 @@ enum Browsers {
         // as they were written, not dropped. They come back once the first
         // window is on screen, and a launch for a small window can end
         // before one ever is.
-        if !restored { records = carried(records, over: read()) }
-        // Frozen before it goes to the Disk queue.
-        let snapshot = records
-        Disk.write(file, now: now) { try? JSONEncoder().encode(snapshot) }
+        if !restored { records = Self.carried(records, over: read()) }
+        self.records.write(records, now)
     }
 
     /// The windows open, then last time's that aren't among them: each
@@ -1153,31 +1159,23 @@ enum Browsers {
     }
 
     /// Soon, not now: a window being dragged moves many times a second.
-    static func saveSoon() {
+    func saveSoon() {
         guard !saving else { return }
         saving = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            saving = false
-            save()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.saving = false
+            self?.save()
         }
     }
-    private static var saving = false
+    private var saving = false
 
-    static func read() -> [WindowRecord] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
-        if let records = try? JSONDecoder().decode([WindowRecord].self, from: data) { return records }
-        // Every other window's tabs are in this file: set aside and the
-        // newest copy that reads brought back (idea 1458), never written
-        // over with none.
-        let kept = Store.recover(file) { (try? JSONDecoder().decode([WindowRecord].self, from: $0)) != nil }
-        return kept.flatMap { try? JSONDecoder().decode([WindowRecord].self, from: $0) } ?? []
-    }
+    func read() -> [WindowRecord] { records.read() }
 
     /// Filter both stores before any window opens (see Session.startFresh).
     /// The oldest window of each profile owns its session files; its rows
     /// in windows.json only fill in missing files, never overwrite them.
-    static func startFresh(spaces: [Space]) {
-        let settings = Store.settings
+    func startFresh(spaces: [Space]) {
+        let settings = application.defaults
         let sessions = Session.startFresh(spaces: spaces.map(\.id), mirroring: settings.bool(forKey: "tabs.mirror"))
         let records = read()
         guard records.count > 1, let first = records.first else { return }
@@ -1223,19 +1221,19 @@ enum Browsers {
         }
         kept.insert(first.id)
         let snapshot = filtered.filter { kept.contains($0.id) }
-        Disk.write(file, now: true) { try? JSONEncoder().encode(snapshot) }
+        self.records.write(snapshot, true)
     }
 
     /// At launch, once the first window is up.
-    static func restoreOnce() {
+    func restoreOnce() {
         guard !restored else { return }
         restored = true
         restore()
     }
-    private static var restored = false
+    private var restored = false
 
     /// At launch: the other windows there were, each as it was left.
-    static func restore() {
+    func restore() {
         let records = read()
         guard records.count > 1 else { return }
         // Merged windows come back merged (see OneWindow.swift): the one
@@ -1243,7 +1241,7 @@ enum Browsers {
         let merging = OneWindow.on
         if merging, let primary { primary.mergeID = records[0].merge }
         for record in records.dropFirst() {
-            let browser = Browser(record: record)
+            let browser = makeWindow(record: record)
             if merging, let merge = record.merge {
                 browser.mergeID = merge
                 browser.tucked = record.tucked == true
@@ -1258,42 +1256,43 @@ enum Browsers {
            let head = OneWindow.siblings(of: primary).first(where: { !$0.tucked }) {
             bring(head, over: primary)
         }
-        if merging { OneWindow.tidy() }
+        if merging { OneWindow.tidy(in: self) }
         // The first window in front, as the app opens; not while they are
         // kept away. Of a merged window, the one on screen.
-        DispatchQueue.main.async {
-            guard !keptAway, let primary else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !keptAway, let primary else { return }
             (OneWindow.head(of: primary) ?? primary).window?.makeKeyAndOrderFront(nil)
         }
     }
 
     /// Quitting: every window written, now.
-    static func flush() {
+    func flush() {
         for browser in all { browser.flushSession() }
         save(now: true)
         // A visit or an icon from the last second or so, still waiting to be
         // written.
         Profiles.flushHistories()
         Spaces.flushHistories()
-        Favicons.shared.flush()
+        application.web.icons.flush()
     }
 
     /// The window has moved or changed size.
-    static func watchFrames() {
+    func watchFrames() {
         guard watching.isEmpty else { return }
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
+                    guard let self else { return }
                     let window = note.object as? NSWindow
-                    guard let browser = browser(for: window) else { return }
-                    saveSoon()
+                    guard let browser = self.browser(for: window) else { return }
+                    self.saveSoon()
                     // A live resize (a split's divider dragged) fits once it ends.
                     // Animated zoom/Fill emits rapid didResize notifications; coalesce fitTucked.
                     if name == NSWindow.didResizeNotification, window?.inLiveResize == false {
-                        fitTuckedTicket += 1
-                        let ticket = fitTuckedTicket
+                        self.fitTuckedTicket += 1
+                        let ticket = self.fitTuckedTicket
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak browser] in
-                            guard ticket == fitTuckedTicket, let browser, browser.window?.inLiveResize == false else { return }
+                            guard ticket == self.fitTuckedTicket, let browser, browser.window?.inLiveResize == false else { return }
                             OneWindow.fitTucked(around: browser)
                         }
                     }
@@ -1304,30 +1303,33 @@ enum Browsers {
         // and again once a live resize of it ends; once out of it, back at
         // their own.
         for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didEndLiveResizeNotification] {
-            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
-                    fitTuckedTicket += 1
-                    guard let browser = browser(for: note.object as? NSWindow) else { return }
+                    guard let self else { return }
+                    self.fitTuckedTicket += 1
+                    guard let browser = self.browser(for: note.object as? NSWindow) else { return }
                     OneWindow.fitTucked(around: browser)
                 }
             })
         }
-        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
+        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                fitTuckedTicket += 1
-                guard let browser = browser(for: note.object as? NSWindow) else { return }
+                guard let self else { return }
+                self.fitTuckedTicket += 1
+                guard let browser = self.browser(for: note.object as? NSWindow) else { return }
                 OneWindow.unfitTucked(around: browser)
             }
         })
-        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
+                guard let self else { return }
                 guard let window = note.object as? NSWindow else { return }
-                closing(window)
+                self.closing(window)
             }
         })
     }
-    nonisolated(unsafe) private static var watching: [Any] = []
-    @MainActor private static var fitTuckedTicket = 0
+    private var watching: [Any] = []
+    private var fitTuckedTicket = 0
 }
 
 extension Browser {

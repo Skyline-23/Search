@@ -69,7 +69,7 @@ extension Browser {
         // private one: ⌘T never leaves two empty tabs.
         let emptyInFront = active.flatMap { isIdleBlank($0) ? $0 : nil }
         let tab = newShyTab()
-        let holder = tabs.contains { $0.id == tab.id } ? self : Browsers.holding(tab)
+        let holder = tabs.contains { $0.id == tab.id } ? self : windows.holding(tab)
         if let emptyInFront, holder === self, emptyInFront.id != tab.id { close(emptyInFront) }
         if !words.isEmpty, let holder {
             holder.typed = words

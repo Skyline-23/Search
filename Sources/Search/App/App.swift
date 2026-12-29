@@ -18,7 +18,7 @@ enum Start {
 
 struct SearchApp: App {
     /// The window in front's browser, for the menus (see Windows.swift).
-    @StateObject private var front = Front.shared
+    @StateObject private var front = Shared.windows.focus
     /// Your own keys (Settings › Shortcuts): the menus are drawn again when
     /// one changes, and show it.
     @ObservedObject private var shortcuts = ShortcutStore.shared
@@ -32,7 +32,7 @@ struct SearchApp: App {
     @NSApplicationDelegateAdaptor(Links.self) private var links
 
     /// What the menus act on: the window in front's browser.
-    private var browser: Browser { front.browser ?? SceneSlot.shared.browser }
+    private var browser: Browser { front.browser ?? Shared.windows.scene.browser }
 
     private var markdownTab: Tab? {
         guard !browser.peekInFront, let tab = browser.active, tab.markdown != nil else { return nil }
@@ -70,7 +70,7 @@ struct SearchApp: App {
         // Settings › General › Start with a fresh window: the files are cut
         // down before any window reads its row from them.
         if Store.settings.bool(forKey: Preferences.freshKey) {
-            Browsers.startFresh(spaces: Spaces.read())
+            Shared.windows.startFresh(spaces: Spaces.read())
         }
     }
 
@@ -86,7 +86,7 @@ struct SearchApp: App {
         // real window came back at. The other windows' frames are in
         // windows.json (see Windows.swift).
         Window("Search", id: Browsers.sceneID) {
-            SceneRoot(slot: SceneSlot.shared)
+            SceneRoot(slot: Shared.windows.scene)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 780)
@@ -102,7 +102,7 @@ struct SearchApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 // Another window, with tabs of its own (see Windows.swift).
-                Button("New Window") { Browsers.newWindow() }
+                Button("New Window") { Shared.windows.newWindow() }
                     .shortcut("file.newWindow")
                 // The profiles, once there is more than one (see Profiles.swift):
                 // each one's window, brought forward or opened.
@@ -110,7 +110,7 @@ struct SearchApp: App {
                     Menu("Profile") {
                         ForEach(profiles.list) { profile in
                             Button(profile.id == browser.profileID ? "\(profile.name) ✓" : profile.name) {
-                                Browsers.open(profile: profile.id)
+                                Shared.windows.open(profile: profile.id)
                             }
                         }
                         Divider()
@@ -700,7 +700,7 @@ private struct QuitAndHelp: Commands {
             Button("Search Website") { Links.openWebsite() }
             // For now, until the iPhone beta opens (IPhoneAsk.swift).
             if iphoneAsk {
-                Button(IPhoneAsk.menuTitle) { Browsers.frontBrowser.iphoneAsking = true }
+                Button(IPhoneAsk.menuTitle) { Shared.windows.frontBrowser.iphoneAsking = true }
             }
         }
     }
@@ -1643,7 +1643,7 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
                 if ours(note) != nil {
-                    Browsers.becameKey(browser)
+                    Shared.windows.becameKey(browser)
                     browser.windowReturned()
                 }
             }
@@ -1677,7 +1677,7 @@ struct ContentView: View {
                     browser.fullScreen = false
                     FullScreenReveal.of(window, browser: browser).leaving()
                     // The column's picture is full screen's alone (ColumnCarry).
-                    Browsers.slot(of: window).map(ColumnCarry.cancel(in:))
+                    Shared.windows.slot(of: window).map(ColumnCarry.cancel(in:))
                 }
             }
             // And as it is once there, or back: a way in that macOS gave up
@@ -1728,7 +1728,7 @@ struct ContentView: View {
             // Addresses from other apps have somewhere to go from here on.
             Links.hand(to: browser)
             BookmarkMenu.shared.start(for: browser)
-            Browsers.watchFrames()
+            Shared.windows.watchFrames()
         }
     }
 
@@ -1749,7 +1749,7 @@ struct ContentView: View {
             guard browser.active?.page == nil, let web = browser.active?.built, let window = web.window else { return }
             // Not in a window a trade gave the other browser (Browsers.rehost):
             // its keys are that one's. Any other, WebKit's full screen too, still.
-            if Browsers.tradedAway(window, from: browser) { return }
+            if Shared.windows.tradedAway(window, from: browser) { return }
             if let responder = window.firstResponder as? NSView,
                responder === web || responder.isDescendant(of: web) { return }
             window.makeFirstResponder(web)
@@ -1937,7 +1937,7 @@ struct ContentView: View {
         // nothing there: dressed for it a tucked one, it went out of sight.
         // Asked of the window rather than of browser.window, which can still
         // be a closed window's when SwiftUI brings its own back anew.
-        if Browsers.tradedAway(window, from: browser) { return }
+        if Shared.windows.tradedAway(window, from: browser) { return }
         held.window = window
         dress(window)
         if let tab = browser.active { WindowTitle.set(tab, in: window) }
@@ -1952,7 +1952,7 @@ struct ContentView: View {
         browser.window = window
         // Off screen at once, while a link's small window keeps the browser's
         // windows away (see Browsers.keepAway).
-        Browsers.putAway()
+        Shared.windows.putAway()
         // Tucked behind another profile's window before it had one: SwiftUI's
         // window, whose browser a relaunch tucks (Browsers.restore runs as
         // the scene appears, before this) when another profile was on screen
@@ -2200,9 +2200,9 @@ struct ContentView: View {
     /// The browser whose monitor takes a popup window's keys: the window in
     /// front that isn't a popup, or else the first that still listens.
     private static var popupKeys: Browser? {
-        let front = Browsers.frontBrowser
+        let front = Shared.windows.frontBrowser
         if monitors[ObjectIdentifier(front)] != nil { return front }
-        return Browsers.all.first { monitors[ObjectIdentifier($0)] != nil }
+        return Shared.windows.all.first { monitors[ObjectIdentifier($0)] != nil }
     }
 
     static func forget(_ browser: Browser) {
@@ -2229,14 +2229,14 @@ struct ContentView: View {
 
     /// Whether a key is this window's to act on.
     private func mine(_ event: NSEvent) -> Bool {
-        if let window = event.window, let owner = Browsers.browser(for: window) {
+        if let window = event.window, let owner = Shared.windows.browser(for: window) {
             // Popup hosts have no ContentView monitor of their own: a window
             // behind takes their keys. Not `acting`, which is the popup
             // itself once it has opened in front (#1146), so no monitor took
             // them and Escape left its camera question up.
             return owner.isPopup ? ContentView.popupKeys === browser : window === ownWindow
         }
-        return Browsers.acting === browser
+        return Shared.windows.acting === browser
     }
 
     /// The page a key goes to, if it fills the screen: one WebKit has in its
@@ -2245,7 +2245,7 @@ struct ContentView: View {
     private static func pageFillingScreen(_ event: NSEvent) -> PageView? {
         guard let page = event.window?.firstResponder as? PageView else { return nil }
         let fills = page.fullscreenState != .notInFullscreen
-            || Browsers.all.contains { $0.tabs.contains { $0.immersed && $0.built === page } }
+            || Shared.windows.all.contains { $0.tabs.contains { $0.immersed && $0.built === page } }
         return fills ? page : nil
     }
 
@@ -2469,7 +2469,7 @@ struct ContentView: View {
         // A popup window: ⌘W closes it, not a tab of the
         // window menus act on. New tabs return to its browser; Escape
         // dismisses its permission question.
-        if let popup = Browsers.browser(for: event.window), popup.isPopup {
+        if let popup = Shared.windows.browser(for: event.window), popup.isPopup {
             if popup.websitePopup, let combo = KeyCombo(event: event) {
                 if combo == ShortcutStore.shared.key(for: "file.newTab") { popup.newTabByHand(); return true }
                 if combo == ShortcutStore.shared.key(for: "file.newPrivateTab") { popup.newShyTab(); return true }
@@ -3050,7 +3050,7 @@ struct SceneRoot: View {
         Slot(slot: slot)
             .ignoresSafeArea()
             .frame(minWidth: 640, minHeight: 420)
-            .onAppear { Browsers.restoreOnce() }
+            .onAppear { Shared.windows.restoreOnce() }
     }
 
     /// A view of its own around the one slot: SwiftUI making its window

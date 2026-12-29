@@ -148,15 +148,15 @@ final class LaunchDraftTests: XCTestCase {
     /// The field over other apps, raised with a private page in front in
     /// Search, then with a regular one.
     func testTheFieldFromAnyAppKeepsNoPrivateWordsForARegularPage() {
-        let prefs = Shared.prefs, launcher = Launcher.shared, front = Front.shared.browser
+        let prefs = Shared.prefs, launcher = Launcher.shared, front = Shared.windows.focus.browser
         let was = (prefs.launcher, prefs.bench)
         prefs.launcher = true
         // Its panel and key left alone, as the bench has them.
         prefs.bench = true
-        Front.shared.set(browser)
+        Shared.windows.focus.set(browser)
         defer {
             launcher.dismiss(keeping: false)
-            Front.shared.set(front)
+            Shared.windows.focus.set(front)
             (prefs.launcher, prefs.bench) = was
         }
         let secret = page("secret", shy: true), regular = page("regular")

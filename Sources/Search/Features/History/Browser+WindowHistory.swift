@@ -69,7 +69,7 @@ extension Browser {
     func clearBrowsingData() {
         // Open the clearing controls in the same browser that hosts History for a private window or site pop-up (see show(_:)).
         if privateWindow {
-            Browsers.regularWindow(profile: profileID, foreground: true).clearBrowsingData()
+            windows.regularWindow(profile: profileID, foreground: true).clearBrowsingData()
             return
         }
         if websitePopup {
@@ -153,10 +153,10 @@ extension Browser {
             archive.clear(since: cutoff)
             // And so are the tabs and windows you closed (#749): this
             // profile's windows, another profile being another browser.
-            for browser in Browsers.all where browser.profileID == profileID {
+            for browser in windows.all where browser.profileID == profileID {
                 browser.forgetClosed(since: cutoff)
             }
-            Browsers.forgetClosed(spaces: Set(all), since: cutoff)
+            windows.forgetClosed(spaces: Set(all), since: cutoff)
             ClosedWindows.forgetClosed(spaces: Set(all), since: cutoff)
         }
         if let cutoff {

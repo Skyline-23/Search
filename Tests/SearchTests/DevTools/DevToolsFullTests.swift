@@ -296,10 +296,10 @@ final class DevToolsFullTests: XCTestCase {
         let previous = packages.primaryID
         packages.primaryID = "full"
         defer { packages.primaryID = previous }
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         defer {
             tab = nil
-            Browsers.discard(browser)
+            Shared.windows.discard(browser)
         }
 
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

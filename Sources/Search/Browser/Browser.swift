@@ -95,6 +95,7 @@ final class Browser: NSObject, ObservableObject {
     /// Everything there is to set. Held here so the whole window redraws when
     /// one of them changes.
     let prefs: Preferences
+    let windows: Browsers
     let defaults: UserDefaults
     let profileStores: ProfileDependencies
     let webServices: WebServices
@@ -137,7 +138,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var folded = false {
         didSet {
             if !folded { columnMotion.held = false }
-            if folded != oldValue, !isPopup { Browsers.saveSoon() }
+            if folded != oldValue, !isPopup { windows.saveSoon() }
         }
     }
     /// The window's pins left out of its column and its strip: a window of
@@ -146,7 +147,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var pinless = false {
         didSet {
             guard pinless != oldValue, !isPopup else { return }
-            Browsers.saveSoon()
+            windows.saveSoon()
             leaveHiddenPin()
         }
     }
@@ -616,6 +617,7 @@ final class Browser: NSObject, ObservableObject {
         findSession = FindSession(page: dependencies.pageFind)
         typing = FieldState(worker: dependencies.addressWorker)
         credentials = CredentialSession(settings: dependencies.defaults)
+        windows = dependencies.windows
         defaults = dependencies.defaults
         signIn = dependencies.signIn
         passwordList = PasswordList(library: dependencies.signIn.library)
@@ -631,7 +633,7 @@ final class Browser: NSObject, ObservableObject {
         super.init()
         // A pop-up never owns a session file. Among ordinary windows it
         // belongs to the oldest one in the profile.
-        usesFiles = regularWindow && (record == nil || !Browsers.all.contains {
+        usesFiles = regularWindow && (record == nil || !windows.all.contains {
             $0.profileID == stores.id && $0.usesFiles && !$0.isPopup
         })
         dependencies.launch.open(self)

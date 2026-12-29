@@ -133,7 +133,7 @@ final class DevToolsPackages: ObservableObject {
             for (id, plugin) in loaded where id != primary?.offer.id {
                 for web in views where plugin.isOpen(webView: web) { close(plugin, on: web) }
             }
-            for browser in Browsers.all { browser.objectWillChange.send() }
+            for browser in Shared.windows.all { browser.objectWillChange.send() }
         }
     }
 
@@ -155,9 +155,9 @@ final class DevToolsPackages: ObservableObject {
                 }
             } else {
                 // The package takes the page: Web Inspector's windows go.
-                Browser.closeWebInspectors()
+                Browser.closeWebInspectors(in: Shared.windows.all)
             }
-            for browser in Browsers.all { browser.objectWillChange.send() }
+            for browser in Shared.windows.all { browser.objectWillChange.send() }
         }
     }
 
@@ -219,7 +219,7 @@ final class DevToolsPackages: ObservableObject {
         scanned = nil
         objectWillChange.send()
         // The View menu is drawn from the windows: they say it changed.
-        for browser in Browsers.all { browser.objectWillChange.send() }
+        for browser in Shared.windows.all { browser.objectWillChange.send() }
     }
 
     /// Every package to list: offered, installed, or both.
@@ -367,7 +367,7 @@ final class DevToolsPackages: ObservableObject {
 
     func tab(for web: WKWebView) -> Tab? {
         if let tab = tabs[ObjectIdentifier(web)]?.tab, tab.built === web { return tab }
-        return Browsers.all.lazy.compactMap { $0.anyTab(for: web) }.first
+        return Shared.windows.all.lazy.compactMap { $0.anyTab(for: web) }.first
     }
 
     /// Tests only: a package taken as loaded and primary, without one
@@ -724,7 +724,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
 
     func openURL(_ url: URL) {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-        _ = Browsers.front?.open(url, foreground: true)
+        _ = Shared.windows.front?.open(url, foreground: true)
     }
 
     /// A store of the package's own, beside Search's settings and never in

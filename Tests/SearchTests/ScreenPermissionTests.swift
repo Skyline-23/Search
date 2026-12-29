@@ -201,11 +201,11 @@ final class ScreenPermissionTests: XCTestCase {
         let (browser, tab, frame) = try await fixture()
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         browser.window = window
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         defer { browser.closeAll(); browser.window = nil }
         var replies: [Int] = []
         ask(browser, tab, frame) { replies.append($0) }
-        Browsers.closing(window)
+        Shared.windows.closing(window)
         XCTAssertTrue(browser.shut)
         XCTAssertTrue(browser.tabs.contains { $0 === tab })
         XCTAssertEqual(replies, [0])
@@ -398,8 +398,8 @@ final class ScreenPermissionTests: XCTestCase {
     func testChangingSettingCancelsVisibleRequestInAnotherWindow() async throws {
         let (first, _, _) = try await fixture()
         let (second, tab, frame) = try await fixture()
-        Browsers.register(first)
-        Browsers.register(second)
+        Shared.windows.register(first)
+        Shared.windows.register(second)
         defer { first.forgetCaptureChoices(); first.closeAll(); second.closeAll() }
         var replies: [WKPermissionDecision] = []
         second.askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .camera) { replies.append($0) }
@@ -413,8 +413,8 @@ final class ScreenPermissionTests: XCTestCase {
     func testRefusingCameraCancelsOtherWindowsCombinedPrompt() async throws {
         let (first, firstTab, firstFrame) = try await fixture()
         let (second, secondTab, secondFrame) = try await fixture()
-        Browsers.register(first)
-        Browsers.register(second)
+        Shared.windows.register(first)
+        Shared.windows.register(second)
         defer { first.forgetCaptureChoices(); first.closeAll(); second.closeAll() }
         var combined: [WKPermissionDecision] = []
         var camera: [WKPermissionDecision] = []
@@ -446,8 +446,8 @@ final class ScreenPermissionTests: XCTestCase {
     func testNotificationAnswerInvalidatesQueuedRequest() async throws {
         let (first, firstTab, firstFrame) = try await fixture()
         let (second, secondTab, secondFrame) = try await fixture()
-        Browsers.register(first)
-        Browsers.register(second)
+        Shared.windows.register(first)
+        Shared.windows.register(second)
         defer { first.forgetCaptureChoices(); first.closeAll(); second.closeAll() }
         first.prefs.siteNotifications = true
         second.prefs.siteNotifications = true
@@ -468,8 +468,8 @@ final class ScreenPermissionTests: XCTestCase {
     func testLocationAnswerCancelsOtherVisiblePrompt() async throws {
         let (first, firstTab, firstFrame) = try await fixture()
         let (second, secondTab, secondFrame) = try await fixture()
-        Browsers.register(first)
-        Browsers.register(second)
+        Shared.windows.register(first)
+        Shared.windows.register(second)
         defer { first.forgetCaptureChoices(); first.closeAll(); second.closeAll() }
         var other: [WKPermissionDecision] = []
         first.askedForLocation(firstTab.web, origin: firstFrame.securityOrigin, frame: firstFrame) { _ in }

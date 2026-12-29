@@ -857,7 +857,7 @@ struct SettingsPanel: View {
             // Which profile goes up, with more than one (idea 1330): only
             // Personal's tabs, pins and bookmarks reach the iPhone.
             let summary = icloud.summary(otherwise: item.detail)
-            let front = Browsers.front.flatMap { $0.isPopup ? nil : $0 }
+            let front = Shared.windows.front.flatMap { $0.isPopup ? nil : $0 }
             let line = icloud.on && icloud.available
                 ? ICloudSync.profileLine(several: Profiles.shared.several,
                                          name: Profiles.shared.profile(Profile.personalID).name,
@@ -1065,7 +1065,7 @@ struct SettingsPanel: View {
                         get: { prefs.tabsLayout },
                         set: { layout in
                             if layout == prefs.tabsLayout {
-                                Browser.showTabs(sideHides: prefs.sideHides, sidebar: prefs.sidebar)
+                                browser.showTabs(sideHides: prefs.sideHides, sidebar: prefs.sidebar)
                             }
                             withAnimation(Motion.glide) { prefs.tabsLayout = layout }
                         }

@@ -106,15 +106,15 @@ final class GroundedMenuTests: XCTestCase {
         let nsB = offscreenWindow()
         windowA.window = nsA
         windowB.window = nsB
-        Browsers.register(windowA)
-        Browsers.register(windowB)
+        Shared.windows.register(windowA)
+        Shared.windows.register(windowB)
 
         defer {
             windowA.land(covering: false)
             windowA.unpicture()
             MeetPiPWindow.all.forEach { $0.close() }
-            Browsers.closing(nsA)
-            Browsers.closing(nsB)
+            Shared.windows.closing(nsA)
+            Shared.windows.closing(nsB)
             nsA.close()
             nsB.close()
             Float.benchAway = away

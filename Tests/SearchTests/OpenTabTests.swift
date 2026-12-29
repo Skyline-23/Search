@@ -271,16 +271,16 @@ final class OpenTabTests: XCTestCase {
         withWindow { browser in
             let prefs = browser.prefs
             let saved = (prefs.launcher, prefs.launcherLittle)
-            let previous = Front.shared.browser
+            let previous = Shared.windows.focus.browser
             let launcher = Launcher()
             defer {
                 launcher.dismiss(keeping: false)
                 (prefs.launcher, prefs.launcherLittle) = saved
-                Front.shared.set(previous)
+                Shared.windows.focus.set(previous)
             }
             prefs.launcher = true
             prefs.launcherLittle = false
-            Front.shared.set(browser)
+            Shared.windows.focus.set(browser)
             let tab = browser.newTab()
             tab.restore(url: address("https://example.com/doc#a"), title: "Doc")
             browser.newTab()
@@ -308,14 +308,14 @@ final class OpenTabTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         let prefs = browser.prefs
         let saved = (prefs.linksFindTabs, prefs.littleLinks, prefs.asksSpaceForLinks, prefs.privateTabsInSeparateWindow)
         defer {
             browser.closeAll()
             // An empty session, so the next window doesn't open these again.
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
-            Browsers.discard(browser)
+            Shared.windows.discard(browser)
             browser.window = nil
             (prefs.linksFindTabs, prefs.littleLinks, prefs.asksSpaceForLinks, prefs.privateTabsInSeparateWindow) = saved
         }

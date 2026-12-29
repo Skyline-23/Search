@@ -22,10 +22,10 @@ final class OneWindowSwipeTests: XCTestCase {
         motion = Motion.testReduceMotion
         // A profile switch can open a Personal window as well as the
         // two being exercised. Run last, after the profiles are removed.
-        let existing = Set(Browsers.all.map(ObjectIdentifier.init))
+        let existing = Set(Shared.windows.all.map(ObjectIdentifier.init))
         addTeardownBlock {
-            for browser in Browsers.all where !existing.contains(ObjectIdentifier(browser)) {
-                Browsers.discard(browser)
+            for browser in Shared.windows.all where !existing.contains(ObjectIdentifier(browser)) {
+                Shared.windows.discard(browser)
             }
         }
         Motion.testReduceMotion = false
@@ -57,12 +57,12 @@ final class OneWindowSwipeTests: XCTestCase {
         SpaceSwipe.glidesHidden = true
         let window = Browser(record: WindowRecord(space: first.home))
         window.tucked = true
-        Browsers.open(window, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        Shared.windows.open(window, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         return (window, next)
     }
 
     private func windows(of profile: Profile) -> [Browser] {
-        Browsers.all.filter { $0.profileID == profile.id }
+        Shared.windows.all.filter { $0.profileID == profile.id }
     }
 
     /// Drawn past the last space, the other profile's rows were carried into

@@ -136,7 +136,7 @@ final class LinkChooserPanel: ObservableObject {
     private func listSpaces() {
         rows = Self.allRows
         marked = LinkChooser.preselected(site: site, rows: rows, memory: Shared.prefs.linkChoices,
-                                         front: Browsers.frontBrowser.spaceID)
+                                         front: Shared.windows.frontBrowser.spaceID)
     }
 
     /// A row for every space of every profile, in the Spaces menu's order.
@@ -172,7 +172,7 @@ final class LinkChooserPanel: ObservableObject {
         putAway()
         guard let batch, !batch.opened else { return }
         if handingBack, batch.forward, NSApp.isActive { Self.handBack(to: batch.pid) }
-        if batch.hidden, alone, Browsers.keptAway, !NSApp.isHidden { Browsers.hideAgain() }
+        if batch.hidden, alone, Shared.windows.keptAway, !NSApp.isHidden { Shared.windows.hideAgain() }
     }
 
     /// The app the links came from in front again: while it runs, an app

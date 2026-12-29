@@ -1602,7 +1602,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(inspectorChrome, forKey: "inspector.chrome")
             guard inspectorChrome != oldValue else { return }
-            Browser.coatOpenInspectors()
+            Browser.coatOpenInspectors(in: Shared.windows.all)
         }
     }
 
@@ -1612,7 +1612,7 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(inspectorDark, forKey: "inspector.dark")
             guard inspectorDark != oldValue else { return }
-            Browser.coatOpenInspectors()
+            Browser.coatOpenInspectors(in: Shared.windows.all)
         }
     }
 
@@ -2168,7 +2168,7 @@ final class Preferences: ObservableObject {
     @Published var profilesInOneWindow: Bool {
         didSet {
             store.set(profilesInOneWindow, forKey: "profiles.oneWindow")
-            if oldValue, !profilesInOneWindow { Browsers.unmerge() }
+            if oldValue, !profilesInOneWindow { Shared.windows.unmerge() }
         }
     }
     /// Named, collapsible sections in the sidebar.

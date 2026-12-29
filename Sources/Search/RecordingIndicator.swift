@@ -54,7 +54,7 @@ final class RecordingIndicator: ObservableObject {
         let kept = dismissed.filter { id, what in lines.contains { $0.id == id && $0.what == what } }
         if kept != dismissed { dismissed = kept }
         let capturing = Set(pages.map(ObjectIdentifier.init))
-        for browser in Browsers.all {
+        for browser in Shared.windows.all {
             for tab in browser.tabs {
                 let now = tab.built.map { capturing.contains(ObjectIdentifier($0)) } ?? false
                 if tab.recording != now { tab.recording = now }

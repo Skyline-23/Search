@@ -73,7 +73,7 @@ final class ClearRecentlyClosedTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         browser.leaveFiles()
         browser.closeAll()
         browser.record.rows = [:]

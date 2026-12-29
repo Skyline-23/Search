@@ -36,7 +36,7 @@ extension Browser {
         // The private window holds private tabs alone: an extension's page,
         // which is never one, opens in a regular window of the profile.
         if privateWindow, Browser.extensionHost(of: url) != nil {
-            return Browsers.regularWindow(profile: profileID, foreground: foreground).open(url, foreground: foreground, atEnd: atEnd)
+            return windows.regularWindow(profile: profileID, foreground: foreground).open(url, foreground: foreground, atEnd: atEnd)
         }
         let page = Browser.extensionConfiguration(for: url, profileID: profileID)
         // A new tab is in this window's space, with its sign-ins — not the
@@ -101,7 +101,7 @@ extension Browser {
         // profile's regular window instead, and the private tab stays as it
         // is, on its page, in its own store.
         if page != nil, Browser.extensionPageGoesToRegularWindow(privateWindow: privateWindow) {
-            Browsers.regularWindow(profile: profileID, foreground: true).open(url, foreground: true)
+            windows.regularWindow(profile: profileID, foreground: true).open(url, foreground: true)
             return
         }
         let fresh = Tab(shy: tab.shy, bench: tab.bench, configuration: page ?? websiteConfiguration(for: tab))
@@ -307,12 +307,12 @@ extension Browser {
     /// bookmarks bar's Open in New Window and Open All in New Window.
     func openInNewWindow(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        let fresh = Browser(record: WindowRecord(space: spaceID))
+        let fresh = windows.makeWindow(record: WindowRecord(space: spaceID))
         for (index, url) in urls.enumerated() {
             fresh.open(url, foreground: index == 0, atEnd: true, mayWait: true)
         }
         for blank in fresh.tabs where blank.isBlank && !blank.bench { fresh.close(blank) }
-        Browsers.open(fresh, frame: nil)
+        windows.open(fresh, frame: nil)
     }
 
     /// A page in a new tab, paired with the one on screen as a tab's Open in
@@ -393,7 +393,7 @@ extension Browser {
     /// otherwise this window's row, as it always did.
     private func withPrivateTabDestination<Result>(_ add: (Browser) -> Result) -> Result {
         if !privateWindow && prefs.privateTabsInSeparateWindow {
-            return Browsers.privateWindow(profile: profileID, add)
+            return windows.privateWindow(profile: profileID, add)
         }
         return add(websitePopup ? tabDestination : self)
     }

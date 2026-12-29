@@ -293,7 +293,7 @@ final class MediaKeys: NSObject, WKScriptMessageHandler {
             }
             // The video scrolled out of sight, or back (see ScrolledPast.swift).
             if frame.isMainFrame, let past = (body as? [String: Any])?["past"] as? Bool {
-                Browsers.all.first { $0.visibleTabIDs.contains(tab.id) }?.scrolled(tab, past: past)
+                Shared.windows.all.first { $0.visibleTabIDs.contains(tab.id) }?.scrolled(tab, past: past)
                 return
             }
             guard !frame.isMainFrame else { return }

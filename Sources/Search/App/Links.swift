@@ -19,7 +19,7 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Addresses that arrived first.
     private static var waiting: [URL] = []
     /// The window in front's, or the first one's, once there is one.
-    @MainActor static var window: NSWindow? { Browsers.front?.window ?? Browsers.primary?.window }
+    @MainActor static var window: NSWindow? { Shared.windows.front?.window ?? Shared.windows.primary?.window }
     /// Whether the window has been asked for on a link's behalf (summon).
     private static var summoned = false
     /// Whether the app has finished launching: a link that comes before
@@ -74,7 +74,7 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Quitting closes every window on the way out; that isn't a window
     /// closed for good, whose tabs would go (see Browsers.closing).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard MainActor.assumeIsolated({ Tab.reviewMarkdownChanges(in: Browsers.all.flatMap(\.tabsWithMarkdownDrafts)) }) else {
+        guard MainActor.assumeIsolated({ Tab.reviewMarkdownChanges(in: Shared.windows.all.flatMap(\.tabsWithMarkdownDrafts)) }) else {
             MainActor.assumeIsolated { Updater.shared.cancelRelaunch() }
             return .terminateCancel
         }
@@ -96,7 +96,7 @@ final class Links: NSObject, NSApplicationDelegate {
             }
             // Only once the quit goes ahead: while it waits on an import,
             // a window closed is closed for good.
-            MainActor.assumeIsolated { Browsers.quitting = true }
+            MainActor.assumeIsolated { Shared.windows.quitting = true }
             return .terminateNow
         }
         if !terminationPending {
@@ -127,7 +127,7 @@ final class Links: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         // Every window, and windows.json (see Windows.swift).
-        Browsers.flush()
+        Shared.windows.flush()
         // And the bookmarks or downloads list saved a moment ago, still on
         // their way to the disk.
         Disk.drain()
@@ -200,10 +200,10 @@ final class Links: NSObject, NSApplicationDelegate {
         // here, before the first is drawn, once more a turn later, and as
         // each is dressed. Open, with their tabs, and written down as they
         // were, until one is wanted (see Browsers.keepAway).
-        MainActor.assumeIsolated { PerfLog.mark("didFinishLaunching"); Browsers.putAway() }
+        MainActor.assumeIsolated { PerfLog.mark("didFinishLaunching"); Shared.windows.putAway() }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                Browsers.putAway()
+                Shared.windows.putAway()
                 Links.launched = true
                 LinkChooserPanel.shared.launched()
             }
@@ -339,7 +339,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // (`open -n` of a second probe) can reach it as a reopen, and nothing
         // is brought back, made or brought forward for it.
         guard !Store.testing else { return false }
-        if Browsers.reopening(anyShown: flag) { Browsers.reopen(anyShown: flag) }
+        if Shared.windows.reopening(anyShown: flag) { Shared.windows.reopen(anyShown: flag) }
         return true
     }
 
@@ -361,13 +361,13 @@ final class Links: NSObject, NSApplicationDelegate {
     }
 
     @objc private func newWindow() {
-        MainActor.assumeIsolated { Browsers.newWindow() }
+        MainActor.assumeIsolated { Shared.windows.newWindow() }
     }
 
     /// As ⇧⌘N: into the window in front, the closed one brought back first.
     @objc private func newPrivateTab() {
         MainActor.assumeIsolated {
-            Browsers.frontBrowser.newShyTab()
+            Shared.windows.frontBrowser.newShyTab()
             NSApp.activate(ignoringOtherApps: true)
         }
     }
@@ -420,7 +420,7 @@ final class Links: NSObject, NSApplicationDelegate {
     @MainActor
     @discardableResult
     static func land(_ url: URL) -> Browser {
-        let front = Browsers.ensureWindow()
+        let front = Shared.windows.ensureWindow()
         let browser = front.routed(url) ?? front
         // Sent to a space, by a rule or as everything else: the tab that has
         // it there, once the window shows that space (goToOpen looks only in
@@ -443,12 +443,12 @@ final class Links: NSObject, NSApplicationDelegate {
     static func open(_ url: URL, in space: UUID, little: Bool) -> Bool {
         if little {
             guard let profile = Spaces.known[space]?.profileID else { return false }
-            let front = Browsers.frontBrowser
-            let browser = front.profileID == profile ? front : Browsers.outOfSight(profile: profile)
+            let front = Shared.windows.frontBrowser
+            let browser = front.profileID == profile ? front : Shared.windows.outOfSight(profile: profile)
             LittleWindow.show(url, for: browser, space: space)
             return true
         }
-        guard let browser = Browsers.window(showing: space) else { return false }
+        guard let browser = Shared.windows.window(showing: space) else { return false }
         arrive(url, in: browser)
         comeForward()
         return true
@@ -609,7 +609,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // The browser's windows stay behind the app it came over (idea 1834).
         if !Store.testing { StayBehind.smallWindowComing() }
         // The space and sign-ins of the window in front, on screen or not.
-        let browser = asked.flatMap { !$0.isPopup ? $0 : nil } ?? Browsers.frontBrowser
+        let browser = asked.flatMap { !$0.isPopup ? $0 : nil } ?? Shared.windows.frontBrowser
         LittleWindow.show(url, for: browser)
     }
 
@@ -621,8 +621,8 @@ final class Links: NSObject, NSApplicationDelegate {
     @MainActor
     private static func keepWindowsAway() {
         guard !launched || cameWhileHidden else { return }
-        Browsers.keepAway()
-        Browsers.putAway()
+        Shared.windows.keepAway()
+        Shared.windows.putAway()
     }
 
     /// Reuse a small window only when external links are allowed there.
@@ -640,13 +640,13 @@ final class Links: NSObject, NSApplicationDelegate {
             little.front()
             return true
         }
-        let windows = [Browsers.front].compactMap { $0 } + Browsers.all.reversed()
+        let windows = [Shared.windows.front].compactMap { $0 } + Shared.windows.all.reversed()
         let space = SpaceRoutes.space(forOutside: url)?.id
         for browser in windows where browser.isOpen && (space == nil || browser.spaceID == space) {
             guard let tab = browser.openTab(for: url, markdown: markdown) else { continue }
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.
-            Browsers.bringBack()
+            Shared.windows.bringBack()
             tab.goToSection(of: url)
             browser.bringForward(tab.id)
             comeForward()
@@ -677,13 +677,13 @@ final class Links: NSObject, NSApplicationDelegate {
         let windows = NSApp.windows
         let action = Browsers.launchRecovery(
             plain: plain,
-            keptAway: Browsers.keptAway,
+            keptAway: Shared.windows.keptAway,
             hidden: NSApp.isHidden,
             testing: Store.testing,
             hasLittle: !LittleWindow.all.isEmpty,
-            hasBrowserWindow: !Browsers.browserWindows(in: windows).isEmpty,
-            hasShownBrowserWindow: Browsers.hasShownBrowserWindow(in: windows),
-            everShown: Browsers.everShown
+            hasBrowserWindow: !Shared.windows.browserWindows(in: windows).isEmpty,
+            hasShownBrowserWindow: Shared.windows.hasShownBrowserWindow(in: windows),
+            everShown: Shared.windows.everShown
         )
         switch action {
         case .none:
@@ -701,7 +701,7 @@ final class Links: NSObject, NSApplicationDelegate {
                 }
             }
         case .front:
-            _ = Browsers.frontLaunchWindow()
+            _ = Shared.windows.frontLaunchWindow()
         }
     }
 

@@ -8,14 +8,15 @@ extension Browser {
         // Otherwise as it was left: folded with ⌘S when the window was last
         // open, it is folded again (idea 738). The first window's line is
         // the first in windows.json; another's, or a new one's, is its record.
+        let prior = record ?? (websitePopup ? nil : windows.read().first)
         if !folded, !websitePopup {
-            folded = (record ?? Browsers.read().first)?.folded == true
+            folded = prior?.folded == true
         }
         // Pins left out as they were, the same way (see Pinless.swift).
         // Set before its rows are read, so a pin in front there is left
         // for a tab the window shows (see the end of init).
         if !websitePopup, !privateWindow {
-            pinless = (record ?? Browsers.read().first)?.pinless == true
+            pinless = prior?.pinless == true
         }
 
         observeWindow()
@@ -62,7 +63,7 @@ extension Browser {
             // can't say who holds the shared pages: one with its own sign-ins.
             if sharesPinPages(in: spaceID) {
                 spaceMotion.sharedPinOwner = spaceID
-            } else if let owner = (record ?? Browsers.read().first)?.sharedPinOwner,
+            } else if let owner = prior?.sharedPinOwner,
                       spaces.contains(where: { $0.id == owner }), sharesPinPages(in: owner) {
                 spaceMotion.sharedPinOwner = owner
             }

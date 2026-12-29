@@ -118,9 +118,9 @@ extension Browser {
         // A private page's pop-up, with private tabs in a window of their own:
         // its tabs go there, never in among your regular ones.
         if active?.shy == true, prefs.privateTabsInSeparateWindow {
-            return Browsers.privateWindow(profile: profileID) { $0 }
+            return windows.privateWindow(profile: profileID) { $0 }
         }
-        let destination = Browsers.ensureWindow()
+        let destination = windows.ensureWindow()
         destination.switchSpace(to: spaceID)
         return destination
     }

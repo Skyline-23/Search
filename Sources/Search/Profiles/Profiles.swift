@@ -220,12 +220,12 @@ final class Profiles: ObservableObject {
         guard id != Profile.personalID, list.contains(where: { $0.id == id }) else { return }
         // Never left without a window: one of Personal's first, if no other
         // profile has one open.
-        if Browsers.all.contains(where: { $0.profileID == id && $0.isOpen }),
-           !Browsers.all.contains(where: { $0.profileID != id && $0.isOpen && !$0.isPopup }) {
-            Browsers.open(profile: Profile.personalID)
+        if Shared.windows.all.contains(where: { $0.profileID == id && $0.isOpen }),
+           !Shared.windows.all.contains(where: { $0.profileID != id && $0.isOpen && !$0.isPopup }) {
+            Shared.windows.open(profile: Profile.personalID)
         }
-        for browser in Browsers.all where browser.profileID == id { Browsers.discard(browser) }
-        OneWindow.tidy()
+        for browser in Shared.windows.all where browser.profileID == id { Shared.windows.discard(browser) }
+        OneWindow.tidy(in: Shared.windows)
         SidePanelPages.shared.forgetKept()
         let all = Spaces.read()
         let gone = all.filter { $0.profileID == id }
@@ -269,7 +269,7 @@ extension Profiles {
     static func go(index: Int, from browser: Browser) {
         let list = shared.list
         guard shared.several, list.indices.contains(index), list[index].id != browser.profileID else { return }
-        Browsers.open(profile: list[index].id)
+        browser.windows.open(profile: list[index].id)
     }
 
     /// Next Profile and Previous Profile: the one after or before this
@@ -288,7 +288,7 @@ extension Browsers {
     /// With profiles in one window, the profile's window takes the place of
     /// the one in front instead (see OneWindow.swift).
     @discardableResult
-    static func open(profile id: UUID) -> Browser {
+    func open(profile id: UUID) -> Browser {
         if OneWindow.on, let here = front, here.isOpen, here.regularWindow, here.profileID != id {
             return join(profile: id, from: here)
         }
@@ -296,14 +296,14 @@ extension Browsers {
             show(open)
             return open
         }
-        let browser = Browser(record: WindowRecord(space: lastSpace(profile: id)))
+        let browser = makeWindow(record: WindowRecord(space: lastSpace(profile: id)))
         open(browser, frame: nil)
         return browser
     }
 
     /// The space a profile's window was last in, or its home.
-    static func lastSpace(profile id: UUID) -> UUID {
-        Store.settings.string(forKey: "space.current.\(id.uuidString)").flatMap(UUID.init)
+    func lastSpace(profile id: UUID) -> UUID {
+        application.defaults.string(forKey: "space.current.\(id.uuidString)").flatMap(UUID.init)
             .flatMap { last in Spaces.read(profile: id).first { $0.id == last }?.id }
             ?? Profiles.shared.profile(id).home
     }
@@ -372,7 +372,7 @@ enum ProfileMenu {
         let current = browser.profileID
         for profile in Profiles.shared.list {
             items.append(item(profile.name, checked: profile.id == current) {
-                if profile.id != current { Browsers.open(profile: profile.id) }
+                if profile.id != current { browser.windows.open(profile: profile.id) }
             })
         }
         items.append(.separator())
@@ -404,7 +404,7 @@ enum ProfileMenu {
                     : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
                  placeholder: "Work", confirm: "Create") { name in
             let made = Profiles.shared.add(named: name)
-            Browsers.open(profile: made.id)
+            Shared.windows.open(profile: made.id)
         }
     }
 }
@@ -513,7 +513,7 @@ struct ProfilesSettings: View {
                             Profiles.shared.move(profile.id, by: step)
                         }
                     }
-                    if !current { Pill("Open") { Browsers.open(profile: profile.id) } }
+                    if !current { Pill("Open") { Shared.windows.open(profile: profile.id) } }
                     Pill("Rename…") {
                         Ask.name("Rename Profile", placeholder: profile.name, initial: profile.name, confirm: "Rename") {
                             Profiles.shared.rename(profile.id, to: $0)

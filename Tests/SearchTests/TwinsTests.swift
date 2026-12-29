@@ -295,8 +295,8 @@ final class TwinsTests: XCTestCase {
         let one = Browser(record: WindowRecord())
         let two = Browser(record: WindowRecord())
         // Windows the others can see; closed, they are retired, and seen no more.
-        Browsers.register(one)
-        Browsers.register(two)
+        Shared.windows.register(one)
+        Shared.windows.register(two)
         defer {
             one.closeAll()
             two.closeAll()

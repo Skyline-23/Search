@@ -142,8 +142,8 @@ final class LittleWindowFrameTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         browser.window = window
-        Browsers.register(browser)
-        defer { Browsers.discard(browser); browser.window = nil }
+        Shared.windows.register(browser)
+        defer { Shared.windows.discard(browser); browser.window = nil }
 
         let prefs = browser.prefs
         let saved = (prefs.linksFindTabs, prefs.littleLinks, prefs.asksSpaceForLinks)

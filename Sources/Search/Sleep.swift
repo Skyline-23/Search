@@ -329,7 +329,7 @@ extension Browser {
         // One the site sized is a window of its own, with a browser of its
         // own: nothing here has it on screen, and asleep, this page left it
         // with no opener to hand the answer to.
-        if Browsers.all.contains(where: { $0.websitePopup && !$0.shut && $0.tabs.contains { $0.opener == tab.id } }) {
+        if windows.all.contains(where: { $0.websitePopup && !$0.shut && $0.tabs.contains { $0.opener == tab.id } }) {
             return "its pop-up window is open"
         }
         return nil

@@ -25,6 +25,7 @@ struct AutomationServices {
 
 @MainActor
 struct WindowDependencies {
+    let windows: Browsers
     let shown: UUID
     let profile: ProfileDependencies
     let preferences: Preferences
@@ -42,18 +43,25 @@ struct WindowDependencies {
 }
 
 extension AppDependencies {
-    func window(for record: WindowRecord?) -> WindowDependencies {
+    func window(for record: WindowRecord?, in windows: Browsers) -> WindowDependencies {
         let shown = record?.space ?? lastSpace()
-        return WindowDependencies(shown: shown, profile: profile(shown), preferences: preferences,
+        return WindowDependencies(windows: windows, shown: shown, profile: profile(shown), preferences: preferences,
                                   defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
                                   automation: automation, signIn: signIn(), addressWorker: makeAddressWorker(),
                                   pageFind: makePageFind(), otherDevices: otherDevices, launch: launch)
     }
 }
 
+extension Browsers {
+    func makeWindow(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) -> Browser {
+        Browser(record: record, websitePopup: websitePopup, privateWindow: privateWindow,
+                dependencies: application.window(for: record, in: self))
+    }
+}
+
 extension Browser {
     convenience init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
         self.init(record: record, websitePopup: websitePopup, privateWindow: privateWindow,
-                  dependencies: AppDependencies.live.window(for: record))
+                  dependencies: Shared.windows.application.window(for: record, in: Shared.windows))
     }
 }

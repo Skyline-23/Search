@@ -27,7 +27,7 @@ final class PopupOpenerSleepTests: XCTestCase {
     }
 
     override func tearDown() {
-        for window in windows { Browsers.closing(window) }
+        for window in windows { Shared.windows.closing(window) }
         others = []
         windows = []
         browser.parked = [:]
@@ -63,14 +63,14 @@ final class PopupOpenerSleepTests: XCTestCase {
                               styleMask: [.titled, .closable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         other.window = window
-        Browsers.register(other)
+        Shared.windows.register(other)
         others.append(other)
         windows.append(window)
         return other
     }
 
     private func close(_ other: Browser) throws {
-        Browsers.closing(try XCTUnwrap(other.window))
+        Shared.windows.closing(try XCTUnwrap(other.window))
         others.removeAll { $0 === other }
     }
 

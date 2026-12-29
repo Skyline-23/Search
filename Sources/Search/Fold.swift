@@ -167,8 +167,8 @@ extension Browser {
     /// back: pressed by mistake, as Save is in other browsers, ⌘S left a
     /// window with no tabs and no buttons, launch after launch (#2835).
     private func sayFolded() {
-        guard !isPopup, !Store.settings.bool(forKey: "fold.told") else { return }
-        Store.settings.set(true, forKey: "fold.told")
+        guard !isPopup, !defaults.bool(forKey: "fold.told") else { return }
+        defaults.set(true, forKey: "fold.told")
         let way = ShortcutStore.shared.key(for: "view.fold")?.display
             ?? "View › " + Browser.foldTitle(sidebar: prefs.sidebar, folded: true, shrinks: false, icons: false)
         announce((prefs.sidebar ? "Sidebar" : "Tab bar") + " hidden. \(way) brings it back", seconds: 4)
@@ -177,9 +177,9 @@ extension Browser {
     /// The layout already on, picked again in Settings › Appearance › Tabs:
     /// tabs put away with ⌘S come out, as whoever looks for them there
     /// expects. Not those Settings keeps out of sight.
-    static func showTabs(sideHides: Bool, sidebar: Bool) {
+    func showTabs(sideHides: Bool, sidebar: Bool) {
         guard !(sidebar && sideHides) else { return }
-        for browser in Browsers.all where browser.folded { browser.toggleFold() }
+        for browser in windows.all where browser.folded { browser.toggleFold() }
     }
 
     /// `change`, which brings the column out (`out`) or puts it away, on
@@ -889,7 +889,7 @@ struct Fold: View {
         .background(WindowSetup { window in
             // Not a window a trade (Browsers.rehost) has given the other
             // browser since: its buttons and pointer are that one's.
-            if Browsers.tradedAway(window, from: browser) { return }
+            if browser.windows.tradedAway(window, from: browser) { return }
             window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask.contains(.fullScreen)
             pointer.window = window
             watch()

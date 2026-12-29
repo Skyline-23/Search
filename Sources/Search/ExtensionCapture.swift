@@ -282,10 +282,10 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// never in a test run.
     private func bringForward(_ web: WKWebView) async {
         guard !Store.testing else { return }
-        for browser in Browsers.all {
+        for browser in Shared.windows.all {
             guard let tab = browser.tab(for: web) else { continue }
             browser.select(tab)
-            Browsers.show(browser)
+            Shared.windows.show(browser)
             break
         }
         for _ in 0..<20 {

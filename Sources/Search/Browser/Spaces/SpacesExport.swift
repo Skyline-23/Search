@@ -89,7 +89,7 @@ enum SpacesExport {
     /// first so the rows read are the ones on screen.
     @MainActor
     static func gather() -> Bundle {
-        let windows = Browsers.saved
+        let windows = Shared.windows.saved
         for browser in windows { browser.writeSession(now: true) }
         // Each window's rows; a space no window holds, from its session file.
         var rows: [String: [Session.Shape]] = [:]

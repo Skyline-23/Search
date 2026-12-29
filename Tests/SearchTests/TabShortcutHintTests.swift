@@ -124,10 +124,10 @@ final class TabShortcutHintTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
-        let previousFront = Front.shared.browser
-        Front.shared.set(browser)
+        let previousFront = Shared.windows.focus.browser
+        Shared.windows.focus.set(browser)
         defer {
-            Front.shared.set(previousFront)
+            Shared.windows.focus.set(previousFront)
             ContentView.forget(browser)
             window.contentView = nil
             window.close()

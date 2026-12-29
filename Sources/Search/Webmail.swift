@@ -253,11 +253,11 @@ extension Browser {
         if Store.testing { Mail.seen.append("page: " + compose.absoluteString) }
         // Nor in the private window: in the regular window you were last in.
         if privateWindow {
-            Browsers.regularWindow(profile: profileID, foreground: true).open(compose, foreground: true)
+            windows.regularWindow(profile: profileID, foreground: true).open(compose, foreground: true)
             return
         }
         if websitePopup {
-            Browsers.ensureWindow().openCompose(compose, beside: nil)
+            windows.ensureWindow().openCompose(compose, beside: nil)
             return
         }
         open(compose, foreground: true, from: source?.shy == true ? nil : source, link: true)

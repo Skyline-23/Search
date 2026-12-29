@@ -41,7 +41,7 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
 
     func windowShouldClose(_ window: NSWindow) -> Bool {
         guard inner?.windowShouldClose?(window) ?? true else { return false }
-        guard let browser = Browsers.browser(for: window) else { return true }
+        guard let browser = Shared.windows.browser(for: window) else { return true }
         return Tab.reviewMarkdownChanges(in: ([browser] + OneWindow.siblings(of: browser)).flatMap(\.tabsWithMarkdownDrafts))
     }
 }

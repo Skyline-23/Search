@@ -2474,7 +2474,7 @@ struct TabMenu: View {
                 .disabled(browser.pickedSplit == nil)
         }
         // Into a window already open, as Move to Window lists them.
-        let others = Browsers.all.filter { other in
+        let others = Shared.windows.all.filter { other in
             other.isOpen && picked.allSatisfy { browser.acceptsMove(of: $0, to: other) }
         }
         if !others.isEmpty, picked.allSatisfy({ $0.pin == nil && !$0.bench }) {
@@ -2664,7 +2664,7 @@ struct TabMenu: View {
         if tab.pin == nil, !tab.bench {
             // Another window, or a new one (see Browser.moveToWindow). Never
             // out of the private window (see acceptsMove).
-            let others = Browsers.all.filter { $0.isOpen && browser.acceptsMove(of: tab, to: $0) }
+            let others = Shared.windows.all.filter { $0.isOpen && browser.acceptsMove(of: tab, to: $0) }
             if browser.privateWindow {
                 EmptyView()
             } else if others.isEmpty {
@@ -2753,7 +2753,7 @@ struct TabMenu: View {
         // ⌘⇧T, and the History menu's Recently Closed, where few think to
         // look for it: here too, where tabs are closed.
         Button(browser.reopenTitle) { browser.reopen() }
-            .disabled(browser.ghosts.isEmpty && Browsers.lastClosedAt == nil)
+            .disabled(browser.ghosts.isEmpty && Shared.windows.lastClosedAt == nil)
     }
 }
 

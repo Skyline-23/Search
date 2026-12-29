@@ -50,7 +50,7 @@ enum TestWorld {
             // A clean windows.json, and last launch's windows brought back —
             // none — so saving writes the windows open and nothing more.
             try? FileManager.default.removeItem(at: Store.file("windows.json"))
-            Browsers.restoreOnce()
+            Shared.windows.restoreOnce()
         }
         XCTestObservationCenter.shared.addTestObserver(Cleanup.shared)
         sweepEarlierRuns()

@@ -121,7 +121,7 @@ enum StayBehind {
         // hand after that is left where it was brought.
         if last { self.pending = nil }
         let windows = NSApp.orderedWindows.filter {
-            $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace && Browsers.isBrowserWindow($0)
+            $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace && Shared.windows.isBrowserWindow($0)
                 && !$0.styleMask.contains(.fullScreen)
         }
         // Back first, so each lands just under the app's window above the

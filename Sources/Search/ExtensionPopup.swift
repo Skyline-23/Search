@@ -125,7 +125,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         self.popover = popover
         extensionID = context.uniqueIdentifier
         button = anchor != nil && owner.isOwnButton(anchor, for: context.uniqueIdentifier) ? anchor : nil
-        let targetBrowser = browser ?? anchor?.window.flatMap(Browsers.browser(for:))
+        let targetBrowser = browser ?? anchor?.window.flatMap(Shared.windows.browser(for:))
         let page = PopupPage(web: web, browser: targetBrowser)
         self.page = page
         owner.controller.didOpenTab(page)

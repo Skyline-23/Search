@@ -149,14 +149,14 @@ enum SpaceRoutes {
     /// one in front first; otherwise `source`, or a window of the space's
     /// profile, switched to it. Nil if it couldn't be.
     @MainActor static func window(for space: Space, from source: Browser) -> Browser? {
-        let windows = ([Browsers.front].compactMap { $0 } + Browsers.all.reversed()).filter { $0.isOpen && $0.regularWindow }
+        let windows = ([Shared.windows.front].compactMap { $0 } + Shared.windows.all.reversed()).filter { $0.isOpen && $0.regularWindow }
         if let shown = windows.first(where: { $0.spaceID == space.id }) { return shown }
-        let window = space.profileID == source.profileID ? source : Browsers.open(profile: space.profileID)
+        let window = space.profileID == source.profileID ? source : Shared.windows.open(profile: space.profileID)
         guard window.prefs.usesSpaces else { return nil }
         window.switchSpace(to: space.id)
         // With profiles in one window, the switch can bring that profile's
         // window into this one's place (see OneWindow.swift).
-        return ([window] + Browsers.all.reversed()).first { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }
+        return ([window] + Shared.windows.all.reversed()).first { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }
     }
 
     /// The spaces a rule can name, with the profile's name before each once
@@ -187,7 +187,7 @@ extension Browser {
             ?? LittleWindow.holding(source.id)?.chosenSpace ?? spaceID
         guard space.id != here, let target = SpaceRoutes.window(for: space, from: self) else { return false }
         target.open(url, foreground: true)
-        if target !== self { Browsers.show(target) }
+        if target !== self { windows.show(target) }
         return true
     }
 
@@ -204,12 +204,12 @@ extension Browser {
         // window, maybe at the chosen space itself (see Browsers.outOfSight).
         guard chosen != spaceID || tucked else { return false }
         let space = SpaceRoutes.space(for: url)?.id ?? chosen
-        guard let target = Browsers.window(showing: space) else {
+        guard let target = windows.window(showing: space) else {
             if Spaces.known[space] == nil { LinkChooserPanel.shared.ask(url, sender: nil) }
             return true
         }
         target.open(url, foreground: true)
-        if target !== self { Browsers.show(target) }
+        if target !== self { windows.show(target) }
         return true
     }
 }

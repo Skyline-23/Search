@@ -121,7 +121,7 @@ extension Browser {
     func goToPlayer(_ tab: Tab) {
         if merges, !(tabs + parkedTabs).contains(where: { $0.id == tab.id }),
            let owner = OneWindow.siblings(of: self).first(where: { ($0.tabs + $0.parkedTabs).contains { $0.id == tab.id } }) {
-            Browsers.bring(owner, over: self)
+            windows.bring(owner, over: self)
             owner.goToPlayer(tab)
             return
         }

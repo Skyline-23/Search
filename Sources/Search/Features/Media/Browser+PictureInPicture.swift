@@ -34,7 +34,7 @@ extension Browser {
         }
         guard prefs.floatsScrolled, !floater.showing, spaceFloat.pending == nil,
               window?.occlusionState.contains(.visible) == true, !Self.windowAway(window),
-              !Browsers.all.contains(where: { $0.hasPictureInPicture }) else { return }
+              !windows.all.contains(where: { $0.hasPictureInPicture }) else { return }
         picture(tab, quietly: true, scrolled: true)
     }
 
@@ -203,7 +203,7 @@ extension Browser {
         playback.liftedAway = false
         select(tab, floatPrevious: false)
         if scrolled { tab.built?.evaluateInSearch(ScrolledPast.toVideo) }
-        Browsers.show(self)
+        windows.show(self)
         // The system PiP button can be clicked while another app is active.
         // Bring Search forward the same way as the floating window's button.
         guard !Store.testing else { return }

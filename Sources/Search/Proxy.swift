@@ -444,7 +444,7 @@ final class BrowserProxy: ObservableObject {
         follow(holder, named: owner.installed.first { $0.id == holder }?.name,
                set: holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject,
                private: holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false,
-               in: owner.profile, say: { [weak owner] in (owner?.browser ?? Browsers.front)?.announce($0) },
+               in: owner.profile, say: { [weak owner] in (owner?.browser ?? Shared.windows.front)?.announce($0) },
                signIn: { [weak owner] challenge, holder in
                    await ExtensionProxyAuth.ask(challenge, controller: holder, in: owner)
                })
@@ -565,7 +565,7 @@ struct ProxySettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Line("Send everything through a proxy", draft.mode != .system ? note
-                 : proxy.names[BrowserProxy.owner(of: Browsers.front?.profileID ?? Profile.personalID)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
+                 : proxy.names[BrowserProxy.owner(of: Shared.windows.front?.profileID ?? Profile.personalID)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
                  ?? "Off: Search follows the Mac's own network settings.") {
                 Picker("Proxy", selection: $draft.mode) {
                     ForEach(ProxySettingsValue.Mode.allCases) { Text($0.title).tag($0) }

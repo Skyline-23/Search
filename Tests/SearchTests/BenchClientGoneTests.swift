@@ -16,8 +16,8 @@ final class BenchClientGoneTests: XCTestCase {
     func testAScriptGoneBeforeItsAnswerLeavesTheBenchRunning() throws {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
-        Browsers.register(browser)
-        defer { Browsers.discard(browser) }
+        Shared.windows.register(browser)
+        defer { Shared.windows.discard(browser) }
         Bench.shared.start(for: browser)
         defer { Bench.shared.stop() }
         XCTAssertTrue(Bench.shared.running)

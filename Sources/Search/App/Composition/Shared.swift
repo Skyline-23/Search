@@ -4,6 +4,9 @@
 /// what is drawn over them.
 @MainActor
 enum Shared {
+    /// The app delegate and SwiftUI scene share this instance. Accessing it
+    /// must not construct a scene or initialize every service at test startup.
+    static let windows = Browsers { .live }
     static let prefs = Preferences()
     static let curtain = Curtain()
     static let floater = Float()

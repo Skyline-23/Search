@@ -148,8 +148,8 @@ final class FloatUnseenTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         // Leaving the app floats only the front browser's video, and a test
         // run before this one may have left its own browser in front.
-        let front = Front.shared.browser
-        Front.shared.set(browser)
+        let front = Shared.windows.focus.browser
+        Shared.windows.focus.set(browser)
         let previous = (browser.prefs.floatStyle, browser.prefs.floatsAway)
         let away = Float.benchAway
         let hosts = Players.benchHosts
@@ -160,7 +160,7 @@ final class FloatUnseenTests: XCTestCase {
             Players.benchHosts = hosts
             browser.prefs.floatStyle = previous.0
             browser.prefs.floatsAway = previous.1
-            Front.shared.set(front)
+            Shared.windows.focus.set(front)
         }
         browser.prefs.floatStyle = style
         browser.prefs.floatsAway = true

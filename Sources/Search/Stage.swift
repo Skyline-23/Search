@@ -404,7 +404,7 @@ final class StageView: NSView {
     /// How the window gets its column back from a page that fills the screen
     /// (see Tab.immersed). The tests' too.
     var chromeBack: (WKWebView) -> Void = { web in
-        Browsers.all.lazy.flatMap(\.tabs).first { $0.built === web }?.immersed = false
+        Shared.windows.all.lazy.flatMap(\.tabs).first { $0.built === web }?.immersed = false
     }
 
     /// Settings › Keep the window in use during full screen. Its own property for the tests.
@@ -948,7 +948,7 @@ final class StageView: NSView {
     /// closed tab's page is no tab's: its placeholder stood for nothing, and
     /// stayed under every blank tab until Search was quit. The tests' too.
     var anyPageAway: () -> Bool = {
-        Browsers.all.contains {
+        Shared.windows.all.contains {
             $0.tabs.contains { tab in
                 guard let web = tab.built else { return false }
                 return !web.usesInWindowFullScreen && web.fullscreenState != .notInFullscreen

@@ -337,7 +337,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         ) { note in
             guard let window = note.object as? NSWindow else { return }
             MainActor.assumeIsolated {
-                if Browsers.isBrowserWindow(window) { browserWindowBecameKey() }
+                if Shared.windows.isBrowserWindow(window) { browserWindowBecameKey() }
             }
         })
     }
@@ -531,7 +531,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             // A Tab held down doesn't race through them.
             guard !event.isARepeat else { return true }
             if !switcher.active {
-                let browser = Browsers.front ?? self.browser
+                let browser = Shared.windows.front ?? self.browser
                 LittleWindow.planet = browser
                 switcher.partners = browser?.switcherPartners ?? [:]
             }
@@ -728,7 +728,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
 
     /// The space Open in names: the one chosen for it, or else the one
     /// keep() puts it in, the space on screen in the window in front.
-    var home: UUID? { chosenSpace ?? Browsers.frontBrowser.spaceID }
+    var home: UUID? { chosenSpace ?? Shared.windows.frontBrowser.spaceID }
 
     /// Open in another space, from the menu beside Open in: into a window
     /// showing that space, reopened there with its sign-ins when they
@@ -738,7 +738,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         guard space != home else { return keep() }
         guard Spaces.known[space] != nil else { return }
         let go = { [weak self] in
-            guard let self, !self.kept, let browser = Browsers.window(showing: space) else { return }
+            guard let self, !self.kept, let browser = Shared.windows.window(showing: space) else { return }
             self.keep(into: browser)
         }
         guard !tab.shy, tab.store !== Spaces.store(for: space) else { return go() }
@@ -774,8 +774,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// space, not the one on screen, so it keeps those sign-ins. Nil once
     /// that space is gone, and while spaces are off.
     private func destination() -> Browser? {
-        guard let chosenSpace else { return Browsers.ensureWindow() }
-        return Browsers.window(showing: chosenSpace)
+        guard let chosenSpace else { return Shared.windows.ensureWindow() }
+        return Shared.windows.window(showing: chosenSpace)
     }
 
     /// Its space gone, the page goes nowhere else: the panel asks again
@@ -855,7 +855,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         if !cascaded { rememberFrame() }
         // Quitting writes a lifted page back into the row (see
         // Browser.writeSession). Taking it off the list here would forget it.
-        if Browsers.quitting { return }
+        if Shared.windows.quitting { return }
         if LittleWindow.switcher.home == tab.id { LittleWindow.switcher.cancel() }
         tab.leave = nil
         let owner = browser
@@ -982,7 +982,7 @@ struct LittleView: View {
     /// What the tab that opened this one has on screen.
     private var opened: URL? {
         guard let id = tab.opener else { return nil }
-        return Browsers.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
+        return Shared.windows.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
     }
 }
 

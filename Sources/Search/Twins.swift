@@ -446,7 +446,7 @@ extension Browser {
 
     /// Every other window's tab for a twin.
     func twins(of id: UUID) -> [(browser: Browser, tab: Tab)] {
-        Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired }
+        windows.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired }
             .flatMap { browser in (browser.tabs + browser.parkedTabs).filter { $0.twinID == id }.map { (browser, $0) } }
     }
 
@@ -462,7 +462,7 @@ extension Browser {
         // no place on screen there (see Pinless.swift).
         guard prefs.movesLivePages, tab.pin != nil, !tab.shy, !hidesPins, let id = tab.pinID else { return [] }
         let space = spaceID
-        return Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired && !$0.hidesPins }
+        return windows.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired && !$0.hidesPins }
             .flatMap { browser in
                 (browser.spaceID == space ? browser.tabs : browser.parked[space]?.tabs ?? [])
                     .filter { $0.pin != nil && !$0.shy && $0.pinID == id }.map { (browser, $0) }

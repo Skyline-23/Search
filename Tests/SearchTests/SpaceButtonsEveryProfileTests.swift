@@ -39,14 +39,14 @@ final class SpaceButtonsEveryProfileTests: XCTestCase {
         let secret = Browser(record: WindowRecord(), privateWindow: true)
         var opened = [browser, secret]
         defer {
-            for one in opened where Browsers.all.contains(where: { $0 === one }) { Browsers.discard(one) }
+            for one in opened where Shared.windows.all.contains(where: { $0 === one }) { Shared.windows.discard(one) }
             (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons, Motion.testReduceMotion) = was
             Profiles.shared.delete(made.id)
         }
         (prefs.profilesInOneWindow, prefs.usesSpaces, prefs.spaceButtonsEveryProfile, prefs.spaceButtons) = (true, true, true, true)
         Motion.testReduceMotion = true
         browser.tucked = true
-        Browsers.open(browser, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+        Shared.windows.open(browser, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 
         XCTAssertGreaterThan(browser.buttonSpaces.count, browser.spaces.count)
         XCTAssertEqual(browser.buttonSpaces, browser.everySpace)

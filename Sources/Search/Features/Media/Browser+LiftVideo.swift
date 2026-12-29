@@ -12,7 +12,7 @@ extension Browser {
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
         select(tab, floatPrevious: false, taking: true)
-        Browsers.show(self)
+        windows.show(self)
         guard !Store.testing else { return }
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -293,7 +293,7 @@ extension Browser {
     /// with nobody to see it land.
     func land(covering: Bool = true) {
         // Another window's video: that window takes it back.
-        if floating == nil, let owner = Browsers.all.first(where: { $0 !== self && $0.floating != nil }) {
+        if floating == nil, let owner = windows.all.first(where: { $0 !== self && $0.floating != nil }) {
             return owner.land(covering: covering)
         }
         // The window closes whatever else is true. Tying that to the bookkeeping

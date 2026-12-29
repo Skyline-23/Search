@@ -1445,7 +1445,7 @@ extension Browser {
         Grounded.set(on, for: host)
         guard on else { return }
         let target = host.lowercased()
-        let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
+        let browsers = windows.all + (windows.all.contains { $0 === self } ? [] : [self])
         var same: Set<Tab.ID> = []
         for browser in browsers {
             let matches = Set((browser.tabs + browser.parkedTabs).filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id))

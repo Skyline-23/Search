@@ -43,8 +43,8 @@ enum ClosedWindows {
     @MainActor
     static func restore(_ id: UUID) {
         guard let entry = take(id) else { return }
-        let browser = Browser(record: entry.record)
-        Browsers.open(browser, frame: entry.record.rect)
+        let browser = Shared.windows.makeWindow(record: entry.record)
+        Shared.windows.open(browser, frame: entry.record.rect)
     }
 
     /// The store side of `restore(_:)`, with no window opened: out of

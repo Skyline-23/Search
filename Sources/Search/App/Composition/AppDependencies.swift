@@ -15,13 +15,14 @@ struct AppDependencies {
     var signIn: () -> SignInServices
     var makeAddressWorker: () -> any AddressSearching
     var makePageFind: () -> any PageFinding
-    let profile: (UUID) -> ProfileDependencies
-    let lastSpace: () -> UUID
+    var profile: (UUID) -> ProfileDependencies
+    var lastSpace: () -> UUID
     let otherDevices: (String) -> [Suggestion]
-    let launch: FirstWindow
+    var launch: FirstWindow
 
     static let live = AppDependencies(
-        preferences: Shared.prefs, defaults: Store.settings, curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
+        preferences: Shared.prefs, defaults: Store.settings,
+        curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
         web: WebServices(shield: .shared, portal: .shared, icons: .shared, appearance: .shared,
                          styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
                          contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in
@@ -93,9 +94,9 @@ struct AppDependencies {
         // An icon that arrives is looked for again by every tab showing
         // that site, in every window, not only the one that asked for it:
         // each puts on its own page's, or its nearest neighbour's.
-        window.webServices.icons.arrived = { site in
+        window.webServices.icons.arrived = { [weak windows = window.windows] site in
             let lower = site.lowercased()
-            for browser in Browsers.all {
+            for browser in windows?.all ?? [] {
                 for tab in browser.tabs + browser.parkedTabs {
                     guard let tabHost = tab.address.flatMap(Favicons.site) else { continue }
                     if tabHost == lower || tabHost == "www." + lower || lower == "www." + tabHost {

@@ -37,7 +37,7 @@ final class SidebarSplitDragTests: XCTestCase {
         TabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
-        for other in Browsers.all where !before.contains(ObjectIdentifier(other)) {
+        for other in Shared.windows.all where !before.contains(ObjectIdentifier(other)) {
             other.window?.close()
             other.closeAll()
         }
@@ -173,7 +173,7 @@ final class SidebarSplitDragTests: XCTestCase {
 
     /// The windows made since the test began.
     private func made() -> [Browser] {
-        Browsers.all.filter { !before.contains(ObjectIdentifier($0)) }
+        Shared.windows.all.filter { !before.contains(ObjectIdentifier($0)) }
     }
 
     /// The column and the page mid-carry, for looking at by eye: only when
@@ -207,7 +207,7 @@ final class SidebarSplitDragTests: XCTestCase {
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
-        before = Set(Browsers.all.map(ObjectIdentifier.init))
+        before = Set(Shared.windows.all.map(ObjectIdentifier.init))
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = true

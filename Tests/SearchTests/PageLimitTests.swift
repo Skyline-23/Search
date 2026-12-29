@@ -28,8 +28,8 @@ final class PageLimitTests: XCTestCase {
         keys.forEach(Store.settings.removeObject(forKey:))
         browser = Browser(record: WindowRecord())
         other = Browser(record: WindowRecord())
-        Browsers.register(browser)
-        Browsers.register(other)
+        Shared.windows.register(browser)
+        Shared.windows.register(other)
         browser.prefs.sleepsTabs = true
         browser.prefs.siteNotifications = true
         browser.prefs.keepsSitesAwake = false
@@ -44,7 +44,7 @@ final class PageLimitTests: XCTestCase {
         browser.prefs.awakeSites = []
         for window in [browser!, other!] {
             window.parked = [:]
-            Browsers.discard(window)
+            Shared.windows.discard(window)
         }
         browser = nil
         other = nil

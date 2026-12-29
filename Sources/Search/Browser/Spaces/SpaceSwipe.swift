@@ -142,11 +142,11 @@ final class SpaceSwipe {
     private func pressed(_ event: NSEvent) -> Bool {
         switch event.type {
         case .otherMouseDown where event.buttonNumber == 3:
-            return go(-1, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: true)
+            return go(-1, event) || Self.ownPageStep(Shared.windows.browser(for: window(of: event)), back: true)
         case .otherMouseDown where event.buttonNumber == 4:
-            return go(1, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: false)
+            return go(1, event) || Self.ownPageStep(Shared.windows.browser(for: window(of: event)), back: false)
         case .swipe where event.deltaX != 0:
-            return swiped(event.deltaX, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: event.deltaX > 0)
+            return swiped(event.deltaX, event) || Self.ownPageStep(Shared.windows.browser(for: window(of: event)), back: event.deltaX > 0)
         default: return false
         }
     }
@@ -190,7 +190,7 @@ final class SpaceSwipe {
 
     /// One space on (1) or back (-1), from a button or a swipe over the tabs.
     private func go(_ step: Int, _ event: NSEvent) -> Bool {
-        guard let browser = Browsers.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
+        guard let browser = Shared.windows.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
               !browser.spacesSpread,
               !browser.folded || browser.peeking, overTabs(event, in: browser), !overEditing(event) else { return false }
         self.browser = browser
@@ -249,7 +249,7 @@ final class SpaceSwipe {
         lastStep = step
         let arrived = {
             SpaceSwipe.switchProfile(browser, to: space, arriving: step)
-            guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
+            guard let next = browser.windows.front, next !== browser, next.spaceID == space else { return }
             self.browser = next
             // Drawn ready for the next stroke on from there.
             DispatchQueue.main.async { [weak next] in next?.lookBeyond() }
@@ -277,7 +277,7 @@ final class SpaceSwipe {
         withTransaction(still) {
             let window = browser.window
             browser.switchSpace(to: space, arriving: step)
-            let revealing = window.flatMap(Browsers.slot(of:))?.revealing == true
+            let revealing = window.flatMap(Shared.windows.slot(of:))?.revealing == true
             if !rowsStayOut(tucked: browser.tucked, revealing: revealing) { browser.spaceSwipe = 0 }
         }
     }
@@ -317,7 +317,7 @@ final class SpaceSwipe {
     /// same profile do.
     static func arrive(_ next: Browser) {
         guard next.spaceSwipe != 0 else { return }
-        let slot = next.window.flatMap(Browsers.slot(of:))
+        let slot = next.window.flatMap(next.windows.slot(of:))
         // Once the window's first frame with it is drawn: the glide's first
         // steps came after that frame's long work, and stood still through it.
         NextFrame.after(next.window?.contentView) {
@@ -528,7 +528,7 @@ final class SpaceSwipe {
     /// it holds more than it shows: given to the run's scroll view sideways
     /// (WheelSteps.sideways, idea 1702). True when it was.
     func turnsRun(_ event: NSEvent) -> Bool {
-        guard let window = window(of: event), let over = Browsers.browser(for: window) else { return false }
+        guard let window = window(of: event), let over = Shared.windows.browser(for: window) else { return false }
         let point = point(of: event)
         let run = over.topRun
         // The run's frame is SwiftUI's, from the window's top left.
@@ -594,7 +594,7 @@ final class SpaceSwipe {
         // The window the fingers are over, at the start of a gesture or a
         // turn of the wheel; the rest of a gesture stays with it.
         let wheeled = WheelSteps.isWheel(precise: event.hasPreciseScrollingDeltas, phase: event.phase, momentum: event.momentumPhase)
-        if event.phase == .began || wheeled, let over = Browsers.browser(for: window(of: event)) {
+        if event.phase == .began || wheeled, let over = Shared.windows.browser(for: window(of: event)) {
             browser = over
         }
         guard let browser, browser.showsSpaces, !browser.folded || browser.peeking else { return false }

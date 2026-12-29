@@ -130,8 +130,8 @@ extension Browser {
 
     /// Closes Web Inspector's own window on every tab where it is up, as
     /// when a developer tools package takes over the inspector keys.
-    static func closeWebInspectors() {
-        for browser in Browsers.all {
+    static func closeWebInspectors(in browsers: [Browser]) {
+        for browser in browsers {
             for tab in browser.tabs {
                 guard let web = tab.built, let inspector = Self.inspector(of: web),
                       Self.asks(inspector, "isVisible") else { continue }
@@ -142,8 +142,8 @@ extension Browser {
 
     /// A change of either switch, on every inspector already open. A tab
     /// with no page yet is left alone: asking for its page would build it.
-    static func coatOpenInspectors() {
-        for browser in Browsers.all { browser.coatInspectors() }
+    static func coatOpenInspectors(in browsers: [Browser]) {
+        for browser in browsers { browser.coatInspectors() }
     }
 
     private func coatInspectors() {

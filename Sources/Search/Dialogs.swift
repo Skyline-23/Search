@@ -196,7 +196,7 @@ extension Browser {
         // Calendar's reminder, held until you went to Calendar's tab. An
         // alert has no answer to give, so with a call in its process the
         // page goes on at once; its message is still shown as before.
-        let answered = Dialogs.stopsCall(process: WebProcess.id(of: webView), calls: Self.callProcesses)
+        let answered = Dialogs.stopsCall(process: WebProcess.id(of: webView), calls: callProcesses)
         if answered { completionHandler() }
         let done: () -> Void = answered ? {} : completionHandler
         if let tab = paneAsking(webView) {
@@ -212,8 +212,8 @@ extension Browser {
 
     /// The WebKit processes of the pages on a call (Tab.onCall), in every
     /// window: a page opened from another window's tab can share its process.
-    static var callProcesses: [pid_t] {
-        Browsers.all.flatMap { $0.tabs + $0.parkedTabs + [$0.peekTab].compactMap { $0 } }
+    private var callProcesses: [pid_t] {
+        windows.all.flatMap { $0.tabs + $0.parkedTabs + [$0.peekTab].compactMap { $0 } }
             .filter(\.onCall).compactMap { $0.built.flatMap(WebProcess.id) }
     }
 

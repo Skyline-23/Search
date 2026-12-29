@@ -24,7 +24,7 @@ extension Browser {
     /// done since, not even a window closed.
     var canUndoClose: Bool {
         guard let last = Browser.lastClose, last.browser === self, let ghost = ghosts.last, ghost.id == last.ghost,
-              (Browsers.lastClosedAt ?? .distantPast) <= ghost.at else { return false }
+              (windows.lastClosedAt ?? .distantPast) <= ghost.at else { return false }
         return last.scene == nil || last.scene == closeScene
     }
 
@@ -81,7 +81,7 @@ extension Browser {
     func reopen() {
         // A window closed after the last tab was: the window comes back, as
         // in Safari and Chrome (see Windows.swift).
-        if let window = Browsers.lastClosedAt, window > (ghosts.last?.at ?? .distantPast), Browsers.reopenWindow() { return }
+        if let window = windows.lastClosedAt, window > (ghosts.last?.at ?? .distantPast), windows.reopenWindow() { return }
         guard let ghost = ghosts.last else { return }
         reopen(ghost)
     }
@@ -119,7 +119,7 @@ extension Browser {
     /// What ⇧⌘T brings back: one bulk close, or the last tab or window.
     var reopenTitle: String {
         guard let last = ghosts.last, last.batch != nil,
-              (Browsers.lastClosedAt ?? .distantPast) <= last.at else { return "Reopen Closed Tab" }
+              (windows.lastClosedAt ?? .distantPast) <= last.at else { return "Reopen Closed Tab" }
         return "Reopen \(closedTitle(for: last))"
     }
 

@@ -534,7 +534,7 @@ final class Favicons {
             // A favicon names the site you are on, so it goes the way the
             // page did, private tabs included (Proxy.swift).
             if let store { ProxyNetwork.stamp(config, like: store) }
-            else { ProxyNetwork.stamp(config, for: Browsers.front?.profileID ?? Profile.personalID) }
+            else { ProxyNetwork.stamp(config, for: Shared.windows.front?.profileID ?? Profile.personalID) }
             return config
         }())
         defer { session.invalidateAndCancel() }

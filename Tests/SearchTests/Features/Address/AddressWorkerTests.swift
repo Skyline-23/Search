@@ -46,7 +46,7 @@ final class AddressWorkerTests: XCTestCase {
         var app = AppDependencies.live
         app.makeAddressWorker = { worker }
         let record = WindowRecord(space: profile.home)
-        let browser = Browser(record: record, dependencies: app.window(for: record))
+        let browser = Browser(record: record, dependencies: app.window(for: record, in: Browsers { app }))
         defer { browser.closeAll() }
         let prefs = browser.prefs
         let settings = (prefs.engineSuggests, prefs.commandBar, prefs.searchesSites, prefs.returnTakesTop, prefs.keywords)

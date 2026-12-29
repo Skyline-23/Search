@@ -277,7 +277,7 @@ enum Spaces {
         let store = storeOfItsOwn(id)
         SessionCookies.forget(identifier: id)
         SharedSignIns.forget(identifier: id)
-        Browsers.all.first?.forgetDownloads(of: store)
+        Shared.windows.all.first?.forgetDownloads(of: store)
         let everything = WKWebsiteDataStore.allWebsiteDataTypes()
         store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -411,7 +411,7 @@ enum Spaces {
         SharedSignIns.forget(identifier: id)
         if let store {
             guard store !== Store.websites else { return }
-            Browsers.all.first?.forgetDownloads(of: store)
+            Shared.windows.all.first?.forgetDownloads(of: store)
             let everything = WKWebsiteDataStore.allWebsiteDataTypes()
             store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -584,13 +584,13 @@ extension Browser {
         if spaceHeading != nil { spaceHeading = nil }
         guard showsSpaces else { return }
         if merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil {
-            Browsers.join(space: id, from: self, arriving: step)
+            windows.join(space: id, from: self, arriving: step)
             // Gone to another profile's window, this one stays on screen
             // until that one is drawn — a moment, more for a window made
             // anew — its rows where they went: in the colour of where it
             // went, not, for that moment, back in its own. Until it comes
             // back (Browsers.join).
-            if Browsers.front !== self {
+            if windows.front !== self {
                 spaceHeading = id
                 mixWash(spaceSwipe)
             }
@@ -659,10 +659,10 @@ extension Browser {
         tabGroups = parked[id]?.groups ?? []
         // The space new pages are made in, when this is the window in front;
         // and the one to come back to, when this is the oldest window.
-        if Browsers.front === self || Browsers.front == nil { Spaces.current = id }
+        if windows.front === self || windows.front == nil { Spaces.current = id }
         // The oldest window's space is the one the app comes back to; each
         // profile's last space, the one a window of it opens at.
-        if Browsers.primary === self { Store.settings.set(id.uuidString, forKey: "space.current") }
+        if windows.primary === self { Store.settings.set(id.uuidString, forKey: "space.current") }
         Store.settings.set(id.uuidString, forKey: "space.current.\(profileID.uuidString)")
         if let back = parked.removeValue(forKey: id), !back.tabs.isEmpty {
             // Nothing in front there (a fresh start, see Session.startFresh):
@@ -1262,7 +1262,7 @@ extension Browser {
         else { return }
         spaces[at].sharesSignIns = shared
         Spaces.write(spaces, profile: profileID)
-        for window in Browsers.all where window.profileID == profileID {
+        for window in windows.all where window.profileID == profileID {
             if window.spaceID == id {
                 // The tabs on screen come back at once; the others wait,
                 // as a sleeping tab does, with the page to open kept.
@@ -1363,7 +1363,7 @@ extension Browser {
         }
         // Gone from the other windows too: their rows there, and the space
         // itself if one was showing it (the list's change moves it).
-        for other in Browsers.all where other !== self { other.forget(space: id) }
+        for other in windows.all where other !== self { other.forget(space: id) }
         Pins.forget(id)
         Twins.forget(id)
         SidePanelPages.shared.forgetKept()

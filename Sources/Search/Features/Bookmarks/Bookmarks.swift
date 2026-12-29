@@ -1925,7 +1925,7 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     private var menu: NSMenu? { NSApp.mainMenu?.items.first(where: { $0.title == "Bookmarks" })?.submenu }
 
     /// The window in front's: its profile's bookmarks (see Profiles.swift).
-    private var shown: Browser? { Browsers.front.flatMap { !$0.isPopup ? $0 : nil } ?? browser }
+    private var shown: Browser? { Shared.windows.front.flatMap { !$0.isPopup ? $0 : nil } ?? browser }
 
     private func wrap(_ menu: NSMenu? = nil) {
         guard let menu = menu ?? self.menu, menu.delegate !== relay

@@ -510,7 +510,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         browsers.append(browser)
 
         let prefs = browser.prefs
@@ -630,7 +630,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         restorePrefs = { prefs.floatingNewTab = prev }
         prefs.floatingNewTab = false
         let browser = Browser(record: WindowRecord())
-        Browsers.register(browser)
+        Shared.windows.register(browser)
         browsers.append(browser)
         browser.tabs[0].restore(url: URL(string: "https://example.com")!, title: "Example")
         browser.newTab()
