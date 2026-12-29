@@ -46,15 +46,14 @@ enum TestWorld {
                      "the unit tests' world must be in \(home.path), not \(Store.folder.path)")
         // Each registry owns its window records. Starting the production
         // scene here would attach real observers before the first fixture.
-        XCTestObservationCenter.shared.addTestObserver(Cleanup.shared)
+        // The observation center retains this observer until the run ends.
+        XCTestObservationCenter.shared.addTestObserver(Cleanup())
         sweepEarlierRuns()
     }()
 
     /// The world removed once the run is over: its folder, and its settings,
     /// which macOS keeps in ~/Library/Preferences whatever the home.
     private final class Cleanup: NSObject, XCTestObservation {
-        static let shared = Cleanup()
-
         func testBundleDidFinish(_ testBundle: Bundle) {
             Disk.drain()
             try? FileManager.default.removeItem(at: home)
