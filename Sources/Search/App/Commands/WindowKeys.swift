@@ -14,18 +14,17 @@ struct WindowKeys {
     /// the same commands for anyone looking for them, and never sees these
     /// keystrokes because this runs first.
     func shortcut(_ event: NSEvent) -> NSEvent? {
-        Self.keyed(event)
+        keyed(event)
         return take(event) ? nil : event
     }
 
     func receive(_ event: NSEvent) -> NSEvent? {
         if event.type != .keyDown, event.type != .flagsChanged {
             // A click in this window means a close is no longer the last
-            // thing done (Browser.lastClose). On the way down, so the
+            // thing done (TabUndo). On the way down, so the
             // close a click on a tab's cross makes, on the way up, is.
             guard let window = ownWindow, event.window === window else { return event }
-            Browser.lastClose = nil
-            Browser.lastMove = nil
+            browser.windows.undo.clear()
             // Where a download a click starts sets off from (DownloadFlight).
             if event.type != .otherMouseDown, let height = window.contentView?.bounds.height {
                 let at = event.locationInWindow
@@ -59,7 +58,7 @@ struct WindowKeys {
             if !event.modifierFlags.contains(.command) { browser.landSummon() }
             return event
         }
-        WindowKeys.keyed(event)
+        keyed(event)
         // Escape while a page holds the pointer (a game, see PointerLock)
         // is the page's, which lets the pointer go on it, ahead of the
         // find bar, the field, or a full screen's Esc twice.
@@ -134,11 +133,11 @@ struct WindowKeys {
     }
 
     /// Any key but ⌘Z itself means a close is no longer the last thing
-    /// done, and ⌘Z no longer undoes it (Browser.lastClose). Before anything
+    /// done, and ⌘Z no longer undoes it (TabUndo). Before anything
     /// acts on the key: ⌘W's own close is then the last.
-    private static func keyed(_ event: NSEvent) {
+    private func keyed(_ event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        if flags != .command || event.shortcutCharacters != "z" { Browser.lastClose = nil; Browser.lastMove = nil }
+        if flags != .command || event.shortcutCharacters != "z" { browser.windows.undo.clear() }
     }
 
     /// This view's window while it is still its browser's: not one a trade
@@ -843,14 +842,14 @@ struct WindowKeys {
             }
             // With Settings › Tabs › ⌘Z reopens a closed tab on, the tab
             // just closed, as ⇧⌘T would bring it back, while closing it is
-            // still the last thing done (Browser.lastClose): anything typed
+            // still the last thing done (TabUndo): anything typed
             // or clicked since, and ⌘Z is the page's as before. A caret in a
             // text box the tab landed on doesn't keep it: nothing has been
             // typed there to undo. Only once the page has left the key
             // unused (pageFirst): a document or a drawing keeps its own
             // undo. Not in a panel or another window.
             // The same for a move of tabs into a folder or a group, or out
-            // of one, and for a split made from two tabs (Browser.lastMove):
+            // of one, and for a split made from two tabs (TabUndo):
             // all of them back in one step.
             guard browser.prefs.undoReopensTab, let window, event.window === window else { return false }
             if browser.canUndoMove {

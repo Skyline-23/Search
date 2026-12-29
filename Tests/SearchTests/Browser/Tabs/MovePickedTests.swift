@@ -28,7 +28,7 @@ final class MovePickedTests: XCTestCase {
         }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
-        Browser.lastMove = nil
+        Shared.windows.undo.clear()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(100))
         try await super.tearDown()

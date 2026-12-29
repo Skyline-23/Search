@@ -30,11 +30,6 @@ extension Browser {
         var scene: [String] = []
     }
 
-    /// The last move, while it is the last thing done: any key but ⌘Z, a
-    /// click or a close forgets it, as they forget a close (lastClose).
-    static var lastMove: MoveUndo?
-    private static var moving = false
-
     /// The row as compared for ⌘Z: order, groups, folders and splits.
     var moveScene: [String] {
         [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
@@ -48,7 +43,10 @@ extension Browser {
     /// `change`, kept as one step for ⌘Z when it moved anything. A move
     /// made inside another is part of that one.
     func undoableMove(_ kind: MoveUndo.Kind = .move, _ change: () -> Void) {
-        guard !Browser.moving else { return change() }
+        windows.undo.move(in: self, kind: kind, change: change)
+    }
+
+    func captureMove(_ kind: MoveUndo.Kind, _ change: () -> Void) -> MoveUndo? {
         var before = MoveUndo(browser: self, space: spaceID, row: tabs.map(\.id),
                               groupOf: Dictionary(tabs.map { ($0.id, $0.groupID) }, uniquingKeysWith: { a, _ in a }),
                               folderOf: Dictionary(tabs.map { ($0.id, $0.pinFolder) }, uniquingKeysWith: { a, _ in a }),
@@ -56,26 +54,20 @@ extension Browser {
                               groups: tabGroups, folders: pinFolders, splits: splits,
                               active: activeID, kind: kind)
         let was = moveScene
-        Browser.moving = true
         change()
-        Browser.moving = false
         let now = moveScene
-        guard now != was else { return }
+        guard now != was else { return nil }
         before.scene = now
-        Browser.lastMove = before
-        Browser.lastClose = nil
+        return before
     }
 
-    var canUndoMove: Bool {
-        guard let last = Browser.lastMove, last.browser === self, last.space == spaceID else { return false }
-        return last.scene == moveScene
-    }
+    var canUndoMove: Bool { windows.undo.moveToUndo(in: self) != nil }
 
     /// ⌘Z, just after a move or a split: every tab it moved back where it
     /// was, and the splits as they were.
     func undoMove() {
-        guard canUndoMove, let last = Browser.lastMove else { return }
-        Browser.lastMove = nil
+        guard let last = windows.undo.moveToUndo(in: self) else { return }
+        windows.undo.clear()
         objectWillChange.send()
         // A private window's move saw no folders: none to put back.
         if !privateWindow { windows.pins.setFolders(spaceID, last.folders, from: self) }

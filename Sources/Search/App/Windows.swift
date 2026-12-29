@@ -313,6 +313,7 @@ final class Browsers {
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
     private(set) lazy var commands = WindowCommands(windows: self, input: input)
     private(set) lazy var tabDrag = TabDrag(input: input)
+    let undo = TabUndo()
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 

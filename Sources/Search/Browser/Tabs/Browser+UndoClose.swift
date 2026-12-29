@@ -1,36 +1,11 @@
 import WebKit
 
 extension Browser {
-    /// The close ⌘Z may undo (Settings › Tabs › ⌘Z reopens a closed tab):
-    /// one only, and only while it is still the last thing done. Any key or
-    /// click after it lets it go (WindowKeys.take, watchKeys); so does the
-    /// row or the tab in front changing some other way, a swipe or a page
-    /// opening a tab of its own, which `scene` catches. One for the whole
-    /// app: a close in one window, then something done in another, isn't
-    /// the last thing done any more.
-    struct LastClose {
-        weak var browser: Browser?
-        let ghost: Ghost.ID
-        /// The row and the tab in front just after the close, read once it
-        /// has settled.
-        var scene: [Tab.ID]?
-    }
-    static var lastClose: LastClose?
-
-    /// What `LastClose.scene` compares: the tab in front, then the row.
-    private var closeScene: [Tab.ID] { [activeID].compactMap { $0 } + tabs.map(\.id) }
-
-    /// Whether ⌘Z brings back a close: the one made last here, with nothing
-    /// done since, not even a window closed.
-    var canUndoClose: Bool {
-        guard let last = Browser.lastClose, last.browser === self, let ghost = ghosts.last, ghost.id == last.ghost,
-              (windows.lastClosedAt ?? .distantPast) <= ghost.at else { return false }
-        return last.scene == nil || last.scene == closeScene
-    }
+    var canUndoClose: Bool { windows.undo.canReopen(in: self) }
 
     /// ⌘Z, just after a close: what ⇧⌘T would bring back, once.
     func undoClose() {
-        Browser.lastClose = nil
+        windows.undo.clear()
         reopen()
     }
 
@@ -262,17 +237,7 @@ extension Browser {
                             partner: partner, onLeft: onLeft, was: tab.id, batch: closedTabs.batching?.id,
                             kind: closedTabs.batching?.kind ?? .clear, muted: tab.muted,
                             keepsake: tab.keepsake.map(Keepsake.init), name: tab.name))
-        // ⌘Z's to undo, while it stays the last thing done. The row is read
-        // once the close is through: a tab in front still to be chosen, a
-        // bulk close's other tabs still to go.
-        if let id = ghosts.last?.id {
-            Browser.lastClose = LastClose(browser: self, ghost: id)
-            Browser.lastMove = nil
-            DispatchQueue.main.async { [weak self] in
-                guard let self, Browser.lastClose?.ghost == id else { return }
-                Browser.lastClose?.scene = self.closeScene
-            }
-        }
+        if let id = ghosts.last?.id { windows.undo.closed(id, in: self) }
         // Twelve steps back, a Clear counting as one: its tabs come back
         // together or not at all, however many there were.
         var steps = Set<UUID>()
@@ -296,9 +261,7 @@ extension Browser {
         let batches = Set(gone.compactMap(\.batch))
         let ids = Set(gone.map(\.id))
         ghosts.removeAll { ids.contains($0.id) || $0.batch.map(batches.contains) == true }
-        if let last = Browser.lastClose, last.browser === self, !ghosts.contains(where: { $0.id == last.ghost }) {
-            Browser.lastClose = nil
-        }
+        windows.undo.forgetExpiredClose(in: self)
         closedTabs.groups = closedTabs.groups.filter { id, _ in ghosts.contains { $0.groupID == id } }
     }
 }

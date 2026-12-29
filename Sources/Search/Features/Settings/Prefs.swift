@@ -1113,7 +1113,7 @@ final class Preferences: ObservableObject {
         didSet { store.set(homeTiles, forKey: "home.tiles") }
     }
     /// ⌘Z reopens the tab just closed, as in Safari, while closing it is
-    /// still the last thing done (Browser.lastClose). On unless turned off.
+    /// still the last thing done (TabUndo). On unless turned off.
     @Published var undoReopensTab: Bool {
         didSet { store.set(undoReopensTab, forKey: "tabs.undoReopens") }
     }
