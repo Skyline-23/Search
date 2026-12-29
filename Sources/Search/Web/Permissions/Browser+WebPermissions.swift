@@ -56,10 +56,10 @@ extension Browser {
         let shy = !webView.configuration.websiteDataStore.isPersistent || (popupTab(for: webView)?.shy ?? false)
 
         if !shy, type == .cameraAndMicrophone {
-            if CaptureChoices.combinedBlocked(origin: site) { return reply.answer(.deny) }
-            if CaptureChoices.combinedAllowed(origin: site) { return reply.answer(.grant) }
+            if webPermissions.choices.combinedBlocked(origin: site) { return reply.answer(.deny) }
+            if webPermissions.choices.combinedAllowed(origin: site) { return reply.answer(.grant) }
         } else if !shy, let kind = type == .camera ? CaptureChoices.Kind.camera : type == .microphone ? .microphone : nil,
-                  let remembered = CaptureChoices.mediaDecision(kind, origin: site) {
+                  let remembered = webPermissions.choices.mediaDecision(kind, origin: site) {
             return reply.answer(remembered ? .grant : .deny)
         }
         // Asked over its own page only, as a page's other questions are (see
@@ -67,10 +67,10 @@ extension Browser {
         // to it, and is asked then — never over the page you are on.
         var wants = Browser.name(for: type)
         if !shy, type == .cameraAndMicrophone {
-            if CaptureChoices.mediaDecision(.camera, origin: site) == true { wants = "microphone" }
-            else if CaptureChoices.mediaDecision(.microphone, origin: site) == true { wants = "camera" }
+            if webPermissions.choices.mediaDecision(.camera, origin: site) == true { wants = "microphone" }
+            else if webPermissions.choices.mediaDecision(.microphone, origin: site) == true { wants = "camera" }
         }
-        let revision = CaptureChoices.revision(for: "capture." + key)
+        let revision = webPermissions.choices.revision(for: "capture." + key)
         // Once answered, pages of the site asking navigator.permissions hear
         // of it (a 'change' event), as in Chrome: Meet's camera and
         // microphone buttons go by that.
@@ -86,7 +86,7 @@ extension Browser {
             actions.sink { [weak self] action in
                 guard action == .present else { return decision.answer(.deny) }
                 guard let self else { return decision.answer(.deny) }
-                guard shy || revision == CaptureChoices.revision(for: "capture." + key) else { return decision.answer(.deny) }
+                guard shy || revision == webPermissions.choices.revision(for: "capture." + key) else { return decision.answer(.deny) }
                 // One question at a time. A second page asking while the first is
                 // still waiting is refused rather than queued behind it.
                 guard !permissionBusy else { return decision.answer(.deny) }
@@ -122,7 +122,7 @@ extension Browser {
         // popup, where askedForCapture neither grants nor remembers.
         if Browser.extensionScheme(origin.protocol) {
             guard tab(for: webView)?.agent != true, !(popupTab(for: webView)?.shy ?? false) else { return completionHandler(.prompt) }
-            return completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
+            return completionHandler(extensionPermission(name, origin: origin, in: webView))
         }
         let kind: CaptureChoices.Kind? = name == "camera" ? .camera : name == "microphone" ? .microphone : nil
         guard let kind, !origin.host.isEmpty, !Browser.extensionScheme(origin.protocol),
@@ -130,7 +130,7 @@ extension Browser {
               webView.configuration.websiteDataStore.isPersistent, !(popupTab(for: webView)?.shy ?? false)
         else { return completionHandler(.prompt) }
         let site = "\(origin.protocol)://\(origin.host)" + (origin.port == 0 ? "" : ":\(origin.port)")
-        switch CaptureChoices.mediaDecision(kind, origin: site) {
+        switch webPermissions.choices.mediaDecision(kind, origin: site) {
         case false?: completionHandler(.deny)
         // Granted on Meet's page, told it is Chrome: on "prompt" it waited
         // for a click on each of its buttons before it looked for the
@@ -155,16 +155,17 @@ extension Browser {
     /// told "granted", an extension's page is let straight in as soon as it
     /// asks, and the names come with that. A private window's, or any other
     /// permission: "prompt", as before.
-    static func extensionPermission(_ name: String, origin: WKSecurityOrigin, in webView: WKWebView) -> WKPermissionDecision {
-        extensionPermission(name, scheme: origin.protocol, host: origin.host,
-                            persistent: webView.configuration.websiteDataStore.isPersistent)
+    func extensionPermission(_ name: String, origin: WKSecurityOrigin, in webView: WKWebView) -> WKPermissionDecision {
+        Browser.extensionPermission(name, scheme: origin.protocol, host: origin.host,
+                                    persistent: webView.configuration.websiteDataStore.isPersistent,
+                                    choices: webPermissions.choices)
     }
 
     static func extensionPermission(_ name: String, scheme: String, host: String, persistent: Bool,
-                                    settings: UserDefaults = Store.settings) -> WKPermissionDecision {
+                                    choices: CaptureChoices) -> WKPermissionDecision {
         let kind: CaptureChoices.Kind? = name == "camera" ? .camera : name == "microphone" ? .microphone : nil
         guard let kind, persistent, extensionScheme(scheme), !host.isEmpty else { return .prompt }
-        switch CaptureChoices.mediaDecision(kind, origin: "\(scheme.lowercased())://\(host.lowercased())", in: settings) {
+        switch choices.mediaDecision(kind, origin: "\(scheme.lowercased())://\(host.lowercased())") {
         case true?: return .grant
         case false?: return .deny
         case nil: return .prompt
@@ -270,7 +271,7 @@ extension Browser {
         prompts.decide = give
         prompts.decideTab = tab
         prompts.askedAbout = tab.shy ? "" : key
-        prompts.askedRevision = tab.shy ? nil : CaptureChoices.revision(for: "capture." + key)
+        prompts.askedRevision = tab.shy ? nil : webPermissions.choices.revision(for: "capture." + key)
         let named = Browser.extensionScheme(origin.protocol) ? Browser.extensionName(origin.host) : origin.host
         asking = CaptureAsk(host: named, wants: "location", once: true, keeps: !tab.shy)
     }
@@ -288,13 +289,13 @@ extension Browser {
               let page = webView.url, let scheme = page.scheme, let host = page.host(),
               Browser.origin(scheme, host, page.port ?? 0) == site
         else { return decisionHandler(false) }
-        if let remembered = SiteNotifications.choices[site] { return decisionHandler(remembered) }
-        let revision = CaptureChoices.revision(for: "capture.\(site)|notifications")
+        if let remembered = defaults.object(forKey: SiteNotifications.key(site)) as? Bool { return decisionHandler(remembered) }
+        let revision = webPermissions.choices.revision(for: "capture.\(site)|notifications")
         ask(from: webView) { actions in
             actions.sink { [weak self] action in
                 guard action == .present else { return decisionHandler(false) }
                 guard let self else { return decisionHandler(false) }
-                guard revision == CaptureChoices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
+                guard revision == webPermissions.choices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
                 guard !permissionBusy else { return decisionHandler(false) }
                 prompts.decide = PageReply(dismissed: .deny) { answers in
                     answers.sink { [notifications = self.webPermissions.notifications] decision in

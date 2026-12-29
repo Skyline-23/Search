@@ -310,7 +310,8 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
-        completionHandler(records ? Browser.extensionPermission(name, origin: origin, in: webView) : .prompt)
+        guard records, let browser = Extensions.owner(of: extensionContext)?.browser else { return completionHandler(.prompt) }
+        completionHandler(browser.extensionPermission(name, origin: origin, in: webView))
     }
 
     /// Recording the screen: only Search's own call (ExtensionCapture), with

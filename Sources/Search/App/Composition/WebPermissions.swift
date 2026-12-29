@@ -4,6 +4,7 @@ import WebKit
 /// Trust decisions survive a window closing, but never cross applications.
 @MainActor
 struct WebPermissions {
+    let choices: CaptureChoices
     var trust: TrustAnswers
     var certificates: ClientCertificates
     let portal: CaptivePortal

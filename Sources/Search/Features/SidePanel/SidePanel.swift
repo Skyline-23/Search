@@ -261,7 +261,7 @@ extension Browser {
     /// window's profile (Spaces.store), or the profile's own for a space it
     /// doesn't list. Never another profile's, whatever Spaces.current is.
     func panelStore(_ space: UUID) -> WKWebsiteDataStore {
-        spaces.contains(where: { $0.id == space }) ? Spaces.store(for: space) : Profiles.store(profileID)
+        spaces.contains(where: { $0.id == space }) ? directory.store(for: space) : directory.websites.profile(profileID)
     }
 
     /// Downloads in the side panel; again, and it goes. Whatever page was
@@ -1028,7 +1028,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
-        completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
+        completionHandler(browser?.extensionPermission(name, origin: origin, in: webView) ?? .prompt)
     }
 
     /// A download the panel starts is the browser's, as from any page. The

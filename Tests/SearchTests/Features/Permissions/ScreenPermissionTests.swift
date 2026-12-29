@@ -4,7 +4,7 @@ import XCTest
 @testable import Search
 
 @MainActor
-final class ScreenPermissionTests: XCTestCase {
+final class ScreenPermissionTests: StoredPageTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -36,7 +36,7 @@ final class ScreenPermissionTests: XCTestCase {
         XCTAssertFalse(tab.shy)
         XCTAssertTrue(tab.web.configuration.websiteDataStore.isPersistent)
         XCTAssertEqual(tab.web.url?.host, frame.securityOrigin.host)
-        XCTAssertNil(SiteNotifications.choices["https://screen.example"])
+        XCTAssertNil(browser.defaults.object(forKey: SiteNotifications.key("https://screen.example")))
         var screen: [Int] = []
         ask(browser, tab, frame) { screen.append($0) }
         for type: WKMediaCaptureType in [.camera, .microphone, .cameraAndMicrophone] {
@@ -110,7 +110,7 @@ final class ScreenPermissionTests: XCTestCase {
             case "navigate": tab.web.loadHTMLString("<p>Next</p>", baseURL: URL(string: "https://screen.example/next"))
             case "close": browser.close(tab)
             case "move":
-                let destination = Browser(record: WindowRecord())
+                let destination = testWindows.makeWindow(record: WindowRecord())
                 browser.moveToWindow(tab, destination)
                 destination.closeAll()
             default: browser.select(tab); browser.select(other)
@@ -220,7 +220,7 @@ final class ScreenPermissionTests: XCTestCase {
     func testPrivateRequestNeverRemembersAndSplitFocusCancels() async throws {
         let (browser, tab, frame) = try await fixture(shy: true)
         defer { browser.closeAll() }
-        let before = Store.settings.dictionaryRepresentation().filter { $0.key.hasPrefix("capture.") } as NSDictionary
+        let before = testWindows.preferences.store.dictionaryRepresentation().filter { $0.key.hasPrefix("capture.") } as NSDictionary
         for _ in 0..<2 {
             var replies: [Int] = []
             ask(browser, tab, frame) { replies.append($0) }
@@ -230,7 +230,7 @@ final class ScreenPermissionTests: XCTestCase {
             XCTAssertEqual(replies, [0])
             XCTAssertEqual(Browser.displayAnswered, 2)
         }
-        XCTAssertEqual(before, Store.settings.dictionaryRepresentation().filter { $0.key.hasPrefix("capture.") } as NSDictionary)
+        XCTAssertEqual(before, testWindows.preferences.store.dictionaryRepresentation().filter { $0.key.hasPrefix("capture.") } as NSDictionary)
         browser.newTab()
         let other = try XCTUnwrap(browser.active)
         browser.prefs.splitView = true
@@ -248,25 +248,25 @@ final class ScreenPermissionTests: XCTestCase {
         let (browser, tab, frame) = try await fixture()
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         let origin = "https://screen.example"
-        CaptureChoices.set(true, for: .cameraAndMicrophone, origin: origin)
-        CaptureChoices.set(false, for: .camera, origin: origin)
+        browser.webPermissions.choices.set(true, for: .cameraAndMicrophone, origin: origin)
+        browser.webPermissions.choices.set(false, for: .camera, origin: origin)
         var reply: WKPermissionDecision?
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { reply = $0 }
         XCTAssertEqual(reply, .deny)
         XCTAssertNil(browser.asking)
-        XCTAssertTrue(CaptureChoices.combinedBlocked(origin: origin))
+        XCTAssertTrue(browser.webPermissions.choices.combinedBlocked(origin: origin))
     }
 
     func testPrivatePeekDoesNotUseSavedCombinedPermission() async throws {
         let (browser, _, frame) = try await fixture(shy: true)
         defer { browser.forgetCaptureChoices(); browser.closePeek(); browser.closeAll() }
-        let peek = Tab(shy: true)
+        let peek = Tab(services: testWindows.pageServices, shy: true)
         browser.prepare(peek)
         browser.peekTab = peek
         let origin = "https://screen.example"
-        CaptureChoices.set(true, for: .camera, origin: origin)
-        CaptureChoices.set(true, for: .microphone, origin: origin)
+        browser.webPermissions.choices.set(true, for: .camera, origin: origin)
+        browser.webPermissions.choices.set(true, for: .microphone, origin: origin)
         var answer: WKPermissionDecision?
         browser.webView(peek.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
@@ -275,7 +275,7 @@ final class ScreenPermissionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(550))
         browser.allowCapture()
         XCTAssertEqual(answer, .grant)
-        XCTAssertNil(Store.settings.object(forKey: "capture.\(origin)|\(WKMediaCaptureType.cameraAndMicrophone.rawValue)"))
+        XCTAssertNil(testWindows.preferences.store.object(forKey: "capture.\(origin)|\(WKMediaCaptureType.cameraAndMicrophone.rawValue)"))
     }
 
     /// A Meet link from a pinned Calendar or Gmail opens in a peek: the call
@@ -284,7 +284,7 @@ final class ScreenPermissionTests: XCTestCase {
     func testPeekAsksToShareTheScreen() async throws {
         let (browser, tab, frame) = try await fixture()
         defer { browser.closePeek(); browser.closeAll() }
-        let peek = Tab()
+        let peek = Tab(services: testWindows.pageServices)
         browser.prepare(peek)
         browser.peekTab = peek
         browser.peekFrom = tab.id
@@ -323,9 +323,9 @@ final class ScreenPermissionTests: XCTestCase {
             browser.allowCapture()
             XCTAssertEqual(answer, .grant)
         }
-        XCTAssertEqual(CaptureChoices.choice(.camera, origin: origin), .allow)
-        XCTAssertEqual(CaptureChoices.choice(.microphone, origin: origin), .allow)
-        XCTAssertTrue(CaptureChoices.combinedAllowed(origin: origin))
+        XCTAssertEqual(browser.webPermissions.choices.choice(.camera, origin: origin), .allow)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.microphone, origin: origin), .allow)
+        XCTAssertTrue(browser.webPermissions.choices.combinedAllowed(origin: origin))
         var answer: WKPermissionDecision?
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
@@ -336,14 +336,14 @@ final class ScreenPermissionTests: XCTestCase {
         let (browser, tab, frame) = try await fixture()
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         let origin = "https://screen.example"
-        CaptureChoices.set(false, for: .cameraAndMicrophone, origin: origin)
-        CaptureChoices.set(true, for: .camera, origin: origin)
-        CaptureChoices.set(true, for: .microphone, origin: origin)
+        browser.webPermissions.choices.set(false, for: .cameraAndMicrophone, origin: origin)
+        browser.webPermissions.choices.set(true, for: .camera, origin: origin)
+        browser.webPermissions.choices.set(true, for: .microphone, origin: origin)
         var answer: WKPermissionDecision?
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
         XCTAssertEqual(answer, .grant)
-        XCTAssertTrue(CaptureChoices.combinedAllowed(origin: origin))
+        XCTAssertTrue(browser.webPermissions.choices.combinedAllowed(origin: origin))
     }
 
     func testCombinedGrantIsRememberedForEachDevice() async throws {
@@ -357,16 +357,16 @@ final class ScreenPermissionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(550))
         browser.allowCapture()
         XCTAssertEqual(answer, .grant)
-        XCTAssertEqual(CaptureChoices.choice(.camera, origin: origin), .allow)
-        XCTAssertEqual(CaptureChoices.choice(.microphone, origin: origin), .allow)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.camera, origin: origin), .allow)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.microphone, origin: origin), .allow)
     }
 
     func testLegacyCombinedGrantDoesNotBypassIndividualAsk() async throws {
         let (browser, tab, frame) = try await fixture()
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         let origin = "https://screen.example"
-        CaptureChoices.set(true, for: .camera, origin: origin)
-        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { Store.settings.set(true, forKey: key) }
+        browser.webPermissions.choices.set(true, for: .camera, origin: origin)
+        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { testWindows.preferences.store.set(true, forKey: key) }
         var answer: WKPermissionDecision?
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
@@ -379,7 +379,7 @@ final class ScreenPermissionTests: XCTestCase {
         let (browser, tab, frame) = try await fixture()
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         let origin = "https://screen.example"
-        CaptureChoices.set(true, for: .camera, origin: origin)
+        browser.webPermissions.choices.set(true, for: .camera, origin: origin)
         var answer: WKPermissionDecision?
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
@@ -387,15 +387,15 @@ final class ScreenPermissionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(550))
         browser.denyCapture()
         XCTAssertEqual(answer, .deny)
-        XCTAssertEqual(CaptureChoices.choice(.camera, origin: origin), .allow)
-        XCTAssertEqual(CaptureChoices.choice(.microphone, origin: origin), .refuse)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.camera, origin: origin), .allow)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.microphone, origin: origin), .refuse)
     }
 
     func testLegacyCombinedRefusalDoesNotHideIndividualChoices() async throws {
         let (browser, tab, frame) = try await fixture()
         defer { browser.forgetCaptureChoices(); browser.closeAll() }
         let origin = "https://screen.example"
-        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { Store.settings.set(false, forKey: key) }
+        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { testWindows.preferences.store.set(false, forKey: key) }
         var answer: WKPermissionDecision?
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { answer = $0 }
@@ -404,8 +404,8 @@ final class ScreenPermissionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(550))
         browser.denyCapture()
         XCTAssertEqual(answer, .deny)
-        XCTAssertEqual(CaptureChoices.choice(.camera, origin: origin), .refuse)
-        XCTAssertEqual(CaptureChoices.choice(.microphone, origin: origin), .refuse)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.camera, origin: origin), .refuse)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.microphone, origin: origin), .refuse)
     }
 
     func testChangingSettingCancelsVisibleRequestInAnotherWindow() async throws {
@@ -418,7 +418,7 @@ final class ScreenPermissionTests: XCTestCase {
         second.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                        initiatedByFrame: frame, type: .camera) { replies.append($0) }
         XCTAssertNotNil(second.asking)
-        let changed = CaptureChoices.set(false, for: .camera, origin: "https://screen.example")
+        let changed = first.webPermissions.choices.set(false, for: .camera, origin: "https://screen.example")
         Browser.cancelSiteQuestions(keys: changed, including: first)
         XCTAssertEqual(replies, [.deny])
         XCTAssertNil(second.asking)
@@ -442,8 +442,8 @@ final class ScreenPermissionTests: XCTestCase {
         XCTAssertEqual(camera, [.deny])
         XCTAssertEqual(combined, [.deny])
         XCTAssertNil(first.asking)
-        XCTAssertEqual(CaptureChoices.choice(.camera, origin: "https://screen.example"), .refuse)
-        XCTAssertEqual(CaptureChoices.choice(.microphone, origin: "https://screen.example"), .ask)
+        XCTAssertEqual(first.webPermissions.choices.choice(.camera, origin: "https://screen.example"), .refuse)
+        XCTAssertEqual(first.webPermissions.choices.choice(.microphone, origin: "https://screen.example"), .ask)
     }
 
     func testStaleVisiblePromptCannotOverrideNewAnswer() async throws {
@@ -452,12 +452,12 @@ final class ScreenPermissionTests: XCTestCase {
         var replies: [WKPermissionDecision] = []
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .cameraAndMicrophone) { replies.append($0) }
-        CaptureChoices.set(false, for: .camera, origin: "https://screen.example")
+        browser.webPermissions.choices.set(false, for: .camera, origin: "https://screen.example")
         try await Task.sleep(for: .milliseconds(550))
         browser.allowCapture()
         XCTAssertEqual(replies, [.deny])
-        XCTAssertEqual(CaptureChoices.choice(.camera, origin: "https://screen.example"), .refuse)
-        XCTAssertEqual(CaptureChoices.choice(.microphone, origin: "https://screen.example"), .ask)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.camera, origin: "https://screen.example"), .refuse)
+        XCTAssertEqual(browser.webPermissions.choices.choice(.microphone, origin: "https://screen.example"), .ask)
     }
 
     func testNotificationAnswerInvalidatesQueuedRequest() async throws {
@@ -496,7 +496,7 @@ final class ScreenPermissionTests: XCTestCase {
         second.allowCapture()
         XCTAssertEqual(other, [.deny])
         XCTAssertNil(second.asking)
-        XCTAssertEqual(CaptureChoices.choice(.location, origin: "https://screen.example"), .refuse)
+        XCTAssertEqual(first.webPermissions.choices.choice(.location, origin: "https://screen.example"), .refuse)
     }
 
     func testChangingSettingInvalidatesQueuedRequest() async throws {
@@ -507,7 +507,7 @@ final class ScreenPermissionTests: XCTestCase {
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .camera) { replies.append($0) }
         XCTAssertTrue(replies.isEmpty)
-        let changed = CaptureChoices.set(false, for: .camera, origin: "https://screen.example")
+        let changed = browser.webPermissions.choices.set(false, for: .camera, origin: "https://screen.example")
         Browser.cancelSiteQuestions(keys: changed, including: browser)
         browser.select(tab)
         try await Task.sleep(for: .milliseconds(100))
@@ -523,7 +523,7 @@ final class ScreenPermissionTests: XCTestCase {
         var replies: [Bool] = []
         browser.askedForNotifications(tab.web, origin: frame.securityOrigin) { replies.append($0) }
         XCTAssertTrue(replies.isEmpty)
-        let changed = CaptureChoices.set(false, for: .notifications, origin: "https://screen.example")
+        let changed = browser.webPermissions.choices.set(false, for: .notifications, origin: "https://screen.example")
         Browser.cancelSiteQuestions(keys: changed, including: browser)
         browser.select(tab)
         try await Task.sleep(for: .milliseconds(100))
@@ -536,11 +536,34 @@ final class ScreenPermissionTests: XCTestCase {
                                   systemAudio: false, decisionHandler: reply)
     }
 
+    func testPermissionChangesReachOnlyWindowsInTheSameApplication() {
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let same = testWindows.makeWindow(record: WindowRecord())
+        let separate = isolatedWindows().makeWindow(record: WindowRecord())
+        defer { first.closeAll(); same.closeAll(); separate.closeAll() }
+        let site = "https://screen.example"
+        let key = CaptureChoices.keys(.camera, origin: site)[0]
+        let unaffected = separate.webPermissions.choices
+        let revision = unaffected.revision(for: key)
+
+        first.setSitePermission(false, kind: .camera, origin: site)
+        XCTAssertEqual(same.webPermissions.choices.choice(.camera, origin: site), .refuse)
+        XCTAssertEqual(unaffected.choice(.camera, origin: site), .ask)
+        XCTAssertEqual(unaffected.revision(for: key), revision)
+
+        separate.setSitePermission(true, kind: .camera, origin: site)
+        XCTAssertEqual(same.webPermissions.choices.choice(.camera, origin: site), .refuse)
+        XCTAssertEqual(unaffected.choice(.camera, origin: site), .allow)
+        first.forgetCaptureChoices()
+        XCTAssertEqual(same.webPermissions.choices.choice(.camera, origin: site), .ask)
+        XCTAssertEqual(unaffected.choice(.camera, origin: site), .allow)
+    }
+
     private func fixture(shy: Bool = false, in registry: Browsers? = nil) async throws -> (Browser, Tab, WKFrameInfo) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         XCTAssertTrue(Store.testing)
-        let browser = (registry ?? Shared.windows).makeWindow(record: WindowRecord())
+        let browser = (registry ?? testWindows).makeWindow(record: WindowRecord())
         browser.forgetCaptureChoices()
         let tab = Tab(services: browser.pageServices, shy: shy)
         browser.prepare(tab)

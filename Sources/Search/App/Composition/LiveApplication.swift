@@ -31,7 +31,8 @@ struct LiveApplication: ApplicationSource {
         return AppDependencies(
             preferences: preferences, directory: Shared.directory, agentAccess: .live,
             pages: pages, signIn: signIn,
-            permissions: WebPermissions(trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
+            permissions: WebPermissions(choices: CaptureChoices(settings: preferences.store),
+                                        trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: .shared, notifications: { .shared }),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
                                shortcuts: .shared, contacts: { MeCard.shared }),

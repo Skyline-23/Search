@@ -2544,7 +2544,7 @@ private struct PermissionSites: View {
     @State private var kind: CaptureChoices.Kind?
 
     var body: some View {
-        let saved = CaptureChoices.saved()
+        let saved = browser.webPermissions.choices.saved()
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let sites = Dictionary(grouping: saved.filter {
             (kind == nil || $0.kind == kind) &&

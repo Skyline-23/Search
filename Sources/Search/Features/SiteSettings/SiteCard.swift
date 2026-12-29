@@ -500,10 +500,10 @@ struct SiteCard: View {
                                     .disabled(kind == .notifications && !prefs.siteNotifications)
                                 Button("Refuse") { browser.setSitePermission(false, kind: kind, origin: origin) }
                             } label: {
-                                Text(CaptureChoices.choice(kind, origin: origin).title)
+                                Text(browser.webPermissions.choices.choice(kind, origin: origin).title)
                                     .font(MenuMetrics.font)
                             }
-                            .accessibilityLabel("\(kind.title): \(CaptureChoices.choice(kind, origin: origin).title)")
+                            .accessibilityLabel("\(kind.title): \(browser.webPermissions.choices.choice(kind, origin: origin).title)")
                             .menuStyle(.borderlessButton).fixedSize()
                         }.padding(.horizontal, MenuMetrics.text).frame(height: MenuMetrics.row)
                     }
@@ -513,7 +513,7 @@ struct SiteCard: View {
                             .frame(width: 230, alignment: .leading)
                             .padding(.horizontal, MenuMetrics.text).padding(.vertical, 6)
                     }
-                    if [CaptureChoices.Kind.camera, .microphone, .location, .notifications].contains(where: { CaptureChoices.choice($0, origin: origin) == .different }) {
+                    if [CaptureChoices.Kind.camera, .microphone, .location, .notifications].contains(where: { browser.webPermissions.choices.choice($0, origin: origin) == .different }) {
                         Text("Saved two ways for this site. Pick one to keep.")
                             .font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor))
                             .frame(width: 230, alignment: .leading)

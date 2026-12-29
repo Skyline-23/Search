@@ -100,7 +100,7 @@ extension Browser {
 
     /// Change a site's saved answer and end matching tabs' active capture.
     func setSitePermission(_ value: Bool?, kind: CaptureChoices.Kind, origin: String) {
-        let keys = CaptureChoices.set(value, for: kind, origin: origin)
+        let keys = webPermissions.choices.set(value, for: kind, origin: origin)
         Browser.cancelSiteQuestions(keys: keys, including: self)
         if kind == .notifications, value == true { webPermissions.notifications().authorize() }
         webPermissions.notifications().objectWillChange.send()
@@ -126,7 +126,7 @@ extension Browser {
 
     private func answerCapture(_ decision: WKPermissionDecision, keep: Bool = true) {
         guard let decide = prompts.decide, let asking, Date().timeIntervalSince(asking.shown) > 0.5 else { return }
-        if let revision = prompts.askedRevision, revision != CaptureChoices.revision(for: "capture." + prompts.askedAbout) {
+        if let revision = prompts.askedRevision, revision != webPermissions.choices.revision(for: "capture." + prompts.askedAbout) {
             return cancelCapture()
         }
         var invalidated: Set<String> = []
@@ -140,11 +140,11 @@ extension Browser {
                     // A combined request can include a device already allowed.
                     // Refuse only the devices for which this prompt asked.
                     for device: CaptureChoices.Kind in [.camera, .microphone]
-                    where CaptureChoices.mediaDecision(device, origin: origin) == nil {
-                        invalidated.formUnion(CaptureChoices.set(false, for: device, origin: origin))
+                    where webPermissions.choices.mediaDecision(device, origin: origin) == nil {
+                        invalidated.formUnion(webPermissions.choices.set(false, for: device, origin: origin))
                     }
                 } else {
-                    invalidated.formUnion(CaptureChoices.set(decision == .grant, for: kind, origin: origin))
+                    invalidated.formUnion(webPermissions.choices.set(decision == .grant, for: kind, origin: origin))
                 }
             } else {
                 defaults.set(decision == .grant, forKey: "capture." + prompts.askedAbout)

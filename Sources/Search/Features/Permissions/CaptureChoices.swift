@@ -2,7 +2,12 @@ import Foundation
 import WebKit
 
 /// The existing answers, kept separately for each kind of request.
-enum CaptureChoices {
+@MainActor
+final class CaptureChoices {
+    private let settings: UserDefaults
+
+    init(settings: UserDefaults) { self.settings = settings }
+
     enum Kind: CaseIterable, Identifiable {
         case camera, microphone, cameraAndMicrophone, location, notifications
         var id: Self { self }
@@ -54,28 +59,28 @@ enum CaptureChoices {
         }
     }
 
-    static func hasRefusal(_ kind: Kind, origin: String, in settings: UserDefaults = Store.settings) -> Bool {
-        keys(kind, origin: origin).contains { (settings.object(forKey: $0) as? Bool) == false }
+    func hasRefusal(_ kind: Kind, origin: String) -> Bool {
+        Self.keys(kind, origin: origin).contains { (settings.object(forKey: $0) as? Bool) == false }
     }
 
     /// Default-port spellings name the same origin; a refusal wins conflicts.
-    static func mediaDecision(_ kind: Kind, origin: String, in settings: UserDefaults = Store.settings) -> Bool? {
-        let answers = keys(kind, origin: origin).compactMap { settings.object(forKey: $0) as? Bool }
+    func mediaDecision(_ kind: Kind, origin: String) -> Bool? {
+        let answers = Self.keys(kind, origin: origin).compactMap { settings.object(forKey: $0) as? Bool }
         if answers.contains(false) { return false }
         return answers.contains(true) ? true : nil
     }
 
-    static func combinedBlocked(origin: String, in settings: UserDefaults = Store.settings) -> Bool {
-        hasRefusal(.camera, origin: origin, in: settings) || hasRefusal(.microphone, origin: origin, in: settings)
+    func combinedBlocked(origin: String) -> Bool {
+        hasRefusal(.camera, origin: origin) || hasRefusal(.microphone, origin: origin)
     }
 
-    static func combinedAllowed(origin: String, in settings: UserDefaults = Store.settings) -> Bool {
-        choice(.camera, origin: origin, in: settings) == .allow &&
-        choice(.microphone, origin: origin, in: settings) == .allow
+    func combinedAllowed(origin: String) -> Bool {
+        choice(.camera, origin: origin) == .allow &&
+        choice(.microphone, origin: origin) == .allow
     }
 
-    static func choice(_ kind: Kind, origin: String, in settings: UserDefaults = Store.settings) -> Choice {
-        let allKeys = keys(kind, origin: origin)
+    func choice(_ kind: Kind, origin: String) -> Choice {
+        let allKeys = Self.keys(kind, origin: origin)
         let saved = allKeys.compactMap { settings.object(forKey: $0) as? Bool }
         guard !saved.isEmpty else { return .ask }
         if Set(saved).count > 1 { return .different }
@@ -92,11 +97,11 @@ enum CaptureChoices {
         var id: String { "\(origin)|\(kind.suffix)" }
     }
 
-    static func saved(in settings: UserDefaults = Store.settings) -> [Saved] {
+    func saved() -> [Saved] {
         var entries: [String: Saved] = [:]
         for key in settings.dictionaryRepresentation().keys where key.hasPrefix("capture.") {
             guard let split = key.lastIndex(of: "|"),
-                  let kind = listedKinds.first(where: { $0.suffix == key[key.index(after: split)...] })
+                  let kind = Self.listedKinds.first(where: { $0.suffix == key[key.index(after: split)...] })
             else { continue }
             var origin = String(key[..<split].dropFirst("capture.".count))
             guard !origin.isEmpty else { continue }
@@ -111,7 +116,7 @@ enum CaptureChoices {
                     alternative = true
                 }
             }
-            let answer = choice(kind, origin: origin, in: settings)
+            let answer = choice(kind, origin: origin)
             guard answer != .ask else { continue }
             let entry = Saved(origin: origin, kind: kind, choice: answer, alternativeSpelling: alternative)
             entries[entry.id] = entry
@@ -121,15 +126,15 @@ enum CaptureChoices {
 
     // Invalidate a queued question if the user changes its setting before it
     // can be shown. The stored answer format remains unchanged.
-    private static var revisions: [String: UInt] = [:]
-    static func revision(for key: String) -> UInt { revisions[key, default: 0] }
+    private var revisions: [String: UInt] = [:]
+    func revision(for key: String) -> UInt { revisions[key, default: 0] }
 
     @discardableResult
-    static func set(_ value: Bool?, for kind: Kind, origin: String, in settings: UserDefaults = Store.settings) -> Set<String> {
-        var changed = Set(keys(kind, origin: origin))
+    func set(_ value: Bool?, for kind: Kind, origin: String) -> Set<String> {
+        var changed = Set(Self.keys(kind, origin: origin))
         if kind == .cameraAndMicrophone {
-            changed.formUnion(keys(.camera, origin: origin))
-            changed.formUnion(keys(.microphone, origin: origin))
+            changed.formUnion(Self.keys(.camera, origin: origin))
+            changed.formUnion(Self.keys(.microphone, origin: origin))
         }
         for key in changed {
             if let value { settings.set(value, forKey: key) }
@@ -137,7 +142,7 @@ enum CaptureChoices {
         }
         var invalidated = changed
         if kind == .camera || kind == .microphone {
-            invalidated.formUnion(keys(.cameraAndMicrophone, origin: origin))
+            invalidated.formUnion(Self.keys(.cameraAndMicrophone, origin: origin))
         }
         for key in invalidated { revisions[key, default: 0] &+= 1 }
         return invalidated

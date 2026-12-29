@@ -60,7 +60,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
-        completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
+        completionHandler(owner?.browser?.extensionPermission(name, origin: origin, in: webView) ?? .prompt)
     }
 
     /// Recording the screen from the popup: only Search's own call
