@@ -230,7 +230,7 @@ extension Browser {
             switch bookmarks.addTile(name: name, url: url) {
             case let .failure(problem): return problem
             case .success:
-                Favicons.shared.fetchOnce(for: url)
+                pageServices.display.icons.fetchOnce(for: url, profile: profileID)
                 return nil
             }
         }
@@ -248,7 +248,7 @@ extension Browser {
         case let .failure(problem): return problem
         case let .success(url):
             if let problem = bookmarks.editTile(id, name: name, url: url) { return problem }
-            if before?.absoluteString != url.absoluteString { Favicons.shared.fetchOnce(for: url) }
+            if before?.absoluteString != url.absoluteString { pageServices.display.icons.fetchOnce(for: url, profile: profileID) }
             return nil
         }
     }

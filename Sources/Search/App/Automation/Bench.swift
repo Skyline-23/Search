@@ -639,7 +639,7 @@ final class Bench {
             said["editable"] = browser.tilesEditable
             said["count"] = HomeTiles.count(browser)
             said["height"] = Double(HomeGrid.height(browser))
-            said["fetches"] = Favicons.shared.fetchesForTiles
+            said["fetches"] = browser.pageServices.display.icons.fetchesForTiles
             said["offered"] = browser.active.map(browser.offersTile) ?? false
             said["blank"] = browser.active?.isBlank ?? false
             said["shy"] = browser.active?.shy ?? false

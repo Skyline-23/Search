@@ -12,7 +12,7 @@ final class FaviconMemoryTests: WindowTestCase {
 
     func testClearingHistoryReleasesItsCachedImagesButNotAnOpenTabs() async throws {
         _ = NSApplication.shared
-        let icons = Favicons()
+        let icons = testWindows.pageServices.display.icons
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                                  isPlanar: false, colorSpaceName: .deviceRGB,
@@ -64,7 +64,7 @@ final class FaviconMemoryTests: WindowTestCase {
 
     func testPrivateIconsStayPrivateAndCanBeRedrawnAfterEviction() async throws {
         _ = NSApplication.shared
-        let icons = Favicons()
+        let icons = testWindows.pageServices.display.icons
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                                  isPlanar: false, colorSpaceName: .deviceRGB,

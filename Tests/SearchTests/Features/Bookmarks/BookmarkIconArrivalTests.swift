@@ -7,7 +7,7 @@ import XCTest
 /// so, so the bar and the column draw again, rather than keeping a letter
 /// until the pointer goes over the bookmark (after Clear History, say).
 @MainActor
-final class BookmarkIconArrivalTests: XCTestCase {
+final class BookmarkIconArrivalTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -15,7 +15,7 @@ final class BookmarkIconArrivalTests: XCTestCase {
 
     func testAnArrivingIconIsAnnounced() async throws {
         _ = NSApplication.shared
-        let icons = Favicons()
+        let icons = testWindows.pageServices.display.icons
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                                  isPlanar: false, colorSpaceName: .deviceRGB,
