@@ -93,7 +93,7 @@ final class RowCarryTests: XCTestCase {
         // Held until the column has gone all the way down.
         let end = (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
         let deadline = Date().addingTimeInterval(5)
-        while scroll.contentView.bounds.origin.y < end - 1, Date() < deadline {
+        while scroll.contentView.bounds.origin.y <= end - 1, Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertGreaterThan(scroll.contentView.bounds.origin.y, end - 1, "scrolled to the end")
