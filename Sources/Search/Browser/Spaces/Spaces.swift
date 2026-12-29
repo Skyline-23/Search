@@ -450,8 +450,8 @@ extension Browser {
         if windows.front === self || windows.front == nil { directory.current = id }
         // The oldest window's space is the one the app comes back to; each
         // profile's last space, the one a window of it opens at.
-        if windows.primary === self { Store.settings.set(id.uuidString, forKey: "space.current") }
-        Store.settings.set(id.uuidString, forKey: "space.current.\(profileID.uuidString)")
+        if windows.primary === self { defaults.set(id.uuidString, forKey: "space.current") }
+        defaults.set(id.uuidString, forKey: "space.current.\(profileID.uuidString)")
         if let back = parked.removeValue(forKey: id), !back.tabs.isEmpty {
             // Nothing in front there (a fresh start, see Session.startFresh):
             // an empty tab beside its pins, as at launch, not the first pin.
@@ -960,7 +960,7 @@ extension Browser {
     func moveSpace(_ id: UUID, to index: Int) {
         guard let from = spaces.firstIndex(where: { $0.id == id }), spaces.indices.contains(index), from != index else { return }
         spaces.move(fromOffsets: IndexSet(integer: from), toOffset: index > from ? index + 1 : index)
-        Store.settings.set(true, forKey: "spaces.orderKept")
+        defaults.set(true, forKey: "spaces.orderKept")
         directory.save(spaces, profile: profileID)
     }
 

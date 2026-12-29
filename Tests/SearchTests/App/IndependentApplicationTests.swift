@@ -60,6 +60,27 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertNil(other.pageServices.display.appearance.sites["scope.example"])
     }
 
+    func testSpaceSelectionAndReorderingStayInTheOwningDomain() {
+        let left = isolatedWindows()
+        let right = isolatedWindows()
+        let work = Space(id: UUID(), name: "Work", colour: 2)
+        for app in [left, right] {
+            app.directory.replace([.first(), work])
+            app.preferences.usesSpaces = true
+        }
+        let window = left.makeWindow(record: WindowRecord())
+        left.register(window)
+        window.switchSpace(to: work.id)
+        window.moveSpace(work.id, to: 0)
+        let key = "space.current.\(window.profileID.uuidString)"
+        XCTAssertEqual(window.spaceID, work.id)
+        XCTAssertEqual(left.preferences.store.string(forKey: key), work.id.uuidString)
+        XCTAssertTrue(left.preferences.store.bool(forKey: "spaces.orderKept"))
+        XCTAssertNil(right.preferences.store.string(forKey: key))
+        XCTAssertNil(right.preferences.store.object(forKey: "spaces.orderKept"))
+        XCTAssertEqual(right.directory.rows.all.map(\.id), [Space.firstID, work.id])
+    }
+
     func testPrivatePagesUseTheirProfileProxyWithoutRegisteringForNotifications() throws {
         let a = isolatedWindows()
         let b = isolatedWindows()
