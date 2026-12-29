@@ -1243,7 +1243,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published var pin: String? {
         didSet {
             if pin == nil, oldValue != nil { letGo = Date() }
-            if (pin == nil) != (oldValue == nil) { Tab.membership &+= 1 }
+            if (pin == nil) != (oldValue == nil) { indexedIn?.invalidate() }
         }
     }
     /// Pinned by an extension (chrome.tabs.create or tabs.update with
@@ -1254,10 +1254,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// to extensions (ExtensionTab.isPinned) for as long as it is open. Kept
     /// in memory only: the session doesn't write it.
     @Published var extensionPinned = false
-    /// Counts every change of any tab's group or of whether it is a pin:
-    /// what the row worked out by group stays good until it moves
-    /// (Browser.grouped).
-    static var membership: UInt64 = 0
+    /// The token carries no reference to a browser, a tab or a web view.
+    /// Replacing it invalidates the old row even when a tab changes windows.
+    var indexedIn: TabRowIndex.Membership? {
+        willSet { if indexedIn !== newValue { indexedIn?.invalidate() } }
+    }
     /// For a pin, the page it was pinned at: a double-click on it goes back
     /// there (Browser.goHome). Said when it moves, and only then: a pinned
     /// row draws itself by it (PinIconHome), and Replace Pinned Page with
@@ -1288,7 +1289,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// way: put down by ⌘W, the same in every window, never in a group.
     /// Drawn as a square while Settings › Tabs › Pinned rows is off, or
     /// with the tabs across the top.
-    @Published var listed = false
+    @Published var listed = false {
+        didSet { if listed != oldValue { indexedIn?.invalidate() } }
+    }
     /// For a pinned row, the folder among the rows that holds it (see
     /// PinFolders.swift). Set when the row is built, from pins.json.
     var pinFolder: UUID?
@@ -1302,7 +1305,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published var groupID: UUID? {
         didSet {
             if groupID == nil, oldValue != nil { letGo = Date() }
-            if groupID != oldValue { Tab.membership &+= 1 }
+            if groupID != oldValue { indexedIn?.invalidate() }
         }
     }
 

@@ -1262,10 +1262,9 @@ struct SideBar: View {
         let showsMarks = prefs.sideBookmarks && !marks.isEmpty && !bare
         // None, as on screen, in a window that leaves them out (Pinless.swift).
         let hidesPins = browser.hidesPins
-        let pins = squares(row)
-        let listed = hidesPins ? [] : row.tabs.filter { tab in
-            Browser.pinnedAsRow(tab, rows: prefs.showsPinRows, sidebar: prefs.sidebar, splits: row.splits, in: row.tabs)
-        }
+        let displayed = pinRows(in: row)
+        let pins = displayed.squares
+        let listed = displayed.listed
         // In their folders, as on screen, with Folders in pinned rows on.
         // Listed pins as tiles (#2529): bare grid when folders are empty.
         let folders = prefs.showsPinFolders && !hidesPins ? PinFolders.folders(space) : []
@@ -1667,17 +1666,14 @@ struct SideBar: View {
     /// not each cell on its own — and every row is as tall as the narrowest
     /// cell allows, never taller than the classic square: past that a cell
     /// turns into a wide, short button rather than a bigger icon.
-    private func squares(_ row: Parked) -> [Tab] {
-        guard !browser.hidesPins else { return [] }
-        return row.tabs.filter { tab in
-            tab.pin != nil && !Browser.pinnedAsRow(tab, rows: prefs.showsPinRows, sidebar: prefs.sidebar, splits: row.splits, in: row.tabs)
-                && (!prefs.splitView || row.splits.first { $0.contains(tab.id) }.map { $0.left == tab.id } ?? true)
-        }
+    private func pinRows(in row: Parked) -> PinRows {
+        guard !browser.hidesPins else { return PinRows() }
+        return PinRows(row.tabs, rows: prefs.showsPinRows, splits: row.splits, splitView: prefs.splitView)
     }
 
     /// The rows of squares at the top made only of pins kept in every space.
     private func sharedRows(_ row: Parked) -> [SharedRow] {
-        let tabs = squares(row)
+        let tabs = pinRows(in: row).squares
         let cells = pinCells(tabs.count)
         var rows: [SharedRow] = []
         var start = 0

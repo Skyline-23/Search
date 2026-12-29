@@ -1,7 +1,23 @@
 import Foundation
 
 extension Browser {
-    var pinnedCount: Int { tabs.filter { $0.pin != nil }.count }
+    var pinnedCount: Int {
+        // Insertion needs only a count, even if nobody draws the row.
+        if let indexedRow, indexedRow.membership.valid { return indexedRow.pins.count }
+        return tabs.reduce(into: 0) { if $1.pin != nil { $0 += 1 } }
+    }
+
+    var currentRow: TabRowIndex {
+        if let indexedRow, indexedRow.membership.valid { return indexedRow }
+        let index = TabRowIndex(tabs, groups: tabGroups)
+        indexedRow = index
+        return index
+    }
+
+    private var visiblePins: PinRows {
+        guard !hidesPins else { return PinRows() }
+        return currentRow.display(rows: prefs.showsPinRows, splits: splits, splitView: prefs.splitView)
+    }
 
     /// The pins drawn as squares: those not kept as rows, and every pin
     /// while the rows are off. They come first among the pins, so a
@@ -9,23 +25,14 @@ extension Browser {
     /// A split pinned whole is one square, at its first page, showing each
     /// of its pages' icons (see PinSquare).
     /// None in a window that leaves its pins out (see Pinless.swift).
-    var squarePins: [Tab] {
-        guard !hidesPins else { return [] }
-        return tabs.filter { $0.pin != nil && !pinnedAsRow($0) && standsInRow($0) }
-    }
+    var squarePins: [Tab] { visiblePins.squares }
+
     /// The pins kept as rows, under the squares (see Tab.listed). None
     /// while the rows are off: they are drawn as squares then.
-    var listedPins: [Tab] { hidesPins ? [] : tabs.filter(pinnedAsRow) }
+    var listedPins: [Tab] { visiblePins.listed }
 
-    /// A pin drawn as a row under the squares: one kept as a row while the
-    /// rows are on.
     func pinnedAsRow(_ tab: Tab) -> Bool {
-        Browser.pinnedAsRow(tab, rows: prefs.showsPinRows, sidebar: prefs.sidebar, splits: splits, in: tabs)
-    }
-
-    /// The same for any row, another space's included.
-    static func pinnedAsRow(_ tab: Tab, rows: Bool, sidebar: Bool, splits: [TabSplit], in row: [Tab]) -> Bool {
-        tab.pin != nil && tab.listed && rows
+        tab.pin != nil && tab.listed && prefs.showsPinRows
     }
 
     /// `listed`: as a row under the squares rather than as a square.

@@ -18,7 +18,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var tabs: [Tab] = [] {
         didSet {
             // What was worked out from the row goes with it (see grouped, active).
-            groupedRow = nil
+            indexedRow = nil
             activeHit = nil
             cachedDirectory = nil
             arrangeGroupedTabs()
@@ -36,11 +36,14 @@ final class Browser: NSObject, ObservableObject {
     var selectionAnchor: Tab.ID?
     @Published var splits: [TabSplit] = [] {
         // A pair taken apart can leave a peek's tab off screen.
-        didSet { if peekTab != nil { followPeek() } }
+        didSet {
+            indexedRow?.forgetSplits()
+            if peekTab != nil { followPeek() }
+        }
     }
     /// Named tab sections in the current space, in display order.
     @Published var tabGroups: [TabGroup] = [] {
-        didSet { groupedRow = nil }
+        didSet { indexedRow = nil }
     }
     @Published var editingGroupID: UUID?
     /// The tab on screen before the last change, and when it changed: a tab
@@ -646,11 +649,8 @@ final class Browser: NSObject, ObservableObject {
 
     var ownBoxWatch: OwnBoxWatch?
 
-    /// The row by group, worked out once for as long as the row, its groups
-    /// and every tab's group and pin stay as they are (Tab.membership): the
-    /// column asks for each group's tabs, and with a few hundred tabs in a
-    /// dozen groups each asking walked the whole row again.
-    var groupedRow: (membership: UInt64, buckets: [UUID?: [Tab]])?
+    /// The active row owns its tab and group order. Rebuilt only on demand.
+    var indexedRow: TabRowIndex?
 
     @Published var commandHeld = false
     /// The spaces' key held (⌃, or ⌘ with ⌘1–⌘9 on the spaces), for their

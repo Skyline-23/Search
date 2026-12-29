@@ -45,7 +45,7 @@ extension Browser {
     var shownTabs: [Tab] {
         guard prefs.usesTabGroups else { return displayedTabs }
         let off = hiddenRowIDs
-        let buckets = grouping(tabs)
+        let buckets = currentRow.groups
         return tabs.filter { $0.pin != nil && !off.contains($0.id) }
             + tabGroups.flatMap { visible($0, among: buckets[$0.id] ?? [], off: off) }
             + (buckets[nil] ?? []).filter { !off.contains($0.id) }
@@ -69,7 +69,7 @@ extension Browser {
         let row = displayedTabs
         guard prefs.usesTabGroups else { return row.map { ($0.id, $0) } }
         let off = hiddenRowIDs
-        let buckets = grouping(tabs)
+        let buckets = currentRow.groups
         // In an open group, a tab holding no page — put away, asleep, or not
         // opened since launch — is drawn dimmed as closed, so ⌘1–9 counts
         // past it, as ⌃Tab does (#1092): ⌘1 went to a group's closed tabs

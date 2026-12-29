@@ -227,14 +227,7 @@ extension Browser {
     }
 
     func tabs(in group: UUID?) -> [Tab] {
-        grouped()[group] ?? []
-    }
-
-    private func grouped() -> [UUID?: [Tab]] {
-        if let groupedRow, groupedRow.membership == Tab.membership { return groupedRow.buckets }
-        let buckets = grouping(tabs)
-        groupedRow = (Tab.membership, buckets)
-        return buckets
+        currentRow.groups[group] ?? []
     }
 
     /// The loose tabs among `row`, by the group each is shown in (nil for
