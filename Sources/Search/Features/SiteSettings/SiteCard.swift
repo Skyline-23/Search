@@ -608,8 +608,9 @@ struct SiteCard: View {
                             on = true
                             SharedSignIns.share(site, from: tab.store, profile: browser.profileID)
                         } else {
-                            SharedSignIns.askToUnshare(site, of: browser.profileID,
-                                                       preferring: browser.spaceID)
+                            Task { @MainActor [profile = browser.profileID, space = browser.spaceID] in
+                                _ = await SharedSignInQuestion.ask(site, of: profile, preferring: space)
+                            }
                         }
                     }
                 ))

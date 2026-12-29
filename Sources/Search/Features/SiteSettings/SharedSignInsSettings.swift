@@ -299,13 +299,15 @@ struct SharedSignInsSettings: View {
             // The row goes at once, as the switch does. The question decides
             // what happens to the cookies; put away, the row comes back.
             settleOff(site)
-            SharedSignIns.askToUnshare(site.name, of: browser.profileID, preferring: browser.spaceID,
-                                       cancelled: {
-                                           asking = nil
-                                           settleOn(site)
-                                       }) { separated in
+            Task { @MainActor [profile = browser.profileID, space = browser.spaceID] in
+                let outcome = await SharedSignInQuestion.ask(site.name, of: profile, preferring: space)
                 asking = nil
-                if separated { reloadAfterMove() }
+                guard browser.profileID == profile else { return }
+                switch outcome {
+                case .cancelled: settleOn(site)
+                case .stopped: break
+                case .separated: reloadAfterMove()
+                }
             }
         }
     }
@@ -362,7 +364,7 @@ struct SharedSignInsSettings: View {
     /// cards let their content out of their rounded edges and the card it is
     /// going to comes up over the other; the row itself is matched from where
     /// it was to where it lands.
-    private func settle(moving id: String, to shared: Bool, _ change: @escaping () -> Void) {
+    private func settle(moving id: String, to shared: Bool, _ change: () -> Void) {
         guard let animation = Motion.settle else {
             change()
             order()

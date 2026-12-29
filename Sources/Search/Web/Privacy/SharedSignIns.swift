@@ -515,45 +515,6 @@ final class SharedSignIns: PageSignIns {
         return keeper(for: site, in: stores, preferring: space)?.info.name
     }
 
-    /// The question both the site card and Settings ask when a shared site is
-    /// turned off: stop sharing, or separate the spaces. `cancelled` runs if
-    /// the question is put away, so a list that moved the row at once can put
-    /// it back. `then` says whether they were separated, so the page can read
-    /// the stores again.
-    static func askToUnshare(_ site: String, of profile: UUID, preferring space: UUID?,
-                             cancelled: (@MainActor () -> Void)? = nil,
-                             then: @escaping (Bool) -> Void = { _ in }) {
-        Task { @MainActor in
-            let keeper = await keeperName(for: site, of: profile, preferring: space)
-            var options = ["Stop Sharing"]
-            if keeper != nil { options.append("Separate Spaces") }
-            options.append("Cancel")
-            Ask.choose("Stop sharing \(site)?", detail: unshareDetail(keeper), options: options,
-                       destructive: keeper != nil ? 1 : nil) { choice in
-                guard let choice else { cancelled?(); return }
-                switch choice {
-                case 0:
-                    unshare(site, profile: profile)
-                    then(false)
-                case 1 where keeper != nil:
-                    Task { @MainActor in
-                        await separate(site, of: profile, preferring: space)
-                        then(true)
-                    }
-                default:
-                    cancelled?()
-                }
-            }
-        }
-    }
-
-    private static func unshareDetail(_ keeper: String?) -> String {
-        guard let keeper else {
-            return "No space is signed in to this site. Turning sharing off keeps the cookies where they are."
-        }
-        return "The spaces still hold the same sign-in, so signing out in one can sign out the others. Separate Spaces keeps it in \(keeper) and signs the other spaces out; they can then sign in again for their own session."
-    }
-
     /// Stops sharing SITE and gives the spaces genuinely separate sign-ins,
     /// as far as cookies can: one store keeps its copy, and every other
     /// store's cookies for the site are deleted, with their saved session

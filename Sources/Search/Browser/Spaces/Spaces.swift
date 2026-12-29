@@ -2582,11 +2582,10 @@ enum Ask {
     }
 
     /// A question with more than two answers, as a sheet on the window.
-    /// `then`: the button's position (0 for the first), or nil for a cancel.
+    /// Publishes the button's position (0 for the first), or nil on dismissal.
     /// `destructive`: the position of the button drawn as destructive, when
     /// one is.
-    static func choose(_ title: String, detail: String, options: [String], destructive: Int? = nil,
-                       then: @escaping (Int?) -> Void) {
+    static func choose(_ title: String, detail: String, options: [String], destructive: Int? = nil) -> Future<Int?, Never> {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = detail
@@ -2603,11 +2602,13 @@ enum Ask {
             default: return nil
             }
         }
-        guard let window = Links.window else {
-            then(answer(alert.runModal()))
-            return
+        return Future { resolve in
+            guard let window = Links.window else {
+                resolve(.success(answer(alert.runModal())))
+                return
+            }
+            alert.beginSheetModal(for: window) { resolve(.success(answer($0))) }
         }
-        alert.beginSheetModal(for: window) { then(answer($0)) }
     }
 
     /// `returnCancels`: Return is Cancel's, for a yes that can't be undone.
