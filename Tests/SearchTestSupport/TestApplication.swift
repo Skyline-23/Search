@@ -17,12 +17,12 @@ extension XCTestCase {
         let store = UserDefaults(suiteName: domain)!
         // A local socket address has room for only 104 bytes.
         let folder = root ?? TestWorld.home.appendingPathComponent(id, isDirectory: true)
-        let directory = profiles.make(settings: store, deletion: deletion)
+        let writer = FileWriter(backups: nil)
+        let directory = profiles.make(settings: store, folder: folder, writer: writer, deletion: deletion)
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
         let transports = ProxySessions()
         let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests, sessions: transports)
-        let writer = FileWriter(backups: nil)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(preferences: prefs)

@@ -9,23 +9,21 @@ final class HistoryLoadingTests: XCTestCase {
         super.setUp()
     }
 
-    private func fixture() throws -> (String, URL) {
-        let name = "history-load-\(UUID().uuidString).json"
-        let file = Store.file(name)
-        try FileManager.default.createDirectory(at: Store.folder, withIntermediateDirectories: true)
+    private func fixture() throws -> TestLibrary {
+        let library = isolatedLibrary()
+        try FileManager.default.createDirectory(at: library.folder, withIntermediateDirectories: true)
         let rows: [[String: Any]] = (0..<2_000).map { i in
             let url = "https://site\(i).example/article/\(i)"
             return ["url": url, "key": url, "title": "Page \(i) " + String(repeating: "x", count: 350),
                     "count": 1, "last": Date().timeIntervalSinceReferenceDate]
         }
-        try JSONSerialization.data(withJSONObject: rows).write(to: file)
-        return (name, file)
+        try JSONSerialization.data(withJSONObject: rows).write(to: library.historyFile)
+        return library
     }
 
     func testInitReturnsBeforeLoadingAndKeepsAnEarlyVisit() async throws {
-        let (name, file) = try fixture()
-        defer { try? FileManager.default.removeItem(at: file) }
-        let history = History(file: name)
+        let library = try fixture()
+        let history = library.history()
         XCTAssertTrue(history.everything().isEmpty, "History.init should not wait for disk loading")
         let early = try XCTUnwrap(URL(string: "https://early.example/"))
         history.record(early, title: "Early")
@@ -41,12 +39,11 @@ final class HistoryLoadingTests: XCTestCase {
     }
 
     func testHistoryInitTiming() throws {
-        let (name, file) = try fixture()
-        defer { try? FileManager.default.removeItem(at: file) }
+        let library = try fixture()
         var times: [Double] = []
         for _ in 0..<7 {
             let start = Date()
-            let history = History(file: name)
+            let history = library.history()
             times.append(Date().timeIntervalSince(start) * 1_000)
             history.flush()
         }
@@ -56,11 +53,10 @@ final class HistoryLoadingTests: XCTestCase {
     /// An extension removing a page or a range just after launch: what is
     /// still only in the file goes too, once it is read.
     func testWhatAnExtensionRemovesWhileTheFileIsReadGoes() async throws {
-        let (name, file) = try fixture()
-        defer { try? FileManager.default.removeItem(at: file) }
+        let library = try fixture()
         let gate = DispatchSemaphore(value: 0)
-        let one = History(file: name, read: { gate.wait(); return try? Data(contentsOf: $0) })
-        let range = History(file: name, read: { gate.wait(); return try? Data(contentsOf: $0) })
+        let one = library.history(.blockedFile(gate))
+        let range = library.history(.blockedFile(gate))
         one.forget(at: "https://site0.example/article/0")
         range.forget(from: Date(timeIntervalSinceNow: -3600), to: Date(timeIntervalSinceNow: 3600))
         gate.signal(); gate.signal()
@@ -74,15 +70,12 @@ final class HistoryLoadingTests: XCTestCase {
     }
 
     func testEarlyChangesWaitForTheFileAndReplayInOrder() async throws {
-        let (name, file) = try fixture()
-        defer { try? FileManager.default.removeItem(at: file) }
+        let library = try fixture()
+        let file = library.historyFile
         let original = try Data(contentsOf: file)
         let gate = DispatchSemaphore(value: 0)
         defer { gate.signal() }
-        let history = History(file: name, read: { url in
-            gate.wait()
-            return try? Data(contentsOf: url)
-        })
+        let history = library.history(.blockedFile(gate))
         let visited = try XCTUnwrap(URL(string: "https://site0.example/article/0"))
         let imported = try XCTUnwrap(URL(string: "https://site1.example/article/1"))
         let renamed = try XCTUnwrap(URL(string: "https://site2.example/article/2"))
@@ -118,8 +111,8 @@ final class HistoryLoadingTests: XCTestCase {
         let early = try XCTUnwrap(URL(string: "https://early.example/a"))
         let later = try XCTUnwrap(URL(string: "https://later.example/b"))
         for sourceFirst in [true, false] {
-            let source = History(file: "from-\(UUID()).json")
-            let destination = History(file: "to-\(UUID()).json")
+            let source = isolatedLibrary().history()
+            let destination = isolatedLibrary().history()
             defer { source.retire(); destination.retire() }
 
             // No main queue turn between construction, edits and settlement.
@@ -136,9 +129,9 @@ final class HistoryLoadingTests: XCTestCase {
     }
 
     func testClearDuringLoadingWinsAndTheNextVisitIsKept() throws {
-        let (name, file) = try fixture()
-        defer { try? FileManager.default.removeItem(at: file) }
-        let history = History(file: name)
+        let library = try fixture()
+        let file = library.historyFile
+        let history = library.history()
         history.forget()
         let early = try XCTUnwrap(URL(string: "https://after-clear.example/"))
         history.record(early, title: "After clear")
@@ -149,30 +142,24 @@ final class HistoryLoadingTests: XCTestCase {
     }
 
     func testRetirementDuringLoadingNeverRestoresTheFile() throws {
-        let (name, file) = try fixture()
-        let history = History(file: name)
+        let library = try fixture()
+        let file = library.historyFile
+        let history = library.history()
         history.record(try XCTUnwrap(URL(string: "https://early.example/")), title: "Early")
         history.retire()
         history.flush()
-        Disk.drain()
+        library.writer.drain()
         XCTAssertTrue(history.everything().isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testCorruptFileIsQuarantinedBeforeEarlyVisitIsWritten() throws {
-        let (name, file) = try fixture()
+        let library = try fixture()
+        let file = library.historyFile
         let prefix = file.deletingPathExtension().lastPathComponent + ".unreadable-"
-        defer {
-            try? FileManager.default.removeItem(at: file)
-            if let names = try? FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path) {
-                for name in names where name.hasPrefix(prefix) {
-                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent().appendingPathComponent(name))
-                }
-            }
-        }
         let bad = Data("not json".utf8)
         try bad.write(to: file)
-        let history = History(file: name)
+        let history = library.history()
         let early = try XCTUnwrap(URL(string: "https://early.example/"))
         history.record(early, title: "Early")
         history.flush()

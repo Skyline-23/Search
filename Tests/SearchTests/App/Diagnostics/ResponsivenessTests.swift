@@ -53,7 +53,7 @@ final class ResponsivenessTests: XCTestCase {
             }
         }
 
-        let history = History(file: "history-bench-\(UUID().uuidString).json")
+        let history = isolatedLibrary().history()
         defer { history.retire() }
         history.settleLoad()
         for i in 0..<2000 {

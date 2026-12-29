@@ -29,7 +29,7 @@ final class HistoryImportTests: XCTestCase {
     }
 
     private func fresh() -> History {
-        let store = History(file: "merge-\(UUID()).json", read: { _ in nil })
+        let store = isolatedLibrary().history(.bytes(nil))
         addTeardownBlock { @MainActor in store.retire() }
         return store
     }

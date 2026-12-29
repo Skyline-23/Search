@@ -30,7 +30,7 @@ final class HistoryCapTests: XCTestCase {
 
     /// A History on a file of its own, emptied and removed with the test.
     private func fresh() -> History {
-        History(file: "history-cap-\(UUID().uuidString).json")
+        isolatedLibrary().history()
     }
 
     private func site(_ i: Int) -> URL { URL(string: "https://site\(i).example/")! }

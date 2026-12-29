@@ -25,7 +25,7 @@ enum TestProfiles {
     case pages(TestWebsiteStores)
 
     @MainActor
-    func make(settings: UserDefaults, deletion: (any ProfileDeleting)?) -> ProfileDirectory {
+    func make(settings: UserDefaults, folder: URL, writer: FileWriter, deletion: (any ProfileDeleting)?) -> ProfileDirectory {
         switch self {
         case .memory:
             return ProfileFixture([.first()], settings: settings).make(deletion: deletion)
@@ -35,7 +35,7 @@ enum TestProfiles {
             precondition(Store.testing)
             let fixture = ProfileFixture([.first()], settings: settings)
             return ProfileDirectory(websites: WebsiteStores(data: fixture),
-                                    libraries: ProfileLibraries(files: DiskLibraries()),
+                                    libraries: ProfileLibraries(files: DiskLibraries(folder: folder, writer: writer)),
                                     storage: DiskProfiles(files: ProfileFiles(folder: Store.folder, backups: ProfileArchives()),
                                                           settings: settings),
                                     deletion: deletion ?? fixture)
@@ -47,6 +47,8 @@ enum TestProfiles {
 @MainActor
 final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
     let prefix = UUID().uuidString
+    private let writer = FileWriter(backups: nil)
+    private lazy var folder = TestWorld.home.appendingPathComponent(prefix, isDirectory: true)
     private let stores: TestWebsiteStores?
     let personal: WKWebsiteDataStore
     var settings: UserDefaults
@@ -73,7 +75,8 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     func sweep() {}
     func erase(_ store: WKWebsiteDataStore?, id: UUID) { erased.append(id) }
     func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
-        History(file: prefix + file, removedPages: removedPages, read: { _ in nil })
+        History(file: folder.appendingPathComponent(file), writer: writer, reader: TestHistoryInput.bytes(nil),
+                removedPages: removedPages)
     }
     func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: prefix + file, settings: settings, changes: NotificationCenter()) }
     func remove(_ file: String) { removed.append(file) }

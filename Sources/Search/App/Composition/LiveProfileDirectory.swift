@@ -82,11 +82,15 @@ private final class WebKitData: WebsiteDataAccess {
 
 @MainActor
 struct DiskLibraries: LibraryFiles {
+    let folder: URL
+    let writer: FileWriter
+
     func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
-        History(file: file, removedPages: removedPages)
+        History(file: folder.appendingPathComponent(file), writer: writer, reader: HistoryFile(),
+                removedPages: removedPages)
     }
     func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: file) }
-    func remove(_ file: String) { Disk.remove(Store.file(file)) }
+    func remove(_ file: String) { writer.remove(folder.appendingPathComponent(file)) }
 }
 
 struct ProfileArchives: ProfileFileBackups {
@@ -96,10 +100,11 @@ struct ProfileArchives: ProfileFileBackups {
 }
 
 extension ProfileDirectory {
-    static func production(settings: UserDefaults, folder: URL, deletion: any ProfileDeleting, proxy: BrowserProxy) -> ProfileDirectory {
+    static func production(settings: UserDefaults, folder: URL, writer: FileWriter,
+                           deletion: any ProfileDeleting, proxy: BrowserProxy) -> ProfileDirectory {
         let files = ProfileFiles(folder: folder, backups: ProfileArchives())
         let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings, proxy: proxy)),
-                                         libraries: ProfileLibraries(files: DiskLibraries()),
+                                         libraries: ProfileLibraries(files: DiskLibraries(folder: folder, writer: writer)),
                                          storage: DiskProfiles(files: files, settings: settings),
                                          deletion: deletion)
         // Only the running application's sync adapters use process notifications.

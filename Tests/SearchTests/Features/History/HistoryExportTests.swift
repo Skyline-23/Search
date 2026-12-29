@@ -15,7 +15,7 @@ final class HistoryExportTests: XCTestCase {
 
     /// A History on a file of its own, emptied and removed with the test.
     private func fresh() -> History {
-        History(file: "history-export-\(UUID().uuidString).json")
+        isolatedLibrary().history()
     }
 
     private func site(_ path: String = "") -> URL {

@@ -10,7 +10,7 @@ final class HistoryBatchRemovalTests: XCTestCase {
     }
 
     func testSelectionPublishesOnceAndKeepsOtherPagesOnTheSameHost() throws {
-        let history = History(file: "history-selection-\(UUID()).json")
+        let history = isolatedLibrary().history()
         defer { history.retire() }
         history.settleLoad()
         let kept = try XCTUnwrap(URL(string: "https://shared.example/keep"))
@@ -43,7 +43,7 @@ final class HistoryBatchRemovalTests: XCTestCase {
             ["url": url.absoluteString, "key": History.identity(for: url), "title": "Saved",
              "count": 1, "last": Date().timeIntervalSinceReferenceDate] as [String: Any]
         })
-        let history = History(file: "history-selection-\(UUID()).json", read: { _ in data })
+        let history = isolatedLibrary().history(.bytes(data))
         defer { history.retire() }
         history.forget(keys: [History.identity(for: removed), "missing"])
         history.settleLoad()

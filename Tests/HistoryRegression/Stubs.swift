@@ -51,14 +51,24 @@ enum Store {
 
 // History schedules its saves itself. Keep this runner's isolated write
 // synchronous so savedFile() can inspect the bytes after that delay.
-enum Disk {
-    static func write(_ file: URL, now: Bool = false, _ encode: @escaping @Sendable () -> Data?) {
-        guard let data = encode() else { return }
+extension History {
+    convenience init() {
+        self.init(file: Store.file("history.json"), writer: FileWriter(), reader: HistoryFile())
+    }
+}
+
+protocol FileSnapshot: Sendable {
+    func encoded() -> Data?
+}
+
+struct FileWriter {
+    func write(_ snapshot: some FileSnapshot, to file: URL, now: Bool) {
+        guard let data = snapshot.encoded() else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
     }
 
-    static func remove(_ file: URL) {
+    func remove(_ file: URL) {
         try? FileManager.default.removeItem(at: file)
     }
 }

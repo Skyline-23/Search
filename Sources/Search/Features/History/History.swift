@@ -83,6 +83,24 @@ struct Suggestion: Identifiable, Equatable {
     }
 }
 
+protocol HistoryReading: Sendable {
+    func read(_ file: URL) -> Data?
+}
+
+struct HistoryFile: HistoryReading {
+    func read(_ file: URL) -> Data? { try? Data(contentsOf: file) }
+}
+
+/// Keep both pruning and encoding on the writer's queue.
+private struct VisitSnapshot: FileSnapshot {
+    let visits: [String: Visit]
+    let date: Date
+
+    func encoded() -> Data? {
+        try? JSONEncoder().encode(HistoryLedger.forFile(visits, now: date))
+    }
+}
+
 private struct LoadedHistory: Sendable {
     var ledger = HistoryLedger(display: Address.self)
     var cleaned = false
@@ -177,7 +195,8 @@ final class History: ObservableObject {
 
     /// Its file: history.json for Personal, one of its own for each other
     /// profile (see Profiles.swift).
-    private let fileName: String
+    private let file: URL
+    private let writer: FileWriter
     /// Its profile deleted: nothing more is written.
     private(set) var retired = false
     private var loading: HistoryLoad?
@@ -186,11 +205,12 @@ final class History: ObservableObject {
 
     private let removedPages: PassthroughSubject<URL, Never>?
 
-    init(file: String = "history.json", removedPages: PassthroughSubject<URL, Never>? = nil,
-         read: @escaping @Sendable (URL) -> Data? = { try? Data(contentsOf: $0) }) {
+    init(file: URL, writer: FileWriter, reader: any HistoryReading,
+         removedPages: PassthroughSubject<URL, Never>? = nil) {
+        self.file = file.standardizedFileURL
+        self.writer = writer
         self.removedPages = removedPages
-        fileName = file
-        load(read: read)
+        load(reader)
     }
 
     /// Its profile deleted: emptied, its file removed, and nothing written again.
@@ -198,7 +218,7 @@ final class History: ObservableObject {
         retired = true
         ledger.clear()
         changed()
-        Disk.remove(file)
+        writer.remove(file)
     }
 
     nonisolated static func identity(for url: URL) -> String { AddressIdentity.identity(for: url) }
@@ -645,21 +665,19 @@ final class History: ObservableObject {
 
     // MARK: - the file
 
-    private var file: URL { Store.file(fileName).standardizedFileURL }
-
-    private func load(read: @escaping @Sendable (URL) -> Data?) {
+    private func load(_ reader: any HistoryReading) {
         let job = HistoryLoad()
         loading = job
         let file = file
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            job.finish(History.read(file, read: read))
+            job.finish(History.read(file, reader: reader))
             DispatchQueue.main.async { [weak self] in self?.loaded(job) }
         }
     }
 
-    nonisolated private static func read(_ file: URL, read: (URL) -> Data?) -> LoadedHistory {
+    nonisolated private static func read(_ file: URL, reader: any HistoryReading) -> LoadedHistory {
         var result = LoadedHistory()
-        guard let data = read(file) else { return result }
+        guard let data = reader.read(file) else { return result }
         guard let list = try? JSONDecoder().decode([Visit].self, from: data) else {
             result.corrupt = true
             return result
@@ -732,11 +750,7 @@ final class History: ObservableObject {
         // been visited least and longest ago. Memory also keeps its newest
         // places through a session (see `prune`), so the file cuts to the cap
         // by score on its own.
-        let snapshot = visits
-        Disk.write(file, now: now) {
-            let list = HistoryLedger.forFile(snapshot, now: date)
-            return try? JSONEncoder().encode(list)
-        }
+        writer.write(VisitSnapshot(visits: visits, date: date), to: file, now: now)
     }
 
     /// Somewhere to start on the first day, before there is any history to go

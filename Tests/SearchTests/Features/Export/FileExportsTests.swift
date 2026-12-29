@@ -20,11 +20,8 @@ final class FileExportsTests: XCTestCase {
         let file = destination("history.json")
         let gate = DispatchSemaphore(value: 0)
         let row = #"{"url":"https://cold.example/a","key":"https://cold.example/a","title":"A","count":1,"last":780000000}"#
-        let cold = History(file: "cold-\(UUID()).json") { _ in
-            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
-            return Data("[\(row)]".utf8)
-        }
-        let warm = History(file: "warm-\(UUID()).json", read: { _ in nil })
+        let cold = isolatedLibrary().history(.delayed(gate, Data("[\(row)]".utf8)))
+        let warm = isolatedLibrary().history(.bytes(nil))
         defer { cold.retire(); warm.retire() }
         await warm.finishLoading()
         let exports = FileExports()
@@ -59,10 +56,7 @@ final class FileExportsTests: XCTestCase {
         let existing = Data("kept".utf8)
         try existing.write(to: file)
         let gate = DispatchSemaphore(value: 0)
-        let store = History(file: "retire-\(UUID()).json") { _ in
-            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
-            return nil
-        }
+        let store = isolatedLibrary().history(.delayed(gate, nil))
         let exports = FileExports()
         let task = exports.save(.history([store]), to: file)
         Task { @MainActor in

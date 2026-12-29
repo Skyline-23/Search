@@ -52,7 +52,7 @@ final class LiveApplication: ApplicationSource {
         return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxySessions(),
                             separateProfiles: separate)
     }()
-    private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder,
+    private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder, writer: writer,
                                                                  deletion: deletion, proxy: proxy)
     private lazy var network = WebsiteNetwork(stores: directory.websites)
     private(set) lazy var preferences: Preferences = {

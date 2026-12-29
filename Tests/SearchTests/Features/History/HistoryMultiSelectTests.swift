@@ -9,7 +9,7 @@ final class HistoryMultiSelectTests: XCTestCase {
     }
 
     func testForgetKeysRemovesOnlyThosePages() throws {
-        let history = History(file: "history-multiselect-\(UUID().uuidString).json")
+        let history = isolatedLibrary().history()
         let one = try XCTUnwrap(URL(string: "https://one.example/"))
         let two = try XCTUnwrap(URL(string: "https://two.example/"))
         let three = try XCTUnwrap(URL(string: "https://three.example/"))
@@ -53,7 +53,7 @@ final class HistoryMultiSelectTests: XCTestCase {
     }
 
     func testForgetEmptyKeysIsNoOp() throws {
-        let history = History(file: "history-multiselect-empty-\(UUID().uuidString).json")
+        let history = isolatedLibrary().history()
         let page = try XCTUnwrap(URL(string: "https://kept.example/"))
         history.record(page, title: "Kept")
         history.forget(keys: [])

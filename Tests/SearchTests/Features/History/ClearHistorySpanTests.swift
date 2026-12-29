@@ -16,7 +16,7 @@ final class ClearHistorySpanTests: WindowTestCase {
     }
 
     func testRangeDeletionPublishesOnceAndKeepsOlderPagesOnTheSameHost() throws {
-        let history = History(file: "history-range-\(UUID()).json")
+        let history = isolatedLibrary().history()
         defer { history.retire() }
         history.settleLoad()
         let cutoff = Date()

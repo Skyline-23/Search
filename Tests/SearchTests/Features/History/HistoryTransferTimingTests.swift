@@ -54,7 +54,7 @@ final class HistoryTransferTimingTests: XCTestCase {
     }
 
     private func fresh() -> History {
-        let history = History(file: "timing-\(UUID()).json", read: { _ in nil })
+        let history = isolatedLibrary().history(.bytes(nil))
         history.settleLoad()
         return history
     }

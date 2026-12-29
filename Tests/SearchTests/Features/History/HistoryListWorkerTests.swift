@@ -10,7 +10,7 @@ final class HistoryListWorkerTests: XCTestCase {
     }
 
     private func store() -> History {
-        let store = History(file: "history-list-\(UUID().uuidString).json")
+        let store = isolatedLibrary().history()
         store.settleLoad()
         return store
     }

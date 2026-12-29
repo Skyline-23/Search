@@ -10,8 +10,8 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
     }
 
     func testRemovingLastPageAlsoRemovesTheHiddenHomeFromTheFieldAndDisk() throws {
-        let file = "remove-home-\(UUID()).json"
-        let history = History(file: file)
+        let library = isolatedLibrary()
+        let history = library.history()
         defer { history.retire() }
         history.settleLoad()
         let page = try XCTUnwrap(URL(string: "https://glacier-notes.example/walk?day=1#map"))
@@ -25,14 +25,14 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
         XCTAssertTrue(history.suggestions(for: typed).isEmpty)
         XCTAssertNil(history.completion(for: typed, among: history.suggestions(for: typed)))
         history.flush()
-        let restored = History(file: file)
+        let restored = library.history()
         defer { restored.retire() }
         restored.settleLoad()
         XCTAssertTrue(restored.suggestions(for: typed).isEmpty)
     }
 
     func testRemovingASelectionKeepsOtherPagesAndExplicitHomeVisits() throws {
-        let history = History(file: "remove-selection-\(UUID()).json")
+        let history = isolatedLibrary().history()
         defer { history.retire() }
         history.settleLoad()
         let root = "https://glacier-notes.example"
@@ -53,14 +53,14 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
     }
 
     func testAnEarlyRemovalDoesNotDeleteAHomeStillOnDisk() throws {
-        let file = "saved-home-\(UUID()).json"
-        let writer = History(file: file)
+        let library = isolatedLibrary()
+        let writer = library.history()
         defer { writer.retire() }
         writer.settleLoad()
         let home = URL(string: "https://glacier-notes.example/")!
         writer.record(home, title: "Glacier Notes")
         writer.flush()
-        let reader = History(file: file)
+        let reader = library.history()
         defer { reader.retire() }
         let page = home.appendingPathComponent("trip")
         reader.record(page, title: "Trip")
@@ -71,8 +71,8 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
     }
 
     func testOriginsAreIndependentWhenDeletingBeforeLoadingFinishes() throws {
-        let file = "remove-during-load-\(UUID()).json"
-        let writer = History(file: file)
+        let library = isolatedLibrary()
+        let writer = library.history()
         defer { writer.retire() }
         writer.settleLoad()
         let urls = ["http://www.glacier-notes.example:8080/one",
@@ -80,7 +80,7 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
                     "https://glacier-notes.example/three"].map { URL(string: $0)! }
         for page in urls { writer.record(page, title: "Walk") }
         writer.flush()
-        let reader = History(file: file)
+        let reader = library.history()
         defer { reader.retire() }
         reader.forget(keys: Set(urls.prefix(2).map(History.identity(for:))))
         reader.settleLoad()

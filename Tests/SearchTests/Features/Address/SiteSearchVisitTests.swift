@@ -10,7 +10,7 @@ final class SiteSearchVisitTests: XCTestCase {
     }
 
     func testTwoShortcutsToOneSiteDoNotDoubleItsVisits() throws {
-        let history = History(file: "site-visits-\(UUID()).json")
+        let history = isolatedLibrary().history()
         history.settleLoad()
         let url = try XCTUnwrap(URL(string: "https://second.example/"))
         history.take(url, title: "Second", count: 6, last: Date())
