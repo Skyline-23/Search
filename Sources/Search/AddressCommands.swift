@@ -1,3 +1,4 @@
+import HistorySearch
 import Foundation
 
 // The address field doubles as the most basic kind of command line: a

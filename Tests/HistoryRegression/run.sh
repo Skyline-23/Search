@@ -5,13 +5,21 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 test_root=$(mktemp -d "${TMPDIR:-/tmp}/search-history-regression.XXXXXX")
 trap 'rm -rf "$test_root"' EXIT HUP INT TERM
 
+# Exercise the same modules as the app without depending on SwiftPM's build layout.
+core="$repo_root/Packages/SearchCore/Sources"
+for module in URLRules HistorySearch; do
+  swiftc -parse-as-library -swift-version 6 -whole-module-optimization \
+    -emit-object -emit-module -module-name "$module" -I "$test_root" \
+    -emit-module-path "$test_root/$module.swiftmodule" -o "$test_root/$module.o" "$core/$module/"*.swift
+done
+
 swiftc \
+  -I "$test_root" "$test_root/URLRules.o" "$test_root/HistorySearch.o" \
   -parse-as-library \
   -swift-version 5 \
   "$repo_root/Sources/Search/Address.swift" \
   "$repo_root/Sources/Search/InternationalDomain.swift" \
   "$repo_root/Sources/Search/Features/History/History.swift" \
-  "$repo_root/Sources/Search/Fuzzy.swift" \
   "$repo_root/Tests/HistoryRegression/Stubs.swift" \
   "$repo_root/Tests/HistoryRegression/main.swift" \
   -o "$test_root/history-regression"

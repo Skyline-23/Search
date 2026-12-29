@@ -1,3 +1,4 @@
+import HistorySearch
 import AppKit
 import Combine
 import SwiftUI
@@ -8,7 +9,7 @@ import SwiftUI
 // a menu can't be dragged into, and can't be asked a second thing by
 // right-clicking it. A folder you actually keep things in wants both.
 
-struct Bookmark: Codable, Identifiable, Hashable {
+struct Bookmark: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var title: String
     /// Nil for a folder.
@@ -61,6 +62,7 @@ final class Bookmarks {
         }
     }
     // Kept for the list's own work, read by no view.
+    private let storeID = UUID()
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var preparedKept: Set<String>?
 
@@ -143,72 +145,54 @@ final class Bookmarks {
 
     // MARK: - in the address field
 
-    /// A site as the address field looks for it: its name and its address,
-    /// lowercased once, the address without its scheme or www, as the field
-    /// matches history (History.stripped).
-    private struct Site {
-        /// As it reads in the list.
-        let name: String
-        let title: String
-        let address: String
-        let url: URL
-        /// Name and address together, to search both at once.
-        let findable: String
+    @ObservationIgnored private var sites: BookmarkIndex?
+
+    struct SearchSnapshot: Sendable {
+        fileprivate let storeID: UUID
+        fileprivate let revision: Int
+        let roots: [Bookmark]
+        let prepared: BookmarkIndex?
+
+        /// A cancellation discards the partial tree. A second request may
+        /// reuse only a complete index for this exact revision.
+        func index(cancelled: () -> Bool = { false }) -> BookmarkIndex? {
+            if let prepared { return prepared }
+            var pages = [BookmarkIndex.Page]()
+            func collect(_ nodes: [Bookmark]) -> Bool {
+                for node in nodes {
+                    if cancelled() { return false }
+                    if node.isFolder {
+                        if !collect(node.children ?? []) { return false }
+                    } else if let url = node.address,
+                              let site = BookmarkIndex.Page(name: node.unnamed ? "" : node.title, url: url) {
+                        pages.append(site)
+                    }
+                }
+                return true
+            }
+            return collect(roots) ? BookmarkIndex(pages: pages) : nil
+        }
     }
 
-    /// Every site, folders opened, made once after each change of the list
-    /// and kept: the field asks on every key, and walking a tree of a few
-    /// thousand imported bookmarks to lowercase each again was work thrown
-    /// away each time.
-    @ObservationIgnored private var sites: [Site]?
+    func searchSnapshot() -> SearchSnapshot {
+        SearchSnapshot(storeID: storeID, revision: revision, roots: sites == nil ? roots : [], prepared: sites)
+    }
 
-    /// The sites for what is typed in the address field, the best `limit`
-    /// first: every word, in any order, in the name or the address, allowing
-    /// a typo. Kept to
-    /// two letters and more: one letter is in nearly every name, and the
-    /// field finishes a single letter only towards a site you have been to.
-    /// Those found only through a typo come apart, in `slips`.
+    func isCurrent(_ snapshot: SearchSnapshot) -> Bool {
+        storeID == snapshot.storeID && revision == snapshot.revision && !retired
+    }
+
+    func remember(_ index: BookmarkIndex, for snapshot: SearchSnapshot) {
+        if sites == nil, isCurrent(snapshot) { sites = index }
+    }
+
     func places(for typed: String, limit: Int) -> (found: [Suggestion], slips: [Suggestion]) {
-        let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
-        let words = needle.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard needle.count >= 2, let first = words.first else { return ([], []) }
-        let bare = History.stripped(needle)
-        if sites == nil {
-            sites = Bookmarks.sites(roots)
-        }
-        // The address starting with what was typed first, then the name,
-        // then a word anywhere, then a typo; among equals, the shorter
-        // address.
-        let typed = words.map { Fuzzy.Word(Array($0.utf8)) }
-        var best: [(site: Site, score: Int)] = []
-        for site in sites ?? [] {
-            guard let found = Fuzzy.match(typed, in: site.findable) else { continue }
-            let score = found == 0 ? 0
-                : site.address.hasPrefix(bare) ? 3
-                : site.title.hasPrefix(needle) || site.title.split(separator: " ").contains(where: { $0.hasPrefix(first) }) ? 2
-                : 1
-            let at = best.firstIndex {
-                score > $0.score || (score == $0.score && site.address.count < $0.site.address.count)
-            } ?? best.endIndex
-            guard at < limit else { continue }
-            best.insert((site, score), at: at)
-            if best.count > limit { best.removeLast() }
-        }
-        func suggestion(_ found: (site: Site, score: Int)) -> Suggestion {
-            Suggestion(key: Address.editable(found.site.url), title: found.site.name, url: found.site.url, kind: .bookmark)
-        }
-        return (best.filter { $0.score > 0 }.map(suggestion), best.filter { $0.score == 0 }.map(suggestion))
-    }
-
-    private static func sites(_ nodes: [Bookmark]) -> [Site] {
-        nodes.flatMap { node -> [Site] in
-            if node.isFolder { return sites(node.children ?? []) }
-            // Only places to go: a bookmarklet's javascript: is no address.
-            guard let url = node.address, ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return [] }
-            let title = node.unnamed ? "" : node.title
-            let lowered = title.lowercased(), address = History.stripped(url.absoluteString)
-            return [Site(name: title, title: lowered, address: address, url: url, findable: lowered + " " + address)]
-        }
+        guard typed.trimmingCharacters(in: .whitespaces).lowercased().count >= 2 else { return ([], []) }
+        let snapshot = searchSnapshot()
+        guard let index = snapshot.index() else { return ([], []) }
+        remember(index, for: snapshot)
+        let matches = index.matches(typed, limit: limit)
+        return (matches.found.map(Suggestion.init), matches.slips.map(Suggestion.init))
     }
 
     /// The folders `id` sits in, outermost first; empty at the top level,
@@ -2130,5 +2114,11 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
         }
 
         override func forwardingTarget(for selector: Selector!) -> Any? { inner }
+    }
+}
+
+extension Suggestion {
+    init(_ bookmark: BookmarkIndex.Page) {
+        self.init(key: Address.editable(bookmark.url), title: bookmark.name, url: bookmark.url, kind: .bookmark)
     }
 }

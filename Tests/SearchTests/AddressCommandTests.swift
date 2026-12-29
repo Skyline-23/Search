@@ -1,3 +1,4 @@
+import HistorySearch
 import AppKit
 import XCTest
 @testable import Search

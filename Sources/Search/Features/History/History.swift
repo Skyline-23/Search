@@ -1,3 +1,5 @@
+import HistorySearch
+import URLRules
 import Combine
 import Foundation
 
@@ -76,30 +78,6 @@ struct Suggestion: Identifiable, Equatable {
     @MainActor
     static func command(_ command: AddressCommand) -> Suggestion {
         Suggestion(key: command.title, title: "", url: URL(string: "about:blank")!, kind: .command(command))
-    }
-}
-
-private struct Visit: Codable, Sendable {
-    var url: String
-    var key: String
-    var title: String
-    var count: Int
-    var last: Date
-}
-
-private struct PageText: Sendable {
-    let address: String
-    let searchable: String
-    let host: String
-    let homepage: Bool
-    let findable: String
-    /// Prefixes its visits count for: host, host/team, host/team/api.
-    let trail: [String]
-    var weight = 0.0
-
-    /// The title as `findable` holds it, lowercased, without lowercasing it again.
-    var title: Substring {
-        Substring(findable.utf8.dropLast(searchable.utf8.count + 1))
     }
 }
 
@@ -184,7 +162,7 @@ final class History: ObservableObject {
     /// A write waiting out `save`'s pause.
     private var pausing = false
     /// Visits counted at most: far more than anyone makes, and room to add.
-    static let mostVisits = 1_000_000_000
+    static let mostVisits = HistoryIndex.mostVisits
     /// Places kept: in the file, and in memory once a session has run long
     /// enough to be cut (see `prune`).
     nonisolated static let cap = 2_000
@@ -200,10 +178,7 @@ final class History: ObservableObject {
     /// Frecency under each address prefix, as of `epoch`, faded on reading.
     private var weights: [String: Double] = [:]
     private let epoch = Date()
-    /// Frecency's month, in seconds.
-    nonisolated private static let fading = 30.0 * 86_400
-    /// A name the app merely knows: under one fresh visit.
-    private static let knownWeight = log(1.5)
+    nonisolated private static let fading = HistoryIndex.fading
     private var visitedHosts: Set<String> = []
 
     /// Its file: history.json for Personal, one of its own for each other
@@ -230,33 +205,8 @@ final class History: ObservableObject {
         Disk.remove(file)
     }
 
-    /// URL identity ignores fragments and a path's trailing slashes, as
-    /// popularity does (`trail`), normalizes the scheme and host, and keeps
-    /// the rest of the path and the query as spelled.
-    nonisolated static func identity(for url: URL) -> String {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return url.absoluteString
-        }
-        parts.scheme = parts.scheme?.lowercased()
-        parts.host = parts.host?.lowercased()
-        parts.user = nil
-        parts.password = nil
-        parts.fragment = nil
-        // x.com and x.com/, team/api and team/api/: one page each.
-        while parts.percentEncodedPath.hasSuffix("/") { parts.percentEncodedPath.removeLast() }
-        return parts.string ?? url.absoluteString
-    }
-
-    /// A page as it is kept: without a name and password written into its
-    /// address. They were never part of which page it is, and the history
-    /// file is no place for a password. Nil if they can't be taken off.
-    nonisolated static func kept(_ url: URL) -> URL? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        guard parts.user != nil || parts.password != nil else { return url }
-        parts.user = nil
-        parts.password = nil
-        return parts.url
-    }
+    nonisolated static func identity(for url: URL) -> String { AddressIdentity.identity(for: url) }
+    nonisolated static func kept(_ url: URL) -> URL? { AddressIdentity.kept(url) }
 
     private static func isWeb(_ url: URL) -> Bool {
         ["http", "https"].contains(url.scheme?.lowercased() ?? "")
@@ -269,36 +219,13 @@ final class History: ObservableObject {
             shownURL = parts.url ?? url
         }
         let address = Address.editable(shownURL)
-        let searchable = stripped(address)
         let host = (shownURL.host()?.lowercased() ?? "")
         let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         let path = shownURL.path()
-        return PageText(
-            address: address,
-            searchable: searchable,
-            host: bareHost,
-            homepage: path.isEmpty || path == "/",
-            findable: title.lowercased() + " " + searchable,
-            trail: trail(of: searchable)
-        )
+        return PageText(address: address, host: bareHost, homepage: path.isEmpty || path == "/", title: title)
     }
 
-    nonisolated private static func trail(of searchable: String) -> [String] {
-        let own = searchable.hasSuffix("/") ? String(searchable.dropLast()) : searchable
-        let path = own.prefix { $0 != "?" && $0 != "#" }
-        var trail = path.indices.filter { path[$0] == "/" }.map { String(path[..<$0]) }
-        if path.endIndex < own.endIndex { trail.append(String(path)) }
-        return trail + [own]
-    }
-
-    nonisolated static func stripped(_ address: String) -> String {
-        var text = address.trimmingCharacters(in: .whitespaces).lowercased()
-        for scheme in ["https://", "http://"] where text.hasPrefix(scheme) {
-            text = String(text.dropFirst(scheme.count))
-        }
-        if text.hasPrefix("www.") { text = String(text.dropFirst(4)) }
-        return text
-    }
+    nonisolated static func stripped(_ address: String) -> String { AddressIdentity.stripped(address) }
 
     private func remember(_ visit: Visit, url: URL? = nil) {
         guard let page = url ?? URL(string: visit.url) else { return }
@@ -764,119 +691,18 @@ final class History: ObservableObject {
 
     // MARK: - reading
 
-    /// Best matches first: `score = fit × log(2 + popularity)`.
+    /// A constant-size snapshot of the value collections used for ranking.
+    func searchIndex() -> HistoryIndex {
+        HistoryIndex(visits: visits, pageText: pageText, weights: weights, visitedHosts: visitedHosts,
+                     epoch: epoch, knownSites: Self.knownText)
+    }
+
     func suggestions(for typed: String, limit: Int = 5) -> [Suggestion] {
-        let needle = strip(typed)
-        // An empty field proposes nothing. A list of guesses in front of
-        // someone who has not yet said what they want is noise, and it is in
-        // the way of the one thing they came here to do.
-        guard !needle.isEmpty else { return [] }
-
-        let bytes = Array(needle.utf8)
-        let words = needle.split(whereSeparator: \.isWhitespace).map { Array($0.utf8) }
-        let fade = exp(-Date().timeIntervalSince(epoch) / History.fading)
-        // Only the best few are kept while scanning, in order, and only those
-        // become suggestions. Making one for every match in a big history,
-        // only to sort them all and keep five, was work thrown away each key.
-        var best: [(Suggestion, Double)] = []
-        // Higher first, then the shorter key, then whichever came first: the
-        // order a stable sort of every match would have left them in.
-        func ahead(_ score: Double, _ key: String, of other: (Suggestion, Double)) -> Bool {
-            score == other.1 ? key.utf8.count < other.0.key.utf8.count : score > other.1
-        }
-        func offer(_ key: String, _ score: Double, _ make: () -> Suggestion?) {
-            if best.count == limit, let last = best.last, !ahead(score, key, of: last) { return }
-            guard let made = make() else { return }
-            best.insert((made, score), at: best.firstIndex { ahead(score, key, of: $0) } ?? best.endIndex)
-            if best.count > limit { best.removeLast() }
-        }
-        func visited(_ visit: Visit, _ text: PageText, _ fit: Double) {
-            let popularity = max(0, (text.trail.last.flatMap { weights[$0] } ?? 0) * fade)
-            offer(text.address, fit * log(2 + popularity)) {
-                URL(string: visit.url).map { Suggestion(key: text.address, title: visit.title, url: $0, kind: .visited) }
-            }
-        }
-        func known(_ site: (host: String, title: String, findable: String), _ fit: Double) {
-            offer(site.host, fit * History.knownWeight) {
-                URL(string: "https://" + site.host).map { Suggestion(key: site.host, title: site.title, url: $0, kind: .known) }
-            }
-        }
-
-        for (key, text) in pageText {
-            guard History.holds(words, text.findable),
-                  let fit = History.fit(bytes, words, address: text.searchable, findable: text.findable),
-                  let visit = visits[key]
-            else { continue }
-            visited(visit, text, fit)
-        }
-        for site in History.knownText where !visitedHosts.contains(site.host) {
-            guard History.holds(words, site.findable),
-                  let fit = History.fit(bytes, words, address: site.host, findable: site.findable)
-            else { continue }
-            known(site, fit)
-        }
-
-        // Room left: a typo (#762), fit 1. Only words of four or more letters can slip.
-        guard best.count < limit, needle.count >= 4 else { return best.map(\.0) }
-        let fuzzy = words.map(Fuzzy.Word.init)
-        guard fuzzy.contains(where: \.allowsTypo) else { return best.map(\.0) }
-        for (key, text) in pageText {
-            guard Fuzzy.match(fuzzy, in: text.findable) == 0, let visit = visits[key] else { continue }
-            visited(visit, text, 1)
-        }
-        for site in History.knownText where !visitedHosts.contains(site.host) {
-            guard Fuzzy.match(fuzzy, in: site.findable) == 0 else { continue }
-            known(site, 1)
-        }
-
-        return best.map(\.0)
+        searchIndex().suggestions(for: typed, limit: limit).map(Suggestion.init)
     }
 
-    /// Every word somewhere in the page.
-    nonisolated private static func holds(_ words: [[UInt8]], _ findable: String) -> Bool {
-        var findable = findable
-        return findable.withUTF8 { text in words.allSatisfy { Fuzzy.contains(text, $0) } }
-    }
-
-    /// 4 address starts with it, 3 a word of the host does, 2 every word
-    /// starts a word of title or address, 1 found inside a word. Title and
-    /// path from three letters: "ui" is in nearly every page.
-    nonisolated private static func fit(_ needle: [UInt8], _ words: [[UInt8]], address: String, findable: String) -> Double? {
-        var address = address, findable = findable
-        if let named = address.withUTF8({ text -> Double? in
-            if text.starts(with: needle) { return 4 }
-            let end = text.firstIndex { [UInt8(ascii: "/"), UInt8(ascii: "?"), UInt8(ascii: "#")].contains($0) } ?? text.endIndex
-            return Fuzzy.startsWord(needle, in: UnsafeBufferPointer(rebasing: text[..<end])) ? 3 : nil
-        }) {
-            return named
-        }
-        guard needle.count >= 3 else { return nil }
-        return findable.withUTF8 { text in words.allSatisfy { Fuzzy.startsWord($0, in: text) } ? 2 : 1 }
-    }
-
-    /// How often each site has been visited, for site search to weigh one
-    /// against another (SiteSearch.match): every page on its host and the
-    /// host's subdomains, or under its path for one like google.com/maps —
-    /// so a site counts at least as often as any part of it.
     func visits(to sites: [String]) -> [String: Int] {
-        let wanted = Set(sites).map { site -> (site: String, host: String, path: String) in
-            let bare = site.lowercased().hasPrefix("www.") ? String(site.lowercased().dropFirst(4)) : site.lowercased()
-            let host = bare.split(separator: "/", maxSplits: 1).first.map(String.init) ?? bare
-            return (site, host, String(bare.dropFirst(host.count)))
-        }
-        var counts: [String: Int] = [:]
-        for visit in visits.values {
-            guard let text = pageText[visit.key] else { continue }
-            for one in wanted where text.host == one.host || text.host.hasSuffix("." + one.host) {
-                if !one.path.isEmpty {
-                    guard text.searchable.hasPrefix(one.host + one.path) else { continue }
-                    let rest = text.searchable.dropFirst(one.host.count + one.path.count)
-                    guard rest.first.map({ "/?#".contains($0) }) ?? true else { continue }
-                }
-                counts[one.site, default: 0] = min(History.mostVisits, counts[one.site, default: 0] + visit.count)
-            }
-        }
-        return counts
+        searchIndex().visits(to: sites)
     }
 
     /// What the field should draw greyed out after the caret: the rest of the
@@ -951,8 +777,6 @@ final class History: ObservableObject {
     nonisolated private static func ranked<S: Sequence>(_ visits: S, now: Date) -> [Visit] where S.Element == Visit {
         visits.map { ($0, score($0, now: now)) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
-
-    private func strip(_ typed: String) -> String { History.stripped(typed) }
 
     // MARK: - the file
 
@@ -1145,6 +969,13 @@ final class History: ObservableObject {
 
     /// The same, prepared once for the looser search.
     private static let knownText = known.map { host, title in
-        (host: host, title: title, findable: title.lowercased() + " " + host)
+        HistoryIndex.KnownSite(host: host, title: title)
+    }
+}
+
+extension Suggestion {
+    init(_ match: HistoryMatch) {
+        self.init(key: match.key, title: match.title, url: match.url,
+                  kind: match.kind == .visited ? .visited : .known)
     }
 }

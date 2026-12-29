@@ -41,12 +41,13 @@ let package = Package(
             name: "Search",
             dependencies: [
                 "SearchPluginAPI",
-                .product(name: "BookmarkFormat", package: "SearchCore")
+                .product(name: "BookmarkFormat", package: "SearchCore"),
+                .product(name: "URLRules", package: "SearchCore"),
+                .product(name: "HistorySearch", package: "SearchCore")
             ],
             path: "Sources/Search",
-            // Same reasoning as the canvas app next door: the whole interface is
-            // main-thread by nature, and Swift 6's strict isolation buys nothing
-            // here but ceremony.
+            // AppKit and WebKit stay here. The Foundation-only rules in
+            // SearchCore build under Swift 6 with strict concurrency checks.
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // Test-only: keeps every window the unit tests make off the screen.
@@ -67,7 +68,9 @@ let package = Package(
             name: "SearchTests",
             dependencies: [
                 "Search", "NoWindows",
-                .product(name: "BookmarkFormat", package: "SearchCore")
+                .product(name: "BookmarkFormat", package: "SearchCore"),
+                .product(name: "URLRules", package: "SearchCore"),
+                .product(name: "HistorySearch", package: "SearchCore")
             ],
             path: "Tests/SearchTests",
             swiftSettings: [.swiftLanguageMode(.v5)]

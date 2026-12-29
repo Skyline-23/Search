@@ -7,16 +7,16 @@ import Foundation
 // Keep exact search and ASCII typos on bytes: this runs over the whole
 // history on every key, and String's own search was several times slower.
 
-enum Fuzzy {
+public enum Fuzzy {
     /// Prepared once per query. One letter can span several UTF-8 bytes,
     /// and swapping two such letters still costs just one edit.
-    struct Word {
+    public struct Word: Sendable {
         let bytes: [UInt8]
         let letters: [Character]?
 
         var allowsTypo: Bool { (letters?.count ?? bytes.count) >= 4 }
 
-        init(_ bytes: [UInt8]) {
+        public init(_ bytes: [UInt8]) {
             self.bytes = bytes
             letters = bytes.contains { $0 >= 0x80 } ? Array(String(decoding: bytes, as: UTF8.self)) : nil
         }
@@ -24,12 +24,12 @@ enum Fuzzy {
 
     /// 1 if every word is in `text` as typed, 0 if one needed a typo
     /// forgiven, nil if one isn't there. Both are lowercased.
-    static func match(_ typed: [Word], in text: String) -> Int? {
+    public static func match(_ typed: [Word], in text: String, exactOnly: Bool = false) -> Int? {
         var text = text
         return text.withUTF8 { text in
             var slipped = false
             for word in typed where !contains(text, word.bytes) {
-                guard nearly(word, in: text) else { return nil }
+                guard !exactOnly, nearly(word, in: text) else { return nil }
                 slipped = true
             }
             return slipped ? 0 : 1
@@ -38,13 +38,13 @@ enum Fuzzy {
 
     /// Whether a word in `text` starts with `typed`, allowing one typo, or
     /// two in long words. None under four letters, where a guess is noise.
-    static func nearly(_ typed: [UInt8], in text: String) -> Bool {
+    public static func nearly(_ typed: [UInt8], in text: String) -> Bool {
         var text = text
         return text.withUTF8 { nearly(Word(typed), in: $0) }
     }
 
     /// "dwn" for downloads: the letters in order, starting with the first.
-    static func abbreviates(_ typed: some StringProtocol, _ word: some StringProtocol) -> Bool {
+    public static func abbreviates(_ typed: some StringProtocol, _ word: some StringProtocol) -> Bool {
         guard let first = typed.first, word.first == first else { return false }
         var rest = typed.dropFirst()[...]
         for letter in word.dropFirst() where letter == rest.first { rest = rest.dropFirst() }

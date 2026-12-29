@@ -1,3 +1,4 @@
+import URLRules
 import XCTest
 @testable import Search
 
