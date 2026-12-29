@@ -13,7 +13,6 @@ a picture in it, beside a black SVG icon, a photo and a canvas.
 - told the filter isn't wanted (as Search tells docs.google.com), the page is
   left as the site made it, while the colours still darken it.
 """
-import subprocess
 import sys
 import threading
 import time
@@ -23,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("dark-filter-pictures")
+sv.fresh_world("dark-pics")
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 RED = ("data:image/svg+xml," "%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='120'%3E"
        "%3Crect width='200' height='120' fill='%23e02020'/%3E%3C/svg%3E")
@@ -66,10 +65,8 @@ def shot(id, name):
 
 
 try:
-    sv.setup()
-    subprocess.run(["defaults", "write", sv.SUITE, "look", "-string", "dark"])
-    subprocess.run(["defaults", "write", sv.SUITE, "dusk.mode", "-string", "filter"])
-    sv.launch()
+    dark = sv.probe_arguments() + ["-look", "dark"]
+    sv.launch(arguments=dark + ["-dusk.mode", "filter"])
     if SHOTS: Path(SHOTS).mkdir(parents=True, exist_ok=True)
     sv.cmd({"do": "ui", "dusk": True}); time.sleep(0.8)
     id = sv.cmd({"do": "open", "url": URL})["id"]
@@ -88,8 +85,12 @@ try:
     t.ok("no filter wanted: the page is left as the site made it", s.get("shown") is False and turns(id, "body") == 0, (s, turns(id, "body")))
     shot(id, "no-filter")
     # A page the colours can do: darkened by them, filter or no filter.
-    subprocess.run(["defaults", "delete", sv.SUITE, "dusk.mode"])
-    time.sleep(0.5)
+    # Argument-domain settings last for the process. Launch the colour
+    # engine with a fresh page instead of racing the preferences daemon.
+    sv.finish()
+    sv.launch(arguments=dark)
+    sv.cmd({"do": "ui", "dusk": True})
+    time.sleep(0.8)
     two = sv.cmd({"do": "open", "url": URL})["id"]
     sv.cmd({"do": "wait", "id": two}); time.sleep(3)
     ev(two, f"window.__officeDusk.update({told % 'colours'}); 1"); time.sleep(2)

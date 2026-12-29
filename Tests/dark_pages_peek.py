@@ -12,7 +12,6 @@ darkened if light. The peek's and a small window's pages are no tab of the
 row's, and were never looked at: the site's first page there stayed light,
 until a tab had looked at the site.
 """
-import subprocess
 import sys
 import threading
 import time
@@ -22,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("dark-pages-peek")
+sv.fresh_world("dark-peek")
 
 LIGHT_PAGE = ("<!doctype html><title>light</title><style>body{background:#fff;color:#222;font:15px -apple-system}</style>"
               "<h2>A light site</h2><p>Text with a <a href=#>link</a>.</p>").encode()
@@ -47,9 +46,7 @@ APART = f"http://127.0.0.1:{srv.server_port}/apart"
 
 
 def start(**prefs):
-    sv.setup(**prefs)
-    subprocess.run(["defaults", "write", sv.SUITE, "look", "-string", "dark"])
-    sv.launch()
+    sv.launch(arguments=sv.probe_arguments(**prefs) + ["-look", "dark"])
     sv.cmd({"do": "ui", "dusk": True})
     time.sleep(0.5)
 
@@ -83,7 +80,7 @@ def main():
         time.sleep(1)
         row = next(x for x in sv.cmd({"do": "tabs"})["tabs"] if x["id"] == again)
         t.ok("peek: what it saw is kept, a tab on the site after it is darkened", row["dusked"], row)
-        sv.quit()
+        sv.finish()
 
         # A small window: a link from another app, with small windows on.
         start(**{"links.little": True})

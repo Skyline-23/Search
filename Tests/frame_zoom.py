@@ -14,7 +14,6 @@ cases, a frame's own style sheets among them, are
 Tests/SearchTests/Web/Interaction/FrameZoomTests.swift's.
 """
 import json
-import subprocess
 import sys
 import time
 from http.server import BaseHTTPRequestHandler
@@ -23,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("frame-zoom")
+sv.fresh_world("frame-zoom")
 
 PORT = sv.srv.server_port
 PAGE_URL = f"http://localhost:{PORT}/page"
@@ -144,9 +143,8 @@ def main():
     t = sv.T()
     try:
         # A default zoom above 100%.
-        sv.setup()
-        subprocess.run(["defaults", "write", sv.SUITE, "pageZoom", "-float", "1.1"])
-        sv.launch()
+        sv.launch(arguments=sv.probe_arguments())
+        sv.cmd({"do": "ui", "pageZoom": 1.1})
 
         tab = opened(PAGE_URL)
         ids = ["seen"]

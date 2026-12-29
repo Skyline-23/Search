@@ -46,6 +46,16 @@ def use(name):
     SUITE = f"com.officecommun.search.test.{W}"
     SOCK = f"{SUPPORT}/bench.sock"
 use("split-tests")
+
+
+def fresh_world(name):
+    """Select a unique world before try/finally. No other run gets stopped
+    or erased, even if the same fixture is running from this checkout."""
+    use(f"{name}-{uuid.uuid4().hex[:8]}")
+    if Path(SUPPORT).exists() or pids():
+        raise RuntimeError(f"Probe already in use: {W}")
+
+
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
         port = self.server.server_port
