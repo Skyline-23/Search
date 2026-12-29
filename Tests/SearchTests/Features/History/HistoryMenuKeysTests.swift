@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WebKit
 import XCTest
@@ -64,10 +65,11 @@ final class HistoryMenuKeysTests: WindowTestCase {
         var shown: (titles: [String], view: NSView, point: NSPoint)?
         func show(back: Bool) async throws {
             shown = nil
-            Rewind.show(tab, back: back, in: window) { menu, view, point in
-                shown = (menu.items.map(\.title), view, point)
+            for await presentation in Rewind.presentation(tab, back: back, in: window).values {
+                let items = presentation.menu.items
+                XCTAssertTrue(items.allSatisfy(\.drawsImage))
+                shown = (items.map(\.title), presentation.view, presentation.point)
             }
-            for _ in 0..<40 where shown == nil { try await Task.sleep(for: .milliseconds(25)) }
         }
         func spot() -> NSPoint? { shown.map { $0.view.convert($0.point, to: nil) } }
         try await show(back: true)

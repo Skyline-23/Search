@@ -44,7 +44,7 @@ final class MenuImagesTests: WindowTestCase {
     /// The back and forward lists need a page's real history, which a unit
     /// test has none of: the source is read instead.
     func testTheBackAndForwardListsShowTheirSites() throws {
-        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/Browser/Tabs/TabBar.swift"), encoding: .utf8)
+        let source = try String(contentsOf: RepositoryFiles.root.appendingPathComponent("Sources/Search/Browser/Tabs/Rewind.swift"), encoding: .utf8)
         let rewind = try XCTUnwrap(source.range(of: "enum Rewind"))
         let body = source[rewind.lowerBound...].prefix(2000)
         XCTAssertTrue(body.contains("item.showImageAlways()"))

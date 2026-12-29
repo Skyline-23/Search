@@ -18,6 +18,7 @@ final class Navigation: ObservableObject {
     @Published fileprivate(set) var loading = false
     @Published fileprivate(set) var canGoBack = false
     @Published fileprivate(set) var canGoForward = false
+    private(set) lazy var historyButtons = Rewind.Buttons()
 }
 
 @MainActor
