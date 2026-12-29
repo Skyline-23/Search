@@ -48,6 +48,12 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertNil(two.windowTools.shortcuts.key(for: "file.newTab"))
         XCTAssertNotNil(other.windowTools.shortcuts.key(for: "file.newTab"))
         XCTAssertNil(other.defaults.object(forKey: "shortcuts"))
+        one.prefs.darkensPages = true
+        XCTAssertTrue(two.pageServices.display.appearance.on)
+        XCTAssertFalse(other.pageServices.display.appearance.on)
+        one.pageServices.display.appearance.pause(true)
+        XCTAssertTrue(two.pageServices.display.appearance.paused)
+        XCTAssertFalse(other.pageServices.display.appearance.paused)
         one.pageServices.display.appearance.choose(false, for: "scope.example", native: false)
         XCTAssertEqual(two.pageServices.display.appearance.sites["scope.example"], false)
         XCTAssertNil(other.defaults.object(forKey: "dusk.sites"))

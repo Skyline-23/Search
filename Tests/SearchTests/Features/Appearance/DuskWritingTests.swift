@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -46,7 +47,8 @@ final class DuskWritingTests: XCTestCase {
         guard try await js("CSS.supports('color', 'oklch(from red l c h)')") as? Bool == true else {
             throw XCTSkip("no relative colours in this WebKit: the filter, which changes no colour, does the darkening")
         }
-        _ = try await js(Dusk.shared.forced(for: "mail.example", true) + "; true")
+        let dusk = Dusk(settings: isolatedSettings(), enabled: Just(true).eraseToAnyPublisher())
+        _ = try await js(dusk.forced(for: "mail.example", true) + "; true")
         try await until("document.adoptedStyleSheets.length > 1 && document.adoptedStyleSheets.some(s => !s.disabled && s.cssRules.length > 2)")
         let ink = try await js("getComputedStyle(document.getElementById('e')).color") as? String
         XCTAssertNotEqual(ink, "rgb(34, 34, 34)", "the writing is light while it is written")

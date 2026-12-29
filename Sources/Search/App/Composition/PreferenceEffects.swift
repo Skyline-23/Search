@@ -67,7 +67,6 @@ extension PreferenceEnvironment {
         case .clickIDs(let value): ClickIDs.on = value
         case .contacts(let value): FormRelay.contacts = value
         case .cards(let value): FormRelay.cards = value
-        case .darkPages(let value): Dusk.shared.on = value
         case .autoScroll(let value): AutoScroll.on = value
         case .videoKeys(let value): VideoKeys.on = value
         case .wheelGlide(let value): WheelGlide.on = value

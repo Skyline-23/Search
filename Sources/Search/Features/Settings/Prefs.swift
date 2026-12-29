@@ -1551,7 +1551,6 @@ final class Preferences: ObservableObject {
     @Published var darkensPages: Bool {
         didSet {
             store.set(darkensPages, forKey: "pages.dusk")
-            environment.effects.send(.darkPages(darkensPages))
         }
     }
 
@@ -2851,7 +2850,6 @@ final class Preferences: ObservableObject {
         environment.effects.send(.hover(links))
         let dusk = store.bool(forKey: "pages.dusk")
         darkensPages = dusk
-        environment.effects.send(.darkPages(dusk))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         capturesPages = Retired.on("pages.capture", store)
         copiesCapturesOnly = store.bool(forKey: "pages.capture.copyOnly")

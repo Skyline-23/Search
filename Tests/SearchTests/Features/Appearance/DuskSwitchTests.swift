@@ -11,21 +11,8 @@ final class DuskSwitchTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["look", "pages.dusk"]
-    private var saved: [(String, Any?)] = []
-
-    override func setUp() async throws {
-        saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        keys.forEach(Store.settings.removeObject(forKey:))
-    }
-
-    override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
-        Dusk.shared.on = Store.settings.bool(forKey: "pages.dusk")
-    }
-
     func testShownInLightOnlyWhileOn() throws {
-        let prefs = Preferences()
+        let prefs = isolatedPreferences()
         let item = try XCTUnwrap(SettingsIndex.item("pages.dusk"))
         prefs.look = .dark
         XCTAssertTrue(SettingsIndex.applies(item, prefs), "dark: there to turn on")

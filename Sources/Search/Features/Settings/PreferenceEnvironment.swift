@@ -39,7 +39,6 @@ struct PreferenceEnvironment {
         case clickIDs(Bool)
         case contacts(Bool)
         case cards(Bool)
-        case darkPages(Bool)
         case autoScroll(Bool)
         case videoKeys(Bool)
         case wheelGlide(Bool)

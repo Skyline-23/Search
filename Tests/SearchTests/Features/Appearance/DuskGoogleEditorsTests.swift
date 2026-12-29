@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -8,28 +9,21 @@ import XCTest
 @MainActor
 final class DuskGoogleEditorsTests: XCTestCase {
     override class func setUp() {
-        setenv("SEARCH_PROBE", "dusk-google-\(getpid())", 1)
+        TestWorld.enter()
         super.setUp()
     }
 
-    private var savedOn = false
-    private var savedSites: Any?
+    private lazy var dusk = Dusk(settings: isolatedSettings(), enabled: Just(true).eraseToAnyPublisher())
+    private var appearance: NSAppearance?
 
     override func setUp() async throws {
-        savedOn = Dusk.shared.on
-        savedSites = Store.settings.object(forKey: "dusk.sites")
         _ = NSApplication.shared
-        Dusk.shared.on = true
-        Dusk.shared.pause(false)
+        appearance = NSApp.appearance
         NSApp.appearance = NSAppearance(named: .darkAqua)
     }
 
     override func tearDown() async throws {
-        Dusk.shared.choose(false, for: "docs.google.com", native: nil)
-        Dusk.shared.choose(true, for: "example.org", native: nil)
-        Store.settings.set(savedSites, forKey: "dusk.sites")
-        Dusk.shared.on = savedOn
-        NSApp.appearance = nil
+        NSApp.appearance = appearance
     }
 
     func testGoogleEditorsLeftAlone() throws {
@@ -41,24 +35,24 @@ final class DuskGoogleEditorsTests: XCTestCase {
 
         // Never measured, never darkened, not even as a private tab's page
         // seen light.
-        XCTAssertFalse(Dusk.shared.unsure("docs.google.com"))
-        XCTAssertFalse(Dusk.shared.wanted("docs.google.com"))
-        XCTAssertNil(Dusk.shared.script(for: "docs.google.com"))
-        XCTAssertNil(Dusk.shared.script(for: "docs.google.com", light: true))
+        XCTAssertFalse(dusk.unsure("docs.google.com"))
+        XCTAssertFalse(dusk.wanted("docs.google.com"))
+        XCTAssertNil(dusk.script(for: "docs.google.com"))
+        XCTAssertNil(dusk.script(for: "docs.google.com", light: true))
 
         // Any other site is still looked at, and darkened once seen light.
-        XCTAssertTrue(Dusk.shared.unsure("example.org"))
-        XCTAssertNotNil(Dusk.shared.script(for: "example.org", light: true))
+        XCTAssertTrue(dusk.unsure("example.org"))
+        XCTAssertNotNil(dusk.script(for: "example.org", light: true))
     }
 
     func testShiftCommandDStillDarkensThem() throws {
         _ = NSApplication.shared
         try XCTSkipUnless(Dusk.frameIsDark, "needs a dark frame")
-        Dusk.shared.choose(true, for: "docs.google.com", native: nil)
-        XCTAssertTrue(Dusk.shared.wanted("docs.google.com"), "⇧⌘D darkens the editors when asked")
-        XCTAssertNotNil(Dusk.shared.script(for: "docs.google.com"))
-        Dusk.shared.choose(false, for: "docs.google.com", native: nil)
-        XCTAssertFalse(Dusk.shared.wanted("docs.google.com"), "and lets them go again")
-        XCTAssertNil(Dusk.shared.sites["docs.google.com"], "back to what is built in, nothing kept")
+        dusk.choose(true, for: "docs.google.com", native: nil)
+        XCTAssertTrue(dusk.wanted("docs.google.com"), "⇧⌘D darkens the editors when asked")
+        XCTAssertNotNil(dusk.script(for: "docs.google.com"))
+        dusk.choose(false, for: "docs.google.com", native: nil)
+        XCTAssertFalse(dusk.wanted("docs.google.com"), "and lets them go again")
+        XCTAssertNil(dusk.sites["docs.google.com"], "back to what is built in, nothing kept")
     }
 }

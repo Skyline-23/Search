@@ -13,6 +13,7 @@ struct LiveApplication: ApplicationSource {
         let notifications = SiteNotifications(preferences: preferences, windows: Shared.windows,
                                               deliver: !Store.testing)
         let dev = DevMode(preferences: preferences)
+        let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let pages = PageDependencies(
             connections: LivePageConnections(sites: notifications, servers: LocalServers(mode: dev)),
             extensionStorage: InstalledExtensions(settings: preferences.store),
@@ -21,7 +22,7 @@ struct LiveApplication: ApplicationSource {
                     .autoconnect().map { _ in () }.eraseToAnyPublisher(),
                 meter: ProcessFootprints()),
             loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: dev),
-            display: PageDisplay(appearance: .shared, styles: SiteStyles(file: Store.file("styles.json")),
+            display: PageDisplay(appearance: dusk, styles: SiteStyles(file: Store.file("styles.json")),
                                  scripts: UserScripts(folder: UserScripts.folder),
                                  icons: .shared, articles: ArticleRenderer(),
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower()),

@@ -315,7 +315,7 @@ struct SearchApp: App {
                     .shortcut("view.dusk")
                     .disabled(!browser.canDusk)
                     Toggle("Pause Darkening", isOn: Binding(
-                        get: { Dusk.shared.paused },
+                        get: { browser.pageServices.display.appearance.paused },
                         set: { _ in browser.pauseDusk() }
                     ))
                     .shortcut("view.duskPause")

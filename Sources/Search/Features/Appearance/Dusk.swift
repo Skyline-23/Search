@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import Combine
 
 // Dark pages for sites that have no dark look of their own.
 //
@@ -29,10 +30,8 @@ import WebKit
 
 @MainActor
 final class Dusk: ObservableObject {
-    static let shared = Dusk()
-
     /// Settings › Appearance. Off, pages get nothing at all.
-    var on = false {
+    private(set) var on = false {
         didSet { if on != oldValue { revision += 1 } }
     }
 
@@ -49,9 +48,12 @@ final class Dusk: ObservableObject {
     private(set) var sites: [String: Bool]
     private let settings: UserDefaults
 
-    init(settings: UserDefaults = Store.settings) {
+    private var changes: AnyCancellable?
+
+    init(settings: UserDefaults, enabled: AnyPublisher<Bool, Never>) {
         self.settings = settings
         sites = settings.dictionary(forKey: "dusk.sites") as? [String: Bool] ?? [:]
+        changes = enabled.removeDuplicates().sink { [weak self] in self?.on = $0 }
     }
 
     /// What each site measured this session: true, dark by itself. Only so a
@@ -773,7 +775,7 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
             guard frame.isMainFrame else {
                 guard said["frame"] as? Bool == true else { return }
                 tab.duskFrames.append(frame)
-                DuskRelay.tell(frame, tab.dusked, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
+                DuskRelay.tell(frame, tab.dusked, in: web, for: tab)
                 return
             }
             let on = said["on"] as? Bool ?? false
@@ -781,14 +783,14 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
             if said["known"] as? Bool == true {
                 tab.duskNative = dark
                 // A private tab remembers nothing, not even this.
-                if !tab.shy, let host = Dusk.host(of: web.url) { Dusk.shared.saw(host, dark: dark) }
+                if !tab.shy, let host = Dusk.host(of: web.url) { tab.services.display.appearance.saw(host, dark: dark) }
             }
             if tab.dusked != on {
                 tab.dusked = on
-                Dusk.shared.heard()
+                tab.services.display.appearance.heard()
                 // Every frame on the page follows it.
                 for frame in tab.duskFrames {
-                    DuskRelay.tell(frame, on, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
+                    DuskRelay.tell(frame, on, in: web, for: tab)
                 }
             }
             // On the glass the shade under the page stays clear (ClearPages).
@@ -799,9 +801,10 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
     /// A frame's page is darkened, or not. A frame that has gone since
     /// (its page moved on, or it was taken out) answers with an error, and
     /// is forgotten.
-    @MainActor static func tell(_ frame: WKFrameInfo, _ on: Bool, in web: WKWebView, gone: @escaping (Bool) -> Void) {
-        web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: frame, in: Web.world) { result in
-            if case .failure = result { gone(true) }
+    @MainActor private static func tell(_ frame: WKFrameInfo, _ on: Bool, in web: WKWebView, for tab: Tab) {
+        web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: frame, in: Web.world) { [weak tab, weak web] result in
+            guard case .failure = result, let tab, let web, tab.built === web else { return }
+            tab.duskFrames.removeAll { $0 === frame }
         }
     }
 }

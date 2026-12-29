@@ -36,7 +36,7 @@ extension XCTestCase {
             extensionStorage: extensions,
             memory: PageMemoryInput(ticks: Empty().eraseToAnyPublisher(), meter: NoProcessSamples()),
             loading: PageLoading(signIns: EmptySignIns(), shield: Shield(store: nil, settings: store), dev: dev),
-            display: PageDisplay(appearance: Dusk(settings: store),
+            display: PageDisplay(appearance: Dusk(settings: store, enabled: prefs.$darkensPages.eraseToAnyPublisher()),
                                  styles: SiteStyles(file: folder.appendingPathComponent("styles.json")),
                                  scripts: UserScripts(folder: folder.appendingPathComponent("Scripts")),
                                  icons: Favicons(folder: folder.appendingPathComponent("icons")),
