@@ -1850,34 +1850,8 @@ extension Preferences {
 
 }
 
-/// Set Up Like Arc, wherever it is offered (Settings, the welcome, after
-/// Arc's spaces are brought over): what was there before it, for one Undo
-/// shared by all three.
-@MainActor
-final class LikeArc: ObservableObject {
-    static let shared = LikeArc()
-    @Published private(set) var before: Preferences.ArcSetup?
-
-    /// Sets it up, keeps what was there, and says what changed.
-    @discardableResult
-    func setUp(_ prefs: Preferences) -> [String] {
-        let was = prefs.arcSnapshot
-        let changed = prefs.setUpLikeArc()
-        if !changed.isEmpty { before = was }
-        return changed
-    }
-
-    func undo(_ prefs: Preferences) {
-        guard let before else { return }
-        prefs.restore(before)
-        self.before = nil
-    }
-
-    /// Undo is there while it is still set up like Arc: changed by hand
-    /// since, there is nothing to undo.
-    func undoable(_ prefs: Preferences) -> Bool { before != nil && prefs.looksLikeArc }
-
-    static func said(_ changed: [String]) -> String {
+extension Preferences {
+    static func describeArcSetup(_ changed: [String]) -> String {
         changed.isEmpty ? "Already set up like Arc" : "Turned on: " + changed.joined(separator: ", ")
     }
 }
@@ -2065,9 +2039,9 @@ extension SettingsIndex {
             guard let on = value as? Bool else { return false }
             prefs.fullScreenInWindow = on
         case "arc.setup":
-            LikeArc.shared.setUp(prefs)
+            prefs.applyArcSetup()
         case "arc.undo":
-            LikeArc.shared.undo(prefs)
+            prefs.undoArcSetup()
         default:
             return false
         }

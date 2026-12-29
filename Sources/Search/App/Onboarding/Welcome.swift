@@ -50,7 +50,6 @@ struct WelcomePanel: View {
     /// Set Up Like Arc from the welcome: what it turned on, for its line
     /// and Undo. Nothing changes unless it is pressed.
     @State private var arcSaid: String?
-    @ObservedObject private var likeArc = LikeArc.shared
 
     private var pages: Int { offersEmail ? 5 : 4 }
 
@@ -359,9 +358,9 @@ struct WelcomePanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            if arcSaid != nil, likeArc.undoable(prefs) {
+            if arcSaid != nil, prefs.canUndoArc {
                 Big("Undo") {
-                    withAnimation(Motion.glide) { likeArc.undo(prefs) }
+                    withAnimation(Motion.glide) { prefs.undoArcSetup() }
                     arcSaid = nil
                 }
             } else if prefs.looksLikeArc {
@@ -370,7 +369,7 @@ struct WelcomePanel: View {
                     .foregroundStyle(Palette.faint)
             } else {
                 Big("Set Up Like Arc") {
-                    arcSaid = LikeArc.said(withAnimation(Motion.glide) { likeArc.setUp(prefs) })
+                    arcSaid = Preferences.describeArcSetup(withAnimation(Motion.glide) { prefs.applyArcSetup() })
                 }
             }
         }

@@ -380,6 +380,25 @@ extension Preferences {
 final class Preferences: ObservableObject {
     let store: UserDefaults
     private let environment: PreferenceEnvironment
+
+    /// Settings, Welcome and Import share one Undo for these preferences.
+    /// Applying another application's setup cannot replace this snapshot.
+    @Published private var beforeArc: ArcSetup?
+    var canUndoArc: Bool { beforeArc != nil && looksLikeArc }
+
+    @discardableResult
+    func applyArcSetup() -> [String] {
+        let was = arcSnapshot
+        let changed = setUpLikeArc()
+        if !changed.isEmpty { beforeArc = was }
+        return changed
+    }
+
+    func undoArcSetup() {
+        guard let beforeArc else { return }
+        restore(beforeArc)
+        self.beforeArc = nil
+    }
     private var earlier: UserDefaults? { environment.readsEarlierChoices ? store : nil }
     var earlierChoices: [Retired.Switch] { Retired.earlier(earlier) }
 

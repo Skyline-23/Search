@@ -35,6 +35,7 @@ struct ImportPanel: View {
     init(browser: Browser) {
         self.browser = browser
         destinations = browser.directory.profiles
+        prefs = browser.prefs
     }
 
     @State private var extensionDestination: UUID?
@@ -64,7 +65,7 @@ struct ImportPanel: View {
     @State private var arcLanded = false
     /// What Set Up Like Arc turned on from here, for its line and Undo.
     @State private var arcSaid: String?
-    @ObservedObject private var likeArc = LikeArc.shared
+    @ObservedObject private var prefs: Preferences
 
     struct Said: Hashable {
         let ok: Bool
@@ -669,14 +670,14 @@ struct ImportPanel: View {
                 .foregroundStyle(arcSaid == nil ? Palette.muted : Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            if arcSaid != nil, likeArc.undoable(browser.prefs) {
+            if arcSaid != nil, prefs.canUndoArc {
                 Pill("Undo") {
-                    withAnimation(Motion.glide) { likeArc.undo(browser.prefs) }
+                    withAnimation(Motion.glide) { prefs.undoArcSetup() }
                     arcSaid = nil
                 }
             } else if arcSaid == nil {
                 Pill("Set Up Like Arc", filled: true) {
-                    arcSaid = LikeArc.said(withAnimation(Motion.glide) { likeArc.setUp(browser.prefs) })
+                    arcSaid = Preferences.describeArcSetup(withAnimation(Motion.glide) { prefs.applyArcSetup() })
                 }
             }
         }

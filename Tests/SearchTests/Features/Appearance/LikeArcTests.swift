@@ -62,15 +62,31 @@ final class LikeArcTests: WindowTestCase {
         defer { browser.closeAll() }
         let prefs = browser.prefs
         unlike(prefs)
-        let changed = LikeArc.shared.setUp(prefs)
+        let changed = prefs.applyArcSetup()
         assertArc(prefs)
         XCTAssertEqual(changed, ["tabs on the left", "Spaces", "pinned rows", "pins keep their site", "the floating new tab",
                                  "tabs close after 12 hours", "the video floats on its own",
                                  "swipe back closes a link's tab", "Shift-click peeks at a link"])
-        XCTAssertTrue(LikeArc.shared.undoable(prefs))
-        LikeArc.shared.undo(prefs)
+        XCTAssertTrue(prefs.canUndoArc)
+        prefs.undoArcSetup()
         assertUnlike(prefs)
-        XCTAssertFalse(LikeArc.shared.undoable(prefs))
+        XCTAssertFalse(prefs.canUndoArc)
+    }
+
+    func testAnotherApplicationCannotReplaceTheUndoSnapshot() {
+        let first = testWindows.preferences
+        let other = isolatedApplication().preferences
+        unlike(first)
+        unlike(other)
+        other.tabLife = .week
+        first.applyArcSetup()
+        other.applyArcSetup()
+        other.undoArcSetup()
+        XCTAssertEqual(other.tabLife, .week)
+        XCTAssertFalse(other.canUndoArc)
+        XCTAssertTrue(first.canUndoArc)
+        first.undoArcSetup()
+        assertUnlike(first)
     }
 
     func testChoicesAlreadyMadeAreLeftAlone() {
@@ -81,13 +97,13 @@ final class LikeArcTests: WindowTestCase {
         prefs.tabLife = .week
         prefs.floatOwn = .tabsOrApps
         prefs.peekChoice = .optionShift
-        let changed = LikeArc.shared.setUp(prefs)
+        let changed = prefs.applyArcSetup()
         XCTAssertTrue(prefs.looksLikeArc)
         XCTAssertEqual(prefs.tabLife, .week)
         XCTAssertEqual(prefs.floatOwn, .tabsOrApps)
         XCTAssertEqual(prefs.peekChoice, .optionShift)
         XCTAssertFalse(changed.contains("tabs close after 12 hours") || changed.contains("Shift-click peeks at a link"))
-        LikeArc.shared.undo(prefs)
+        prefs.undoArcSetup()
         unlike(prefs)
     }
 

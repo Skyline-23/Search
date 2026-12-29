@@ -61,7 +61,6 @@ struct SettingsPanel: View {
     /// while its switch is flipped, and goes the next time.
     @State private var earlier: [Retired.Switch]
     /// What Set Up Like Arc changed, for Undo.
-    @ObservedObject private var likeArc = LikeArc.shared
     /// What's New's dot, until it's opened once after an update.
     @State private var newsDot: Bool
     /// What's New › Worth a look, read once as the section opens: a row
@@ -1375,9 +1374,9 @@ struct SettingsPanel: View {
     func spacesControl(_ id: String) -> some View {
         switch id {
         case "arc.setup":
-            if likeArc.undoable(prefs) {
+            if prefs.canUndoArc {
                 Pill("Undo") {
-                    withAnimation(Motion.glide) { likeArc.undo(prefs) }
+                    withAnimation(Motion.glide) { prefs.undoArcSetup() }
                     browser.announce("Put back as it was")
                 }
             } else if prefs.looksLikeArc {
@@ -1850,8 +1849,8 @@ struct SettingsPanel: View {
     }
 
     private func setUpLikeArc() {
-        let changed = withAnimation(Motion.glide) { likeArc.setUp(prefs) }
-        browser.announce(LikeArc.said(changed))
+        let changed = withAnimation(Motion.glide) { prefs.applyArcSetup() }
+        browser.announce(Preferences.describeArcSetup(changed))
     }
 
     // MARK: - about
