@@ -5,9 +5,9 @@ struct AutomationServices {
     let bench: Bench
     let agents: AgentControl
 
-    init(windows: Browsers) {
+    init(windows: Browsers, access: AgentAccess) {
         bench = Bench(windows: windows)
-        agents = AgentControl(windows: windows, access: windows.application.agentAccess)
+        agents = AgentControl(windows: windows, access: access)
     }
 }
 
@@ -49,13 +49,13 @@ extension AppDependencies {
 extension Browsers {
     func makeWindow(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) -> Browser {
         Browser(record: record, websitePopup: websitePopup, privateWindow: privateWindow,
-                dependencies: application.window(for: record, in: self))
+                dependencies: dependencies(for: record))
     }
 }
 
 extension Browser {
     convenience init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
         self.init(record: record, websitePopup: websitePopup, privateWindow: privateWindow,
-                  dependencies: Shared.windows.application.window(for: record, in: Shared.windows))
+                  dependencies: Shared.windows.dependencies(for: record))
     }
 }

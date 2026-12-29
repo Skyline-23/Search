@@ -28,8 +28,7 @@ struct ProfileRemoval: ProfileDeleting {
         for browser in windows.all where browser.profileID == id { windows.discard(browser) }
         OneWindow.tidy(in: windows)
         cleanup.discardPanels()
-        let app = windows.application
-        let directory = app.directory
+        let directory = windows.directory
         let all = directory.allSpaces()
         let gone = all.filter { $0.profileID == id }
         directory.replace(all.filter { $0.profileID != id })
@@ -47,7 +46,7 @@ struct ProfileRemoval: ProfileDeleting {
         cleanup.forgetSignIns(id)
         directory.libraries.retire(profile: id)
         cleanup.eraseClosedTabs(id)
-        app.fetches.retire(profile: id)
-        app.defaults.removeObject(forKey: "space.current.\(id.uuidString)")
+        windows.fetches.retire(profile: id)
+        windows.preferences.store.removeObject(forKey: "space.current.\(id.uuidString)")
     }
 }

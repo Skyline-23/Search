@@ -12,11 +12,10 @@ final class SnappySpacesTests: XCTestCase {
     }
 
     func testOffByDefaultAndFindableInMotionSettings() {
-        let settings = isolatedWindows().application
-        let prefs = settings.preferences
-        let other = isolatedWindows().application.preferences
+        let prefs = isolatedWindows().preferences
+        let other = isolatedWindows().preferences
         XCTAssertFalse(prefs.snappySpaces)
-        XCTAssertNil(settings.defaults.object(forKey: SwipeGlide.snappyKey), "nothing written until turned on")
+        XCTAssertNil(prefs.store.object(forKey: SwipeGlide.snappyKey), "nothing written until turned on")
 
         let row = SettingsIndex.item("motion.snappySpaces")
         XCTAssertEqual(row?.keys, [SwipeGlide.snappyKey])
@@ -32,10 +31,10 @@ final class SnappySpacesTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.apply("motion.snappySpaces", true, to: prefs))
         XCTAssertTrue(prefs.snappySpaces)
         XCTAssertFalse(other.snappySpaces)
-        XCTAssertTrue(Preferences(store: settings.defaults, environment: .isolated).snappySpaces)
+        XCTAssertTrue(Preferences(store: prefs.store, environment: .isolated).snappySpaces)
 
         prefs.snappySpaces = false
-        XCTAssertFalse(settings.defaults.bool(forKey: SwipeGlide.snappyKey))
+        XCTAssertFalse(prefs.store.bool(forKey: SwipeGlide.snappyKey))
     }
 
     func testSpringUsesSnappierParametersOnlyWithoutFingerSpeed() {

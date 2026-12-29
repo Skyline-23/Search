@@ -13,7 +13,7 @@ final class SpaceRouterTests: XCTestCase {
         _ = NSApplication.shared
         let left = isolatedWindows()
         let right = isolatedWindows()
-        let first = left.application.preferences, second = right.application.preferences
+        let first = left.preferences, second = right.preferences
         let url = try XCTUnwrap(URL(string: "https://docs.example.org/report"))
         for prefs in [first, second] {
             prefs.usesSpaces = true

@@ -93,7 +93,7 @@ final class ColumnDragPaceTests: XCTestCase {
         _ = NSApplication.shared
         activation = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         prefs.sidebar = true
         prefs.sidePosition = .left
         prefs.usesTabGroups = false

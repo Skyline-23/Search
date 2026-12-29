@@ -361,7 +361,7 @@ final class PinDragTests: XCTestCase {
     /// the row under it went nowhere (carried up, it moved). The carried
     /// row, drawn under the hand, was found there first.
     func testPinnedRowCarriedDownAmongFolders() async throws {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let hadFolders = prefs.pinFolders
         defer { prefs.pinFolders = hadFolders }
         for (over, expected) in [(CGFloat(-6), [0, 1, 2]), (4, [0, 2, 1]), (12, [0, 2, 1])] {
@@ -579,7 +579,7 @@ final class PinDragTests: XCTestCase {
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
         }
-        let room = registry.application.preferences.sideWidth - 20
+        let room = registry.preferences.sideWidth - 20
         for (name, rows) in [("row-over-grid", false), ("pin-over-rows", false), ("row-over-pinned-rows", true), ("first-pin", false), ("pair-refused", false)] {
             let browser = makeBrowser(count: 5, rows: rows)
             let t = browser.tabs

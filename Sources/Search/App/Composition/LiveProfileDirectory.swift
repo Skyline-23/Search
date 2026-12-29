@@ -50,5 +50,5 @@ extension ProfileDirectory {
 }
 
 extension Browser {
-    var directory: ProfileDirectory { windows.application.directory }
+    var directory: ProfileDirectory { windows.directory }
 }

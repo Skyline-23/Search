@@ -117,7 +117,7 @@ final class SidebarMergeTests: XCTestCase {
     }
 
     func testTheSecondSwitchNeedsTheFirst() {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let previous = (prefs.splitsOnDrop, prefs.splitsSideBySide)
         defer { (prefs.splitsOnDrop, prefs.splitsSideBySide) = previous }
         // The second switch counts only with the first on.

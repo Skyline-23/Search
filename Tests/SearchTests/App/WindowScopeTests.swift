@@ -48,10 +48,11 @@ final class WindowScopeTests: XCTestCase {
     }
 
     func testAgentListenerAndTrustArePrivateToTheApplication() throws {
-        let first = isolatedWindows(), second = isolatedWindows()
+        let one = isolatedApplication(), two = isolatedApplication()
+        let first = Browsers.isolated(application: one), second = Browsers.isolated(application: two)
         let a = first.automation.agents, b = second.automation.agents
-        let firstPath = first.application.agentAccess.socket.path
-        let secondPath = second.application.agentAccess.socket.path
+        let firstPath = one.agentAccess.socket.path
+        let secondPath = two.agentAccess.socket.path
         XCTAssertNotEqual(firstPath, secondPath)
         XCTAssertTrue(a.trust.rememberSimulated(client: "Demo", requirement: "demo"))
         XCTAssertTrue(b.trust.remembered.isEmpty)

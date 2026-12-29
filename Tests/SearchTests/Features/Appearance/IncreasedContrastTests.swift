@@ -72,7 +72,7 @@ final class IncreasedContrastTests: XCTestCase {
     // MARK: - the column and the strip
 
     func testTabInFrontStandsClearInColumnAndStrip() async throws {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs) = before }
         prefs.sideHides = false
@@ -138,7 +138,7 @@ final class IncreasedContrastTests: XCTestCase {
     /// colour, white on light and black on dark, so its border on top would
     /// hide the edge.
     func testEdgeOverPinColours() async throws {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs, prefs.pinColours, prefs.glyph)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs, prefs.pinColours, prefs.glyph) = before }
         prefs.sidebar = true
@@ -265,7 +265,7 @@ final class IncreasedContrastTests: XCTestCase {
 
     /// Increase contrast turned on while the column is up: it follows.
     func testFollowsTheSettingLive() async throws {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs) = before }
         prefs.sidebar = true

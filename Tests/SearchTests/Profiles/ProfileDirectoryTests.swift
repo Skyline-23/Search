@@ -157,8 +157,8 @@ final class ProfileDirectoryTests: XCTestCase {
         let one = a.make(), two = b.make()
         let first = isolatedWindows { $0.directory = one }
         let second = isolatedWindows { $0.directory = two }
-        let left = first.application.window(for: WindowRecord(space: space.id), in: first).profile
-        let right = second.application.window(for: WindowRecord(space: space.id), in: second).profile
+        let left = first.dependencies(for: WindowRecord(space: space.id)).profile
+        let right = second.dependencies(for: WindowRecord(space: space.id)).profile
         let history = left.mainHistory(), other = right.mainHistory()
         let store = two.store(for: space.id)
         XCTAssertFalse(one.store(for: space.id) === store)
@@ -271,13 +271,13 @@ final class ProfileDirectoryTests: XCTestCase {
             $0.directory = directory
             $0.fetches = Fetches(lists: .transient())
         }
-        let downloads = windows.application.fetches.lists
+        let downloads = windows.fetches.lists
         let kept = downloads.list(for: other), leaving = downloads.list(for: id)
         let common = directory.history(for: home.id), local = directory.history(for: own.id)
         let siblingHistory = directory.history(for: sibling.id)
         let siblingStore = directory.store(for: sibling.id)
         let personal = directory.history(for: Space.firstID)
-        let preferences = windows.application.defaults
+        let preferences = windows.preferences.store
         let key = "space.current.\(id.uuidString)"
         preferences.set(home.id.uuidString, forKey: key)
         let cleanup = Cleanup(fixture)

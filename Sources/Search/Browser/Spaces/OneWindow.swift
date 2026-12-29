@@ -235,7 +235,7 @@ enum OneWindow {
 
 extension Browsers {
     var mergesProfiles: Bool {
-        application.preferences.profilesInOneWindow && application.directory.profiles.several
+        preferences.profilesInOneWindow && directory.profiles.several
     }
 
     /// A space of another profile chosen in `current`: that profile's window
@@ -247,7 +247,7 @@ extension Browsers {
     /// The window that shows it now.
     @discardableResult
     func join(space id: UUID, from current: Browser, arriving step: Int? = nil) -> Browser {
-        let profile = application.directory.profile(of: id)
+        let profile = directory.profile(of: id)
         guard profile != current.profileID else {
             current.enter(id)
             return current

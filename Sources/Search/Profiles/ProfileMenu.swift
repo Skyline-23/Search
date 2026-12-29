@@ -99,7 +99,7 @@ enum ProfileMenu {
                     ? "A separate set of spaces with its own sign-ins, history and bookmarks."
                     : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
                  placeholder: "Work", confirm: "Create") { name in
-            let made = windows.application.directory.profiles.add(named: name)
+            let made = windows.directory.profiles.add(named: name)
             windows.open(profile: made.id)
         }
     }

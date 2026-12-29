@@ -258,7 +258,7 @@ final class Sync: ObservableObject {
             let center = name == Pins.changed ? registry.pins.changes : NotificationCenter.default
             center.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
-        registry.application.preferences.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
+        registry.preferences.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pass() }
         }
@@ -317,7 +317,7 @@ final class Sync: ObservableObject {
             return
         }
         running = true
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let profiles = Profiles.shared.list.map(\.id)
         let started = generation
         Task { @MainActor [weak self] in

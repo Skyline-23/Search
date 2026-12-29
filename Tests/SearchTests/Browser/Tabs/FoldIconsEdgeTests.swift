@@ -29,7 +29,7 @@ final class FoldIconsEdgeTests: XCTestCase {
     }
 
     private func set(foldsToIcons: Bool, staysPut: Bool) -> (Preferences, Browser) {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let previous = (prefs.tabsLayout, prefs.sideHides, prefs.foldsToIcons, prefs.narrowsToIcons,
                         prefs.iconsTurnedByFold, prefs.foldStaysPut)
         restore = {

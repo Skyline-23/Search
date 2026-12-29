@@ -351,9 +351,16 @@ final class Browsers {
     let records: WindowRecords
     let sessions: SessionRows
     private let source: any ApplicationSource
-    private(set) lazy var application = source.makeDependencies()
+    private lazy var application = source.makeDependencies()
+    var preferences: Preferences { application.preferences }
+    var fetches: Fetches { application.fetches }
+
+    func dependencies(for record: WindowRecord?) -> WindowDependencies {
+        application.window(for: record, in: self)
+    }
+
     private(set) lazy var bookmarkMenu = BookmarkMenu(windows: self)
-    private(set) lazy var automation = AutomationServices(windows: self)
+    private(set) lazy var automation = AutomationServices(windows: self, access: application.agentAccess)
     private(set) lazy var pageServices = application.pages(in: self)
     var directory: ProfileDirectory { application.directory }
     var fileTransfers: TransferServices { application.fileTransfers }

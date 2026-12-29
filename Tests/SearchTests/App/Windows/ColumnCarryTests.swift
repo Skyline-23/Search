@@ -17,7 +17,7 @@ final class ColumnCarryTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         keptMotion = Motion.testReduceMotion
         prefs.sidebar = true
         prefs.sidePosition = .left
@@ -54,7 +54,7 @@ final class ColumnCarryTests: XCTestCase {
     }
 
     func testTheRowsBandOnTheRight() throws {
-        registry.application.preferences.sidePosition = .right
+        registry.preferences.sidePosition = .right
         let (browser, slot) = shown()
         browser.spaceMotion.columnRows = CGRect(x: 600, y: 100, width: 200, height: 300)
         XCTAssertTrue(column.start(browser, step: -1, speed: nil))
@@ -108,7 +108,7 @@ final class ColumnCarryTests: XCTestCase {
     }
 
     func testRightColumnGoingLeftStaysInTheColumn() {
-        registry.application.preferences.sidePosition = .right
+        registry.preferences.sidePosition = .right
         let (browser, slot) = shown()
         let width = browser.prefs.columnWidth
         XCTAssertTrue(column.start(browser, step: 1, speed: nil))
@@ -160,7 +160,7 @@ final class ColumnCarryTests: XCTestCase {
 
     func testTwoApplicationsCanCarryColumnsIndependently() {
         let other = isolatedWindows()
-        other.application.preferences.sidebar = true
+        other.preferences.sidebar = true
         let (first, firstSlot) = shown()
         let (second, secondSlot) = shown(in: other)
         let sibling = other.swipes.column
@@ -238,7 +238,7 @@ final class ColumnCarryTests: XCTestCase {
         Motion.testReduceMotion = false
 
         let (barred, barredSlot) = shown()
-        registry.application.preferences.sidebar = false
+        registry.preferences.sidebar = false
         XCTAssertFalse(column.start(barred, step: 1, speed: nil))
         XCTAssertTrue(overlays(barredSlot).isEmpty)
     }
@@ -253,7 +253,7 @@ final class ColumnCarryTests: XCTestCase {
     }
 
     func testRightColumnSlidesFromTheRight() throws {
-        registry.application.preferences.sidePosition = .right
+        registry.preferences.sidePosition = .right
         let (browser, slot) = shown()
         XCTAssertTrue(column.start(browser, step: -1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)

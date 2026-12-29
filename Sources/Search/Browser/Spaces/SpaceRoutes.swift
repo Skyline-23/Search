@@ -89,7 +89,7 @@ struct SpaceRouter {
 }
 
 extension Browsers {
-    var routes: SpaceRouter { SpaceRouter(prefs: application.preferences, directory: directory) }
+    var routes: SpaceRouter { SpaceRouter(prefs: preferences, directory: directory) }
 }
 
 extension Browser {

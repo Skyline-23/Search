@@ -40,8 +40,8 @@ extension Browsers {
 
     /// The space a profile's window was last in, or its home.
     func lastSpace(profile id: UUID) -> UUID {
-        application.defaults.string(forKey: "space.current.\(id.uuidString)").flatMap(UUID.init)
-            .flatMap { last in application.directory.spaces(of: id).first { $0.id == last }?.id }
-            ?? application.directory.profiles.profile(id).home
+        preferences.store.string(forKey: "space.current.\(id.uuidString)").flatMap(UUID.init)
+            .flatMap { last in directory.spaces(of: id).first { $0.id == last }?.id }
+            ?? directory.profiles.profile(id).home
     }
 }

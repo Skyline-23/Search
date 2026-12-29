@@ -48,7 +48,7 @@ final class PinSpeakerTests: XCTestCase {
     }
 
     func testDrawnOnPinnedSquares() async throws {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass)
         restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass) = before }
         prefs.sideHides = false

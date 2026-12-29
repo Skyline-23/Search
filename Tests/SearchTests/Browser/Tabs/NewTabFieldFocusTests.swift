@@ -632,7 +632,7 @@ final class NewTabFieldFocusTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         prefs.floatingNewTab = false
         let browser = registry.makeWindow(record: WindowRecord())
         registry.register(browser)

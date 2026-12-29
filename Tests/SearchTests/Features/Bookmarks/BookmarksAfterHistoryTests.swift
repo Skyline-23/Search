@@ -19,7 +19,7 @@ final class BookmarksAfterHistoryTests: XCTestCase {
     }
 
     func testIsOffByDefaultAndFindable() {
-        let prefs = isolatedWindows().application.preferences
+        let prefs = isolatedWindows().preferences
         XCTAssertFalse(prefs.bookmarksAfterHistory)
         XCTAssertTrue(SettingsIndex.find("bookmarks after").contains { $0.id == "field.bookmarksAfter" })
         XCTAssertTrue(SettingsIndex.apply("field.bookmarksAfter", true, to: prefs))

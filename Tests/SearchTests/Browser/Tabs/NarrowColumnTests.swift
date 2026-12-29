@@ -47,7 +47,7 @@ final class NarrowColumnTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         // Titles all the way down to the least width, as before narrowing
         // to icons was built in (27 Nov 2026): the insets there still count
         // for a column held under the line while the edge is dragged.
@@ -152,7 +152,7 @@ final class NarrowColumnTests: XCTestCase {
     /// reload never go down under the lights there either, where they are
     /// already above the page (Toolbar).
     func testTheFoldDoorGivesWayWhenTheDoorsFillTheRow() {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         let saved = (prefs.foldButton, prefs.hidesBack, prefs.hidesForward, prefs.hidesReload,
                      prefs.sidebar, prefs.addressLine, prefs.addressPlace)
         defer {
@@ -197,7 +197,7 @@ final class NarrowColumnTests: XCTestCase {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         // Titles under the line too, as before narrowing to icons was built in.
         prefs.narrowsToIcons = false
         prefs.sidebar = true
@@ -508,14 +508,14 @@ final class NarrowColumnTests: XCTestCase {
 
     /// Off unless turned on, with nothing written for it, and kept once on.
     func testSpacingOutIsOffUnlessTurnedOn() {
-        let saved = registry.application.defaults.object(forKey: "sidebar.evenHelm")
-        defer { registry.application.defaults.set(saved, forKey: "sidebar.evenHelm") }
-        registry.application.defaults.removeObject(forKey: "sidebar.evenHelm")
-        let prefs = Preferences(store: registry.application.defaults, environment: .isolated)
+        let saved = registry.preferences.store.object(forKey: "sidebar.evenHelm")
+        defer { registry.preferences.store.set(saved, forKey: "sidebar.evenHelm") }
+        registry.preferences.store.removeObject(forKey: "sidebar.evenHelm")
+        let prefs = Preferences(store: registry.preferences.store, environment: .isolated)
         XCTAssertFalse(prefs.evenHelm, "the doors keep to the row's start unless asked")
-        XCTAssertNil(registry.application.defaults.object(forKey: "sidebar.evenHelm"), "nothing written for the default")
+        XCTAssertNil(registry.preferences.store.object(forKey: "sidebar.evenHelm"), "nothing written for the default")
         prefs.evenHelm = true
-        XCTAssertTrue(Preferences(store: registry.application.defaults, environment: .isolated).evenHelm, "kept across launches")
+        XCTAssertTrue(Preferences(store: registry.preferences.store, environment: .isolated).evenHelm, "kept across launches")
     }
 
     /// A line of The column under Appearance › Advanced, beside Buttons at
@@ -562,7 +562,7 @@ final class NarrowColumnTests: XCTestCase {
     /// the least width, back, forward and reload all shown and nothing else
     /// in the lights' row, the address (when shown) in the column.
     private func columnPrefs() -> Preferences {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         prefs.narrowsToIcons = false
         prefs.sidebar = true
         prefs.sideIcons = false

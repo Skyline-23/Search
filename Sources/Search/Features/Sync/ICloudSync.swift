@@ -1727,7 +1727,7 @@ final class MacSide: ICloudLocal {
     func openTabs() -> [DeviceTabs.Page] {
         // Each tab's group while groups are on (idea 1093); off, none, and
         // the record is as it was before groups.
-        let grouped = registry.application.preferences.usesTabGroups
+        let grouped = registry.preferences.usesTabGroups
         let windows = registry.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
         var rows: [(url: URL?, title: String, shy: Bool, pinned: Bool, group: UUID?)] = []
         for browser in windows {
@@ -1742,7 +1742,7 @@ final class MacSide: ICloudLocal {
     /// Every group of every window's spaces, the one on screen and the
     /// parked ones.
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? {
-        guard registry.application.preferences.usesTabGroups else { return nil }
+        guard registry.preferences.usesTabGroups else { return nil }
         let windows = registry.all.filter { $0.profileID == Profile.personalID && !$0.isPopup }
         var all: [TabGroup] = []
         for browser in windows {
@@ -1794,7 +1794,7 @@ final class MacSide: ICloudLocal {
 
     /// Only where the switch was never touched: a choice made here stands.
     func showRows() {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         guard !prefs.listsPins, Store.settings.object(forKey: "pins.list") == nil else { return }
         prefs.listsPins = true
     }
@@ -1803,7 +1803,7 @@ final class MacSide: ICloudLocal {
     /// and showed one space, the other Mac's Personal pins, and no spaces.
     /// Only where the switch was never touched: a choice made here stands.
     func showSpaces() {
-        let prefs = registry.application.preferences
+        let prefs = registry.preferences
         guard !prefs.usesSpaces, Store.settings.object(forKey: "spaces") == nil else { return }
         prefs.usesSpaces = true
     }
@@ -1823,11 +1823,11 @@ final class MacSide: ICloudLocal {
 
     func adopt(bookmarks roots: [Bookmark]) { Profiles.bookmarks(Profile.personalID).adopt(roots) }
 
-    func settings() -> SharedSettings { ICloudMerge.settings(registry.application.preferences) }
+    func settings() -> SharedSettings { ICloudMerge.settings(registry.preferences) }
 
-    func adopt(settings: SharedSettings) { ICloudMerge.apply(settings, to: registry.application.preferences) }
+    func adopt(settings: SharedSettings) { ICloudMerge.apply(settings, to: registry.preferences) }
 
-    var spacesOn: Bool { registry.application.preferences.usesSpaces }
+    var spacesOn: Bool { registry.preferences.usesSpaces }
 
     func home() -> UUID { Spaces.home(of: Profile.personalID) }
 

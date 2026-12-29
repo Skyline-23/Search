@@ -126,7 +126,7 @@ final class PageServicesTests: XCTestCase {
         XCTAssertFalse(two.pageServices.views.contains(view))
         XCTAssertTrue(b.pageServices.turns === a.pageServices.turns)
         XCTAssertEqual(b.defaults.double(forKey: "zoom.site.example"), 1.25)
-        XCTAssertNil(two.application.defaults.object(forKey: "zoom.site.example"))
+        XCTAssertNil(two.preferences.store.object(forKey: "zoom.site.example"))
         let hidden = Tab(services: b.pageServices, shy: true)
         defer { hidden.close() }
         hidden.restore(url: url, title: "B")
