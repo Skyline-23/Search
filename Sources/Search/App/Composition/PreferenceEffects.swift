@@ -65,7 +65,6 @@ extension PreferenceEnvironment {
         case .cookies(let value): Store.keepsSignIns = value
         case .https(let value): HTTPSFirst.on = value
         case .clickIDs(let value): ClickIDs.on = value
-        case .passkeys(let value): FormRelay.passkeysOffered = value
         case .contacts(let value): FormRelay.contacts = value
         case .cards(let value): FormRelay.cards = value
         case .darkPages(let value): Dusk.shared.on = value

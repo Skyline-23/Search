@@ -1638,7 +1638,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `to`: where the next document comes from, when that isn't the page up
     /// now (a navigation just decided). Dark pages hand that one site's
     /// answer over, and nothing at all to a page that isn't to be darkened.
-    func arm(hiding css: String, to url: URL? = nil) {
+    func arm(hiding css: String, to url: URL? = nil, offeringPasskeys: Bool? = nil) {
         veils = css
         guard let controller = contentController else { return }
         var scripts: [WKUserScript] = []
@@ -1747,7 +1747,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // functions — and reach Search through a bridge in Search's, off or on:
         // an extension's page script can carry the patch either way (see
         // Passkeys.swift and ExtensionShims.passkeys).
-        if !FormRelay.passkeysOffered {
+        if !(offeringPasskeys ?? services.prefs.passkeys) {
             // A security key still works with passkeys off: Search's handling
             // goes first, and the off patch hands it only what a key answers.
             if Passkeys.securityKeysPossible {

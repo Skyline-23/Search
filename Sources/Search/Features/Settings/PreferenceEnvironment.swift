@@ -37,7 +37,6 @@ struct PreferenceEnvironment {
         case cookies(Bool)
         case https(Bool)
         case clickIDs(Bool)
-        case passkeys(Bool)
         case contacts(Bool)
         case cards(Bool)
         case darkPages(Bool)

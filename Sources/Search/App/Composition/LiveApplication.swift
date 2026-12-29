@@ -33,7 +33,7 @@ struct LiveApplication: ApplicationSource {
         )
         let signIn = SignInProviders(
             passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),
-            apple: Store.testing ? .scripted : .shared(.shared), passkeys: Passkeys.shared
+            apple: Store.testing ? .scripted : .shared(.shared), passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )
         return AppDependencies(
             preferences: preferences, directory: Shared.directory, agentAccess: .live,

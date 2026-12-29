@@ -297,12 +297,13 @@ extension Browser {
             .dropFirst()
             .sink { [weak self] on in
                 guard let self else { return }
-                FormRelay.passkeysOffered = on
+                // @Published delivers before the property changes. Pass
+                // this value to the scripts installed during that delivery.
                 // Each tab keeps whatever is hidden on the site it is showing:
                 // re-arming with nothing would quietly restore every element
                 // this person had taken off, everywhere.
                 for tab in tabs {
-                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
+                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)), offeringPasskeys: on)
                 }
                 announce(on ? "Passkeys offered again — reload the page" : "Sites will ask for a password instead")
             }

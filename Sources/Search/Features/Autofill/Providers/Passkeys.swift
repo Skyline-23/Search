@@ -38,7 +38,15 @@ import WebKit
 // letting it go, or the page asking again ends the wait.
 @MainActor
 final class Passkeys: NSObject {
-    static let shared = Passkeys()
+    // A separately signed copy of Search can change the same defaults.
+    // Only this application's in-memory switch decides what it offers (#737).
+    private(set) var offersPasskeys = false
+    private var preference: AnyCancellable?
+
+    init(offers: AnyPublisher<Bool, Never>) {
+        super.init()
+        preference = offers.removeDuplicates().sink { [weak self] in self?.offersPasskeys = $0 }
+    }
 
     private static let log = Logger(subsystem: "com.officecommun.search", category: "Passkeys")
 
@@ -174,7 +182,7 @@ final class Passkeys: NSObject {
     /// The passkeys to offer under the fields of this page, and the site
     /// they are for; none when the page isn't waiting for one.
     func offered(in web: WKWebView?) -> [Offered] {
-        guard let web, FormRelay.passkeysOffered, let waiting = conditional[ObjectIdentifier(web)], waiting.web === web,
+        guard let web, offersPasskeys, let waiting = conditional[ObjectIdentifier(web)], waiting.web === web,
               waiting.origin == Passkeys.origin(of: web.url)
         else { return [] }
         return waiting.offered
@@ -240,7 +248,7 @@ final class Passkeys: NSObject {
     /// alone, and the page's waiting request answered with what it gives.
     func sign(in web: WKWebView, with id: Data) {
         let key = ObjectIdentifier(web)
-        guard FormRelay.passkeysOffered, let waiting = conditional[key], waiting.web === web,
+        guard offersPasskeys, let waiting = conditional[key], waiting.web === web,
               waiting.offered.contains(where: { $0.id == id }),
               waiting.origin == Passkeys.origin(of: web.url),
               Store.testing || (NSApp.isActive && web.window?.isKeyWindow == true)
@@ -296,7 +304,7 @@ final class Passkeys: NSObject {
         // key isn't one of those: a request only a key can answer (see
         // forSecurityKey) still goes ahead, offered the key alone.
         let kind = body["kind"] as? String ?? ""
-        let keysOnly = !FormRelay.passkeysOffered
+        let keysOnly = !offersPasskeys
         if keysOnly {
             // One from under the field is never refused: it waits.
             if kind == "get", body["conditional"] as? Bool == true { return answer.resolve(Passkeys.failure("Wait", "")) }

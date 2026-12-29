@@ -1,3 +1,5 @@
+import Combine
+import WebKit
 import XCTest
 @testable import Search
 
@@ -9,18 +11,47 @@ final class PasskeysOfferedTests: XCTestCase {
     }
 
     func testAnotherCopyWritingTheStoreLeavesTheSwitchInCharge() {
-        let keys = ["passkeys", "passkeys.for", "passkeys.entitled"]
-        let saved = keys.map { Store.settings.object(forKey: $0) }
-        let offered = FormRelay.passkeysOffered
-        defer {
-            zip(keys, saved).forEach { Store.settings.set($1, forKey: $0) }
-            FormRelay.passkeysOffered = offered
-        }
+        let store = isolatedSettings()
         // Switched on under an unentitled build, as this test build is.
-        Store.settings.set(true, forKey: "passkeys")
-        Store.settings.set(false, forKey: "passkeys.for")
-        _ = Preferences()
-        Store.settings.set(false, forKey: "passkeys")
-        XCTAssertTrue(FormRelay.passkeysOffered)
+        store.set(true, forKey: "passkeys")
+        store.set(false, forKey: "passkeys.for")
+        let prefs = isolatedPreferences(store: store)
+        let first = Passkeys(offers: prefs.$passkeys.eraseToAnyPublisher())
+        store.set(false, forKey: "passkeys")
+        let reloaded = isolatedPreferences(store: store)
+        let second = Passkeys(offers: reloaded.$passkeys.eraseToAnyPublisher())
+        XCTAssertTrue(first.offersPasskeys)
+        XCTAssertFalse(second.offersPasskeys)
+        prefs.passkeys = false
+        XCTAssertFalse(first.offersPasskeys)
+        reloaded.passkeys = true
+        XCTAssertTrue(second.offersPasskeys)
+        XCTAssertFalse(first.offersPasskeys)
+    }
+
+    func testTogglingOnlyRearmsPagesInThatApplication() throws {
+        _ = NSApplication.shared
+        let one = isolatedWindows().makeWindow(record: WindowRecord())
+        let two = isolatedWindows().makeWindow(record: WindowRecord())
+        defer { one.closeAll(); two.closeAll() }
+        one.newTab()
+        two.newTab()
+        let first = try XCTUnwrap(one.tabs.last).web.configuration.userContentController
+        let second = try XCTUnwrap(two.tabs.last).web.configuration.userContentController
+        func check(_ scripts: WKUserContentController, offers: Bool) {
+            let sources = scripts.userScripts.map(\.source)
+            XCTAssertEqual(sources.contains(PasskeyRelay.page), offers)
+            XCTAssertEqual(sources.contains(FormRelay.withoutPasskeys), !offers)
+            XCTAssertEqual(sources.contains(PasskeyRelay.keysOnly), !offers && Passkeys.securityKeysPossible)
+        }
+        check(first, offers: false)
+        check(second, offers: false)
+        one.prefs.passkeys = true
+        check(first, offers: true)
+        check(second, offers: false)
+        two.prefs.passkeys = true
+        one.prefs.passkeys = false
+        check(first, offers: false)
+        check(second, offers: true)
     }
 }

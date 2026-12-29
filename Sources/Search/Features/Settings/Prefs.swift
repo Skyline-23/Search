@@ -2695,7 +2695,6 @@ final class Preferences: ObservableObject {
             offers = store.object(forKey: "passkeys") as? Bool ?? entitled
         }
         passkeys = offers
-        environment.effects.send(.passkeys(offers))
         store.set(entitled, forKey: "passkeys.for")
         store.set(entitled, forKey: "passkeys.entitled")
         // A test run downloads into its own folder: ~/Downloads would have

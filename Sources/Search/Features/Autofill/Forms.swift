@@ -210,23 +210,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         FramePolicy.accountsHost(page: page, frame: frame, signInFrame: signInFrame)
     }
 
-    /// Whether sites are offered passkeys here (Settings › Passwords).
-    ///
-    /// A build without Apple's browser entitlement can't do them: WebKit then
-    /// answers isUserVerifyingPlatformAuthenticatorAvailable() with false,
-    /// yet the API object exists, so sites offer the passkey path and strand
-    /// you there. Told there are none, they go straight to the password
-    /// (see withoutPasskeys). Signed with the entitlement, as releases are,
-    /// this is on, and Search carries out the sites' requests itself (see
-    /// Passkeys.swift).
-    ///
-    /// Held here, not read from the store: a build of your own running beside
-    /// a release shares the store, and its first run writes passkeys off into
-    /// it, which would take them from the release's new pages while its
-    /// switch still says on. Preferences sets it from the switch before the
-    /// first page, and so does every flip of the switch.
-    static var passkeysOffered = false
-
+    /// A build without Apple's browser entitlement cannot handle a
+    /// platform passkey. A site that only checks whether the API exists
+    /// should still offer its password flow.
     /// The passkey object stays, and says there are none here, as Safari's
     /// does on a Mac with nothing to sign in with: isConditionalMediation
     /// Available() and isUserVerifyingPlatformAuthenticatorAvailable() are
