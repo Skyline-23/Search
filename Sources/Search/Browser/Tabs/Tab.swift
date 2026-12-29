@@ -1356,7 +1356,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // opened in a tab behind (a link's Open in New Tab) fitted a
         // zero-wide view and stayed a thin strip that zoom couldn't bring
         // to a readable size (#2488). An HTML page lays out again anyway.
-        let make = { PageView(services: self.services, frame: NSRect(origin: .zero, size: PageView.lastSize),
+        let make = { PageView(services: self.services, frame: NSRect(origin: .zero, size: self.services.lastPageSize),
                               configuration: self.configuration) }
         let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
         if ClearPages.on { ClearPages.apply(web) }

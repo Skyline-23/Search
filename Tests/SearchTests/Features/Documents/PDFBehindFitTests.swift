@@ -60,7 +60,10 @@ final class PDFBehindFitTests: WindowTestCase {
                             configuration: WKWebViewConfiguration())
         shown.contentView?.addSubview(page)
         page.frame = NSRect(origin: .zero, size: size)
-        XCTAssertEqual(PageView.lastSize, size)
+        XCTAssertEqual(testWindows.pageServices.lastPageSize, size)
+        let other = isolatedWindows()
+        XCTAssertEqual(other.pageServices.lastPageSize, NSSize(width: 1200, height: 800))
+        XCTAssertNotEqual(other.pageServices.lastPageSize, size)
         page.removeFromSuperview()
 
         let tab = Tab(services: testWindows.pageServices)

@@ -73,6 +73,10 @@ final class PageServices {
     let directory: ProfileDirectory
     let turns: LoadTurns
     let memory: PageMemory
+    /// The size the last page seen in a window was given, which a tab's new
+    /// page starts at (Tab.build, #2488) until its stage sizes it.
+    var lastPageSize = NSSize(width: 1200, height: 800)
+
     let pace = TabPace()
     private(set) lazy var presentation = InWindowFullScreen()
     let meetPanels = MeetPanels()

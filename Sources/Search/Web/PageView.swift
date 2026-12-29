@@ -434,7 +434,7 @@ final class PageView: WKWebView, NSTextContent {
         super.setFrameSize(newSize)
         if let window, !PageRoom.contains(window), !seenScaled,
            newSize.width >= 320, newSize.height >= 240 {
-            PageView.lastSize = newSize
+            pageServices.lastPageSize = newSize
         }
         for view in subviews where view.autoresizingMask.contains([.width, .height]) && view.frame != bounds {
             let off = [view.frame.minX - bounds.minX, view.frame.minY - bounds.minY,
@@ -442,10 +442,6 @@ final class PageView: WKWebView, NSTextContent {
             if off.allSatisfy({ abs($0) < 1.5 }), seenScaled { view.frame = bounds }
         }
     }
-
-    /// The size the last page seen in a window was given, which a tab's new
-    /// page starts at (Tab.build, #2488) until its stage sizes it.
-    static var lastSize = NSSize(width: 1200, height: 800)
 
     /// Seen at another size than its own, as in a peek growing into place.
     private var seenScaled: Bool {
