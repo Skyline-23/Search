@@ -21,6 +21,7 @@ final class ExtensionDirectoryTests: WindowTestCase {
         XCTAssertTrue(b.browser === second)
         XCTAssertFalse(a.controller === b.controller)
         XCTAssertFalse(a.proxyAuth === b.proxyAuth)
+        XCTAssertFalse(a.identity === b.identity)
         XCTAssertFalse(a.capture === b.capture)
         XCTAssertFalse(a.offscreen === b.offscreen)
         let scripts = try XCTUnwrap(a.pageScripts)
@@ -38,6 +39,55 @@ final class ExtensionDirectoryTests: WindowTestCase {
         XCTAssertFalse(b.justUsed(key))
         XCTAssertNil(b.pressed[key])
         XCTAssertNil(b.defaults.object(forKey: key))
+    }
+
+    func testOneProfileCanFinishAMovedTabWhileAnotherCancelsTheSameExtension() async throws {
+        _ = NSApplication.shared
+        let other = isolatedWindows()
+        let source = testWindows.makeWindow(record: WindowRecord())
+        let destination = testWindows.makeWindow(record: WindowRecord())
+        let independent = other.makeWindow(record: WindowRecord())
+        for browser in [source, destination, independent] {
+            registerForTest(browser)
+            browser.newTab()
+        }
+        // Receiving a tab removes the window's initial blank tab. Leave an
+        // ordinary page alongside the sign-in so closing it keeps the window.
+        let original = destination.newTab()
+        original.restore(url: try XCTUnwrap(URL(string: "https://example.invalid/")), title: "Original")
+        let a = source.newTab(), b = independent.newTab()
+        let id = "fixture"
+        let callback = try XCTUnwrap(URL(string: "https://fixture.chromiumapp.org/return"))
+        let first = source.extensionOwner.identity, second = independent.extensionOwner.identity
+        let accepted = Task { try await first.wait(for: a.id, extension: id, in: testWindows, context: nil) }
+        let cancelled = Task { try await second.wait(for: b.id, extension: id, in: other, context: nil) }
+        defer { accepted.cancel(); cancelled.cancel() }
+        // A nested redirect is intercepted but cannot finish the sign-in.
+        func waiting(_ browser: Browser, _ tab: Search.Tab) -> Bool {
+            ExtensionAuth.intercept(callback, mainFrame: false, browser: browser, from: tab.web)
+        }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while (!waiting(source, a) || !waiting(independent, b)), ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        guard waiting(source, a), waiting(independent, b) else { return XCTFail("Both requests must be pending") }
+        source.moveToWindow(a, destination)
+        XCTAssertTrue(destination.tabs.contains(where: { $0 === a }))
+        second.forget(id)
+        do {
+            _ = try await cancelled.value
+            XCTFail("An unloaded extension must not receive a callback")
+        } catch is ExtensionAuth.Declined {}
+        XCTAssertFalse(waiting(independent, b))
+        XCTAssertFalse(ExtensionAuth.intercept(callback, mainFrame: true, browser: independent, from: a.web))
+        guard ExtensionAuth.intercept(callback, mainFrame: true, browser: destination, from: a.web) else {
+            return XCTFail("The original authorized tab should still complete")
+        }
+        let received = try await accepted.value
+        XCTAssertEqual(received, callback)
+        XCTAssertFalse(destination.tabs.contains(where: { $0 === a }))
+        XCTAssertTrue(destination.tabs.contains(where: { $0 === original }))
+        XCTAssertTrue(independent.tabs.contains(where: { $0 === b }))
     }
 
     func testDeletingASeparateProfileCannotRedirectAnImportOrErasePersonal() throws {

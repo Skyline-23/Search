@@ -123,6 +123,7 @@ final class Extensions: NSObject, ObservableObject {
 
     let recovery = ExtensionWorkerRecovery()
     let proxyAuth = ExtensionProxyAuth()
+    let identity = ExtensionAuth()
     let offscreen = ExtensionOffscreen.Documents()
     let takenBack = ExtensionTakenBack()
     let watch: ExtensionWatch
@@ -1046,7 +1047,10 @@ final class Extensions: NSObject, ObservableObject {
         // All paths retire the same endpoint: recovery, reload, disable and
         // remove. Complete observers before their views are closed, too.
         if unloaded { recovery.restarted(id, replacingContext: replacingContext) }
-        if replacingContext || !unloaded { recovery.unregister(id) }
+        if replacingContext || !unloaded {
+            recovery.unregister(id)
+            identity.forget(id)
+        }
         // A reused context keeps native ports' weak context reference alive.
         // Retire only this extension's host/socket resources explicitly, rather
         // than waiting for isDisconnected to notice a deallocated context.
