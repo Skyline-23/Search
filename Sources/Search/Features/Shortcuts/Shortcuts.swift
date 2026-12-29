@@ -450,7 +450,6 @@ protocol ExtensionCommandSource: AnyObject {
 /// changes it: no page and no extension can.
 @MainActor
 final class ShortcutStore: ObservableObject {
-    static let shared = ShortcutStore(settings: Store.settings)
     weak var commandSource: (any ExtensionCommandSource)?
 
     private struct Override: Codable, Equatable { var key: KeyCombo? }
@@ -756,35 +755,30 @@ extension KeyCombo {
 extension View {
     /// The command's key as it stands, or none (see ShortcutStore).
     @MainActor
-    func shortcut(_ id: String?) -> some View {
-        keyboardShortcut(id.flatMap { ShortcutStore.shared.key(for: $0)?.swiftUI })
+    func shortcut(_ keys: ShortcutStore, _ id: String?) -> some View {
+        keyboardShortcut(id.flatMap { keys.key(for: $0)?.swiftUI })
     }
 
-    /// A button's tooltip with its command's key as it stands, "Downloads
-    /// ⇧⌘J": read from Settings › Shortcuts and drawn again when a key there
-    /// changes. Typed into the text, the keys stayed what they were when
-    /// written, whatever the key had become since. No command, or one with
-    /// no key, and the title alone.
-    @MainActor
-    func shortcutHelp(_ title: String, _ id: String?) -> some View {
-        modifier(ShortcutHelp { $0.tip(title, id) })
-    }
-
-    /// The same, for a tooltip that says the key inside a sentence.
-    @MainActor
-    func shortcutHelp(_ text: @escaping (ShortcutStore) -> String) -> some View {
-        modifier(ShortcutHelp(text: text))
+    /// Observe the store only at the label. Remapping a command then
+    /// updates its tooltip without refreshing the whole toolbar.
+    @MainActor @ViewBuilder
+    func shortcutHelp(_ keys: ShortcutStore?, _ title: String, _ id: String?, suffix: String = "") -> some View {
+        if let keys, let id {
+            modifier(ShortcutHelp(keys: keys, title: title, id: id, suffix: suffix))
+        } else {
+            help(title + suffix)
+        }
     }
 }
 
-/// Watches the keys, so the tooltip follows a change at once (see
-/// View.shortcutHelp).
 private struct ShortcutHelp: ViewModifier {
-    @ObservedObject private var keys = ShortcutStore.shared
-    let text: (ShortcutStore) -> String
+    @ObservedObject var keys: ShortcutStore
+    let title: String
+    let id: String
+    let suffix: String
 
     func body(content: Content) -> some View {
-        content.help(text(keys))
+        content.help(keys.tip(title, id) + suffix)
     }
 }
 

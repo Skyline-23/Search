@@ -1763,6 +1763,13 @@ extension View {
 }
 
 private struct SpaceButton: View {
+    private var spaceShortcut: String? {
+        guard !dots else { return nil }
+        // Number all spaces, including ones outside the visible row.
+        let place = browser.buttonSpaces.firstIndex { $0.id == space.id } ?? index
+        return place < 9 ? "spaces.\(place + 1)" : nil
+    }
+
     @Environment(\.greys) private var greys
     @Environment(\.arcSidebar) private var arc
     let browser: Browser
@@ -1862,14 +1869,8 @@ private struct SpaceButton: View {
         // Its name and its key as it stands: ⌃N, ⌘N with ⌘1–⌘9 on spaces,
         // or one of yours. The one you're in says its click opens the menu.
         // Dots have SpaceTip instead: the Mac's didn't come up over them.
-        .shortcutHelp { keys in
-            guard !dots else { return "" }
-            // Its place among all the ⌃ keys go through, not along a row
-            // that shows only some of them.
-            let place = browser.buttonSpaces.firstIndex { $0.id == space.id } ?? index
-            let named = keys.tip(space.name, place < 9 ? "spaces.\(place + 1)" : nil)
-            return current ? named + " — click for the space’s menu" : named
-        }
+        .shortcutHelp(browser.windowTools.shortcuts, dots ? "" : space.name, spaceShortcut,
+                      suffix: !dots && current ? " — click for the space’s menu" : "")
         .accessibilityLabel(space.name)
         .accessibilityAddTraits(current ? .isSelected : [])
         // A right click on any space's button, or its dot, brings up the

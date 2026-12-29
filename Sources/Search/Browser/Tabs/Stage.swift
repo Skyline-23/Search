@@ -136,7 +136,7 @@ struct Page: View {
             }
 
             if let failure = tab.failure {
-                Trouble(message: failure, address: tab.failedAt ?? tab.address,
+                Trouble(shortcuts: tab.services.windows?.shortcuts, message: failure, address: tab.failedAt ?? tab.address,
                         back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
                     .transition(.opacity)
             }

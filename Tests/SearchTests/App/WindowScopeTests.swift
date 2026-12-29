@@ -266,6 +266,7 @@ final class WindowScopeTests: XCTestCase {
         })
         struct UnexpectedStart: ApplicationSource {
             let fallback: AppDependencies
+            var shortcuts: ShortcutStore { fallback.shortcuts }
             func makeSync(in windows: Browsers) -> SyncServices {
                 XCTFail("A fresh launch must not initialize synchronization")
                 return fallback.makeSync(in: windows)

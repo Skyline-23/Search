@@ -446,10 +446,10 @@ struct SiteCard: View {
             if let safety {
                 Row(safety.title, submenu: true) { deeper = true }
             }
-            Row("Copy Address", keys: ShortcutStore.shared.key(for: "tabs.copyAddress")?.display ?? "") { after { browser.copyAddress() } }
-            Row("Share…", keys: ShortcutStore.shared.key(for: "file.share")?.display ?? "") { after { browser.share(tab, atPointer: true) } }
+            Row("Copy Address", keys: browser.windowTools.shortcuts.key(for: "tabs.copyAddress")?.display ?? "") { after { browser.copyAddress() } }
+            Row("Share…", keys: browser.windowTools.shortcuts.key(for: "file.share")?.display ?? "") { after { browser.share(tab, atPointer: true) } }
             Separator()
-            Row("Print…", keys: ShortcutStore.shared.key(for: "file.print")?.display ?? "") { after { browser.printPage() } }
+            Row("Print…", keys: browser.windowTools.shortcuts.key(for: "file.print")?.display ?? "") { after { browser.printPage() } }
             zoom
             blocker
             signIns
@@ -460,7 +460,7 @@ struct SiteCard: View {
             grounded
             darken
             if DevMode.host(of: tab.pageAddress) != nil {
-                Developer(tab: tab)
+                Developer(tab: tab, shortcuts: browser.windowTools.shortcuts)
             }
             if prefs.keepsSitesAwake, tab.awakeHost != nil {
                 HStack(spacing: 0) {
@@ -544,7 +544,7 @@ struct SiteCard: View {
     /// paused, and the frame dark. It takes effect on the page at once.
     @ViewBuilder private var darken: some View {
         if browser.canDusk(tab) {
-            Darken(on: Binding(get: { tab.dusked }, set: { browser.dusk($0, tab) }))
+            Darken(shortcuts: browser.windowTools.shortcuts, on: Binding(get: { tab.dusked }, set: { browser.dusk($0, tab) }))
         }
     }
 
@@ -652,7 +652,7 @@ struct SiteCard: View {
                 .font(MenuMetrics.font)
                 .foregroundStyle(Color(nsColor: .labelColor))
             Spacer(minLength: 24)
-            Step(symbol: "minus", help: "Zoom Out", shortcut: "view.zoomOut") { browser.zoom(by: 1 / 1.1) }
+            Step(shortcuts: browser.windowTools.shortcuts, symbol: "minus", help: "Zoom Out", shortcut: "view.zoomOut") { browser.zoom(by: 1 / 1.1) }
             Button { browser.resetZoom() } label: {
                 Text("\(Int((tab.zoom * 100).rounded()))%")
                     .font(MenuMetrics.font)
@@ -662,8 +662,8 @@ struct SiteCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .shortcutHelp("Actual Size", "view.actualSize")
-            Step(symbol: "plus", help: "Zoom In", shortcut: "view.zoomIn") { browser.zoom(by: 1.1) }
+            .shortcutHelp(browser.windowTools.shortcuts, "Actual Size", "view.actualSize")
+            Step(shortcuts: browser.windowTools.shortcuts, symbol: "plus", help: "Zoom In", shortcut: "view.zoomIn") { browser.zoom(by: 1.1) }
         }
         .padding(.leading, MenuMetrics.text)
         .padding(.trailing, MenuMetrics.inset + 4)
@@ -774,6 +774,7 @@ struct SiteCard: View {
     }
 
     private struct Darken: View {
+        @ObservedObject var shortcuts: ShortcutStore
         @Binding var on: Bool
 
         var body: some View {
@@ -784,7 +785,7 @@ struct SiteCard: View {
                     .fixedSize()
                 Spacer(minLength: 24)
                 // The key as it is now: Settings › Shortcuts can move it.
-                if let keys = ShortcutStore.shared.key(for: "view.dusk")?.display {
+                if let keys = shortcuts.key(for: "view.dusk")?.display {
                     Text(keys)
                         .font(MenuMetrics.font)
                         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
@@ -805,8 +806,11 @@ struct SiteCard: View {
         @ObservedObject var tab: Tab
         @ObservedObject private var mode: DevMode
 
-        init(tab: Tab) {
+        @ObservedObject var shortcuts: ShortcutStore
+
+        init(tab: Tab, shortcuts: ShortcutStore) {
             self.tab = tab
+            self.shortcuts = shortcuts
             mode = tab.services.loading.dev
         }
 
@@ -838,7 +842,7 @@ struct SiteCard: View {
                     .foregroundStyle(Color(nsColor: .labelColor))
                     .fixedSize()
                 Spacer(minLength: 24)
-                if let keys = ShortcutStore.shared.key(for: "view.developerMode")?.display {
+                if let keys = shortcuts.key(for: "view.developerMode")?.display {
                     Text(keys)
                         .font(MenuMetrics.font)
                         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
@@ -1042,6 +1046,7 @@ struct SiteCard: View {
     /// A step of the zoom: the symbol alone, on the accent colour under the
     /// pointer as a menu's line would be.
     private struct Step: View {
+        let shortcuts: ShortcutStore
         let symbol: String
         let help: String
         var shortcut: String? = nil
@@ -1063,7 +1068,7 @@ struct SiteCard: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .shortcutHelp(help, shortcut)
+            .shortcutHelp(shortcuts, help, shortcut)
         }
     }
 }

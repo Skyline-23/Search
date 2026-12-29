@@ -8037,7 +8037,7 @@ final class Bench {
         case "pressReload":
             // Press the rendered button through accessibility. A hidden
             // window doesn't deliver pointer events to SwiftUI buttons.
-            let help = request["stop"] as? Bool == true ? "Stop   ⌘." : ShortcutStore.shared.tip("Reload", "view.reload")
+            let help = request["stop"] as? Bool == true ? "Stop   ⌘." : browser.windowTools.shortcuts.tip("Reload", "view.reload")
             AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
             func press(_ element: AnyObject) -> Bool {
                 if element is WKWebView { return false }

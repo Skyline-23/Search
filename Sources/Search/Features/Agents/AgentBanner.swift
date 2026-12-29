@@ -68,7 +68,7 @@ struct AgentStatus: View {
     var body: some View {
         let shown = agents.shown(in: browser)
         if !shown.isEmpty {
-            let faces = ForEach(shown) { AgentStatusFace(session: $0, style: style, prefs: browser.prefs, agents: agents) }
+            let faces = ForEach(shown) { AgentStatusFace(shortcuts: browser.windowTools.shortcuts, session: $0, style: style, prefs: browser.prefs, agents: agents) }
             if style == .door {
                 HStack(spacing: spacing) { faces }
             } else {
@@ -83,6 +83,7 @@ struct AgentStatus: View {
 }
 
 private struct AgentStatusFace: View {
+    let shortcuts: ShortcutStore
     @ObservedObject var session: AgentSession
     let style: AgentStatus.Style
     @ObservedObject var prefs: Preferences
@@ -103,7 +104,7 @@ private struct AgentStatusFace: View {
                         .background(ClickSpot { [session] in session.stopButton = $0 })
                 }
                 .buttonStyle(.plain)
-                .shortcutHelp("\(AgentWords.short(session)). Click to stop it.", "file.stopAgent")
+                .shortcutHelp(shortcuts, "\(AgentWords.short(session)). Click to stop it.", "file.stopAgent")
             case .row: card
             case .door: pill
             }
@@ -120,7 +121,7 @@ private struct AgentStatusFace: View {
         CardButton(title: "Stop", act: { [session] in agents.stopSession(session) }) {
             ClickSpot { [session] in session.stopButton = $0 }
         }
-        .shortcutHelp("Disconnect it. Its tabs stay where they are.", "file.stopAgent")
+        .shortcutHelp(shortcuts, "Disconnect it. Its tabs stay where they are.", "file.stopAgent")
     }
 
     /// Let in without asking: always said, said out loud for a few seconds.
@@ -269,13 +270,14 @@ struct AgentMark: View {
 /// one when there are several; each card's or pill's Stop is for its own.
 struct StopAgentMenuItem: View {
     @ObservedObject var agents: AgentControl
+    @ObservedObject var shortcuts: ShortcutStore
 
     var body: some View {
         let allowed = agents.allowed
         Button(allowed.count > 1 ? "Stop All Agents" : "Stop \(allowed.first?.client ?? "Agent")") {
             agents.stopSession()
         }
-        .shortcut("file.stopAgent")
+        .shortcut(shortcuts, "file.stopAgent")
         .disabled(allowed.isEmpty)
     }
 }

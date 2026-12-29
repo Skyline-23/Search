@@ -384,7 +384,7 @@ struct DevBar: View {
                       keys: String? = nil, on: Bool = false,
                       spinCount: Int = 0, spinAt: Date = .distantPast,
                       danger: Bool = false, action: @escaping () -> Void) -> some View {
-        DevToolButton(symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
+        DevToolButton(shortcuts: browser.windowTools.shortcuts, symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
                       keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
                       danger: danger, hovered: hoveredTool == kind,
                       tipShown: tipShown && hoveredTool == kind, action: action)
@@ -396,6 +396,7 @@ struct DevBar: View {
 /// while the pointer is on it, gives a little under a press, and its
 /// tooltip says what it does above the bar.
 private struct DevToolButton: View {
+    @ObservedObject var shortcuts: ShortcutStore
     let symbol: String
     var activeSymbol: String? = nil
     let title: String
@@ -422,7 +423,7 @@ private struct DevToolButton: View {
             if tipShown {
                 DevTipAnchor {
                     DevTip(title: title, detail: detail,
-                           keys: keys.flatMap { ShortcutStore.shared.display($0) })
+                           keys: keys.flatMap { shortcuts.display($0) })
                 }
                 .transition(.devTip)
             }

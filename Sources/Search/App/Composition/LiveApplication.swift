@@ -17,6 +17,7 @@ extension AgentAccess {
 /// a test fixture never falls back to these providers implicitly.
 struct LiveApplication: ApplicationSource {
     private let sync = SyncEnvironment.application
+    let shortcuts = ShortcutStore(settings: Store.settings)
 
     func makeSync(in windows: Browsers) -> SyncServices {
         SyncServices(library: SyncLibrary(windows: windows, preferences: Shared.prefs, directory: Shared.directory),
@@ -64,7 +65,7 @@ struct LiveApplication: ApplicationSource {
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
                                         portal: CaptivePortal(), notifications: notifications),
             tools: WindowTools(curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
-                               shortcuts: .shared, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
+                               shortcuts: shortcuts, contacts: SystemContacts(preferences: preferences), news: ApplicationNews(),
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,
                                                       preferences: preferences)),

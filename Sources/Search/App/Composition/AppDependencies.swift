@@ -4,6 +4,7 @@ import Foundation
 /// resolves this input only once, on first use.
 @MainActor
 protocol ApplicationSource {
+    var shortcuts: ShortcutStore { get }
     func makeDependencies() -> AppDependencies
     // File and History menus can ask about iCloud before the first
     // window. They must not start WebKit or allocate a folder device.
@@ -26,6 +27,7 @@ struct AppDependencies: ApplicationSource {
     let sync: SyncEnvironment
     let launch: FirstWindow
 
+    var shortcuts: ShortcutStore { tools.shortcuts }
     var defaults: UserDefaults { preferences.store }
     func makeDependencies() -> AppDependencies { self }
 

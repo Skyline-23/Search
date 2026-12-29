@@ -62,7 +62,7 @@ final class AddressCommandTests: WindowTestCase {
         XCTAssertEqual(AddressCommand.listed("privacy", in: browser).first, .page(.privacy))
         XCTAssertTrue(AddressCommand.listed("zoom", in: browser).starts(with: [.menu("view.zoomIn"), .menu("view.zoomOut")]))
         XCTAssertEqual(AddressCommand.menu("view.hide").title, "Hide Elements…")
-        XCTAssertEqual(AddressCommand.menu("view.hide").key, testWindows.shortcuts.key(for: "view.hide")?.display)
+        XCTAssertEqual(AddressCommand.menu("view.hide").key(in: testWindows.shortcuts), testWindows.shortcuts.key(for: "view.hide")?.display)
         XCTAssertEqual(AddressCommand.page(.privacy).title, "Privacy Settings")
 
         // Never an address, nor two letters, nor what a word above already is.

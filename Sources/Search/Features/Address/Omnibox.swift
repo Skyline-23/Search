@@ -269,7 +269,7 @@ struct Omnibox: View {
             }
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
                 // Not in ⌘K, where every row but the last is an open tab.
-                Row(icons: browser.pageServices.display.icons, offer: offer, picked: browser.picked == index,
+                Row(shortcuts: browser.windowTools.shortcuts, icons: browser.pageServices.display.icons, offer: offer, picked: browser.picked == index,
                     switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
@@ -295,6 +295,7 @@ struct Omnibox: View {
 
     /// One row of a list of places, here and under the field in the tab.
     struct Row: View {
+        let shortcuts: ShortcutStore?
         let icons: Favicons?
         let offer: Suggestion
         /// Where the arrow keys have walked to. The pointer gets its own,
@@ -358,7 +359,7 @@ struct Omnibox: View {
                 }
                 Spacer(minLength: 0)
                 // A command's key, as Arc's Command Bar shows it.
-                if case .command(let command) = offer.kind, let key = command.key {
+                if case .command(let command) = offer.kind, let shortcuts, let key = command.key(in: shortcuts) {
                     Text(key)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)

@@ -170,7 +170,7 @@ extension Browser {
     private func sayFolded() {
         guard !isPopup, !defaults.bool(forKey: "fold.told") else { return }
         defaults.set(true, forKey: "fold.told")
-        let way = ShortcutStore.shared.key(for: "view.fold")?.display
+        let way = windowTools.shortcuts.key(for: "view.fold")?.display
             ?? "View › " + Browser.foldTitle(sidebar: prefs.sidebar, folded: true, shrinks: false, icons: false)
         announce((prefs.sidebar ? "Sidebar" : "Tab bar") + " hidden. \(way) brings it back", seconds: 4)
     }

@@ -984,7 +984,7 @@ struct FetchDoor: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .shortcutHelp("Downloads", "history.downloads")
+            .shortcutHelp(browser.windowTools.shortcuts, "Downloads", "history.downloads")
             .background(ButtonSpot { view in
                 spot.view = view
                 if live { browser.doorSpot.view = view }

@@ -20,7 +20,7 @@ struct SearchApp: App {
     @StateObject private var front = Shared.windows.focus
     /// Your own keys (Settings › Shortcuts): the menus are drawn again when
     /// one changes, and show it.
-    @ObservedObject private var shortcuts = ShortcutStore.shared
+    @ObservedObject private var shortcuts = Shared.windows.shortcuts
     /// Only for the File menu's Profile list, once there is a second one.
     @ObservedObject private var profiles = Shared.directory.profiles
     /// Only for History's tabs on your other devices (Sync with iCloud).
@@ -102,7 +102,7 @@ struct SearchApp: App {
             CommandGroup(replacing: .newItem) {
                 // Another window, with tabs of its own (see Windows.swift).
                 Button("New Window") { Shared.windows.newWindow() }
-                    .shortcut("file.newWindow")
+                    .shortcut(shortcuts, "file.newWindow")
                 // The profiles, once there is more than one (see Profiles.swift):
                 // each one's window, brought forward or opened.
                 if profiles.several {
@@ -118,43 +118,43 @@ struct SearchApp: App {
                     }
                 }
                 Button("New Tab") { browser.launch() }
-                    .shortcut("file.newTab")
+                    .shortcut(shortcuts, "file.newTab")
                 Button("New Private Tab") { browser.newShyTab() }
-                    .shortcut("file.newPrivateTab")
+                    .shortcut(shortcuts, "file.newPrivateTab")
                 Button(browser.reopenTitle) { browser.reopen() }
-                    .shortcut("file.reopen")
+                    .shortcut(shortcuts, "file.reopen")
                 Divider()
                 Button("Open Address…") { browser.edit() }
-                    .shortcut("file.openAddress")
+                    .shortcut(shortcuts, "file.openAddress")
                 // A page, PDF or picture on this Mac, as Safari's File ›
                 // Open File… (idea 755).
                 Button("Open File…") { browser.openFile() }
-                    .shortcut("file.openFile")
+                    .shortcut(shortcuts, "file.openFile")
                 Divider()
                 // Another browser's bookmarks, history, passwords and the
                 // rest, as Safari's File › Import From: the one sheet every
                 // other way in opens too.
                 Button("Bring Things Over…") { browser.bringingIn = "" }
-                    .shortcut("file.import")
+                    .shortcut(shortcuts, "file.import")
                 // Every space, its pins and its tabs, to a file any browser
                 // imports, or Search's own (SpacesExport.swift).
                 Button("Export Spaces…") { browser.exportSpaces() }
-                    .shortcut("file.exportSpaces")
+                    .shortcut(shortcuts, "file.exportSpaces")
                 // The profile's bookmarks, to the file every browser
                 // imports (BookmarksExport.swift).
                 Button("Export Bookmarks…") { browser.exportBookmarks() }
-                    .shortcut("file.exportBookmarks")
+                    .shortcut(shortcuts, "file.exportBookmarks")
                 // The profile's history, as Safari's history file, which
                 // Bring Things Over reads back (HistoryExport.swift).
                 Button("Export History…") { browser.exportHistory() }
-                    .shortcut("file.exportHistory")
+                    .shortcut(shortcuts, "file.exportHistory")
                 Divider()
                 Button("Close Tab") { browser.closeFront() }
-                    .shortcut("file.closeTab")
+                    .shortcut(shortcuts, "file.closeTab")
                 Button("Close Window") { browser.closeWindow() }
-                    .shortcut("file.closeWindow")
+                    .shortcut(shortcuts, "file.closeWindow")
                 // A coding agent connected (AgentControl): Stop, one click away.
-                StopAgentMenuItem(agents: browser.automation.agents)
+                StopAgentMenuItem(agents: browser.automation.agents, shortcuts: shortcuts)
             }
             CommandGroup(replacing: .printItem) {
                 if let tab = markdownTab {
@@ -165,36 +165,36 @@ struct SearchApp: App {
                     Divider()
                 }
                 Button("Share…") { browser.share() }
-                    .shortcut("file.share")
+                    .shortcut(shortcuts, "file.share")
                     .disabled(!(browser.active?.isWeb ?? false))
                 Button("Save Page As…") { browser.savePage() }
-                    .shortcut("file.savePage")
+                    .shortcut(shortcuts, "file.savePage")
                     .disabled(!(browser.active?.isWeb ?? false))
                 Button("Export as PDF…") { browser.exportPDF() }
-                    .shortcut("file.exportPDF")
+                    .shortcut(shortcuts, "file.exportPDF")
                     .disabled(!(browser.active?.isWeb ?? false))
                 Button("Print…") { browser.printPage() }
-                    .shortcut("file.print")
+                    .shortcut(shortcuts, "file.print")
                     .disabled(!(browser.active?.isWeb ?? false))
             }
             CommandGroup(after: .pasteboard) {
                 // As Safari's: what ⇧⌘V already does while you type, said
                 // in the menu (idea 814).
                 Button("Paste and Match Style") { Browser.pasteMatchingStyle() }
-                    .shortcut("edit.pasteMatchStyle")
+                    .shortcut(shortcuts, "edit.pasteMatchStyle")
                 Button("Copy Clean Link") { browser.copyCleanLink() }
-                    .shortcut("edit.copyCleanLink")
+                    .shortcut(shortcuts, "edit.copyCleanLink")
                     .disabled(browser.active?.isBlank ?? true)
                 Divider()
                 Button("Find on Page…") { browser.openFind() }
-                    .shortcut("edit.find")
+                    .shortcut(shortcuts, "edit.find")
                     // On the Settings tab, ⌘F finds a setting.
                     .disabled(!(browser.tabInFront?.isWeb ?? false) && browser.tabInFront?.page?.kind != .settings)
                 Button("Find Next") { browser.look(forward: true) }
-                    .shortcut("edit.findNext")
+                    .shortcut(shortcuts, "edit.findNext")
                     .disabled(!browser.finding)
                 Button("Find Previous") { browser.look(forward: false) }
-                    .shortcut("edit.findPrevious")
+                    .shortcut(shortcuts, "edit.findPrevious")
                     .disabled(!browser.finding)
                 Divider()
                 // As in Safari: each follows the Mac until switched here
@@ -231,21 +231,21 @@ struct SearchApp: App {
                     get: { browser.prefs.sidebar },
                     set: { _ in browser.toggleSidebar() }
                 ))
-                .shortcut(sidebarShortcut("view.sidebar"))
+                .shortcut(shortcuts, sidebarShortcut("view.sidebar"))
                 // Folded away, not moved (see Fold.swift) — the column, or the
                 // strip across the top.
                 Button(browser.foldTitle) { browser.toggleFold() }
-                    .shortcut(sidebarShortcut("view.fold"))
+                    .shortcut(shortcuts, sidebarShortcut("view.fold"))
                 Toggle("Show Toolbar", isOn: Binding(
                     get: { browser.prefs.toolbar },
                     set: { _ in browser.prefs.toggleToolbar() }
                 ))
-                .shortcut("view.toolbar")
+                .shortcut(shortcuts, "view.toolbar")
                 .disabled(!browser.prefs.sidebar)
                 Button("Extensions") { browser.toggleExtensionsMenu() }
-                    .shortcut(Command.extensions)
+                    .shortcut(shortcuts, Command.extensions)
                 Button("Toggle Dark Mode") { browser.prefs.toggleLook() }
-                    .shortcut("view.look")
+                    .shortcut(shortcuts, "view.look")
                 Picker("Tabs Wear", selection: Binding(
                     get: { browser.prefs.glyph },
                     set: { browser.prefs.glyph = $0 }
@@ -260,29 +260,29 @@ struct SearchApp: App {
                 ))
                 // Every group of the space on screen, folded or opened at once.
                 Button("Fold All Groups") { browser.foldAllGroups(true) }
-                    .shortcut("view.foldGroups")
+                    .shortcut(shortcuts, "view.foldGroups")
                     .disabled(!browser.canFoldAllGroups)
                 Button("Unfold All Groups") { browser.foldAllGroups(false) }
-                    .shortcut("view.unfoldGroups")
+                    .shortcut(shortcuts, "view.unfoldGroups")
                     .disabled(!browser.canUnfoldAllGroups)
                 Divider()
                 Button("Reload Page") { browser.reload() }
-                    .shortcut("view.reload")
+                    .shortcut(shortcuts, "view.reload")
                 Button("Reload Page From Origin") { browser.reload(fromOrigin: true) }
-                    .shortcut("view.reloadOrigin")
+                    .shortcut(shortcuts, "view.reloadOrigin")
                 Button(SiteDataReload.title) { browser.clearSiteAndReload() }
-                    .shortcut(SiteDataReload.command)
+                    .shortcut(shortcuts, SiteDataReload.command)
                     .disabled(!browser.canClearSiteAndReload)
                 Button("Reading Mode") { browser.toggleReader() }
-                    .shortcut("view.reader")
+                    .shortcut(shortcuts, "view.reader")
                 Button("Float Video") { browser.toggleFloat() }
-                    .shortcut("view.float")
+                    .shortcut(shortcuts, "view.float")
                 // Websites in the side panel, only once they are on
                 // (Settings › General).
                 if browser.prefs.sitesInPanel {
                     Menu("Side Panel") {
                         Button(browser.sidePanelShown ? "Close Side Panel" : "Show Side Panel") { browser.toggleSitePanel() }
-                            .shortcut("view.sitePanel")
+                            .shortcut(shortcuts, "view.sitePanel")
                         Divider()
                         ForEach(PanelSites.offered, id: \.name) { site in
                             Button(site.name) { browser.showSiteInPanel(site.url, resuming: true) }
@@ -311,48 +311,48 @@ struct SearchApp: App {
                         get: { browser.active?.dusked ?? false },
                         set: { _ in browser.toggleDusk() }
                     ))
-                    .shortcut("view.dusk")
+                    .shortcut(shortcuts, "view.dusk")
                     .disabled(!browser.canDusk)
                     Toggle("Pause Darkening", isOn: Binding(
                         get: { browser.pageServices.display.appearance.paused },
                         set: { _ in browser.pauseDusk() }
                     ))
-                    .shortcut("view.duskPause")
+                    .shortcut(shortcuts, "view.duskPause")
                 }
                 // The AI add-on's, only once it is on (Settings › AI).
                 if browser.prefs.ai {
                     Divider()
                     Button("Summarize Page") { browser.summarizePage() }
-                        .shortcut("view.summarize")
+                        .shortcut(shortcuts, "view.summarize")
                         .disabled(!(browser.active?.isWeb ?? false))
                     Button("Ask About This Page…") { browser.askAboutPage() }
-                        .shortcut("view.ask")
+                        .shortcut(shortcuts, "view.ask")
                         .disabled(!(browser.active?.isWeb ?? false))
                 }
                 Divider()
                 // Only once it is on (Settings › Browsing › Pages).
                 if browser.prefs.capturesPages {
                     Button("Capture…") { browser.toggleSnap() }
-                        .shortcut("view.capture")
+                        .shortcut(shortcuts, "view.capture")
                         .disabled(!(browser.active?.isWeb ?? false))
                 }
                 Button("Hide Elements…") { browser.toggleHiding() }
-                    .shortcut("view.hide")
+                    .shortcut(shortcuts, "view.hide")
                 Button("Hidden on This Site…") { browser.reviewing.toggle() }
-                    .shortcut("view.hidden")
+                    .shortcut(shortcuts, "view.hidden")
                 // Only once it is on (Settings › Browsing › Pages).
                 if browser.prefs.sitesStyles {
                     Button("Edit Site Style…") { browser.editSiteStyle() }
-                        .shortcut("view.style")
+                        .shortcut(shortcuts, "view.style")
                         .disabled(!(browser.active?.isWeb ?? false) || browser.active?.shy == true)
                 }
                 Divider()
                 Button("Zoom In") { browser.zoom(by: 1.1) }
-                    .shortcut("view.zoomIn")
+                    .shortcut(shortcuts, "view.zoomIn")
                 Button("Zoom Out") { browser.zoom(by: 1 / 1.1) }
-                    .shortcut("view.zoomOut")
+                    .shortcut(shortcuts, "view.zoomOut")
                 Button(browser.prefs.actualSizeTitle) { browser.resetZoom() }
-                    .shortcut("view.actualSize")
+                    .shortcut(shortcuts, "view.actualSize")
                 Divider()
                 // The same choice as Settings › About › Developer › Inspect
                 // with, for switching on the go. Picking one swaps the
@@ -383,13 +383,13 @@ struct SearchApp: App {
                 // Inspector stays here without them (DevToolsPackages.swift).
                 let taken = DevToolsPackages.shared.takenKeys
                 Button("Web Inspector") { browser.toggleWebInspector() }
-                    .shortcut(taken["devtools"] == nil ? "view.inspector" : nil)
+                    .shortcut(shortcuts, taken["devtools"] == nil ? "view.inspector" : nil)
                 Button("JavaScript Console") { browser.showWebConsole() }
-                    .shortcut(taken["console"] == nil ? "view.console" : nil)
+                    .shortcut(shortcuts, taken["console"] == nil ? "view.console" : nil)
                 Button("Inspect Element") { browser.inspectWebElement() }
-                    .shortcut(taken["pick"] == nil ? "view.inspect" : nil)
+                    .shortcut(shortcuts, taken["pick"] == nil ? "view.inspect" : nil)
                 Button("Developer Mode") { browser.toggleDeveloperMode() }
-                    .shortcut("view.developerMode")
+                    .shortcut(shortcuts, "view.developerMode")
                     .disabled(DevMode.host(of: browser.active?.pageAddress) == nil)
                 // Only with a developer tools package installed (Settings ›
                 // About › Developer, see DevToolsPackages.swift).
@@ -397,7 +397,7 @@ struct SearchApp: App {
                     Menu("Developer") {
                         ForEach(package.offer.menu, id: \.self) { item in
                             Button(item.title) { DevToolsPackages.shared.open(item.id, in: browser) }
-                                .shortcut(taken[item.id])
+                                .shortcut(shortcuts, taken[item.id])
                         }
                     }
                     .disabled(!(browser.active?.isWeb ?? false) || browser.active?.page != nil)
@@ -413,22 +413,22 @@ struct SearchApp: App {
             }
             CommandMenu("Tabs") {
                 Button("Back") { browser.back() }
-                    .shortcut("tabs.back")
+                    .shortcut(shortcuts, "tabs.back")
                     .disabled(browser.active?.canGoBack != true)
                 Button("Forward") { browser.forward() }
-                    .shortcut("tabs.forward")
+                    .shortcut(shortcuts, "tabs.forward")
                     .disabled(browser.active?.canGoForward != true)
                 Divider()
                 Button("Next Tab") { browser.step(1) }
-                    .shortcut("tabs.next")
+                    .shortcut(shortcuts, "tabs.next")
                 Button("Previous Tab") { browser.step(-1) }
-                    .shortcut("tabs.previous")
+                    .shortcut(shortcuts, "tabs.previous")
                 Button("Previous Visited Tab") { browser.jumpTab(back: true) }
-                    .shortcut("tabs.visitedBack")
+                    .shortcut(shortcuts, "tabs.visitedBack")
                 Button("Next Visited Tab") { browser.jumpTab(back: false) }
-                    .shortcut("tabs.visitedForward")
+                    .shortcut(shortcuts, "tabs.visitedForward")
                 Button("Search Tabs…") { browser.summon() }
-                    .shortcut("tabs.search")
+                    .shortcut(shortcuts, "tabs.search")
                 Divider()
                 if browser.prefs.splitView {
                     // The same key puts a pair apart: on a pair, the item
@@ -436,29 +436,29 @@ struct SearchApp: App {
                     Button(browser.activeSplit == nil || browser.pickedSplit != nil ? "Split Current Page" : "Separate Split Tabs") {
                         browser.splitKey()
                     }
-                        .shortcut("tabs.split")
+                        .shortcut(shortcuts, "tabs.split")
                         .disabled(browser.active == nil || browser.active?.bench == true)
                     // On a split with room: one more page, empty, beside
                     // the one with the keys (up to four).
                     if browser.activeSplit != nil {
                         Button("Add Page to Split View") { browser.addPaneToSplit() }
-                            .shortcut("tabs.addPane")
+                            .shortcut(shortcuts, "tabs.addPane")
                             .disabled(!browser.canAddPane)
                     }
                     Button("Focus Left Page") { browser.focusPane(onLeft: true) }
-                        .shortcut("tabs.focusLeftPane")
+                        .shortcut(shortcuts, "tabs.focusLeftPane")
                         .disabled(browser.activeSplit == nil)
                     Button("Focus Right Page") { browser.focusPane(onLeft: false) }
-                        .shortcut("tabs.focusRightPane")
+                        .shortcut(shortcuts, "tabs.focusRightPane")
                         .disabled(browser.activeSplit == nil)
                     Button("Swap Pages") { browser.swapSplit() }
-                        .shortcut("tabs.swapSplit")
+                        .shortcut(shortcuts, "tabs.swapSplit")
                         .disabled(browser.activeSplit == nil)
                     if browser.activeSplit == nil || browser.pickedSplit != nil {
                         Button("Separate Split Tabs") {
                             if let tab = browser.active { browser.detachSplit(tab) }
                         }
-                        .shortcut("tabs.separateSplit")
+                        .shortcut(shortcuts, "tabs.separateSplit")
                         .disabled(browser.activeSplit == nil)
                     }
                     Button((browser.activeSplit?.tabs.count ?? 2) > 2 ? "Close All Pages" : "Close Both Pages") { browser.closeSplit() }
@@ -472,18 +472,18 @@ struct SearchApp: App {
                     let targets = browser.pinTargets()
                     if tab.pin == nil, targets.count > 1 {
                         Button("Pin \(targets.count) Tabs") { for each in targets { browser.pin(each) } }
-                            .shortcut("tabs.pin")
+                            .shortcut(shortcuts, "tabs.pin")
                         if rows {
                             Button("Pin \(targets.count) Tabs as Rows") { for each in targets { browser.pin(each, listed: true) } }
-                                .shortcut("tabs.pinRow")
+                                .shortcut(shortcuts, "tabs.pinRow")
                         }
                     } else if tab.pin == nil {
                         Button("Pin Tab") { browser.pin(tab) }
-                            .shortcut("tabs.pin")
+                            .shortcut(shortcuts, "tabs.pin")
                             .disabled(!tab.isWeb || tab.shy)
                         if rows {
                             Button("Pin Tab as Row") { browser.pin(tab, listed: true) }
-                                .shortcut("tabs.pinRow")
+                                .shortcut(shortcuts, "tabs.pinRow")
                                 .disabled(!tab.isWeb || tab.shy)
                         }
                     } else {
@@ -494,17 +494,17 @@ struct SearchApp: App {
                             Button("Change Letter") { browser.editLetter(tab) }
                         }
                         Button("Back to Pinned Page") { browser.goHome(tab) }
-                            .shortcut("tabs.pinHome")
+                            .shortcut(shortcuts, "tabs.pinHome")
                             .disabled(!tab.awayFromPin)
                         Button("Unpin Tab") { browser.unpin(tab) }
-                            .shortcut(rows && tab.listed ? "tabs.pinRow" : "tabs.pin")
+                            .shortcut(shortcuts, rows && tab.listed ? "tabs.pinRow" : "tabs.pin")
                     }
                 }
                 Button("Rename Tab") { if let tab = browser.active { browser.beginTabRename(tab) } }
-                    .shortcut("tabs.rename")
+                    .shortcut(shortcuts, "tabs.rename")
                     .disabled(browser.active == nil)
                 Button("Duplicate Tab") { browser.duplicate() }
-                    .shortcut("tabs.duplicate")
+                    .shortcut(shortcuts, "tabs.duplicate")
                     .disabled(!(browser.active?.isWeb ?? false))
                 // Only with small windows turned on in Settings › General:
                 // someone who never asked for them never sees them.
@@ -515,39 +515,39 @@ struct SearchApp: App {
                         .disabled(!(browser.active.map(browser.liftable) ?? false))
                 }
                 Button("Copy Address") { browser.copyAddress() }
-                    .shortcut("tabs.copyAddress")
+                    .shortcut(shortcuts, "tabs.copyAddress")
                     .disabled(!browser.copyAddressUsesSelection && !(browser.active?.isWeb ?? false))
                 Button("Copy as Markdown Link") { browser.copyMarkdownLink() }
-                    .shortcut("tabs.copyMarkdown")
+                    .shortcut(shortcuts, "tabs.copyMarkdown")
                     .disabled(!(browser.active?.isWeb ?? false))
                 Button("Paste and Go") { browser.pasteAndGo() }
-                    .shortcut("tabs.pasteAndGo")
+                    .shortcut(shortcuts, "tabs.pasteAndGo")
                 Divider()
                 Button("Close Other Tabs") { if let tab = browser.active { browser.closeOthers(but: tab) } }
-                    .shortcut("tabs.closeOthers")
+                    .shortcut(shortcuts, "tabs.closeOthers")
                     .disabled(browser.tabs.count < 2)
                 Button(browser.prefs.sidebar ? "Close Tabs Above" : "Close Tabs to the Left") {
                     if let tab = browser.active { browser.closeTabsAbove(tab) }
                 }
-                .shortcut("tabs.closeAbove")
+                .shortcut(shortcuts, "tabs.closeAbove")
                 .disabled(browser.active.map { browser.tabsAbove($0).isEmpty } ?? true)
                 Button(browser.prefs.sidebar ? "Close Tabs Below" : "Close Tabs to the Right") {
                     if let tab = browser.active { browser.closeTabsBelow(tab) }
                 }
-                .shortcut("tabs.closeBelow")
+                .shortcut(shortcuts, "tabs.closeBelow")
                 .disabled(browser.active.map { browser.tabsBelow($0).isEmpty } ?? true)
                 // The right-click menu's Put to Sleep, for the tab in front,
                 // where App Shortcuts and Settings › Shortcuts can reach it
                 // (#1729). Why a tab stays awake is said when it's chosen.
                 Button("Put Tab to Sleep") { browser.sleepFront() }
-                    .shortcut("tabs.sleep")
+                    .shortcut(shortcuts, "tabs.sleep")
                     .disabled(!(browser.active?.isWeb ?? false) || browser.activeSplit != nil)
                 Button("Stop Sound in Tab") { browser.pauseMedia() }
-                    .shortcut("tabs.mute")
+                    .shortcut(shortcuts, "tabs.mute")
             }
             CommandMenu("Bookmarks") {
                 Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Add This Page") { browser.bookmarkCurrent() }
-                    .shortcut("bookmarks.add")
+                    .shortcut(shortcuts, "bookmarks.add")
                     .disabled(!(browser.active?.isWeb ?? false))
                 Button("Bookmark All Tabs…") { browser.bookmarkAllTabs(asking: Ask.bookmarkTabs) }
                     .disabled(!browser.canBookmarkAllTabs)
@@ -557,12 +557,12 @@ struct SearchApp: App {
                         .disabled(!(browser.active.map(browser.offersTile) ?? false))
                 }
                 Button("Show Bookmarks…") { browser.bookmarking = true }
-                    .shortcut("bookmarks.show")
+                    .shortcut(shortcuts, "bookmarks.show")
                 Toggle("Show Bookmarks Bar", isOn: Binding(
                     get: { browser.prefs.bookmarksBar },
                     set: { on in withAnimation(Motion.glide) { browser.prefs.bookmarksBar = on } }
                 ))
-                .shortcut("bookmarks.bar")
+                .shortcut(shortcuts, "bookmarks.bar")
                 // The bookmarks themselves follow, put in by AppKit (see
                 // BookmarkMenu in Bookmarks.swift).
             }
@@ -620,19 +620,19 @@ struct SearchApp: App {
                 }
                 Divider()
                 Button("Show History…") { browser.recalling = true }
-                    .shortcut("history.show")
+                    .shortcut(shortcuts, "history.show")
                 Button("Downloads…") { browser.showDownloads() }
-                    .shortcut("history.downloads")
+                    .shortcut(shortcuts, "history.downloads")
                 // Only while tabs close by themselves (Closing.swift).
                 if browser.prefs.tabLife != .never {
                     Button("Archived Tabs…") { browser.archiving = true }
-                        .shortcut("history.archive")
+                        .shortcut(shortcuts, "history.archive")
                 }
                 Divider()
                 Button("Clear Browsing Data…") { browser.clearBrowsingData() }
-                    .shortcut("history.clearData")
+                    .shortcut(shortcuts, "history.clearData")
                 Button("Clear History…") { browser.clearBrowsingData() }
-                    .shortcut("history.clear")
+                    .shortcut(shortcuts, "history.clear")
             }
             // Search › About Search, our own window with a What's New button
             // (About.swift); then Check for Updates…, as in any Mac app, and
@@ -645,11 +645,11 @@ struct SearchApp: App {
             }
             CommandGroup(after: .appSettings) {
                 Button("Settings…") { browser.tuning = true }
-                    .shortcut("app.settings")
+                    .shortcut(shortcuts, "app.settings")
                 Button("Welcome…") { browser.welcoming = true }
-                    .shortcut("app.welcome")
+                    .shortcut(shortcuts, "app.welcome")
                 Button("Passwords…") { browser.managing = true }
-                    .shortcut("app.passwords")
+                    .shortcut(shortcuts, "app.passwords")
             }
             QuitAndHelp(browser: browser, pinless: browser.pinless,
                         offersPinless: browser.prefs.tabsOutPinless || browser.pinless, iphoneAsk: iphoneAsk.open)
@@ -680,7 +680,7 @@ private struct QuitAndHelp: Commands {
                 get: { browser.alwaysOnTop },
                 set: { browser.alwaysOnTop = $0 }
             ))
-            .shortcut("view.alwaysOnTop")
+            .shortcut(browser.windowTools.shortcuts, "view.alwaysOnTop")
             .disabled(browser.fullScreen)
             // This window's alone: the pins stay in the others.
             if offersPinless {

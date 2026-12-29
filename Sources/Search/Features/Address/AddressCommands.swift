@@ -82,7 +82,7 @@ enum AddressCommand: Equatable {
     }
 
     /// Its key as it stands, as the menu writes it: "⇧⌘N".
-    var key: String? { commandID.flatMap { ShortcutStore.shared.key(for: $0)?.display } }
+    func key(in shortcuts: ShortcutStore) -> String? { commandID.flatMap { shortcuts.key(for: $0)?.display } }
 
     /// Some only mean something once the feature behind them is even on.
     func available(in browser: Browser) -> Bool {

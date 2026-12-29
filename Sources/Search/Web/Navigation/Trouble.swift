@@ -5,6 +5,7 @@ import SwiftUI
 /// from `Tab.failure` (Search's or the system's), never from the page. A
 /// second line in the message is a hint for a failure this doesn't know.
 struct Trouble: View {
+    let shortcuts: ShortcutStore?
     let message: String
     /// The address that failed, when there is one: `localhost:2409` in the
     /// sentence says more than "the site".
@@ -92,10 +93,10 @@ struct Trouble: View {
     private var actions: some View {
         HStack(spacing: 10) {
             ActionButton("Try again", symbol: "arrow.clockwise", filled: true, action: retry)
-                .shortcutHelp("Try again", "view.reload")
+                .shortcutHelp(shortcuts, "Try again", "view.reload")
             if let back {
                 ActionButton("Go back", symbol: "chevron.left", action: back)
-                    .shortcutHelp("Go back", "tabs.back")
+                    .shortcutHelp(shortcuts, "Go back", "tabs.back")
             }
         }
     }

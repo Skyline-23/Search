@@ -1496,7 +1496,7 @@ struct SideBar: View {
                 .padding(.leading, group != nil && !icons ? 14 : 0)
                 .padding(.trailing, group.map(groupRowInset) ?? 0)
         case .keep:
-            KeepLine(clears: false, arc: arc) {}
+            KeepLine(keys: browser.windowTools.shortcuts, clears: false, arc: arc) {}
         case .newTab:
             newTab
         case .newTabOnTop:
@@ -2457,7 +2457,7 @@ struct SideBar: View {
         case .group(let group, let members, let places, let ghost):
             groupBlock(group, members: members, places: places, ghost: ghost, unit: unit)
         case .keep:
-            KeepLine(clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
+            KeepLine(keys: browser.windowTools.shortcuts, clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
         case .newTab:
             newTabButton
         case .ghost(let carried):
@@ -2964,7 +2964,7 @@ struct SideBar: View {
         // Opened over the page from the icons, the plus stays in their
         // column, as the tiles do (idea 1604).
         .frame(width: titled ? Metrics.iconColumn - 20 : nil)
-        .shortcutHelp("New Tab", "file.newTab")
+        .shortcutHelp(browser.windowTools.shortcuts, "New Tab", "file.newTab")
         // The column's menu on a right-click, as round it.
         .overlay { RightClick(menu: columnMenu) }
         // Where it is drawn, for the bench (`columnscroll`). Test runs only.
@@ -4289,6 +4289,7 @@ struct Quiet: View {
 /// draws it over its Today tabs, with Clear at its end under the pointer:
 /// the tabs below it closed, everything above it left as it was.
 struct KeepLine: View {
+    @ObservedObject var keys: ShortcutStore
     static let height: CGFloat = 18
     /// How many are drawn in the column, for the bench (`columnscroll`):
     /// not the map's (inSpaceMap). Test runs only.
@@ -4328,7 +4329,7 @@ struct KeepLine: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .shortcutHelp { "Close the tabs under the line. Pins and groups stay; \($0.display("file.reopen") ?? "Reopen Closed Tab") brings them all back." }
+                .help("Close the tabs under the line. Pins and groups stay; \(keys.display("file.reopen") ?? "Reopen Closed Tab") brings them all back.")
                 .transition(.opacity)
             }
         }
@@ -4413,7 +4414,7 @@ struct Door: View {
     var help = ""
     /// The command this button does too (Shortcuts.swift): its key, as it
     /// stands in Settings › Shortcuts, joins the tooltip (shortcutHelp).
-    var shortcut: String? = nil
+    var shortcut: (ShortcutStore, String)? = nil
     /// What holding the button down opens, as Back and Forward list the
     /// pages that way. Nil, or a nil menu, and a hold is just a slow click.
     var held: (() -> NSMenu?)? = nil
@@ -4477,7 +4478,7 @@ struct Door: View {
         // plain click.
         .overlay { if held != nil || alternate != nil { RightClick(menu: held, alternate: alternate) } }
         .onHover { hovering = $0 }
-        .shortcutHelp(help, shortcut)
+        .shortcutHelp(shortcut?.0, help, shortcut?.1)
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: on)
     }

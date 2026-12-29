@@ -685,7 +685,7 @@ private struct LauncherView: View {
     private var list: some View {
         VStack(spacing: 0) {
             ForEach(Array(launcher.offers.enumerated()), id: \.element.id) { index, offer in
-                Omnibox.Row(icons: launcher.icons, offer: offer, picked: launcher.picked == index)
+                Omnibox.Row(shortcuts: launcher.shortcuts, icons: launcher.icons, offer: offer, picked: launcher.picked == index)
                     .contentShape(Rectangle())
                     .onTapGesture { launcher.take(offer) }
             }
