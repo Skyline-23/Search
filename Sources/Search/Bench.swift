@@ -3513,10 +3513,18 @@ final class Bench {
             // a bookmarks page by its name. With no path, only the spaces as
             // they would be written. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "export-spaces only works on a --test run"]); return }
-            var out: [String: Any] = [:]
-            if let path = request["path"] as? String { out["said"] = browser.exportSpaces(to: URL(fileURLWithPath: path)) }
-            out["spaces"] = (try? JSONSerialization.jsonObject(with: SpacesExport.json(SpacesExport.gather(in: browser.windows)))) ?? [:]
-            answer(out)
+            let bundle = SpacesExport.gather(in: browser.windows)
+            func respond(_ said: String? = nil) {
+                var out: [String: Any] = [:]
+                out["said"] = said
+                out["spaces"] = (try? JSONSerialization.jsonObject(with: SpacesExport.json(bundle))) ?? [:]
+                answer(out)
+            }
+            if let path = request["path"] as? String {
+                browser.windows.application.exports.save(.spaces(bundle), to: URL(fileURLWithPath: path)) { respond($0) }
+            } else {
+                respond()
+            }
 
         case "import-spaces-file":
             // Bring Things Over › File… given a Search spaces file.

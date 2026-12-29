@@ -2,17 +2,6 @@ import AppKit
 import UniformTypeIdentifiers
 
 extension Browser {
-    private static var activeFileImports: [UUID: ImportFile.Control] = [:]
-    private static var fileImportTerminating = false
-
-    static func cancelAllFileImports() -> Bool {
-        fileImportTerminating = true
-        for control in activeFileImports.values { control.cancel() }
-        return !activeFileImports.isEmpty
-    }
-
-    static var hasActiveFileImports: Bool { !activeFileImports.isEmpty }
-
     /// Another browser's bookmarks, folders and all — one profile's, or
     /// every profile's when nil — and, behind them, the icons it had for
     /// those sites, so the menu wears them from the start instead of a
@@ -207,9 +196,8 @@ extension Browser {
     /// there are some here to lose); a no brings nothing in.
     @discardableResult
     func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int, _ dropped: Int) -> Bool)? = nil) async -> FileTake {
-        guard !Browser.fileImportTerminating, fileImport == nil else { return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0, kept: 0, skipped: 0, cancelled: false) }
+        let imports = windows.application.imports
         let id = UUID()
-        fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
         let control = ImportFile.Control { [weak self] progress in
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.fileImport?.id == id, self.fileImport?.cancelling == false else { return }
@@ -218,10 +206,14 @@ extension Browser {
                 self.fileImport?.total = progress.total
             }
         }
+        guard fileImport == nil, imports.start(id, control: control) else {
+            return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0,
+                            kept: 0, skipped: 0, cancelled: false)
+        }
+        fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
         fileImportControl = control
-        Browser.activeFileImports[id] = control
         defer {
-            Browser.activeFileImports[id] = nil
+            imports.finish(id)
             if fileImport?.id == id { fileImport = nil; fileImportControl = nil }
         }
         var added = 0, already = 0, places = 0, kept = 0, skipped = 0, replaced = 0

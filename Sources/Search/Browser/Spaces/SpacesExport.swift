@@ -22,21 +22,21 @@ enum SpacesExport {
     static let format = "search-spaces"
     static let version = 1
 
-    struct Bundle: Codable, Equatable {
+    struct Bundle: Codable, Equatable, Sendable {
         var format = SpacesExport.format
         var version = SpacesExport.version
         var exported: Date = Date()
         var profiles: [Profile]
     }
 
-    struct Profile: Codable, Equatable {
+    struct Profile: Codable, Equatable, Sendable {
         var name: String
         /// The pins every space of the profile shows.
         var everySpace: [Pin] = []
         var spaces: [Space]
     }
 
-    struct Space: Codable, Equatable {
+    struct Space: Codable, Equatable, Sendable {
         var name: String
         var colour: Int = 0
         var icon: String?
@@ -47,7 +47,7 @@ enum SpacesExport {
         var groups: [Group] = []
     }
 
-    struct Pin: Codable, Equatable {
+    struct Pin: Codable, Equatable, Sendable {
         var title: String
         var url: String
         /// A row under the pins, rather than a square.
@@ -56,7 +56,7 @@ enum SpacesExport {
         var folder: String?
     }
 
-    struct Folder: Codable, Equatable {
+    struct Folder: Codable, Equatable, Sendable {
         var id: String
         var name: String
         var parent: String?
@@ -66,19 +66,19 @@ enum SpacesExport {
         var items: [Link]?
     }
 
-    struct Link: Codable, Equatable {
+    struct Link: Codable, Equatable, Sendable {
         var title: String
         var url: String
     }
 
-    struct Tab: Codable, Equatable {
+    struct Tab: Codable, Equatable, Sendable {
         var title: String
         var url: String
         /// Its tab group (Group.id).
         var group: String?
     }
 
-    struct Group: Codable, Equatable {
+    struct Group: Codable, Equatable, Sendable {
         var id: String
         var name: String
     }
@@ -338,26 +338,12 @@ extension Browser {
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
             withExtendedLifetime(chooser) {}
             guard answer == .OK, let file = panel.url, let self else { return }
-            let said = self.exportSpaces(to: file)
-            self.announce(said, file: file)
+            let spaces = SpacesExport.gather(in: self.windows)
+            self.windows.application.exports.save(.spaces(spaces), to: file) { [weak self] message in
+                self?.announce(message, file: file)
+            }
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
-    }
-
-    /// Writes the file, as .json when its name says so, else as a
-    /// bookmarks page. Says what it wrote.
-    @discardableResult
-    func exportSpaces(to file: URL) -> String {
-        let bundle = SpacesExport.gather(in: windows)
-        let data = file.pathExtension.lowercased() == "json"
-            ? SpacesExport.json(bundle) : Data(SpacesExport.html(bundle).utf8)
-        do {
-            try data.write(to: file, options: .atomic)
-        } catch {
-            return "Couldn't save the spaces: \(error.localizedDescription)"
-        }
-        let count = bundle.profiles.reduce(0) { $0 + $1.spaces.count }
-        return count == 1 ? "1 space exported" : "\(count) spaces exported"
     }
 
     /// File… in Bring Things Over, given a Search spaces file: its spaces

@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 
 extension Browser {
     func exportBookmarks() {
-        let profiles = Profiles.shared
+        let profiles = profileStores.profiles
         let profile = profiles.profile(profileID)
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
@@ -30,10 +30,12 @@ extension Browser {
         panel.message = profiles.several
             ? "\(profile.name)'s bookmarks as a bookmarks file (.html) any browser can import."
             : "Your bookmarks as a bookmarks file (.html) any browser can import."
-        let id = profileID
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
             guard answer == .OK, let file = panel.url, let self else { return }
-            self.announce(self.exportBookmarks(id, to: file), file: file)
+            let roots = self.profileStores.bookmarks.roots
+            self.windows.application.exports.save(.bookmarks(roots), to: file) { [weak self] message in
+                self?.announce(message, file: file)
+            }
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }
@@ -42,18 +44,5 @@ extension Browser {
     /// each profile's file can sit beside the others'.
     static func bookmarksFileName(_ profile: Profile, several: Bool) -> String {
         several ? "Search Bookmarks (\(profile.name)).html" : "Search Bookmarks.html"
-    }
-
-    /// Writes the profile's bookmarks to the file. Says what it wrote.
-    @discardableResult
-    func exportBookmarks(_ profile: UUID, to file: URL) -> String {
-        let roots = Profiles.bookmarks(profile).roots
-        do {
-            try Data(BookmarksFile.html(roots).utf8).write(to: file, options: .atomic)
-        } catch {
-            return "Couldn't save the bookmarks: \(error.localizedDescription)"
-        }
-        let count = Bookmarks.count(roots)
-        return count == 1 ? "1 bookmark exported" : "\(count.formatted()) bookmarks exported"
     }
 }

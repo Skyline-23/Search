@@ -106,6 +106,12 @@ private final class HistoryLoad: @unchecked Sendable {
         group.leave()
     }
 
+    func waitUntilReady() async {
+        await withCheckedContinuation { done in
+            group.notify(queue: .main) { done.resume() }
+        }
+    }
+
     func result() -> LoadedHistory {
         group.wait()
         lock.lock()
@@ -917,9 +923,15 @@ final class History: ObservableObject {
         write(now: true)
     }
 
-    /// Whatever the file holds, read in now if it is still being read: for
-    /// an export, which must not save a space's history half-loaded (or
-    /// empty, the first time it is asked for).
+    /// The file read and any intervening changes must both reach the
+    /// snapshot. Let other main-actor work run while the read completes.
+    func finishLoading() async {
+        guard let job = loading else { return }
+        await job.waitUntilReady()
+        loaded(job) // Idempotent if the ordinary completion got here first.
+    }
+
+    /// Synchronous barrier for fixtures that seed a store before measuring.
     func settleLoad() {
         if let loading { loaded(loading) }
     }

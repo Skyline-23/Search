@@ -12,6 +12,8 @@ extension XCTestCase {
         var app = AppDependencies.live
         app.preferences = Preferences(store: store, environment: .isolated)
         app.launch = .init { _ in }
+        app.exports = FileExports()
+        app.imports = FileImports()
         var records = [WindowRecord]()
         var sessions = [UUID: Session.Shape]()
         let journal = WindowRecords(read: { records }, write: { value, _ in records = value })

@@ -10,6 +10,7 @@ struct ProfileDependencies {
     let bookmarks: Bookmarks
     let spaces: () -> [Space]
     let mainHistory: () -> History
+    let histories: () -> [History]
     let history: (UUID) -> History
     let owner: (WKWebsiteDataStore) -> UUID?
     let downloads: () -> Loot
@@ -21,6 +22,6 @@ struct ProfileDependencies {
     static func live(for id: UUID) -> Self {
         Self(id: id, profiles: .shared, bookmarks: Profiles.bookmarks(id),
              spaces: { Spaces.read(profile: id) }, mainHistory: { Profiles.history(id) },
-             history: Spaces.history(for:), owner: Spaces.owner(of:), downloads: { Loot.of(id) })
+             histories: { Spaces.histories(of: id) }, history: Spaces.history(for:), owner: Spaces.owner(of:), downloads: { Loot.of(id) })
     }
 }

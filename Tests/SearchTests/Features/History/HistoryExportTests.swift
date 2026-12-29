@@ -26,7 +26,7 @@ final class HistoryExportTests: XCTestCase {
         entries.first { $0["url"] as? String == url }
     }
 
-    func testTheFileIsSafarisShapeWithOneEntryPerPage() throws {
+    func testTheFileIsSafarisShapeWithOneEntryPerPage() async throws {
         let history = fresh()
         defer { history.retire() }
         let first = Date(timeIntervalSince1970: 1_700_000_000)
@@ -36,7 +36,9 @@ final class HistoryExportTests: XCTestCase {
         history.record(site("docs"), title: "Docs", at: first.addingTimeInterval(60))
         history.record(site("docs"), title: "Docs again", at: first.addingTimeInterval(120))
 
-        let top = try XCTUnwrap(JSONSerialization.jsonObject(with: HistoryExport.data([history])) as? [String: Any])
+        await history.finishLoading()
+        let data = try HistoryExport.encoded(HistoryExport.entries([history.listSnapshot()]))
+        let top = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let metadata = try XCTUnwrap(top["metadata"] as? [String: Any])
         XCTAssertEqual(metadata["data_type"] as? String, "history")
         let entries = try XCTUnwrap(top["history"] as? [[String: Any]])
@@ -54,7 +56,7 @@ final class HistoryExportTests: XCTestCase {
         XCTAssertEqual((home["visits_count"] as? NSNumber)?.intValue, 3, "twice recorded, once credited")
     }
 
-    func testWhatGoesOutComesBackIn() throws {
+    func testWhatGoesOutComesBackIn() async throws {
         let history = fresh()
         defer { history.retire() }
         let when = Date(timeIntervalSince1970: 1_700_000_000)
@@ -63,7 +65,8 @@ final class HistoryExportTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("history-export-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
-        XCTAssertEqual(try HistoryExport.write([history], to: file), 1)
+        let message = await FileExports().save(.history([history]), to: file).value
+        XCTAssertEqual(message, "1 page exported")
 
         let found = try ImportFile.read(file)
         let place = try XCTUnwrap(found.places.first)
@@ -73,7 +76,7 @@ final class HistoryExportTests: XCTestCase {
         XCTAssertEqual(place.last.timeIntervalSince1970, when.timeIntervalSince1970, accuracy: 1.0 / 1_000_000)
     }
 
-    func testAPageSeenInTwoHistoriesIsKeptOnceAtItsLatestAndMostVisits() throws {
+    func testAPageSeenInTwoHistoriesIsKeptOnceAtItsLatestAndMostVisits() async throws {
         let shared = fresh(), apart = fresh()
         defer { shared.retire(); apart.retire() }
         let early = Date(timeIntervalSince1970: 1_700_000_000)
@@ -82,20 +85,23 @@ final class HistoryExportTests: XCTestCase {
         shared.record(site(), title: "Second", at: early.addingTimeInterval(60))
         apart.record(site(), title: "Later", at: late)
 
-        let entries = HistoryExport.entries([shared, apart])
+        await shared.finishLoading()
+        await apart.finishLoading()
+        let entries = HistoryExport.entries([shared.listSnapshot(), apart.listSnapshot()])
         XCTAssertEqual(entries.count, 1, "one line for the one page")
         XCTAssertEqual(entries[0].title, "Later", "the latest visit names it")
         XCTAssertEqual(entries[0].visitsCount, 2, "the larger count, not their sum")
         XCTAssertEqual(entries[0].timeUsec, HistoryExport.microseconds(late))
     }
 
-    func testNothingKeptIsStillAFileBringThingsOverReads() throws {
+    func testNothingKeptIsStillAFileBringThingsOverReads() async throws {
         let history = fresh()
         defer { history.retire() }
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("history-export-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
-        XCTAssertEqual(try HistoryExport.write([history], to: file), 0)
+        let message = await FileExports().save(.history([history]), to: file).value
+        XCTAssertEqual(message, "0 pages exported")
         XCTAssertTrue(try ImportFile.read(file).places.isEmpty)
     }
 
@@ -115,11 +121,12 @@ final class HistoryExportTests: XCTestCase {
                        "a slash or colon in the name never reads as a folder")
     }
 
-    func testANameAndPasswordInAnAddressNeverGoOut() throws {
+    func testANameAndPasswordInAnAddressNeverGoOut() async throws {
         let history = fresh()
         defer { history.retire() }
         history.record(URL(string: "https://user:secret@example.com/in")!, title: "In", at: Date(timeIntervalSince1970: 1_700_000_000))
-        let text = try XCTUnwrap(String(data: HistoryExport.data([history]), encoding: .utf8))
+        await history.finishLoading()
+        let text = try XCTUnwrap(String(data: HistoryExport.encoded(HistoryExport.entries([history.listSnapshot()])), encoding: .utf8))
         XCTAssertFalse(text.contains("secret"))
         XCTAssertFalse(text.contains("user@"))
         XCTAssertTrue(text.contains("https://example.com/in"))

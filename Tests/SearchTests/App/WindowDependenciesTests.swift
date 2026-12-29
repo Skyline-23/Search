@@ -66,7 +66,8 @@ final class WindowDependenciesTests: XCTestCase {
         let store = WKWebsiteDataStore.nonPersistent()
         var owner: UUID? = UUID()
         let stores = ProfileDependencies(id: profile, profiles: .shared, bookmarks: Profiles.bookmarks(profile),
-                                         spaces: { [] }, mainHistory: { home }, history: { _ in isolated },
+                                         spaces: { [] }, mainHistory: { home }, histories: { [home, isolated] },
+                                         history: { _ in isolated },
                                          owner: { _ in owner }, downloads: { Loot.of(profile) })
         XCTAssertTrue(stores.history(of: store) === isolated)
         owner = nil

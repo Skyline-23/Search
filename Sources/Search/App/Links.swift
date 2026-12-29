@@ -33,6 +33,7 @@ final class Links: NSObject, NSApplicationDelegate {
     /// A first quit waits for an import worker to remove its temporary files.
     /// AppKit calls us again when that cleanup has finished.
     private var terminationPending = false
+    private var finishedWaitingForFiles = false
 
     @MainActor private static var askingToQuit = false
 
@@ -76,9 +77,14 @@ final class Links: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard MainActor.assumeIsolated({ Tab.reviewMarkdownChanges(in: Shared.windows.all.flatMap(\.tabsWithMarkdownDrafts)) }) else {
             MainActor.assumeIsolated { Updater.shared.cancelRelaunch() }
+            finishedWaitingForFiles = false
             return .terminateCancel
         }
-        let waiting = MainActor.assumeIsolated { Browser.cancelAllFileImports() }
+        let waiting = MainActor.assumeIsolated {
+            let app = Shared.windows.application
+            app.imports.beginTermination()
+            return !finishedWaitingForFiles && (app.imports.isBusy || (!Links.systemQuit && app.exports.isSaving))
+        }
         guard waiting else {
             terminationPending = false
             // Session cookies a page's fetch set since the last look, which
@@ -102,18 +108,20 @@ final class Links: NSObject, NSApplicationDelegate {
         if !terminationPending {
             terminationPending = true
             Task { @MainActor in
-                // Five seconds at most: an import stuck on a slow disk
+                // Five seconds at most: an import or export on a slow disk
                 // doesn't keep Search from quitting.
                 let until = Date().addingTimeInterval(5)
-                while Browser.hasActiveFileImports, Date() < until {
+                let app = Shared.windows.application
+                while app.imports.isBusy || app.exports.isSaving, Date() < until {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
+                self.finishedWaitingForFiles = true
                 self.terminationPending = false
                 sender.terminate(nil)
             }
         }
         // Returning from AppKit's first terminate call lets MainActor finish
-        // the worker continuation and remove it from Browser's registry.
+        // pending worker continuations and update the application registry.
         return .terminateCancel
     }
 
