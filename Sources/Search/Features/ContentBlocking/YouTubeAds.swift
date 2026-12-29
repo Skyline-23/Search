@@ -865,7 +865,6 @@ enum YouTubeMenus {
 // script at 7 days, and PREF holds every other logged-out YouTube setting too.
 final class YouTubeAmbient: NSObject, WKScriptMessageHandler {
     static let name = "searchYouTubeAmbient"
-    static let shared = YouTubeAmbient()
 
     /// Tells Search the PREF values the page sees, on load and on each navigation.
     @MainActor static var script: String {

@@ -46,7 +46,7 @@ struct LiveApplication: ApplicationSource {
             capture: .observingExtensions(),
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
-            handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: .application(preferences))
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences))
         )
         let signIn = SignInProviders(
             passwords: KeychainPasswords(), library: KeychainPasswords(), importer: PasswordImport(),

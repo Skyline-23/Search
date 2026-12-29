@@ -6,7 +6,6 @@ import WebKit
 @MainActor
 final class PageDrafts: NSObject, WKScriptMessageHandler {
     static let name = "officeDrafts"
-    static let shared = PageDrafts()
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let web = message.webView as? PageView, message.body as? Bool == true else { return }

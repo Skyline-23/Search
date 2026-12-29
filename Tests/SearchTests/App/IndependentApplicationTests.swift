@@ -35,6 +35,10 @@ final class IndependentApplicationTests: XCTestCase {
         XCTAssertFalse(one.directory.store(for: one.spaceID) === other.directory.store(for: other.spaceID))
         XCTAssertFalse(one.pageServices.display.icons === other.pageServices.display.icons)
         XCTAssertFalse(one.pageServices.loading.shield === other.pageServices.loading.shield)
+        XCTAssertTrue(one.pageServices.handlers.drafts === two.pageServices.handlers.drafts)
+        XCTAssertTrue(one.pageServices.handlers.ambient === two.pageServices.handlers.ambient)
+        XCTAssertFalse(one.pageServices.handlers.drafts === other.pageServices.handlers.drafts)
+        XCTAssertFalse(one.pageServices.handlers.ambient === other.pageServices.handlers.ambient)
         XCTAssertFalse(one.pageServices.panels === other.pageServices.panels)
         XCTAssertFalse(one.webPermissions.notifications === other.webPermissions.notifications)
 
