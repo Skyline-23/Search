@@ -55,7 +55,8 @@ final class Links: NSObject, NSApplicationDelegate {
             // the stores are read every few seconds while in use anyway.
             if !Links.systemQuit {
                 if let saved = MainActor.assumeIsolated({ Shared.sessions.cookies.saveBeforeQuit() }) {
-                    sessionSave = saved.sink { [weak sender] in sender?.terminate(nil) }
+                    sessionSave = saved.firstSignal(within: SessionCookies.quitLimit)
+                        .sink { [weak sender] in sender?.terminate(nil) }
                     return .terminateCancel
                 }
             }

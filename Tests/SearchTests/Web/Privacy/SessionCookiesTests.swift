@@ -218,8 +218,8 @@ final class SessionCookiesTests: WindowTestCase {
         XCTAssertTrue(CookiePolls.scrollArms(last: start, now: start.addingTimeInterval(-5)))
     }
 
-    /// The read at quit has longer than a second on a slow Mac, and still
-    /// can't keep Search open for long (idea 1518).
+    /// The delegate's deadline only bounds the wait to quit. A test that
+    /// is about to delete the store must wait for the actual WebKit reply.
     @MainActor
     func testOnlyTheRegistryWithWatchedStoresWaitsForOneQuitSignal() async throws {
         let mine = testWindows.pageServices.sessions.cookies
@@ -227,14 +227,22 @@ final class SessionCookiesTests: WindowTestCase {
         let id = UUID()
         do {
             let store = WKWebsiteDataStore(forIdentifier: id)
+            await store.httpCookieStore.setCookie(cookie("last", domain: "session.test"))
             mine.keep(store)
             defer { mine.forget(identifier: id) }
             XCTAssertNil(other.saveBeforeQuit())
-            let save = try XCTUnwrap(mine.saveBeforeQuit(within: 0.2))
+            let save = try XCTUnwrap(mine.saveBeforeQuit())
             XCTAssertNil(mine.saveBeforeQuit())
             var signals = 0
-            for await _ in save.values { signals += 1 }
+            let finished = expectation(description: "All stores have finished saving")
+            let receipt = save.sink(receiveCompletion: { _ in finished.fulfill() },
+                                    receiveValue: { signals += 1 })
+            await fulfillment(of: [finished], timeout: 10)
+            receipt.cancel()
             XCTAssertEqual(signals, 1)
+            let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
+            let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
+            XCTAssertEqual(saved.cookies.map(\.name), ["last"])
             XCTAssertNil(mine.saveBeforeQuit())
         }
         try await WKWebsiteDataStore.remove(forIdentifier: id)

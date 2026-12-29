@@ -340,12 +340,6 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// The longest a page waits for a restore of its store's cookies.
     nonisolated static let restoreWait: TimeInterval = 1
 
-    /// One last save per launch. There is nothing to await if there are
-    /// no watched stores or if the delegate has already requested the save.
-    func saveBeforeQuit(within limit: TimeInterval = quitLimit) -> AnyPublisher<Void, Never>? {
-        saveAll(within: limit)
-    }
-
     /// Drop observers and timers without deleting stored sessions. A
     /// test can release its WebKit stores before another fixture starts.
     func stop() {
@@ -502,7 +496,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
     }
 
-    private func saveAll(within limit: TimeInterval) -> AnyPublisher<Void, Never>? {
+    /// Only the first quit request with watched stores starts a save.
+    /// A subscriber may stop waiting, but WebKit still owns the in-flight
+    /// requests. Signal completion only when all the stores are finished.
+    func saveBeforeQuit() -> AnyPublisher<Void, Never>? {
         guard !quitSave, !watched.isEmpty else { return nil }
         quitSave = true
         polling?.cancel(); polling = nil
@@ -524,8 +521,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
             }
             finished.open()
         }
-        // A stalled network process must not hold the app open.
-        return finished.signal.firstSignal(within: limit)
+        return finished.signal
     }
 
     /// `erased`: the store is gone for good (a deleted space or profile), so
