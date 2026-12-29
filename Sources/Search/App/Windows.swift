@@ -309,14 +309,14 @@ final class Browsers {
     private(set) lazy var application = build()
     private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
     var directory: ProfileDirectory { application.directory }
-    private let spaceInput: SpaceInput?
-    private(set) lazy var swipes = SpaceSwipe(windows: self, input: spaceInput)
+    private let input: WindowInput?
+    private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 
     init(pins: PinLibrary, records: WindowRecords? = nil, sessions: SessionRows = .disk,
-         spaceInput: SpaceInput? = nil, application: @escaping @MainActor () -> AppDependencies) {
-        self.spaceInput = spaceInput
+         input: WindowInput? = nil, application: @escaping @MainActor () -> AppDependencies) {
+        self.input = input
         self.pins = pins
         self.records = records ?? .disk
         self.sessions = sessions

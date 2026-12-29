@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -13,15 +14,13 @@ final class SpaceInputTests: XCTestCase {
 
     func testOnlyTheOwningApplicationCanTakeTheGesture() throws {
         var installs = 0
-        var receive: SpaceInput.Handler?
-        let input = SpaceInput { handler in
+        let events = PassthroughSubject<WindowInput.Event, Never>()
+        let input = WindowInput.events(events.handleEvents(receiveSubscription: { _ in
             installs += 1
-            receive = handler
-            return {}
-        }
+        }).eraseToAnyPublisher())
         var app = AppDependencies.live
         app.launch = .init { _ in }
-        let left = Browsers(pins: .isolated, spaceInput: input) { app }
+        let left = Browsers(pins: .isolated, input: input) { app }
         let right = isolatedWindows()
         let a = left.makeWindow(record: WindowRecord())
         let b = right.makeWindow(record: WindowRecord())
@@ -44,6 +43,37 @@ final class SpaceInputTests: XCTestCase {
             windowNumber: 0, context: nil, characters: "1", charactersIgnoringModifiers: "1",
             isARepeat: false, keyCode: 18
         ))
-        XCTAssertEqual(receive?(key), false, "A space shortcut must still reach the window")
+        let event = WindowInput.Event(key)
+        events.send(event)
+        XCTAssertFalse(event.consumed, "A space shortcut must still reach the window")
+    }
+
+    func testAppKitCanReadTheDecisionBeforeSendReturnsAndCancellationStopsDelivery() throws {
+        let events = PassthroughSubject<WindowInput.Event, Never>()
+        let input = WindowInput.events(events.eraseToAnyPublisher())
+        var received = 0
+        let token = input.publisher(matching: .keyDown).sink { event in
+            received += 1
+            event.consume()
+        }
+        let key = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, characters: "k", charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40
+        ))
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+        ))
+        let accepted = WindowInput.Event(key)
+        let ignored = WindowInput.Event(click)
+        events.send(accepted)
+        events.send(ignored)
+        XCTAssertTrue(accepted.consumed)
+        XCTAssertFalse(ignored.consumed)
+        token.cancel()
+        let after = WindowInput.Event(key)
+        events.send(after)
+        XCTAssertFalse(after.consumed)
+        XCTAssertEqual(received, 1)
     }
 }

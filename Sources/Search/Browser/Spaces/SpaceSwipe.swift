@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // Spaces, paged through: in the column, two fingers sideways go from one to
@@ -18,17 +19,13 @@ import SwiftUI
 @MainActor
 final class SpaceSwipe {
     private weak var windows: Browsers?
-    private var input: SpaceInput?
-    private var cancelInput: SpaceInput.Cancel?
+    private let input: WindowInput?
+    private var subscription: AnyCancellable?
     private(set) weak var browser: Browser?
 
-    init(windows: Browsers, input: SpaceInput?) {
+    init(windows: Browsers, input: WindowInput?) {
         self.windows = windows
         self.input = input
-    }
-
-    deinit {
-        if let cancelInput { Task { @MainActor in cancelInput() } }
     }
 
     private enum Axis { case undecided, across, along }
@@ -111,10 +108,13 @@ final class SpaceSwipe {
         // appearing mid-stroke, took the stroke from the window on screen,
         // whose rows stayed out and its colour mixed (OneWindowSwipeTests).
         if !browser.tucked || self.browser == nil { self.browser = browser }
-        guard let input else { return }
-        self.input = nil
-        cancelInput = input.observe { [weak self] event in
-            self?.consumes(event) == true
+        guard subscription == nil, let input else { return }
+        let events: NSEvent.EventTypeMask = [
+            .scrollWheel, .otherMouseDown, .swipe, .keyDown, .leftMouseDown,
+            .rightMouseDown, .tabletProximity, .mouseMoved
+        ]
+        subscription = input.publisher(matching: events).sink { [weak self] event in
+            if self?.consumes(event.value) == true { event.consume() }
         }
     }
 
