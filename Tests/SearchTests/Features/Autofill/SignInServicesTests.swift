@@ -113,6 +113,7 @@ final class SignInServicesTests: XCTestCase {
 
     func testLockWhileAskingRefusesTheFillAndDropsLateReplies() {
         final class Delayed: DeviceOwner {
+            let canAuthenticate = true
             let response = PassthroughSubject<OwnerProof, Never>()
             var cancellations = 0
             func evaluate(_ reason: String) -> AnyPublisher<OwnerProof, Never> {

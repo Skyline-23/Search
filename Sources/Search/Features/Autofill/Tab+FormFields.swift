@@ -97,7 +97,7 @@ extension Tab {
         let gate = CardGate.Frame(scheme: origin.protocol, host: origin.host, port: origin.port)
         guard FormRelay.cards,
               CardGate.offers(page: pageAddress, privateTab: shy, agent: agent, frame: gate,
-                              extra: Store.testing ? CardGate.testPaymentOrigins : [], site: Vault.registrable)
+                              extra: services.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
         else { return }
         guard let inner = body["rect"] as? [String: Double], let kind = body["card"] as? String,
               let x = inner["x"], let y = inner["y"], let w = inner["w"], let h = inner["h"]

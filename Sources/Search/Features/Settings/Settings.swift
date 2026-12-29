@@ -1489,7 +1489,7 @@ struct SettingsPanel: View {
         case "cards.fill":
             Switch(on: Binding(get: { prefs.fillsCards }, set: { on in
                 guard on else { prefs.fillsCards = false; return }
-                guard CardKeeper.usable else {
+                guard prefs.canKeepCards else {
                     browser.announce("This copy of Search can't keep cards in the keychain")
                     return
                 }

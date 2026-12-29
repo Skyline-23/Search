@@ -356,6 +356,7 @@ final class Browsers {
     private(set) lazy var synchronization = source.makeSync(in: self)
     var preferences: Preferences { source.preferences }
     var passwordProtection: PasswordProtection { application.signIn.protection }
+    var cardKeeper: CardKeeper { application.signIn.cards }
     var defaultApps: any DefaultApplications { application.tools.defaults }
     var fetches: Fetches { application.tools.fetches }
     var assistance: PageAssistance { application.tools.assistance }

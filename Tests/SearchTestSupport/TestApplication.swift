@@ -60,9 +60,12 @@ extension XCTestCase {
             panels: SidePanelPages(preferences: prefs),
             observeCapture: false,
             translation: .markers,
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media)
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: media, paymentFrames: TestPaymentFrames())
         )
-        let protection = PasswordProtection(settings: store, owner: ProbeOwner(), locks: Empty().eraseToAnyPublisher())
+        let owner = ProbeOwner()
+        let locks = Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        let protection = PasswordProtection(settings: store, owner: owner, locks: locks)
+        let cards = CardKeeper(shelf: MemoryShelf(), proof: CardProof(owner: owner, locks: locks), settings: store)
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker(), processes: processes),
@@ -77,7 +80,7 @@ extension XCTestCase {
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
             agentAccess: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
             pages: pages,
-            signIn: SignInProviders(protection: protection, passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
+            signIn: SignInProviders(protection: protection, cards: cards, passwords: EmptyPasswords(), library: EmptyPasswords(), importer: PasswordImport(),
                                     apple: apple, passkeys: TestPasskeys()),
             permissions: WebPermissions(choices: CaptureChoices(settings: store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),

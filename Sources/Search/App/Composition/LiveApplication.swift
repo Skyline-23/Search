@@ -124,15 +124,18 @@ final class LiveApplication: ApplicationSource {
             observeCapture: true,
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
-            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences))
+            handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(), mediaKeys: .application(preferences),
+                                   paymentFrames: Store.testing ? TestPaymentFrames() : nil)
         )
         let locks = ScreenLock.events(workspace: NSWorkspace.shared.notificationCenter,
                                       distributed: DistributedNotificationCenter.default())
         let owner: any DeviceOwner = Store.testing ? ProbeOwner() : SystemOwner()
         let protection = PasswordProtection(settings: settings, owner: owner, locks: locks)
+        let cards = CardKeeper(shelf: Store.testing ? MemoryShelf() : KeychainShelf(),
+                               proof: CardProof(owner: owner, locks: locks), settings: settings)
         let passwords = KeychainPasswords(protection: protection)
         let signIn = SignInProviders(
-            protection: protection, passwords: passwords, library: passwords, importer: PasswordImport(),
+            protection: protection, cards: cards, passwords: passwords, library: passwords, importer: PasswordImport(),
             apple: ApplicationAppleConnections(preferences: preferences, pairings: KeychainPairings()),
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher())
         )

@@ -40,26 +40,29 @@ extension Browser {
         guard prefs.fillsCards, let page = list.page, let pageOrigin = Tab.origin(of: page),
               Tab.origin(of: tab.pageAddress) == pageOrigin, let host = page.host()?.lowercased(),
               CardGate.offers(page: page, privateTab: tab.shy, agent: tab.agent, frame: Self.gateFrame(frame),
-                              extra: Store.testing ? CardGate.testPaymentOrigins : [], site: Vault.registrable)
+                              extra: pageServices.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
         else { return }
         let origin = Self.gateFrame(frame)?.origin ?? pageOrigin
         credentials.pickedInto = tab.id
-        CardProof.ask(Vault.registrable(host), reason: "fill your \(card.title)") { [weak self] context in
-            guard let self, let context else { return }
-            // Touch ID can take a while: still the same page, in front.
-            guard tabs.contains(where: { $0 === tab }), tab.id == activeID, Tab.origin(of: tab.pageAddress) == pageOrigin else { return }
-            tab.cardKinds(box: list.box, frame: frame, origin: origin) { [weak self] kinds in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    guard !kinds.isEmpty else { self.announce("Couldn't find the card's boxes anymore"); return }
-                    guard let secret = CardKeeper.shelf.secret(of: card.id, context: context) else {
-                        self.announce("The keychain didn't hand the card over")
-                        return
-                    }
-                    tab.fillCard(secret.fields(for: Set(kinds)), box: list.box, frame: frame, origin: origin,
-                                 flash: !Motion.reduced) { [weak self] filled in
-                        MainActor.assumeIsolated {
-                            if filled <= 0 { self?.announce("Couldn't find the card's boxes anymore") }
+        let proof = signIn.cards.proof.ask(.site(Vault.registrable(host)), reason: "fill your \(card.title)")
+        pageReads.observe(proof) { answer in
+            answer.sink { [weak self] context in
+                guard let self, let context else { return }
+                // Touch ID can take a while: still the same page, in front.
+                guard tabs.contains(where: { $0 === tab }), tab.id == activeID, Tab.origin(of: tab.pageAddress) == pageOrigin else { return }
+                tab.cardKinds(box: list.box, frame: frame, origin: origin) { [weak self] kinds in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        guard !kinds.isEmpty else { self.announce("Couldn't find the card's boxes anymore"); return }
+                        guard let secret = self.signIn.cards.shelf.secret(of: card.id, context: context) else {
+                            self.announce("The keychain didn't hand the card over")
+                            return
+                        }
+                        tab.fillCard(secret.fields(for: Set(kinds)), box: list.box, frame: frame, origin: origin,
+                                     flash: !Motion.reduced) { [weak self] filled in
+                            MainActor.assumeIsolated {
+                                if filled <= 0 { self?.announce("Couldn't find the card's boxes anymore") }
+                            }
                         }
                     }
                 }

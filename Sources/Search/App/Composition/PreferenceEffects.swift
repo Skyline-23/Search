@@ -14,6 +14,7 @@ extension PreferenceEnvironment {
                          downloads: downloads,
                          darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
                          multipleProfiles: { directory.profiles.several },
+                         canKeepCards: { Store.testing || KeychainShelf.usable },
                          entitledToPasskeys: { Preferences.entitledToPasskeys },
                          spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
                          inlinePredictions: { Preferences.macPredicts })
@@ -69,7 +70,7 @@ extension PreferenceEnvironment {
         case .flicks(let value): Float.flicks = value
         case .minimizes(let value): Float.minimizes = value
         case .forgetPasswords: windows?.passwordProtection.forget()
-        case .forgetCards: CardProof.forget()
+        case .forgetCards: windows?.cardKeeper.proof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)
         case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
         case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value, in: .standard)

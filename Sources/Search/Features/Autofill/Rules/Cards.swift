@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import LocalAuthentication
 import Security
@@ -453,32 +454,30 @@ final class KeychainShelf: CardShelf {
 }
 
 @MainActor
-enum CardKeeper {
-    /// A test run keeps its cards in memory: never the real keychain.
-    static var shelf: CardShelf = Store.testing ? MemoryShelf() : KeychainShelf()
-    /// Whether this copy can keep cards at all.
-    static var usable: Bool { Store.testing || KeychainShelf.usable }
+final class CardKeeper {
+    let shelf: any CardShelf
+    let proof: CardProof
+    private let settings: UserDefaults
 
-    // Sites that asked not to be asked to save a card.
-    private static let neverKey = "cards.never"
-    static var never: Set<String> {
-        get { Set(Store.settings.stringArray(forKey: neverKey) ?? []) }
-        set { Store.settings.set(Array(newValue).sorted(), forKey: neverKey) }
+    init(shelf: any CardShelf, proof: CardProof, settings: UserDefaults) {
+        self.shelf = shelf
+        self.proof = proof
+        self.settings = settings
     }
-    static func isNever(_ host: String) -> Bool { never.contains(Vault.registrable(host)) }
 
-    /// Whether this Mac has a password (or Touch ID) to ask for. Without
-    /// one, no card can be kept behind it, and none is: saving says to set
-    /// one. A test run counts as having one.
-    static var macHasPassword: Bool {
-        if Store.testing { return true }
-        var trouble: NSError?
-        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &trouble)
+    private let neverKey = "cards.never"
+    var never: Set<String> {
+        get { Set(settings.stringArray(forKey: neverKey) ?? []) }
+        set { settings.set(Array(newValue).sorted(), forKey: neverKey) }
     }
+
+    func isNever(_ host: String) -> Bool { never.contains(Vault.registrable(host)) }
+
+    var macHasPassword: Bool { proof.canAuthenticate }
     static let needsPassword = "Set a password for your Mac to save cards"
 
     /// A card already kept: the same brand, last four digits and expiry.
-    static func known(_ secret: CardSecret) -> Bool {
+    func known(_ secret: CardSecret) -> Bool {
         shelf.cards().contains { $0.brand == secret.brand && $0.last4 == secret.last4 && $0.expiry == secret.expiry }
     }
 }
@@ -504,10 +503,6 @@ enum CardGate {
         "checkout.pci.shopifyinc.com",          // Shopify checkout's card frame
         "core.spreedly.com",                    // Spreedly iFrame
     ]
-
-    /// A test run's extra payment origins (bench `cards`), to stand a local
-    /// server in for Stripe. Empty, and never read, outside a test run.
-    @MainActor static var testPaymentOrigins: Set<String> = []
 
     static func loopback(_ host: String?) -> Bool {
         guard let host = host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
@@ -572,86 +567,71 @@ enum CardGate {
 
 // MARK: - Touch ID before a card
 
-/// The Mac's owner before a card's number is read: Touch ID, the watch, or
-/// the Mac's password. Always asked, no switch: a yes holds `grace` for that
-/// site (its registrable domain) and ends early when the screens sleep or
-/// lock or the session switches away. Settings' own key ("settings") is a
-/// site of its own.
+/// Only an authenticated context may unlock a card. The minute of grace
+/// belongs to a single site or the card editor. A website named "settings"
+/// cannot claim the editor's context.
 @MainActor
-enum CardProof {
-    static let grace: TimeInterval = 60
-    private static var proven: [String: (context: LAContext, at: Date)] = [:]
-    private(set) static var asking = false
-    /// How many times it asked, for a test run's bench `cards`.
-    private(set) static var asked = 0
-    private static var watching = false
+final class CardProof {
+    enum Place: Hashable { case site(String), settings }
+    private let owner: any DeviceOwner
+    private let locks: AnyPublisher<Void, Never>
+    private let invalidated = PassthroughSubject<Void, Never>()
+    private var watch: AnyCancellable?
+    private var pending: UUID?
+    private var proven: [Place: (context: LAContext, at: Date)] = [:]
+    private(set) var asked = 0
+    var asking: Bool { pending != nil }
+    var canAuthenticate: Bool { owner.canAuthenticate }
 
-    static func fresh(_ site: String, at now: Date = Date()) -> LAContext? {
-        guard let held = proven[site] else { return nil }
-        let age = now.timeIntervalSince(held.at)
-        guard age >= 0, age < grace else {
+    init(owner: any DeviceOwner, locks: AnyPublisher<Void, Never>) {
+        self.owner = owner
+        self.locks = locks
+    }
+
+    func fresh(_ place: Place, at now: Date = Date()) -> LAContext? {
+        guard let held = proven[place] else { return nil }
+        guard (0..<60).contains(now.timeIntervalSince(held.at)) else {
             held.context.invalidate()
-            proven[site] = nil
+            proven[place] = nil
             return nil
         }
         return held.context
     }
 
-    /// `done(context)` once proven, for the keychain to read with; nil for a
-    /// cancel, a failure or a question already up.
-    static func ask(_ site: String, reason: String, _ done: @escaping (LAContext?) -> Void) {
-        if let context = fresh(site) { done(context); return }
-        guard !asking else { done(nil); return }
-        watch()
-        asking = true
-        if Store.testing { asked += 1 }
-        let answered: (LAContext?) -> Void = { context in
-            asking = false
-            if let context { proven[site] = (context, Date()) }
-            done(context)
-        }
-        // A test run never puts the Mac's question up: it answers as
-        // `ui confirm` says, and no with nothing set.
-        if Store.testing {
-            answered(Ask.testing == true ? LAContext() : nil)
-            return
-        }
-        // A fresh question every time the minute is up: no reuse of a
-        // recent unlock of the Mac. A Mac with nothing to ask with is a no
-        // (it holds no card either: KeychainShelf.keep).
-        let context = LAContext()
-        var trouble: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &trouble) else {
-            answered(nil)
-            return
-        }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
-            DispatchQueue.main.async { answered(ok ? context : nil) }
-        }
+    func ask(_ place: Place, reason: String) -> AnyPublisher<LAContext?, Never> {
+        Deferred { [self] in begin(place, reason: reason) }.eraseToAnyPublisher()
     }
 
-    static func forget() {
+    private func begin(_ place: Place, reason: String) -> AnyPublisher<LAContext?, Never> {
+        if let context = fresh(place) { return Just(context).map(Optional.some).eraseToAnyPublisher() }
+        guard !asking else { return Just(nil).eraseToAnyPublisher() }
+        if watch == nil { watch = locks.sink { [weak self] in self?.forget() } }
+        let id = UUID()
+        pending = id
+        if owner is ProbeOwner { asked += 1 }
+        return owner.request(reason, until: invalidated.eraseToAnyPublisher())
+            .map { [weak self] answer -> LAContext? in
+                guard let self, pending == id else { return nil }
+                pending = nil
+                guard case .approved(let context) = answer else { return nil }
+                proven[place] = (context, Date())
+                return context
+            }
+            .handleEvents(receiveCancel: { [weak self] in
+                if self?.pending == id { self?.pending = nil }
+            })
+            .eraseToAnyPublisher()
+    }
+
+    func forget() {
         proven.values.forEach { $0.context.invalidate() }
-        proven = [:]
+        proven.removeAll()
+        invalidated.send(())
     }
 
-    /// A test run's, to look past the grace without waiting for it.
-    static func age(_ seconds: TimeInterval) {
-        guard Store.testing else { return }
-        for site in proven.keys { proven[site]?.at = Date().addingTimeInterval(-seconds) }
-    }
-
-    private static func watch() {
-        guard !watching else { return }
-        watching = true
-        let spend: (Notification) -> Void = { _ in MainActor.assumeIsolated { forget() } }
-        let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
-                     NSWorkspace.sessionDidResignActiveNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main, using: spend)
-        }
-        DistributedNotificationCenter.default().addObserver(
-            forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main, using: spend)
+    func age(_ seconds: TimeInterval) {
+        guard owner is ProbeOwner else { return }
+        for place in proven.keys { proven[place]?.at = Date().addingTimeInterval(-seconds) }
     }
 }
 

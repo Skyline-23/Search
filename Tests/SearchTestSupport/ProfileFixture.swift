@@ -120,7 +120,8 @@ extension PreferenceEnvironment {
         Self(testing: testing, ranBefore: false, permitted: { _ in false }, authorize: { _, _ in },
              forgetAgents: {},
              downloads: { _ in folder.appendingPathComponent("Downloads", isDirectory: true) },
-             darkAppearance: { false }, multipleProfiles: { profiles?.several ?? false }, entitledToPasskeys: { false },
+             darkAppearance: { false }, multipleProfiles: { profiles?.several ?? false }, canKeepCards: { true },
+             entitledToPasskeys: { false },
              spellingCorrection: { false }, inlinePredictions: { true })
     }
 }

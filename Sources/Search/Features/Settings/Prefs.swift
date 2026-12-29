@@ -1479,6 +1479,8 @@ final class Preferences: ObservableObject {
             environment.effects.send(.contacts(fillsContacts))
         }
     }
+    var canKeepCards: Bool { environment.canKeepCards() }
+
     /// Cards and addresses saved in Search, under a checkout's boxes
     /// (Cards.swift, #2013). Off unless turned on.
     @Published var fillsCards: Bool {

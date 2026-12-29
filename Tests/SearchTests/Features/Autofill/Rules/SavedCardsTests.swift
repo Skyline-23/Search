@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import LocalAuthentication
 import WebKit
@@ -22,14 +23,10 @@ final class SavedCardsTests: XCTestCase {
         try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        Ask.testing = nil
-        CardProof.forget()
     }
 
     override func tearDown() async throws {
         holding = []
-        Ask.testing = nil
-        CardProof.forget()
         try await super.tearDown()
     }
 
@@ -173,26 +170,65 @@ final class SavedCardsTests: XCTestCase {
     // MARK: - Touch ID's minute
 
     func testEveryFillAsksAndAYesHoldsAMinuteForItsSite() {
-        var got: LAContext?
-        CardProof.ask("example.com", reason: "test") { got = $0 }
-        XCTAssertNil(got, "a test run with no answer set is a no")
-        Ask.testing = false
-        CardProof.ask("example.com", reason: "test") { got = $0 }
-        XCTAssertNil(got, "a cancel fills nothing")
-        Ask.testing = true
-        CardProof.ask("example.com", reason: "test") { got = $0 }
+        let owner = ProbeOwner()
+        let locks = PassthroughSubject<Void, Never>()
+        let proof = CardProof(owner: owner, locks: locks.eraseToAnyPublisher())
+        func read(_ place: CardProof.Place) -> LAContext? {
+            var replies: [LAContext?] = []
+            _ = proof.ask(place, reason: "test").sink { replies.append($0) }
+            XCTAssertEqual(replies.count, 1)
+            return replies.first ?? nil
+        }
+        XCTAssertNil(read(.site("example.com")), "a test run with no answer set is a no")
+        owner.answer = false
+        XCTAssertNil(read(.site("example.com")), "a cancel fills nothing")
+        owner.answer = true
+        let got = read(.site("example.com"))
         XCTAssertNotNil(got)
-        Ask.testing = false
-        var again: LAContext?
-        CardProof.ask("example.com", reason: "test") { again = $0 }
-        XCTAssertTrue(again === got, "the minute holds for the same site")
-        var other: LAContext?
-        CardProof.ask("example.org", reason: "test") { other = $0 }
-        XCTAssertNil(other, "another site is asked again")
-        CardProof.age(61)
-        var late: LAContext?
-        CardProof.ask("example.com", reason: "test") { late = $0 }
-        XCTAssertNil(late, "past the minute: asked again")
+        XCTAssertNotNil(read(.settings))
+        owner.answer = false
+        XCTAssertTrue(read(.site("example.com")) === got, "the minute holds for the same site")
+        XCTAssertNil(read(.site("example.org")), "another site is asked again")
+        XCTAssertNil(read(.site("settings")), "a hostname cannot claim a card editor approval")
+        proof.age(61)
+        XCTAssertNil(read(.site("example.com")), "past the minute: asked again")
+        owner.answer = true
+        XCTAssertNotNil(read(.site("example.com")))
+        locks.send(())
+        owner.unavailable = .passcodeNotSet
+        XCTAssertNil(read(.site("example.com")), "a lock ends the minute and cards require a passcode")
+        XCTAssertFalse(proof.canAuthenticate)
+    }
+
+    func testWindowsShareOnlyTheirOwnCardsAndPaymentFrames() throws {
+        let first = isolatedWindows()
+        let second = isolatedWindows()
+        let window = first.makeWindow(record: WindowRecord())
+        let peer = first.makeWindow(record: WindowRecord())
+        defer { window.closeAll(); peer.closeAll() }
+        let cards = window.signIn.cards
+        let other = second.cardKeeper
+        XCTAssertTrue(cards === peer.signIn.cards)
+        XCTAssertFalse(cards === other)
+        let expiry = try XCTUnwrap(CardExpiry(month: 1, year: 2030))
+        let secret = CardSecret(number: "5555555555554444", holder: "A", expiry: expiry)
+        XCTAssertNotNil(cards.shelf.keep(secret, nickname: "Test", replacing: nil))
+        cards.never.insert("example.com")
+        XCTAssertTrue(peer.signIn.cards.known(secret))
+        XCTAssertFalse(other.known(secret))
+        XCTAssertFalse(other.isNever("example.com"))
+        let frames = try XCTUnwrap(window.pageServices.handlers.paymentFrames)
+        frames.origins.insert("http://localhost:8841")
+        XCTAssertTrue(peer.pageServices.handlers.paymentFrames === frames)
+        XCTAssertEqual(second.pageServices.handlers.paymentFrames?.origins, [])
+        let owner = try XCTUnwrap(first.passwordProtection.probe)
+        owner.answer = true
+        _ = cards.proof.ask(.site("example.com"), reason: "test").sink { XCTAssertNotNil($0) }
+        XCTAssertNotNil(peer.signIn.cards.proof.fresh(.site("example.com")))
+        XCTAssertNil(other.proof.fresh(.site("example.com")))
+        XCTAssertFalse(first.passwordProtection.fresh())
+        other.proof.forget()
+        XCTAssertNotNil(cards.proof.fresh(.site("example.com")))
     }
 
     // MARK: - the page's card boxes

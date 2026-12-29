@@ -19,6 +19,7 @@ struct PreferenceEnvironment {
     var downloads: (String?) -> URL
     var darkAppearance: () -> Bool
     var multipleProfiles: () -> Bool
+    var canKeepCards: () -> Bool
     var entitledToPasskeys: () -> Bool
     var spellingCorrection: () -> Bool
     var inlinePredictions: () -> Bool

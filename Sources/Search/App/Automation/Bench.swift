@@ -4197,19 +4197,19 @@ final class Bench {
             // says).
             guard Store.testing else { answer(["error": "cards only works on a --test run"]); return }
             if let on = request["on"] as? Bool { browser.prefs.fillsCards = on }
-            if let origin = request["paymentOrigin"] as? String { CardGate.testPaymentOrigins.insert(origin) }
+            if let origin = request["paymentOrigin"] as? String { browser.pageServices.handlers.paymentFrames?.origins.insert(origin) }
             if request["forget"] as? Bool == true {
-                CardKeeper.shelf.cards().forEach { CardKeeper.shelf.remove(card: $0.id) }
-                CardKeeper.shelf.addresses().forEach { CardKeeper.shelf.remove(address: $0.id) }
-                CardKeeper.never = []
-                CardProof.forget()
-                CardGate.testPaymentOrigins = []
+                browser.signIn.cards.shelf.cards().forEach { browser.signIn.cards.shelf.remove(card: $0.id) }
+                browser.signIn.cards.shelf.addresses().forEach { browser.signIn.cards.shelf.remove(address: $0.id) }
+                browser.signIn.cards.never = []
+                browser.signIn.cards.proof.forget()
+                browser.pageServices.handlers.paymentFrames?.origins = []
                 browser.dropCardOffer()
             }
-            if let age = request["proofAge"] as? Double { age == 0 ? CardProof.forget() : CardProof.age(age) }
+            if let age = request["proofAge"] as? Double { age == 0 ? browser.signIn.cards.proof.forget() : browser.signIn.cards.proof.age(age) }
             if let add = request["add"] as? [String: String] {
                 guard let number = add["number"].flatMap(CardNumber.clean), let expiry = add["exp"].flatMap(CardExpiry.parse),
-                      CardKeeper.shelf.keep(CardSecret(number: number, holder: add["holder"] ?? "", expiry: expiry),
+                      browser.signIn.cards.shelf.keep(CardSecret(number: number, holder: add["holder"] ?? "", expiry: expiry),
                                             nickname: add["nickname"] ?? "", replacing: nil) != nil
                 else { answer(["error": "not a card"]); return }
             }
@@ -4217,7 +4217,7 @@ final class Bench {
                 let place = SavedAddress(name: add["name"] ?? "", street: add["street"] ?? "", city: add["city"] ?? "",
                                          postalCode: add["postalCode"] ?? "", country: add["country"] ?? "",
                                          countryName: SavedAddress.countryName(add["country"] ?? ""), email: add["email"] ?? "")
-                CardKeeper.shelf.keep(place)
+                browser.signIn.cards.shelf.keep(place)
             }
             if request["keep"] as? Bool == true { browser.keepCardOffer() }
             if request["drop"] as? Bool == true { browser.dropCardOffer() }
@@ -4229,16 +4229,16 @@ final class Bench {
             let list = browser.suggesting
             answer([
                 "on": browser.prefs.fillsCards,
-                "cards": CardKeeper.shelf.cards().map(\.title),
-                "addresses": CardKeeper.shelf.addresses().count,
+                "cards": browser.signIn.cards.shelf.cards().map(\.title),
+                "addresses": browser.signIn.cards.shelf.addresses().count,
                 "shown": list != nil,
                 "rows": list?.cards.map(\.title) ?? [],
                 "contacts": list?.contacts.map(\.title) ?? [],
                 "framed": list?.frame != nil,
                 "offer": browser.cardOffering?.title ?? "",
-                "never": CardKeeper.never.sorted(),
-                "proofs": CardProof.asked,
-                "asking": CardProof.asking,
+                "never": browser.signIn.cards.never.sorted(),
+                "proofs": browser.signIn.cards.proof.asked,
+                "asking": browser.signIn.cards.proof.asking,
             ])
 
         case "accounts":
@@ -7390,13 +7390,11 @@ final class Bench {
             if let yes = request["confirm"] as? Bool, Store.testing {
                 browser.windows.questions.testing = yes
                 browser.windows.passwordProtection.probe?.answer = yes
-                Ask.testing = yes
             }
             // "ask": the real question again, as a person gets it.
             if request["confirm"] as? String == "ask" {
                 browser.windows.questions.testing = nil
                 browser.windows.passwordProtection.probe?.answer = nil
-                Ask.testing = nil
             }
             if let on = request["spaces"] as? Bool { browser.prefs.usesSpaces = on }
             if let on = request["spacesOnCommand"] as? Bool { browser.prefs.spacesOnCommand = on }

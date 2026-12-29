@@ -119,7 +119,7 @@ enum WhatsNew {
                since: "1.0.25", get: { $0.tabHighlightsLinks }, set: { $0.tabHighlightsLinks = $1 }),
 
         Toggle(title: "Cards and addresses saved in Search", detail: "Under a checkout's boxes after Touch ID. The security code is never kept.",
-               since: "1.0.25", get: { $0.fillsCards }, set: { prefs, on in if !on || CardKeeper.usable { prefs.fillsCards = on } },
+               since: "1.0.25", get: { $0.fillsCards }, set: { prefs, on in if !on || prefs.canKeepCards { prefs.fillsCards = on } },
                settingsID: "cards.fill"),
 
         Toggle(title: "Keep media keys on a paused tab", detail: "The play key and AirPods stay with the tab you paused, with Search in the background.",

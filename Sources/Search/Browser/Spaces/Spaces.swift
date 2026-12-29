@@ -2314,13 +2314,6 @@ enum SpaceMenu {
     }
 }
 
-@MainActor
-enum Ask {
-    // Authentication overrides for probes. Sheet answers live with the
-    // presenting registry and cannot confirm an operation in another one.
-    static var testing: Bool?
-}
-
 extension Browser {
     /// Close a parked row, bringing any video it owns back first.
     private func closeParkedSpace(_ id: UUID) {

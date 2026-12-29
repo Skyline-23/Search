@@ -6,6 +6,13 @@ struct PageHandlers {
     let drafts: PageDrafts
     let ambient: YouTubeAmbient
     let mediaKeys: MediaKeysKeeper
+    /// Only test compositions accept local stand-ins for payment frames.
+    var paymentFrames: TestPaymentFrames?
+}
+
+@MainActor
+final class TestPaymentFrames {
+    var origins: Set<String> = []
 }
 
 /// Escape and pointer capture can cross windows, but cannot cross launches.

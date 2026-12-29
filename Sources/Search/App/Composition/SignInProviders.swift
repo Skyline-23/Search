@@ -17,6 +17,7 @@ extension ApplePasswords: AppleConnections {
 @MainActor
 struct SignInProviders {
     let protection: PasswordProtection
+    let cards: CardKeeper
     var passwords: any PasswordAccess
     var library: any PasswordLibrary
     let importer: PasswordImport
@@ -24,7 +25,7 @@ struct SignInProviders {
     var passkeys: any PasskeyHandling
 
     func window() -> SignInServices {
-        SignInServices(passwords: passwords, library: library, importer: importer,
+        SignInServices(cards: cards, passwords: passwords, library: library, importer: importer,
                        apple: apple.forWindow(), passkeys: passkeys)
     }
 }

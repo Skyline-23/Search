@@ -24,6 +24,7 @@ enum OwnerProof {
 
 @MainActor
 protocol DeviceOwner {
+    var canAuthenticate: Bool { get }
     func evaluate(_ reason: String) -> AnyPublisher<OwnerProof, Never>
 }
 
@@ -40,6 +41,8 @@ extension DeviceOwner {
 }
 
 struct SystemOwner: DeviceOwner {
+    var canAuthenticate: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) }
+
     func evaluate(_ reason: String) -> AnyPublisher<OwnerProof, Never> {
         let context = LAContext()
         var error: NSError?
@@ -65,6 +68,7 @@ struct SystemOwner: DeviceOwner {
 /// adapter does not consult these values, even when a test runs nearby.
 @MainActor
 final class ProbeOwner: DeviceOwner {
+    var canAuthenticate: Bool { unavailable == nil }
     var answer: Bool?
     var unavailable: LAError.Code?
 

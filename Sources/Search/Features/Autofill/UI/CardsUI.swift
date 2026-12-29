@@ -35,7 +35,7 @@ struct CardSaveOffer: View {
     }
 
     private var question: some View {
-        Text(CardKeeper.macHasPassword
+        Text(browser.signIn.cards.macHasPassword
              ? "Save \(offer.title) · \(offer.secret.expiry.short) in Search? The security code is never kept."
              : "\(CardKeeper.needsPassword), then Search can keep \(offer.title).")
             .font(.system(size: 12.5))
@@ -63,6 +63,7 @@ struct CardSaveOffer: View {
 /// addresses saved in Search is on.
 struct SavedCardsSettings: View {
     @ObservedObject var browser: Browser
+    @State private var editing: AnyCancellable?
     @State private var cards: [SavedCard] = []
     @State private var places: [SavedAddress] = []
 
@@ -96,12 +97,12 @@ struct SavedCardsSettings: View {
                     Pill("Add Address…") { addAddress() }
                 }
             }
-            if !CardKeeper.never.isEmpty {
+            if !browser.signIn.cards.never.isEmpty {
                 Rule()
                 SettingRow(icon: "hand.raised.slash", title: "Sites never asked to save a card",
-                           detail: "\(CardKeeper.never.count) sites") {
+                           detail: "\(browser.signIn.cards.never.count) sites") {
                     Pill("Forget") {
-                        CardKeeper.never = []
+                        browser.signIn.cards.never = []
                         reload()
                     }
                 }
@@ -112,14 +113,14 @@ struct SavedCardsSettings: View {
     }
 
     private func reload() {
-        cards = CardKeeper.shelf.cards()
-        places = CardKeeper.shelf.addresses()
+        cards = browser.signIn.cards.shelf.cards()
+        places = browser.signIn.cards.shelf.addresses()
     }
 
     private func addCard() {
-        guard CardKeeper.macHasPassword else { browser.announce(CardKeeper.needsPassword); return }
+        guard browser.signIn.cards.macHasPassword else { browser.announce(CardKeeper.needsPassword); return }
         CardEditor.card(title: "Add a Card", confirm: "Add", initial: nil) { secret, nickname in
-            guard CardKeeper.shelf.keep(secret, nickname: nickname, replacing: nil) != nil else {
+            guard browser.signIn.cards.shelf.keep(secret, nickname: nickname, replacing: nil) != nil else {
                 browser.announce("The keychain refused it")
                 return
             }
@@ -129,10 +130,10 @@ struct SavedCardsSettings: View {
 
     /// The number is shown only once the Mac's owner has said yes.
     private func edit(_ card: SavedCard) {
-        CardProof.ask("settings", reason: "show your \(card.title)") { context in
-            guard let context, let secret = CardKeeper.shelf.secret(of: card.id, context: context) else { return }
+        editing = browser.signIn.cards.proof.ask(.settings, reason: "show your \(card.title)").sink { context in
+            guard let context, let secret = browser.signIn.cards.shelf.secret(of: card.id, context: context) else { return }
             CardEditor.card(title: "Edit \(card.title)", confirm: "Save", initial: (secret, card.nickname)) { changed, nickname in
-                guard CardKeeper.shelf.keep(changed, nickname: nickname, replacing: card.id) != nil else {
+                guard browser.signIn.cards.shelf.keep(changed, nickname: nickname, replacing: card.id) != nil else {
                     browser.announce("The keychain refused it")
                     return
                 }
@@ -146,7 +147,7 @@ struct SavedCardsSettings: View {
         let choice = questions.sure("Remove \(card.title)?", detail: "It's taken out of this Mac's keychain.", confirm: "Remove")
         questions.replies.observe(choice) { answer in
             answer.sink {
-                CardKeeper.shelf.remove(card: card.id)
+                browser.signIn.cards.shelf.remove(card: card.id)
                 browser.cardsChanged &+= 1
             }
         }
@@ -154,14 +155,14 @@ struct SavedCardsSettings: View {
 
     private func addAddress() {
         CardEditor.address(title: "Add an Address", confirm: "Add", initial: SavedAddress()) { place in
-            guard CardKeeper.shelf.keep(place) else { browser.announce("The keychain refused it"); return }
+            guard browser.signIn.cards.shelf.keep(place) else { browser.announce("The keychain refused it"); return }
             browser.cardsChanged &+= 1
         }
     }
 
     private func edit(_ place: SavedAddress) {
         CardEditor.address(title: "Edit Address", confirm: "Save", initial: place) { changed in
-            guard CardKeeper.shelf.keep(changed) else { browser.announce("The keychain refused it"); return }
+            guard browser.signIn.cards.shelf.keep(changed) else { browser.announce("The keychain refused it"); return }
             browser.cardsChanged &+= 1
         }
     }
@@ -171,7 +172,7 @@ struct SavedCardsSettings: View {
         let choice = questions.sure("Remove this address?", detail: place.oneLine, confirm: "Remove")
         questions.replies.observe(choice) { answer in
             answer.sink {
-                CardKeeper.shelf.remove(address: place.id)
+                browser.signIn.cards.shelf.remove(address: place.id)
                 browser.cardsChanged &+= 1
             }
         }

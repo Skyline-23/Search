@@ -156,7 +156,7 @@ extension Browser {
             guard case .contact(let kind, _) = fill else { return [] }
             let mine = prefs.fillsContacts ? windowTools.contacts.offers(for: kind) : []
             // Addresses saved in Search, never in a private tab.
-            let saved = prefs.fillsCards && !tab.shy ? SavedAddress.offers(CardKeeper.shelf.addresses(), for: kind) : []
+            let saved = prefs.fillsCards && !tab.shy ? SavedAddress.offers(signIn.cards.shelf.addresses(), for: kind) : []
             return Array((mine + saved).prefix(6))
         }()
         // A card's box: the cards saved in Search, where CardGate allows
@@ -164,12 +164,12 @@ extension Browser {
         // another site that is no known payment service's).
         let frame = tab.fieldFrame
         let cards: [SavedCard] = {
-            guard case .card = fill, prefs.fillsCards, CardKeeper.usable,
+            guard case .card = fill, prefs.fillsCards, prefs.canKeepCards,
                   CardGate.offers(page: tab.pageAddress, privateTab: tab.shy, agent: tab.agent,
-                                  frame: Self.gateFrame(frame), extra: Store.testing ? CardGate.testPaymentOrigins : [],
+                                  frame: Self.gateFrame(frame), extra: pageServices.handlers.paymentFrames?.origins ?? [],
                                   site: Vault.registrable)
             else { return [] }
-            return CardKeeper.shelf.cards().filter { !$0.expiry.expired() }
+            return signIn.cards.shelf.cards().filter { !$0.expiry.expired() }
         }()
         guard !known.isEmpty || !passkeys.isEmpty || connect || offer != nil || !contacts.isEmpty || !cards.isEmpty else {
             suggesting = nil

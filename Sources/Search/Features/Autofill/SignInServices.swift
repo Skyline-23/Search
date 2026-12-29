@@ -5,6 +5,7 @@ import WebKit
 /// pending picks. The connections can outlive it, so closing one window
 /// must not disconnect another or forget its passkey request.
 struct SignInServices {
+    let cards: CardKeeper
     let passwords: any PasswordAccess
     let library: any PasswordLibrary
     var importer = PasswordImport()
