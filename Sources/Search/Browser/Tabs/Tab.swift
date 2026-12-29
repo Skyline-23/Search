@@ -258,7 +258,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             if let url = built.url { committed = url }
             PrintSheet.didCommit(self)
             let site = SiteStyles.host(of: built.url)
-            SiteFonts.hand(services.web.styles.css(on: site), of: site, to: built)
+            SiteFonts.hand(services.display.styles.css(on: site), of: site, to: built)
             DevToolsPackages.documentChanged(built)
         }
         // A link followed out of an article is a page, not an article: ⇧⌘R
@@ -356,7 +356,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return
         }
         guard readerRequest == nil else { return }
-        let renderer = services.prefs.readsTwins ? services.web.articles : nil
+        let renderer = services.prefs.readsTwins ? services.display.articles : nil
         let request = ReaderRequest(view: web, renderer: renderer)
         readerRequest = request.result.sink { [weak self] result in
             guard let self else { return }
@@ -397,7 +397,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Set only when it is another picture: each setting draws this tab's
         // row again, and an icon arriving for a site sets it on every tab of
         // that site in every window.
-        let new = page.map(\.glyph) ?? services.web.icons.cached(for: address, site: iconSite, shy: shy, dark: dark)
+        let new = page.map(\.glyph) ?? services.display.icons.cached(for: address, site: iconSite, shy: shy, dark: dark)
         if icon !== new { icon = new }
     }
 
@@ -724,7 +724,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var translateLanguages: Set<String> = []
     var translateOnWake: (url: URL, to: String)?
     private let translateRelay = TranslateRelay()
-    private lazy var passkeyRelay = PasskeyRelay(services.web.passkeys)
+    private lazy var passkeyRelay = PasskeyRelay(services.passkeys)
     private let hovered = HoveredLink()
     private let ears = AudioWatch()
     /// Its hidden page's timers kept at full pace while it plays (fullPace).
@@ -1385,7 +1385,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         NativePiP.allow(web.configuration.preferences)
         web.navigationDelegate = delegate
         web.uiDelegate = uiDelegate(delegate)
-        services.web.watchScreen(web)
+        services.capture.send(.screen(web))
         callWatch?.stop()
         callWatch = CallWatch(web) { [weak self, weak web] in
             guard let self, let web, web === self.built else { return }
@@ -1413,8 +1413,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(iconChanges, contentWorld: Web.world, name: IconRelay.name)
         controller.add(forms, contentWorld: Web.world, name: FormRelay.name)
         controller.add(cardRelay, contentWorld: Web.world, name: CardRelay.name)
-        controller.add(services.web.drafts, contentWorld: Web.world, name: PageDrafts.name)
-        controller.add(services.web.ambient, contentWorld: Web.world, name: YouTubeAmbient.name)
+        controller.add(services.handlers.drafts, contentWorld: Web.world, name: PageDrafts.name)
+        controller.add(services.handlers.ambient, contentWorld: Web.world, name: YouTubeAmbient.name)
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
         hovered.tab = self
         controller.add(hovered, contentWorld: .defaultClient, name: HoveredLink.name)
@@ -1424,7 +1424,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         meetPiP.tab = self
         controller.add(meetPiP, contentWorld: Web.world, name: MeetPiPRelay.name)
         PopupGestureRelay.install(on: controller)
-        services.web.shield.protect(controller)
+        services.loading.shield.protect(controller)
         built = web
         followPullRequests()
         // Set before loadAndVerify gives this view a page: a tab restored or
@@ -1771,7 +1771,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see Dusk.swift). Before the document, so a site known to be light
         // is never seen white. Every frame: a frame darkens its own document,
         // led by its page.
-        if let dusk = services.web.appearance.script(for: Dusk.host(of: url ?? pageAddress)) {
+        if let dusk = services.display.appearance.script(for: Dusk.host(of: url ?? pageAddress)) {
             add(dusk, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         }
         // A picture opened on its own sits on grey, not white (ImageBackdrop.swift).
@@ -1792,7 +1792,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // have none of their own (YouTubeAmbient). Shield on or off. The
         // cookie is site-wide, so only the main frame asks for it.
         add(YouTubeAmbient.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
-        if let built, let script = services.web.shield.responseScript(for: url ?? pageAddress, in: built) {
+        if let built, let script = services.loading.shield.responseScript(for: url ?? pageAddress, in: built) {
             scripts.append(script)
         }
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
@@ -1803,14 +1803,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Your own style for this site, the same way and in the same place:
         // only with the setting on, and only a site you wrote one for (see
         // SiteStyles.swift).
-        if let style = services.web.styles.css(on: SiteStyles.host(of: url ?? pageAddress)) {
+        if let style = services.display.styles.css(on: SiteStyles.host(of: url ?? pageAddress)) {
             add(SiteStyles.script(style), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
         // Your own page scripts from Store.folder/Scripts (UserScripts.swift):
         // off by default, never in private tabs or an agent's tab, isolated
         // from Web.world.
         if !agent {
-            scripts += services.web.scripts.scripts(for: url ?? pageAddress, shy: shy)
+            scripts += services.display.scripts.scripts(for: url ?? pageAddress, shy: shy)
         }
         // A woken page's sessionStorage, back before its scripts (KeptSession).
         // Made here rather than through Armed, whose cache held the
@@ -1976,9 +1976,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             .flatMap { [weak self] _ -> AnyPublisher<Void, Never> in
                 guard let self, self.loadGeneration == token else { return Empty().eraseToAnyPublisher() }
                 // On a direct visit the two launch waits overlap (#1953).
-                let web = self.services.web
-                return web.signIns.beforeLoad(in: self.store)
-                    .zip(web.shield.readyForLoad).map { _ in () }.eraseToAnyPublisher()
+                return self.services.loading.ready(in: self.store)
             }
             .sink { [weak self] in
                 guard let self, self.loadGeneration == token else { return }
@@ -2339,9 +2337,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 guard let self, let view, self.loadGeneration == token, self.built === view else {
                     return Empty().eraseToAnyPublisher()
                 }
-                return self.services.web.signIns.beforeLoad(in: view.configuration.websiteDataStore)
+                return self.services.loading.signIns.beforeLoad(in: view.configuration.websiteDataStore)
             }
-            .flatMap { [weak self] in self?.services.web.shield.readyForLoad ?? LoadGate.ready }
+            .flatMap { [weak self] in self?.services.loading.shield.readyForLoad ?? LoadGate.ready }
             .sink { [weak self, weak view] in
                 guard let self, let view else { return }
                 self.continueLoadAndVerify(url, state: state, view: view, token: token)
@@ -2584,7 +2582,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return
         }
         // Developer Mode's cache turned off for the site (DevMode.swift).
-        let fromOrigin = fromOrigin || services.web.dev().skipsCache(pageAddress)
+        let fromOrigin = fromOrigin || services.loading.dev().skipsCache(pageAddress)
         (delegate as? Browser)?.prompts.certificateDeclined.remove(id)
         // Search's own pages are drawn from what is there now, always.
         guard page == nil else { return }
@@ -2786,11 +2784,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         quiet?.invalidate()
         quiet = nil
-        if on { services.web.mediaKeys().played(self); fullPace(true) }
+        if on { services.handlers.mediaKeys().played(self); fullPace(true) }
         guard was, !on else { return }
         // The tab that kept the keys while Search was in front gives them
         // up: this one is paused last now (see MediaKeys.swift).
-        services.web.mediaKeys().paused(self)?.handBack()
+        services.handlers.mediaKeys().paused(self)?.handBack()
         quiet = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.hush() }
         }
@@ -2939,7 +2937,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if !noisy { fullPace(false) }
         guard !noisy, !floating, !inPictureInPicture, built != nil else { return }
         // Paused last, with Search in front: it keeps the keys (idea 1350).
-        guard services.web.mediaKeys().handsBack(self) else { return }
+        guard services.handlers.mediaKeys().handsBack(self) else { return }
         handBack()
     }
 
@@ -3051,7 +3049,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if #available(macOS 15.4, *), Extensions.ownsPages(controller) {
             PopupGestureRelay.install(on: controller)
             controller.addUserScript(PopupGestureRelay.userScript)
-            controller.add(services.web.drafts, contentWorld: Web.world, name: PageDrafts.name)
+            controller.add(services.handlers.drafts, contentWorld: Web.world, name: PageDrafts.name)
             controller.addUserScript(Armed.script(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
         }
         web.stopLoading()

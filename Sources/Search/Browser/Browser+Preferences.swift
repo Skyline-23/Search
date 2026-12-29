@@ -106,8 +106,8 @@ extension Browser {
             .dropFirst()
             .sink { [weak self] on in
                 guard let self else { return }
-                webServices.shield.enabled = on
-                webServices.shield.apply()
+                pageServices.loading.shield.enabled = on
+                pageServices.loading.shield.apply()
                 announce(on ? "Ads and trackers blocked" : "Blocking off — reload to see the difference")
             }
             .store(in: &bag)
@@ -162,11 +162,11 @@ extension Browser {
                     tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
                     tab.built?.evaluateInSearch(FormRelay.contacts(on || prefs.fillsCards))
                 }
-                if on { Task { [webServices] in await webServices.contacts().reload() } }
+                if on { Task { [contacts = windowTools.contacts] in await contacts().reload() } }
             }
             .store(in: &bag)
         // Your card read ahead, so the first box you click has it.
-        if prefs.fillsContacts { Task { [webServices] in await webServices.contacts().reload() } }
+        if prefs.fillsContacts { Task { [contacts = windowTools.contacts] in await contacts().reload() } }
         // Cards and addresses saved in Search: every tab's next page, and
         // the flags of the pages up now (a page loaded before it was on
         // finds card boxes once reloaded).
@@ -239,12 +239,12 @@ extension Browser {
             .store(in: &bag)
 
         // A site's own style (see SiteStyles.swift), written or switched off.
-        webServices.styles.changed
+        pageServices.display.styles.changed
             .sink { [weak self] host in self?.restyle(host) }
             .store(in: &bag)
 
         // Your own page scripts (UserScripts.swift): toggled or reloaded.
-        webServices.scripts.changed
+        pageServices.display.scripts.changed
             .sink { [weak self] in
                 guard let self else { return }
                 for tab in tabs + parkedTabs {
@@ -255,7 +255,7 @@ extension Browser {
 
         // Dark pages (see Dusk.swift), turned on or off, paused, or switched
         // for a site: every tab's next page, and the page each is showing now.
-        webServices.appearance.$revision
+        pageServices.display.appearance.$revision
             .dropFirst()
             .sink { [weak self] _ in
                 // Published before it is set; the pages read the set one.
@@ -263,7 +263,7 @@ extension Browser {
             }
             .store(in: &bag)
         // A page darkened or let go: the View menu's line says which.
-        webServices.appearance.objectWillChange
+        pageServices.display.appearance.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &bag)
 
@@ -349,7 +349,7 @@ extension Browser {
     }
 
     private func relook() {
-        webServices.icons.relook(tabs.filter { !$0.asleep })
+        pageServices.display.icons.relook(tabs.filter { !$0.asleep })
         // Dark pages are only ever put into a page while Search is dark: a
         // change of look takes them in, or lets them go.
         redusk()

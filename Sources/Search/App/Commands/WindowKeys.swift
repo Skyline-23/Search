@@ -51,7 +51,7 @@ struct WindowKeys {
             if browser.spaceKeysHeld != spacesHeld { browser.spaceKeysHeld = spacesHeld }
             // ⌃ let go of switches to the tab the switcher is on — or
             // whichever its key is held with (Settings › Shortcuts).
-            if browser.tabSwitcher.active, !browser.webServices.shortcuts().recentHeld(event.modifierFlags) {
+            if browser.tabSwitcher.active, !browser.windowTools.shortcuts().recentHeld(event.modifierFlags) {
                 browser.commitTabSwitch()
             }
             // ⌘ let go of ends a ⌘K walk, wherever it stopped.
@@ -160,7 +160,7 @@ struct WindowKeys {
     /// A key that goes to another tab or a new one: the switcher's, ⌘T,
     /// ⌘1 through ⌘9 (⌃1–⌃9 while ⌘1–⌘9 switch spaces).
     private func movesTab(_ event: NSEvent) -> Bool {
-        if browser.webServices.shortcuts().recentSwitch(event) != nil { return true }
+        if browser.windowTools.shortcuts().recentSwitch(event) != nil { return true }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if let number = Self.digits[event.keyCode], number != 0, flags == KeyCombo.tabNumberModifier { return true }
         return flags == .command && event.shortcutCharacters == "t"
@@ -366,8 +366,8 @@ struct WindowKeys {
         // dismisses its permission question.
         if let popup = browser.windows.browser(for: event.window), popup.isPopup {
             if popup.websitePopup, let combo = KeyCombo(event: event) {
-                if combo == browser.webServices.shortcuts().key(for: "file.newTab") { popup.newTabByHand(); return true }
-                if combo == browser.webServices.shortcuts().key(for: "file.newPrivateTab") { popup.newShyTab(); return true }
+                if combo == browser.windowTools.shortcuts().key(for: "file.newTab") { popup.newTabByHand(); return true }
+                if combo == browser.windowTools.shortcuts().key(for: "file.newPrivateTab") { popup.newShyTab(); return true }
             }
             if let taken = WindowKeys.accountKeys(event, in: popup) { return taken }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -380,7 +380,7 @@ struct WindowKeys {
             return true
         }
         // A key being typed into Settings › Shortcuts is for the box.
-        guard !browser.webServices.shortcuts().recording else { return false }
+        guard !browser.windowTools.shortcuts().recording else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.shortcutCharacters
         // The Mission Control over the peeks is in front: Escape puts it away
@@ -402,13 +402,13 @@ struct WindowKeys {
            source === event.window?.firstResponder { return false }
         // ⌃Tab, or the key Settings › Shortcuts gave the switcher instead,
         // and whether ⇧ sends it back.
-        let recent = browser.webServices.shortcuts().recentSwitch(event)
+        let recent = browser.windowTools.shortcuts().recentSwitch(event)
 
         // While the tab switcher is up, ⌃ and the arrows move through it and
         // ⌃Tab goes on below; any other key puts it away, and Escape does
         // nothing else. ⌃ is whatever the switcher's key is held with.
         if browser.tabSwitcher.active, recent == nil {
-            if browser.webServices.shortcuts().recentOnly(flags) {
+            if browser.windowTools.shortcuts().recentOnly(flags) {
                 let direction: TabSwitcher.Direction? = switch event.keyCode {
                 case 123: .left
                 case 124: .right
@@ -544,7 +544,7 @@ struct WindowKeys {
         // never see ⌃⌘→ on a page.
         if browser.prefs.splitView, browser.activeSplit != nil, let combo = KeyCombo(event: event),
            !(combo.movesCaret && caretIn(event)) {
-            let store = browser.webServices.shortcuts()
+            let store = browser.windowTools.shortcuts()
             if combo == store.key(for: "tabs.focusLeftPane") { browser.focusPane(onLeft: true); return true }
             if combo == store.key(for: "tabs.focusRightPane") { browser.focusPane(onLeft: false); return true }
             if combo == store.key(for: "tabs.focusOtherPane") { browser.focusOtherPane(); return true }
@@ -640,8 +640,8 @@ struct WindowKeys {
 
         // Space keys have no menu; other commands arrive here when rebound.
         // A key taken off a command goes back to the page.
-        if browser.webServices.shortcuts().anyChanged || browser.prefs.usesSpaces, let combo = KeyCombo(event: event) {
-            if let command = browser.webServices.shortcuts().customCommand(on: combo) {
+        if browser.windowTools.shortcuts().anyChanged || browser.prefs.usesSpaces, let combo = KeyCombo(event: event) {
+            if let command = browser.windowTools.shortcuts().customCommand(on: combo) {
                 if command.section == .spaces, !browser.showsSpaces { return false }
                 if command.section == .profiles, !browser.profileStores.profiles.several { return false }
                 if Command.split.contains(command.id), !browser.prefs.splitView { return false }
@@ -671,14 +671,14 @@ struct WindowKeys {
                 command.run(browser)
                 return true
             }
-            if browser.webServices.shortcuts().isFreed(combo) { return false }
+            if browser.windowTools.shortcuts().isFreed(combo) { return false }
         }
 
         // A shortcut an extension registered — ⌥⇧D, ⌃⇧Y — before ours, since
         // none of ours use those. Never one of ours, nor one of the Mac's:
         // those an extension doesn't get (see ShortcutStore.adopt).
         if #available(macOS 15.4, *), !flags.intersection([.command, .option, .control]).isEmpty,
-           KeyCombo(event: event).map({ !browser.webServices.shortcuts().keepsFromExtensions($0) }) ?? true,
+           KeyCombo(event: event).map({ !browser.windowTools.shortcuts().keepsFromExtensions($0) }) ?? true,
            Extensions.front.take(event) {
             return true
         }

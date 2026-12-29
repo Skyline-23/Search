@@ -1117,7 +1117,7 @@ extension Browser {
             }
         }
         LittleWindow.rehome(in: id)
-        webServices.panels().forgetKept()
+        windowTools.panels().forgetKept()
         guard shared else { return }
         // Signed in where the others are, nothing of its own is left behind:
         // its cookies and sign-ins go, and the history it kept alone.
@@ -1197,7 +1197,7 @@ extension Browser {
         for other in windows.all where other !== self { other.forget(space: id) }
         windows.pins.forget(id)
         Twins.forget(id)
-        webServices.panels().forgetKept()
+        windowTools.panels().forgetKept()
         // A space signed in with the others has nothing of its own to erase:
         // its cookies are theirs.
         if !shared { directory.eraseSpace(id) }

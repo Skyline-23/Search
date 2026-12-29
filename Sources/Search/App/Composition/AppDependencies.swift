@@ -29,29 +29,39 @@ struct AppDependencies: ApplicationSource {
     let floater: Float
     var fetches: Fetches
     var agentAccess: AgentAccess
-    var web: WebServices
+    let connections: any PageConnections
+    var loading: PageLoading
+    var display: PageDisplay
+    var permissions: WebPermissions
+    let tools: WindowTools
+    let capture: WebCaptureEvents
+    let handlers: PageHandlers
+    let passkeys: any PasskeyHandling
     var fileTransfers: TransferServices
     var signIn: () -> SignInServices
     var search: SearchProviders
     var directory: ProfileDirectory
     var launch: FirstWindow
 
+    func pages(in windows: Browsers) -> PageServices {
+        PageServices(windows: windows, prefs: preferences, directory: directory, display: display, loading: loading,
+                     connections: connections, passkeys: passkeys, capture: capture, handlers: handlers)
+    }
+
     static let live = AppDependencies(
         preferences: Shared.prefs,
         curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
         agentAccess: .live,
-        web: WebServices(articles: ArticleRenderer(), trust: TrustAnswers(),
-                         certificates: ClientCertificates(source: KeychainCertificates()),
-                         shield: .shared, signIns: SharedSignIns.shared, passkeys: Passkeys.shared,
-                         portal: .shared, icons: .shared, appearance: .shared,
-                         styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
-                         dev: { .shared }, mediaKeys: { .shared }, drafts: .shared, ambient: .shared,
-                         proxy: { .shared }, servers: { .shared }, watchScreen: { web in
-                             if #available(macOS 15.4, *) { ExtensionCapture.shared.watchScreen(web) }
-                         },
-                         contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in
-                             if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
-                         }),
+        connections: LivePageConnections(),
+        loading: PageLoading(signIns: SharedSignIns.shared, shield: .shared, dev: { .shared }),
+        display: PageDisplay(appearance: .shared, styles: .shared, scripts: .shared,
+                             icons: .shared, articles: ArticleRenderer()),
+        permissions: WebPermissions(trust: TrustAnswers(), certificates: ClientCertificates(source: KeychainCertificates()),
+                                    portal: .shared, notifications: { .shared }),
+        tools: WindowTools(panels: { .shared }, shortcuts: { .shared }, contacts: { MeCard.shared }),
+        capture: .observingExtensions(),
+        handlers: PageHandlers(drafts: .shared, ambient: .shared, mediaKeys: { .shared }),
+        passkeys: Passkeys.shared,
         fileTransfers: TransferServices(store: Shared.prefs.store, imports: FileImports(), exports: FileExports()),
         signIn: productionSignIn,
         search: SearchProviders(address: { AddressWorker() }, find: { PageFind() },
@@ -97,9 +107,9 @@ struct AppDependencies: ApplicationSource {
     private static func startServices(_ window: Browser) {
         let prefs = window.prefs
         window.directory.seedHistories(settings: window.defaults)
-        window.webServices.shield.enabled = prefs.shielded
-        window.webServices.shield.compile()
-        window.webServices.portal.setEnabled(prefs.detectsCaptivePortals)
+        window.pageServices.loading.shield.enabled = prefs.shielded
+        window.pageServices.loading.shield.compile()
+        window.webPermissions.portal.setEnabled(prefs.detectsCaptivePortals)
         CustomFilters.shared.start()
         if #available(macOS 15.4, *) { Extensions.of(window.profileID).start(for: window) }
         if prefs.bench {
@@ -123,7 +133,7 @@ struct AppDependencies: ApplicationSource {
         // An icon that arrives is looked for again by every tab showing
         // that site, in every window, not only the one that asked for it:
         // each puts on its own page's, or its nearest neighbour's.
-        window.windows.observeIconSites(window.webServices.icons.changedSites)
+        window.windows.observeIconSites(window.pageServices.display.icons.changedSites)
         // What a deleted space left behind, if WebKit wouldn't let it go then.
         Spaces.sweep()
     }

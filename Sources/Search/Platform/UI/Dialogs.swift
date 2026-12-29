@@ -376,7 +376,7 @@ extension Browser {
         // (a missing intermediate, revocation) and wait on trustd, and a page
         // like Gmail or YouTube opens dozens of connections as it loads, each
         // one asking. On the main thread every wait was the window's.
-        let answers = webServices.trust
+        let answers = webPermissions.trust
         Task { @MainActor [weak self, weak webView] in
             let result = await answers.evaluate(source)
             guard let rejection = result.rejection else { return reply.answer(.performDefaultHandling) }
@@ -394,7 +394,7 @@ extension Browser {
         let host = rejection.host
         // The exact certificate that was shown, not the site: another bad one
         // on the same name asks again.
-        let answers = webServices.trust
+        let answers = webPermissions.trust
         let excuse = rejection.excuse
         if Dialogs.isLoopback(host) || answers.excused.contains(excuse) {
             reply.answer(.useCredential, rejection.credential)
@@ -450,7 +450,7 @@ extension Browser {
         // Wi-Fi sign-in on): if a sign-in network is what this is, the page is
         // let go and the bar at the foot of the window says what to do. The
         // sign-in's own name, and local and private ones, still get the question.
-        let portal = webServices.portal
+        let portal = webPermissions.portal
         guard portal.isOn, portal.mayBeIntercepted(host) else {
             question()
             return

@@ -134,7 +134,7 @@ extension Browser {
         }) {
             return same.join(reply)
         }
-        let query = webServices.certificates.source.query()
+        let query = webPermissions.certificates.source.query()
         let request = CertificateAsk(tab: tab, view: webView, space: space, query: query, reply: reply)
         prompts.certificateAsks.append(request)
         request.work = Task { [weak self, weak request] in
@@ -174,7 +174,7 @@ extension Browser {
 
     private func chooseCertificate(for request: CertificateAsk, host: String, from matches: [ClientIdentity]) {
         guard !matches.isEmpty else { return finish(request, .performDefaultHandling) }
-        let store = webServices.certificates
+        let store = webPermissions.certificates
         let earlier = request.shy ? store.chosenInPrivate[request.tab]?[request.site] : store.chosen[request.key]
         if let earlier, matches.contains(where: { $0.certificate == earlier }) {
             return resolveCertificate(earlier, for: request, remember: false)
@@ -215,7 +215,7 @@ extension Browser {
             let credential = await query.credential(for: certificate)
             guard let self, let request, owns(request) else { return }
             if remember, credential != nil {
-                let store = webServices.certificates
+                let store = webPermissions.certificates
                 if request.shy { store.chosenInPrivate[request.tab, default: [:]][request.site] = certificate }
                 else { store.chosen[request.key] = certificate }
             }
@@ -226,7 +226,7 @@ extension Browser {
     private func showCertificatePicker(_ ask: CertificateAsk, host: String, found: [ClientIdentity],
                                        over webView: WKWebView, choice: PageReply<IdentitySelection>) {
         if Store.testing {
-            let store = webServices.certificates
+            let store = webPermissions.certificates
             store.askedInTest.append(found.map(\.label))
             guard let index = store.answerInTest, found.indices.contains(index) else { return choice.answer(.declined) }
             return choice.answer(.chose(found[index]))
@@ -267,7 +267,7 @@ extension Browser {
     /// A tab gone for good: what it cancelled, and a private tab's choices.
     func forgetCertificates(for tab: Tab.ID) {
         prompts.certificateDeclined.remove(tab)
-        webServices.certificates.chosenInPrivate.removeValue(forKey: tab)
+        webPermissions.certificates.chosenInPrivate.removeValue(forKey: tab)
     }
 
     func dropCertificateAsks(for tab: Tab.ID) {

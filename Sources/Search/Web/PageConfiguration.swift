@@ -17,11 +17,11 @@ extension PageServices {
         // proxy is put on it here too, or a private tab alone would go direct.
         if shy {
             let own = config.websiteDataStore
-            web.proxy().attach(own, profile: directory.profile(of: space ?? directory.current), private: true)
+            connections.proxy(own, profile: directory.profile(of: space ?? directory.current))
         }
         // Web notifications go through the store (see Notifications.swift);
         // a private tab's is left without, and a page there is refused.
-        if !shy { web.notifications().attach(config.websiteDataStore) }
+        if !shy { connections.notifications(config.websiteDataStore) }
         config.processPool = Web.pool
         // A test run's pretend camera and microphone (see ExtensionCapture).
         if #available(macOS 15.4, *), Store.testing { ExtensionCapture.mockDevices(config.preferences) }
@@ -34,8 +34,7 @@ extension PageServices {
                 ?? store.flatMap(directory.profile(of:))
                 ?? store?.identifier.map(directory.profile(of:))
                 ?? directory.profile(of: directory.current)
-            let owner = Extensions.of(id)
-            if !shy || owner.contexts.values.contains(where: \.hasAccessToPrivateData) { owner.attach(config) }
+            connections.extensions(config, profile: id, shy: shy)
         }
         // Left alone, WKWebView says only "AppleWebKit … (KHTML, like Gecko)" —
         // no browser, no version. Google reads that as something it doesn't
@@ -60,7 +59,7 @@ extension PageServices {
         HTTPSFirst.apply(to: config)
         // Answers nothing but a site let reach this Mac's servers; it can't
         // be added once the view is made.
-        config.setURLSchemeHandler(web.servers(), forURLScheme: LocalServers.scheme)
+        config.setURLSchemeHandler(connections.servers, forURLScheme: LocalServers.scheme)
         if Store.testing, !Store.measuring { config.preferences.inactiveSchedulingPolicy = .none }
         Web.systemAndWebFonts(config.preferences)
         Web.inspector(config.preferences)

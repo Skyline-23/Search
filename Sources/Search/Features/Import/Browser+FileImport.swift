@@ -48,7 +48,7 @@ extension Browser {
                 : "\(count) new bookmarks from \(source.name), \(already) already here"
         )
         let urls = read.urls
-        DispatchQueue.global(qos: .utility).async { [cache = webServices.icons] in
+        DispatchQueue.global(qos: .utility).async { [cache = pageServices.display.icons] in
             let icons = source.icons(profile: profile, for: urls)
             Task { @MainActor in
                 for (host, data) in icons {

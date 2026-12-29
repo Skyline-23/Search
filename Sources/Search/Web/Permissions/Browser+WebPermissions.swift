@@ -41,7 +41,7 @@ extension Browser {
             return
         }
         // An extension capturing, however it went about it: the pill says so.
-        webServices.watchCapture(webView, frame)
+        pageServices.capture.send(.media(webView, frame))
         let asker = frame.securityOrigin
         let host: String
         let site: String
@@ -297,8 +297,8 @@ extension Browser {
                 guard revision == CaptureChoices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
                 guard !permissionBusy else { return decisionHandler(false) }
                 prompts.decide = PageReply(dismissed: .deny) { answers in
-                    answers.sink { [webServices = self.webServices] decision in
-                        if decision == .grant { webServices.notifications().authorize() }
+                    answers.sink { [notifications = self.webPermissions.notifications] decision in
+                        if decision == .grant { notifications().authorize() }
                         decisionHandler(decision == .grant)
                     }
                 }

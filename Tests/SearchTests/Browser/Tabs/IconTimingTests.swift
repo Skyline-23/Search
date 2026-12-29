@@ -23,7 +23,7 @@ final class IconTimingTests: XCTestCase {
         let sites = PassthroughSubject<String, Never>()
         let windows = browser.windows
         windows.observeIconSites(sites.eraseToAnyPublisher())
-        defer { windows.observeIconSites(browser.webServices.icons.changedSites) }
+        defer { windows.observeIconSites(browser.pageServices.display.icons.changedSites) }
         let row = count / 2 + 6
         let hosts = (0..<domains).map { "s\($0).example.test:8080" }
         func load(_ tab: Tab, at i: Int) throws {

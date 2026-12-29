@@ -1,34 +1,5 @@
 import WebKit
 
-/// These services coordinate multiple pages. Keep optional subsystems lazy
-/// so a window does not start notifications, script control or Contacts.
-@MainActor
-struct WebServices {
-    var articles: any ArticleRendering
-    var trust: TrustAnswers
-    var certificates: ClientCertificates
-    let shield: Shield
-    var signIns: any PageSignIns
-    var passkeys: any PasskeyHandling
-    let portal: CaptivePortal
-    var icons: Favicons
-    let appearance: Dusk
-    let styles: SiteStyles
-    let scripts: UserScripts
-    let panels: () -> SidePanelPages
-    let notifications: () -> SiteNotifications
-    var dev: () -> DevMode
-    var mediaKeys: () -> MediaKeysKeeper
-    let drafts: PageDrafts
-    let ambient: YouTubeAmbient
-    let proxy: () -> BrowserProxy
-    let servers: () -> LocalServers
-    let watchScreen: (WKWebView) -> Void
-    let contacts: () -> MeCard
-    let shortcuts: () -> ShortcutStore
-    let watchCapture: (WKWebView, WKFrameInfo) -> Void
-}
-
 @MainActor
 struct AutomationServices {
     let bench: Bench
@@ -50,7 +21,9 @@ struct WindowDependencies {
     let curtain: Curtain
     let floater: Float
     let fetches: Fetches
-    let web: WebServices
+    let pages: PageServices
+    let permissions: WebPermissions
+    let tools: WindowTools
     let fileTransfers: TransferServices
     let automation: AutomationServices
     let signIn: SignInServices
@@ -65,7 +38,8 @@ extension AppDependencies {
         let shown = record?.space ?? defaults.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID
         return WindowDependencies(windows: windows, shown: shown, profile: directory.dependencies(for: shown),
                                   preferences: preferences,
-                                  defaults: defaults, curtain: curtain, floater: floater, fetches: fetches, web: web,
+                                  defaults: defaults, curtain: curtain, floater: floater, fetches: fetches,
+                                  pages: windows.pageServices, permissions: permissions, tools: tools,
                                   fileTransfers: fileTransfers, automation: windows.automation,
                                   signIn: signIn(), addressWorker: search.address(),
                                   pageFind: search.find(), otherDevices: search.otherDevices, launch: launch)

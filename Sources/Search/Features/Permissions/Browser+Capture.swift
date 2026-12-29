@@ -102,8 +102,8 @@ extension Browser {
     func setSitePermission(_ value: Bool?, kind: CaptureChoices.Kind, origin: String) {
         let keys = CaptureChoices.set(value, for: kind, origin: origin)
         Browser.cancelSiteQuestions(keys: keys, including: self)
-        if kind == .notifications, value == true { webServices.notifications().authorize() }
-        webServices.notifications().objectWillChange.send()
+        if kind == .notifications, value == true { webPermissions.notifications().authorize() }
+        webPermissions.notifications().objectWillChange.send()
         guard value == false, kind.media else { return }
 
         let browsers = windows.all + (windows.all.contains { $0 === self } ? [] : [self])
@@ -156,7 +156,7 @@ extension Browser {
         prompts.askedRevision = nil
         self.asking = nil
         Browser.cancelSiteQuestions(keys: invalidated, including: self)
-        if !invalidated.isEmpty { webServices.notifications().objectWillChange.send() }
+        if !invalidated.isEmpty { webPermissions.notifications().objectWillChange.send() }
         decide.answer(decision)
     }
 
@@ -167,7 +167,7 @@ extension Browser {
         where key.hasPrefix("capture.") || key.hasPrefix(Grounded.prefix) {
             defaults.removeObject(forKey: key)
         }
-        webServices.notifications().objectWillChange.send()
+        webPermissions.notifications().objectWillChange.send()
         announce("Camera, microphone, location and notification choices forgotten")
     }
 

@@ -354,7 +354,7 @@ final class Browsers {
     private(set) lazy var application = source.makeDependencies()
     private(set) lazy var bookmarkMenu = BookmarkMenu(windows: self)
     private(set) lazy var automation = AutomationServices(windows: self)
-    private(set) lazy var pageServices = PageServices(windows: self, prefs: application.preferences, web: application.web)
+    private(set) lazy var pageServices = application.pages(in: self)
     var directory: ProfileDirectory { application.directory }
     var fileTransfers: TransferServices { application.fileTransfers }
     private let input: WindowInput?
@@ -1274,7 +1274,7 @@ final class Browsers {
         // A visit or an icon from the last second or so, still waiting to be
         // written.
         directory.libraries.flush()
-        application.web.icons.flush()
+        pageServices.display.icons.flush()
     }
 
     /// The window has moved or changed size.

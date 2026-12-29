@@ -102,7 +102,9 @@ final class Browser: NSObject, ObservableObject {
     let windows: Browsers
     let defaults: UserDefaults
     let profileStores: ProfileDependencies
-    let webServices: WebServices
+    let pageServices: PageServices
+    let webPermissions: WebPermissions
+    let windowTools: WindowTools
     let fileTransfers: TransferServices
     let automation: AutomationServices
     let otherDevices: (String) -> [Suggestion]
@@ -613,7 +615,9 @@ final class Browser: NSObject, ObservableObject {
         fetches = dependencies.fetches
         curtain = dependencies.curtain
         floater = dependencies.floater
-        webServices = dependencies.web
+        pageServices = dependencies.pages
+        webPermissions = dependencies.permissions
+        windowTools = dependencies.tools
         fileTransfers = dependencies.fileTransfers
         automation = dependencies.automation
         findSession = FindSession(page: dependencies.pageFind)

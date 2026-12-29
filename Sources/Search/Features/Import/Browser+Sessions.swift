@@ -293,7 +293,7 @@ extension Browser {
             let icons = source.icons(profile: profile, for: urls)
             guard !icons.isEmpty else { return }
             Task { @MainActor in
-                for (host, data) in icons { await self.webServices.icons.adopt(data, for: host) }
+                for (host, data) in icons { await self.pageServices.display.icons.adopt(data, for: host) }
                 // The ones made before the icons arrived, now that they are here.
                 for tab in self.tabs + self.parkedTabs where tab.icon == nil { tab.adoptIcon() }
                 self.objectWillChange.send()

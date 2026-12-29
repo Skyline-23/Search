@@ -27,7 +27,7 @@ final class PageServicesTests: XCTestCase {
 
     func testOnlyTheLatestAddressCanStartAPageAfterSignIns() throws {
         let signIns = DelayedSignIns()
-        let windows = isolatedWindows { $0.web.signIns = signIns }
+        let windows = isolatedWindows { $0.loading.signIns = signIns }
         let tab = Tab(services: windows.pageServices, shy: true)
         defer { tab.close() }
         tab.go(to: try XCTUnwrap(URL(string: "https://first.example.test/")))
@@ -44,7 +44,7 @@ final class PageServicesTests: XCTestCase {
 
     func testClosingWhileSignInsRestoreCancelsWithoutMakingAWebView() throws {
         let signIns = DelayedSignIns()
-        let windows = isolatedWindows { $0.web.signIns = signIns }
+        let windows = isolatedWindows { $0.loading.signIns = signIns }
         let tab = Tab(services: windows.pageServices, shy: true)
         tab.go(to: try XCTUnwrap(URL(string: "https://pending.example.test/")))
         XCTAssertEqual(signIns.requests.count, 1)

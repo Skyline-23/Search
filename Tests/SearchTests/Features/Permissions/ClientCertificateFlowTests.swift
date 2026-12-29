@@ -64,8 +64,8 @@ final class ClientCertificateFlowTests: XCTestCase {
     private func makeBrowser(_ probe: Probe) -> Browser {
         _ = NSApplication.shared
         let windows = isolatedWindows {
-            $0.web.certificates = ClientCertificates(source: probe)
-            $0.web.certificates.answerInTest = 0
+            $0.permissions.certificates = ClientCertificates(source: probe)
+            $0.permissions.certificates.answerInTest = 0
         }
         let browser = windows.makeWindow(record: WindowRecord())
         windows.register(browser)
@@ -101,7 +101,7 @@ final class ClientCertificateFlowTests: XCTestCase {
         let browser = makeBrowser(probe)
         let page = makeTab(in: browser)
         let replies = Answers()
-        let store = browser.webServices.certificates
+        let store = browser.webPermissions.certificates
         request(browser, page, replies)
         request(browser, page, replies)
         try await wait("joined replies") { replies.users.count == 2 }
@@ -125,7 +125,7 @@ final class ClientCertificateFlowTests: XCTestCase {
         let probe = Probe()
         let browser = makeBrowser(probe)
         let replies = Answers()
-        let store = browser.webServices.certificates
+        let store = browser.webPermissions.certificates
         let a = makeTab(in: browser, store: WKWebsiteDataStore(forIdentifier: UUID()))
         request(browser, a, replies)
         try await wait("regular choice") { replies.users.count == 1 }
@@ -143,7 +143,7 @@ final class ClientCertificateFlowTests: XCTestCase {
         browser.close(c)
         XCTAssertNil(store.chosenInPrivate[c.id])
         XCTAssertEqual(store.chosen.count, 2)
-        XCTAssertTrue(makeBrowser(probe).webServices.certificates.chosen.isEmpty)
+        XCTAssertTrue(makeBrowser(probe).webPermissions.certificates.chosen.isEmpty)
     }
 
     func testLeavingBeforeLookupOrCredentialCompletionNeverRemembersAChoice() async throws {
@@ -158,7 +158,7 @@ final class ClientCertificateFlowTests: XCTestCase {
             await probe.resume()
             try await wait("abandoned reply") { !replies.users.isEmpty }
             XCTAssertEqual(replies.users, [nil])
-            XCTAssertTrue(browser.webServices.certificates.chosen.isEmpty)
+            XCTAssertTrue(browser.webPermissions.certificates.chosen.isEmpty)
             XCTAssertTrue(browser.prompts.certificateAsks.isEmpty)
         }
     }
@@ -176,7 +176,7 @@ final class ClientCertificateFlowTests: XCTestCase {
         await probe.resume()
         await Task.yield()
         XCTAssertEqual(answers.users, [nil, nil])
-        XCTAssertTrue(browser.webServices.certificates.askedInTest.isEmpty)
+        XCTAssertTrue(browser.webPermissions.certificates.askedInTest.isEmpty)
     }
 
     func testAgentTabsAreRefusedBeforeAndAfterLookup() async throws {
@@ -196,6 +196,6 @@ final class ClientCertificateFlowTests: XCTestCase {
         await probe.resume()
         try await wait("ownership rechecked") { answers.users.count == 2 }
         XCTAssertEqual(answers.users, [nil, nil])
-        XCTAssertTrue(browser.webServices.certificates.askedInTest.isEmpty)
+        XCTAssertTrue(browser.webPermissions.certificates.askedInTest.isEmpty)
     }
 }

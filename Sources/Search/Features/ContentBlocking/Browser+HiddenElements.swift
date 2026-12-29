@@ -20,13 +20,13 @@ extension Browser {
     /// A site's style as it now stands, into the next page and the page up
     /// now of every tab on that site; `host` nil, every tab.
     func restyle(_ host: String?) {
-        if !webServices.styles.on, styling != nil { styling = nil }
+        if !pageServices.display.styles.on, styling != nil { styling = nil }
         for tab in tabs + parkedTabs + allPeekPages {
             let here = SiteStyles.host(of: tab.pageAddress)
             guard host == nil || here == host else { continue }
             tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
             guard let page = tab.built else { continue }
-            let css = webServices.styles.css(on: here)
+            let css = pageServices.display.styles.css(on: here)
             page.callInSearch(SiteStyles.live, arguments: ["css": css ?? ""])
             SiteFonts.hand(css, of: here, to: page)
         }

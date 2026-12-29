@@ -99,7 +99,7 @@ extension Browser {
         if pictured != nil { unpicture() }
         closeAllPeeks()
         closeSidePanel()
-        webServices.panels().forget(in: self)
+        windowTools.panels().forget(in: self)
         for tab in tabs + parkedTabs { tab.close() }
         parked = [:]
         splits = []

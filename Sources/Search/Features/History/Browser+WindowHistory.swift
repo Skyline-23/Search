@@ -84,7 +84,7 @@ extension Browser {
     /// in every space. Clearing it signs you out of everything, which is
     /// the point.
     func clearSites(then done: @escaping () -> Void = {}) {
-        webServices.panels().forgetKept()
+        windowTools.panels().forgetKept()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
@@ -138,7 +138,7 @@ extension Browser {
         if span == .custom {
             guard let cutoff, cutoff <= now else { return }
         }
-        webServices.panels().forgetKept()
+        windowTools.panels().forgetKept()
         let all = profileStores.spaces().map(\.id)
         let forgotten: [UUID]
         if let space {
@@ -171,7 +171,7 @@ extension Browser {
             // The sites' icons are a list of where you have been, too, and so
             // are the searches learned from sites visited (SiteSearch.swift).
             // Every space shares them, so they go whichever history does.
-            webServices.icons.forgetAll()
+            pageServices.display.icons.forgetAll()
             SiteSearch.forget()
             fetches.forgetAddresses(of: profileID)
             // The copies Backups keeps of every row of tabs are where you have

@@ -1,6 +1,13 @@
 import Combine
 import WebKit
 
+@MainActor
+struct PageHandlers {
+    let drafts: PageDrafts
+    let ambient: YouTubeAmbient
+    let mediaKeys: () -> MediaKeysKeeper
+}
+
 /// A window can lend its tab to another window. The settings, load budget
 /// and page registry must follow it, even while it has no window.
 @MainActor
@@ -8,18 +15,31 @@ final class PageServices {
     weak var windows: Browsers?
     let prefs: Preferences
     var settings: UserDefaults { prefs.store }
-    let web: WebServices
+    let display: PageDisplay
+    let loading: PageLoading
+    let connections: any PageConnections
+    let passkeys: any PasskeyHandling
+    let capture: WebCaptureEvents
+    let handlers: PageHandlers
     let directory: ProfileDirectory
     let turns: LoadTurns
     let pace = TabPace()
     let views = NSHashTable<PageView>.weakObjects()
     private var reading: AnyCancellable?
 
-    init(windows: Browsers, prefs: Preferences, web: WebServices) {
+    init(windows: Browsers, prefs: Preferences, directory: ProfileDirectory,
+         display: PageDisplay, loading: PageLoading, connections: any PageConnections,
+         passkeys: any PasskeyHandling,
+         capture: WebCaptureEvents, handlers: PageHandlers) {
         self.windows = windows
-        directory = windows.application.directory
+        self.directory = directory
         self.prefs = prefs
-        self.web = web
+        self.display = display
+        self.loading = loading
+        self.connections = connections
+        self.passkeys = passkeys
+        self.capture = capture
+        self.handlers = handlers
         turns = LoadTurns(settings: prefs.store)
     }
 
@@ -36,15 +56,11 @@ final class PageServices {
             if window.tabs.contains(where: { $0 !== tab && $0.shy }) ||
                 window.parkedTabs.contains(where: { $0 !== tab && $0.shy }) { return }
         }
-        web.icons.forgetShy()
+        display.icons.forgetShy()
     }
 
     /// Views created independently of a window, including WebKit helpers.
     static var live: PageServices { Shared.windows.pageServices }
-}
-
-extension Browser {
-    var pageServices: PageServices { windows.pageServices }
 }
 
 extension Tab {

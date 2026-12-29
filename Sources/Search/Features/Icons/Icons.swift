@@ -924,7 +924,7 @@ final class IconRelay: NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame else { return }
         MainActor.assumeIsolated {
             guard let tab, tab.built === message.webView else { return }
-            tab.services.web.icons.fetch(for: tab, changed: true)
+            tab.services.display.icons.fetch(for: tab, changed: true)
         }
     }
 

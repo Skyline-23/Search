@@ -6379,7 +6379,7 @@ final class Bench {
             // `index`, or none (cancelled); "forget" drops this launch's
             // choices. Always the pickers so far and the sites remembered.
             guard Store.testing else { answer(["error": "clientcert only works on a --test run"]); return }
-            let certificates = browser.webServices.certificates
+            let certificates = browser.webPermissions.certificates
             switch request["action"] as? String {
             case "answer": certificates.answerInTest = request["index"] as? Int
             case "forget": certificates.chosen.removeAll()
