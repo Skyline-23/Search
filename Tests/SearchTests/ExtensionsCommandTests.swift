@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -12,6 +13,27 @@ final class ExtensionsCommandTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testDismissingAHiddenOrStaleCopyDoesNotInvalidateTheWindow() {
+        _ = NSApplication.shared
+        let extensions = Extensions.of(Profile.personalID)
+        let saved = extensions.menuOwner
+        defer { extensions.menuOwner = saved }
+        let owner = ObjectIdentifier(self)
+        let other = ObjectIdentifier(extensions)
+        extensions.menuOwner = owner
+        var updates = 0
+        let watch = extensions.objectWillChange.sink { updates += 1 }
+        defer { watch.cancel() }
+        extensions.dismissMenu(key: owner, live: false)
+        extensions.dismissMenu(key: other, live: true)
+        XCTAssertEqual(updates, 0)
+        XCTAssertEqual(extensions.menuOwner, owner)
+        extensions.dismissMenu(key: owner, live: true)
+        extensions.dismissMenu(key: owner, live: true)
+        XCTAssertNil(extensions.menuOwner)
+        XCTAssertEqual(updates, 1)
     }
 
     func testOpensAndClosesTheListInEveryLayout() async throws {

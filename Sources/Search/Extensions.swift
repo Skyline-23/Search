@@ -2590,6 +2590,13 @@ final class Extensions: NSObject, ObservableObject {
     /// that, through the flag, the list clicked in, before its row or pin
     /// had done anything. With a window per profile, every click.
     @Published var menuOwner: ObjectIdentifier?
+    /// SwiftUI can dismiss a second, hidden copy during a view update.
+    /// An unchanged owner must not publish another update to that view.
+    func dismissMenu(key: ObjectIdentifier, live: Bool) {
+        let next = PuzzleList.closed(owner: menuOwner, key: key, live: live)
+        if next != menuOwner { menuOwner = next }
+    }
+
     /// Whether a list is open, in any window; set on, the window in front's.
     var menuOpen: Bool {
         get { menuOwner != nil }
@@ -3476,7 +3483,7 @@ private struct ExtensionButtons: View {
                 // This window's list, from the copy in sight only: closing,
                 // it lets go of the flag only if the list was its own.
                 .popover(isPresented: Binding(get: { PuzzleList.open(owner: extensions.menuOwner, key: key, live: live) },
-                                              set: { if !$0 { extensions.menuOwner = PuzzleList.closed(owner: extensions.menuOwner, key: key, live: live) } }),
+                                              set: { if !$0 { extensions.dismissMenu(key: key, live: live) } }),
                          hangingFrom: edge) {
                     ExtensionMenu(browser: browser, extensions: extensions)
                 }
