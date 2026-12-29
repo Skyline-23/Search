@@ -18,14 +18,14 @@ private struct WebKitData: WebsiteDataAccess {
 }
 
 @MainActor
-private struct DiskLibraries: LibraryFiles {
+struct DiskLibraries: LibraryFiles {
     func openHistory(_ file: String) -> History { History(file: file) }
     func openBookmarks(_ file: String) -> Bookmarks { Bookmarks(file: file) }
     func remove(_ file: String) { Disk.remove(Store.file(file)) }
 }
 
 @MainActor
-private struct DiskProfiles: ProfileStorage, SpaceStorage {
+struct DiskProfiles: ProfileStorage, SpaceStorage {
     func loadProfiles() -> [Profile] { Profiles.read() }
     func saveProfiles(_ profiles: [Profile]) { Profiles.persist(profiles) }
     func loadLayout() -> SpaceLayout { Spaces.layout() }

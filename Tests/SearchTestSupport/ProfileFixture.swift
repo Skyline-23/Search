@@ -3,10 +3,49 @@ import WebKit
 import XCTest
 @testable import Search
 
+@MainActor
+final class TestWebsiteStores {
+    private(set) var created = Set<UUID>()
+    private var allocated = Set<UUID>()
+
+    /// Use an exact identifier only for a profile just created by this test.
+    /// Never reuse (or remove) an arbitrary identifier from a saved row.
+    func reserve(_ id: UUID) { allocated.insert(id) }
+
+    func create(_ requested: UUID? = nil) -> WKWebsiteDataStore {
+        let id = requested.flatMap { allocated.contains($0) ? $0 : nil } ?? UUID()
+        created.insert(id)
+        return WKWebsiteDataStore(forIdentifier: id)
+    }
+}
+
+enum TestProfiles {
+    case memory
+    case files
+    case pages(TestWebsiteStores)
+
+    @MainActor
+    func make(settings: UserDefaults, deletion: (any ProfileDeleting)?) -> ProfileDirectory {
+        switch self {
+        case .memory:
+            return ProfileFixture([.first()], settings: settings).make(deletion: deletion)
+        case .pages(let stores):
+            return ProfileFixture([.first()], settings: settings, stores: stores).make(deletion: deletion)
+        case .files:
+            precondition(Store.testing)
+            let fixture = ProfileFixture([.first()], settings: settings)
+            return ProfileDirectory(websites: WebsiteStores(data: fixture),
+                                    libraries: ProfileLibraries(files: DiskLibraries()),
+                                    storage: DiskProfiles(), deletion: deletion ?? fixture)
+        }
+    }
+}
+
 /// Use real WebKit identities without opening the user's persistent stores.
 @MainActor
 final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, SpaceStorage, ProfileDeleting {
     let prefix = UUID().uuidString
+    private let stores: TestWebsiteStores?
     let personal: WKWebsiteDataStore
     var settings: UserDefaults
     var saved: [Space]
@@ -18,13 +57,14 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     var acceptsSave = true
 
     init(_ spaces: [Space], settings: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!,
-         personal: WKWebsiteDataStore? = nil) {
-        self.personal = personal ?? .nonPersistent()
+         personal: WKWebsiteDataStore? = nil, stores: TestWebsiteStores? = nil) {
+        self.stores = stores
+        self.personal = personal ?? stores?.create() ?? .nonPersistent()
         saved = spaces
         self.settings = settings
     }
 
-    func create(_ id: UUID) -> WKWebsiteDataStore { .nonPersistent() }
+    func create(_ id: UUID) -> WKWebsiteDataStore { stores?.create(id) ?? .nonPersistent() }
     func attach(_ store: WKWebsiteDataStore, profile: UUID) {}
     func isPersonal(_ id: UUID) -> Bool { personal.identifier == id }
     func wipe(_ store: WKWebsiteDataStore, id: UUID) { wiped.append(id) }
@@ -97,6 +137,7 @@ func benchmarkBookmarks(pageCount: Int) throws -> [Bookmark] {
 @MainActor
 final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
     weak var windows: Browsers?
+    var includeBackups = false
 
     func remove(_ id: UUID) {
         guard let windows else { return XCTFail("Profile removal lost its test registry") }
@@ -105,7 +146,9 @@ final class TestProfileDeletion: ProfileDeleting, ProfileCleanup {
 
     func discardPanels() { windows?.pageServices.panels.forgetKept() }
     func eraseSpace(_ id: UUID) {}
-    func eraseBackups(_ spaces: [UUID]) {}
+    func eraseBackups(_ spaces: [UUID]) {
+        if includeBackups { Backups.forget(spaces: spaces) }
+    }
     func eraseExtensions(_ profile: UUID) {}
     func forgetSignIns(_ profile: UUID) {}
     func eraseClosedTabs(_ profile: UUID) {}

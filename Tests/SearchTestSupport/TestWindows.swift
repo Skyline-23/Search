@@ -19,9 +19,10 @@ extension Browsers {
 @MainActor
 extension XCTestCase {
     func isolatedWindows(input: WindowInput? = nil, records: WindowRecords? = nil, folder: URL? = nil,
-                         configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
+                         profiles: TestProfiles = .memory, configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
         let deletion = TestProfileDeletion()
-        var app = isolatedApplication(in: folder, deletion: deletion)
+        if case .files = profiles { deletion.includeBackups = true }
+        var app = isolatedApplication(in: folder, deletion: deletion, profiles: profiles)
         configure(&app)
         let registry = Browsers.isolated(records: records, input: input, application: app)
         deletion.windows = registry
@@ -112,12 +113,13 @@ class WindowTestCase: XCTestCase {
         super.invokeTest()
     }
 
+    @MainActor var testProfiles: TestProfiles { .memory }
     @MainActor func configure(_ app: inout AppDependencies) {}
 
     @MainActor final var testWindows: Browsers {
         if let registry { return registry }
         TestWorld.enter()
-        let windows = isolatedWindows(folder: testFolder, configure: configure)
+        let windows = isolatedWindows(folder: testFolder, profiles: testProfiles, configure: configure)
         registry = windows
         return windows
     }
@@ -128,26 +130,47 @@ class WindowTestCase: XCTestCase {
     }
 }
 
-/// A nonpersistent WKWebsiteDataStore is intentionally treated as private
-/// by downloads. Use a unique store only for tests of normal browsing.
+/// File format and recovery tests use disk inside TestWorld. The
+/// profile files belong to this test for its lifetime.
+@MainActor
+class ProfileFileTestCase: WindowTestCase {
+    override var testProfiles: TestProfiles { .files }
+
+    override func setUp() async throws {
+        try await super.setUp()
+        let manager = FileManager.default
+        for name in ["profiles.json", "spaces.json"] {
+            let url = Store.file(name)
+            let previous = try? Data(contentsOf: url)
+            if previous != nil { try manager.removeItem(at: url) }
+            addTeardownBlock {
+                if let previous { try previous.write(to: url, options: .atomic) }
+                else if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+            }
+        }
+    }
+}
+
+/// Handoff, notifications and downloads all exclude private pages.
+/// Use a different normal website store for every test of those paths.
 @MainActor
 class StoredPageTestCase: WindowTestCase {
-    private let storeID = UUID()
-
-    override func configure(_ app: inout AppDependencies) {
-        app.directory = ProfileFixture([.first()], settings: app.defaults,
-                                       personal: WKWebsiteDataStore(forIdentifier: storeID)).make()
-    }
+    let stores = TestWebsiteStores()
+    override var testProfiles: TestProfiles { .pages(stores) }
 
     override func tearDown() async throws {
         registry = nil
         try await super.tearDown()
+        for id in stores.created { try await removeStore(id) }
+    }
+
+    private func removeStore(_ id: UUID) async throws {
         // Closing the last view returns before WebKit has retired its
         // network connection. Keep a bound and report any removal error.
         let deadline = ContinuousClock.now + .seconds(3)
         while true {
             do {
-                try await WKWebsiteDataStore.remove(forIdentifier: storeID)
+                try await WKWebsiteDataStore.remove(forIdentifier: id)
                 return
             } catch {
                 guard .now < deadline else { throw error }

@@ -7,7 +7,7 @@ import XCTest
 /// it is replaced, and one that doesn't read is set aside and the newest
 /// copy that does is brought back, never an empty list written over it.
 @MainActor
-final class DataLossTests: XCTestCase {
+final class DataLossTests: ProfileFileTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -105,16 +105,16 @@ final class DataLossTests: XCTestCase {
         // No list before it: the day's copy is then this one, whatever
         // another suite left today.
         try? files.removeItem(at: file)
-        Spaces.write([Space.first(), work, play])
+        testWindows.directory.replace([Space.first(), work, play])
         let more = Space(id: UUID(), name: "More", colour: 3)
-        Spaces.write([Space.first(), work, play, more])
+        testWindows.directory.replace([Space.first(), work, play, more])
         try Data("[{\"id\":".utf8).write(to: file)
-        let back = Spaces.read()
+        let back = testWindows.directory.allSpaces()
         XCTAssertEqual(back.map(\.id), [Space.firstID, work.id, play.id, more.id])
         // Without the latest copy, the day's.
         try? files.removeItem(at: Backups.folder.appendingPathComponent("latest"))
         try Data("[{\"id\":".utf8).write(to: file)
-        XCTAssertEqual(Spaces.read().map(\.id), [Space.firstID, work.id, play.id])
+        XCTAssertEqual(testWindows.directory.allSpaces().map(\.id), [Space.firstID, work.id, play.id])
     }
 
     /// A deleted space's tabs are set aside, not removed.
@@ -149,7 +149,7 @@ final class DataLossTests: XCTestCase {
     /// Clearing history, from History or from an extension, and signing out
     /// of everything: Backups/ goes whole, and with it the rows set aside.
     func testClearingHistoryOrSigningOutEmptiesBackups() throws {
-        let browser = Browser(record: WindowRecord())
+        let browser = testWindows.makeWindow(record: WindowRecord())
         for clear in [{ browser.clearHistory() }, { browser.clearHistory(in: Space.firstID) }, { browser.clearSites() }] {
             let space = UUID()
             Session.write(now: true, space: space, row(3))
@@ -167,16 +167,16 @@ final class DataLossTests: XCTestCase {
     /// A profile deleted: its spaces' copies and every copy of the shared
     /// files go; another space's stay.
     func testDeletingAProfileTakesItsBackups() throws {
-        let made = Profiles.shared.add(named: "Backed up")
-        let theirs = try XCTUnwrap(Spaces.read(profile: made.id).first?.id)
+        let made = testWindows.directory.profiles.add(named: "Backed up")
+        let theirs = try XCTUnwrap(testWindows.directory.spaces(of: made.id).first?.id)
         let other = UUID()
         for space in [theirs, other] {
             Session.write(now: true, space: space, row(3))
             Session.write(now: true, space: space, row(4))
         }
-        Spaces.write(Spaces.read())
-        Spaces.write(Spaces.read())
-        Profiles.shared.delete(made.id)
+        testWindows.directory.replace(testWindows.directory.allSpaces())
+        testWindows.directory.replace(testWindows.directory.allSpaces())
+        testWindows.directory.profiles.delete(made.id)
         Disk.drain()
         let left = (files.enumerator(atPath: Backups.folder.path)?.allObjects as? [String]) ?? []
         XCTAssertFalse(left.contains { $0.contains(theirs.uuidString) }, "\(left)")
