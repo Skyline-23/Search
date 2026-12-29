@@ -105,7 +105,7 @@ extension Browser {
                 add(tab.label, (tab.address ?? tab.pending)?.absoluteString)
             }
         } else {
-            for entry in Session.read(space: id).tabs where entry.pin == nil && !(entry.pinID.map(own.contains) ?? false) {
+            for entry in windows.sessions.read(id).tabs where entry.pin == nil && !(entry.pinID.map(own.contains) ?? false) {
                 add(entry.name ?? entry.title, entry.url)
             }
         }

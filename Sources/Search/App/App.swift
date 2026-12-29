@@ -70,7 +70,7 @@ struct SearchApp: App {
         // Settings › General › Start with a fresh window: the files are cut
         // down before any window reads its row from them.
         if Store.settings.bool(forKey: Preferences.freshKey) {
-            Shared.windows.startFresh(spaces: Spaces.read())
+            Shared.windows.startFresh(spaces: Spaces.read(), settings: Store.settings)
         }
     }
 

@@ -6,12 +6,12 @@ extension Browser {
     /// A space's row as saved: the session files' for the oldest window,
     /// this window's own record for any other.
     func readRow(_ space: UUID) -> Session.Shape {
-        usesFiles ? Session.read(space: space) : (record.rows[space.uuidString] ?? Session.Shape(tabs: [], active: 0))
+        usesFiles ? windows.sessions.read(space) : (record.rows[space.uuidString] ?? Session.Shape(tabs: [], active: 0))
     }
 
     func writeRow(_ space: UUID, _ shape: Session.Shape, now: Bool) {
         if usesFiles {
-            Session.write(now: now, space: space, shape)
+            windows.sessions.write(space, shape, now)
         } else {
             record.rows[space.uuidString] = shape
             if now { windows.save(now: true) } else { windows.saveSoon() }
@@ -60,7 +60,7 @@ extension Browser {
         let rows = allRows()
         usesFiles = true
         for space in spaces {
-            Session.write(now: true, space: space.id, rows[space.id.uuidString] ?? Session.Shape(tabs: [], active: 0))
+            windows.sessions.write(space.id, rows[space.id.uuidString] ?? Session.Shape(tabs: [], active: 0), true)
         }
         record.rows = [:]
     }

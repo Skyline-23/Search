@@ -92,7 +92,7 @@ extension Browser {
             if let kept = spaceMotion.beyond[step], !kept.live, kept.space.id == space.id {
                 found[step] = BeyondPage(space: space, profile: profile, row: kept.row, live: false)
             } else {
-                found[step] = BeyondPage(space: space, profile: profile, row: Self.drawnRow(space.id, profile: profile, prefs: prefs), live: false)
+                found[step] = BeyondPage(space: space, profile: profile, row: drawnRow(space.id, profile: profile), live: false)
             }
         }
         let changed = [-1, 1].contains { (spaceMotion.beyond[$0]?.drawn ?? []) != (found[$0]?.drawn ?? []) }
@@ -104,8 +104,8 @@ extension Browser {
     /// pins.json has them and its tabs as its session does, in the order
     /// the column draws them. Unlike loadRow nothing here is this window's:
     /// no tab is given to it, and nothing is matched up with its own pins.
-    static func drawnRow(_ space: UUID, profile: UUID, prefs: Preferences) -> Parked {
-        let saved = Session.read(space: space)
+    private func drawnRow(_ space: UUID, profile: UUID) -> Parked {
+        let saved = windows.sessions.read(space)
         var bySaved: [Int: Tab] = [:]
         var pins: [Tab] = []
         let showing = prefs.showsSharedPins

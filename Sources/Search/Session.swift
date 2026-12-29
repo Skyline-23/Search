@@ -89,30 +89,6 @@ enum Session {
         let discardedTwins: Set<UUID>
     }
 
-    /// Settings › General › Start with a fresh window, at launch, before any
-    /// window reads its row: each space's file keeps what you said to keep,
-    /// as tabs that close themselves count it (see Closing.swift) — its
-    /// pins, their letters, names, homes, whole; the tabs in its groups,
-    /// with the groups (Arc's folders come in as groups, and a folder is
-    /// never last time's leftovers); and a tab you named — and nothing else.
-    /// A Split View pair stays only when both its pages do. No tab is marked
-    /// as in front, so the window opens on an empty tab beside the pins (see
-    /// Browser.restoreSession).
-    static func startFresh(spaces: [UUID], mirroring: Bool) -> [UUID: FreshRow] {
-        var rows: [UUID: FreshRow] = [:]
-        for space in spaces {
-            guard let shape = readIfPresent(space: space) else { continue }
-            let left = fresh(shape)
-            let discardedTwins = mirroring
-                ? Set(shape.tabs.compactMap(\.twinID)).subtracting(left.tabs.compactMap(\.twinID)) : []
-            rows[space] = FreshRow(hasUnpinnedTabs: left.tabs.contains { $0.pin == nil }, discardedTwins: discardedTwins)
-            if left.tabs.count != shape.tabs.count || shape.active >= 0 {
-                write(now: true, space: space, left)
-            }
-        }
-        return rows
-    }
-
     /// A row as a fresh start leaves it (see startFresh).
     static func fresh(_ shape: Shape, discardingTwins: Set<UUID> = []) -> Shape {
         let groups = shape.groups ?? []
@@ -125,7 +101,8 @@ enum Session {
             places[index] = tabs.count
             tabs.append(entry)
         }
-        let keptGroups = groups.filter { group in tabs.contains { $0.groupID == group.id } }
+        let remaining = Set(tabs.compactMap(\.groupID))
+        let keptGroups = groups.filter { remaining.contains($0.id) }
         let splits = shape.splits.compactMap { pair -> Split? in
             let moved = pair.tabs.compactMap { places[$0] }
             guard moved.count == pair.tabs.count else { return nil }
@@ -148,7 +125,7 @@ enum Session {
         readIfPresent(space: space) ?? Shape(tabs: [], active: 0)
     }
 
-    private static func readIfPresent(space: UUID) -> Shape? {
+    static func readIfPresent(space: UUID) -> Shape? {
         let file = file(space)
         guard let data = try? Data(contentsOf: file) else { return nil }
         guard let shape = try? JSONDecoder().decode(Shape.self, from: data) else {

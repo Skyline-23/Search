@@ -46,7 +46,7 @@ extension Browser {
             if usesFiles {
                 for (key, row) in record.rows {
                     guard let space = UUID(uuidString: key), spaces.contains(where: { $0.id == space }) else { continue }
-                    Session.write(now: true, space: space, row)
+                    windows.sessions.write(space, row, true)
                 }
                 self.record.rows = [:]
             }

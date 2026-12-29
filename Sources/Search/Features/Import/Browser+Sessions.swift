@@ -186,7 +186,7 @@ extension Browser {
         if let row = id == spaceID ? tabs : parked[id]?.tabs {
             return row.allSatisfy { $0.pin == nil && $0.isBlank && $0.pending == nil }
         }
-        return Session.read(space: id).tabs.allSatisfy { $0.pin == nil && ($0.url.isEmpty || $0.url == "about:blank") }
+        return windows.sessions.read(id).tabs.allSatisfy { $0.pin == nil && ($0.url.isEmpty || $0.url == "about:blank") }
     }
 
     /// Another browser's open tabs (see ImportSession.swift, and
@@ -370,7 +370,7 @@ extension Browser {
             return made.id
         }
         if files {
-            var saved = Session.read(space: space)
+            var saved = windows.sessions.read(space)
             var groups = saved.groups ?? []
             let new = fresh(saved.tabs.map(\.url))
             saved.tabs += new.map { page in
@@ -378,7 +378,7 @@ extension Browser {
                               name: page.item.name, groupID: group(page.folder, in: &groups))
             }
             saved.groups = groups
-            Session.write(now: true, space: space, saved)
+            windows.sessions.write(space, saved, true)
             return new.count
         }
         if space == spaceID {

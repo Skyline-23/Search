@@ -87,4 +87,76 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertFalse(another.pinless)
         XCTAssertEqual(reads, 1)
     }
+
+    func testClosingTheFileOwnerHandsItsFilesToTheSurvivingWindow() throws {
+        let suite = "handoff-\(UUID())"
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        var files: [UUID: Session.Shape] = [:]
+        var journal: [WindowRecord] = []
+        let records = WindowRecords(read: { journal }, write: { records, _ in journal = records })
+        let rows = SessionRows(readIfPresent: { files[$0] },
+                               write: { id, row, _ in files[id] = row })
+        var app = AppDependencies.live
+        app.launch = .init { _ in }
+        app.defaults = store
+        let windows = Browsers(records: records, sessions: rows) { app }
+        let first = windows.makeWindow(record: WindowRecord())
+        windows.register(first)
+        let other = windows.makeWindow(record: WindowRecord(space: first.spaceID))
+        windows.register(other)
+        defer { for browser in windows.all { windows.discard(browser) } }
+        XCTAssertTrue(first.usesFiles)
+        XCTAssertFalse(other.usesFiles)
+        let space = first.spaceID
+        let a = try XCTUnwrap(first.tabs.first)
+        let b = try XCTUnwrap(other.tabs.first)
+        a.restore(url: URL(string: "https://first.example/")!, title: "First")
+        b.restore(url: URL(string: "https://second.example/")!, title: "Second")
+        first.writeSession(now: true)
+        other.writeSession(now: true)
+        XCTAssertEqual(files[space]?.tabs.map(\.url), ["https://first.example/"])
+        XCTAssertEqual(journal.last?.rows[space.uuidString]?.tabs.map(\.url), ["https://second.example/"])
+
+        windows.discard(first)
+        XCTAssertTrue(other.usesFiles)
+        XCTAssertTrue(other.record.rows.isEmpty)
+        XCTAssertEqual(journal.map(\.id), [other.record.id])
+        XCTAssertEqual(files[space]?.tabs.map(\.url), ["https://second.example/"])
+    }
+
+    func testFreshLaunchUsesInjectedFilesBeforeConstructingWindows() throws {
+        let suite = "fresh-\(UUID())"
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        store.set(true, forKey: "tabs.mirror")
+        let space = Space(id: UUID(), name: "Fresh", colour: 1, profile: Profile.personalID)
+        let twin = UUID()
+        let loose = Session.Entry(url: "https://loose.test", title: "", twinID: twin)
+        let named = Session.Entry(url: "https://kept.test", title: "", name: "Kept")
+        var file = Session.Shape(tabs: [loose, named], active: 1)
+        let rows = SessionRows(readIfPresent: { $0 == space.id ? file : nil }, write: { id, value, now in
+            XCTAssertTrue(now)
+            XCTAssertEqual(space.id, id)
+            file = value
+        })
+        let first = WindowRecord(space: space.id)
+        var sibling = WindowRecord(space: space.id)
+        var copy = loose
+        copy.name = "Same tab, named in the second window"
+        sibling.rows[space.id.uuidString] = Session.Shape(tabs: [copy], active: 0)
+        var journal = [first, sibling]
+        let records = WindowRecords(read: { journal }, write: { value, now in
+            XCTAssertTrue(now)
+            journal = value
+        })
+        let windows = Browsers(records: records, sessions: rows) {
+            XCTFail("A fresh launch must finish before services and windows start")
+            return .live
+        }
+        windows.startFresh(spaces: [space], settings: store)
+        XCTAssertEqual(file.tabs.map(\.url), [named.url])
+        XCTAssertEqual(file.active, -1)
+        XCTAssertEqual(journal.map(\.id), [first.id])
+    }
 }

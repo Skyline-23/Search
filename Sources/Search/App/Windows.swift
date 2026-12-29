@@ -300,13 +300,16 @@ final class SceneSlot: WindowSlot {
 @MainActor
 final class Browsers {
     let records: WindowRecords
+    let sessions: SessionRows
     private let build: @MainActor () -> AppDependencies
     private(set) lazy var application = build()
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 
-    init(records: WindowRecords? = nil, application: @escaping @MainActor () -> AppDependencies) {
+    init(records: WindowRecords? = nil, sessions: SessionRows = .disk,
+         application: @escaping @MainActor () -> AppDependencies) {
         self.records = records ?? .disk
+        self.sessions = sessions
         build = application
     }
 
@@ -1174,53 +1177,12 @@ final class Browsers {
     /// Filter both stores before any window opens (see Session.startFresh).
     /// The oldest window of each profile owns its session files; its rows
     /// in windows.json only fill in missing files, never overwrite them.
-    func startFresh(spaces: [Space]) {
-        let settings = application.defaults
-        let sessions = Session.startFresh(spaces: spaces.map(\.id), mirroring: settings.bool(forKey: "tabs.mirror"))
+    func startFresh(spaces: [Space], settings: UserDefaults) {
+        let sessions = self.sessions.startFresh(spaces: spaces.map(\.id), mirroring: settings.bool(forKey: "tabs.mirror"))
         let records = read()
-        guard records.count > 1, let first = records.first else { return }
-        let profiles = Dictionary(spaces.map { ($0.id, $0.profileID) }, uniquingKeysWith: { first, _ in first })
-        let profilesWithKeptTabs = Set(spaces.filter { sessions[$0.id]?.hasUnpinnedTabs == true }.map(\.profileID))
-        let firstProfile = profiles[first.space] ?? Profile.personalID
-        var owners: [UUID: UUID] = [firstProfile: first.id]
-        var kept: Set<UUID> = profilesWithKeptTabs.contains(firstProfile) ? [first.id] : []
-        var filtered = [first]
-        for var record in records.dropFirst() {
-            let profile = profiles[record.space] ?? Profile.personalID
-            let ownsFiles = owners[profile] == nil
-            if ownsFiles { owners[profile] = record.id }
-            var rows: [String: Session.Shape] = [:]
-            for (key, row) in record.rows {
-                let file = UUID(uuidString: key).flatMap { sessions[$0] }
-                if ownsFiles, file != nil { continue }
-                rows[key] = Session.fresh(row, discardingTwins: file?.discardedTwins ?? [])
-            }
-            record.rows = rows
-            if (ownsFiles && profilesWithKeptTabs.contains(profile))
-                || rows.values.contains(where: { $0.tabs.contains { $0.pin == nil } }) {
-                kept.insert(record.id)
-            }
-            filtered.append(record)
-        }
-        let merging = settings.bool(forKey: "profiles.oneWindow")
-        var previousCount = 0
-        while kept.count > previousCount {
-            previousCount = kept.count
-            let retained = filtered.filter { kept.contains($0.id) }
-            // Keep the original file owner so a later window cannot take
-            // over its session. That owner can be tucked inside a different
-            // merged window, which needs to keep its visible profile too.
-            for record in retained {
-                let profile = profiles[record.space] ?? Profile.personalID
-                if let owner = owners[profile] { kept.insert(owner) }
-            }
-            if merging {
-                let merges = Set(retained.compactMap(\.merge))
-                for record in filtered where record.merge.map(merges.contains) == true { kept.insert(record.id) }
-            }
-        }
-        kept.insert(first.id)
-        let snapshot = filtered.filter { kept.contains($0.id) }
+        guard records.count > 1 else { return }
+        let snapshot = FreshWindows.retained(records, spaces: spaces, sessions: sessions,
+                                             merging: settings.bool(forKey: "profiles.oneWindow"))
         self.records.write(snapshot, true)
     }
 
