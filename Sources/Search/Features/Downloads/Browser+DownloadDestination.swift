@@ -211,8 +211,8 @@ extension Browser {
               downloadsFolder.standardizedFileURL == refused.standardizedFileURL else { return }
         if prefs.usesSpaces, space.downloads != nil {
             setSpaceDownloads(space.id, to: folder)
-        } else if Profiles.shared.profile(profileID).downloads != nil {
-            Profiles.shared.setDownloads(profileID, to: folder)
+        } else if profileStores.profiles.profile(profileID).downloads != nil {
+            profileStores.profiles.setDownloads(profileID, to: folder)
         } else {
             prefs.downloads = folder
         }

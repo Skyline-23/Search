@@ -1,0 +1,55 @@
+import WebKit
+
+/// These services coordinate multiple pages. Keep optional subsystems lazy
+/// so a window does not start notifications, script control or Contacts.
+@MainActor
+struct WebServices {
+    let shield: Shield
+    let portal: CaptivePortal
+    let icons: Favicons
+    let appearance: Dusk
+    let styles: SiteStyles
+    let scripts: UserScripts
+    let panels: () -> SidePanelPages
+    let notifications: () -> SiteNotifications
+    let contacts: () -> MeCard
+    let shortcuts: () -> ShortcutStore
+    let watchCapture: (WKWebView, WKFrameInfo) -> Void
+}
+
+@MainActor
+struct AutomationServices {
+    let bench: () -> Bench
+    let agents: () -> AgentControl
+}
+
+@MainActor
+struct WindowDependencies {
+    let shown: UUID
+    let profile: ProfileDependencies
+    let preferences: Preferences
+    let curtain: Curtain
+    let floater: Float
+    let fetches: Fetches
+    let web: WebServices
+    let automation: AutomationServices
+    let signIn: SignInServices
+    let otherDevices: (String) -> [Suggestion]
+    let launch: AppDependencies.FirstWindow
+}
+
+extension AppDependencies {
+    func window(for record: WindowRecord?) -> WindowDependencies {
+        let shown = record?.space ?? lastSpace()
+        return WindowDependencies(shown: shown, profile: profile(shown), preferences: preferences,
+                                  curtain: curtain, floater: floater, fetches: fetches, web: web,
+                                  automation: automation, signIn: signIn(), otherDevices: otherDevices, launch: launch)
+    }
+}
+
+extension Browser {
+    convenience init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
+        self.init(record: record, websitePopup: websitePopup, privateWindow: privateWindow,
+                  dependencies: AppDependencies.live.window(for: record))
+    }
+}

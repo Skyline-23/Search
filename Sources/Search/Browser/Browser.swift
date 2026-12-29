@@ -173,7 +173,11 @@ final class Browser: NSObject, ObservableObject {
 
     /// Everything there is to set. Held here so the whole window redraws when
     /// one of them changes.
-    let prefs = Shared.prefs
+    let prefs: Preferences
+    let profileStores: ProfileDependencies
+    let webServices: WebServices
+    let automation: AutomationServices
+    let otherDevices: (String) -> [Suggestion]
     let linkStatus = LinkStatus()
 
     /// The first-launch walk-through, over everything. Also from the menu.
@@ -380,9 +384,9 @@ final class Browser: NSObject, ObservableObject {
 
     // MARK: - taking things off pages
 
-    let curtain = Shared.curtain
+    let curtain: Curtain
 
-    let floater = Shared.floater
+    let floater: Float
     /// True while the pointer is picking things to hide.
     @Published var veiling = false
     /// The tab doing the picking, which is not always the one in front.
@@ -576,7 +580,7 @@ final class Browser: NSObject, ObservableObject {
     /// The last link opened behind its page (see noteLink), for that line.
     var openedBehindLast: Tab.ID?
     /// Downloads while they happen (see Fetching.swift).
-    let fetches = Shared.fetches
+    let fetches: Fetches
 
     /// Where and when the pointer last went down in this window, in the
     /// top-left points SwiftUI's frames are in (ContentView.watchKeys): where
@@ -869,227 +873,37 @@ final class Browser: NSObject, ObservableObject {
     var twinsJoined = false
     var twinsDue = false
     /// The first browser does what is done once for the app.
-    private static var booted = false
-
-    /// The first window: yesterday's tabs, from the session files.
+    /// The first window restores the previous session from disk.
     override convenience init() { self.init(record: nil) }
 
-    /// `record`: another window's, from windows.json or ⇧⌘T, or a new
-    /// window's, empty.
-    init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false, signIn: SignInServices) {
-        self.signIn = signIn
+    init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false,
+         dependencies: WindowDependencies) {
         self.privateWindow = privateWindow
         self.websitePopup = websitePopup
-        // The profile of the space the window shows: the one it was in, or
-        // the space the app was last in, for the first window.
-        let shown = record?.space ?? Store.settings.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID
-        let profile = Spaces.profile(of: shown)
-        profileID = profile
-        let loaded = Spaces.read(profile: profile)
+        prefs = dependencies.preferences
+        fetches = dependencies.fetches
+        curtain = dependencies.curtain
+        floater = dependencies.floater
+        webServices = dependencies.web
+        automation = dependencies.automation
+        signIn = dependencies.signIn
+        otherDevices = dependencies.otherDevices
+        let stores = dependencies.profile
+        profileStores = stores
+        profileID = stores.id
+        bookmarks = stores.bookmarks
+        let loaded = stores.spaces()
         spaces = loaded
-        bookmarks = Profiles.bookmarks(profile)
-        // With spaces off, the window is the profile's home: the session and
-        // the store that were there before spaces, wherever its dot has been
-        // moved to. With them on, the last space is chosen below.
-        spaceID = prefs.usesSpaces
-            ? loaded.first?.id ?? Space.firstID
-            : { let home = Profiles.shared.profile(profile).home
-                return loaded.contains { $0.id == home } ? home : loaded.first?.id ?? home }()
+        spaceID = WindowStart.space(in: loaded.map(\.id), usesSpaces: dependencies.preferences.usesSpaces,
+                                    home: stores.profiles.profile(stores.id).home)
         super.init()
-        let first = !Browser.booted
-        Browser.booted = true
-        // The session files of a profile are its oldest window's: the first
-        // window's, and a window of a profile no open window is in.
-        // A pop-up window never holds a profile's session files.
-        usesFiles = regularWindow && (record == nil || !Browsers.all.contains { $0.profileID == profile && $0.usesFiles && !$0.isPopup })
-        if first {
-            Spaces.seedHistories()
-            Shield.shared.enabled = prefs.shielded
-            Shield.shared.compile()
-            CaptivePortal.shared.setEnabled(prefs.detectsCaptivePortals)
-            CustomFilters.shared.start()
-            if #available(macOS 15.4, *) { Extensions.of(profileID).start(for: self) }
-            if prefs.bench {
-                Bench.shared.start(for: self)
-            } else if prefs.benchRefused {
-                announce("“Let a script drive Search” was turned on outside Settings, and stays off")
-            }
-            if prefs.agents {
-                AgentControl.shared.start()
-            } else if prefs.agentsRefused {
-                announce("“Let coding agents use Search” was turned on outside Settings, and stays off")
-            }
-            welcoming = !prefs.welcomed
-            newsShowing = WhatsNew.due(prefs: prefs, welcoming: welcoming)
-            // Once a day, quietly: is there a newer one?
-            Updater.shared.checkIfDue { [weak self] line in self?.announce(line) }
-            // With your other Macs, if that is on (see Sync.swift).
-            Sync.shared.start()
-            // With iCloud, if that is on instead (see ICloudSync.swift).
-            ICloudSync.shared.start()
-            // An icon that arrives is looked for again by every tab showing
-            // that site, in every window, not only the one that asked for it:
-            // each puts on its own page's, or its nearest neighbour's.
-            Favicons.shared.arrived = { site in
-                let lower = site.lowercased()
-                for browser in Browsers.all {
-                    for tab in browser.tabs + browser.parkedTabs {
-                        guard let tabHost = tab.address.flatMap(Favicons.site) else { continue }
-                        if tabHost == lower || tabHost == "www." + lower || lower == "www." + tabHost {
-                            tab.adoptIcon()
-                        }
-                    }
-                }
-            }
-            // What a deleted space left behind, if WebKit wouldn't let it go then.
-            Spaces.sweep()
-        }
-        // Asked to stay out of the way: it starts that way (see Fold.swift).
-        folded = prefs.sidebar && prefs.sideHides
-        // Otherwise as it was left: folded with ⌘S when the window was last
-        // open, it is folded again (idea 738). The first window's line is
-        // the first in windows.json; another's, or a new one's, is its record.
-        if !folded, !websitePopup {
-            folded = (record ?? Browsers.read().first)?.folded == true
-        }
-        // Pins left out as they were, the same way (see Pinless.swift).
-        // Set before its rows are read, so a pin in front there is left
-        // for a tab the window shows (see the end of init).
-        if !websitePopup, !privateWindow {
-            pinless = (record ?? Browsers.read().first)?.pinless == true
-        }
-
-        // The History menu lists the last few places: a change to those is
-        // passed on to the menu, from the history of whichever space is on
-        // screen (see recentMenu).
-        $spaceID
-            .removeDuplicates()
-            .map { Spaces.history(for: $0).recentChanges }
-            .switchToLatest()
-            .sink { [weak self] in self?.recentMenu.objectWillChange.send() }
-            .store(in: &bag)
-
-        prefs.$offersMessageCodes.removeDuplicates().dropFirst()
-            .filter { !$0 }
-            .sink { [weak self] _ in
-                self?.tabs.forEach { $0.built?.clearMessageCodeHint() }
-            }
-            .store(in: &bag)
-
-        // A page's passkeys for under its field, arriving while the caret
-        // is already there, or going with the page's request.
-        NotificationCenter.default.publisher(for: Passkeys.offeredChanged)
-            .sink { [weak self] note in
-                guard let self, let web = note.object as? WKWebView, let field, let tab = tab(for: web),
-                      tab.id == field.tab
-                else { return }
-                looked = nil
-                hang(from: tab, field.spot, passwords: field.passwords, name: field.name, code: field.code)
-            }
-            .store(in: &bag)
-
-        // So are the pins.
-        NotificationCenter.default.publisher(for: Pins.changed)
-            .sink { [weak self] note in
-                guard let self, !isPopup, (note.object as? Browser) !== self else { return }
-                if note.userInfo?["shared"] as? Bool == true {
-                    // Another profile's are nothing to this window.
-                    guard (note.userInfo?["profile"] as? UUID) == profileID else { return }
-                    return sharedPinsChanged()
-                }
-                guard let space = note.userInfo?["space"] as? UUID else { return }
-                pinsChanged(in: space)
-            }
-            .store(in: &bag)
-
-        // And, with Same tabs in every window, the open tabs (Twins.swift).
-        NotificationCenter.default.publisher(for: Twins.changed)
-            .sink { [weak self] note in
-                guard let self, (note.object as? Browser) !== self,
-                      let space = note.userInfo?["space"] as? UUID else { return }
-                twinsChanged(in: space)
-            }
-            .store(in: &bag)
-
-        // The spaces are every window's: one renamed, added or taken away in
-        // another window is so here too.
-        NotificationCenter.default.publisher(for: Spaces.changed)
-            .sink { [weak self] note in
-                guard let self, let all = note.object as? [Space] else { return }
-                if websitePopup {
-                    if !all.contains(where: { $0.id == self.spaceID }) { window?.close() }
-                    return
-                }
-                guard !isPopup else { return }
-                // This profile's alone, in the order the user arranged them.
-                let list = Spaces.read(profile: profileID)
-                guard list != spaces, !list.isEmpty, all.contains(where: { $0.id == list[0].id }) else { return }
-                spaces = list
-                // The private window's home gone: the profile's next one,
-                // its private tabs where they are.
-                if !list.contains(where: { $0.id == self.spaceID }) {
-                    if privateWindow { spaceID = homeSpaceID } else { enter(list[0].id) }
-                }
-            }
-            .store(in: &bag)
-
-        // Yesterday's tabs, or one empty one. Either way a web view is built
-        // now, which starts a content process while the window is still being
-        // drawn — so the first address you type navigates instead of waiting
-        // for WebKit to get up.
-        defer {
-            follow()
-            if !isPopup { watchForSleep() }
-            // Before the first frame: tabs whose time ran out while Search
-            // was quit are gone, rather than drawn and taken away a minute on.
-            if !isPopup { closeLeftAlone() }
-            // A pin in front of a window that leaves them out: a tab it
-            // shows instead, once the window is made (see Pinless.swift).
-            if hidesPins { DispatchQueue.main.async { [weak self] in self?.leaveHiddenPin() } }
-        }
-
-        if let record {
-            // Another window: the space it showed, and its own rows.
-            self.record = record
-            if prefs.usesSpaces || websitePopup, spaces.contains(where: { $0.id == record.space }) { spaceID = record.space }
-            // The first window of its profile this run: its rows, if it
-            // brought any (⇧⌘T, last launch's windows.json), are the
-            // profile's session files from now on; a new one reads them.
-            if usesFiles {
-                for (key, row) in record.rows {
-                    guard let space = UUID(uuidString: key), spaces.contains(where: { $0.id == space }) else { continue }
-                    Session.write(now: true, space: space, row)
-                }
-                self.record.rows = [:]
-            }
-        } else if prefs.usesSpaces, spaces.contains(where: { $0.id == shown }) {
-            // The space you were in, when there are spaces (see Spaces.swift).
-            spaceID = shown
-        }
-        if record == nil { Spaces.current = spaceID }
-        // A website pop-up holds only the page WebKit hands over: no pins,
-        // restored tabs or warm pages from other spaces.
-        guard !websitePopup, !privateWindow else { return }
-        if prefs.reusesSharedPins {
-            // The window's line is read only here, where the space on screen
-            // can't say who holds the shared pages: one with its own sign-ins.
-            if sharesPinPages(in: spaceID) {
-                sharedPinOwner = spaceID
-            } else if let owner = (record ?? Browsers.read().first)?.sharedPinOwner,
-                      spaces.contains(where: { $0.id == owner }), sharesPinPages(in: owner) {
-                sharedPinOwner = owner
-            }
-        }
-        restoreSession()
-        // The open tabs every window lists, a turn from now: by then a
-        // window made for an extension's pop-up is known to be one, and has
-        // none of them (see joinTwins).
-        if prefs.mirrorsTabs { DispatchQueue.main.async { [weak self] in self?.joinTwins() } }
-        // After the first frame, a space a turn: the other spaces' rows are
-        // only for a swipe to show beside this one, and made here, every tab
-        // of every space was made before the window could draw (see
-        // preloadSpaces).
-        if prefs.usesSpaces { Links.onceShown { [weak self] in self?.preloadSpaces(gradually: true) } }
+        // A pop-up never owns a session file. Among ordinary windows it
+        // belongs to the oldest one in the profile.
+        usesFiles = regularWindow && (record == nil || !Browsers.all.contains {
+            $0.profileID == stores.id && $0.usesFiles && !$0.isPopup
+        })
+        dependencies.launch.open(self)
+        startWindow(record: record, shown: dependencies.shown)
     }
 
     /// The window the floating video's return button last brought forward,

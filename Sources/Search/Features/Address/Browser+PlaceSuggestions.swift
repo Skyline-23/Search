@@ -41,7 +41,7 @@ extension Browser {
         // Tabs open on your other devices (Sync with iCloud), as Safari
         // shows iCloud Tabs: under your own places, a page here already
         // being the same row.
-        for page in ICloudSync.shared.offers(for: typed) where seen.insert(History.identity(for: page.url)).inserted {
+        for page in otherDevices(typed) where seen.insert(History.identity(for: page.url)).inserted {
             list.append(page)
         }
         // Last in the list, and only when what was typed cannot be a place.

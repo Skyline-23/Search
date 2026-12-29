@@ -572,7 +572,7 @@ extension Browser {
 
     /// The profile's own folder, or Settings' (Personal's).
     var profileDownloads: URL {
-        Profiles.shared.profile(profileID).downloads.map { URL(fileURLWithPath: $0) } ?? prefs.downloads
+        profileStores.profiles.profile(profileID).downloads.map { URL(fileURLWithPath: $0) } ?? prefs.downloads
     }
 
     /// ⌃1–⌃9, and the menu on the space's dot. With profiles in one window,
@@ -1321,7 +1321,7 @@ extension Browser {
     /// It is identified by its id, not the first list position, because the
     /// spaces can be reordered; one gone from the list falls to the first.
     var homeSpaceID: UUID {
-        let home = Profiles.shared.profile(profileID).home
+        let home = profileStores.profiles.profile(profileID).home
         return spaces.contains { $0.id == home } ? home : spaces.first?.id ?? home
     }
 
@@ -1350,7 +1350,7 @@ extension Browser {
             // A space from before the sign-in choice has a store of its own:
             // said so now, for it to keep it as the home.
             if spaces[at].sharesSignIns == nil { spaces[at].sharesSignIns = false }
-            Profiles.shared.rehome(profileID, to: next)
+            profileStores.profiles.rehome(profileID, to: next)
         }
         spaces.removeAll { $0.id == id }
         Spaces.write(spaces, profile: profileID)

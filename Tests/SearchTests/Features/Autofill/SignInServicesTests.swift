@@ -4,6 +4,12 @@ import XCTest
 @testable import Search
 
 extension Browser {
+    convenience init(record: WindowRecord?, signIn: SignInServices) {
+        var app = AppDependencies.live
+        app.signIn = { signIn }
+        self.init(record: record, dependencies: app.window(for: record))
+    }
+
     convenience init(testAppleLink link: AppleLink) {
         let apple = ApplePasswords(makeLink: { link })
         self.init(record: WindowRecord(), signIn: SignInServices(

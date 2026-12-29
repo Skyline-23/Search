@@ -255,7 +255,7 @@ extension Browser: WKNavigationDelegate {
             let host = curtain.host(of: url)
             tab.arm(hiding: curtain.css(on: host), to: url)
             // And the blocker, on or off for where it is going.
-            Shield.shared.tune(tab.contentController ?? webView.configuration.userContentController, for: host)
+            webServices.shield.tune(tab.contentController ?? webView.configuration.userContentController, for: host)
             // The frames that were told about the last page's darkening go
             // with it.
             tab.duskFrames.removeAll()

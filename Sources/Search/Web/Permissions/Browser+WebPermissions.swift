@@ -34,7 +34,7 @@ extension Browser {
             self.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
         }, drop: { decisionHandler(.deny) }) { return }
         // An extension capturing, however it went about it: the pill says so.
-        if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(webView, frame: frame) }
+        webServices.watchCapture(webView, frame)
         let asker = frame.securityOrigin
         let host: String
         let site: String
@@ -278,8 +278,8 @@ extension Browser {
             guard let self else { return decisionHandler(false) }
             guard revision == CaptureChoices.revision(for: "capture.\(site)|notifications") else { return decisionHandler(false) }
             guard !permissionBusy else { return decisionHandler(false) }
-            decide = { decision in
-                if decision == .grant { SiteNotifications.shared.authorize() }
+            decide = { [webServices] decision in
+                if decision == .grant { webServices.notifications().authorize() }
                 decisionHandler(decision == .grant)
             }
             decideTab = tab

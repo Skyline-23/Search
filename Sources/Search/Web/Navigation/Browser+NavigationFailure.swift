@@ -26,7 +26,7 @@ extension Browser {
         (webView as? PageView)?.documentIn = true
         // Its icon now, if it names one, rather than once its last picture
         // is in: asked again then (didFinish), for a page that didn't.
-        if let tab = anyTab(for: webView) { Favicons.shared.fetch(for: tab, early: true) }
+        if let tab = anyTab(for: webView) { webServices.icons.fetch(for: tab, early: true) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -64,7 +64,7 @@ extension Browser {
         // The icon is asked for whether or not the tab is showing one: it may
         // be turned on a moment later, and a tab that then has to wait for a
         // fetch looks broken.
-        Favicons.shared.fetch(for: tab)
+        webServices.icons.fetch(for: tab)
         guard !tab.shy, !tab.bench else { return }
         history(of: tab).record(url, title: tab.title)
         // An address you typed that sent you to another site — twitter.com
@@ -109,7 +109,7 @@ extension Browser {
         // answered with a certificate that isn't the site's): worth one look
         // at whether the Wi-Fi wants a sign-in (CaptivePortal; nothing when off).
         if nsError.domain == NSURLErrorDomain, CaptivePortal.looksLikeGateway(code) {
-            CaptivePortal.shared.checkNow()
+            webServices.portal.checkNow()
         }
         // A page that never arrived: the tab says where it was going, as
         // WebKit's error has it (idea 1080), before the failure goes up.

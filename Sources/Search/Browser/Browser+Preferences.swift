@@ -106,8 +106,8 @@ extension Browser {
             .dropFirst()
             .sink { [weak self] on in
                 guard let self else { return }
-                Shield.shared.enabled = on
-                Shield.shared.apply()
+                webServices.shield.enabled = on
+                webServices.shield.apply()
                 announce(on ? "Ads and trackers blocked" : "Blocking off — reload to see the difference")
             }
             .store(in: &bag)
@@ -134,10 +134,10 @@ extension Browser {
             .sink { [weak self] on in
                 guard let self else { return }
                 if on {
-                    Bench.shared.start(for: self)
-                    announce(Bench.shared.running ? "Scripts can drive Search — see ./bench" : "The bench couldn't open")
+                    automation.bench().start(for: self)
+                    announce(automation.bench().running ? "Scripts can drive Search — see ./bench" : "The bench couldn't open")
                 } else {
-                    Bench.shared.stop()
+                    automation.bench().stop()
                     announce("The bench is closed")
                 }
             }
@@ -146,8 +146,8 @@ extension Browser {
         prefs.$agents
             .dropFirst()
             .removeDuplicates()
-            .sink { on in
-                if on { AgentControl.shared.start() } else { AgentControl.shared.stop() }
+            .sink { [automation] on in
+                if on { automation.agents().start() } else { automation.agents().stop() }
             }
             .store(in: &bag)
 
@@ -162,11 +162,11 @@ extension Browser {
                     tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
                     tab.built?.evaluateInSearch(FormRelay.contacts(on || prefs.fillsCards))
                 }
-                if on { Task { await MeCard.shared.reload() } }
+                if on { Task { [webServices] in await webServices.contacts().reload() } }
             }
             .store(in: &bag)
         // Your card read ahead, so the first box you click has it.
-        if prefs.fillsContacts { Task { await MeCard.shared.reload() } }
+        if prefs.fillsContacts { Task { [webServices] in await webServices.contacts().reload() } }
         // Cards and addresses saved in Search: every tab's next page, and
         // the flags of the pages up now (a page loaded before it was on
         // finds card boxes once reloaded).
@@ -239,12 +239,12 @@ extension Browser {
             .store(in: &bag)
 
         // A site's own style (see SiteStyles.swift), written or switched off.
-        SiteStyles.shared.changed
+        webServices.styles.changed
             .sink { [weak self] host in self?.restyle(host) }
             .store(in: &bag)
 
         // Your own page scripts (UserScripts.swift): toggled or reloaded.
-        UserScripts.shared.changed
+        webServices.scripts.changed
             .sink { [weak self] in
                 guard let self else { return }
                 for tab in tabs + parkedTabs {
@@ -255,7 +255,7 @@ extension Browser {
 
         // Dark pages (see Dusk.swift), turned on or off, paused, or switched
         // for a site: every tab's next page, and the page each is showing now.
-        Dusk.shared.$revision
+        webServices.appearance.$revision
             .dropFirst()
             .sink { [weak self] _ in
                 // Published before it is set; the pages read the set one.
@@ -263,7 +263,7 @@ extension Browser {
             }
             .store(in: &bag)
         // A page darkened or let go: the View menu's line says which.
-        Dusk.shared.objectWillChange
+        webServices.appearance.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &bag)
 
@@ -349,7 +349,7 @@ extension Browser {
     }
 
     private func relook() {
-        Favicons.shared.relook(tabs.filter { !$0.asleep })
+        webServices.icons.relook(tabs.filter { !$0.asleep })
         // Dark pages are only ever put into a page while Search is dark: a
         // change of look takes them in, or lets them go.
         redusk()

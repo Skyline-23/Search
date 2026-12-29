@@ -11,7 +11,7 @@ extension Browser {
     /// The same for a given tab: the site card's, which in Split View can be
     /// the page beside the one with the keys.
     func canDusk(_ tab: Tab?) -> Bool {
-        prefs.darkensPages && !Dusk.shared.paused && Dusk.frameIsDark
+        prefs.darkensPages && !webServices.appearance.paused && Dusk.frameIsDark
             && Dusk.host(of: tab?.pageAddress) != nil
     }
 
@@ -26,9 +26,9 @@ extension Browser {
     func dusk(_ on: Bool, _ tab: Tab) {
         guard let host = Dusk.host(of: tab.pageAddress) else { return }
         if tab.shy {
-            tab.built?.evaluateInSearch(Dusk.shared.forced(for: host, on))
+            tab.built?.evaluateInSearch(webServices.appearance.forced(for: host, on))
         } else {
-            Dusk.shared.choose(on, for: host, native: tab.duskNative)
+            webServices.appearance.choose(on, for: host, native: tab.duskNative)
         }
     }
 
@@ -36,8 +36,8 @@ extension Browser {
     /// quits. For showing someone a site the way they see it.
     func pauseDusk() {
         guard prefs.darkensPages else { return }
-        Dusk.shared.pause(!Dusk.shared.paused)
-        announce(Dusk.shared.paused ? "Pages as their sites made them, until ⌥⇧⌘D" : "Light pages darkened again")
+        webServices.appearance.pause(!webServices.appearance.paused)
+        announce(webServices.appearance.paused ? "Pages as their sites made them, until ⌥⇧⌘D" : "Light pages darkened again")
     }
 
     /// The darkening as it now stands, into every tab's next page and the
@@ -48,7 +48,7 @@ extension Browser {
             tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
             guard let web = tab.built else { continue }
             let host = Dusk.host(of: tab.pageAddress)
-            if Dusk.shared.unsure(host) {
+            if webServices.appearance.unsure(host) {
                 // ⇧⌘D taken back on a site dark by itself: the choice is
                 // forgotten, so the site is "unsure" again, and duskLook
                 // passes a darkened tab by. Let go here, or it stayed dark
@@ -59,7 +59,7 @@ extension Browser {
                     duskLook(tab)
                 }
             } else {
-                web.evaluateInSearch(Dusk.shared.update(for: host))
+                web.evaluateInSearch(webServices.appearance.update(for: host))
             }
         }
     }
@@ -80,17 +80,17 @@ extension Browser {
     /// to be; at once if there is nothing to look at.
     func duskLook(_ tab: Tab, then: (() -> Void)? = nil) {
         guard let web = tab.built, let url = web.url, let host = Dusk.host(of: url),
-              Dusk.shared.unsure(host), !tab.dusked else { then?(); return }
+              webServices.appearance.unsure(host), !tab.dusked else { then?(); return }
         Dusk.look(at: web) { [weak self, weak tab] dark in
             MainActor.assumeIsolated {
-                guard let self, let tab, let dark, tab.built === web, web.url == url, Dusk.shared.unsure(host) else {
+                guard let self, let tab, let dark, tab.built === web, web.url == url, self.webServices.appearance.unsure(host) else {
                     then?()
                     return
                 }
                 tab.duskNative = dark
                 // A private tab remembers nothing, not even this.
-                if !tab.shy { Dusk.shared.saw(host, dark: dark) }
-                guard !dark, let script = Dusk.shared.script(for: host, light: true) else { then?(); return }
+                if !tab.shy { self.webServices.appearance.saw(host, dark: dark) }
+                guard !dark, let script = self.webServices.appearance.script(for: host, light: true) else { then?(); return }
                 web.evaluateInSearch(script) { _ in then?() }
                 tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
             }

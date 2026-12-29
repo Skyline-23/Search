@@ -32,12 +32,12 @@ extension Browser {
         var profileFor: [String: UUID] = ["Default": profileID]
         for folder in others.sorted() {
             let name = named[folder] ?? folder
-            if let same = Profiles.shared.list.first(where: { $0.id != profileID && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+            if let same = profileStores.profiles.list.first(where: { $0.id != profileID && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
                 profileFor[folder] = same.id
             } else {
                 let home = sidebar.spaces.first { $0.profile == folder }
                     .map { Space(id: UUID(), name: $0.name, colour: 0, icon: $0.symbol, sharesSignIns: true) }
-                profileFor[folder] = Profiles.shared.add(named: name, home: home).id
+                profileFor[folder] = profileStores.profiles.add(named: name, home: home).id
                 // Its first space, made with it, is a space this brought in.
                 if home != nil { made += 1 }
             }
@@ -60,11 +60,11 @@ extension Browser {
             }
             if all.count != Spaces.read().count {
                 Spaces.write(all)
-                spaces = Spaces.read(profile: profileID)
+                spaces = profileStores.spaces()
             }
         } else if let arc = sidebar.spaces.first, let profile = profileFor[arc.profile], profile != profileID {
             // A lone space of another Arc profile: that profile's first space.
-            targets = [(Profiles.shared.profile(profile).home, arc, profile)]
+            targets = [(profileStores.profiles.profile(profile).home, arc, profile)]
         } else {
             targets = [(spaceID, sidebar.spaces.first, profileID)]
             // The one space there is takes the Arc space's name and look,
@@ -292,7 +292,7 @@ extension Browser {
             let icons = source.icons(profile: profile, for: urls)
             guard !icons.isEmpty else { return }
             Task { @MainActor in
-                for (host, data) in icons { await Favicons.shared.adopt(data, for: host) }
+                for (host, data) in icons { await self.webServices.icons.adopt(data, for: host) }
                 // The ones made before the icons arrived, now that they are here.
                 for tab in self.tabs + self.parkedTabs where tab.icon == nil { tab.adoptIcon() }
                 self.objectWillChange.send()

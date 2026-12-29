@@ -25,16 +25,3 @@ protocol PasskeySuggestions {
 }
 
 extension Passkeys: PasskeySuggestions {}
-
-extension Browser {
-    /// Use the same coordinator as the page's WebAuthn relay and the same
-    /// Apple connection as the one resumed at launch.
-    convenience init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
-        let services = SignInServices(
-            passwords: .init(accounts: Vault.kept(matching:wide:), ask: Vault.FillProof.ask,
-                             login: Vault.login, touch: Vault.touch),
-            apple: Store.testing ? StandInLink.connection() : .shared, passkeys: Passkeys.shared
-        )
-        self.init(record: record, websitePopup: websitePopup, privateWindow: privateWindow, signIn: services)
-    }
-}

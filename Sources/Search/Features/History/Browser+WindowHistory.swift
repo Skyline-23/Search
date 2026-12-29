@@ -3,12 +3,12 @@ import WebKit
 extension Browser {
     /// The space on screen's: its profile's (see Profiles.swift), or its own
     /// when it is signed out of the others (see Spaces.history).
-    var history: History { Spaces.history(for: spaceID) }
+    var history: History { profileStores.history(spaceID) }
 
     /// Where a tab's visits go: the history of the space whose store it
     /// uses, wherever the tab is now, a parked space's or a pin's included.
     func history(of tab: Tab) -> History {
-        Spaces.owner(of: tab.store).map(Spaces.history(for:)) ?? Profiles.history(profileID)
+        profileStores.history(of: tab.store)
     }
 
     // MARK: - what is kept, and getting rid of it
@@ -84,7 +84,7 @@ extension Browser {
     /// in every space. Clearing it signs you out of everything, which is
     /// the point.
     func clearSites(then done: @escaping () -> Void = {}) {
-        SidePanelPages.shared.forgetKept()
+        webServices.panels().forgetKept()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
@@ -138,11 +138,11 @@ extension Browser {
         if span == .custom {
             guard let cutoff, cutoff <= now else { return }
         }
-        SidePanelPages.shared.forgetKept()
-        let all = Spaces.read(profile: profileID).map(\.id)
+        webServices.panels().forgetKept()
+        let all = profileStores.spaces().map(\.id)
         let forgotten: [UUID]
         if let space {
-            Spaces.history(for: space).forget(since: cutoff)
+            profileStores.history(space).forget(since: cutoff)
             // The spaces that write to that history: it alone, or the ones signed in together.
             forgotten = Spaces.ownsStore(space) ? [space] : all.filter { !Spaces.ownsStore($0) }
         } else {
@@ -171,7 +171,7 @@ extension Browser {
             // The sites' icons are a list of where you have been, too, and so
             // are the searches learned from sites visited (SiteSearch.swift).
             // Every space shares them, so they go whichever history does.
-            Favicons.shared.forgetAll()
+            webServices.icons.forgetAll()
             SiteSearch.forget()
             Shared.forgetDownloadAddresses(of: profileID)
             // The copies Backups keeps of every row of tabs are where you have

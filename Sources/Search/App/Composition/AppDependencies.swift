@@ -1,0 +1,101 @@
+import WebKit
+
+/// Production wiring lives here. Construct the long-lived connections once,
+/// resolve a profile for each window and create fresh window state for it.
+/// A test can construct a separate graph without resetting the running app.
+@MainActor
+struct AppDependencies {
+    let preferences: Preferences
+    let curtain: Curtain
+    let floater: Float
+    let fetches: Fetches
+    let web: WebServices
+    let automation: AutomationServices
+    var signIn: () -> SignInServices
+    let profile: (UUID) -> ProfileDependencies
+    let lastSpace: () -> UUID
+    let otherDevices: (String) -> [Suggestion]
+    let launch: FirstWindow
+
+    static let live = AppDependencies(
+        preferences: Shared.prefs, curtain: Shared.curtain, floater: Shared.floater, fetches: Shared.fetches,
+        web: WebServices(shield: .shared, portal: .shared, icons: .shared, appearance: .shared,
+                         styles: .shared, scripts: .shared, panels: { .shared }, notifications: { .shared },
+                         contacts: { .shared }, shortcuts: { .shared }, watchCapture: { web, frame in
+                             if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(web, frame: frame) }
+                         }),
+        automation: AutomationServices(bench: { .shared }, agents: { .shared }),
+        signIn: productionSignIn,
+        profile: { ProfileDependencies.live(for: Spaces.profile(of: $0)) },
+        lastSpace: { Store.settings.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID },
+        otherDevices: { ICloudSync.shared.offers(for: $0) },
+        launch: FirstWindow(start: startServices)
+    )
+
+    private static func productionSignIn() -> SignInServices {
+        SignInServices(
+            passwords: .init(accounts: Vault.kept(matching:wide:), ask: Vault.FillProof.ask,
+                             login: Vault.login, touch: Vault.touch),
+            apple: Store.testing ? StandInLink.connection() : .shared, passkeys: Passkeys.shared
+        )
+    }
+
+    /// The oldest window starts the process services. Mark it started first
+    /// since launching a service can itself cause another window to open.
+    @MainActor
+    final class FirstWindow {
+        private var start: ((Browser) -> Void)?
+
+        init(start: @escaping (Browser) -> Void) { self.start = start }
+
+        func open(_ window: Browser) {
+            let action = start
+            start = nil
+            action?(window)
+        }
+    }
+
+    private static func startServices(_ window: Browser) {
+        let prefs = window.prefs
+        Spaces.seedHistories()
+        window.webServices.shield.enabled = prefs.shielded
+        window.webServices.shield.compile()
+        window.webServices.portal.setEnabled(prefs.detectsCaptivePortals)
+        CustomFilters.shared.start()
+        if #available(macOS 15.4, *) { Extensions.of(window.profileID).start(for: window) }
+        if prefs.bench {
+            window.automation.bench().start(for: window)
+        } else if prefs.benchRefused {
+            window.announce("“Let a script drive Search” was turned on outside Settings, and stays off")
+        }
+        if prefs.agents {
+            window.automation.agents().start()
+        } else if prefs.agentsRefused {
+            window.announce("“Let coding agents use Search” was turned on outside Settings, and stays off")
+        }
+        window.welcoming = !prefs.welcomed
+        window.newsShowing = WhatsNew.due(prefs: prefs, welcoming: window.welcoming)
+        // Once a day, quietly: is there a newer one?
+        Updater.shared.checkIfDue { [weak window] line in window?.announce(line) }
+        // With your other Macs, if that is on (see Sync.swift).
+        Sync.shared.start()
+        // With iCloud, if that is on instead (see ICloudSync.swift).
+        ICloudSync.shared.start()
+        // An icon that arrives is looked for again by every tab showing
+        // that site, in every window, not only the one that asked for it:
+        // each puts on its own page's, or its nearest neighbour's.
+        window.webServices.icons.arrived = { site in
+            let lower = site.lowercased()
+            for browser in Browsers.all {
+                for tab in browser.tabs + browser.parkedTabs {
+                    guard let tabHost = tab.address.flatMap(Favicons.site) else { continue }
+                    if tabHost == lower || tabHost == "www." + lower || lower == "www." + tabHost {
+                        tab.adoptIcon()
+                    }
+                }
+            }
+        }
+        // What a deleted space left behind, if WebKit wouldn't let it go then.
+        Spaces.sweep()
+    }
+}

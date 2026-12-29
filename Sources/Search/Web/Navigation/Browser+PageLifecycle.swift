@@ -103,16 +103,16 @@ extension Browser {
         tab.didCommit()
         // A page arriving while the sign-in bar is up: the sign-in page itself,
         // or the first page after it. One look, a moment later (CaptivePortal).
-        CaptivePortal.shared.learn(from: webView.url, in: tab.id)
-        if CaptivePortal.shared.portalURL != nil { CaptivePortal.shared.checkSoon() }
+        webServices.portal.learn(from: webView.url, in: tab.id)
+        if webServices.portal.portalURL != nil { webServices.portal.checkSoon() }
         // Dark pages: a view that has drawn before, now on a site not
         // measured yet (a link followed from a results page), is held unseen
         // again until its first frame has been looked at, as a new view is.
         // Left showing, a light page stayed white until it had finished
         // loading, half a second and more. No darkening came into this
         // document, so it isn't darkened.
-        if Dusk.shared.unsure(Dusk.host(of: webView.url)), let page = webView as? PageView, !page.unpainted {
-            if tab.dusked { tab.dusked = false; Dusk.shared.heard() }
+        if webServices.appearance.unsure(Dusk.host(of: webView.url)), let page = webView as? PageView, !page.unpainted {
+            if tab.dusked { tab.dusked = false; webServices.appearance.heard() }
             page.holdForFirstFrame()
         }
         // A new document has a picker of its own, asleep: pointing ends with

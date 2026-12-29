@@ -51,7 +51,7 @@ extension Browser {
         DispatchQueue.global(qos: .utility).async {
             let icons = source.icons(profile: profile, for: urls)
             Task { @MainActor in
-                for (host, data) in icons { await Favicons.shared.adopt(data, for: host) }
+                for (host, data) in icons { await self.webServices.icons.adopt(data, for: host) }
                 self.objectWillChange.send()
             }
         }
@@ -124,7 +124,7 @@ extension Browser {
             DispatchQueue.main.async {
                 // The profile's history, the one its first space shares,
                 // whichever space is on screen: not a signed-out space's own.
-                let history = Profiles.history(self.profileID)
+                let history = self.profileStores.mainHistory()
                 for place in places {
                     history.take(place.url, title: place.title, count: place.count, last: place.last)
                 }
@@ -170,7 +170,7 @@ extension Browser {
     /// file being chosen.
     private func confirmReplacing(_ incoming: Int, _ current: Int, dropped: Int) -> Bool {
         func count(_ n: Int) -> String { n == 1 ? "1 bookmark" : "\(n.formatted()) bookmarks" }
-        let profiles = Profiles.shared
+        let profiles = profileStores.profiles
         let alert = NSAlert()
         alert.messageText = profiles.several
             ? "Replace the \(count(current)) in \(profiles.profile(profileID).name) with the \(count(incoming)) in the file?"
@@ -262,7 +262,7 @@ extension Browser {
             if !found.places.isEmpty {
                 fileImport?.message = "Adding history…"
                 // The profile's, as takePlaces: not a signed-out space's own.
-                let history = Profiles.history(profileID)
+                let history = profileStores.mainHistory()
                 fileImport?.completed = 0
                 fileImport?.total = found.places.count
                 for batch in stride(from: 0, to: found.places.count, by: 200) {
