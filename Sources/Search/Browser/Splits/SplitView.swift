@@ -7,6 +7,7 @@ import SwiftUI
 /// stage says the pages are.
 struct SplitStage: View {
     @ObservedObject var browser: Browser
+    @ObservedObject var drag: TabDrag
     /// Told when the page of a space on its way in is to be drawn
     /// (Browser.aheadDrawn), along with its address and New Tab field.
     @ObservedObject var aheadDrawn: SwipeSide
@@ -19,7 +20,6 @@ struct SplitStage: View {
     /// told with the rest of the chrome, in the same pass (see
     /// ContentView.immersing), never on the stage's own.
     var immersed: Tab.ID? = nil
-    @ObservedObject private var drag = TabDrag.shared
     /// Where each page on screen is, as the stage last said.
     @State private var frames: [Tab.ID: CGRect] = [:]
     /// The page under the pointer, with two up.

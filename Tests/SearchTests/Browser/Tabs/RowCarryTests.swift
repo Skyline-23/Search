@@ -126,13 +126,13 @@ final class RowCarryTests: XCTestCase {
         let scroll = try XCTUnwrap(scrollView(in: content), "thirty rows scroll")
         let frame = scroll.convert(scroll.bounds, to: nil)
         let start = point(y: 14, in: window)
-        defer { EdgeScroll.testHand = nil }
-        EdgeScroll.testHand = (window, start)
+        defer { registry.tabDrag.scroll.testHand = nil }
+        registry.tabDrag.scroll.testHand = (window, start)
         try await send(.leftMouseDown, at: start, in: window)
         var y = start.y
         while y > frame.minY + 6 {
             y = max(frame.minY + 6, y - 8)
-            EdgeScroll.testHand = (window, NSPoint(x: start.x, y: y))
+            registry.tabDrag.scroll.testHand = (window, NSPoint(x: start.x, y: y))
             try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: y), in: window)
         }
         // Held until the column has gone all the way down.
@@ -204,8 +204,8 @@ final class RowCarryTests: XCTestCase {
         windows.append(window)
         try await settle()
         let inside = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        TabDrag.testPointer = inside
-        defer { TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = inside
+        defer { registry.tabDrag.testPointer = nil }
         let y = Metrics.strip / 2
         // The last of five, each about 150 wide after the lights.
         let grab: CGFloat = 800
@@ -213,26 +213,26 @@ final class RowCarryTests: XCTestCase {
         for x in stride(from: grab + 3, through: grab + 90, by: 3) {
             try await send(.leftMouseDragged, at: NSPoint(x: x, y: y), in: window)
         }
-        XCTAssertFalse(TabLift.shared.carrying, "still on the row")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "still on the row")
         try shoot(window.contentView, shots, "past-the-end")
         try await send(.leftMouseDragged, at: NSPoint(x: grab + 90, y: -40), in: window)
-        XCTAssertTrue(TabLift.shared.carrying, "off the row")
+        XCTAssertTrue(registry.tabDrag.lift.carrying, "off the row")
         XCTAssertTrue(floating, "on screen")
-        let before = try XCTUnwrap(TabLift.shared.content?.window).frame.origin
-        TabDrag.testPointer = NSPoint(x: inside.x + 30, y: inside.y - 20)
+        let before = try XCTUnwrap(registry.tabDrag.lift.content?.window).frame.origin
+        registry.tabDrag.testPointer = NSPoint(x: inside.x + 30, y: inside.y - 20)
         try await send(.leftMouseDragged, at: NSPoint(x: grab + 92, y: -40), in: window)
-        let after = try XCTUnwrap(TabLift.shared.content?.window).frame.origin
+        let after = try XCTUnwrap(registry.tabDrag.lift.content?.window).frame.origin
         XCTAssertEqual(after.x - before.x, 30, "with the pointer")
         XCTAssertEqual(after.y - before.y, -20, "with the pointer")
-        TabDrag.testPointer = inside
+        registry.tabDrag.testPointer = inside
         try await settle()
-        try shoot(TabLift.shared.content, shots, "lifted")
+        try shoot(registry.tabDrag.lift.content, shots, "lifted")
         try await send(.leftMouseDragged, at: NSPoint(x: grab + 90, y: y), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "back on the row")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "back on the row")
         try await send(.leftMouseDragged, at: NSPoint(x: grab + 90, y: -40), in: window)
         try await send(.leftMouseUp, at: NSPoint(x: grab + 90, y: -40), in: window)
         try await settle()
-        XCTAssertFalse(TabLift.shared.carrying, "put down with the button")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "put down with the button")
         XCTAssertFalse(floating, "off the screen")
     }
 
@@ -243,7 +243,7 @@ final class RowCarryTests: XCTestCase {
     func testTheFloatingTabGoesWhenItsTabCloses() async throws {
         let browser = makeBrowser()
         let window = try await liftOffTheTopRow(browser)
-        let held = try XCTUnwrap(browser.tabs.first { $0.id == TabLift.shared.shown })
+        let held = try XCTUnwrap(browser.tabs.first { $0.id == registry.tabDrag.lift.shown })
         browser.closeTab(held)
         try await settle()
         try await send(.leftMouseUp, at: NSPoint(x: 400, y: -40), in: window)
@@ -254,7 +254,7 @@ final class RowCarryTests: XCTestCase {
     func testTheFloatingTabGoesWhenItsRowBecomesAPairsRightHalf() async throws {
         let browser = makeBrowser()
         let window = try await liftOffTheTopRow(browser)
-        let held = try XCTUnwrap(browser.tabs.first { $0.id == TabLift.shared.shown })
+        let held = try XCTUnwrap(browser.tabs.first { $0.id == registry.tabDrag.lift.shown })
         let other = try XCTUnwrap(browser.tabs.first { $0.id != held.id })
         browser.pair(held, with: other, onLeft: false)
         try await settle()
@@ -275,13 +275,13 @@ final class RowCarryTests: XCTestCase {
         try await settle()
         // The pair 30–86: its second half from 58.
         let y: CGFloat = 72
-        TabDrag.testPointer = NSPoint(x: window.frame.minX + 70, y: window.frame.minY + point(y: y, in: window).y)
-        defer { TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.minX + 70, y: window.frame.minY + point(y: y, in: window).y)
+        defer { registry.tabDrag.testPointer = nil }
         try await send(.leftMouseDown, at: point(y: y, in: window), in: window)
         for x in stride(from: CGFloat(73), through: browser.prefs.columnWidth + 30, by: 3) {
             try await send(.leftMouseDragged, at: NSPoint(x: x, y: point(y: y, in: window).y), in: window)
         }
-        XCTAssertEqual(TabLift.shared.shown, t[2].id)
+        XCTAssertEqual(registry.tabDrag.lift.shown, t[2].id)
         // Back in the column before letting go: let go out there, it would
         // leave for a window of its own.
         try await send(.leftMouseDragged, at: point(y: y, in: window), in: window)
@@ -297,16 +297,16 @@ final class RowCarryTests: XCTestCase {
         browser.window = window
         try await settle()
         let inside = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        TabDrag.testPointer = inside
-        defer { TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = inside
+        defer { registry.tabDrag.testPointer = nil }
         let y = Metrics.strip / 2
         try await send(.leftMouseDown, at: NSPoint(x: 800, y: y), in: window)
         try await send(.leftMouseDragged, at: NSPoint(x: 808, y: y), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "still in the window")
-        TabDrag.testPointer = NSPoint(x: window.frame.maxX + 100, y: inside.y)
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "still in the window")
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.maxX + 100, y: inside.y)
         try await send(.leftMouseDragged, at: NSPoint(x: 816, y: y), in: window)
-        XCTAssertTrue(TabLift.shared.carrying, "past its side")
-        TabDrag.testPointer = inside
+        XCTAssertTrue(registry.tabDrag.lift.carrying, "past its side")
+        registry.tabDrag.testPointer = inside
         try await send(.leftMouseUp, at: NSPoint(x: 816, y: y), in: window)
         try await settle()
     }
@@ -319,10 +319,10 @@ final class RowCarryTests: XCTestCase {
         let count = browser.tabs.count
         let window = try await liftOffTheTopRow(browser)
         browser.window = window
-        let carried = try XCTUnwrap(TabLift.shared.shown)
+        let carried = try XCTUnwrap(registry.tabDrag.lift.shown)
         // Let go over this window, not past its edge.
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        XCTAssertFalse(browser.isPastEdge(TabDrag.testPointer!))
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        XCTAssertFalse(browser.isPastEdge(registry.tabDrag.testPointer!))
         try await send(.leftMouseUp, at: NSPoint(x: 400, y: -40), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.count, count - 1, "gone from its row")
@@ -340,7 +340,7 @@ final class RowCarryTests: XCTestCase {
         let window = try await liftOffTheTopRow(browser)
         browser.window = window
         try await send(.leftMouseDragged, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "back on the row")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "back on the row")
         try await send(.leftMouseUp, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.count, count)
@@ -368,15 +368,15 @@ final class RowCarryTests: XCTestCase {
         defer { browser.unpin(pinned) }
         let window = try makeTopRow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        defer { TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        defer { registry.tabDrag.testPointer = nil }
         let x = Metrics.lights + (browser.prefs.usesSpaces ? SpaceDot.width + Metrics.tabGap : 0) + Metrics.pinWidth / 2
         try await send(.leftMouseDown, at: NSPoint(x: x, y: Metrics.strip / 2), in: window)
         for y in stride(from: Metrics.strip / 2 - 6, through: -40, by: -6) {
             try await send(.leftMouseDragged, at: NSPoint(x: x, y: y), in: window)
         }
-        XCTAssertEqual(CarryGuard.count, 1, "carried")
-        XCTAssertFalse(TabLift.shared.carrying)
+        XCTAssertEqual(registry.tabDrag.carries.count, 1, "carried")
+        XCTAssertFalse(registry.tabDrag.lift.carrying)
         try await send(.leftMouseUp, at: NSPoint(x: x, y: -40), in: window)
         try await settle()
     }
@@ -388,22 +388,22 @@ final class RowCarryTests: XCTestCase {
         browser.select(browser.tabs[0])
         let window = makeWindow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        defer { TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        defer { registry.tabDrag.testPointer = nil }
         let width = browser.prefs.columnWidth
         let y = point(y: 14, in: window).y
         try await send(.leftMouseDown, at: NSPoint(x: 70, y: y), in: window)
         try await send(.leftMouseDragged, at: NSPoint(x: 60, y: y), in: window)
         try await send(.leftMouseDragged, at: NSPoint(x: -1, y: y), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "just past the left edge")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "just past the left edge")
         try await send(.leftMouseDragged, at: NSPoint(x: -10, y: y), in: window)
-        XCTAssertTrue(TabLift.shared.carrying, "well past the left edge")
+        XCTAssertTrue(registry.tabDrag.lift.carrying, "well past the left edge")
         try await send(.leftMouseDragged, at: NSPoint(x: width + 1, y: y), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "just past the right edge")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "just past the right edge")
         try await send(.leftMouseDragged, at: NSPoint(x: width + 10, y: y), in: window)
-        XCTAssertTrue(TabLift.shared.carrying, "well past the right edge")
+        XCTAssertTrue(registry.tabDrag.lift.carrying, "well past the right edge")
         try await send(.leftMouseDragged, at: NSPoint(x: 70, y: y), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "back in the column")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "back in the column")
         try await send(.leftMouseUp, at: NSPoint(x: 70, y: y), in: window)
         try await settle()
     }
@@ -414,8 +414,8 @@ final class RowCarryTests: XCTestCase {
         let browser = makeBrowser()
         let count = browser.tabs.count
         let (window, y) = try await liftOutOfTheColumn(browser)
-        let carried = try XCTUnwrap(TabLift.shared.shown)
-        XCTAssertFalse(browser.isPastEdge(TabDrag.testPointer!), "over this window")
+        let carried = try XCTUnwrap(registry.tabDrag.lift.shown)
+        XCTAssertFalse(browser.isPastEdge(registry.tabDrag.testPointer!), "over this window")
         try await send(.leftMouseUp, at: NSPoint(x: browser.prefs.columnWidth + 60, y: y), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.count, count - 1, "gone from the column")
@@ -433,7 +433,7 @@ final class RowCarryTests: XCTestCase {
         let count = browser.tabs.count
         let (window, y) = try await liftOutOfTheColumn(browser)
         try await send(.leftMouseDragged, at: NSPoint(x: 70, y: y), in: window)
-        XCTAssertFalse(TabLift.shared.carrying, "back in the column")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "back in the column")
         try await send(.leftMouseUp, at: NSPoint(x: 70, y: y), in: window)
         try await settle()
         XCTAssertEqual(browser.tabs.count, count)
@@ -447,8 +447,8 @@ final class RowCarryTests: XCTestCase {
         let window = makeWindow(browser)
         browser.window = window
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        addTeardownBlock { @MainActor in TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        addTeardownBlock { @MainActor [registry] in registry.tabDrag.testPointer = nil }
         let y = point(y: 14, in: window).y
         try await send(.leftMouseDown, at: NSPoint(x: 70, y: y), in: window)
         for x in stride(from: CGFloat(76), through: browser.prefs.columnWidth + 60, by: 6) {
@@ -458,7 +458,7 @@ final class RowCarryTests: XCTestCase {
         return (window, y)
     }
 
-    private var floating: Bool { TabLift.shared.content?.window?.isVisible == true }
+    private var floating: Bool { registry.tabDrag.lift.content?.window?.isVisible == true }
 
     private func makeTopRow(_ browser: Browser) throws -> NSWindow {
         browser.prefs.sidebar = false
@@ -475,8 +475,8 @@ final class RowCarryTests: XCTestCase {
     private func liftOffTheTopRow(_ browser: Browser) async throws -> NSWindow {
         let window = try makeTopRow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        addTeardownBlock { @MainActor in TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        addTeardownBlock { @MainActor [registry] in registry.tabDrag.testPointer = nil }
         try await send(.leftMouseDown, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
         for y in stride(from: Metrics.strip / 2 - 6, through: -40, by: -6) {
             try await send(.leftMouseDragged, at: NSPoint(x: 400, y: y), in: window)
@@ -502,15 +502,15 @@ final class RowCarryTests: XCTestCase {
         window.orderFrontRegardless()
         windows.append(window)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        defer { TabDrag.testPointer = nil }
+        registry.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        defer { registry.tabDrag.testPointer = nil }
         let y = Metrics.strip / 2
         let grab: CGFloat = 350
         try await send(.leftMouseDown, at: NSPoint(x: grab, y: y), in: window)
         for x in stride(from: grab + 3, through: grab + 240, by: 3) {
             try await send(.leftMouseDragged, at: NSPoint(x: x, y: y), in: window)
         }
-        XCTAssertEqual(CarryGuard.count, 1, "carried")
+        XCTAssertEqual(registry.tabDrag.carries.count, 1, "carried")
         try await send(.leftMouseUp, at: NSPoint(x: grab + 240, y: y), in: window)
         try await settle()
         XCTAssertNotEqual(browser.tabs.map(\.id), order, "moved")

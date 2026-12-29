@@ -177,7 +177,7 @@ final class PullRequestStatusTests: XCTestCase {
             let column: Bool
 
             var body: some View {
-                SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages, width: column ? nil : width, height: 36,
+                SplitTabItem(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: browser.prefs, pages: pages, width: column ? nil : width, height: 36,
                              live: true, focusedID: pages[0].id, interactive: true, pill: pill,
                              hovered: hover ? pages[0].id : nil)
                     .environment(\.tabShortcutNumbers, held ? [pages[0].id: 1] : [:])

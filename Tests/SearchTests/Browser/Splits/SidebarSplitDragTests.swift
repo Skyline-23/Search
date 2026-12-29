@@ -30,7 +30,7 @@ final class SidebarSplitDragTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        TabDrag.testPointer = nil
+        registry.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -48,8 +48,8 @@ final class SidebarSplitDragTests: XCTestCase {
         try await carry(row: 2, toPage: 0.95, in: window)
         XCTAssertEqual(browser.activeID, t[0].id, "the page from before the press is back under the hand")
         try await rest()
-        XCTAssertEqual(TabDrag.shared.preview?.targetID, t[0].id, "the split is shown, with that page")
-        XCTAssertEqual(TabDrag.shared.preview?.side, .right)
+        XCTAssertEqual(registry.tabDrag.preview?.targetID, t[0].id, "the split is shown, with that page")
+        XCTAssertEqual(registry.tabDrag.preview?.side, .right)
         try await send(.leftMouseUp, at: pagePoint(0.95, in: window), in: window)
         try await settle()
         let pair = try XCTUnwrap(browser.split(for: t[2]), "a pair")
@@ -68,8 +68,8 @@ final class SidebarSplitDragTests: XCTestCase {
         try await carry(row: 2, toPage: 0.95, in: window)
         XCTAssertEqual(browser.activeID, t[0].id, "the page from before the press is back under the hand")
         try await rest()
-        XCTAssertEqual(TabDrag.shared.preview?.targetID, t[0].id, "shown with that page")
-        XCTAssertEqual(TabDrag.shared.preview?.side, .right)
+        XCTAssertEqual(registry.tabDrag.preview?.targetID, t[0].id, "shown with that page")
+        XCTAssertEqual(registry.tabDrag.preview?.side, .right)
         try await send(.leftMouseUp, at: pagePoint(0.95, in: window), in: window)
         try await settle()
         let split = try XCTUnwrap(browser.split(for: t[0]), "one split")
@@ -81,7 +81,7 @@ final class SidebarSplitDragTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(row: 2, toPage: 0.5, in: window)
         try await rest()
-        XCTAssertNil(TabDrag.shared.preview, "no split shown over the middle")
+        XCTAssertNil(registry.tabDrag.preview, "no split shown over the middle")
         try await send(.leftMouseUp, at: pagePoint(0.5, in: window), in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty, "no pair")
@@ -130,7 +130,7 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertEqual(units, 4, "fixture has all four original rows before picking one up")
         try await carry(row: 2, toPage: 0.5, in: window)
         try await rest()
-        XCTAssertTrue(TabLift.shared.carrying)
+        XCTAssertTrue(registry.tabDrag.lift.carrying)
         XCTAssertEqual(try XCTUnwrap(SideBar.window["units"]), units, "no stale loose-row ghost on the page")
         XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id), "still no reordering over the page")
         let start = rowPoint(2, in: window)
@@ -139,8 +139,8 @@ final class SidebarSplitDragTests: XCTestCase {
             x = max(start.x, x - 6)
             try await send(.leftMouseDragged, at: NSPoint(x: x, y: start.y), in: window)
         }
-        XCTAssertFalse(TabLift.shared.carrying, "back in the original window's sidebar")
-        XCTAssertNil(TabDrag.shared.preview, "the page hint is gone")
+        XCTAssertFalse(registry.tabDrag.lift.carrying, "back in the original window's sidebar")
+        XCTAssertNil(registry.tabDrag.preview, "the page hint is gone")
         for distance in stride(from: CGFloat(4), through: 40, by: 4) {
             try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: start.y - distance), in: window)
         }
@@ -155,7 +155,7 @@ final class SidebarSplitDragTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(row: 0, toPage: 0.95, in: window)
         try await rest()
-        XCTAssertNil(TabDrag.shared.preview, "nothing to split with: the press opened nothing")
+        XCTAssertNil(registry.tabDrag.preview, "nothing to split with: the press opened nothing")
         try await send(.leftMouseUp, at: pagePoint(0.95, in: window), in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty)
@@ -256,7 +256,7 @@ final class SidebarSplitDragTests: XCTestCase {
     }
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
-        TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        registry.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

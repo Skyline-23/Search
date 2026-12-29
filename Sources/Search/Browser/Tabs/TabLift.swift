@@ -8,14 +8,10 @@ import SwiftUI
 /// title.
 @MainActor
 final class TabLift {
-    static let shared = TabLift()
-
     private let model = Model()
     private var panel: Panel?
     /// The pointer's place on the tab, from the panel's top left corner.
     private static let hold = CGPoint(x: Panel.margin + 30, y: Panel.margin + 15)
-
-    private init() {}
 
     /// Under way, for the tests.
     var carrying: Bool { model.tab != nil }

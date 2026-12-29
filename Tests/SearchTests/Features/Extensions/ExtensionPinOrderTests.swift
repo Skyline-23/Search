@@ -101,7 +101,9 @@ final class ExtensionPinOrderTests: XCTestCase {
         XCTAssertEqual(model.ids, ["c", "a", "b"])
     }
 
+    @MainActor
     private final class Row: ObservableObject {
+        let carries = CarryGuard(input: nil)
         @Published var ids: [String]
         var pressed: [String] = []
         var steps: [String] = []
@@ -115,7 +117,7 @@ final class ExtensionPinOrderTests: XCTestCase {
             HStack(spacing: 2) {
                 ForEach(Array(model.ids.enumerated()), id: \.element) { index, id in
                     square(id)
-                        .modifier(PinCarried(index: index, cells: ExtensionSlot.cells(model.ids.count), button: button,
+                        .modifier(PinCarried(carries: model.carries, index: index, cells: ExtensionSlot.cells(model.ids.count), button: button,
                                              step: button ? nil : { model.steps.append(id) }) { to in
                             guard let from = model.ids.firstIndex(of: id) else { return }
                             model.ids.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)

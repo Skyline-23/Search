@@ -11,7 +11,6 @@ import AppKit
 /// the drop mark follows the rows as they go by.
 @MainActor
 final class EdgeScroll: NSObject {
-    static let shared = EdgeScroll()
 
     /// How near the edge it starts.
     static let zone: CGFloat = 44
@@ -54,7 +53,7 @@ final class EdgeScroll: NSObject {
     /// Picked up: the list under the hand, if it scrolls that way.
     func begin(vertical: Bool) {
         stop()
-        guard let (window, point) = Self.drag(), let content = window.contentView else { return }
+        guard let (window, point) = drag(), let content = window.contentView else { return }
         guard let scroll = Self.scrollView(at: point, in: content, vertical: vertical) else { return }
         self.window = window
         hand = point
@@ -65,8 +64,11 @@ final class EdgeScroll: NSObject {
             link.add(to: .main, forMode: .common)
             self.link = link
         } else {
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
-                MainActor.assumeIsolated { EdgeScroll.shared.tick(at: CACurrentMediaTime()) }
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+                MainActor.assumeIsolated {
+                    guard let self else { timer.invalidate(); return }
+                    self.tick(at: CACurrentMediaTime())
+                }
             }
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
@@ -78,14 +80,14 @@ final class EdgeScroll: NSObject {
     func follow(paused: Bool) {
         guard scroll != nil else { return }
         self.paused = paused
-        if let (window, point) = Self.drag(), window === self.window { hand = point }
+        if let (window, point) = drag(), window === self.window { hand = point }
     }
 
     /// A test's drag, sent straight to its window, is no event of the
     /// app's: where its hand is, in the window's space (TabDrag.testPointer).
-    static var testHand: (NSWindow, CGPoint)?
+    var testHand: (NSWindow, CGPoint)?
 
-    private static func drag() -> (NSWindow, CGPoint)? {
+    private func drag() -> (NSWindow, CGPoint)? {
         if Store.testing, let testHand { return testHand }
         guard let event = NSApp.currentEvent, let window = event.window,
               event.type == .leftMouseDragged || event.type == .leftMouseDown else { return nil }

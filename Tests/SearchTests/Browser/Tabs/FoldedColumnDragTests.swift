@@ -23,7 +23,7 @@ final class FoldedColumnDragTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        TabDrag.testPointer = nil
+        registry.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -43,8 +43,8 @@ final class FoldedColumnDragTests: XCTestCase {
             try await send(.leftMouseDragged, at: NSPoint(x: start.x, y: start.y - distance), in: window)
         }
         try await rest()
-        XCTAssertNil(TabDrag.shared.preview, "no split shown over the column")
-        XCTAssertNil(TabDrag.shared.over, "nor the page's edges")
+        XCTAssertNil(registry.tabDrag.preview, "no split shown over the column")
+        XCTAssertNil(registry.tabDrag.over, "nor the page's edges")
         try await send(.leftMouseUp, at: NSPoint(x: start.x, y: start.y - 28), in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty, "no pair")
@@ -124,7 +124,7 @@ final class FoldedColumnDragTests: XCTestCase {
     }
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
-        TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        registry.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

@@ -34,7 +34,7 @@ final class TabGroupDragOutTests: XCTestCase {
         for browser in browsers { browser.closeAll() }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
-        TabDrag.testPointer = nil
+        Shared.windows.tabDrag.testPointer = nil
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -216,7 +216,7 @@ final class TabGroupDragOutTests: XCTestCase {
         let ids = browser.tabs.map(\.id)
         let window = try makeTopRow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        Shared.windows.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let y = Metrics.strip / 2
         try await send(.leftMouseDown, at: NSPoint(x: 160, y: y), in: window)
         for x in stride(from: CGFloat(170), through: 950, by: 20) {
@@ -259,7 +259,7 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         let window = makeWindow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        Shared.windows.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         // Down the rows from their top: the heading 0–28, one 30–58, two
         // 60–88, then three, four, five and New tab; empty from about 190.
         let grab: CGFloat = 44
@@ -321,7 +321,7 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         let window = try makeTopRow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        Shared.windows.tabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let y = Metrics.strip / 2
         // The heading at about 100, one from 160 to 300, then two, three,
         // four, and five ending near 930, before the buttons.

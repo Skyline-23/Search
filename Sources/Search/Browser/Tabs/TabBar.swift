@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The only chrome there is. Titles, one of them in a grey pill, and the pill
@@ -536,11 +537,11 @@ struct TabBar: View {
                         SplitDropZone(browser: browser, tab: tab, kind: .strip)
                     }
                 }
-                .modifier(Carried(index: index, steps: steps, vertical: false,
+                .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: steps, vertical: false,
                                   space: "strip", onDropTab: { source, point in drop(source, at: point) },
                                   groupDestination: { source, point in destination(source, at: point) },
                                   loose: group == nil && tab.pin == nil ? looseFrames : nil,
-                                  outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
+                                  outside: { lifted in browser.dragOut(tab, at: browser.windows.tabDrag.pointer(in: browser), tearing: lifted) },
                                   browser: browser, tab: tab,
                                   holding: { carrying = $0 },
                                   placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
@@ -610,7 +611,7 @@ struct TabBar: View {
             let editingPair = pages.contains { browser.editingTab == $0.id }
             let pairedWidth = splitItemWidth(base: width, pages: pages.count)
             let displayedWidth = interactive && editingPair ? min(340, room) : pairedWidth
-            SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages,
+            SplitTabItem(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: browser.prefs, pages: pages,
                          width: displayedWidth, height: height,
                          live: activeID.map { pair.contains($0) } ?? false,
                          focusedID: activeID,
@@ -1355,7 +1356,7 @@ private struct TabPill: View, Equatable {
         // tap has to wait out the system's double-click delay before it can
         // conclude that a click was single — a preference, adjustable up to a
         // second. So each tab carries one click (see PinDouble).
-        .modifier(TabPress(enabled: !editing && !lettering && !browser.isPickedAmongOthers(tab), active: live,
+        .modifier(TabPress(drag: browser.windows.tabDrag, enabled: !editing && !lettering && !browser.isPickedAmongOthers(tab), active: live,
                            selected: $selectedOnPress, pressing: $pressed, again: { opened in
             // A pin's square only: another tab has no page to go home to.
             guard pinned,
@@ -1654,6 +1655,7 @@ private struct TabPill: View, Equatable {
 /// of three spaces, each frame, and the tab trailed behind the hand). The row
 /// only redraws when the tab actually changes place.
 struct Carried: ViewModifier {
+    let drag: TabDrag
     let index: Int
     /// Every place in the row, in its order now: each item's length and the
     /// gap after it. Not one length for all: a pair is two lines tall down
@@ -1727,7 +1729,7 @@ struct Carried: ViewModifier {
     /// True while the drag lasts, and put back by SwiftUI when it is called
     /// off as well as when it ends (see CarryGuard).
     @GestureState private var carrying = false
-    @State private var ticket = UUID()
+    @State private var ticket: AnyCancellable?
     /// Cancelled with Escape: put down until the hand lets go, not picked
     /// up again by its next move.
     @State private var escaped = false
@@ -1762,11 +1764,11 @@ struct Carried: ViewModifier {
                             start = Carried.leading(of: index, in: steps)
                             origin = place
                             overPage = false
-                            CarryGuard.open(ticket, escape: guided || cancelsOnEscape ? {
+                            ticket = drag.carries.interruptions(escapes: guided || cancelsOnEscape).sink { reason in
                                 callOff()
-                                escaped = true
-                            } : nil, end: callOff)
-                            EdgeScroll.shared.begin(vertical: vertical)
+                                if reason == .escape { escaped = true }
+                            }
+                            drag.scroll.begin(vertical: vertical)
                         }
                         // A loose row's carry pauses while the hand is over
                         // the page (#1733), not for the rest of the gesture.
@@ -1788,16 +1790,16 @@ struct Carried: ViewModifier {
                         }
                         var splitting = false
                         if let browser, let tab, browser.prefs.splitView {
-                            splitting = TabDrag.shared.update(browser: browser, tab: tab,
+                            splitting = drag.update(browser: browser, tab: tab,
                                                               translation: value.translation,
                                                               column: vertical && browser.prefs.dropsOntoTabs)
                         }
                         // After the update, which works out the half of a
                         // pair that was picked up.
                         lift(at: value.location)
-                        EdgeScroll.shared.follow(paused: crossed || overPage || lifted)
+                        drag.scroll.follow(paused: crossed || overPage || lifted)
                         if guided {
-                            placement?.preview(crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value.location)
+                            placement?.preview(crossed || lifted || (splitting && drag.merge.shown != nil) ? nil : value.location)
                             return
                         }
                         // Over another tab's middle, the split it would make
@@ -1810,7 +1812,7 @@ struct Carried: ViewModifier {
                         // middle left most of a drag with no preview at all.
                         // A split actually shown (over a tab, or over the
                         // page from the top row) still takes the drag.
-                        if splitting, TabMerge.shared.shown != nil || TabDrag.shared.preview != nil {
+                        if splitting, drag.merge.shown != nil || drag.preview != nil {
                             if (!overPage || place == nil), let showPlace { showPlace(index) }
                             return
                         }
@@ -1833,7 +1835,7 @@ struct Carried: ViewModifier {
                             // Across the top the hand's travel is counted
                             // outside the scroll: the rows it has gone by
                             // are added (EdgeScroll).
-                            let scrolled = vertical ? 0 : EdgeScroll.shared.shift
+                            let scrolled = vertical ? 0 : drag.scroll.shift
                             target = Carried.slot(at: start + travel + scrolled, carrying: index, in: steps)
                         }
                         if let showPlace {
@@ -1845,14 +1847,15 @@ struct Carried: ViewModifier {
                     }
                     .onEnded { value in
                         escaped = false
-                        EdgeScroll.shared.stop()
-                        TabLift.shared.put()
+                        drag.scroll.stop()
+                        drag.lift.put()
                         // Already put down (see callOff): a press that
                         // came after can't be where it was let go.
-                        guard CarryGuard.close(ticket) else { return }
+                        guard ticket != nil else { return }
+                        ticket = nil
                         defer { placement?.preview(nil) }
                         if let browser, let tab, browser.prefs.splitView {
-                            let finished = TabDrag.shared.finish(browser: browser, tab: tab)
+                            let finished = drag.finish(browser: browser, tab: tab)
                             let source = finished.source
                             // Let go over the pins, or out of them: theirs,
                             // before anything else here.
@@ -1925,21 +1928,21 @@ struct Carried: ViewModifier {
             }
             // Held over another tab's middle: the split it would make is
             // drawn on that row (see MergeHint).
-            .onReceive(TabMerge.shared.$shown) { shown in
+            .onReceive(drag.merge.$shown) { shown in
                 guard held || merging else { return }
-                let now = held && shown != nil && shown?.sourceID == (tab.flatMap { TabDrag.shared.source(of: $0)?.id } ?? tab?.id)
+                let now = held && shown != nil && shown?.sourceID == (tab.flatMap { drag.source(of: $0)?.id } ?? tab?.id)
                 if now != merging {
                     merging = now
                     if now { placement?.preview(nil) }
                 }
             }
-            .onReceive(TabDrag.shared.$cancelledID) { id in
+            .onReceive(drag.$cancelledID) { id in
                 guard let id, id == tab?.id, held else { return }
-                EdgeScroll.shared.stop()
-                CarryGuard.close(ticket)
+                drag.scroll.stop()
+                ticket = nil
                 escaped = true
-                TabLift.shared.put()
-                if let tab { TabDrag.shared.callOff(tab) }
+                drag.lift.put()
+                if let tab { drag.callOff(tab) }
                 _ = land?(nil)
                 placement?.preview(nil)
                 if reordered { move(from) }
@@ -2114,19 +2117,19 @@ struct Carried: ViewModifier {
     /// says it could.
     private func lift(at location: CGPoint) {
         guard let browser, let tab else { return }
-        let carried = TabDrag.shared.source(of: tab) ?? tab
+        let carried = drag.source(of: tab) ?? tab
         guard carried.pin == nil else { return }
         let slack: CGFloat = 8
-        let point = TabDrag.shared.pointer(in: browser)
+        let point = drag.pointer(in: browser)
         // The column's rows are measured from 10 inside its edges.
         let off = browser.isPastEdge(point) || (vertical
             ? location.x < -10 - slack || location.x > browser.prefs.columnWidth - 10 + slack
             : location.y < -slack || location.y > Metrics.strip + slack)
         if off != lifted { lifted = off }
         if off {
-            TabLift.shared.carry(carried, browser: browser, at: point)
+            drag.lift.carry(carried, browser: browser, at: point)
         } else {
-            TabLift.shared.put()
+            drag.lift.put()
         }
     }
 
@@ -2134,13 +2137,13 @@ struct Carried: ViewModifier {
     /// it is, nothing dropped across, the split it may have been showing
     /// let go of. After a real end, held is already false and this is nothing.
     private func callOff() {
-        CarryGuard.close(ticket)
+        ticket = nil
         escaped = false
         guard held else { return }
-        EdgeScroll.shared.stop()
+        drag.scroll.stop()
         holding?(false)
-        TabLift.shared.put()
-        if let browser, let tab, browser.prefs.splitView { TabDrag.shared.callOff(tab) }
+        drag.lift.put()
+        if let browser, let tab, browser.prefs.splitView { drag.callOff(tab) }
         _ = land?(nil)
         placement?.preview(nil)
         withAnimation(Motion.settle) {
@@ -2162,66 +2165,6 @@ extension EnvironmentValues {
     var rowCarrying: Bool {
         get { self[RowCarryingKey.self] }
         set { self[RowCarryingKey.self] = newValue }
-    }
-}
-
-/// A tab or pin carried by hand (Carried, PinCarried) that never hears the
-/// drag end (#846). SwiftUI calls a drag off, without a word to onEnded,
-/// when what is drawn in the carried view changes under the hand: a square
-/// whose page starts loading as the press that picks it up selects it (the
-/// ring in place of its icon, a second or so in), or whose icon arrives.
-/// The square kept its held state and stayed floating mid-drag, shadowed,
-/// the block it was over still showing where it would land. Each carry now
-/// ends twice over: when SwiftUI puts its @GestureState back, which it does
-/// on a call-off too, and, should even that not come, at the next press of
-/// the button anywhere in Search, which can't go down again before the
-/// carry it was holding is over. A row is carried the same way and guarded
-/// the same way.
-@MainActor
-enum CarryGuard {
-    private static var carries: [UUID: () -> Void] = [:]
-    private static var escapes: [UUID: () -> Void] = [:]
-    private static var monitor: Any?
-
-    /// Carries under way, for the tests.
-    static var count: Int { carries.count }
-
-    static func open(_ id: UUID, escape: (() -> Void)? = nil, end: @escaping () -> Void) {
-        carries[id] = end
-        escapes[id] = escape
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { event in
-            let consumed = MainActor.assumeIsolated {
-                if event.type == .leftMouseDown { CarryGuard.endAll() }
-                else if event.keyCode == 53, NSEvent.pressedMouseButtons & 1 != 0 || Store.testing,
-                        let escape = escapes.values.first { escape(); return true }
-                return false
-            }
-            return consumed ? nil : event
-        }
-    }
-
-    /// True when it was still open: not already ended here.
-    @discardableResult
-    static func close(_ id: UUID) -> Bool {
-        guard carries.removeValue(forKey: id) != nil else { return false }
-        escapes[id] = nil
-        if carries.isEmpty { stop() }
-        return true
-    }
-
-    /// Every carry still open, ended where it is.
-    static func endAll() {
-        let stale = carries.values
-        carries = [:]
-        escapes = [:]
-        stop()
-        for end in stale { end() }
-    }
-
-    private static func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
     }
 }
 
@@ -2759,6 +2702,7 @@ struct TabMenu: View {
 
 /// Observe the press without recognizing a hold that would take the row's drag.
 struct TabPress: ViewModifier {
+    let drag: TabDrag
     let enabled: Bool
     let active: Bool
     @Binding var selected: Bool
@@ -2783,12 +2727,6 @@ struct TabPress: ViewModifier {
     /// letting go wasn't moved at all.
     static let travel: CGFloat = 4
 
-    /// When the last press opened its tab, until the next press (or the
-    /// release, after a drag). A tab carried from it onto the page asks (see
-    /// TabDrag.begin): the page under the hand is then its own, with
-    /// nothing to split.
-    private(set) static var openedAt: TimeInterval?
-
     func body(content: Content) -> some View {
         _ = TabClick.watching
         return content.onLongPressGesture(minimumDuration: .infinity, maximumDistance: TabPress.travel, pressing: { down in
@@ -2798,7 +2736,7 @@ struct TabPress: ViewModifier {
                 // did stands until the release, so the release can't take
                 // it for a fresh click on the tab now on screen.
                 if NSEvent.pressedMouseButtons & 1 != 0 {
-                    TabPress.untilRelease { selected = false; TabPress.openedAt = nil }
+                    TabPress.untilRelease { selected = false; drag.openedAt = nil }
                     return
                 }
                 // The row's release handler must see which press selected it.
@@ -2810,8 +2748,8 @@ struct TabPress: ViewModifier {
             }
             // Whether the press before this one, a double-click's first,
             // opened the tab.
-            let opened = TabPress.openedAt.map { ProcessInfo.processInfo.systemUptime - $0 < NSEvent.doubleClickInterval } ?? false
-            TabPress.openedAt = nil
+            let opened = drag.openedAt.map { ProcessInfo.processInfo.systemUptime - $0 < NSEvent.doubleClickInterval } ?? false
+            drag.openedAt = nil
             // A press on the tab's cross closes it, and never brings it
             // forward first (#1783).
             guard enabled, TabClick.flags.intersection([.command, .control, .shift, .option]).isEmpty,
@@ -2823,7 +2761,7 @@ struct TabPress: ViewModifier {
             }
             selected = !active
             if selected {
-                TabPress.openedAt = ProcessInfo.processInfo.systemUptime
+                drag.openedAt = ProcessInfo.processInfo.systemUptime
                 act()
             }
         }, perform: {})

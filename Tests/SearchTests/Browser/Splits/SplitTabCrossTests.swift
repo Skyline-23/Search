@@ -33,7 +33,7 @@ final class SplitTabCrossTests: XCTestCase {
         let hovered: Search.Tab.ID?
 
         var body: some View {
-            SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages,
+            SplitTabItem(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: browser.prefs, pages: pages,
                          width: width, height: 36, live: true, focusedID: pages.first?.id,
                          interactive: true, pill: pill, hovered: hovered)
         }

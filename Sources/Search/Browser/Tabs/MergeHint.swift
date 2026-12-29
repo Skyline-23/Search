@@ -11,7 +11,7 @@ struct SidebarRowTarget: NSViewRepresentable {
     let close: () -> Void
 
     final class Row: MiddleClick.Catch, TabDropTarget {
-        weak var browser: Browser?
+        weak var browser: Browser? { didSet { followMove(from: oldValue) } }
         weak var tab: Tab?
         let kind = SplitDropZone.Kind.strip
     }
@@ -21,18 +21,16 @@ struct SidebarRowTarget: NSViewRepresentable {
     func updateNSView(_ view: Row, context: Context) {
         view.act = close
         if splitView {
-            if view.browser == nil { TabDrag.shared.register(view) }
             view.browser = browser
             view.tab = tab
         } else if view.browser != nil {
-            TabDrag.shared.unregister(view)
             view.browser = nil
             view.tab = nil
         }
     }
 
     static func dismantleNSView(_ view: Row, coordinator: ()) {
-        TabDrag.shared.unregister(view)
+        view.browser = nil
     }
 }
 
@@ -43,8 +41,8 @@ struct SidebarRowTarget: NSViewRepresentable {
 /// across the row moves that half with it, to the other side.
 struct MergeHint: View {
     @ObservedObject var browser: Browser
+    @ObservedObject var merge: TabMerge
     let tab: Tab
-    @ObservedObject private var merge = TabMerge.shared
     @Environment(\.greys) private var greys
 
     private var shown: TabMerge.Shown? {

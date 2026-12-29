@@ -232,7 +232,7 @@ final class SharedPinReuseTests: XCTestCase {
             typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
             unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, false)
         }
-        window.contentView = NSHostingView(rootView: SplitStage(browser: browser, aheadDrawn: browser.spaceMotion.aheadDrawn))
+        window.contentView = NSHostingView(rootView: SplitStage(browser: browser, drag: browser.windows.tabDrag, aheadDrawn: browser.spaceMotion.aheadDrawn))
         browser.window = window
         window.orderFrontRegardless()
         let home = try XCTUnwrap(URL(string: "https://shared-pin-reuse.invalid/home"))

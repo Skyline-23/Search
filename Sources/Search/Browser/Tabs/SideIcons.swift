@@ -521,7 +521,7 @@ struct IconTile: View {
         }
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .modifier(TabPress(enabled: interactive && !browser.isPickedAmongOthers(tab), active: live, selected: $selectedOnPress, pressing: $pressed) {
+        .modifier(TabPress(drag: browser.windows.tabDrag, enabled: interactive && !browser.isPickedAmongOthers(tab), active: live, selected: $selectedOnPress, pressing: $pressed) {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
@@ -701,6 +701,7 @@ private struct CornerSpeakerStyle: ButtonStyle {
 /// row is.
 struct IconPair: View {
     @ObservedObject var browser: Browser
+    @ObservedObject var separation: PairSeparation
     @ObservedObject var prefs: Preferences
     /// Its pages, in order. Each half watches its own.
     let pages: [Tab]
@@ -710,8 +711,6 @@ struct IconPair: View {
     let pill: Namespace.ID
 
     @Environment(\.greys) private var greys
-    /// Carried and about to come apart: the half that stays dims.
-    @ObservedObject private var separation = PairSeparation.shared
 
     private var focused: Tab.ID? { live ? (focusedID ?? browser.activeID) : nil }
     private var first: Tab.ID? { pages.first?.id }

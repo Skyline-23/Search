@@ -24,6 +24,7 @@ final class ColumnDragPaceTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        Shared.windows.tabDrag.testPointer = nil
         bag.removeAll()
         if let window { window.contentView = nil; window.close() }
         browser?.closeAll()
@@ -131,7 +132,7 @@ final class ColumnDragPaceTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in browser: Browser) throws {
         let window = try XCTUnwrap(browser.window)
-        TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

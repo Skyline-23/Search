@@ -105,13 +105,13 @@ struct RowPlacementGesture {
     init(browser: Browser, tab: Tab, shown: Binding<RowPlacement?>,
          resolve: @escaping (CGPoint) -> RowPlacement?) {
         preview = { point in
-            let outside = browser.isPastEdge(TabDrag.shared.pointer(in: browser))
+            let outside = browser.isPastEdge(browser.windows.tabDrag.pointer(in: browser))
             var next = outside ? nil : point.flatMap(resolve)
             if case .member? = next?.destination, tab.shy { next = nil }
             if next != shown.wrappedValue { shown.wrappedValue = next }
         }
         commit = {
-            guard let place = shown.wrappedValue, !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else { return }
+            guard let place = shown.wrappedValue, !browser.isPastEdge(browser.windows.tabDrag.pointer(in: browser)) else { return }
             withAnimation(Motion.settle) {
                 browser.placeTab(tab, at: place.destination)
             }

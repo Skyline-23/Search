@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// A view whose bounds the drag can ask for. A sidebar row already has
@@ -8,6 +9,16 @@ protocol TabDropTarget: NSView {
     var browser: Browser? { get }
     var tab: Tab? { get }
     var kind: SplitDropZone.Kind { get }
+}
+
+extension TabDropTarget {
+    /// SwiftUI can reuse a marker when moving a tab to a different
+    /// window. Keep one weak registration for the whole application.
+    func followMove(from previous: Browser?) {
+        guard previous?.windows !== browser?.windows else { return }
+        previous?.windows.tabDrag.unregister(self)
+        browser?.windows.tabDrag.register(self)
+    }
 }
 
 /// A tab's existing drag gesture asks these passive markers what is under the
@@ -24,7 +35,6 @@ struct SplitDropZone: NSViewRepresentable {
         view.browser = browser
         view.tab = tab
         view.kind = kind
-        TabDrag.shared.register(view)
         return view
     }
 
@@ -39,11 +49,11 @@ struct SplitDropZone: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: Marker, coordinator: ()) {
-        TabDrag.shared.unregister(view)
+        view.browser = nil
     }
 
     final class Marker: NSView, TabDropTarget {
-        weak var browser: Browser?
+        weak var browser: Browser? { didSet { followMove(from: oldValue) } }
         weak var tab: Tab?
         var kind: Kind = .strip
 
@@ -56,9 +66,7 @@ struct SplitDropZone: NSViewRepresentable {
 /// from TabDrag, so a split shown over a page redraws no pair in the row.
 @MainActor
 final class PairSeparation: ObservableObject {
-    static let shared = PairSeparation()
     @Published fileprivate(set) var leaving: Tab.ID?
-    private init() {}
 }
 
 /// A tab carried down the column and held over the middle of another tab:
@@ -69,7 +77,6 @@ final class PairSeparation: ObservableObject {
 /// hints watch it.
 @MainActor
 final class TabMerge: ObservableObject {
-    static let shared = TabMerge()
 
     struct Shown: Equatable {
         let browserID: ObjectIdentifier
@@ -79,7 +86,6 @@ final class TabMerge: ObservableObject {
     }
 
     @Published fileprivate(set) var shown: Shown?
-    private init() {}
 }
 
 /// Only the Stage observes `preview`; the browser's tab row stays still while
@@ -87,7 +93,23 @@ final class TabMerge: ObservableObject {
 /// the source window before it can become a target.
 @MainActor
 final class TabDrag: ObservableObject {
-    static let shared = TabDrag()
+    let pairHint = PairSeparation()
+    let merge = TabMerge()
+    let lift = TabLift()
+    let scroll = EdgeScroll()
+    let carries: CarryGuard
+    private let input: WindowInput?
+
+    init(input: WindowInput?) {
+        self.input = input
+        carries = CarryGuard(input: input)
+    }
+
+    /// When the last press opened its tab, until the next press (or the
+    /// release, after a drag). A tab carried from it onto the page asks (see
+    /// TabDrag.begin): the page under the hand is then its own, with
+    /// nothing to split.
+    var openedAt: TimeInterval?
 
     /// The side of a page a carried tab goes to: left or right of it, side
     /// by side, or above or below it, stacked (TabSplit.Edge).
@@ -146,7 +168,7 @@ final class TabDrag: ObservableObject {
     /// page, the one that was there before comes back, to split with, as it
     /// was before the press when tabs opened on letting go.
     private var putAway: Tab.ID?
-    private var escapeMonitor: Any?
+    private var escapeMonitor: AnyCancellable?
     /// The drag is down the column, where tabs can be dropped onto tabs.
     private var inColumn = false
 
@@ -241,8 +263,6 @@ final class TabDrag: ObservableObject {
     /// A look again once the pointer may have come to rest.
     private var recheck: DispatchWorkItem?
 
-    private init() {}
-
     func register(_ view: any TabDropTarget) {
         markers[ObjectIdentifier(view)] = WeakMarker(view)
     }
@@ -254,7 +274,7 @@ final class TabDrag: ObservableObject {
     /// `column`: carried down the column, where a tab held over the middle of
     /// another becomes a split with it (see TabMerge).
     func update(browser: Browser, tab: Tab, translation: CGSize, column: Bool = false) -> Bool {
-        guard browser.prefs.splitView else { return false }
+        guard browser.windows.tabDrag === self, browser.prefs.splitView else { return false }
         if sourceBrowser !== browser || gestureTab !== tab {
             let pointer = pointer(in: browser)
             let origin = NSPoint(x: pointer.x - translation.width, y: pointer.y + translation.height)
@@ -283,7 +303,6 @@ final class TabDrag: ObservableObject {
             target = .onto(onto.tab, onLeft: onto.onLeft)
             let wanted = TabMerge.Shown(browserID: ObjectIdentifier(browser), targetID: onto.tab.id,
                                         sourceID: sourceTab.id, onLeft: onto.onLeft)
-            let merge = TabMerge.shared
             if merge.shown == wanted { return true }
             // Already shown on this tab: the other half follows the hand at
             // once, with no wait.
@@ -306,7 +325,7 @@ final class TabDrag: ObservableObject {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             return true
         }
-        if TabMerge.shared.shown != nil { TabMerge.shared.shown = nil }
+        if merge.shown != nil { merge.shown = nil }
         let page = splittablePage(browser: browser, source: sourceTab, at: point)
         let now = page.map { page in
             Over(browserID: ObjectIdentifier(browser), targetID: page.id,
@@ -373,7 +392,7 @@ final class TabDrag: ObservableObject {
 
     private func showSeparation(_ shown: (leaving: Tab.ID, before: Tab.ID?)?) {
         separation = shown
-        if PairSeparation.shared.leaving != shown?.leaving { PairSeparation.shared.leaving = shown?.leaving }
+        if pairHint.leaving != shown?.leaving { pairHint.leaving = shown?.leaving }
     }
 
     private func settled(at point: NSPoint, for still: TimeInterval = TabDrag.still) -> Bool {
@@ -386,13 +405,14 @@ final class TabDrag: ObservableObject {
     }
 
     func finish(browser: Browser, tab: Tab) -> (source: Tab, drop: Drop, point: NSPoint) {
-        let source = sourceTab ?? tab
         let point = pointer(in: browser)
+        guard browser.windows.tabDrag === self else { return (tab, .cancelled, point) }
+        let source = sourceTab ?? tab
         var result: Drop
         if cancelledID == tab.id {
             result = .cancelled
         } else if sourceBrowser === browser && gestureTab === tab,
-                  let shown = TabMerge.shared.shown, shown.sourceID == source.id,
+                  let shown = merge.shown, shown.sourceID == source.id,
                   shown.browserID == ObjectIdentifier(browser),
                   let onto = browser.tabs.first(where: { $0.id == shown.targetID }) {
             // Onto a tab only where that was shown, on the side shown.
@@ -423,10 +443,10 @@ final class TabDrag: ObservableObject {
     /// A test's hand, in screen points: a window off every screen gets its
     /// events from the test, and the gesture hears them once AppKit's event
     /// is no longer current, so neither would say where the hand is.
-    static var testPointer: NSPoint?
+    var testPointer: NSPoint?
 
     func pointer(in browser: Browser) -> NSPoint {
-        if Store.testing, let point = TabDrag.testPointer { return point }
+        if Store.testing, let point = testPointer { return point }
         if let window = browser.window, let event = NSApp.currentEvent,
            event.window === window,
            event.type == .leftMouseDragged || event.type == .leftMouseUp {
@@ -445,7 +465,7 @@ final class TabDrag: ObservableObject {
         // still open. A press long ago, or one that opened nothing, leaves
         // the page as it is.
         let now = ProcessInfo.processInfo.systemUptime
-        if let opened = TabPress.openedAt, now - opened < TabDrag.pressed,
+        if let opened = openedAt, now - opened < TabDrag.pressed,
            let came = browser.cameFrom, came.at >= opened, let before = came.id,
            browser.visibleTabIDs.contains(tab.id), !browser.visibleTabIDs.contains(before),
            browser.tabs.contains(where: { $0.id == before }) {
@@ -455,11 +475,11 @@ final class TabDrag: ObservableObject {
         // taken away mid-drag never says it ended, and its monitor stayed
         // to eat the next Escape anywhere, one meant for a video's full
         // screen too, which then took two.
-        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, NSEvent.pressedMouseButtons & 1 != 0,
-                  let self, self.gestureTab != nil else { return event }
+        escapeMonitor = input?.publisher(matching: .keyDown).sink { [weak self] event in
+            guard event.value.keyCode == 53, NSEvent.pressedMouseButtons & 1 != 0,
+                  let self, self.gestureTab != nil else { return }
+            event.consume()
             self.cancel()
-            return nil
         }
     }
 
@@ -484,7 +504,7 @@ final class TabDrag: ObservableObject {
         cancelledID = gestureTab.id
         preview = nil
         over = nil
-        TabMerge.shared.shown = nil
+        merge.shown = nil
         showSeparation(nil)
         target = .cancelled
         removeMonitor()
@@ -513,7 +533,7 @@ final class TabDrag: ObservableObject {
         trail = []
         preview = nil
         over = nil
-        if TabMerge.shared.shown != nil { TabMerge.shared.shown = nil }
+        if merge.shown != nil { merge.shown = nil }
         inColumn = false
         showSeparation(nil)
         sourceBrowser = nil
@@ -525,7 +545,6 @@ final class TabDrag: ObservableObject {
     }
 
     private func removeMonitor() {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
     }
 

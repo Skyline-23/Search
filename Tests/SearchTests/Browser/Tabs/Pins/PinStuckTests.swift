@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 import XCTest
 @testable import Search
 
@@ -56,14 +57,14 @@ final class PinStuckTests: XCTestCase {
             point(x: x + 20, y: y, in: window),
             point(x: x + 10, y: y, in: window),
         ], in: window)
-        try await until("carried") { CarryGuard.count == 1 }
+        try await until("carried") { browser.windows.tabDrag.carries.count == 1 }
         iconArrives(browser.tabs[0], in: browser)
         try await settle()
         callOffIfStillHeld()
-        XCTAssertEqual(CarryGuard.count, 0, "put down as the drag was called off")
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0, "put down as the drag was called off")
         try await send(.leftMouseUp, at: last, in: window)
         try await settle()
-        XCTAssertEqual(CarryGuard.count, 0)
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0)
         XCTAssertEqual(browser.squarePins.count, 6)
         // Picked up again, it goes where it is carried — once the page the
         // first press selected has loaded, which would call it off too.
@@ -77,7 +78,7 @@ final class PinStuckTests: XCTestCase {
             point(x: x + room / 3 + 4, y: y, in: window),
         ], in: window)
         try await until("carried to the second square") { browser.squarePins[1].id == first.id }
-        XCTAssertEqual(CarryGuard.count, 0)
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0)
     }
 
     /// Called off out over the rows: the line it opened among them closes,
@@ -99,7 +100,7 @@ final class PinStuckTests: XCTestCase {
         callOffIfStillHeld()
         try await send(.leftMouseUp, at: last, in: window)
         try await settle()
-        XCTAssertEqual(CarryGuard.count, 0)
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0)
         XCTAssertNotNil(t[0].pin, "nothing dropped: still a pin")
         XCTAssertEqual(browser.squarePins.map(\.id), [t[0], t[1]].map(\.id))
         let loose = browser.tabs.filter { $0.pin == nil }
@@ -125,12 +126,12 @@ final class PinStuckTests: XCTestCase {
             point(x: 70, y: Metrics.strip + 30, in: window),
             point(x: 10 + room / 2, y: Metrics.strip + 17, in: window),
         ], in: window)
-        try await until("carried") { CarryGuard.count == 1 }
+        try await until("carried") { browser.windows.tabDrag.carries.count == 1 }
         let empty = point(x: 100, y: 480, in: window)
         try await post(.leftMouseDown, at: empty, in: window)
         try await post(.leftMouseUp, at: empty, in: window)
         try await settle()
-        XCTAssertEqual(CarryGuard.count, 0, "put down by the press")
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0, "put down by the press")
         XCTAssertNil(t[1].pin, "not pinned")
         XCTAssertEqual(browser.squarePins.map(\.id), [t[0].id])
         // The rows where they were: no line left open among them.
@@ -141,7 +142,7 @@ final class PinStuckTests: XCTestCase {
         try await settle()
         XCTAssertNil(t[1].pin, "not pinned by a late release")
         XCTAssertEqual(browser.squarePins.map(\.id), [t[0].id])
-        XCTAssertEqual(CarryGuard.count, 0)
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0)
     }
 
     /// A carry that heard neither its end nor its call-off ends at the next
@@ -151,12 +152,13 @@ final class PinStuckTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         var ended = 0
-        CarryGuard.open(UUID()) { ended += 1 }
+        let active = browser.windows.tabDrag.carries.interruptions().sink { _ in ended += 1 }
+        defer { active.cancel() }
         let empty = point(x: 100, y: 480, in: window)
         try await post(.leftMouseDown, at: empty, in: window)
         try await post(.leftMouseUp, at: empty, in: window)
         XCTAssertEqual(ended, 1)
-        XCTAssertEqual(CarryGuard.count, 0)
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0)
         try await post(.leftMouseDown, at: empty, in: window)
         try await post(.leftMouseUp, at: empty, in: window)
         XCTAssertEqual(ended, 1, "once")
@@ -172,7 +174,7 @@ final class PinStuckTests: XCTestCase {
     /// (CarryGuard runs the same callOff), so what is checked after —
     /// put down where it is, nothing dropped by the late release — stays.
     private func callOffIfStillHeld() {
-        if CarryGuard.count > 0 { CarryGuard.endAll() }
+        for browser in browsers { browser.windows.tabDrag.carries.endAll() }
     }
 
     private func iconArrives(_ tab: Search.Tab, in browser: Browser) {

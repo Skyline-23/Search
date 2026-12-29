@@ -21,7 +21,7 @@ final class SplitZonesTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        TabDrag.testPointer = nil
+        Shared.windows.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
         restorePreferences?()
@@ -36,11 +36,11 @@ final class SplitZonesTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(t[2], to: 0.5, in: window, browser: browser)
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(TabDrag.shared.over?.targetID, t[0].id, "over the page on screen")
-        XCTAssertNil(TabDrag.shared.preview, "no split shown over the middle")
-        let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
+        XCTAssertEqual(browser.windows.tabDrag.over?.targetID, t[0].id, "over the page on screen")
+        XCTAssertNil(browser.windows.tabDrag.preview, "no split shown over the middle")
+        let finished = browser.windows.tabDrag.finish(browser: browser, tab: t[2])
         if case .stage = finished.drop { XCTFail("nothing splits over the middle") }
-        XCTAssertNil(TabDrag.shared.over, "gone once let go")
+        XCTAssertNil(browser.windows.tabDrag.over, "gone once let go")
     }
 
     func testAtAnEdgeTheSplitTakesOver() async throws {
@@ -48,10 +48,10 @@ final class SplitZonesTests: XCTestCase {
         try await carry(t[2], to: 0.95, in: window, browser: browser)
         try await Task.sleep(for: .milliseconds(200))
         try await update(t[2], at: 0.95, in: window, browser: browser)
-        XCTAssertEqual(TabDrag.shared.preview?.side, .right, "the split itself is shown")
-        XCTAssertEqual(TabDrag.shared.over?.targetID, t[0].id, "still over that page")
-        _ = TabDrag.shared.finish(browser: browser, tab: t[2])
-        XCTAssertNil(TabDrag.shared.over)
+        XCTAssertEqual(browser.windows.tabDrag.preview?.side, .right, "the split itself is shown")
+        XCTAssertEqual(browser.windows.tabDrag.over?.targetID, t[0].id, "still over that page")
+        _ = browser.windows.tabDrag.finish(browser: browser, tab: t[2])
+        XCTAssertNil(browser.windows.tabDrag.over)
     }
 
     func testAThirdInTheSplitShows() async throws {
@@ -61,8 +61,8 @@ final class SplitZonesTests: XCTestCase {
         try await carry(t[2], to: 0.33, in: window, browser: browser)
         try await Task.sleep(for: .milliseconds(200))
         try await update(t[2], at: 0.33, in: window, browser: browser)
-        XCTAssertEqual(TabDrag.shared.preview?.side, .left, "the left half split, shown")
-        let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
+        XCTAssertEqual(browser.windows.tabDrag.preview?.side, .left, "the left half split, shown")
+        let finished = browser.windows.tabDrag.finish(browser: browser, tab: t[2])
         guard case .stage(let page, let edge) = finished.drop else { return XCTFail("splits where shown: \(finished.drop)") }
         XCTAssertEqual(page.id, t[0].id)
         XCTAssertEqual(edge, .left)
@@ -104,19 +104,19 @@ final class SplitZonesTests: XCTestCase {
     func testOffThePageNoZones() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(t[2], to: 0.5, in: window, browser: browser)
-        XCTAssertNotNil(TabDrag.shared.over)
+        XCTAssertNotNil(browser.windows.tabDrag.over)
         // Back over the column's side of the window, off the page.
-        TabDrag.testPointer = window.convertToScreen(NSRect(x: 40, y: 200, width: 0, height: 0)).origin
-        _ = TabDrag.shared.update(browser: browser, tab: t[2], translation: .zero)
-        XCTAssertNil(TabDrag.shared.over, "gone off the page")
-        _ = TabDrag.shared.finish(browser: browser, tab: t[2])
+        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(x: 40, y: 200, width: 0, height: 0)).origin
+        _ = browser.windows.tabDrag.update(browser: browser, tab: t[2], translation: .zero)
+        XCTAssertNil(browser.windows.tabDrag.over, "gone off the page")
+        _ = browser.windows.tabDrag.finish(browser: browser, tab: t[2])
     }
 
     func testThePageOfTheCarriedTabItselfShowsNone() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(t[0], to: 0.5, in: window, browser: browser)
-        XCTAssertNil(TabDrag.shared.over, "a page can't be split with itself")
-        _ = TabDrag.shared.finish(browser: browser, tab: t[0])
+        XCTAssertNil(browser.windows.tabDrag.over, "a page can't be split with itself")
+        _ = browser.windows.tabDrag.finish(browser: browser, tab: t[0])
     }
 
     // MARK: - helpers
@@ -157,15 +157,15 @@ final class SplitZonesTests: XCTestCase {
         let end = 200 + 600 * share
         while x < end {
             x = min(end, x + 8)
-            TabDrag.testPointer = window.convertToScreen(NSRect(x: x, y: 200, width: 0, height: 0)).origin
-            _ = TabDrag.shared.update(browser: browser, tab: tab, translation: CGSize(width: x - 40, height: 0))
+            Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(x: x, y: 200, width: 0, height: 0)).origin
+            _ = browser.windows.tabDrag.update(browser: browser, tab: tab, translation: CGSize(width: x - 40, height: 0))
             try await Task.sleep(for: .milliseconds(10))
         }
     }
 
     private func update(_ tab: Search.Tab, at share: CGFloat, in window: NSWindow, browser: Browser) async throws {
-        TabDrag.testPointer = window.convertToScreen(NSRect(x: 200 + 600 * share, y: 200, width: 0, height: 0)).origin
-        _ = TabDrag.shared.update(browser: browser, tab: tab, translation: .zero)
+        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(x: 200 + 600 * share, y: 200, width: 0, height: 0)).origin
+        _ = browser.windows.tabDrag.update(browser: browser, tab: tab, translation: .zero)
         try await Task.sleep(for: .milliseconds(30))
     }
 }

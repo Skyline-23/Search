@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The column's and the side panel's widths while an edge of theirs is held,
@@ -1581,7 +1582,7 @@ struct SideBar: View {
                             tab: titledPair(pair, pages, activeID: activeID) ?? tab,
                             titled: titled && interactive, interactive: interactive, close: close,
                             pillRow: false) {
-                    IconPair(browser: browser, prefs: prefs, pages: pages,
+                    IconPair(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: prefs, pages: pages,
                              live: activeID.map { pair.contains($0) } ?? false,
                              focusedID: activeID, interactive: interactive, pill: pill)
                 }
@@ -1593,7 +1594,7 @@ struct SideBar: View {
                         compact: true, titled: titled)
             }
         } else if let pair, pages.count >= 2 {
-            SplitTabItem(browser: browser, prefs: prefs, pages: pages,
+            SplitTabItem(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: prefs, pages: pages,
                          width: nil, height: rowHeight,
                          live: activeID.map { pair.contains($0) } ?? false,
                          focusedID: activeID,
@@ -1796,7 +1797,7 @@ struct SideBar: View {
                 // The hand's travel is the square's own, as a row's is
                 // (Carried): a move redraws the one square being carried,
                 // not the column (idea 31).
-                .modifier(PinCarried(index: index, cells: cells,
+                .modifier(PinCarried(carries: browser.windows.tabDrag.carries, index: index, cells: cells,
                                      cross: { cross(tab, $0, from: .pins) },
                                      land: { land(tab, $0) },
                                      step: arc ? { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } : nil) { slot in
@@ -1883,7 +1884,7 @@ struct SideBar: View {
                         PinFolderHeading(browser: browser, prefs: prefs, folder: folder, depth: depth, compact: icons,
                                          target: (drop?.folder == folder.id && drop?.anchor == nil)
                                             || (move?.parent == folder.id && move?.before == nil && move?.pin == nil))
-                            .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed",
+                            .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: lineSteps, vertical: true, space: "listed",
                                               cross: { folderMoveCross(folder, $0) }, land: { folderMoveLand(folder, $0) },
                                               holding: holdFolders, cancelsOnEscape: true, heading: folder.name,
                                               editingHeading: browser.editingPinFolder == folder.id) { _ in })
@@ -1898,7 +1899,7 @@ struct SideBar: View {
                                     PinFolderIndentGuides(depth: depth, mark: prefs.roomyTabs ? 18 : 16)
                                 }
                             }
-                            .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed", tab: tab,
+                            .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: lineSteps, vertical: true, space: "listed", tab: tab,
                                               cross: { folderCross(tab, $0) }, land: { folderLand(tab, $0) },
                                               faded: crossing?.tab == tab.id, holding: holdFolders,
                                               cancelsOnEscape: true) { _ in })
@@ -2026,7 +2027,7 @@ struct SideBar: View {
                 PinSquare(browser: browser, prefs: prefs, tab: tab,
                           live: tab.id == browser.activeID || browser.split(for: tab)?.contains(browser.activeID ?? UUID()) == true,
                           pill: pill, width: cells[index].width, height: cells[index].height)
-                    .modifier(PinCarried(index: index, cells: cells,
+                    .modifier(PinCarried(carries: browser.windows.tabDrag.carries, index: index, cells: cells,
                                          cross: { cross(tab, $0, from: .listed) },
                                          land: { land(tab, $0) }) { browser.moveDisplayedTab(tab, to: $0 + squares) })
             }
@@ -2053,7 +2054,7 @@ struct SideBar: View {
                 }
                 rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: browser.activeID,
                         interactive: true, pill: pill, close: { browser.close(tab) })
-                    .modifier(Carried(index: index, steps: pinSteps, vertical: true,
+                    .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: pinSteps, vertical: true,
                                       space: "listed",
                                       cross: { cross(tab, $0, from: .listed) },
                                       land: { land(tab, $0) }, faded: crossing?.tab == tab.id) {
@@ -2490,10 +2491,10 @@ struct SideBar: View {
             .modifier(RowDropMark(line: insertion?.line, id: tab.id, compact: icons))
             // Positions here are among the loose rows; the pinned block
             // sits in front of them in the real list.
-            .modifier(Carried(index: index, steps: looseSteps, vertical: true,
+            .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: looseSteps, vertical: true,
                               space: "rows", onDropTab: { source, point in drop(source, at: point) },
                               groupDestination: { source, point in destination(source, at: point) },
-                              outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
+                              outside: { lifted in browser.dragOut(tab, at: browser.windows.tabDrag.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                               cross: { cross(tab, $0, from: .rows) },
                               land: { land(tab, $0) }, faded: !ghosted && crossing?.tab == tab.id,
                                showPlace: { showPlace(tab, $0, among: index) }, holding: holdRows, place: place,
@@ -2519,7 +2520,7 @@ struct SideBar: View {
         // drawn the whole drag, not only once it has passed a neighbour
         // — cleared only while a split onto another tab is actually
         // shown there (TabMerge), which takes the drop instead.
-        let merging = TabMerge.shared.shown?.sourceID == tab.id
+        let merging = browser.windows.tabDrag.merge.shown?.sourceID == tab.id
         let now: PinDrop.Crossing? = merging ? nil
             : PinDrop.Crossing(tab: tab.id, target: .loose(PinDrop.looseInsertion(slot: at, carrying: index)))
         guard now != crossing else { return }
@@ -2656,10 +2657,10 @@ struct SideBar: View {
                         activeID: browser.activeID, interactive: true, pill: pill,
                         close: { browser.close(tab) })
                     .padding(EdgeInsets(top: 0, leading: icons ? 0 : 14, bottom: 0, trailing: inset))
-                    .modifier(Carried(index: index, steps: places, vertical: true,
+                    .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: places, vertical: true,
                                       space: "rows", onDropTab: { source, point in drop(source, at: point) },
                                       groupDestination: { source, point in destination(source, at: point) },
-                                      outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
+                                      outside: { lifted in browser.dragOut(tab, at: browser.windows.tabDrag.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                                       cross: { cross(tab, $0, from: .rows) },
                                       land: { land(tab, $0) }, faded: crossing?.tab == tab.id,
                                       holding: { holdGroup(group, $0, member: tab.id) },
@@ -3651,7 +3652,7 @@ private struct PinSquare: View, Equatable {
         }
         .animation(Motion.quick, value: peek?.id)
         .contentShape(RoundedRectangle(cornerRadius: tileRadius, style: .continuous))
-        .modifier(TabPress(enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
+        .modifier(TabPress(drag: browser.windows.tabDrag, enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
             // A double-click: home, from this square or another (PinDouble).
             guard PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }
             browser.clearTabSelection()
@@ -4017,7 +4018,7 @@ private struct SideRow: View, Equatable {
 
             if interactive {
                 title.contentShape(Rectangle())
-                    .modifier(TabPress(enabled: !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
+                    .modifier(TabPress(drag: browser.windows.tabDrag, enabled: !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
                                        pressing: $pressed, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
                         browser.clearTabSelection()
                         browser.select(tab, taking: true)
@@ -4144,7 +4145,7 @@ private struct SideRow: View, Equatable {
         }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
         .overlay {
-            if tab.pin == nil && prefs.dropsOntoTabs { MergeHint(browser: browser, tab: tab) }
+            if tab.pin == nil && prefs.dropsOntoTabs { MergeHint(browser: browser, merge: browser.windows.tabDrag.merge, tab: tab) }
         }
         .animation(nil, value: hovering)
         .animation(Motion.glide, value: editing)
@@ -4519,6 +4520,7 @@ struct RightClick: NSViewRepresentable {
 /// own: only the square being carried redraws as the hand moves, and the
 /// grid only when it changes place.
 struct PinCarried: ViewModifier {
+    let carries: CarryGuard
     let index: Int
     let cells: [CGRect]
     /// Carried out over the tabs (see Carried.cross): true while they show
@@ -4538,7 +4540,7 @@ struct PinCarried: ViewModifier {
     /// ends: the square's look changing under the hand calls it off, and the
     /// square stayed floating (see CarryGuard).
     @GestureState private var carrying = false
-    @State private var ticket = UUID()
+    @State private var ticket: AnyCancellable?
 
     func body(content: Content) -> some View {
         content
@@ -4560,6 +4562,7 @@ struct PinCarried: ViewModifier {
             // neighbour making room and repeated pointer updates stay quiet.
             .onChange(of: index) { _, _ in if held { step?() } }
             .onChange(of: carrying) { _, now in if !now { callOff() } }
+            .onDisappear { if held { callOff() } }
     }
 
     /// Measured in the grid's own space, not the square's: a square that
@@ -4572,7 +4575,7 @@ struct PinCarried: ViewModifier {
                 if !held {
                     held = true
                     from = index
-                    CarryGuard.open(ticket, end: callOff)
+                    ticket = carries.interruptions().sink { _ in callOff() }
                 }
                 travel = value.translation
                 if cross?(value.location) == true { return }
@@ -4582,7 +4585,8 @@ struct PinCarried: ViewModifier {
                 }
             }
             .onEnded { value in
-                guard CarryGuard.close(ticket) else { return }
+                guard ticket != nil else { return }
+                ticket = nil
                 _ = land?(value.location)
                 withAnimation(Motion.settle) {
                     held = false
@@ -4594,7 +4598,7 @@ struct PinCarried: ViewModifier {
     /// Called off rather than let go: it stays in the cell it was last
     /// moved to, and nothing is dropped across.
     private func callOff() {
-        CarryGuard.close(ticket)
+        ticket = nil
         guard held else { return }
         _ = land?(nil)
         withAnimation(Motion.settle) {

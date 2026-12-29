@@ -32,7 +32,7 @@ final class SidebarMergeTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        TabDrag.testPointer = nil
+        Shared.windows.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
         restorePreferences?()
@@ -50,7 +50,7 @@ final class SidebarMergeTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(from: 104, to: 44, x: 0.75, in: window)
         try await rest()
-        let shown = try XCTUnwrap(TabMerge.shared.shown, "the split is shown on the row")
+        let shown = try XCTUnwrap(browser.windows.tabDrag.merge.shown, "the split is shown on the row")
         XCTAssertEqual(shown.targetID, t[1].id)
         XCTAssertEqual(shown.sourceID, t[3].id)
         XCTAssertFalse(shown.onLeft)
@@ -58,19 +58,19 @@ final class SidebarMergeTests: XCTestCase {
         try await settle()
         XCTAssertEqual(browser.split(for: t[3])?.tabs, [t[1].id, t[3].id], "side by side, the carried tab on the right")
         XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3], t[2]].map(\.id), "the pair where the tab it was let go on was")
-        XCTAssertNil(TabMerge.shared.shown, "nothing shown once let go")
+        XCTAssertNil(browser.windows.tabDrag.merge.shown, "nothing shown once let go")
     }
 
     func testMovedAcrossToTheLeftTakesTheLeft() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(from: 104, to: 44, x: 0.75, in: window)
         try await rest()
-        XCTAssertEqual(TabMerge.shared.shown?.onLeft, false)
+        XCTAssertEqual(browser.windows.tabDrag.merge.shown?.onLeft, false)
         for share in stride(from: 0.7, through: 0.25, by: -0.05) {
             try await send(.leftMouseDragged, at: 44, x: share, in: window)
         }
-        XCTAssertEqual(TabMerge.shared.shown?.targetID, t[1].id, "still over the same tab")
-        XCTAssertEqual(TabMerge.shared.shown?.onLeft, true, "the half follows the hand, with no wait")
+        XCTAssertEqual(browser.windows.tabDrag.merge.shown?.targetID, t[1].id, "still over the same tab")
+        XCTAssertEqual(browser.windows.tabDrag.merge.shown?.onLeft, true, "the half follows the hand, with no wait")
         try await send(.leftMouseUp, at: 44, x: 0.25, in: window)
         try await settle()
         XCTAssertEqual(browser.split(for: t[3])?.tabs, [t[3].id, t[1].id], "the carried tab on the left")
@@ -80,7 +80,7 @@ final class SidebarMergeTests: XCTestCase {
     func testCarriedThroughWithoutStoppingOnlyMoves() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(from: 104, to: 32, x: 0.5, in: window)
-        XCTAssertNil(TabMerge.shared.shown, "never at rest over a middle: nothing shown")
+        XCTAssertNil(browser.windows.tabDrag.merge.shown, "never at rest over a middle: nothing shown")
         try await send(.leftMouseUp, at: 32, x: 0.5, in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty, "no pair")
@@ -98,7 +98,7 @@ final class SidebarMergeTests: XCTestCase {
         for y in stride(from: CGFloat(42), through: 32, by: -2) {
             try await send(.leftMouseDragged, at: y, x: 0.75, in: window)
         }
-        XCTAssertNil(TabMerge.shared.shown, "out of the middle: nothing shown")
+        XCTAssertNil(browser.windows.tabDrag.merge.shown, "out of the middle: nothing shown")
         try await send(.leftMouseUp, at: 32, x: 0.75, in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty)
@@ -111,8 +111,8 @@ final class SidebarMergeTests: XCTestCase {
         // four 60–88: four onto the right of two.
         try await carry(from: 74, to: 14, x: 0.9, in: window)
         try await rest()
-        XCTAssertEqual(TabMerge.shared.shown?.targetID, t[1].id)
-        XCTAssertEqual(TabMerge.shared.shown?.onLeft, false)
+        XCTAssertEqual(browser.windows.tabDrag.merge.shown?.targetID, t[1].id)
+        XCTAssertEqual(browser.windows.tabDrag.merge.shown?.onLeft, false)
         try await send(.leftMouseUp, at: 14, x: 0.9, in: window)
         try await settle()
         XCTAssertEqual(browser.split(for: t[3])?.tabs, [t[0].id, t[1].id, t[3].id], "three side by side")
@@ -138,7 +138,7 @@ final class SidebarMergeTests: XCTestCase {
         let (browser, t, window) = try await setUp(dropsOnto: false)
         try await carry(from: 104, to: 44, x: 0.75, in: window)
         try await rest()
-        XCTAssertNil(TabMerge.shared.shown, "nothing offered with the switch off")
+        XCTAssertNil(browser.windows.tabDrag.merge.shown, "nothing offered with the switch off")
         try await send(.leftMouseUp, at: 44, x: 0.75, in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty, "no pair")
@@ -149,7 +149,7 @@ final class SidebarMergeTests: XCTestCase {
         let (browser, t, window) = try await setUp(sideBySide: false)
         try await carry(from: 104, to: 44, x: 0.75, in: window)
         try await rest()
-        XCTAssertEqual(TabMerge.shared.shown?.targetID, t[1].id)
+        XCTAssertEqual(browser.windows.tabDrag.merge.shown?.targetID, t[1].id)
         try await send(.leftMouseUp, at: 44, x: 0.75, in: window)
         try await settle()
         XCTAssertEqual(browser.split(for: t[3])?.tabs, [t[1].id, t[3].id], "the carried tab after, a line under it")
@@ -160,9 +160,9 @@ final class SidebarMergeTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(from: 104, to: 44, x: 0.75, in: window)
         try await rest()
-        XCTAssertNotNil(TabMerge.shared.shown)
-        TabDrag.shared.cancel()
-        XCTAssertNil(TabMerge.shared.shown, "gone with the carry")
+        XCTAssertNotNil(browser.windows.tabDrag.merge.shown)
+        browser.windows.tabDrag.cancel()
+        XCTAssertNil(browser.windows.tabDrag.merge.shown, "gone with the carry")
         try await send(.leftMouseUp, at: 44, x: 0.75, in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty)
@@ -255,7 +255,7 @@ final class SidebarMergeTests: XCTestCase {
     /// `y` down the rows from their top, `x` a share of the column's width.
     private func send(_ type: NSEvent.EventType, at y: CGFloat, x: CGFloat, in window: NSWindow) async throws {
         let point = NSPoint(x: window.frame.width * x, y: window.frame.height - Metrics.strip - y)
-        TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

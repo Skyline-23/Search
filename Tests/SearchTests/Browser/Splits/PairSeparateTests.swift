@@ -29,7 +29,7 @@ final class PairSeparateTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        TabDrag.testPointer = nil
+        Shared.windows.tabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
         restorePreferences?()
@@ -47,7 +47,7 @@ final class PairSeparateTests: XCTestCase {
     func testCarriedOnWithoutStoppingStaysAPair() async throws {
         let (browser, t, window) = try await setUpColumn()
         try await carry(from: 82, to: 94, in: window)
-        XCTAssertNil(PairSeparation.shared.leaving, "nothing shown")
+        XCTAssertNil(browser.windows.tabDrag.pairHint.leaving, "nothing shown")
         try await send(.leftMouseUp, at: 94, in: window)
         try await settle()
         XCTAssertNotNil(browser.split(for: t[1]), "still a pair")
@@ -58,22 +58,22 @@ final class PairSeparateTests: XCTestCase {
         let (browser, t, window) = try await setUpColumn()
         try await carry(from: 82, to: 94, in: window)
         try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(PairSeparation.shared.leaving, t[2].id, "the half held is the one leaving")
+        XCTAssertEqual(browser.windows.tabDrag.pairHint.leaving, t[2].id, "the half held is the one leaving")
         try await send(.leftMouseUp, at: 94, in: window)
         try await settle()
         XCTAssertNil(browser.split(for: t[1]), "apart, as shown")
-        XCTAssertNil(PairSeparation.shared.leaving, "nothing shown once let go")
+        XCTAssertNil(browser.windows.tabDrag.pairHint.leaving, "nothing shown once let go")
     }
 
     func testBackOverItsOwnPlaceTakesTheSeparationBack() async throws {
         let (browser, t, window) = try await setUpColumn()
         try await carry(from: 82, to: 94, in: window)
         try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(PairSeparation.shared.leaving, t[2].id)
+        XCTAssertEqual(browser.windows.tabDrag.pairHint.leaving, t[2].id)
         for y in stride(from: CGFloat(90), through: 78, by: -4) {
             try await send(.leftMouseDragged, at: y, in: window)
         }
-        XCTAssertNil(PairSeparation.shared.leaving, "taken back")
+        XCTAssertNil(browser.windows.tabDrag.pairHint.leaving, "taken back")
         try await send(.leftMouseUp, at: 78, in: window)
         try await settle()
         XCTAssertNotNil(browser.split(for: t[1]), "still a pair")
@@ -86,13 +86,13 @@ final class PairSeparateTests: XCTestCase {
     func testEscapedStaysPutDownUntilLetGo() async throws {
         let (browser, t, window) = try await setUpColumn()
         try await carry(from: 82, to: 94, in: window)
-        XCTAssertEqual(CarryGuard.count, 1, "carried")
-        TabDrag.shared.cancel()
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 1, "carried")
+        browser.windows.tabDrag.cancel()
         try await settle()
         for y in stride(from: CGFloat(98), through: 106, by: 4) {
             try await send(.leftMouseDragged, at: y, in: window)
         }
-        XCTAssertEqual(CarryGuard.count, 0, "not picked up again")
+        XCTAssertEqual(browser.windows.tabDrag.carries.count, 0, "not picked up again")
         try await send(.leftMouseUp, at: 106, in: window)
         try await settle()
         XCTAssertNotNil(browser.split(for: t[1]), "still a pair")
@@ -101,7 +101,7 @@ final class PairSeparateTests: XCTestCase {
         // The next carry is its own, not the cancelled one.
         try await carry(from: 82, to: 94, in: window)
         try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(PairSeparation.shared.leaving, t[2].id)
+        XCTAssertEqual(browser.windows.tabDrag.pairHint.leaving, t[2].id)
         try await send(.leftMouseUp, at: 94, in: window)
         try await settle()
         XCTAssertNil(browser.split(for: t[1]), "apart, as shown")
@@ -179,7 +179,7 @@ final class PairSeparateTests: XCTestCase {
     /// `y` down the rows from their top.
     private func send(_ type: NSEvent.EventType, at y: CGFloat, in window: NSWindow) async throws {
         let point = NSPoint(x: 70, y: window.frame.height - Metrics.strip - y)
-        TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        Shared.windows.tabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

@@ -27,7 +27,7 @@ final class SplitSidebarChromeTests: XCTestCase {
         var ground: Color = Palette.frame
 
         var body: some View {
-            SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages,
+            SplitTabItem(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: browser.prefs, pages: pages,
                          width: nil, height: row, live: live, focusedID: pages[0].id,
                          interactive: true, pill: pill, hovered: hover ? pages[1].id : nil)
                 .environment(\.greys, greys)

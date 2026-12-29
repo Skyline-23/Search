@@ -311,6 +311,7 @@ final class Browsers {
     var directory: ProfileDirectory { application.directory }
     private let input: WindowInput?
     private(set) lazy var swipes = SpaceSwipe(windows: self, input: input)
+    private(set) lazy var tabDrag = TabDrag(input: input)
     let focus = Front()
     private(set) lazy var scene = SceneSlot(windows: self)
 

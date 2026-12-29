@@ -3276,7 +3276,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
 /// row beside it, the way Chrome does it. Nothing at all below macOS 15.4
 /// or with nothing installed.
 struct ExtensionSlot: View {
-    var browser: Browser? = nil
+    let browser: Browser
     /// The side the list opens toward: down from the top row, out to the
     /// right from the sidebar.
     var edge: Edge = .bottom
@@ -3301,7 +3301,7 @@ struct ExtensionSlot: View {
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            ExtensionButtons(browser: browser, extensions: Extensions.of(browser?.profileID ?? Profile.personalID), edge: edge, room: room, puzzle: puzzle, live: live,
+            ExtensionButtons(browser: browser, extensions: Extensions.of(browser.profileID), edge: edge, room: room, puzzle: puzzle, live: live,
                              vertical: vertical, rows: rows)
         }
     }
@@ -3324,14 +3324,14 @@ struct ExtensionSlot: View {
 }
 
 struct ExtensionsAtAddress: View {
-    var browser: Browser?
+    let browser: Browser
     let width: CGFloat
     let beside: Bool
     var shown = true
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            Placed(browser: browser, extensions: Extensions.of(browser?.profileID ?? Profile.personalID), width: width, beside: beside, shown: shown)
+            Placed(browser: browser, extensions: Extensions.of(browser.profileID), width: width, beside: beside, shown: shown)
         }
     }
 
@@ -3360,7 +3360,7 @@ struct ExtensionsAtAddress: View {
     @available(macOS 15.4, *)
     private struct Placed: View {
         @Environment(\.arcSidebar) private var arc
-        var browser: Browser?
+        let browser: Browser
         @ObservedObject var extensions: Extensions
         let width: CGFloat
         let beside: Bool
@@ -3447,7 +3447,7 @@ extension Browser {
 
 @available(macOS 15.4, *)
 private struct ExtensionButtons: View {
-    var browser: Browser?
+    let browser: Browser
     @ObservedObject var extensions: Extensions
     let edge: Edge
     var room: Int?
@@ -3498,7 +3498,7 @@ private struct ExtensionButtons: View {
     }
 
     fileprivate struct PinnedExtensions: View {
-        var browser: Browser?
+        let browser: Browser
         @ObservedObject var extensions: Extensions
         let buttons: [Extensions.Button]
         let cells: [CGRect]
@@ -3511,7 +3511,7 @@ private struct ExtensionButtons: View {
                                  plated: plated) { extensions.press(button.id, in: browser) }
                         .background(Anchor(id: button.id, browser: browser))
                         .contextMenu { ExtensionActions(id: button.id, name: button.name, browser: browser, extensions: extensions) }
-                        .modifier(PinCarried(index: index, cells: cells, button: true) { extensions.movePinned(button.id, to: $0) })
+                        .modifier(PinCarried(carries: browser.windows.tabDrag.carries, index: index, cells: cells, button: true) { extensions.movePinned(button.id, to: $0) })
                 }
             }
             .coordinateSpace(name: "pins")

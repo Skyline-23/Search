@@ -21,6 +21,7 @@ import SwiftUI
 /// Across the top the pair keeps its existing compact tile and joined halves.
 struct SplitTabItem: View {
     @ObservedObject var browser: Browser
+    @ObservedObject var separation: PairSeparation
     @ObservedObject var prefs: Preferences
     /// Its pages, in order: two to four. Each half watches its own.
     let pages: [Tab]
@@ -37,8 +38,6 @@ struct SplitTabItem: View {
     @Environment(\.greys) private var greys
     /// The page under the pointer. Not private: a test starts it on a half.
     @State var hovered: Tab.ID? = nil
-    /// Carried and about to come apart: the half that stays dims.
-    @ObservedObject private var separation = PairSeparation.shared
 
     private var stacked: Bool { width == nil }
     /// In the column, its pages side by side on one line rather than a line
@@ -286,7 +285,7 @@ private struct SplitTabHalf: View {
                     SplitDropZone(browser: browser, tab: tab, kind: .strip)
                 }
             }
-            .overlay { if interactive && stacked && browser.prefs.dropsOntoTabs { MergeHint(browser: browser, tab: tab) } }
+            .overlay { if interactive && stacked && browser.prefs.dropsOntoTabs { MergeHint(browser: browser, merge: browser.windows.tabDrag.merge, tab: tab) } }
     }
 
     var body: some View {
@@ -345,7 +344,7 @@ private struct SplitTabHalf: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: stacked ? height : 16)
                 .contentShape(Rectangle())
-                .modifier(TabPress(enabled: stacked && interactive && !editing && !browser.isPickedAmongOthers(tab), active: focused, selected: $selectedOnPress) {
+                .modifier(TabPress(drag: browser.windows.tabDrag, enabled: stacked && interactive && !editing && !browser.isPickedAmongOthers(tab), active: focused, selected: $selectedOnPress) {
                     browser.clearTabSelection()
                     browser.focusPane(tab)
                 })
