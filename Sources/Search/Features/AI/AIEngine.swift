@@ -65,6 +65,7 @@ final class AIEngine: ObservableObject {
 
     // MARK: - where
 
+    private let sessions: ProxySessions
     private let folder: URL
     private var models: URL {
         if Store.testing, let shared = testModels { return shared }
@@ -110,7 +111,8 @@ final class AIEngine: ObservableObject {
         AIEngine.supported && (offered != nil || engineFile != nil || (Store.testing && testEngine != nil))
     }
 
-    init(folder: URL) {
+    init(folder: URL, sessions: ProxySessions) {
+        self.sessions = sessions
         self.folder = folder
         refreshState()
     }
@@ -150,7 +152,7 @@ final class AIEngine: ObservableObject {
                     defer { observation.cancel() }
                     let file = try await AIDownload.fetch(offer.url, sha256: offer.sha256,
                                                           folder: folder.appendingPathComponent("Downloads", isDirectory: true),
-                                                          watcher: transfer)
+                                                          sessions: sessions, watcher: transfer)
                     let place = engines.appendingPathComponent("\(offer.version)", isDirectory: true)
                     try? FileManager.default.removeItem(at: place)
                     try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
@@ -179,7 +181,7 @@ final class AIEngine: ObservableObject {
                     defer { observation.cancel() }
                     let file = try await AIDownload.fetch(pin.url, sha256: pin.sha256,
                                                           folder: folder.appendingPathComponent("Downloads", isDirectory: true),
-                                                          watcher: transfer)
+                                                          sessions: sessions, watcher: transfer)
                     try FileManager.default.moveItem(at: file, to: modelFile)
                     var place = modelFile
                     var values = URLResourceValues()
@@ -530,7 +532,7 @@ enum AIDownload {
         var errorDescription: String? { why }
     }
 
-    static func fetch(_ url: URL, sha256: String, folder: URL, watcher: Watcher) async throws -> URL {
+    static func fetch(_ url: URL, sha256: String, folder: URL, sessions: ProxySessions, watcher: Watcher) async throws -> URL {
         guard url.scheme?.lowercased() == "https" else { throw Failure("Not a secure address.") }
         let size = watcher.size
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -541,7 +543,7 @@ enum AIDownload {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
         configuration.timeoutIntervalForResource = 3 * 3600
-        ProxyNetwork.stamp(configuration)
+        sessions.stamp(configuration)
         let session = URLSession(configuration: configuration, delegate: watcher, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (temporary, response) = try await session.download(from: url, delegate: watcher)

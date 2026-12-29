@@ -41,10 +41,13 @@ enum AIError: LocalizedError, Equatable {
     }
 }
 
-final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class AIClient: Sendable {
     let testServer: URL?
+    private let sessions: ProxySessions
+    private let redirects = RefuseRedirects()
 
-    init(testServer: URL? = nil) {
+    init(sessions: ProxySessions, testServer: URL? = nil) {
+        self.sessions = sessions
         precondition(testServer.map { Store.testing && Self.isLoopback($0) } ?? true)
         self.testServer = testServer
     }
@@ -63,7 +66,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// holds the configuration it was born with, so a lazy one would go on
     /// reaching the provider directly for the rest of the run (Proxy.swift).
     private var session: URLSession {
-        ProxyNetwork.kept("ai") {
+        sessions.kept("ai") {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.urlCache = nil
             configuration.httpCookieStorage = nil
@@ -73,8 +76,8 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
             configuration.timeoutIntervalForRequest = 60
             configuration.timeoutIntervalForResource = 300
-            ProxyNetwork.stamp(configuration)
-            return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+            sessions.stamp(configuration)
+            return URLSession(configuration: configuration, delegate: redirects, delegateQueue: nil)
         }
     }
 
@@ -94,9 +97,11 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// A key is sent only by these, and only to the provider's own host.
     /// A redirect — to the same host or not — is refused rather than
     /// followed with the key still on the request.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
     }
 
     // MARK: - asking
@@ -109,7 +114,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             let task = Task {
                 do {
                     let request = try self.request(provider, model: model, system: system, messages: messages, key: key)
-                    let (bytes, response) = try await session.bytes(for: request, delegate: self)
+                    let (bytes, response) = try await session.bytes(for: request, delegate: redirects)
                     guard let http = response as? HTTPURLResponse else { throw AIError.unreadable }
                     guard (200..<300).contains(http.statusCode) else {
                         var body = Data()
@@ -220,7 +225,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"])
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await session.data(for: request, delegate: self)
+            (data, response) = try await session.data(for: request, delegate: redirects)
         } catch let error as URLError {
             throw AIError.unreachable(Self.reason(error, .openRouter))
         }
@@ -243,7 +248,7 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         guard allowed(url, for: provider) else { return [] }
         var request = URLRequest(url: url)
         request.timeoutInterval = 2
-        guard let (data, response) = try? await session.data(for: request, delegate: self),
+        guard let (data, response) = try? await session.data(for: request, delegate: redirects),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return [] }

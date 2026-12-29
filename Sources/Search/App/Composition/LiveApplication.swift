@@ -16,17 +16,18 @@ final class LiveApplication: ApplicationSource {
     private var captured: AnyCancellable?
     private var updateNotices: AnyCancellable?
     private lazy var packages = DevToolsPackages(
-        settings: settings, folder: folder,
+        settings: settings, sessions: proxy.sessions, folder: folder,
         suiteBase: Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")"
             : (Bundle.main.bundleIdentifier ?? "com.officecommun.search"),
         temporary: FileManager.default.temporaryDirectory)
-    private lazy var assistance = PageAssistance(settings: settings, folder: folder, temporaryKeys: Store.testing)
+    private lazy var assistance = PageAssistance(settings: settings, folder: folder, sessions: proxy.sessions,
+                                                 temporaryKeys: Store.testing)
     private var addOns: AnyCancellable?
     private(set) lazy var spotify = SpotifyPlayer(
         source: Store.testing ? .quiet : .application(SpotifyBridge()),
         sessions: Store.testing ? nil : proxy.sessions)
     private(set) lazy var updater: Updater = {
-        let updater = Updater(settings: settings, source: SignedUpdates())
+        let updater = Updater(settings: settings, source: SignedUpdates(sessions: proxy.sessions))
         addOns = updater.bulletins.sink { [weak self] bulletin in
             if let offer = bulletin.engine {
                 self?.assistance.engine.offered = offer
@@ -45,7 +46,7 @@ final class LiveApplication: ApplicationSource {
         let separate: Bool
         if #available(macOS 15.4, *) { separate = settings.bool(forKey: "profiles.extensions") }
         else { separate = false }
-        return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxyNetwork.sessions,
+        return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxySessions(),
                             separateProfiles: separate)
     }()
     private(set) lazy var directory = ProfileDirectory.production(settings: settings, folder: folder,
@@ -92,7 +93,7 @@ final class LiveApplication: ApplicationSource {
         let dev = DevMode(preferences: preferences)
         let dusk = Dusk(settings: preferences.store, enabled: preferences.$darkensPages.eraseToAnyPublisher())
         let blocking = PageBlocking(store: WKContentRuleListStore.default(), settings: preferences.store,
-                                    cache: Store.file("Shield Filters"), downloads: SubscriptionDownloads())
+                                    cache: Store.file("Shield Filters"), downloads: SubscriptionDownloads(sessions: proxy.sessions))
         let icons = Favicons(folder: Store.folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
@@ -250,7 +251,8 @@ private final class ApplicationAppleConnections: AppleConnections {
 }
 
 private struct SubscriptionDownloads: FilterDownloads {
-    func fetch(_ url: URL) async throws -> Data { try await CustomFilters.download(url) }
+    let sessions: ProxySessions
+    func fetch(_ url: URL) async throws -> Data { try await CustomFilters.download(url, sessions: sessions) }
 }
 
 private extension SpotifySource {

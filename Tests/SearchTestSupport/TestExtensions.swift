@@ -13,7 +13,8 @@ final class TestExtensions: ExtensionStorage {
         func forget() { stored = "" }
     }
 
-    private(set) lazy var proxy = BrowserProxy(defaults: settings, passwords: Credentials(), sessions: ProxySessions(),
+    private let sessions: ProxySessions
+    private(set) lazy var proxy = BrowserProxy(defaults: settings, passwords: Credentials(), sessions: sessions,
                                                separateProfiles: separateProfiles)
     let startsAutomatically = false
     var separateProfiles: Bool { settings.bool(forKey: "profiles.extensions") }
@@ -23,7 +24,8 @@ final class TestExtensions: ExtensionStorage {
     private let settings: UserDefaults
     private var domains = [UUID: String]()
 
-    init(folder: URL, settings: UserDefaults, requests: any ExtensionRequests) {
+    init(folder: URL, settings: UserDefaults, requests: any ExtensionRequests, sessions: ProxySessions) {
+        self.sessions = sessions
         self.requests = requests
         self.folder = folder
         self.settings = settings

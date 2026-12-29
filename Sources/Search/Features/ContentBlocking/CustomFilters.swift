@@ -368,13 +368,13 @@ final class CustomFilters: ObservableObject {
         }
     }
 
-    nonisolated static func download(_ url: URL) async throws -> Data {
+    nonisolated static func download(_ url: URL, sessions: ProxySessions) async throws -> Data {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 60
         config.httpShouldSetCookies = false
         config.urlCredentialStorage = nil
-        ProxyNetwork.stamp(config)
+        sessions.stamp(config)
         let watcher = DownloadWatcher()
         let session = URLSession(configuration: config, delegate: watcher, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }

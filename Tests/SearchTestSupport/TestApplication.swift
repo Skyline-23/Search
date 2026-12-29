@@ -20,11 +20,12 @@ extension XCTestCase {
         let directory = profiles.make(settings: store, deletion: deletion)
         let prefs = Preferences(store: store, environment: .isolated(in: folder, profiles: directory.profiles))
         let connections = TestPageConnections()
-        let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests)
+        let transports = ProxySessions()
+        let extensions = TestExtensions(folder: folder, settings: store, requests: extensionRequests, sessions: transports)
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(preferences: prefs)
-        let packages = DevToolsPackages(settings: store, folder: folder, suiteBase: domain,
+        let packages = DevToolsPackages(settings: store, sessions: transports, folder: folder, suiteBase: domain,
                                         temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
@@ -61,7 +62,7 @@ extension XCTestCase {
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(), fetches: Fetches(lists: DownloadDirectory(folder: folder), picker: TestDownloadPicker()),
-            assistance: PageAssistance(settings: store, folder: folder, temporaryKeys: true),
+            assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
             screenshots: Screenshots(settings: store),
             shortcuts: shortcuts, contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
@@ -264,8 +265,15 @@ struct OfflineFilters: FilterDownloads {
     }
 }
 
-private struct OfflineUpdates: UpdateSource {
-    func latest() async -> Updater.Bulletin? { nil }
+struct OfflineUpdates: UpdateSource {
+    var release: Updater.Release? = nil
+
+    func latest() async -> Updater.Bulletin? {
+        release.map { Updater.Bulletin(release: $0, engine: nil, packages: []) }
+    }
+
+    func disk(_ release: Updater.Release) async throws -> URL { throw URLError(.notConnectedToInternet) }
+    func install(_ release: Updater.Release) async throws { throw URLError(.notConnectedToInternet) }
 }
 
 private struct OfflineDescriptions: SiteDescriptions {

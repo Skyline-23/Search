@@ -124,7 +124,7 @@ extension Browser {
             store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
         // And what Search fetched itself through its proxied session
-        // (ProxyNetwork.session: extensions from the Web Store, update
+        // (ProxySessions.session: extensions from the Web Store, update
         // checks), kept in ~/Library/Caches beside WebKit's (idea 1438).
         URLCache.shared.removeAllCachedResponses()
         cleared.notify(queue: .main, execute: done)

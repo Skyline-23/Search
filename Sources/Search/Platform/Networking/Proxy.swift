@@ -92,21 +92,6 @@ struct ProxySettingsValue: Codable, Equatable {
     }
 }
 
-/// Process entry points used by the installed app's network adapters.
-/// A test proxy owns a separate set of sessions and credentials.
-enum ProxyNetwork {
-    static let sessions = ProxySessions()
-    static var session: URLSession { sessions.session }
-
-    static func stamp(_ configuration: URLSessionConfiguration) {
-        sessions.stamp(configuration)
-    }
-
-    static func kept(_ purpose: String, make: () -> URLSession) -> URLSession {
-        sessions.kept(purpose, make: make)
-    }
-}
-
 extension BrowserProxy {
     /// For what a page or an extension fetches: the way that profile's pages
     /// go, an extension's proxy included, and a private tab's only when the

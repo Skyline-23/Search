@@ -272,9 +272,9 @@ final class Updater: ObservableObject {
         guard case .offered(let release) = stage, !fetchingDisk else { return }
         fetchingDisk = true
         lines.send("Downloading Search \(release.version)…")
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .utility) { [source] in
             let result: Result<URL, Error>
-            do { result = .success(try await Swap.disk(release)) } catch { result = .failure(error) }
+            do { result = .success(try await source.disk(release)) } catch { result = .failure(error) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 fetchingDisk = false
@@ -307,10 +307,10 @@ final class Updater: ObservableObject {
         }
         stage = .fetching(release)
         lines.send("Search \(release.version) is downloading…")
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .utility) { [source] in
             let worked: Bool
             do {
-                try await Swap.install(release)
+                try await source.install(release)
                 worked = true
             } catch {
                 worked = false
@@ -373,12 +373,12 @@ final class Updater: ObservableObject {
         try? waiter.run()
     }
 
-    fileprivate static func fetch() async -> Bulletin? {
+    fileprivate static func fetch(using sessions: ProxySessions) async -> Bulletin? {
         // The feed as Office Commun signed it: appcast.json.zip, next to the
         // plain one older builds read, holding the same file with its code
         // signature (build.sh). Only what comes out of it, checked, is read:
         // a feed a server or a hijacked answer made up is no feed at all.
-        guard let packed = await get(feed.appendingPathExtension("zip"), limit: 1 << 20),
+        guard let packed = await get(feed.appendingPathExtension("zip"), limit: 1 << 20, sessions: sessions),
               let data = await Task.detached(priority: .utility, operation: { Updater.opened(packed) }).value,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let version = json["version"] as? String,
@@ -419,11 +419,11 @@ final class Updater: ObservableObject {
         return Bulletin(release: release, engine: addOn, packages: offers)
     }
 
-    private static func get(_ url: URL, limit: Int) async -> Data? {
+    private static func get(_ url: URL, limit: Int, sessions: ProxySessions) async -> Data? {
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 12
-        guard let (data, response) = try? await ProxyNetwork.session.data(for: request),
+        guard let (data, response) = try? await sessions.session.data(for: request),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               data.count <= limit
         else { return nil }
@@ -571,13 +571,18 @@ final class Updater: ObservableObject {
     }
 }
 
-@MainActor
-protocol UpdateSource {
+protocol UpdateSource: Sendable {
     func latest() async -> Updater.Bulletin?
+    func disk(_ release: Updater.Release) async throws -> URL
+    func install(_ release: Updater.Release) async throws
 }
 
 struct SignedUpdates: UpdateSource {
-    func latest() async -> Updater.Bulletin? { await Updater.fetch() }
+    let sessions: ProxySessions
+
+    func latest() async -> Updater.Bulletin? { await Updater.fetch(using: sessions) }
+    func disk(_ release: Updater.Release) async throws -> URL { try await Swap.disk(release, sessions: sessions) }
+    func install(_ release: Updater.Release) async throws { try await Swap.install(release, sessions: sessions) }
 }
 
 /// The part that touches the disk, off the main thread. Every step checks
@@ -597,7 +602,7 @@ private enum Swap {
         target.deletingLastPathComponent().appendingPathComponent(target.lastPathComponent + ".old")
     }
 
-    static func install(_ release: Updater.Release) async throws {
+    static func install(_ release: Updater.Release, sessions: ProxySessions) async throws {
         let files = FileManager.default
         // No Team ID on this build means it was signed ad hoc — a development
         // build. Nothing is ever swapped in under an app that could not be
@@ -618,7 +623,7 @@ private enum Swap {
         defer { try? files.removeItem(at: scratch) }
 
         let zip = scratch.appendingPathComponent("Search.zip")
-        try await download(release.archive, to: zip)
+        try await download(release.archive, to: zip, sessions: sessions)
         // A feed with no checksum is refused as a wrong one would be: build.sh
         // always writes it, so one missing is a feed that isn't ours.
         guard let expected = release.sha256, try digest(of: zip) == expected else { throw Refused.hash }
@@ -631,11 +636,11 @@ private enum Swap {
         try swap(fresh)
     }
 
-    static func download(_ url: URL, to file: URL) async throws {
+    static func download(_ url: URL, to file: URL, sessions: ProxySessions) async throws {
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 60
-        let (got, response) = try await ProxyNetwork.session.download(for: request)
+        let (got, response) = try await sessions.session.download(for: request)
         guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else {
             throw Refused.download
         }
@@ -707,12 +712,12 @@ private enum Swap {
     /// leaf (…6.1.13), with this team in it, for this bundle id.
     /// The disk image, fetched, checked against the signed feed's hash and
     /// against Developer ID for the team. Its name is the build's own.
-    static func disk(_ release: Updater.Release) async throws -> URL {
+    static func disk(_ release: Updater.Release, sessions: ProxySessions) async throws -> URL {
         guard let expected = release.dmgSha256 else { throw Refused.hash }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("search-disk-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let dmg = folder.appendingPathComponent("Search \(release.version).dmg")
-        try await download(release.dmg, to: dmg)
+        try await download(release.dmg, to: dmg, sessions: sessions)
         guard try digest(of: dmg) == expected else { throw Refused.hash }
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(dmg as CFURL, [], &code) == errSecSuccess, let code,

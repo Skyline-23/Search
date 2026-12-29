@@ -103,13 +103,15 @@ struct DevToolsOffer: Equatable, Identifiable {
 @MainActor
 final class DevToolsPackages: ObservableObject {
     private let settings: UserDefaults
+    fileprivate let sessions: ProxySessions
     private let suiteBase: String
     private let temporary: URL
     let folder: URL
     weak var windows: Browsers?
 
-    init(settings: UserDefaults, folder: URL, suiteBase: String, temporary: URL) {
+    init(settings: UserDefaults, sessions: ProxySessions, folder: URL, suiteBase: String, temporary: URL) {
         self.settings = settings
+        self.sessions = sessions
         self.folder = folder.appendingPathComponent("DevTools", isDirectory: true)
         self.suiteBase = suiteBase
         self.temporary = temporary
@@ -574,7 +576,7 @@ final class DevToolsPackages: ObservableObject {
             configuration.urlCredentialStorage = nil
             configuration.urlCache = nil
             configuration.timeoutIntervalForRequest = 60
-            ProxyNetwork.stamp(configuration)
+            sessions.stamp(configuration)
             let session = URLSession(configuration: configuration)
             defer { session.finishTasksAndInvalidate() }
             let url = offer.url, limit = offer.size
@@ -705,6 +707,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
     private weak var extensionWeb: WKWebView?
     private var extensionSession: DeveloperExtensionPanels?
 
+    private let sessions: ProxySessions
     private weak var packages: DevToolsPackages?
     private let suite: String
 
@@ -712,11 +715,12 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
         self.id = id
         self.packages = packages
         self.suite = packages.suite(id)
+        sessions = packages.sessions
         isolatedWorld = WKContentWorld.world(name: "Search Developer \(id)")
     }
 
     func ephemeralSession() -> URLSession {
-        ProxyNetwork.kept("devtools-\(id)") {
+        sessions.kept("devtools-\(id)") {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
@@ -724,7 +728,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
             configuration.urlCredentialStorage = nil
             configuration.timeoutIntervalForRequest = 10
             configuration.timeoutIntervalForResource = 60
-            ProxyNetwork.stamp(configuration)
+            sessions.stamp(configuration)
             return URLSession(configuration: configuration, delegate: DevToolsRedirects(), delegateQueue: nil)
         }
     }

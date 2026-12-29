@@ -7,12 +7,13 @@ final class InstalledExtensions: ExtensionStorage {
     let proxy: BrowserProxy
     var separateProfiles: Bool { proxy.separateProfiles }
     let activity: any IdleSource = SystemIdleSource()
-    let requests: any ExtensionRequests = StoreRequests()
+    let requests: any ExtensionRequests
     private let settings: UserDefaults
 
     init(settings: UserDefaults, proxy: BrowserProxy) {
         self.settings = settings
         self.proxy = proxy
+        requests = StoreRequests(sessions: proxy.sessions)
     }
 
     func directory(for profile: UUID) -> URL {
@@ -62,7 +63,9 @@ final class InstalledExtensions: ExtensionStorage {
 }
 
 private struct StoreRequests: ExtensionRequests {
+    let sessions: ProxySessions
+
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await ProxyNetwork.session.data(for: request)
+        try await sessions.session.data(for: request)
     }
 }

@@ -36,16 +36,10 @@ final class UpdateNoticeTests: WindowTestCase {
     }
 
     func testUpdateChecksDeliverOnlyToTheirOwnApplication() async throws {
-        struct Fixture: UpdateSource {
-            let release: Updater.Release
-            func latest() async -> Updater.Bulletin? {
-                Updater.Bulletin(release: release, engine: nil, packages: [])
-            }
-        }
         let a = isolatedApplication(), b = isolatedApplication()
         let next = release(Updater.build + 1)
         a.defaults.set(false, forKey: Updater.installKey)
-        let first = Updater(settings: a.defaults, source: Fixture(release: next))
+        let first = Updater(settings: a.defaults, source: OfflineUpdates(release: next))
         let second = b.updater
         let finished = expectation(description: "Checked exactly once")
         var lines = [String]()
