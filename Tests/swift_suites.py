@@ -49,7 +49,7 @@ CONSUMERS = {
     "Session": {"Tab", "Window", "Transfer", "Sync"},
     "SignIn": {"Transfer", "Web", "Agent", "Settings", "ApplePasswords"},
     "Sync": {"Library", "Session", "Window"},
-    "Transfer": {"Library", "SignIn", "Session", "Download"},
+    "Transfer": {"Library", "SignIn", "Session", "Download", "Settings", "Window"},
 }
 
 

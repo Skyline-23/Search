@@ -28,6 +28,11 @@ class SwiftSuitesTests(unittest.TestCase):
                  TESTS / "Features/Address/AddressCommandTests.swift"]
         self.assertEqual(self.plan.select(paths), {"HistorySearchTests", "SearchAddressTests"})
 
+    def test_archive_changes_cover_settings_review_and_space_round_trips(self):
+        chosen = self.plan.select([APP / "Features/Import/SearchArchive.swift"])
+        self.assertTrue({"SearchTransferTests", "SearchSettingsTests", "SearchWindowTests"} <= chosen)
+        self.assertNotEqual(chosen, self.plan.all)
+
     def test_viewport_changes_run_capture_and_find_consumers(self):
         chosen = self.plan.select([CORE / "Sources/WebGeometry/SnapGeometry.swift"])
         # Includes the application dependents of both Find and Capture.
