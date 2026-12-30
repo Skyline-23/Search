@@ -77,6 +77,17 @@ final class NotificationTabTests: StoredPageTestCase {
         XCTAssertTrue(first.recorded.isEmpty && second.recorded.isEmpty)
     }
 
+    func testTheNotificationReplyOwnsItsWorkerData() throws {
+        let message = NSMutableDictionary(dictionary: ["body": Data([0, 1, 255]), "sent": Date(timeIntervalSince1970: 42)])
+        let payload = try XCTUnwrap(SiteNotificationPayload(["search.data": message, "search.kind": "worker"]))
+        message.removeAllObjects()
+        let info = try XCTUnwrap(payload.info)
+        let worker = try XCTUnwrap(info["search.data"] as? NSDictionary)
+        XCTAssertEqual(worker["body"] as? Data, Data([0, 1, 255]))
+        XCTAssertEqual(worker["sent"] as? Date, Date(timeIntervalSince1970: 42))
+        XCTAssertEqual(info["search.kind"] as? String, "worker")
+    }
+
     func testANotificationNamesTheTabOfThePageThatSentIt() throws {
         let browser = window()
         let first = try tab(in: browser, at: "https://chat.example/one")

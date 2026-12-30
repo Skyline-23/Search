@@ -90,34 +90,32 @@ final class SiteNotifications: NSObject {
 
     /// WebKit asks, as a store opens, what each site was told.
     @objc(notificationPermissionsForWebsiteDataStore:)
-    nonisolated func permissions(_ store: WKWebsiteDataStore) -> NSDictionary {
-        let choices = MainActor.assumeIsolated { on ? self.choices : [:] }
+    func permissions(_ store: WKWebsiteDataStore) -> NSDictionary {
+        let choices = on ? self.choices : [:]
         return choices.mapValues { NSNumber(value: $0) } as NSDictionary
     }
 
     /// A service worker's notification.
     @objc(websiteDataStore:showNotification:)
-    nonisolated func show(_ store: WKWebsiteDataStore, notification data: NSObject) {
-        MainActor.assumeIsolated {
-            let text = { (key: String) in (data.responds(to: NSSelectorFromString(key)) ? data.value(forKey: key) as? String : nil) ?? "" }
-            let origin = text("origin")
-            // Only an origin you allowed, and only while the switch is on.
-            guard permits(origin) else { return }
-            let id = (data.responds(to: NSSelectorFromString("identifier")) ? data.value(forKey: "identifier") as? NSObject : nil)
-                .map { "\($0)" } ?? UUID().uuidString
-            let dictionary = data.responds(to: NSSelectorFromString("dictionaryRepresentation"))
-                ? data.perform(NSSelectorFromString("dictionaryRepresentation"))?.takeUnretainedValue() as? NSDictionary : nil
-            stores[id] = store
-            post(id: id, title: text("title"), body: text("body"), origin: origin, tag: text("tag"),
-                 info: ["search.kind": "worker", "search.id": id, "search.origin": origin,
-                        "search.data": dictionary ?? [:]])
-        }
+    func show(_ store: WKWebsiteDataStore, notification data: NSObject) {
+        let text = { (key: String) in (data.responds(to: NSSelectorFromString(key)) ? data.value(forKey: key) as? String : nil) ?? "" }
+        let origin = text("origin")
+        // Only an origin you allowed, and only while the switch is on.
+        guard permits(origin) else { return }
+        let id = (data.responds(to: NSSelectorFromString("identifier")) ? data.value(forKey: "identifier") as? NSObject : nil)
+            .map { "\($0)" } ?? UUID().uuidString
+        let dictionary = data.responds(to: NSSelectorFromString("dictionaryRepresentation"))
+            ? data.perform(NSSelectorFromString("dictionaryRepresentation"))?.takeUnretainedValue() as? NSDictionary : nil
+        stores[id] = store
+        post(id: id, title: text("title"), body: text("body"), origin: origin, tag: text("tag"),
+             info: ["search.kind": "worker", "search.id": id, "search.origin": origin,
+                    "search.data": dictionary ?? [:]])
     }
 
     /// What a service worker's getNotifications() finds.
     @objc(websiteDataStore:getDisplayedNotificationsForWorkerOrigin:completionHandler:)
-    nonisolated func displayed(_ store: WKWebsiteDataStore, origin: WKSecurityOrigin, completionHandler: @escaping ([NSDictionary]) -> Void) {
-        let site = MainActor.assumeIsolated { !deliver ? nil : Browser.origin(origin.protocol, origin.host, origin.port) }
+    func displayed(_ store: WKWebsiteDataStore, origin: WKSecurityOrigin, completionHandler: @escaping @Sendable ([NSDictionary]) -> Void) {
+        let site = !deliver ? nil : Browser.origin(origin.protocol, origin.host, origin.port)
         guard let site else { return completionHandler([]) }
         UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
             let found = delivered.compactMap { note -> NSDictionary? in
@@ -132,18 +130,16 @@ final class SiteNotifications: NSObject {
     /// clients.openWindow() from a notification's click: a tab in the window
     /// in front, only for a web address.
     @objc(websiteDataStore:openWindow:fromServiceWorkerOrigin:completionHandler:)
-    nonisolated func openWindow(_ store: WKWebsiteDataStore, url: URL, origin: WKSecurityOrigin, completionHandler: @escaping (WKWebView?) -> Void) {
-        MainActor.assumeIsolated {
-            guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), deliver, let windows else { return completionHandler(nil) }
-            // A window whose space signs in with the worker's store: the page
-            // it opens must be the same person's, not the front window's.
-            let fits = windows.all.filter { !$0.isPopup && $0.directory.store(for: $0.spaceID) === store }
-            guard let browser = fits.first(where: { $0 === windows.front && $0.isOpen }) ?? fits.last(where: \.isOpen) ?? fits.first
-            else { return completionHandler(nil) }
-            let tab = browser.open(url, foreground: true)
-            windows.show(browser)
-            completionHandler(tab.web)
-        }
+    func openWindow(_ store: WKWebsiteDataStore, url: URL, origin: WKSecurityOrigin, completionHandler: @escaping (WKWebView?) -> Void) {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), deliver, let windows else { return completionHandler(nil) }
+        // A window whose space signs in with the worker's store: the page
+        // it opens must be the same person's, not the front window's.
+        let fits = windows.all.filter { !$0.isPopup && $0.directory.store(for: $0.spaceID) === store }
+        guard let browser = fits.first(where: { $0 === windows.front && $0.isOpen }) ?? fits.last(where: \.isOpen) ?? fits.first
+        else { return completionHandler(nil) }
+        let tab = browser.open(url, foreground: true)
+        windows.show(browser)
+        completionHandler(tab.web)
     }
 
     // MARK: - posting
@@ -256,23 +252,34 @@ final class SiteNotifications: NSObject {
     }
 }
 
-extension SiteNotifications: UNUserNotificationCenterDelegate {
-    /// Shown even with Search in front, as a browser's are.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+/// UNNotificationContent carries property-list values. Take ownership of
+/// the bytes before the callback yields. The worker dictionary can include
+/// binary data and dates, and must survive a round trip without JSON.
+struct SiteNotificationPayload: Sendable {
+    private let data: Data
+
+    init?(_ info: [AnyHashable: Any]) {
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0) else { return nil }
+        self.data = data
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-                                            withCompletionHandler completionHandler: @escaping () -> Void) {
-        nonisolated(unsafe) let info = response.notification.request.content.userInfo
-        let action = response.actionIdentifier
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                if action == UNNotificationDismissActionIdentifier { self.closed(info) }
-                else { self.clicked(info) }
-            }
-            completionHandler()
+    var info: [AnyHashable: Any]? {
+        try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [AnyHashable: Any]
+    }
+}
+
+extension SiteNotifications: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let payload = SiteNotificationPayload(response.notification.request.content.userInfo) else { return }
+        let dismissed = response.actionIdentifier == UNNotificationDismissActionIdentifier
+        await MainActor.run {
+            guard let info = payload.info else { return }
+            if dismissed { closed(info) } else { clicked(info) }
         }
     }
 }
