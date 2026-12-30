@@ -36,6 +36,11 @@ class SwiftSuitesTests(unittest.TestCase):
                                   "SearchWebTests", "SearchTabTests"})
         self.assertEqual(self.plan.select([CORE / "Tests/WebGeometryTests/CapturePlanTests.swift"]), {"WebGeometryTests"})
 
+    def test_saved_bookmark_formats_reach_home_tiles_as_well_as_the_library(self):
+        chosen = self.plan.select([CORE / "Sources/BookmarkFormat/BookmarkNode.swift"])
+        self.assertTrue({"SearchLayoutTests", "SearchLibraryTests"} <= chosen)
+        self.assertLess(chosen, self.plan.all)
+
     def test_feeds_check_parsing_and_pin_integration(self):
         chosen = self.plan.select([CORE / "Sources/WebFeeds/Feed.swift"])
         self.assertEqual(chosen, {"WebFeedsTests", "SearchTabTests"})
@@ -50,7 +55,8 @@ class SwiftSuitesTests(unittest.TestCase):
 
     def test_translation_runs_pure_rules_and_their_consumers(self):
         chosen = self.plan.select([CORE / "Sources/TranslationRules/TranslationLanguage.swift"])
-        self.assertEqual(chosen, {"TranslationRulesTests", "SearchDocumentTests", "SearchWebTests", "SearchTabTests"})
+        self.assertEqual(chosen, {"TranslationRulesTests", "SearchWindowTests", "SearchDocumentTests",
+                                  "SearchWebTests", "SearchTabTests"})
         self.assertEqual(self.plan.select([CORE / "Tests/TranslationRulesTests/TranslateTests.swift"]),
                          {"TranslationRulesTests"})
 

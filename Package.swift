@@ -8,12 +8,14 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     [.product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
+     [.product(name: "TranslationRules", package: "SearchCore"),
+      .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
      [.product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore")]),
     ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
                            "Features/Icons", "Features/SidePanel", "Features/Home"],
-     [.product(name: "URLRules", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
+     [.product(name: "BookmarkFormat", package: "SearchCore"),
+      .product(name: "URLRules", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
     ("SearchSessionTests", ["Browser/Session"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchAddressTests", ["Features/Address", "Features/Find"],
@@ -40,7 +42,8 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["SearchPluginAPI"]),
     ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
-     [.product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
+     [.product(name: "WebGeometry", package: "SearchCore"),
+      .product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
 ]
 
 let appTests: [Target] = suites.map { suite in
