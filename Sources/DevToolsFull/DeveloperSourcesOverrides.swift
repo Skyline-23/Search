@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import SwiftUI
-import UniformTypeIdentifiers
 
 // Chrome's Local Overrides (Sources ▸ Overrides): a folder on disk mirrors
 // page addresses (host/path/file), "Override content" copies a page file
@@ -62,17 +61,19 @@ final class DeveloperLocalOverrides: ObservableObject {
     private var sessions: [Weak] = []
     private var applyPending = false
     private var applying = false
+    private let compiler: OverrideCompiler
+    private var preparation: Task<OverridePayload?, Never>?
 
     private struct Weak { weak var session: DeveloperToolsSession? }
 
     private struct Application {
         let sessions: [Weak]
-        let items: [[String: Any]]
-        let rules: [[String: Any]]
-        let headerCount: Int
+        let preparation: Task<OverridePayload?, Never>
     }
 
-    init(defaults: UserDefaults, picker: any InspectorFolders, reader: any OverrideIndexing) {
+    init(defaults: UserDefaults, picker: any InspectorFolders, reader: any OverrideIndexing,
+         compiler: OverrideCompiler) {
+        self.compiler = compiler
         self.reader = reader
         self.picker = picker
         self.defaults = defaults
@@ -114,7 +115,7 @@ final class DeveloperLocalOverrides: ObservableObject {
     /// The addresses a file in the folder answers, as a regular expression
     /// for WebKit: either scheme, the path as the page writes it, and for
     /// `index.html` the folder's own address too.
-    static func urlPattern(forRelativePath path: String) -> String {
+    nonisolated static func urlPattern(forRelativePath path: String) -> String {
         let parts = path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
         guard let host = parts.first else { return "^$" }
         var names = Array(parts.dropFirst())
@@ -326,7 +327,10 @@ final class DeveloperLocalOverrides: ObservableObject {
         index.apply(change, at: path)
     }
 
-    isolated deinit { reading?.cancel() }
+    isolated deinit {
+        reading?.cancel()
+        preparation?.cancel()
+    }
 
     func fileURL(_ file: File) -> URL? { folder?.appendingPathComponent(file.path) }
 
@@ -402,6 +406,7 @@ final class DeveloperLocalOverrides: ObservableObject {
 
     private func applyAll() {
         applyPending = true
+        preparation?.cancel()
         guard !applying, sessions.contains(where: { $0.session?.ready == true }) else { return }
         applying = true
         // The frontend applies each update asynchronously. Finish an operation
@@ -409,12 +414,15 @@ final class DeveloperLocalOverrides: ObservableObject {
         Task { [weak self] in
             defer { self?.applying = false }
             while let application = self?.nextApplication() {
+                let batch = await application.preparation.value
+                self?.preparation = nil
+                guard let batch else { continue }
                 for entry in application.sessions {
                     guard self?.applyPending == false else { break }
                     guard let session = entry.session, session.ready else { continue }
                     var notes: [String] = []
                     do {
-                        let result = try await session.evaluateInFrontend(Self.script, ["items": application.items]) as? [String: Any]
+                        let result = try await session.evaluateInFrontend(Self.script, ["items": batch.items]) as? [String: Any]
                         if let reason = result?["reason"] as? String {
                             notes.append(reason)
                         } else if let count = result?["count"] as? Int, count > 0 {
@@ -431,15 +439,15 @@ final class DeveloperLocalOverrides: ObservableObject {
                             if (typeof globalThis.searchNetwork?.setHeaderOverrides !== "function")
                                 return rules.length ? {reason: "This version of WebKit can’t override response headers."} : {active: false};
                             return await searchNetwork.setHeaderOverrides(rules);
-                            """, ["rules": application.rules]) as? [String: Any]
+                            """, ["rules": batch.rules]) as? [String: Any]
                         if let reason = result?["reason"] as? String {
                             notes.append(reason)
-                        } else if application.headerCount > 0 {
-                            let count = application.headerCount
+                        } else if batch.headerCount > 0 {
+                            let count = batch.headerCount
                             notes.append("headers from \(count) .headers file\(count == 1 ? "" : "s")")
                         }
                     } catch {
-                        if !application.rules.isEmpty { notes.append(error.localizedDescription) }
+                        if !batch.rules.isEmpty { notes.append(error.localizedDescription) }
                     }
                     guard self?.applyPending == false else { break }
                     guard session.ready else { continue }
@@ -449,51 +457,22 @@ final class DeveloperLocalOverrides: ObservableObject {
         }
     }
 
-    /// What WebKit is handed: each checked file's pattern, type and body.
-    private var overrides: [[String: Any]] {
-        guard enabled, let folder else { return [] }
-        return files.filter { !disabledFiles.contains($0.path) && !$0.isHeaders }.compactMap { file in
-            let type = UTType(filenameExtension: (file.path as NSString).pathExtension.components(separatedBy: "%").first ?? "")
-            let mime = type?.preferredMIMEType ?? "text/plain"
-            // Content and header overrides together: the file's body, with
-            // the `.headers` rules for its address on top.
-            let added = DeveloperHeaderOverrides.overrides(for: Self.target(forRelativePath: file.path), in: headerFiles)
-            let headers = DeveloperHeaderOverrides.merge([.init(name: "Content-Type", value: mime)], added)
-            var item: [String: Any] = ["pattern": Self.urlPattern(forRelativePath: file.path), "mimeType": mime,
-                                       "headers": DeveloperHeaderOverrides.object(headers)]
-            if let text = contents[file.path] {
-                item["content"] = text
-                item["base64"] = false
-            } else if let data = try? Data(contentsOf: folder.appendingPathComponent(file.path)) {
-                item["content"] = data.base64EncodedString()
-                item["base64"] = true
-            } else {
-                return nil
-            }
-            return item
-        }
-    }
-
     /// The address a file in the folder stands for, as header rules match it.
-    static func target(forRelativePath path: String) -> (path: String, query: String?) {
+    nonisolated static func target(forRelativePath path: String) -> (path: String, query: String?) {
         let decoded = path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }.joined(separator: "/")
         guard let mark = decoded.firstIndex(of: "?") else { return (decoded, nil) }
         return (String(decoded[..<mark]), String(decoded[decoded.index(after: mark)...]))
     }
 
-    /// The header rules the network bridge answers responses with, in order.
-    private var headerRules: [[String: Any]] {
-        guard enabled, folder != nil else { return [] }
-        return DeveloperHeaderOverrides.compiled(headerFiles).map { rule in
-            ["pattern": rule.pattern, "headers": rule.headers.map { ["name": $0.name, "value": $0.value] }]
-        }
-    }
-
     private func nextApplication() -> Application? {
         guard applyPending else { return nil }
         applyPending = false
-        return Application(sessions: sessions, items: overrides, rules: headerRules,
-                           headerCount: enabled && folder != nil ? headerFiles.count : 0)
+        let input = enabled ? folder.map {
+            OverrideInput(folder: $0, files: files, text: contents, disabled: disabledFiles, headers: headerFiles)
+        } : nil
+        let preparation = Task { [compiler] in await compiler.prepare(input) }
+        self.preparation = preparation
+        return Application(sessions: sessions, preparation: preparation)
     }
 
     /// Replaces the frontend's local overrides with Search's. The hidden

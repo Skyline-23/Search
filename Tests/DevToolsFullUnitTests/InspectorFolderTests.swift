@@ -27,7 +27,8 @@ final class InspectorFolderTests: XCTestCase {
     func testReplacementAndClearDiscardLateOverrideChoices() throws {
         let root = try folder()
         let picker = InspectorTestFolders()
-        let store = DeveloperLocalOverrides(defaults: DevMemoryDefaults(), picker: picker, reader: OverrideReader())
+        let store = DeveloperLocalOverrides(defaults: DevMemoryDefaults(), picker: picker, reader: OverrideReader(),
+                                             compiler: OverrideCompiler())
         store.overrideContent(url: "https://example.test/drop.js", content: "stale", session: nil)
         store.chooseFolder()
         picker.choices[0].send(root)
@@ -42,7 +43,8 @@ final class InspectorFolderTests: XCTestCase {
         let root = try folder()
         let other = try folder()
         let picker = InspectorTestFolders()
-        let store = DeveloperLocalOverrides(defaults: DevMemoryDefaults(), picker: picker, reader: OverrideReader())
+        let store = DeveloperLocalOverrides(defaults: DevMemoryDefaults(), picker: picker, reader: OverrideReader(),
+                                             compiler: OverrideCompiler())
         let url = "https://example.test/sample.js"
         store.overrideContent(url: url, content: "cancelled", session: nil)
         picker.choices[0].send(completion: .finished)

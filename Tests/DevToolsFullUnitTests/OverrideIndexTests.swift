@@ -8,7 +8,8 @@ final class OverrideIndexTests: XCTestCase {
     private let address = "https://example.test/app.js"
 
     private func overrides(_ reader: any OverrideIndexing) -> DeveloperLocalOverrides {
-        DeveloperLocalOverrides(defaults: DevMemoryDefaults(), picker: InspectorTestFolders(), reader: reader)
+        DeveloperLocalOverrides(defaults: DevMemoryDefaults(), picker: InspectorTestFolders(), reader: reader,
+                                             compiler: OverrideCompiler())
     }
 
     private func folder() throws -> URL {

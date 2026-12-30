@@ -135,6 +135,10 @@ enum DeveloperHeaderOverrides {
 
     private static func matches(_ target: (path: String, query: String?), pattern: String) -> Bool {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        return matches(target, expression: regex)
+    }
+
+    static func matches(_ target: (path: String, query: String?), expression regex: NSRegularExpression) -> Bool {
         let test = { (text: String) in
             regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
         }
