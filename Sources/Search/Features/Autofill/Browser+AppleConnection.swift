@@ -27,10 +27,8 @@ extension Browser {
         else { return }
         suggesting = nil
         credentials.looked = nil
-        guard !applePasswords.openApp(searching: host), !Store.testing,
-              let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords")
-        else { return }
-        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        guard !applePasswords.openApp(searching: host), !Store.testing else { return }
+        routes.launch(id: "com.apple.Passwords")
     }
 
     /// "Use your Apple passwords?" clicked: the switch turned on, as in

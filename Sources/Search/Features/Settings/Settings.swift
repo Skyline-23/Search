@@ -1615,7 +1615,7 @@ struct SettingsPanel: View {
                 Group {
                     PermissionSites(browser: browser, prefs: prefs, notifications: browser.webPermissions.notifications)
                     PopupSiteList(prefs: prefs)
-                    AppSiteList(prefs: prefs)
+                    AppSiteList(applications: browser.routes, prefs: prefs)
                 }
                 .under()
             }

@@ -68,8 +68,8 @@ enum AppSites {
 
     /// The app's name as Finder shows it, for Settings: the id when the app
     /// isn't on this Mac any more.
-    static func name(of id: String) -> String {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
+    @MainActor static func name(of id: String, in apps: any ApplicationLookup) -> String {
+        guard let url = apps.application(id: id) else { return id }
         return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 
@@ -117,6 +117,7 @@ extension Browser {
 /// Settings › Privacy: the sites allowed to open an app without asking,
 /// each with a way to take it back. Nothing shows while there are none.
 struct AppSiteList: View {
+    let applications: any ApplicationLookup
     @ObservedObject var prefs: Preferences
 
     private struct Pair: Identifiable {
@@ -134,7 +135,7 @@ struct AppSiteList: View {
     var body: some View {
         ForEach(pairs) { pair in
             Rule()
-            Line(pair.site, "Opens \(AppSites.name(of: pair.app)) without asking") {
+            Line(pair.site, "Opens \(AppSites.name(of: pair.app, in: applications)) without asking") {
                 Pill("Remove") { prefs.appSites = AppSites.removing(pair.app, for: pair.site, from: prefs.appSites) }
             }
         }

@@ -639,7 +639,7 @@ final class Links: NSObject, NSApplicationDelegate {
         }
         // A test run opens no other app (Tests/webmail.py).
         if Store.testing { windows.linkProbe.mail.append("feedback: system"); return }
-        NSWorkspace.shared.open(url)
+        windows.mail.writeFeedback(url)
     }
 
     /// Search's own site, for Help › Search Website and the About window:

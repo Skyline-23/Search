@@ -181,9 +181,11 @@ extension Preferences: MailOptions {}
 @MainActor
 final class Mail {
     private let options: any MailOptions
+    private let routes: any LinkRouting
     private let activity: LinkProbe
 
-    init(options: any MailOptions, probe: LinkProbe) {
+    init(options: any MailOptions, routes: any LinkRouting, probe: LinkProbe) {
+        self.routes = routes
         self.options = options
         activity = probe
     }
@@ -201,8 +203,13 @@ final class Mail {
     /// made the Mac's email app, and then None picked. It goes to the next
     /// app that takes email links, never back to Search (any copy of it): the
     /// Mac's own default when that isn't Search, else Mail, else the first.
+    /// Feedback goes through the user's default handler, which may be Search.
+    func writeFeedback(_ url: URL) {
+        routes.open(url)
+    }
+
     func handToSystem(_ url: URL) {
-        guard let app = Self.otherMailApp(for: url) else {
+        guard let app = otherMailApp(for: url) else {
             if Store.testing { activity.mail.append("system: none") }
             return
         }
@@ -210,17 +217,17 @@ final class Mail {
             activity.mail.append("system: " + Self.name(of: app))
             return
         }
-        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        routes.open(url, with: app)
     }
 
-    static func otherMailApp(for url: URL) -> URL? {
+    func otherMailApp(for url: URL) -> URL? {
         let ours = Bundle.main.bundleIdentifier ?? "com.officecommun.search"
         func isOurs(_ app: URL) -> Bool {
             app.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
                 || Bundle(url: app)?.bundleIdentifier.map { $0 == ours || $0.hasPrefix("com.officecommun.search") } == true
         }
-        if let first = NSWorkspace.shared.urlForApplication(toOpen: url), !isOurs(first) { return first }
-        let others = NSWorkspace.shared.urlsForApplications(toOpen: url).filter { !isOurs($0) }
+        if let first = routes.handler(for: url), !isOurs(first) { return first }
+        let others = routes.handlers(for: url).filter { !isOurs($0) }
         return others.first { Bundle(url: $0)?.bundleIdentifier == "com.apple.mail" } ?? others.first
     }
 

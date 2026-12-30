@@ -16,7 +16,7 @@ enum Address: Sendable {
     /// it goes to that app without a question; nothing a page asks for
     /// comes this way (see Browser.handOff). Nil for anything else, which
     /// then goes on as before: a search for what was typed.
-    static func otherApp(from typed: String, opener: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }) -> URL? {
+    static func otherApp(from typed: String, opener: (URL) -> URL?) -> URL? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(" "), let split = text.range(of: "://") else { return nil }
         let scheme = text[..<split.lowerBound].lowercased()

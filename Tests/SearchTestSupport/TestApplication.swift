@@ -117,7 +117,7 @@ extension XCTestCase {
             screenshots: Screenshots(settings: store),
             captures: PageCaptures(clipboard: clipboard, probeFolder: folder),
             menuProbe: MenuProbe(), shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
-            defaults: TestDefaultApplications(), sharing: TestLinkSharing(),
+            defaults: TestDefaultApplications(), routes: TestApplicationRoutes(), sharing: TestLinkSharing(),
             contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
                                    workspace: NotificationCenter(), preferences: prefs)
@@ -407,4 +407,32 @@ extension ProxySessions {
     convenience init() {
         self.init(responses: .isolated(URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)))
     }
+}
+
+@MainActor
+final class TestApplicationRoutes: ApplicationRoutes {
+    var installed: [String: URL] = [:]
+    var choices: [String: [URL]] = [:]
+    var preferred: [String: URL] = [:]
+    private(set) var lookups: [URL] = []
+    private(set) var opened: [(url: URL, application: URL?)] = []
+    private(set) var launched: [String] = []
+
+    func handler(for url: URL) -> URL? {
+        lookups.append(url)
+        return preferred[url.scheme ?? ""]
+    }
+
+    func handlers(for url: URL) -> [URL] {
+        lookups.append(url)
+        return choices[url.scheme ?? ""] ?? []
+    }
+
+    func application(id: String) -> URL? { installed[id] }
+
+    func launch(id: String) { launched.append(id) }
+
+    func open(_ url: URL) { opened.append((url, nil)) }
+
+    func open(_ url: URL, with application: URL) { opened.append((url, application)) }
 }

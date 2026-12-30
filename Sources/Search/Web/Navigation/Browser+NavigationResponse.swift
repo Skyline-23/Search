@@ -94,7 +94,7 @@ extension Browser {
             }
             return
         }
-        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else {
+        guard let app = routes.handler(for: url) else {
             if Store.testing { windows.linkProbe.handedOff.append("\(scheme): no app") }
             return
         }
@@ -112,7 +112,7 @@ extension Browser {
             if Store.testing {
                 windows.linkProbe.handedOff.append("\(scheme): allowed")
             } else {
-                NSWorkspace.shared.open(url)
+                routes.open(url)
             }
             closeLeftover(webView, scheme: scheme)
             return
@@ -125,7 +125,7 @@ extension Browser {
         if clicked, ["mailto", "tel"].contains(scheme) {
             // Never back to Search, made the Mac's email app with no webmail
             // chosen: the next app that takes email links.
-            if scheme == "mailto" { windows.mail.handToSystem(url) } else { NSWorkspace.shared.open(url) }
+            if scheme == "mailto" { windows.mail.handToSystem(url) } else { routes.open(url) }
             return
         }
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
@@ -152,7 +152,7 @@ extension Browser {
                         if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
                             self.allowApp(appID, site: site, in: page, shy: shy)
                         }
-                        NSWorkspace.shared.open(url)
+                        self.routes.open(url)
                         self.closeLeftover(webView, scheme: scheme)
                     }
                 }

@@ -7,6 +7,8 @@ import WebKit
 /// lazy so menu creation cannot start page or download services.
 @MainActor
 final class LiveApplication: ApplicationSource {
+    private lazy var applications = WorkspaceApplications(workspace: .shared)
+
     private var importLocations: ImportLocations {
         if Store.testing {
             return ImportLocations(fixtures: folder.appendingPathComponent("Import", isDirectory: true))
@@ -217,7 +219,7 @@ final class LiveApplication: ApplicationSource {
                                captures: PageCaptures(clipboard: clipboard, probeFolder: Store.testing ? folder : nil),
                                menuProbe: Store.testing ? MenuProbe() : nil,
                                shortcuts: shortcuts, launcherKey: HotKey(),
-                               defaults: WorkspaceApplications(workspace: .shared),
+                               defaults: applications, routes: applications,
                                sharing: SystemLinkSharing(),
                                contacts: SystemContacts(preferences: preferences), news: news,
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,

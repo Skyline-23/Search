@@ -24,6 +24,37 @@ final class OtherBrowsersTests: StoredPageTestCase {
         XCTAssertTrue(other.linkProbe.mail.isEmpty)
     }
 
+    func testTypedLinkAndMailResolutionBelongToThisApplication() throws {
+        _ = NSApplication.shared
+        let mine = TestApplicationRoutes()
+        let theirs = TestApplicationRoutes()
+        let one = isolatedWindows { $0.tools.routes = mine }
+        let other = isolatedWindows { $0.tools.routes = theirs }
+        let browser = one.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        let viewer = URL(fileURLWithPath: "/Applications/TestViewer.app")
+        mine.preferred["vnc"] = viewer
+        browser.typed = "vnc://example.com"
+        browser.submit()
+        XCTAssertEqual(one.linkProbe.handedOff, ["vnc: typed"])
+        XCTAssertEqual(mine.lookups.map(\.absoluteString), ["vnc://example.com"])
+        XCTAssertTrue(theirs.lookups.isEmpty)
+        XCTAssertTrue(other.linkProbe.handedOff.isEmpty)
+
+        let link = try XCTUnwrap(URL(string: "mailto:one@example.com"))
+        mine.preferred["mailto"] = Bundle.main.bundleURL
+        mine.choices["mailto"] = [Bundle.main.bundleURL, viewer]
+        XCTAssertEqual(one.mail.otherMailApp(for: link), viewer)
+        XCTAssertNil(other.mail.otherMailApp(for: link))
+        XCTAssertEqual(mine.lookups.suffix(2), [link, link])
+        mine.preferred["mailto"] = viewer
+        let count = mine.lookups.count
+        XCTAssertEqual(one.mail.otherMailApp(for: link), viewer)
+        XCTAssertEqual(mine.lookups.count, count + 1)
+        XCTAssertTrue(mine.opened.isEmpty)
+        XCTAssertTrue(theirs.opened.isEmpty)
+    }
+
     private func app(_ name: String, _ id: String) -> OtherBrowsers.App {
         .init(id: id, name: name, path: URL(fileURLWithPath: "/Applications/\(name).app"))
     }

@@ -113,6 +113,7 @@ final class Browser: NSObject, ObservableObject {
     let pageCaptures: PageCaptures
     let screenshots: Screenshots
     let linkSharing: any LinkSharing
+    let routes: any ApplicationRoutes
     let shortcuts: ShortcutStore
     let contactOffers: any ContactOffering
     let menuProbe: MenuProbe?
@@ -641,6 +642,7 @@ final class Browser: NSObject, ObservableObject {
         pageCaptures = dependencies.pageCaptures
         screenshots = dependencies.screenshots
         linkSharing = dependencies.linkSharing
+        routes = dependencies.routes
         shortcuts = dependencies.shortcuts
         contactOffers = dependencies.contactOffers
         menuProbe = dependencies.menuProbe
