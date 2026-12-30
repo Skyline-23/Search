@@ -724,12 +724,12 @@ final class AgentControl: ObservableObject {
         // Past the backlog the kernel refuses a connection before Search can
         // accept it: room for several agents starting at once (start).
         guard bound == 0, lstat(dir, &there) == 0, there.st_dev == info.st_dev, there.st_ino == info.st_ino,
-              fchmodat(folderFD, name, 0o600, AT_SYMLINK_NOFOLLOW) == 0, Darwin.listen(fd, backlog) == 0 else {
+              fchmodat(folderFD, name, 0o600, AT_SYMLINK_NOFOLLOW) == 0, Darwin.listen(fd, backlog) == 0,
+              LocalSocket.makeNonblocking(fd) else {
             close(fd)
             unlinkat(folderFD, name, 0)
             return nil
         }
-        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         return fd
     }
 
@@ -768,7 +768,7 @@ final class AgentControl: ObservableObject {
             Self.log.notice("refused a connection from another user")
             return
         }
-        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        guard LocalSocket.makeNonblocking(fd) else { close(fd); return }
         if Date() < quietUntil {
             let refusal = AgentRefusal(code: "not_now", message: "Search was just told no, or stopped",
                                        hint: "Ask again in a few seconds, once.")

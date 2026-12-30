@@ -22,8 +22,7 @@ final class BenchClient {
     /// Takes ownership of the descriptor, including on failure.
     init?(fd: Int32, screens: BenchScreens) {
         self.screens = screens
-        let flags = fcntl(fd, F_GETFL)
-        guard flags != -1, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else {
+        guard LocalSocket.makeNonblocking(fd) else {
             close(fd)
             return nil
         }

@@ -74,10 +74,24 @@ final class GoneClientTests: XCTestCase {
         XCTAssertFalse(channel.send(["hello": 1]))
     }
 
+    func testNonblockingSetupRejectsInvalidDescriptorsAndKeepsFlags() {
+        XCTAssertFalse(LocalSocket.makeNonblocking(-1))
+        var pair: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { return XCTFail("socketpair") }
+        defer { close(pair[0]); close(pair[1]) }
+        let flags = fcntl(pair[0], F_GETFL)
+        XCTAssertNotEqual(flags, -1)
+        XCTAssertTrue(LocalSocket.makeNonblocking(pair[0]))
+        XCTAssertTrue(LocalSocket.makeNonblocking(pair[0]))
+        XCTAssertEqual(fcntl(pair[0], F_GETFL), flags | O_NONBLOCK)
+        XCTAssertEqual(fcntl(pair[1], F_GETFL) & O_NONBLOCK, 0)
+    }
+
     /// The folder and the socket stay this user's alone.
     func testTheSocketIsStillThisUsersAlone() throws {
         let listener = try XCTUnwrap(AgentControl.listen(folder: folder, socket: socket))
         defer { close(listener) }
+        XCTAssertNotEqual(fcntl(listener, F_GETFL) & O_NONBLOCK, 0)
         var info = stat()
         XCTAssertEqual(lstat(folder.path, &info), 0)
         XCTAssertEqual(info.st_mode & 0o777, 0o700)
