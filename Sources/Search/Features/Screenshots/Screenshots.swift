@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import Darwin
 import Foundation
 import SwiftUI
 
@@ -24,184 +23,97 @@ import SwiftUI
 @MainActor
 final class Screenshots: ObservableObject {
     nonisolated static let key = "downloads.screenshots"
-    /// Test runs only: the folder to watch instead of the Mac's, so a probe
-    /// never reads (or makes macOS ask about) a real one.
-    nonisolated static let testFolderKey = "downloads.screenshots.folder"
-
     /// The folder couldn't be read: macOS refused, or it isn't there.
     @Published private(set) var refused: URL?
     /// Being watched, for the bench.
     @Published private(set) var folder: URL?
 
     private var source: DispatchSourceFileSystemObject?
-    /// What was in the folder already, by name: never listed.
-    private var seen: Set<String> = []
-    /// Read again shortly after a change: the system writes a screenshot
-    /// under a hidden name first and renames it.
-    private var pending = false
+    private let destination: ScreenshotDestination?
+    private var directory: ScreenshotDirectory?
+    private var read: Task<Void, Never>?
+    private var changedDuringRead = false
     private let captures = PassthroughSubject<Keep, Never>()
     var added: AnyPublisher<Keep, Never> { captures.eraseToAnyPublisher() }
-    private let settings: UserDefaults
     private var preference: AnyCancellable?
 
-    init(settings: UserDefaults) { self.settings = settings }
+    init(destination: ScreenshotDestination?) { self.destination = destination }
 
-    deinit { source?.cancel() }
+    deinit {
+        read?.cancel()
+        source?.cancel()
+    }
 
     func follow(_ enabled: AnyPublisher<Bool, Never>) {
         preference = enabled.sink { [weak self] in self?.watch($0) }
     }
 
-    /// Each start, so one overtaken by a later one does nothing.
-    private var generation = 0
-
     /// Started or stopped with the switch, and at launch.
     func watch(_ on: Bool) {
-        stop()
-        generation += 1
-        guard on else { refused = nil; return }
-        let folder: URL
-        if Store.testing {
-            // A test run never reads the Mac's own folder: only one it was given.
-            guard let test = settings.string(forKey: Self.testFolderKey) else { refused = nil; return }
-            folder = URL(fileURLWithPath: test, isDirectory: true)
-        } else {
-            folder = Self.location()
-        }
-        let started = generation
-        // Listing it is what macOS asks about, once, and the asking holds
-        // whoever lists until it is answered: not the main thread.
-        DispatchQueue.global(qos: .utility).async {
-            let names = Self.list(folder)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard self.generation == started else { return }
-                    self.begin(folder, names)
-                }
-            }
-        }
-    }
-
-    private func begin(_ folder: URL, _ names: [String]?) {
-        self.folder = folder
-        guard let names else {
-            // Refused, it stays so until allowed in System Settings.
-            refused = folder
-            return
-        }
-        refused = nil
-        seen = Set(names)
-        let handle = open(folder.path, O_EVTONLY)
-        guard handle >= 0 else { refused = folder; return }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: handle, eventMask: [.write, .rename, .delete],
-                                                               queue: .main)
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, let source = self.source else { return }
-                // The folder itself moved or went: watched again from where
-                // the Mac now says screenshots go.
-                if !source.data.intersection([.rename, .delete]).isEmpty {
-                    self.watch(true)
-                    return
-                }
-                self.changed()
-            }
-        }
-        source.setCancelHandler { close(handle) }
-        source.resume()
-        self.source = source
-    }
-
-    private func stop() {
+        read?.cancel()
+        read = nil
+        changedDuringRead = false
+        directory = nil
         source?.cancel()
         source = nil
         folder = nil
-        seen = []
-        pending = false
-    }
-
-    private func changed() {
-        guard !pending else { return }
-        pending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            MainActor.assumeIsolated { self?.look() }
+        guard on, let destination else { refused = nil; return }
+        let directory = ScreenshotDirectory()
+        self.directory = directory
+        read = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let (url, handle) = await directory.start(destination)
+            guard let self, self.directory === directory else { return }
+            read = nil
+            guard let handle else {
+                refused = url
+                folder = url
+                return
+            }
+            begin(directory, at: url, handle: handle)
         }
     }
 
-    /// The folder listed again: whatever is new, and a screenshot, goes in.
-    func look() {
-        pending = false
-        guard let folder, let names = Self.list(folder) else { return }
-        let new = names.filter { !seen.contains($0) }
-        seen = Set(names)
-        for name in new.sorted() {
-            let file = folder.appendingPathComponent(name)
-            guard Self.isScreenshot(file) else { continue }
-            captures.send(Keep(name: name, from: "Screenshot", path: file.path, date: Date(), address: nil))
+    private func begin(_ directory: ScreenshotDirectory, at url: URL, handle: FileHandle) {
+        refused = nil
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: handle.fileDescriptor,
+                                                               eventMask: [.write, .rename, .delete], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            guard let events = source?.data else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.directory === directory else { return }
+                if !events.intersection([.rename, .delete]).isEmpty {
+                    self.watch(true)
+                } else {
+                    self.changed(directory, at: url)
+                }
+            }
         }
+        source.setCancelHandler { try? handle.close() }
+        self.source = source
+        source.resume()
+        folder = url
+        // Cover a file that arrived between the baseline and subscription.
+        changed(directory, at: url)
     }
 
-    // MARK: - what counts
-
-    /// Where the Mac saves screenshots now: its own setting, the Desktop
-    /// without one, or the Desktop again if the setting names nothing there.
-    static func location(_ defaults: UserDefaults? = UserDefaults(suiteName: "com.apple.screencapture"),
-                         home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
-        guard let set = defaults?.string(forKey: "location")?.trimmingCharacters(in: .whitespaces), !set.isEmpty
-        else { return desktop }
-        let path = (set as NSString).expandingTildeInPath
-        var directory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &directory), directory.boolValue
-        else { return desktop }
-        return URL(fileURLWithPath: path, isDirectory: true)
-    }
-
-    /// The names in `folder`, hidden ones left out; nil when it can't be read.
-    nonisolated private static func list(_ folder: URL) -> [String]? {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
-        return names.filter { !$0.hasPrefix(".") }
-    }
-
-    /// The kinds a screenshot is saved as (⇧⌘5 › Options, or `defaults
-    /// write com.apple.screencapture type`).
-    static let kinds: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "pdf", "bmp"]
-
-    static func isScreenshot(_ file: URL) -> Bool {
-        guard kinds.contains(file.pathExtension.lowercased()) else { return false }
-        if let marked = marked(file) { return marked }
-        return named(file.lastPathComponent)
-    }
-
-    /// The mark the Mac writes on a screenshot, nil for a file without it.
-    static func marked(_ file: URL) -> Bool? {
-        let name = "com.apple.metadata:kMDItemIsScreenCapture"
-        let size = getxattr(file.path, name, nil, 0, 0, 0)
-        guard size > 0, size < 1024 else { return nil }
-        var data = Data(count: size)
-        let read = data.withUnsafeMutableBytes { getxattr(file.path, name, $0.baseAddress, size, 0, 0) }
-        guard read == size,
-              let value = try? PropertyListSerialization.propertyList(from: data, format: nil)
-        else { return nil }
-        if let bool = value as? Bool { return bool }
-        if let number = value as? NSNumber { return number.boolValue }
-        return nil
-    }
-
-    /// How the Mac names one in the languages it is most often set to, then
-    /// a date: "Screenshot 2026-11-25 at 22.33.22", "Capture d’écran
-    /// 2026-11-25 à 22.33.22", and the older "Screen Shot".
-    static func named(_ name: String) -> Bool {
-        let prefixes = ["Screenshot ", "Screen Shot ", "Capture d’écran ", "Capture d'écran ", "Bildschirmfoto ",
-                        "Captura de pantalla ", "Schermafbeelding ", "Istantanea schermo ",
-                        "Skärmavbild ", "Skjermbilde ", "Skærmbillede ", "Näyttökuva ", "Zrzut ekranu ",
-                        "Captura de Tela ", "Captura de ecrã ", "Снимок экрана ", "スクリーンショット ",
-                        "截屏", "螢幕快照", "스크린샷 "]
-        guard let prefix = prefixes.first(where: name.hasPrefix) else { return false }
-        // A date follows: four digits, a dash.
-        let rest = name.dropFirst(prefix.count)
-        let digits = rest.prefix(5)
-        return digits.count == 5 && digits.prefix(4).allSatisfy(\.isNumber) && digits.last == "-"
+    private func changed(_ directory: ScreenshotDirectory, at url: URL) {
+        guard self.directory === directory else { return }
+        guard read == nil else { changedDuringRead = true; return }
+        read = Task { [weak self] in
+            // macOS writes under a hidden name first, then renames the file.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.changedDuringRead = false
+            let added = await directory.additions(in: url)
+            guard let self, self.directory === directory else { return }
+            read = nil
+            for capture in added {
+                guard self.directory === directory else { return }
+                captures.send(capture)
+            }
+            if changedDuringRead { changed(directory, at: url) }
+        }
     }
 }
 

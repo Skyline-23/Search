@@ -126,7 +126,7 @@ extension XCTestCase {
             floater: Search.Float(settings: store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes),
                 fetches: Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: TestDownloadPicker(), processes: processes),
             assistance: PageAssistance(settings: store, folder: folder, sessions: transports, temporaryKeys: true),
-            screenshots: Screenshots(settings: store),
+            screenshots: Screenshots(destination: .probe(in: store)),
             captures: PageCaptures(clipboard: clipboard, probeFolder: folder),
             menuProbe: MenuProbe(), shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
             defaults: TestDefaultApplications(), routes: TestApplicationRoutes(), sharing: TestLinkSharing(),

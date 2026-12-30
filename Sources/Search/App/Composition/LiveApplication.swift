@@ -134,7 +134,7 @@ final class LiveApplication: ApplicationSource {
             rulesBuilt: processes.rulesBuilt.eraseToAnyPublisher(), heap: MacHeap())
         let fetches = Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: DownloadPicker(),
                               processes: processes, network: network)
-        let screenshots = Screenshots(settings: settings)
+        let screenshots = Screenshots(destination: Store.testing ? .probe(in: settings) : .system)
         captured = screenshots.added.sink { [weak windows, lists = fetches.lists] capture in
             lists.list(for: windows?.front?.profileID ?? Profile.personalID).add(capture)
         }
