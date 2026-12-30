@@ -1,4 +1,5 @@
 import AppKit
+import EventDelivery
 import SwiftUI
 import Translation
 import TranslationRules

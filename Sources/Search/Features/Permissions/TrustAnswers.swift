@@ -1,5 +1,6 @@
 import Combine
 import CryptoKit
+import EventDelivery
 import Foundation
 import Security
 

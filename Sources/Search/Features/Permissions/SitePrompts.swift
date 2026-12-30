@@ -1,4 +1,5 @@
 import AppKit
+import EventDelivery
 import WebKit
 
 /// Only this window may settle its pending page questions and capture callbacks.

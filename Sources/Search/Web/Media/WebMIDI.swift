@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CoreMIDI
+import EventDelivery
 import WebKit
 
 /// A grant belongs to one top-level document. Even when tabs share a content

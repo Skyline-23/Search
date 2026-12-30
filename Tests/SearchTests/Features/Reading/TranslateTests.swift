@@ -1,4 +1,5 @@
 import Combine
+import EventDelivery
 import TranslationRules
 import XCTest
 @testable import Search

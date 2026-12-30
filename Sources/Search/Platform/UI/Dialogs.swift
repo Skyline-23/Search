@@ -2,6 +2,7 @@ import Combine
 import AppKit
 import os
 import WebKit
+import EventDelivery
 
 // The questions a page is allowed to ask, and the answers it gets.
 //

@@ -1,7 +1,7 @@
 import Combine
 import WebKit
 import XCTest
-@testable import Search
+import EventDelivery
 
 @MainActor
 final class PageReplyTests: XCTestCase {

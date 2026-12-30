@@ -2,6 +2,7 @@ import Security
 import AppKit
 import Combine
 import WebKit
+import EventDelivery
 
 extension Browser: WKDownloadDelegate {
     func download(

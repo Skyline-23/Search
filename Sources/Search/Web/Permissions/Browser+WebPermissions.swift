@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EventDelivery
 import WebKit
 
 extension Browser {

@@ -4,18 +4,18 @@ import Combine
 /// goes away. Install the subscription before the question can be presented.
 /// No value is replayed or retained, including text entered in a prompt.
 @MainActor
-final class PageReply<Value> {
+package final class PageReply<Value> {
     private let dismissed: Value
     private let channel = PassthroughSubject<Value, Never>()
     private let delivery: AnyCancellable
     private var pending = true
 
-    init(dismissed: Value, connect: (AnyPublisher<Value, Never>) -> AnyCancellable) {
+    package init(dismissed: Value, connect: (AnyPublisher<Value, Never>) -> AnyCancellable) {
         self.dismissed = dismissed
         delivery = connect(channel.eraseToAnyPublisher())
     }
 
-    func answer(_ value: Value) {
+    package func answer(_ value: Value) {
         guard pending else { return }
         pending = false
         channel.send(value)
