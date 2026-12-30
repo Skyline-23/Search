@@ -1,29 +1,15 @@
 import XCTest
 @testable import DevToolsFull
 
-@MainActor
-private final class PausedWorkspace: WorkspaceIndexing {
-    private(set) var requests: [WorkspaceScan] = []
-    private var pending: [Int: CheckedContinuation<WorkspaceIndex, Never>] = [:]
-    private(set) var finished = Set<Int>()
+private typealias PausedWorkspace = PausedFolderRead<WorkspaceScan, WorkspaceIndex>
 
-    func read(_ request: WorkspaceScan) async -> WorkspaceIndex {
-        let number = requests.count
-        requests.append(request)
-        let index = await withCheckedContinuation { pending[number] = $0 }
-        finished.insert(number)
-        return index
-    }
-
+private extension PausedWorkspace {
     func complete(_ number: Int, path: String) {
         let name = (path as NSString).lastPathComponent
-        let result = WorkspaceIndex(files: [path], byName: [name: [path]])
-        pending.removeValue(forKey: number)?.resume(returning: result)
+        complete(number, with: WorkspaceIndex(files: [path], byName: [name: [path]]))
     }
 
-    func finish() {
-        for key in Array(pending.keys) { complete(key, path: "end.js") }
-    }
+    func finish() { finish(with: WorkspaceIndex(files: [], byName: [:])) }
 }
 
 @MainActor

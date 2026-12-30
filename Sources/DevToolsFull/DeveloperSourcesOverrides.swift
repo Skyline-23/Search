@@ -42,7 +42,8 @@ final class DeveloperLocalOverrides: ObservableObject {
             applyAll()
         }
     }
-    @Published private(set) var files: [File] = []
+    var files: [File] { index.files }
+    @Published private(set) var isScanning = false
     /// Files turned off by their checkbox.
     @Published private(set) var disabledFiles: Set<String>
     /// What WebKit said when the overrides were last handed over.
@@ -52,7 +53,12 @@ final class DeveloperLocalOverrides: ObservableObject {
     /// Why a `.headers` file was skipped, by its path.
     @Published private(set) var headerErrors: [String: String] = [:]
     /// The text of each file, read when listed or saved.
-    private var contents: [String: String] = [:]
+    private var contents: [String: String] { index.text }
+    @Published private var index = OverrideIndex()
+    private let reader: any OverrideIndexing
+    private var reading: Task<Void, Never>?
+    private var changes: [String: OverrideIndex.Change] = [:]
+    private var pendingEditor: PendingEditor?
     private var sessions: [Weak] = []
     private var applyPending = false
     private var applying = false
@@ -66,7 +72,8 @@ final class DeveloperLocalOverrides: ObservableObject {
         let headerCount: Int
     }
 
-    init(defaults: UserDefaults, picker: any InspectorFolders) {
+    init(defaults: UserDefaults, picker: any InspectorFolders, reader: any OverrideIndexing) {
+        self.reader = reader
         self.picker = picker
         self.defaults = defaults
         folder = defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -165,6 +172,7 @@ final class DeveloperLocalOverrides: ObservableObject {
     /// Saves the address's own rule in its folder's `.headers` file; no
     /// headers removes the rule, and the file (to the Trash) once it has none.
     func saveHeaders(url: String, headers: [DeveloperHeaderOverrides.Header]) throws {
+        guard !isScanning else { throw OverrideError("Wait for the overrides folder to finish loading.") }
         guard let folder else { throw OverrideError("Select a folder for overrides first.") }
         guard let place = Self.headersPath(for: url) else { throw OverrideError("Only http and https responses can be overridden.") }
         var rules: [DeveloperHeaderOverrides.Rule] = []
@@ -183,6 +191,7 @@ final class DeveloperLocalOverrides: ObservableObject {
 
     /// Saves a `.headers` file edited as text, once it parses.
     func saveHeadersFile(_ file: File, text: String) throws {
+        guard !isScanning else { throw OverrideError("Wait for the overrides folder to finish loading.") }
         guard let folder else { throw OverrideError("Select a folder for overrides first.") }
         _ = try DeveloperHeaderOverrides.parse(text)
         try write(text, to: file.path, in: folder)
@@ -197,19 +206,15 @@ final class DeveloperLocalOverrides: ObservableObject {
         usingFolder(for: .headers(url, response), session: session)
     }
 
-    /// Parses the checked `.headers` files.
+    /// Enabling a rule file only changes which parsed rules participate.
     private func readHeaders() {
         var found: [DeveloperHeaderOverrides.File] = []
         var errors: [String: String] = [:]
         for file in files where file.isHeaders && !disabledFiles.contains(file.path) {
-            guard let text = contents[file.path] else { continue }
-            do {
-                let rules = try DeveloperHeaderOverrides.parse(text)
-                let directory = (file.path as NSString).deletingLastPathComponent.split(separator: "/")
-                    .map { String($0).removingPercentEncoding ?? String($0) }.joined(separator: "/")
-                found.append(.init(directory: directory, rules: rules))
-            } catch {
-                errors[file.path] = error.localizedDescription
+            switch index.headers[file.path] {
+            case .parsed(let header): found.append(header)
+            case .error(let message): errors[file.path] = message
+            case nil: continue
             }
         }
         headerFiles = found
@@ -217,6 +222,11 @@ final class DeveloperLocalOverrides: ObservableObject {
     }
 
     // MARK: The folder
+
+    private struct PendingEditor {
+        let action: Action
+        weak var session: DeveloperToolsSession?
+    }
 
     private enum Action {
         case headers(String, [DeveloperHeaderOverrides.Header])
@@ -242,6 +252,10 @@ final class DeveloperLocalOverrides: ObservableObject {
     private func perform(_ action: Action, session: DeveloperToolsSession?) {
         switch action {
         case .headers(let url, let response):
+            guard !isScanning else {
+                pendingEditor = PendingEditor(action: action, session: session)
+                return
+            }
             DeveloperHeaderOverridesEditor.present(url: url, response: response, overrides: self, session: session)
         case .save(let url, let content, let reveal):
             do {
@@ -260,10 +274,18 @@ final class DeveloperLocalOverrides: ObservableObject {
     }
 
     func setFolder(_ url: URL?) {
+        let previous = folder
         folder = url
+        if previous != url {
+            pendingEditor = nil
+            index = OverrideIndex()
+            readHeaders()
+            status = nil
+            // Revoke the previous folder before its replacement is ready.
+            if previous != nil { applyAll() }
+        }
         if let url { defaults.set(url.path, forKey: Self.folderKey) } else { defaults.removeObject(forKey: Self.folderKey) }
         scan()
-        applyAll()
     }
 
     /// Chrome's "Clear configuration": forget the folder (its files stay).
@@ -272,36 +294,39 @@ final class DeveloperLocalOverrides: ObservableObject {
         setFolder(nil)
     }
 
-    /// Lists the folder's files and reads them.
+    /// A refresh keeps the last good list visible while the worker runs.
     func scan() {
-        guard let folder else { files = []; contents = [:]; readHeaders(); return }
-        var found: [File] = []
-        var read: [String: String] = [:]
-        let root = folder.standardizedFileURL.path
-        // Hidden files are skipped, but for `.headers` (header overrides).
-        if let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey],
-                                                       options: []) {
-            for case let url as URL in walker {
-                guard found.count < 1_000 else { break }
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey])
-                if url.lastPathComponent.hasPrefix("."), url.lastPathComponent != DeveloperHeaderOverrides.fileName {
-                    if values?.isDirectory == true { walker.skipDescendants() }
-                    continue
-                }
-                guard values?.isRegularFile == true, (values?.fileSize ?? 0) <= 20_000_000 else { continue }
-                let full = url.standardizedFileURL.path
-                guard full.hasPrefix(root + "/") else { continue }
-                let path = String(full.dropFirst(root.count + 1))
-                // host/…, nothing at the top but a .headers for every host
-                guard path.contains("/") || path == DeveloperHeaderOverrides.fileName else { continue }
-                found.append(File(path: path))
-                if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) { read[path] = text }
+        reading?.cancel()
+        changes.removeAll()
+        guard let folder else {
+            reading = nil
+            isScanning = false
+            return
+        }
+        isScanning = true
+        reading = Task { [weak self, reader] in
+            var snapshot = await reader.read(folder)
+            guard !Task.isCancelled, let self else { return }
+            for (path, change) in self.changes { snapshot.apply(change, at: path) }
+            self.changes.removeAll()
+            self.reading = nil
+            self.index = snapshot
+            self.readHeaders()
+            self.isScanning = false
+            self.applyAll()
+            if let pending = self.pendingEditor {
+                self.pendingEditor = nil
+                if let session = pending.session { self.perform(pending.action, session: session) }
             }
         }
-        files = found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        contents = read
-        readHeaders()
     }
+
+    private func record(_ change: OverrideIndex.Change, at path: String) {
+        if isScanning { changes[path] = change }
+        index.apply(change, at: path)
+    }
+
+    isolated deinit { reading?.cancel() }
 
     func fileURL(_ file: File) -> URL? { folder?.appendingPathComponent(file.path) }
 
@@ -318,10 +343,7 @@ final class DeveloperLocalOverrides: ObservableObject {
     /// Writes a file in the folder, lists and checks it, and hands WebKit the change.
     private func write(_ content: String, to path: String, in folder: URL) throws {
         try Self.writeText(content, to: folder.appendingPathComponent(path))
-        contents[path] = content
-        if !files.contains(where: { $0.path == path }) {
-            files = (files + [File(path: path)]).sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        }
+        record(.write(content), at: path)
         if disabledFiles.remove(path) != nil { saveDisabled() }
         readHeaders()
         if !enabled { enabled = true } else { applyAll() }
@@ -362,8 +384,7 @@ final class DeveloperLocalOverrides: ObservableObject {
     /// Moves a file to the Trash, as Chrome's Delete does.
     func delete(_ file: File) {
         if let url = fileURL(file) { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
-        files.removeAll { $0 == file }
-        contents[file.path] = nil
+        record(.remove, at: file.path)
         readHeaders()
         applyAll()
     }
@@ -546,7 +567,9 @@ struct DeveloperOverridesNavigator: View {
                         Button("Select another folder…") { overrides.chooseFolder() }
                     }
                 let shown = overrides.files.filter { filter.isEmpty || $0.path.localizedCaseInsensitiveContains(filter) }
-                if shown.isEmpty {
+                if overrides.isScanning {
+                    ProgressView().controlSize(.small).padding(.horizontal, DeveloperToolsStyle.gutter + 14)
+                } else if shown.isEmpty {
                     Text("Use “Override content” on a page file, or “Override headers” on a request, to add it here.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, DeveloperToolsStyle.gutter + 14).padding(.vertical, 6)

@@ -10,7 +10,7 @@ final class DeveloperSourceFiles {
 
     lazy var workspace = DeveloperWorkspace(defaults: defaults, inspection: inspection,
                                             picker: folders, reader: WorkspaceReader())
-    lazy var overrides = DeveloperLocalOverrides(defaults: defaults, picker: folders)
+    lazy var overrides = DeveloperLocalOverrides(defaults: defaults, picker: folders, reader: OverrideReader())
     lazy var snippets = DeveloperSnippets(defaults: defaults)
     lazy var mapQueue = DeveloperSourceMapQueue()
 
