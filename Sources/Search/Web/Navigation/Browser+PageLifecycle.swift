@@ -148,7 +148,7 @@ extension Browser {
     /// Safari's, and with it counted `outerWidth - innerWidth` passed 160,
     /// which Discord reads as DevTools docked open and signs you out (#916).
     @objc(_webView:getWindowFrameWithCompletionHandler:)
-    func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: @escaping (CGRect) -> Void) {
+    func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: (CGRect) -> Void) {
         done(windowFrame(for: webView))
     }
 

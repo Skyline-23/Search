@@ -733,7 +733,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// The window, for a page that asks its size: a site in the panel reads
     /// it as a tab's page does (see Browser.windowFrame, #666).
     @objc(_webView:getWindowFrameWithCompletionHandler:)
-    func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: @escaping (CGRect) -> Void) {
+    func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: (CGRect) -> Void) {
         done(browser?.windowFrame(for: webView) ?? webView.window?.frame ?? .zero)
     }
 
@@ -908,7 +908,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// its picker for the panel.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+                        decisionHandler: (Int) -> Void) {
         decisionHandler(0)
     }
 
@@ -1028,7 +1028,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
 
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+                        decisionHandler: (Int) -> Void) {
         if #available(macOS 15.4, *) { decisionHandler(browser?.pageServices.extensions.capture.displayDecision(for: web) ?? 0) } else { decisionHandler(0) }
     }
 
@@ -1036,7 +1036,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// for the extension (Browser.extensionPermission, #2122).
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 completionHandler: (WKPermissionDecision) -> Void) {
         completionHandler(browser?.extensionPermission(name, origin: origin, in: webView) ?? .prompt)
     }
 

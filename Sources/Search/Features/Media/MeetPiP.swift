@@ -543,7 +543,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
 
     /// outerWidth and the rest, as for a tab (see Browser's).
     @objc(_webView:getWindowFrameWithCompletionHandler:)
-    func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: @escaping (CGRect) -> Void) {
+    func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: (CGRect) -> Void) {
         done(panel.frame)
     }
 

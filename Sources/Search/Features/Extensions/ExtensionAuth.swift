@@ -265,18 +265,18 @@ final class ExtensionAuth {
 
         @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
         func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                            decisionHandler: @escaping (Int) -> Void) {
+                            decisionHandler: (Int) -> Void) {
             decisionHandler(0)
         }
 
         @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
         func location(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
-                      decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+                      decisionHandler: @MainActor (WKPermissionDecision) -> Void) {
             decisionHandler(.deny)
         }
 
         @objc(_webView:requestNotificationPermissionForSecurityOrigin:decisionHandler:)
-        func notifications(_ webView: WKWebView, origin: WKSecurityOrigin, decisionHandler: @escaping (Bool) -> Void) {
+        func notifications(_ webView: WKWebView, origin: WKSecurityOrigin, decisionHandler: (Bool) -> Void) {
             decisionHandler(false)
         }
 

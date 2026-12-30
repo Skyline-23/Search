@@ -67,7 +67,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// for the extension (Browser.extensionPermission, #2122).
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 completionHandler: (WKPermissionDecision) -> Void) {
         completionHandler(owner?.browser?.extensionPermission(name, origin: origin, in: webView) ?? .prompt)
     }
 
@@ -75,7 +75,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// (ExtensionCapture), never the extension's on its own.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+                        decisionHandler: (Int) -> Void) {
         decisionHandler(owner?.capture.displayDecision(for: web) ?? 0)
     }
 

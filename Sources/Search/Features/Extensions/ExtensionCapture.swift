@@ -516,7 +516,7 @@ extension ExtensionPageDelegate: WKUIDelegate {
     @MainActor
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+                        decisionHandler: (Int) -> Void) {
         decisionHandler(Extensions.owner(of: web)?.capture.displayDecision(for: web) ?? 0)
     }
 }

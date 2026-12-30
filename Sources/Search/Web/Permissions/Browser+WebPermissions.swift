@@ -118,7 +118,7 @@ extension Browser {
     /// (idea 1440). Any other permission: prompt, as before.
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 completionHandler: (WKPermissionDecision) -> Void) {
         // An extension's own page in a tab: what was answered for the
         // extension (#2122) — "prompt" in a coding agent's tab or a private
         // popup, where askedForCapture neither grants nor remembers.

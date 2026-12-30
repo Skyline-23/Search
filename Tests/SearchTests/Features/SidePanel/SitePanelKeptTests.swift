@@ -48,6 +48,25 @@ final class SitePanelKeptTests: WindowTestCase {
         return web
     }
 
+    func testInstalledPageDelegateAcceptsTheWebKitSelectors() async throws {
+        let web = try await open()
+        let policy = try XCTUnwrap(web.navigationDelegate)
+        let ui = try XCTUnwrap(web.uiDelegate)
+        for name in [
+            "webView:decidePolicyForNavigationAction:preferences:decisionHandler:",
+            "webView:decidePolicyForNavigationResponse:decisionHandler:",
+        ] {
+            XCTAssertTrue(policy.responds(to: NSSelectorFromString(name)), name)
+        }
+        for name in [
+            "_webView:getWindowFrameWithCompletionHandler:",
+            "_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:",
+            "webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
+        ] {
+            XCTAssertTrue(ui.responds(to: NSSelectorFromString(name)), name)
+        }
+    }
+
     func testClosedAndOpenedAgainIsTheSamePage() async throws {
         let web = try await open()
         browser.closeSidePanel()

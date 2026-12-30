@@ -328,7 +328,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     /// for the extension (Browser.extensionPermission, #2122).
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 completionHandler: (WKPermissionDecision) -> Void) {
         guard records, let browser = Extensions.owner(of: extensionContext)?.browser else { return completionHandler(.prompt) }
         completionHandler(browser.extensionPermission(name, origin: origin, in: webView))
     }
@@ -337,7 +337,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     /// the page lent to the pill; never the extension's on its own.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+                        decisionHandler: (Int) -> Void) {
         decisionHandler(Extensions.owner(of: extensionContext)?.capture.displayDecision(for: web) ?? 0)
     }
 

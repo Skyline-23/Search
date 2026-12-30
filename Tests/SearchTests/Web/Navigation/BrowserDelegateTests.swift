@@ -8,6 +8,8 @@ import XCTest
 final class BrowserDelegateTests: XCTestCase {
     @MainActor func testWebKitCanReachOptionalBrowserCallbacks() {
         for name in [
+            "_webView:getWindowFrameWithCompletionHandler:",
+            "_webView:queryPermission:forOrigin:completionHandler:",
             "webView:decidePolicyForNavigationAction:preferences:decisionHandler:",
             "webView:decidePolicyForNavigationResponse:decisionHandler:",
             "webView:didReceiveAuthenticationChallenge:completionHandler:",
