@@ -1565,9 +1565,9 @@ enum ExtensionShims {
             this.#hello = { open: this.url, protocols: list, userAgent: navigator.userAgent };
             this.#connect();
           }
-          // WebKit drops what a worker posts on a port it has only just
-          // opened, without a word either way. So the opening is said again,
-          // on the same port, until the browser answers anything at all.
+          // A new port can drop the opening or echo it to this worker.
+          // Retry on the same port until the browser acknowledges the
+          // request or the socket opens, even if we miss the acknowledgement.
           #connect() {
             const port = connectNative("search.socket");
             let ready = false, tries = 0;
@@ -1579,8 +1579,9 @@ enum ExtensionShims {
               setTimeout(again, 100 * Math.min(tries, 5));
             };
             port.onMessage.addListener((m) => {
-              if (!ready) ready = true;
-              if (m && m.ready === true) return;
+              if (!m || typeof m !== "object") return;
+              if (m.ready === true) { ready = true; return; }
+              if ("opened" in m) ready = true;
               this.#take(m);
             });
             port.onDisconnect.addListener(() => {

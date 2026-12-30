@@ -631,6 +631,29 @@ final class ExtensionWorkerPortTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("ws.readyState")?.toInt32(), 1)
     }
 
+    func testWorkerDoesNotTakeItsOwnSocketOpenForAnAnswer() throws {
+        let js = try workerSocketContext()
+        js.evaluateScript("""
+        const calls = [];
+        globalThis.setTimeout = (callback) => { calls.push(callback); return calls.length; };
+        const ws = new WebSocket("wss://socket.test/");
+        const port = sockets.find(p => p.posts.some(m => m.open));
+        const posts = () => port.posts.filter(m => m.open);
+        // A new port can echo the opening back to the worker instead of
+        // delivering it. Its first actual reply may be the selected protocol.
+        port.onMessage.fire(posts()[0]);
+        calls.shift()();
+        """)
+        drain(js)
+        XCTAssertEqual(js.evaluateScript("posts().length")?.toInt32(), 2)
+        XCTAssertEqual(js.evaluateScript("ws.readyState")?.toInt32(), 0)
+        js.evaluateScript("port.onMessage.fire({opened: ''}); calls.shift()?.();")
+        drain(js)
+        XCTAssertEqual(js.evaluateScript("ws.readyState")?.toInt32(), 1)
+        XCTAssertEqual(js.evaluateScript("posts().length")?.toInt32(), 2)
+        XCTAssertEqual(js.evaluateScript("calls.length")?.toInt32(), 0)
+    }
+
     func testWorkerSocketClosedWhileConnectingNeverOpens() throws {
         let js = try workerSocketContext()
         js.evaluateScript("""
