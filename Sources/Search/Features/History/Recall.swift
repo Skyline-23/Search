@@ -5,13 +5,13 @@ import SwiftUI
 /// as much being able to remove a line as to read one.
 
 enum When {
-    private static let ago: RelativeDateTimeFormatter = {
+    @MainActor private static let ago: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter
     }()
 
-    static func said(_ date: Date) -> String {
+    @MainActor static func said(_ date: Date) -> String {
         ago.localizedString(for: date, relativeTo: Date())
     }
 

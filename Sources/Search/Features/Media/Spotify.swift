@@ -102,7 +102,7 @@ struct SpotifySource {
 
 /// The Apple events themselves, on one background queue so a slow or
 /// unanswered Spotify never holds the window and only one ask is in flight.
-final class SpotifyBridge: @unchecked Sendable {
+final class SpotifyBridge: Sendable {
     static let bundleID = "com.spotify.client"
 
     private let queue = DispatchQueue(label: "com.officecommun.search.spotify", qos: .utility)
@@ -293,7 +293,7 @@ final class SpotifyPlayer: ObservableObject {
     private var look = 0
 
     private let sessions: ProxySessions?
-    private(set) lazy var artwork = sessions.map(SpotifyArtwork.init)
+    private(set) lazy var artwork = sessions.map { SpotifyArtwork(sessions: $0) }
 
     init(source: SpotifySource, sessions: ProxySessions?) {
         self.sessions = sessions

@@ -62,7 +62,7 @@ final class PageTranslator {
         TranslationLanguage.name(TranslationLanguage.code(TranslationLanguage.preferredTarget(choice)))
     }
 
-    static func supportedCodes() async -> [String] {
+    nonisolated static func supportedCodes() async -> [String] {
         guard #available(macOS 15, *) else { return [] }
         let supported = await LanguageAvailability().supportedLanguages
         return Set(supported.map(TranslationLanguage.code)).sorted {
