@@ -9,7 +9,7 @@ struct PreferenceEnvironment {
     enum Permission { case bench, agents, setAddress }
 
     let homeImages: HomeImages
-    var motion: Motion.System
+    var motion: any Motion.System
     let testing: Bool
     let ranBefore: Bool
     /// Tests can model a new installation without hiding existing choices

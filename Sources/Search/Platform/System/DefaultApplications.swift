@@ -23,7 +23,7 @@ extension DefaultApplications {
 }
 
 @MainActor
-struct WorkspaceApplications: DefaultApplications {
+struct WorkspaceApplications: DefaultApplications, Motion.System {
     let workspace = NSWorkspace.shared
 
     private var mailApp: URL? {

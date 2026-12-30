@@ -2,12 +2,11 @@ import AppKit
 import Combine
 
 extension WorkspaceApplications {
-    var motionSystem: Motion.System {
-        .init(reduceMotion: { workspace.accessibilityDisplayShouldReduceMotion },
-              conservePower: {
-                  let system = ProcessInfo.processInfo
-                  return system.isLowPowerModeEnabled || system.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-              })
+    var reduceMotion: Bool { workspace.accessibilityDisplayShouldReduceMotion }
+
+    var conservePower: Bool {
+        let system = ProcessInfo.processInfo
+        return system.isLowPowerModeEnabled || system.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     }
 
     /// The first live tab samples the current setting. Building the app

@@ -41,14 +41,20 @@ struct TransitionPolicy {
 // or slide.
 @MainActor
 final class Motion {
-    struct System: Sendable {
-        let reduceMotion: @MainActor @Sendable () -> Bool
-        let conservePower: @MainActor @Sendable () -> Bool
+    protocol System: Sendable {
+        @MainActor var reduceMotion: Bool { get }
+        @MainActor var conservePower: Bool { get }
     }
 
-    private let system: System
+    /// Standalone views can render without a desktop or a window registry.
+    struct Fixed: System {
+        let reduceMotion: Bool
+        let conservePower: Bool
+    }
 
-    nonisolated init(system: System) {
+    private let system: any System
+
+    nonisolated init(system: any System) {
         self.system = system
     }
 
@@ -62,7 +68,7 @@ final class Motion {
 
     /// Mouse wheel smoothing has its own opt-in and follows the Mac's
     /// accessibility preference even when app transitions are immediate.
-    var systemReducesMotion: Bool { testReduceMotion ?? system.reduceMotion() }
+    var systemReducesMotion: Bool { testReduceMotion ?? system.reduceMotion }
 
     /// A test run's stand-in for the Mac's Reduce Motion, so what Reduce
     /// animations does alone can be seen on a Mac that has it on.
@@ -100,7 +106,7 @@ final class Motion {
     /// Unless it is turned off in Settings › General (Preferences.lightMotion).
     var light: Bool {
         guard lightOn else { return false }
-        return system.conservePower()
+        return system.conservePower
     }
 
     /// The switch itself: on for everyone who never touched it (Drice, 25
@@ -183,7 +189,7 @@ final class Motion {
 // outlives a particular evaluation of body.
 private struct MotionKey: EnvironmentKey {
     static var defaultValue: Motion {
-        Motion(system: .init(reduceMotion: { false }, conservePower: { false }))
+        Motion(system: Motion.Fixed(reduceMotion: false, conservePower: false))
     }
 }
 

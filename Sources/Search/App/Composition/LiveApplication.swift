@@ -79,7 +79,7 @@ final class LiveApplication: ApplicationSource {
     private(set) lazy var preferences: Preferences = {
         let preferences = Preferences(
             store: settings, environment: .application(folder: folder, directory: directory,
-                                                        motion: applications.motionSystem, agents: agentAccess,
+                                                        motion: applications, agents: agentAccess,
                                                         bench: benchApproval, windows: registry))
         scrollbars.follow(preferences.$scrollbarsFade)
         network.follow(preferences.$keepsSignIns.eraseToAnyPublisher())

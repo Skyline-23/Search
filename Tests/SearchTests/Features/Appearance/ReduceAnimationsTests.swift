@@ -28,9 +28,26 @@ final class ReduceAnimationsTests: XCTestCase {
         XCTAssertTrue(first.instantMotion)
     }
 
+    func testMotionReadsTheCurrentDesktopAtTransitionTime() {
+        @MainActor final class Desktop: Motion.System {
+            var reduceMotion = false
+            var conservePower = false
+        }
+        let desktop = Desktop()
+        let motion = Motion(system: desktop)
+        XCTAssertFalse(motion.systemReducesMotion)
+        XCTAssertFalse(motion.light)
+        desktop.reduceMotion = true
+        desktop.conservePower = true
+        XCTAssertTrue(motion.systemReducesMotion)
+        XCTAssertTrue(motion.light)
+        motion.lightOn = false
+        XCTAssertFalse(motion.light)
+    }
+
     func testWindowAnimationsFollowOnlyTheirOwnApplication() {
         var input = PreferenceEnvironment.isolated
-        input.motion = .init(reduceMotion: { true }, conservePower: { true })
+        input.motion = Motion.Fixed(reduceMotion: true, conservePower: true)
         let first = isolatedPreferences(environment: input)
         let second = isolatedPreferences()
         let policy = first.motion

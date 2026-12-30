@@ -41,7 +41,7 @@ private struct PreferenceApprovals {
 /// Resolve services only when a setting uses them. The first window may
 /// still be starting and reading its preferences here.
 extension PreferenceEnvironment {
-    static func application(folder: URL, directory: ProfileDirectory, motion: Motion.System,
+    static func application(folder: URL, directory: ProfileDirectory, motion: any Motion.System,
                             agents: AgentAccess, bench: any SwitchApproval, windows: Browsers?) -> Self {
         let approvals = PreferenceApprovals(bench: bench)
         var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
