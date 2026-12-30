@@ -94,7 +94,7 @@ So anyone can read exactly what a browser handling their passwords and history i
 
 ### Building it
 
-- macOS 14 or later, Xcode 16 / Swift 6 toolchain
+- macOS 14 or later, Xcode 26 / Swift 6.2 or newer
 - `swift build --product Search` builds the browser. `swift run Search` builds and launches it from the Swift package.
 - `./build.sh` — assembles a real, double-clickable `Search.app` in `build/`, ad-hoc signed so it runs on your own Mac. `SEARCH_DEV=1 ./build.sh` makes it a dev build, on a yellow icon and named for its branch (`Search-split-view` from `claude/split-view-4a6927`), so it's never mistaken for an installed Search or for another worktree's build; `SEARCH_FEATURE=name` picks the name. It shares the installed app's settings and its bundle id, so while both run, a link from another app may land in either.
 
