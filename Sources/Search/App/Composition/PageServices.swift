@@ -78,6 +78,7 @@ final class PageServices {
     let connections: any PageConnections
     let extensions: ExtensionDirectory
     let passkeys: any PasskeyHandling
+    let destinations: BrowserMenuSource
     let panels: SidePanelPages
     let capture = WebCaptureEvents()
     let translation: PageTranslator.Engine
@@ -108,7 +109,8 @@ final class PageServices {
     private var reading: AnyCancellable?
 
     init(windows: Browsers, prefs: Preferences, directory: ProfileDirectory,
-         inputs: PageDependencies, passkeys: any PasskeyHandling) {
+         inputs: PageDependencies, passkeys: any PasskeyHandling, destinations: BrowserMenuSource) {
+        self.destinations = destinations
         self.windows = windows
         input = inputs.input
         processes = inputs.processes

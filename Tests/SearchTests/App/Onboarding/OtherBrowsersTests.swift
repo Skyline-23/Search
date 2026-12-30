@@ -5,6 +5,12 @@ import XCTest
 
 @MainActor
 final class OtherBrowsersTests: StoredPageTestCase {
+    private lazy var routes = TestApplicationRoutes()
+
+    override func configure(_ app: inout AppDependencies) {
+        app.tools.routes = routes
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -77,15 +83,15 @@ final class OtherBrowsersTests: StoredPageTestCase {
     func testPrivateOrNonWebAddressesNeverLookUpApps() {
         let tab = Tab(services: testWindows.pageServices)
         let url = URL(string: "https://example.com/")
-        func unexpected() -> [OtherBrowsers.App] { XCTFail("No browser lookup expected"); return [] }
-        XCTAssertNil(OtherBrowsers(url, from: tab, enabled: false, installed: unexpected))
-        XCTAssertNil(OtherBrowsers(url, from: Tab(services: testWindows.pageServices, shy: true), enabled: true, installed: unexpected))
+        defer { XCTAssertEqual(routes.menuLookups, 0) }
+        XCTAssertNil(OtherBrowsers(url, from: tab, enabled: false))
+        XCTAssertNil(OtherBrowsers(url, from: Tab(services: testWindows.pageServices, shy: true), enabled: true))
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        XCTAssertNil(OtherBrowsers(url, from: Tab(services: testWindows.pageServices, configuration: config), enabled: true, installed: unexpected))
+        XCTAssertNil(OtherBrowsers(url, from: Tab(services: testWindows.pageServices, configuration: config), enabled: true))
         for address in ["about:blank", "search://settings", "file:///test.html", "javascript:void(0)",
                         "https:///noHost", "https://name:password@example.com", "http://name@example.com"] {
-            XCTAssertNil(OtherBrowsers(URL(string: address), from: tab, enabled: true, installed: unexpected), address)
+            XCTAssertNil(OtherBrowsers(URL(string: address), from: tab, enabled: true), address)
         }
     }
 
@@ -109,6 +115,7 @@ final class OtherBrowsersTests: StoredPageTestCase {
             tab.web.willOpenMenu(menu, with: event)
             return menu.item(withTitle: "Open Link in Another Browser")?.submenu != nil
         }
+        routes.browsers = [app("Firefox", "org.mozilla.firefox")]
         browser.prefs.offersOtherBrowsers = false
         tab.web.menuLink = (link, Date())
         XCTAssertFalse(offered())
@@ -116,8 +123,20 @@ final class OtherBrowsersTests: StoredPageTestCase {
         tab.web.menuLink = (link, Date(timeIntervalSinceNow: -3))
         XCTAssertFalse(offered())
         tab.web.menuLink = (link, Date())
-        XCTAssertEqual(offered(), OtherBrowsers(link, from: tab, enabled: true) != nil)
+        XCTAssertTrue(offered())
+        XCTAssertEqual(routes.menuLookups, 1)
         XCTAssertFalse(offered())
+    }
+
+    func testTheDestinationReceivesOnlyTheSelectedURLAndApplication() throws {
+        let source = BrowserMenuSource(apps: routes, probe: nil)
+        let link = try XCTUnwrap(URL(string: "https://example.com/one?item=2"))
+        let chosen = app("Viewer", "test.viewer")
+        source.open(link, in: chosen)
+        XCTAssertEqual(routes.opened.count, 1)
+        XCTAssertEqual(routes.opened.first?.url, link)
+        XCTAssertEqual(routes.opened.first?.application, chosen.path)
+        XCTAssertTrue(routes.lookups.isEmpty)
     }
 
     func testOnlyOtherAppsOnceEachAndTheChosenOneGetsTheAddress() throws {
@@ -127,10 +146,10 @@ final class OtherBrowsersTests: StoredPageTestCase {
         let ours = app("Search", "com.officecommun.search")
         let safari = app("Safari", "com.apple.Safari")
         let firefox = app("Firefox", "org.mozilla.firefox")
-        XCTAssertNil(OtherBrowsers(url, from: tab, enabled: true) { [ours] })
-        let options = try XCTUnwrap(OtherBrowsers(url, from: tab, enabled: true) {
-            [safari, ours, firefox, app("Safari Copy", safari.id)]
-        })
+        routes.browsers = [ours]
+        XCTAssertNil(OtherBrowsers(url, from: tab, enabled: true))
+        routes.browsers = [safari, ours, firefox, app("Safari Copy", safari.id)]
+        let options = try XCTUnwrap(OtherBrowsers(url, from: tab, enabled: true))
         XCTAssertEqual(options.url, url)
         let menu = try XCTUnwrap(options.linkItem.submenu)
         XCTAssertEqual(menu.items.map(\.title), ["Firefox", "Safari"])

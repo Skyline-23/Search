@@ -48,7 +48,8 @@ struct AppDependencies: ApplicationSource {
 
     func makePages(in windows: Browsers) -> PageServices {
         let services = PageServices(windows: windows, prefs: preferences, directory: directory,
-                                    inputs: pages, passkeys: signIn.passkeys)
+                                    inputs: pages, passkeys: signIn.passkeys,
+                                    destinations: BrowserMenuSource(apps: tools.routes, probe: Store.testing ? windows.linkProbe : nil))
         tools.shortcuts.commandSource = services.extensions
         return services
     }

@@ -411,6 +411,14 @@ extension ProxySessions {
 
 @MainActor
 final class TestApplicationRoutes: ApplicationRoutes {
+    var browsers: [OtherBrowsers.App] = []
+    private(set) var menuLookups = 0
+
+    func installedBrowsers() -> [OtherBrowsers.App] {
+        menuLookups += 1
+        return browsers
+    }
+
     var installed: [String: URL] = [:]
     var choices: [String: [URL]] = [:]
     var preferred: [String: URL] = [:]
