@@ -3481,8 +3481,13 @@ final class Bench {
             // Bring Things Over › File… given a Search spaces file.
             guard Store.testing else { answer(["error": "import-spaces-file only works on a --test run"]); return }
             guard let path = request["path"] as? String else { answer(["error": "import-spaces-file needs a path"]); return }
-            answer(["said": browser.takeSpacesFile(URL(fileURLWithPath: path)) ?? "not a spaces file",
-                    "names": browser.spaces.map(\.name), "usesSpaces": browser.prefs.usesSpaces])
+            Task { @MainActor in
+                let archive = try? await browser.readArchive(URL(fileURLWithPath: path), selecting: .spaces)
+                let said: String
+                if case .spaces(let sidebar) = archive { said = browser.importSpaces(sidebar) }
+                else { said = "not a spaces file" }
+                answer(["said": said, "names": browser.spaces.map(\.name), "usesSpaces": browser.prefs.usesSpaces])
+            }
 
         case "remove-folder":
             // The bookmarks list's Remove on a top-level folder, question and

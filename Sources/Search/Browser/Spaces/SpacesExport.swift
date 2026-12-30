@@ -344,14 +344,9 @@ extension Browser {
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }
 
-    /// File… in Bring Things Over, given a Search spaces file: its spaces
-    /// come in as another browser's do. Nil for any other file.
-    func takeSpacesFile(_ url: URL) -> String? {
-        guard url.pathExtension.lowercased() == "json",
-              let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= SpacesExport.limit,
-              let data = try? Data(contentsOf: url), let bundle = SpacesExport.bundle(data)
-        else { return nil }
-        let (spaces, pins, tabs) = takeArc(SpacesExport.sidebar(bundle))
+    /// Merge the decoded snapshot into the current profile on the UI actor.
+    func importSpaces(_ sidebar: ArcSidebar) -> String {
+        let (spaces, pins, tabs) = takeArc(sidebar)
         func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
         return spaces + pins + tabs == 0 ? "Those spaces were all here already"
             : "\(count(spaces, "new space")), \(count(pins, "pin")), \(count(tabs, "tab"))"

@@ -324,8 +324,30 @@ struct SettingsTransfer: Codable, Equatable, Sendable {
         }
     }
 
+    /// Normalize the untrusted list once on the reading queue. The app
+    /// checks which URLs are new against live settings just before review.
+    struct Review: Sendable {
+        let settings: SettingsTransfer
+        private let candidates: [URL]
+
+        init(_ settings: SettingsTransfer) {
+            self.settings = settings
+            candidates = settings.newSubscriptions(excluding: [])
+        }
+
+        @MainActor func plan(for prefs: Preferences, filters: CustomFilters) -> Plan {
+            let existing = Set(filters.lists.compactMap(CustomFilters.subscriptionURL))
+            return settings.plan(for: prefs, filters: filters, subscriptions: candidates.filter { !existing.contains($0) })
+        }
+    }
+
     @MainActor
     func plan(for prefs: Preferences, filters: CustomFilters) -> Plan {
+        Review(self).plan(for: prefs, filters: filters)
+    }
+
+    @MainActor
+    private func plan(for prefs: Preferences, filters: CustomFilters, subscriptions: [URL]) -> Plan {
         let plan = Plan(prefs)
         layout?.prepare(plan)
         plan.set("Appearance", \.look, look.flatMap(Look.init(rawValue:))) { $0.title }
@@ -353,7 +375,7 @@ struct SettingsTransfer: Codable, Equatable, Sendable {
         }
         plan.changes.sort()
         plan.filterUpdate = Plan.FilterUpdate(filters: filters, enabled: usesCustomFilters, rules: customFilters,
-                                              subscriptions: newSubscriptions(excluding: filters.lists))
+                                              subscriptions: subscriptions)
         return plan
     }
 
@@ -410,9 +432,7 @@ extension Browser {
         panel.message = "Choose a Search Settings JSON file to review before importing."
         let open: (NSApplication.ModalResponse) -> Void = { [weak self] result in
             guard result == .OK, let file = panel.url, let self else { return }
-            if !self.takeSettingsFile(file) {
-                self.announce("Choose a Search settings file (.json) up to 1 MB.")
-            }
+            Task { [weak self] in await self?.importSelectedFile(file, as: .settings) }
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: open) } else { open(panel.runModal()) }
     }
@@ -434,39 +454,33 @@ extension Browser {
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }
 
-    /// True once the selected file has identified itself as Search settings.
-    func takeSettingsFile(_ file: URL) -> Bool {
-        do {
-            guard let transfer = try SettingsTransfer.read(file) else { return false }
-            let filters = pageServices.loading.filters
-            let plan = transfer.plan(for: prefs, filters: filters)
-            let subscriptions = plan.subscriptions
-            let alert = NSAlert()
-            alert.messageText = "Import Search settings?"
-            alert.informativeText = plan.changes.isEmpty ? "Your settings already match the supported choices in this file."
-                : "Review the changes before importing."
-            // Your own rules lost: said above the list, not somewhere in it.
-            if transfer.replacesRules(filters.myFilters) {
-                alert.informativeText += " Custom rules from the file replace your current rules."
-            }
-            let off = transfer.turnsOff(prefs, filters: filters)
-            if !off.isEmpty {
-                alert.informativeText += " It turns off: \(off.joined(separator: ", "))."
-            }
-            let addLists = NSButton(checkboxWithTitle: "Add filter subscriptions (\(subscriptions.count))", target: nil, action: nil)
-            alert.accessoryView = SettingsTransfer.review(plan.changes, subscriptions: subscriptions.isEmpty ? nil : addLists)
-            if !subscriptions.isEmpty {
-                alert.informativeText += " These subscriptions will download rules from their providers when custom filters are on."
-            }
-            alert.addButton(withTitle: "Import")
-            alert.addButton(withTitle: "Cancel")
-            if alert.runModal() == .alertFirstButtonReturn {
-                plan.apply(addSubscriptions: addLists.state == .on)
-                announce("Settings imported")
-            }
-        } catch {
-            announce("Couldn't import settings: \(error.localizedDescription)")
+    func reviewSettings(_ review: SettingsTransfer.Review) {
+        let transfer = review.settings
+        let filters = pageServices.loading.filters
+        let plan = review.plan(for: prefs, filters: filters)
+        let subscriptions = plan.subscriptions
+        let alert = NSAlert()
+        alert.messageText = "Import Search settings?"
+        alert.informativeText = plan.changes.isEmpty ? "Your settings already match the supported choices in this file."
+            : "Review the changes before importing."
+        // Your own rules lost: said above the list, not somewhere in it.
+        if transfer.replacesRules(filters.myFilters) {
+            alert.informativeText += " Custom rules from the file replace your current rules."
         }
-        return true
+        let off = transfer.turnsOff(prefs, filters: filters)
+        if !off.isEmpty {
+            alert.informativeText += " It turns off: \(off.joined(separator: ", "))."
+        }
+        let addLists = NSButton(checkboxWithTitle: "Add filter subscriptions (\(subscriptions.count))", target: nil, action: nil)
+        alert.accessoryView = SettingsTransfer.review(plan.changes, subscriptions: subscriptions.isEmpty ? nil : addLists)
+        if !subscriptions.isEmpty {
+            alert.informativeText += " These subscriptions will download rules from their providers when custom filters are on."
+        }
+        alert.addButton(withTitle: "Import")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn, !retired {
+            plan.apply(addSubscriptions: addLists.state == .on)
+            announce("Settings imported")
+        }
     }
 }

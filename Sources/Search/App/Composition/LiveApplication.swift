@@ -233,7 +233,8 @@ final class LiveApplication: ApplicationSource {
                                                       workspace: desktop.workspaceEvents,
                                                       preferences: preferences)),
             fileTransfers: TransferServices(store: preferences.store, locations: importLocations,
-                                            imports: FileImports(reader: ImportFileReader()), exports: FileExports()),
+                                            imports: FileImports(reader: ImportFileReader(), archives: SearchArchiveReader()),
+                                            exports: FileExports()),
             search: ApplicationSearch(devices: windows.synchronization),
             sync: sync,
             launch: FirstWindow.production(self)

@@ -152,13 +152,62 @@ extension Browser {
             panel.message = "Choose bookmarks (.html), passwords (.csv), a Safari browsing data export (.zip), or a Search spaces or settings file (.json)."
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if !replacing, takeSettingsFile(url) { return }
-        // Search's own spaces file (File › Export Spaces…): its spaces.
-        if !replacing, let said = takeSpacesFile(url) { announce(said); return }
-        Task {
-            let result = await takeFile(url, replacing: replacing)
-            announce(result.said)
+        Task { [weak self] in await self?.importSelectedFile(url, as: replacing ? .replaceBookmarks : .bringIn) }
+    }
+
+    enum FileSelection { case bringIn, settings, replaceBookmarks }
+
+    func importSelectedFile(_ url: URL, as mode: FileSelection) async {
+        guard !retired, fileImport == nil else { return }
+        if mode != .replaceBookmarks {
+            do {
+                let selection: SearchArchive.Selection = mode == .settings ? .settings : .automatic
+                switch try await readArchive(url, selecting: selection) {
+                case .settings(let review): reviewSettings(review); return
+                case .spaces(let sidebar): announce(importSpaces(sidebar)); return
+                case nil where mode == .settings:
+                    announce("Choose a Search settings file (.json) up to 1 MB.")
+                    return
+                case nil: break
+                }
+            } catch is CancellationError {
+                if !retired { announce("Import cancelled") }
+                return
+            } catch {
+                if !retired { announce("Couldn't import settings: \(error.localizedDescription)") }
+                return
+            }
         }
+        guard !retired else { return }
+        let result = await takeFile(url, replacing: mode == .replaceBookmarks)
+        if !retired { announce(result.said) }
+    }
+
+    /// Keep the same cancellation and termination ownership as the ordinary
+    /// reader, including the interval before we know what kind of file it is.
+    func readArchive(_ file: URL, selecting selection: SearchArchive.Selection) async throws -> SearchArchive? {
+        guard file.pathExtension.lowercased() == "json" else { return nil }
+        guard let (id, _) = beginImport(file) else { throw CancellationError() }
+        defer { finishImport(id) }
+        let request = SearchArchive.Request(file: file, selection: selection)
+        let archive = try await fileTransfers.imports.read(request, for: id)
+        guard !retired, fileImport?.id == id else { throw CancellationError() }
+        return archive
+    }
+
+    private func beginImport(_ file: URL) -> (UUID, ImportFile.Control)? {
+        guard !retired, fileImport == nil else { return nil }
+        let id = UUID()
+        let control = ImportFile.Control()
+        guard fileTransfers.imports.start(id, control: control) else { return nil }
+        fileImport = FileImportJob(id: id, filename: file.lastPathComponent, message: "Reading…")
+        fileImportControl = control
+        return (id, control)
+    }
+
+    private func finishImport(_ id: UUID) {
+        fileTransfers.imports.finish(id)
+        if fileImport?.id == id { fileImport = nil; fileImportControl = nil }
     }
 
     /// Asked before a file's bookmarks take the place of these: what goes
@@ -207,15 +256,10 @@ extension Browser {
     /// before anything is imported. Declining leaves the library alone.
     @discardableResult
     func takeFile(_ url: URL, replacing: Bool = false) async -> FileTake {
-        let imports = fileTransfers.imports
-        let id = UUID()
-        let control = ImportFile.Control()
-        guard fileImport == nil, imports.start(id, control: control) else {
+        guard let (id, control) = beginImport(url) else {
             return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0,
                             kept: 0, skipped: 0, cancelled: false)
         }
-        fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
-        fileImportControl = control
         let updates = control.progress.receive(on: DispatchQueue.main).sink { [weak self] progress in
             guard let self, var job = self.fileImport, job.id == id, !job.cancelling else { return }
             job.message = progress.message
@@ -225,15 +269,14 @@ extension Browser {
         }
         defer {
             updates.cancel()
-            imports.finish(id)
-            if fileImport?.id == id { fileImport = nil; fileImportControl = nil }
+            finishImport(id)
         }
         var added = 0, already = 0, places = 0, kept = 0, skipped = 0, replaced = 0
         var safari = false
         var failed = false
         var mergedBookmarks = false
         do {
-            let found = try await imports.read(url, for: id)
+            let found = try await fileTransfers.imports.read(url, for: id)
             safari = found.fromSafari
             let name = found.fromSafari ? "Safari" : url.deletingPathExtension().lastPathComponent
             if !found.bookmarks.isEmpty, replacing {

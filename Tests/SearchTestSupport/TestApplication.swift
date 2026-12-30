@@ -154,7 +154,8 @@ extension XCTestCase {
             tools: tools,
             fileTransfers: TransferServices(store: store,
                                             locations: .init(fixtures: folder.appendingPathComponent("Import", isDirectory: true)),
-                                            imports: FileImports(reader: ImportFileReader()), exports: FileExports()),
+                                            imports: FileImports(reader: ImportFileReader(), archives: SearchArchiveReader()),
+                                            exports: FileExports()),
             search: TestSearch(),
             sync: .isolated(root: folder),
             launch: .init()
