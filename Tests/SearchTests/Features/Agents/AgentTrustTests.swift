@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Combine
 import XCTest
 @testable import Search
 
@@ -181,12 +182,19 @@ final class AgentTrustTests: XCTestCase {
     }
 
     func testTheSwitchForgetsWhenTurnedOffOrOn() throws {
-        let store = isolatedSettings()
-        let vault = MemoryVault()
-        let trust = AgentTrust(vault: vault)
-        var environment = PreferenceEnvironment.isolated
-        environment.forgetAgents = trust.forgetAll
-        let prefs = Preferences(store: store, environment: environment)
+        func setup() -> (Preferences, AgentTrust, MemoryVault) {
+            let vault = MemoryVault()
+            let trust = AgentTrust(vault: vault)
+            var environment = PreferenceEnvironment.isolated
+            environment.delivery = environment.effects.sink { event in
+                if case .forgetAgents = event { trust.forgetAll() }
+            }
+            return (Preferences(store: isolatedSettings(), environment: environment), trust, vault)
+        }
+        let (prefs, trust, vault) = setup()
+        let (otherPrefs, otherTrust, otherVault) = setup()
+        otherPrefs.agents = true
+        XCTAssertTrue(otherTrust.remember(client: "Claude Code", launcher: Self.signed()))
         for on in [true, false] {
             XCTAssertTrue(trust.remember(client: "Claude Code", launcher: Self.signed()))
             prefs.agents = !on
@@ -194,6 +202,9 @@ final class AgentTrustTests: XCTestCase {
             prefs.agents = on
             XCTAssertTrue(trust.remembered.isEmpty)
             XCTAssertNil(vault.data)
+            XCTAssertTrue(otherPrefs.agents)
+            XCTAssertEqual(otherTrust.remembered.count, 1)
+            XCTAssertNotNil(otherVault.data)
         }
     }
 

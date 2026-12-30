@@ -110,11 +110,11 @@ final class PreferenceEnvironmentTests: XCTestCase {
         let keys = ["agents", "bench", "scripting.setURL"]
         for key in keys { store.set(true, forKey: key) }
         var env = PreferenceEnvironment.isolated
-        var checks = [PreferenceEnvironment.Permission]()
-        env.permitted = { checks.append($0); return false }
-        env.authorize = { _, _ in XCTFail("Reading settings must never grant permission") }
+        let permissions = TestPermissions()
+        env.permissions = permissions
         let prefs = Preferences(store: store, environment: env)
-        XCTAssertEqual(checks, [.bench, .agents, .setAddress])
+        XCTAssertEqual(permissions.reads, [.bench, .agents, .setAddress])
+        XCTAssertTrue(permissions.choices.isEmpty, "Reading settings must never grant permission")
         XCTAssertTrue(prefs.agentsRefused)
         XCTAssertTrue(prefs.benchRefused)
         XCTAssertFalse(prefs.agents || prefs.bench || prefs.scriptsSetAddress)
@@ -126,7 +126,8 @@ final class PreferenceEnvironmentTests: XCTestCase {
         prefs.reread()
         XCTAssertEqual(prefs.sidebar, store.bool(forKey: "sidebar"))
         XCTAssertFalse(prefs.agents || prefs.bench || prefs.scriptsSetAddress)
-        XCTAssertEqual(checks.count, 3)
+        XCTAssertEqual(permissions.reads.count, 3)
+        XCTAssertTrue(permissions.choices.isEmpty)
     }
 
     func testOnlyTheApprovedServiceStartsAndChangingItForgetsTrust() throws {
@@ -134,21 +135,19 @@ final class PreferenceEnvironmentTests: XCTestCase {
         store.set(true, forKey: "agents")
         store.set(true, forKey: "bench")
         var env = PreferenceEnvironment.isolated
-        var marks = [Bool]()
+        let permissions = TestPermissions()
+        permissions.approved.insert(.agents)
+        env.permissions = permissions
         var forgotten = 0
-        env.permitted = { $0 == .agents }
-        env.authorize = { permission, on in
-            XCTAssertEqual(permission, .agents)
-            marks.append(on)
-        }
-        env.forgetAgents = { forgotten += 1 }
+        env.delivery = env.effects.sink { if case .forgetAgents = $0 { forgotten += 1 } }
         let prefs = Preferences(store: store, environment: env)
         XCTAssertTrue(prefs.agents)
         XCTAssertFalse(prefs.bench)
-        XCTAssertTrue(marks.isEmpty)
+        XCTAssertTrue(permissions.choices.isEmpty)
         prefs.agents = false
         prefs.agents = true
-        XCTAssertEqual(marks, [false, true])
+        XCTAssertEqual(permissions.choices.map(\.permission), [.agents, .agents])
+        XCTAssertEqual(permissions.choices.map(\.on), [false, true])
         XCTAssertEqual(forgotten, 2)
     }
 }

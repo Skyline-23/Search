@@ -432,7 +432,7 @@ final class Preferences: ObservableObject {
     @Published var bench: Bool {
         didSet {
             store.set(bench, forKey: "bench")
-            environment.authorize(.bench, bench)
+            environment.permissions.authorize(.bench, bench)
         }
     }
     /// The setting said on at launch with no mark from the switch behind it,
@@ -444,9 +444,9 @@ final class Preferences: ObservableObject {
     @Published var agents: Bool {
         didSet {
             store.set(agents, forKey: "agents")
-            environment.authorize(.agents, agents)
+            environment.permissions.authorize(.agents, agents)
             // Turned off, or on afresh: nobody is remembered (AgentTrust).
-            if agents != oldValue { environment.forgetAgents() }
+            if agents != oldValue { environment.effects.send(.forgetAgents) }
         }
     }
     /// Found on at launch without the mark, and put back to off.
@@ -458,7 +458,7 @@ final class Preferences: ObservableObject {
     @Published var scriptsSetAddress: Bool {
         didSet {
             store.set(scriptsSetAddress, forKey: "scripting.setURL")
-            environment.authorize(.setAddress, scriptsSetAddress)
+            environment.permissions.authorize(.setAddress, scriptsSetAddress)
         }
     }
     /// Light, dark, or the Mac's own.
@@ -2464,21 +2464,21 @@ final class Preferences: ObservableObject {
         // The Mac's own unless asked otherwise — a Mac in dark mode expects
         // a dark browser, pages included.
         let scripted = store.bool(forKey: "bench")
-        let allowed = scripted && environment.permitted(.bench)
+        let allowed = scripted && environment.permissions.permitted(.bench)
         bench = allowed
         if scripted, !allowed {
             benchRefused = true
             store.set(false, forKey: "bench")
         }
         let agentsAsked = store.bool(forKey: "agents")
-        let agentsAllowed = agentsAsked && environment.permitted(.agents)
+        let agentsAllowed = agentsAsked && environment.permissions.permitted(.agents)
         agents = agentsAllowed
         if agentsAsked, !agentsAllowed {
             agentsRefused = true
             store.set(false, forKey: "agents")
         }
         let setAddressAsked = store.bool(forKey: "scripting.setURL")
-        let setAddressAllowed = setAddressAsked && environment.permitted(.setAddress)
+        let setAddressAllowed = setAddressAsked && environment.permissions.permitted(.setAddress)
         scriptsSetAddress = setAddressAllowed
         if setAddressAsked, !setAddressAllowed { store.set(false, forKey: "scripting.setURL") }
         let chosen = store.string(forKey: "look").flatMap(Look.init) ?? .system

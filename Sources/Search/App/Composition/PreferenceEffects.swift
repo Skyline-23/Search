@@ -4,7 +4,7 @@ import Combine
 extension SwitchMark: SwitchApproval {}
 
 @MainActor
-private struct PreferenceApprovals {
+private struct PreferenceApprovals: PreferencePermissions {
     /// Whether the bench was switched on in Settings, by you. The setting
     /// itself lives in the defaults, which any program you run can write; on
     /// its own it opens nothing. The switch also leaves a mark in the
@@ -47,8 +47,7 @@ extension PreferenceEnvironment {
         var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
                          motion: motion,
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
-                         permitted: approvals.permitted, authorize: approvals.authorize,
-                         forgetAgents: { agents.trust.forgetAll() },
+                         permissions: approvals,
                          downloads: { downloads($0, under: folder) },
                          darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
                          multipleProfiles: { directory.profiles.several },
@@ -57,7 +56,7 @@ extension PreferenceEnvironment {
                          spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
                          inlinePredictions: { Preferences.macPredicts })
         input.delivery = input.effects.sink { [weak windows] effect in
-            apply(effect, windows: windows)
+            apply(effect, agents: agents, windows: windows)
         }
         return input
     }
@@ -72,7 +71,7 @@ extension PreferenceEnvironment {
             ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
 
-    private static func apply(_ effect: Effect, windows: Browsers?) {
+    private static func apply(_ effect: Effect, agents: AgentAccess, windows: Browsers?) {
         switch effect {
         case .initialAppearance(let value): NSApplication.shared.appearance = value.appearance
         case .appearance(let value): value.apply()
@@ -80,6 +79,7 @@ extension PreferenceEnvironment {
             guard let cloud = windows?.synchronization.cloud else { return }
             enabled ? cloud.turnOnOrWait() : cloud.turnOff()
         case .spotify(let value): windows?.spotify.setEnabled(value)
+        case .forgetAgents: agents.trust.forgetAll()
         case .forgetPasswords: windows?.passwordProtection.forget()
         case .forgetCards: windows?.cardKeeper.proof.forget()
         case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)

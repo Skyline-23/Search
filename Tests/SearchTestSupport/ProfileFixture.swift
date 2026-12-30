@@ -138,6 +138,25 @@ extension PinLibrary {
     }
 }
 
+@MainActor
+final class TestPermissions: PreferencePermissions {
+    typealias Permission = PreferenceEnvironment.Permission
+
+    var approved: Set<Permission> = []
+    private(set) var reads: [Permission] = []
+    private(set) var choices: [(permission: Permission, on: Bool)] = []
+
+    func permitted(_ permission: Permission) -> Bool {
+        reads.append(permission)
+        return approved.contains(permission)
+    }
+
+    func authorize(_ permission: Permission, _ on: Bool) {
+        choices.append((permission, on))
+        if on { approved.insert(permission) } else { approved.remove(permission) }
+    }
+}
+
 extension PreferenceEnvironment {
     /// No changes to AppKit, the Keychain or a running application's pages.
     static var isolated: Self { isolated(in: TestWorld.home) }
@@ -145,8 +164,7 @@ extension PreferenceEnvironment {
     static func isolated(in folder: URL, profiles: Profiles? = nil, testing: Bool = true) -> Self {
         Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
              motion: Motion.Fixed(reduceMotion: false, conservePower: false),
-             testing: testing, ranBefore: false, permitted: { _ in false }, authorize: { _, _ in },
-             forgetAgents: {},
+             testing: testing, ranBefore: false, permissions: TestPermissions(),
              downloads: { _ in folder.appendingPathComponent("Downloads", isDirectory: true) },
              darkAppearance: { false }, multipleProfiles: { profiles?.several ?? false }, canKeepCards: { true },
              entitledToPasskeys: { false },
