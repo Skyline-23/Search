@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import SecurityInterface
+import Security
 import SwiftUI
 
 // The site card: what a click on the tab you are on shows under its address,
@@ -824,14 +824,7 @@ struct SiteCard: View {
     private func certify() async {
         certified = nil
         guard let trust = tab.built?.serverTrust else { return }
-        let valid: Bool = await withCheckedContinuation { answer in
-            // Security requires the caller and its callback to use the
-            // same queue. On a start error no callback will be delivered.
-            let status = SecTrustEvaluateAsyncWithError(trust, .main) { _, ok, _ in
-                answer.resume(returning: ok)
-            }
-            if status != errSecSuccess { answer.resume(returning: false) }
-        }
+        let valid = await browser.webPermissions.siteCertificates.isTrusted(trust)
         if !Task.isCancelled { certified = valid }
     }
 
@@ -851,9 +844,7 @@ struct SiteCard: View {
             case .print: browser.printPage()
             case .certificate(let trust):
                 guard let window = browser.window ?? browser.windows.frontWindow else { return }
-                SFCertificatePanel.shared().beginSheet(
-                    for: window, modalDelegate: nil, didEnd: nil, contextInfo: nil, trust: trust, showGroup: false
-                )
+                browser.webPermissions.siteCertificates.show(trust, in: window)
             }
         }
     }

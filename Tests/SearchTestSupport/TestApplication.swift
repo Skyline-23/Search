@@ -5,6 +5,15 @@ import XCTest
 @testable import Search
 
 @MainActor
+final class TestSiteCertificates: SiteCertificates {
+    var trusted = false
+    private(set) weak var presentedIn: NSWindow?
+
+    func isTrusted(_ trust: SecTrust) async -> Bool { trusted }
+    func show(_ trust: SecTrust, in window: NSWindow) { presentedIn = window }
+}
+
+@MainActor
 final class TestLinkSharing: LinkSharing {
     private(set) var requests = [[URL]]()
     private(set) weak var source: NSView?
@@ -140,7 +149,8 @@ extension XCTestCase {
                                     apple: apple, passkeys: TestPasskeys()),
             permissions: WebPermissions(choices: CaptureChoices(settings: store),
                                         trust: TrustAnswers(), certificates: ClientCertificates(source: EmptyCertificates()),
-                                        portal: CaptivePortal(), notifications: notifications),
+                                        siteCertificates: TestSiteCertificates(), portal: CaptivePortal(),
+                                        notifications: notifications),
             tools: tools,
             fileTransfers: TransferServices(store: store,
                                             locations: .init(fixtures: folder.appendingPathComponent("Import", isDirectory: true)),

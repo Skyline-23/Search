@@ -7,6 +7,7 @@ struct WebPermissions {
     let choices: CaptureChoices
     var trust: TrustAnswers
     var certificates: ClientCertificates
+    var siteCertificates: any SiteCertificates
     let portal: CaptivePortal
     let notifications: SiteNotifications
 }
