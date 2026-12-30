@@ -82,7 +82,7 @@ let package = Package(
         .target(name: "LocalDocuments", dependencies: [.product(name: "MarkdownRendering", package: "SearchCore")]),
         .testTarget(name: "LocalDocumentsTests", dependencies: ["LocalDocuments", .product(name: "MarkdownRendering", package: "SearchCore")]),
         .target(name: "SitePermissions", dependencies: ["EventDelivery"]),
-        .testTarget(name: "SitePermissionsTests", dependencies: ["SitePermissions"]),
+        .testTarget(name: "SitePermissionsTests", dependencies: ["TransientPreferences", "SitePermissions"]),
         .target(name: "TransientPreferences"),
         .testTarget(name: "TransientPreferencesTests", dependencies: ["TransientPreferences"]),
         // Mac bitmap work shared by Search and the optional inspector.

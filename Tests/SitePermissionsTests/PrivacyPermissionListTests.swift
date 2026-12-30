@@ -1,14 +1,13 @@
 import Foundation
+import TransientPreferences
 import XCTest
 @testable import SitePermissions
 
 @MainActor
 final class PrivacyPermissionListTests: XCTestCase {
     func testListAndResetKeepOriginAndPermissionBoundaries() throws {
-        let suite = "PrivacyPermissionListTests.\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let settings = MemoryDefaults()
         let choices = CaptureChoices(settings: settings)
-        defer { settings.removePersistentDomain(forName: suite) }
 
         let origin = "https://example.test"
         let explicit = origin + ":443"

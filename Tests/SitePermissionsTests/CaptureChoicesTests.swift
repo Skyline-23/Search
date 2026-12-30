@@ -1,14 +1,13 @@
 import XCTest
 import WebKit
+import TransientPreferences
 @testable import SitePermissions
 
 @MainActor
 final class CaptureChoicesTests: XCTestCase {
     func testChoicesForIndividualAndCombinedRequestsStaySeparate() throws {
-        let name = "CaptureChoicesTests.\(UUID().uuidString)"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        let settings = MemoryDefaults()
         let choices = CaptureChoices(settings: settings)
-        defer { settings.removePersistentDomain(forName: name) }
         let site = "https://example.test:8443"
         let combinedKey = "capture.\(site)|\(WKMediaCaptureType.cameraAndMicrophone.rawValue)"
         settings.set(false, forKey: combinedKey)
@@ -23,10 +22,8 @@ final class CaptureChoicesTests: XCTestCase {
     }
 
     func testCombinedChoiceUpdatesBothDevicesAndInvalidatesTheirRequests() throws {
-        let name = "CaptureChoicesTests.\(UUID().uuidString)"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        let settings = MemoryDefaults()
         let choices = CaptureChoices(settings: settings)
-        defer { settings.removePersistentDomain(forName: name) }
         let site = "https://example.test:8443"
         for value: Bool? in [true, false, nil] {
             let affected = choices.set(value, for: .cameraAndMicrophone, origin: site)
@@ -39,10 +36,8 @@ final class CaptureChoicesTests: XCTestCase {
     }
 
     func testOldCombinedGrantDoesNotAllowMicrophoneWhenItIsUnset() throws {
-        let name = "CaptureChoicesTests.\(UUID().uuidString)"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        let settings = MemoryDefaults()
         let choices = CaptureChoices(settings: settings)
-        defer { settings.removePersistentDomain(forName: name) }
         let site = "https://example.test:8443"
         choices.set(true, for: .cameraAndMicrophone, origin: site)
         choices.set(nil, for: .microphone, origin: site)
@@ -52,10 +47,8 @@ final class CaptureChoicesTests: XCTestCase {
     }
 
     func testDefaultPortVariantsAreShownAndEditedWithoutChangingOtherKinds() throws {
-        let name = "CaptureChoicesTests.\(UUID().uuidString)"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        let settings = MemoryDefaults()
         let choices = CaptureChoices(settings: settings)
-        defer { settings.removePersistentDomain(forName: name) }
         let site = "https://example.test"
         let suffix = "\(WKMediaCaptureType.camera.rawValue)"
         let plain = "capture.\(site)|\(suffix)"
