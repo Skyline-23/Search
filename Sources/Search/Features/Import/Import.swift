@@ -54,18 +54,25 @@ enum Chromium {
 
         /// Keep directory errors separate from an empty, readable folder.
         var discovery: (profiles: [URL], error: Error?) {
+            // This survey owns one resolved boundary. Each candidate
+            // still has to resolve inside it, and reading checks again.
             let root = root.resolvingSymlinksInPath()
+            let boundary = root.standardizedFileURL.path
             var inside: [URL] = []
             var error: Error?
             do {
                 inside = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+            } catch let failure as CocoaError where failure.code == .fileReadNoSuchFile {
+                // Most supported browsers are absent. Preserve the reason
+                // without probing five paths in a missing directory.
+                return ([], failure)
             } catch let failure {
                 error = failure
             }
             let found = ([root] + inside).filter { folder in
-                guard contains(folder, in: root) else { return false }
                 if folder != root {
-                    guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return false }
+                    guard resolved(folder, inside: boundary) != nil,
+                          (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return false }
                     do {
                         _ = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
                     } catch let failure {
@@ -73,7 +80,8 @@ enum Chromium {
                     }
                 }
                 return ["Login Data", "Bookmarks", Chromium.encryptedBookmarks, "History", "Extensions"].contains {
-                    file($0, in: folder).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+                    guard let candidate = resolved(folder.appendingPathComponent($0), inside: boundary) else { return false }
+                    return FileManager.default.fileExists(atPath: candidate.path)
                 }
             }
             return (found, error)
@@ -84,7 +92,7 @@ enum Chromium {
         func file(_ name: String, in folder: URL? = nil) -> URL? {
             let root = root.resolvingSymlinksInPath()
             let url = (folder ?? root).appendingPathComponent(name)
-            return contains(url, in: root) ? url.resolvingSymlinksInPath() : nil
+            return resolved(url, inside: root.standardizedFileURL.path)
         }
 
         /// Check the opened file, then read at most 64 MB of JSON from it.
@@ -93,10 +101,10 @@ enum Chromium {
             return try ImportRead.data(url, inside: root.resolvingSymlinksInPath())
         }
 
-        private func contains(_ url: URL, in root: URL) -> Bool {
-            let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-            let base = root.standardizedFileURL.path
-            return path == base || path.hasPrefix(base + "/")
+        private func resolved(_ url: URL, inside boundary: String) -> URL? {
+            let resolved = url.resolvingSymlinksInPath()
+            let path = resolved.standardizedFileURL.path
+            return path == boundary || path.hasPrefix(boundary + "/") ? resolved : nil
         }
 
         /// The profiles to read: the one whose folder is named, or every

@@ -42,6 +42,25 @@ final class BrowserDiscoveryTests: XCTestCase {
         XCTAssertEqual(first.usual[id], "Profile 11")
     }
 
+    func testAProfileInTheRootIsDiscoveredAgainAfterTheDirectoryIsReplaced() throws {
+        let files = FileManager.default
+        let source = try XCTUnwrap(Chromium.known(in: locations).first { $0.name == "Chrome" })
+        let root = source.root
+        let missing = source.discovery
+        XCTAssertTrue(missing.profiles.isEmpty)
+        XCTAssertNotNil(missing.error)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data().write(to: root.appendingPathComponent("Bookmarks"))
+        XCTAssertEqual(source.discovery.profiles.map(\.lastPathComponent), [root.lastPathComponent])
+
+        try files.removeItem(at: root)
+        let extensions = root.appendingPathComponent("Default/Extensions", isDirectory: true)
+        try files.createDirectory(at: extensions, withIntermediateDirectories: true)
+        let replaced = source.discovery
+        XCTAssertNil(replaced.error)
+        XCTAssertEqual(replaced.profiles.map(\.lastPathComponent), ["Default"])
+    }
+
     func testExtensionOnlyProfileIsDiscoverable() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("search-import-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
