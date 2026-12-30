@@ -269,8 +269,8 @@ final class SplitLayoutTests: WindowTestCase {
         }
     }
 
-    func testAPinnedSplitIsOneSquareWithEachPagesIcon() throws {
-        try withBrowser { browser, t in
+    func testAPinnedSplitIsOneSquareWithEachPagesIcon() {
+        withBrowser { browser, t in
             let rows = browser.prefs.listsPins, column = browser.prefs.sidebar
             defer { browser.prefs.listsPins = rows; browser.prefs.sidebar = column }
             browser.prefs.listsPins = false
@@ -368,8 +368,8 @@ final class SplitLayoutTests: WindowTestCase {
         }
     }
 
-    func testASplitWithSettingsInItIsPinnedWhole() throws {
-        try withBrowser { browser, t in
+    func testASplitWithSettingsInItIsPinnedWhole() {
+        withBrowser { browser, t in
             let settings = browser.show(InternalPage(.settings))
             browser.pair(settings, with: t[1], on: .left)
             XCTAssertNotNil(browser.pinnableSplit(t[1]), "Settings goes with it")

@@ -16,8 +16,8 @@ final class ReturnTakesTopTests: WindowTestCase {
     /// finish: the case that needed ↓ before.
     private let page = URL(string: "https://wiki.example/teams/kettlebell-club")!
 
-    func testOffAsItShipsReturnSearches() throws {
-        try withBrowser(on: false) { browser in
+    func testOffAsItShipsReturnSearches() {
+        withBrowser(on: false) { browser in
             browser.typed = "kettlebell"
             XCTAssertEqual(browser.offers.first?.url, page, "the page is listed on top")
             XCTAssertNil(browser.ending, "with nothing in grey")
@@ -27,8 +27,8 @@ final class ReturnTakesTopTests: WindowTestCase {
         }
     }
 
-    func testOnTheTopPlaceIsPickedAndReturnGoesThere() throws {
-        try withBrowser(on: true) { browser in
+    func testOnTheTopPlaceIsPickedAndReturnGoesThere() {
+        withBrowser(on: true) { browser in
             browser.typed = "kettlebell"
             XCTAssertEqual(browser.picked, 0, "the top row is picked as you type")
             XCTAssertEqual(browser.completed, "kettlebell", "the field keeps what was typed")
@@ -37,8 +37,8 @@ final class ReturnTakesTopTests: WindowTestCase {
         }
     }
 
-    func testUpLetsGoAndReturnSearches() throws {
-        try withBrowser(on: true) { browser in
+    func testUpLetsGoAndReturnSearches() {
+        withBrowser(on: true) { browser in
             browser.typed = "kettlebell"
             browser.walk(-1)
             XCTAssertNil(browser.picked, "↑ lets go of the row")
@@ -47,23 +47,23 @@ final class ReturnTakesTopTests: WindowTestCase {
         }
     }
 
-    func testDownStillWalksTheList() throws {
-        try withBrowser(on: true) { browser in
+    func testDownStillWalksTheList() {
+        withBrowser(on: true) { browser in
             browser.typed = "kettlebell"
             browser.walk(1)
             XCTAssertEqual(browser.picked, 1, "↓ goes to the next row")
         }
     }
 
-    func testAnAddressTypedOutGoesWhereItSays() throws {
-        try withBrowser(on: true) { browser in
+    func testAnAddressTypedOutGoesWhereItSays() {
+        withBrowser(on: true) { browser in
             browser.typed = "wiki.example/teams"
             XCTAssertNil(browser.picked, "an address is not swapped for a row")
         }
     }
 
-    func testNoPlaceOnTopPicksNothing() throws {
-        try withBrowser(on: true) { browser in
+    func testNoPlaceOnTopPicksNothing() {
+        withBrowser(on: true) { browser in
             browser.typed = "zzqx nothing like it"
             XCTAssertNotEqual(browser.offers.first?.kind.isPlace, true)
             XCTAssertNil(browser.picked, "a search on top is what Return does already")

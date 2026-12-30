@@ -22,8 +22,8 @@ final class SplitKeyTests: WindowTestCase {
         }
     }
 
-    func testOnAPairItComesApartAndBothStay() throws {
-        try withBrowser { browser, tabs in
+    func testOnAPairItComesApartAndBothStay() {
+        withBrowser { browser, tabs in
             browser.pair(tabs[2], with: tabs[1], onLeft: false)
             browser.focusPane(tabs[1])
             press(browser)
@@ -33,8 +33,8 @@ final class SplitKeyTests: WindowTestCase {
         }
     }
 
-    func testPressedTwiceIsWhereItStarted() throws {
-        try withBrowser { browser, tabs in
+    func testPressedTwiceIsWhereItStarted() {
+        withBrowser { browser, tabs in
             browser.select(tabs[0])
             press(browser)
             XCTAssertNotNil(browser.activeSplit)

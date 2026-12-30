@@ -34,8 +34,8 @@ final class EmptyHalfOpenTabsTests: WindowTestCase {
         }
     }
 
-    func testReturnOnTheRowBringsItInToo() throws {
-        try withBrowser { browser, tabs in
+    func testReturnOnTheRowBringsItInToo() {
+        withBrowser { browser, tabs in
             browser.select(tabs[0])
             browser.startSplit()
             browser.typed = "notes"
@@ -45,8 +45,8 @@ final class EmptyHalfOpenTabsTests: WindowTestCase {
         }
     }
 
-    func testThePairsOwnPageIsNotOffered() throws {
-        try withBrowser { browser, tabs in
+    func testThePairsOwnPageIsNotOffered() {
+        withBrowser { browser, tabs in
             browser.select(tabs[0])
             browser.startSplit()
             browser.typed = "page 1"
@@ -54,8 +54,8 @@ final class EmptyHalfOpenTabsTests: WindowTestCase {
         }
     }
 
-    func testAnEmptyTabOnItsOwnStillOffersNoOpenTabs() throws {
-        try withBrowser { browser, _ in
+    func testAnEmptyTabOnItsOwnStillOffersNoOpenTabs() {
+        withBrowser { browser, _ in
             browser.newTab()
             browser.typed = "notes"
             XCTAssertFalse(browser.offers.contains { $0.tab != nil }, "⌘K is the key for those")

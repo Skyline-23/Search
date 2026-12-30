@@ -108,8 +108,8 @@ final class SplitManyTests: WindowTestCase {
         }
     }
 
-    func testAPageCarriedOntoAPageOfASplitLandsBesideIt() throws {
-        try withBrowser { browser, t in
+    func testAPageCarriedOntoAPageOfASplitLandsBesideIt() {
+        withBrowser { browser, t in
             browser.pair(t[2], with: t[1], onLeft: false)
             browser.pair(t[4], with: t[1], onLeft: true)
             XCTAssertEqual(browser.split(for: t[1])?.tabs, [t[4].id, t[1].id, t[2].id], "on its left")
@@ -117,8 +117,8 @@ final class SplitManyTests: WindowTestCase {
         }
     }
 
-    func testFourIsTheMost() throws {
-        try withBrowser { browser, t in
+    func testFourIsTheMost() {
+        withBrowser { browser, t in
             browser.pair(t[1], with: t[0], onLeft: false)
             browser.pair(t[2], with: t[1], onLeft: false)
             browser.pair(t[3], with: t[2], onLeft: false)
@@ -193,8 +193,8 @@ final class SplitManyTests: WindowTestCase {
 
     // #2182: Add Page to Split View's own key grows a split to four and
     // never takes it apart, where ⌥⌘N on a split separates it.
-    func testAddPageKeyGrowsASplitAndNeverSeparatesIt() throws {
-        try withBrowser { browser, t in
+    func testAddPageKeyGrowsASplitAndNeverSeparatesIt() {
+        withBrowser { browser, t in
             browser.focusPane(t[1])
             XCTAssertNil(browser.activeSplit)
             browser.addPaneKey()
@@ -213,8 +213,8 @@ final class SplitManyTests: WindowTestCase {
         }
     }
 
-    func testFocusMovesOnePageAtATime() throws {
-        try withBrowser { browser, t in
+    func testFocusMovesOnePageAtATime() {
+        withBrowser { browser, t in
             browser.pair(t[2], with: t[1], onLeft: false)
             browser.pair(t[3], with: t[2], onLeft: false)
             browser.focusPane(t[1])
@@ -229,8 +229,8 @@ final class SplitManyTests: WindowTestCase {
         }
     }
 
-    func testLeaveAndSeparate() throws {
-        try withBrowser { browser, t in
+    func testLeaveAndSeparate() {
+        withBrowser { browser, t in
             browser.pair(t[2], with: t[1], onLeft: false)
             browser.pair(t[3], with: t[2], onLeft: false)
             browser.leaveSplit(t[1])
@@ -257,8 +257,8 @@ final class SplitManyTests: WindowTestCase {
         }
     }
 
-    func testFourPickedGoSideBySide() throws {
-        try withBrowser { browser, t in
+    func testFourPickedGoSideBySide() {
+        withBrowser { browser, t in
             browser.select(t[0])
             for tab in t[1...3] { browser.extendTabSelection(to: tab, modifiers: .command) }
             XCTAssertEqual(browser.pickedSplit?.count, 4)

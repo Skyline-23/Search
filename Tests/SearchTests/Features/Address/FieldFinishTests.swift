@@ -16,8 +16,8 @@ final class FieldFinishTests: WindowTestCase {
 
     private let page = URL(string: "https://www.tubefinish.example/")!
 
-    func testFinishedFromAWwwVisitGoesToTheWww() throws {
-        try withBrowser { browser, _ in
+    func testFinishedFromAWwwVisitGoesToTheWww() {
+        withBrowser { browser, _ in
             browser.typed = "tubefin"
             XCTAssertEqual(browser.completed, "tubefinish.example", "finished without the www, as always")
             XCTAssertEqual(History.finishedPlace(browser.completed, among: browser.offers), page)
@@ -26,16 +26,16 @@ final class FieldFinishTests: WindowTestCase {
         }
     }
 
-    func testAnAddressNoRowReadsAsIsTakenAsTyped() throws {
-        try withBrowser { browser, _ in
+    func testAnAddressNoRowReadsAsIsTakenAsTyped() {
+        withBrowser { browser, _ in
             browser.typed = "tubefin"
             XCTAssertNil(History.finishedPlace("tubefinish.example/other", among: browser.offers))
             XCTAssertNil(History.finishedPlace("", among: browser.offers))
         }
     }
 
-    func testLauncherReturnOnAFinishedAddressGoesToTheWww() throws {
-        try withBrowser { browser, launcher in
+    func testLauncherReturnOnAFinishedAddressGoesToTheWww() {
+        withBrowser { browser, launcher in
             launcher.show()
             launcher.type("tubefin")
             XCTAssertEqual(launcher.completed, "tubefinish.example")

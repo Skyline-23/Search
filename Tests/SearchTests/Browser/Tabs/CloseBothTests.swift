@@ -29,8 +29,8 @@ final class CloseBothTests: WindowTestCase {
         }
     }
 
-    func testThePageThatHadTheKeysHasThemAgain() throws {
-        try withBrowser { browser, tabs in
+    func testThePageThatHadTheKeysHasThemAgain() {
+        withBrowser { browser, tabs in
             browser.pair(tabs[2], with: tabs[1], onLeft: false)
             browser.focusPane(tabs[1])
             browser.closeSplit()

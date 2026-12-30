@@ -12,8 +12,8 @@ final class ClearRecentlyClosedTests: WindowTestCase {
         super.setUp()
     }
 
-    func testClearingAllHistoryEmptiesRecentlyClosed() throws {
-        try withBrowser { browser, tabs in
+    func testClearingAllHistoryEmptiesRecentlyClosed() {
+        withBrowser { browser, tabs in
             browser.close(tabs[1])
             browser.closeTabsBelow(browser.tabs[0])
             XCTAssertFalse(browser.recentlyClosed.isEmpty)
@@ -49,8 +49,8 @@ final class ClearRecentlyClosedTests: WindowTestCase {
         }
     }
 
-    func testClearingOneSpacesHistoryLeavesRecentlyClosed() throws {
-        try withBrowser { browser, tabs in
+    func testClearingOneSpacesHistoryLeavesRecentlyClosed() {
+        withBrowser { browser, tabs in
             browser.close(tabs[1])
             browser.clearHistory(in: browser.spaceID)
             XCTAssertEqual(browser.ghosts.count, 1, "a space's own history doesn't say which closed tabs were its")
