@@ -212,15 +212,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// A style sheet saved in Sources applies to the page at once, as in
     /// Chrome: every sheet the page loaded from that address gets the text.
     static func applyStyleSheet(url: String, text: String, session: DeveloperToolsSession) {
-        session.run { session in
-            let result = try await session.command("CSS.getAllStyleSheets")
-            let headers = result["headers"] as? [[String: Any]] ?? []
-            for header in headers where header["sourceURL"] as? String == url {
-                guard let sheet = header["styleSheetId"] as? String else { continue }
-                _ = try await session.command("CSS.setStyleSheetText", ["styleSheetId": sheet, "text": text])
-            }
-            if let selected = session.selectedNode { session.selectNode(selected) }
-        }
+        session.run(.applyStyleSheet(url: url, text: text))
     }
 
     /// The page loaded again: the saved files are the ones running.

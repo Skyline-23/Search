@@ -3,19 +3,37 @@ import Foundation
 /// Elements › Event Listeners: Remove, the Breakpoint toggle and the
 /// handler's source, as Chrome DevTools offers them per listener.
 extension DeveloperToolsSession {
+    enum ListenerAction {
+        case remove(id: Int, selected: Int)
+        case breakpoint(id: Int, on: Bool)
+    }
+
+    func perform(_ action: ListenerAction) async throws {
+        switch action {
+        case let .remove(id, selected):
+            _ = try await elementsBridge("return await searchElements.listener(id, node, target, action);", [
+                "id": id, "node": selected, "target": domTargetID as Any? ?? NSNull(), "action": "remove",
+            ])
+            elements.listenerBreakpoints.remove(id)
+            loadListeners()
+        case let .breakpoint(id, on):
+            do {
+                _ = try await command(on ? "DOM.setBreakpointForEventListener" : "DOM.removeBreakpointForEventListener",
+                                      ["eventListenerId": id], targetID: domTargetID)
+            } catch {
+                if on { elements.listenerBreakpoints.remove(id) } else { elements.listenerBreakpoints.insert(id) }
+                throw error
+            }
+        }
+    }
+
     /// Remove: the listener taken off its node (or window), then the list
     /// read again. WebKit's DOM domain has no removeEventListener, so the
     /// page removes the handler that getEventListeners lists for it.
     func removeListener(_ listener: EventListener) {
         guard listener.id > 0, let selected = selectedNode else { return }
         let id = listener.id
-        run(inCurrentDocument: true) { session in
-            _ = try await session.elementsBridge("return await searchElements.listener(id, node, target, action);", [
-                "id": id, "node": selected, "target": session.domTargetID as Any? ?? NSNull(), "action": "remove",
-            ])
-            session.elements.listenerBreakpoints.remove(id)
-            session.loadListeners()
-        }
+        runInDocument(.listener(.remove(id: id, selected: selected)))
     }
 
     /// Breakpoint: the debugger pauses in the listener's handler when its
@@ -24,15 +42,7 @@ extension DeveloperToolsSession {
         guard listener.id > 0 else { return }
         let id = listener.id
         if on { elements.listenerBreakpoints.insert(id) } else { elements.listenerBreakpoints.remove(id) }
-        run(inCurrentDocument: true) { session in
-            do {
-                _ = try await session.command(on ? "DOM.setBreakpointForEventListener" : "DOM.removeBreakpointForEventListener",
-                                              ["eventListenerId": id], targetID: session.domTargetID)
-            } catch {
-                if on { session.elements.listenerBreakpoints.remove(id) } else { session.elements.listenerBreakpoints.insert(id) }
-                throw error
-            }
-        }
+        runInDocument(.listener(.breakpoint(id: id, on: on)))
     }
 
     /// Which of the listeners shown have a breakpoint, as WebKit reports

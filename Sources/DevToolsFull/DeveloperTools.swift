@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import InspectorCommands
 import SearchPluginAPI
 import WebKit
 
@@ -16,7 +17,7 @@ final class DeveloperToolsSession: ObservableObject {
     /// Drains in a row that found no events; the pump waits longer the
     /// more there are (pumpInterval), and any command resets it.
     private var idleDrains = 0
-    private var operations: Task<Void, Never>?
+    private lazy var operations = OrderedCommands<Pending>(self)
     /// The selected element's styles, attributes and $0, being read; a
     /// newer selection cancels it rather than queueing behind it.
     private var selection: Task<Void, Never>?
@@ -193,7 +194,6 @@ final class DeveloperToolsSession: ObservableObject {
     private var requestNumber = 0
     private var pendingPick: NSPoint?
     private var pickWhenReady = false
-    private var commandNumber = 0
     private var navigationID: String?
     private var remainingCapabilityChecks = 0
 
@@ -351,7 +351,7 @@ final class DeveloperToolsSession: ObservableObject {
         sourceMaps.stop()  // no map parses for tools that have closed
         stopPicking(clearHighlight: false)
         pump?.cancel()
-        operations?.cancel()
+        operations.cancel()
         trackShots?.stop()
         trackShots = nil
         selection?.cancel()
@@ -565,22 +565,172 @@ final class DeveloperToolsSession: ObservableObject {
         return domains
     }
 
-    func run(inCurrentDocument: Bool = false, _ action: @escaping @MainActor (DeveloperToolsSession) async throws -> Void) {
-        guard ready else { return }
-        let previous = operations
-        let revision = domRevision
-        let address = web?.url
-        operations = Task { [weak self] in
-            await previous?.value
-            guard let self, self.ready, !Task.isCancelled else { return }
-            if inCurrentDocument && (self.domRevision != revision || self.web?.url != address) {
-                self.message = "The page changed before the command could run."
+    // Session actions may survive navigation. Element ids only
+    // make sense in one document. Check it when work reaches the head of
+    // the same queue, after earlier replies and navigation events.
+    private enum Pending: InspectionCommand {
+        case session(SessionAction)
+        case document(DocumentCommand<DocumentAction>)
+
+        func deliver(to session: DeveloperToolsSession) async {
+            guard session.ready else { return }
+            do {
+                switch self {
+                case .session(let action):
+                    session.message = nil
+                    try await session.perform(action)
+                case .document(let item):
+                    guard let action = item.resolve(revision: session.domRevision, address: session.web?.url) else {
+                        session.message = "The page changed before the command could run."
+                        return
+                    }
+                    session.message = nil
+                    try await session.perform(action)
+                }
+            } catch is CancellationError {
                 return
+            } catch {
+                if session.ready { session.message = error.localizedDescription }
             }
-            self.message = nil
-            do { try await action(self) }
-            catch is CancellationError {}
-            catch { if self.ready { self.message = error.localizedDescription } }
+        }
+    }
+
+    func run(_ action: SessionAction) {
+        guard ready else { return }
+        operations.send(.session(action))
+    }
+
+    func runInDocument(_ action: DocumentAction) {
+        guard ready else { return }
+        operations.send(.document(DocumentCommand(action, revision: domRevision, address: web?.url)))
+    }
+
+    enum SessionAction {
+        case clearConsole
+        case userAgentShadowDOM(on: Bool)
+        case cache(disabled: Bool)
+        case network(condition: NetworkCondition)
+        case source(resource: Resource)
+        case stylesheet(url: String)
+        case applyStyleSheet(url: String, text: String)
+        case heapPreview(watching: Bool)
+        case timeline(recording: DeveloperRecordingOptions, reloading: Bool)
+    }
+
+    private func perform(_ action: SessionAction) async throws {
+        switch action {
+        case .clearConsole:
+            _ = try await command("Console.clearMessages")
+        case let .userAgentShadowDOM(on):
+            _ = try? await elementsBridge("return searchElements.setUserAgentShadowDOM(on);", ["on": on])
+            if panel == .elements {
+                // The selection is found again in the tree read anew.
+                if let selected = selectedNode, let path = selectorPath(of: selected) {
+                    reselectPath = path
+                    selectedNode = nil
+                }
+                try await readDocument()
+            }
+        case let .cache(disabled):
+            _ = try await command("Network.setResourceCachingDisabled", ["disabled": disabled])
+            cacheDisabled = disabled
+        case let .network(condition):
+            // Intercept the inspected page's requests at the WebKit backend.
+            // Engine bandwidth pacing applies to the entire shared data store.
+            _ = try await bridge("return await searchInspector.networkConditions(options);", [
+                "options": ["latency": condition.latency, "offline": condition == .offline],
+            ])
+            throttle = condition
+        case let .source(resource):
+            try await readSource(resource)
+        case let .stylesheet(url):
+            try await revealStylesheet(url)
+        case let .applyStyleSheet(url, text):
+            let result = try await command("CSS.getAllStyleSheets")
+            let headers = result["headers"] as? [[String: Any]] ?? []
+            for header in headers where header["sourceURL"] as? String == url {
+                guard let sheet = header["styleSheetId"] as? String else { continue }
+                _ = try await command("CSS.setStyleSheetText", ["styleSheetId": sheet, "text": text])
+            }
+            if let selected = selectedNode { selectNode(selected) }
+        case let .heapPreview(watching):
+            guard heapPreview != watching else { return }
+            heapPreview = watching
+            if watching {
+                try await updateEventDomains()
+                if !recordingTimelineMemory { _ = try? await command("Memory.startTracking") }
+            } else {
+                heapTotal = nil
+                if !recordingTimelineMemory { _ = try? await command("Memory.stopTracking") }
+                try await updateEventDomains()
+            }
+        case let .timeline(recording, reloading):
+            try await changeTimeline(recording: recording, reloading: reloading)
+        }
+    }
+
+    enum DocumentAction {
+        case expand(id: Int)
+        case editRule(style: StyleID, text: String, selected: Int)
+        case listeners(selected: Int, ancestors: Bool, framework: Bool)
+        case setListener(id: Int, disabled: Bool)
+        case attribute(id: Int, name: String, value: String)
+        case force(state: PseudoState, on: Bool, id: Int)
+        case inspect(point: NSPoint)
+        case mutate(DOMMutation)
+        case elements(ElementAction)
+        case listener(ListenerAction)
+    }
+
+    private func perform(_ action: DocumentAction) async throws {
+        switch action {
+        case let .expand(id):
+            try await readExpandedChildren(id: id, revision: domRevision)
+        case let .editRule(style, text, selected):
+            try await setStyleText(style, text)
+            // A step ⌘Z in the Elements panel takes back, as in Chrome.
+            _ = try? await command("DOM.markUndoableState", targetID: domTargetID)
+            if selectedNode == selected { selectNode(selected) }
+        case let .listeners(selected, ancestors, framework):
+            let raw = try await bridge("return await searchInspector.eventListeners(node, target, ancestors, framework);", [
+                "node": selected, "target": domTargetID as Any? ?? NSNull(), "ancestors": ancestors,
+                "framework": framework,
+            ]) as? [[String: Any]] ?? []
+            guard selectedNode == selected, listenerAncestors == ancestors,
+                  listenerFramework == framework else { return }
+            listeners = raw.compactMap(EventListener.init)
+        case let .setListener(id, disabled):
+            _ = try await command("DOM.setEventListenerDisabled", ["eventListenerId": id, "disabled": disabled],
+                                  targetID: domTargetID)
+        case let .attribute(id, name, value):
+            let revision = domRevision
+            let target = domTargetID
+            _ = try await command("DOM.setAttributeValue", ["nodeId": id, "name": name, "value": value], targetID: target)
+            let reply = try await command("DOM.getAttributes", ["nodeId": id], targetID: target)
+            guard domRevision == revision else { return }
+            if let values = reply["attributes"] as? [String] {
+                nodes[id]?.attributes = values.prefix(60).map { String($0.prefix(300)) }
+            }
+            if selectedNode == id { selectNode(id) }
+        case let .force(state, on, id):
+            guard nodes[id]?.type == 1 else { return }
+            let revision = domRevision
+            var states = forcedStates[id, default: []]
+            if on { states.insert(state) } else { states.remove(state) }
+            let parameters: [String: Any] = ["nodeId": id, "forcedPseudoClasses": states.map(\.rawValue).sorted()]
+            _ = try await command("CSS.forcePseudoState", parameters, targetID: domTargetID)
+            guard domRevision == revision else { return }
+            forcedStates[id] = states.isEmpty ? nil : states
+            if selectedNode == id { selectNode(id) }
+        case let .inspect(point):
+            if let id = try await node(at: point) { selectNode(id) }
+        case let .mutate(change):
+            try await perform(change)
+            _ = try? await command("DOM.markUndoableState", targetID: domTargetID)
+        case let .elements(command):
+            try await perform(command)
+        case let .listener(command):
+            try await perform(command)
         }
     }
 
@@ -1139,24 +1289,25 @@ final class DeveloperToolsSession: ObservableObject {
         if expanded.remove(node.id) != nil { return }
         expanded.insert(node.id)
         if node.children.count < min(node.count, 800) {
-            let revision = domRevision
-            run(inCurrentDocument: true) { session in
-                let target = session.domTargetID
-                // The Elements mirror: what the backend sent this connection,
-                // with attributes and text, else the frontend's own model.
-                let children = try await session.elementsBridge("return await searchElements.children(node, target);", [
-                    "node": node.id, "target": target as Any? ?? NSNull(),
-                ]) as? [[String: Any]]
-                guard session.domRevision == revision, let current = session.nodes[node.id],
-                      let children, children.count > current.children.count else { return }
-                var tree = session.nodes
-                let ids = Self.addNodes(children, into: &tree, parent: node.id, showBrowserNodes: session.elementSettings.showUserAgentShadowDOM)
-                tree[node.id]?.children = ids
-                session.nodes = tree
-                session.syncNodes(Set(ids))
-                session.syncFlags(Set(ids))
-            }
+            runInDocument(.expand(id: node.id))
         }
+    }
+
+    private func readExpandedChildren(id: Int, revision: Int) async throws {
+        let target = domTargetID
+        // The Elements mirror: what the backend sent this connection,
+        // with attributes and text, else the frontend's own model.
+        let children = try await elementsBridge("return await searchElements.children(node, target);", [
+            "node": id, "target": target as Any? ?? NSNull(),
+        ]) as? [[String: Any]]
+        guard domRevision == revision, let current = nodes[id],
+              let children, children.count > current.children.count else { return }
+        var tree = nodes
+        let ids = Self.addNodes(children, into: &tree, parent: id, showBrowserNodes: elementSettings.showUserAgentShadowDOM)
+        tree[id]?.children = ids
+        nodes = tree
+        syncNodes(Set(ids))
+        syncFlags(Set(ids))
     }
 
     /// The tree's scroll and event badges, from WebKit's layout flags as
@@ -1333,12 +1484,7 @@ final class DeveloperToolsSession: ObservableObject {
         if let index = matchedStyles.firstIndex(where: { $0.id == ruleID }) {
             matchedStyles[index].properties = properties
         }
-        run(inCurrentDocument: true) { session in
-            try await session.setStyleText(style, text)
-            // A step ⌘Z in the Elements panel takes back, as in Chrome.
-            _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
-            if session.selectedNode == selected { session.selectNode(selected) }
-        }
+        runInDocument(.editRule(style: style, text: text, selected: selected))
     }
 
     /// One "name: value" typed into a rule, split as DevTools splits it.
@@ -1361,24 +1507,13 @@ final class DeveloperToolsSession: ObservableObject {
         guard let selected = selectedNode, nodes[selected]?.type == 1 else { listeners = []; return }
         let ancestors = listenerAncestors
         let framework = listenerFramework
-        run(inCurrentDocument: true) { session in
-            let raw = try await session.bridge("return await searchInspector.eventListeners(node, target, ancestors, framework);", [
-                "node": selected, "target": session.domTargetID as Any? ?? NSNull(), "ancestors": ancestors,
-                "framework": framework,
-            ]) as? [[String: Any]] ?? []
-            guard session.selectedNode == selected, session.listenerAncestors == ancestors,
-                  session.listenerFramework == framework else { return }
-            session.listeners = raw.compactMap(EventListener.init)
-        }
+        runInDocument(.listeners(selected: selected, ancestors: ancestors, framework: framework))
     }
 
     func setListener(_ id: Int, disabled: Bool) {
         guard id > 0 else { return }
         if let index = listeners.firstIndex(where: { $0.id == id }) { listeners[index].disabled = disabled }
-        run(inCurrentDocument: true) { session in
-            _ = try await session.command("DOM.setEventListenerDisabled", ["eventListenerId": id, "disabled": disabled],
-                                          targetID: session.domTargetID)
-        }
+        runInDocument(.setListener(id: id, disabled: disabled))
     }
 
     private func addPath(to id: Int, target: String?, revision: Int) async throws {
@@ -1481,17 +1616,7 @@ final class DeveloperToolsSession: ObservableObject {
         nodes = tree
         guard ready else { return }
         let on = elementSettings.showUserAgentShadowDOM
-        run { session in
-            _ = try? await session.elementsBridge("return searchElements.setUserAgentShadowDOM(on);", ["on": on])
-            if session.panel == .elements {
-                // The selection is found again in the tree read anew.
-                if let selected = session.selectedNode, let path = session.selectorPath(of: selected) {
-                    session.reselectPath = path
-                    session.selectedNode = nil
-                }
-                try await session.readDocument()
-            }
-        }
+        run(.userAgentShadowDOM(on: on))
     }
 
     /// One highlight change, sent after a short pause: moving across the
@@ -1520,17 +1645,7 @@ final class DeveloperToolsSession: ObservableObject {
 
     func setAttribute(name: String, value: String) {
         guard !name.isEmpty, let selectedNode else { return }
-        let revision = domRevision
-        run(inCurrentDocument: true) { session in
-            let target = session.domTargetID
-            _ = try await session.command("DOM.setAttributeValue", ["nodeId": selectedNode, "name": name, "value": value], targetID: target)
-            let reply = try await session.command("DOM.getAttributes", ["nodeId": selectedNode], targetID: target)
-            guard session.domRevision == revision else { return }
-            if let values = reply["attributes"] as? [String] {
-                session.nodes[selectedNode]?.attributes = values.prefix(60).map { String($0.prefix(300)) }
-            }
-            if session.selectedNode == selectedNode { session.selectNode(selectedNode) }
-        }
+        runInDocument(.attribute(id: selectedNode, name: name, value: value))
     }
 
     /// In the order of DevTools' :hov pane.
@@ -1545,17 +1660,7 @@ final class DeveloperToolsSession: ObservableObject {
 
     func force(_ state: PseudoState, on: Bool, for id: Int) {
         guard nodes[id]?.type == 1 else { return }
-        run(inCurrentDocument: true) { session in
-            guard session.nodes[id]?.type == 1 else { return }
-            let revision = session.domRevision
-            var states = session.forcedStates[id, default: []]
-            if on { states.insert(state) } else { states.remove(state) }
-            let parameters: [String: Any] = ["nodeId": id, "forcedPseudoClasses": states.map(\.rawValue).sorted()]
-            _ = try await session.command("CSS.forcePseudoState", parameters, targetID: session.domTargetID)
-            guard session.domRevision == revision else { return }
-            session.forcedStates[id] = states.isEmpty ? nil : states
-            if session.selectedNode == id { session.selectNode(id) }
-        }
+        runInDocument(.force(state: state, on: on, id: id))
     }
 
     func togglePicker() {
@@ -1703,9 +1808,7 @@ final class DeveloperToolsSession: ObservableObject {
     func inspect(at point: NSPoint) {
         guard ready else { pendingPick = point; return }
         guard point.x.isFinite, point.y.isFinite else { return }
-        run(inCurrentDocument: true) { session in
-            if let id = try await session.node(at: point) { session.selectNode(id) }
-        }
+        runInDocument(.inspect(point: point))
     }
 
     /// Hit-test without entering WebKit's native element-selection mode.
@@ -1723,26 +1826,8 @@ final class DeveloperToolsSession: ObservableObject {
     // MARK: Console and Network
 
     func evaluate(_ expression: String) {
-        guard !expression.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if ready { evaluateInConsole(expression); return }
-        let target = runtimeTargetID
-        run(inCurrentDocument: true) { session in
-            session.commandNumber += 1
-            let group = "search-console-\(session.commandNumber)"
-            session.appendConsole("command", expression)
-            let reply = try await session.command("Runtime.evaluate", [
-                "expression": expression, "objectGroup": group, "includeCommandLineAPI": true, "generatePreview": true,
-            ], targetID: target)
-            if let object = reply["result"] as? [String: Any] {
-                session.appendConsole(reply["wasThrown"] as? Bool == true ? "error" : "result",
-                                      object["description"] as? String ?? object["value"].map { String(describing: $0) } ?? "undefined")
-            }
-            _ = try? await session.command("Runtime.releaseObjectGroup", ["objectGroup": group], targetID: target)
-        }
-    }
-
-    private func appendConsole(_ level: String, _ text: String) {
-        console = Array((console + [ConsoleLine(level: level, text: String(text.prefix(8_192)))]).suffix(Self.consoleLimit))
+        guard ready, !expression.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        evaluateInConsole(expression)
     }
 
     func appendConsoleLine(_ line: ConsoleLine) {
@@ -1752,7 +1837,7 @@ final class DeveloperToolsSession: ObservableObject {
     func clearConsole() {
         console = []
         consoleStore.reset()
-        run { _ = try await $0.command("Console.clearMessages") }
+        run(.clearConsole)
     }
 
     func clearNetwork() {
@@ -1866,21 +1951,11 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     func setCacheDisabled(_ disabled: Bool) {
-        run { session in
-            _ = try await session.command("Network.setResourceCachingDisabled", ["disabled": disabled])
-            session.cacheDisabled = disabled
-        }
+        run(.cache(disabled: disabled))
     }
 
     func setNetwork(_ condition: NetworkCondition) {
-        run { session in
-            // Intercept the inspected page's requests at the WebKit backend.
-            // Engine bandwidth pacing applies to the entire shared data store.
-            _ = try await session.bridge("return await searchInspector.networkConditions(options);", [
-                "options": ["latency": condition.latency, "offline": condition == .offline],
-            ])
-            session.throttle = condition
-        }
+        run(.network(condition: condition))
     }
 
     func reload() { web?.reload() }
@@ -2019,46 +2094,32 @@ final class DeveloperToolsSession: ObservableObject {
         if let reveal = sourceReveal, !DeveloperDebugger.sameScript(reveal.url, resource.url) { sourceReveal = nil }
         sourceResource = resource
         source = nil
+        run(.source(resource: resource))
+    }
+
+    private func readSource(_ resource: Resource) async throws {
+        let content: String
+        var sourceToMap: String?
         if resource.type == DeveloperSourceMaps.authoredType {
-            // An authored file: its text is in its source map, or at its address.
-            run { session in
-                let text = await session.sourceMaps.content(of: resource.url)
-                guard session.sourceResource == resource else { return }
-                session.source = text
-                session.updateBreakpoints()
-            }
-            return
-        }
-        if resource.type == DeveloperWorker.scriptType, let place = DeveloperWorker.parse(resourceFrame: resource.frame) {
-            // A worker's script: from the worker's own debugger, by script id.
-            run { session in
-                let result = try await session.command("Debugger.getScriptSource", ["scriptId": place.script],
-                                                       targetID: place.target)
-                guard session.sourceResource == resource else { return }
-                session.source = result["scriptSource"] as? String ?? "This script has no source."
-                session.updateBreakpoints()
-            }
-            return
-        }
-        if resource.type == "ContentScript" {
-            run { session in
-                let result = try await session.command("Debugger.getScriptSource", ["scriptId": resource.frame])
-                guard session.sourceResource == resource else { return }
-                session.source = result["scriptSource"] as? String ?? "This script has no source."
-                session.updateBreakpoints()
-            }
-            return
-        }
-        run { session in
-            let content = try await session.bridge("""
+            content = await sourceMaps.content(of: resource.url)
+        } else if resource.type == DeveloperWorker.scriptType, let place = DeveloperWorker.parse(resourceFrame: resource.frame) {
+            let result = try await command("Debugger.getScriptSource", ["scriptId": place.script], targetID: place.target)
+            content = result["scriptSource"] as? String ?? "This script has no source."
+        } else if resource.type == "ContentScript" {
+            let result = try await command("Debugger.getScriptSource", ["scriptId": resource.frame])
+            content = result["scriptSource"] as? String ?? "This script has no source."
+        } else {
+            let preview = try await bridge("""
                 const result = await searchInspector.command("Page.getResourceContent", resource);
                 return result.base64Encoded ? null : (result.content ?? "").slice(0, 10000000);
                 """, ["resource": ["frameId": resource.frame, "url": resource.url]]) as? String
-            guard session.sourceResource == resource else { return }
-            session.source = content ?? "This resource has no text preview."
-            session.updateBreakpoints()
-            if let content { session.sourceMaps.noteSource(resource, text: content) }
+            sourceToMap = preview
+            content = preview ?? "This resource has no text preview."
         }
+        guard sourceResource == resource else { return }
+        source = content
+        updateBreakpoints()
+        if let sourceToMap { sourceMaps.noteSource(resource, text: sourceToMap) }
     }
 
     /// Reads the page's workers and their scripts from WebKit's frontend
@@ -2217,110 +2278,101 @@ final class DeveloperToolsSession: ObservableObject {
     func clearLineProfile() { lineProfile = DeveloperLineProfile() }
 
     func setHeapPreview(_ watching: Bool) {
-        run { session in
-            guard session.heapPreview != watching else { return }
-            session.heapPreview = watching
-            if watching {
-                try await session.updateEventDomains()
-                if !session.recordingTimelineMemory { _ = try? await session.command("Memory.startTracking") }
-            } else {
-                session.heapTotal = nil
-                if !session.recordingTimelineMemory { _ = try? await session.command("Memory.stopTracking") }
-                try await session.updateEventDomains()
-            }
-        }
+        run(.heapPreview(watching: watching))
     }
 
     func toggleTimeline(reloading: Bool = false, disableSamples: Bool? = nil) {
         let recording = DeveloperRecordingOptions(defaults: defaults, disableSamples: disableSamples)
-        run { session in
-            let start = !session.recordingTimeline
-            // Performance's Memory checkbox, for ⌘E and the command menu as for Record.
-            let memory = start && recording.memory
-            if start {
-                session.timeline = []
-                session.timelineAnnotations = []
-                session.timelineScripts = nil
-                session.timelineDocument = nil
-                session.timelineAddress = nil
-                session.lineProfile = DeveloperLineProfile()
-                session.screenshotsRecorded = 0
-                session.capturingTracks = true
-                session.trackStart = nil
-                session.trackNetwork = .init()
-                session.trackShots?.stop()
-                session.trackShots = nil
-                session.recordingTimelineMemory = memory
-                // Memory.trackingUpdate reaches the app only for such a
-                // recording, CPUProfiler.trackingUpdate only while recording.
-                try? await session.updateEventDomains()
-                // WebKit's Screenshot instrument captures full-size frames and can
-                // stall compositing. Track screenshots using small view snapshots.
-                let samples = recording.samples
-                var instruments = samples ? ["Timeline", "ScriptProfiler"] : ["Timeline"]
-                if memory { instruments.append("Memory") }
-                // The CPU and Animations tracks' instruments; WebKit refuses
-                // the whole list over an instrument it doesn't know.
-                for extra in [["CPU", "Animation"], ["CPU"], []] {
-                    if (try? await session.command("Timeline.setInstruments", ["instruments": instruments + extra])) != nil { break }
-                }
-                // The page's metrics script watches its shifts throughout.
-                session.trackPage = nil
-                session.trackPageDate = nil
-                if let web = session.web, !session.paused { await session.liveMetrics.hold(web, true) }
-            } else {
-                session.trackShots?.stop()
+        run(.timeline(recording: recording, reloading: reloading))
+    }
+
+    private func changeTimeline(recording: DeveloperRecordingOptions, reloading: Bool) async throws {
+        let start = !recordingTimeline
+        // Performance's Memory checkbox, for ⌘E and the command menu as for Record.
+        let memory = start && recording.memory
+        if start {
+            timeline = []
+            timelineAnnotations = []
+            timelineScripts = nil
+            timelineDocument = nil
+            timelineAddress = nil
+            lineProfile = DeveloperLineProfile()
+            screenshotsRecorded = 0
+            capturingTracks = true
+            trackStart = nil
+            trackNetwork = .init()
+            trackShots?.stop()
+            trackShots = nil
+            recordingTimelineMemory = memory
+            // Memory.trackingUpdate reaches the app only for such a
+            // recording, CPUProfiler.trackingUpdate only while recording.
+            try? await updateEventDomains()
+            // WebKit's Screenshot instrument captures full-size frames and can
+            // stall compositing. Track screenshots using small view snapshots.
+            let samples = recording.samples
+            var instruments = samples ? ["Timeline", "ScriptProfiler"] : ["Timeline"]
+            if memory { instruments.append("Memory") }
+            // The CPU and Animations tracks' instruments; WebKit refuses
+            // the whole list over an instrument it doesn't know.
+            for extra in [["CPU", "Animation"], ["CPU"], []] {
+                if (try? await command("Timeline.setInstruments", ["instruments": instruments + extra])) != nil { break }
             }
-            if !start, session.recordingTimelineMemory, !session.heapPreview {
-                _ = try? await session.command("Memory.stopTracking")
-            }
-            if !start {
-                _ = try? await session.command("CPUProfiler.stopTracking")
-            }
-            if !start, session.capturingTracks, let web = session.web, !session.paused {
-                // While still recording: the page's clock lined up with the
-                // timeline's, and its timings and shifts, for the tracks.
-                session.trackPage = await session.liveMetrics.recording(web)
-                session.trackPageDate = Date()
-                await session.liveMetrics.hold(web, false)
-            }
-            do {
-                _ = try await session.command(start ? "Timeline.start" : "Timeline.stop", start ? ["maxCallStackDepth": 5] : [:])
-            } catch {
-                session.capturingTracks = false
-                session.recordingTimelineMemory = false
-                session.collectingScriptSamples = false
-                session.trackShots = nil
-                try? await session.updateEventDomains()
-                throw error
-            }
-            if start {
-                // Manual Timeline.start does not start the other instruments on some WebKit versions.
-                if recording.screenshots, let web = session.web {
-                    let shots = DeveloperFilmstripRecorder(imageLimit: DeveloperToolsSession.screenshotLimit)
-                    shots.start(web)
-                    session.trackShots = shots
-                }
-                session.scriptProfilerStarted = recording.samples
-                    ? (try? await session.command("ScriptProfiler.startTracking", ["includeSamples": true])) != nil : false
-                session.collectingScriptSamples = session.scriptProfilerStarted
-                if memory, !session.heapPreview { _ = try? await session.command("Memory.startTracking") }
-                _ = try? await session.command("CPUProfiler.startTracking")
-                _ = try? await session.command("Animation.startTracking")
-            } else if session.scriptProfilerStarted {
-                _ = try? await session.command("ScriptProfiler.stopTracking")
-                session.scriptProfilerStarted = false
-            }
-            if !start {
-                // Finish receiving the old capture before Record can open a new one.
-                _ = try? await session.drain()
-                session.recordingTimelineMemory = false
-                session.collectingScriptSamples = false
-                try? await session.updateEventDomains()
-            }
-            session.recordingTimeline = start
-            if start, reloading { session.reload() }
+            // The page's metrics script watches its shifts throughout.
+            trackPage = nil
+            trackPageDate = nil
+            if let web, !paused { await liveMetrics.hold(web, true) }
+        } else {
+            trackShots?.stop()
         }
+        if !start, recordingTimelineMemory, !heapPreview {
+            _ = try? await command("Memory.stopTracking")
+        }
+        if !start {
+            _ = try? await command("CPUProfiler.stopTracking")
+        }
+        if !start, capturingTracks, let web, !paused {
+            // While still recording: the page's clock lined up with the
+            // timeline's, and its timings and shifts, for the tracks.
+            trackPage = await liveMetrics.recording(web)
+            trackPageDate = Date()
+            await liveMetrics.hold(web, false)
+        }
+        do {
+            _ = try await command(start ? "Timeline.start" : "Timeline.stop", start ? ["maxCallStackDepth": 5] : [:])
+        } catch {
+            capturingTracks = false
+            recordingTimelineMemory = false
+            collectingScriptSamples = false
+            trackShots = nil
+            try? await updateEventDomains()
+            throw error
+        }
+        if start {
+            // Manual Timeline.start does not start the other instruments on some WebKit versions.
+            if recording.screenshots, let web {
+                let shots = DeveloperFilmstripRecorder(imageLimit: DeveloperToolsSession.screenshotLimit)
+                shots.start(web)
+                trackShots = shots
+            }
+            scriptProfilerStarted = recording.samples
+                ? (try? await command("ScriptProfiler.startTracking", ["includeSamples": true])) != nil : false
+            collectingScriptSamples = scriptProfilerStarted
+            if memory, !heapPreview { _ = try? await command("Memory.startTracking") }
+            _ = try? await command("CPUProfiler.startTracking")
+            _ = try? await command("Animation.startTracking")
+        } else if scriptProfilerStarted {
+            _ = try? await command("ScriptProfiler.stopTracking")
+            scriptProfilerStarted = false
+        }
+        if !start {
+            // Finish receiving the old capture before Record can open a new one.
+            _ = try? await drain()
+            recordingTimelineMemory = false
+            collectingScriptSamples = false
+            try? await updateEventDomains()
+        }
+        recordingTimeline = start
+        if start, reloading { reload() }
     }
 
     /// The most screenshots a Performance recording keeps.

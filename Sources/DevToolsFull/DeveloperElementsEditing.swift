@@ -302,6 +302,142 @@ final class DeveloperElementsState: ObservableObject {
 extension DeveloperToolsSession {
     enum CopyKind { case outerHTML, selector, jsPath, styles, xpath, fullXPath, element }
 
+    enum ElementAction {
+        case expandRecursively(id: Int)
+        case history(method: String)
+        case copy(kind: CopyKind, id: Int)
+        case visibility(id: Int, hide: Bool)
+        case storeAsGlobal(id: Int)
+        case scrollIntoView(id: Int)
+        case focus(id: Int)
+        case capture(id: Int, host: String?)
+        case rule(id: Int, selector: String)
+        case selector(rule: StyleID, selector: String, selected: Int)
+        case writeStyle(style: StyleID, text: String)
+        case markUndoableState
+        case reselect(selected: Int)
+        case fonts(id: Int)
+        case layout
+        case overlay(id: Int, on: Bool, kind: String, shown: String?, options: DeveloperElementsState.GridOptions)
+    }
+
+    func perform(_ action: ElementAction) async throws {
+        switch action {
+        case let .expandRecursively(id):
+            try await readSubtree(id: id)
+        case let .history(method):
+            _ = try await command(method, targetID: domTargetID)
+            // The tree follows from the DOM events WebKit sends back; the
+            // selection's styles and attributes are read again now.
+            if let selected = selectedNode, let parent = nodes[selected]?.parent {
+                await reloadChildren(of: parent)
+            }
+            if let selected = selectedNode, nodes[selected] != nil {
+                await refreshAttributes(selected)
+            }
+        case let .copy(kind, id):
+            let text = try await copyText(kind, of: id)
+            clipboard.copy(text)
+        case let .visibility(id, hide):
+            let hidden = try await elementsBridge("return await searchElements.toggleHidden(node, target, hide);", [
+                "node": id, "target": target, "hide": hide,
+            ]) as? Bool ?? hide
+            if hidden { elements.hidden.insert(id) } else { elements.hidden.remove(id) }
+            _ = try? await command("DOM.markUndoableState", targetID: domTargetID)
+            await refreshAttributes(id)
+        case let .storeAsGlobal(id):
+            let name = try await elementsBridge("return await searchElements.storeAsGlobal(node, target);", [
+                "node": id, "target": target,
+            ]) as? String
+            if let name { evaluate(name) }
+        case let .scrollIntoView(id):
+            _ = try await elementsBridge("return await searchElements.scrollIntoView(node, target);", [
+                "node": id, "target": target,
+            ])
+        case let .focus(id):
+            _ = try await command("DOM.focus", ["nodeId": id], targetID: domTargetID)
+        case let .capture(id, host):
+            let data = try await snapshot(id)
+            await DeveloperScreenshot.save(data, host: host)
+        case let .rule(id, selector):
+            let added = try await elementsBridge("return await searchElements.addRule(selector, target);", [
+                "selector": selector, "target": target,
+            ]) as? [String: Any]
+            if let sheet = added?["styleSheetId"] as? String {
+                elements.pendingSelector = StyleID(sheet: sheet, ordinal: added?["ordinal"] as? Int ?? 0)
+            }
+            _ = try? await command("DOM.markUndoableState", targetID: domTargetID)
+            if selectedNode == id { selectNode(id) }
+        case let .selector(rule, selector, selected):
+            _ = try await command("CSS.setRuleSelector", ["ruleId": rule.protocolValue, "selector": selector],
+                                  targetID: domTargetID)
+            _ = try? await command("DOM.markUndoableState", targetID: domTargetID)
+            if selectedNode == selected { selectNode(selected) }
+        case let .writeStyle(style, text):
+            try await setStyleText(style, text)
+        case .markUndoableState:
+            _ = try? await command("DOM.markUndoableState", targetID: domTargetID)
+        case let .reselect(selected):
+            if selectedNode == selected { selectNode(selected) }
+        case let .fonts(id):
+            await readFonts(id: id)
+        case .layout:
+            try await readLayout()
+        case let .overlay(id, on, kind, shown, options):
+            _ = try await elementsBridge("return await searchElements.setOverlay(node, target, on, kind, color, options);", [
+                "node": id, "target": target, "on": on, "kind": kind,
+                "color": shown as Any? ?? NSNull(), "options": options.protocolValue,
+            ])
+        }
+    }
+
+    private func readSubtree(id: Int) async throws {
+        let raw = try await elementsBridge("return await searchElements.subtree(node, target);", [
+            "node": id, "target": target,
+        ]) as? [String: Any]
+        guard let raw, let node = nodes[id] else { return }
+        var tree = nodes
+        _ = Self.addNodes([raw], into: &tree, parent: node.parent, showBrowserNodes: elementSettings.showUserAgentShadowDOM)
+        var open = expanded
+        var stack = [id]
+        while let next = stack.popLast(), open.count < 3_000 {
+            guard let item = tree[next], !item.children.isEmpty else { continue }
+            open.insert(next)
+            stack.append(contentsOf: item.children)
+        }
+        nodes = tree
+        expanded = open
+        syncNodes(Set(tree.keys))
+    }
+
+    private func readFonts(id: Int) async {
+        let raw = (try? await elementsBridge("return await searchElements.fonts(node, target);", [
+            "node": id, "target": target,
+        ])) as? [[String: Any]] ?? []
+        guard selectedNode == id else { return }
+        elements.fontsNode = id
+        elements.fonts = raw.compactMap {
+            guard let name = $0["name"] as? String else { return nil }
+            return DeveloperElementsState.RenderedFont(name: name, url: $0["url"] as? String,
+                                                       glyphs: $0["glyphs"] as? Int ?? 0,
+                                                       synthesized: $0["synthesized"] as? Bool == true)
+        }
+    }
+
+    private func readLayout() async throws {
+        let raw = try await elementsBridge("return await searchElements.layoutNodes(target);", [
+            "target": target,
+        ]) as? [[String: Any]] ?? []
+        let old = Dictionary(elements.containers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        elements.containers = raw.compactMap {
+            guard let id = $0["nodeId"] as? Int, let kind = $0["kind"] as? String else { return nil }
+            return DeveloperElementsState.LayoutContainer(id: id, kind: kind, label: $0["label"] as? String ?? "",
+                                                          showing: old[id]?.showing ?? false,
+                                                          color: old[id]?.color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2"))
+        }
+        for container in elements.containers { elements.layout[container.id] = container.kind }
+    }
+
     private var target: Any { domTargetID as Any? ?? NSNull() }
 
     /// The Elements helpers run with the bridge, installed on first use.
@@ -405,24 +541,7 @@ extension DeveloperToolsSession {
     }
 
     func expandRecursively(_ id: Int) {
-        run(inCurrentDocument: true) { session in
-            let raw = try await session.elementsBridge("return await searchElements.subtree(node, target);", [
-                "node": id, "target": session.target,
-            ]) as? [String: Any]
-            guard let raw, let node = session.nodes[id] else { return }
-            var tree = session.nodes
-            _ = Self.addNodes([raw], into: &tree, parent: node.parent, showBrowserNodes: session.elementSettings.showUserAgentShadowDOM)
-            var open = session.expanded
-            var stack = [id]
-            while let next = stack.popLast(), open.count < 3_000 {
-                guard let item = tree[next], !item.children.isEmpty else { continue }
-                open.insert(next)
-                stack.append(contentsOf: item.children)
-            }
-            session.nodes = tree
-            session.expanded = open
-            session.syncNodes(Set(tree.keys))
-        }
+        runInDocument(.elements(.expandRecursively(id: id)))
     }
 
     func collapseChildren(_ id: Int) {
@@ -459,10 +578,70 @@ extension DeveloperToolsSession {
 
     // MARK: Editing (each a step ⌘Z can take back)
 
-    private func edit(_ change: @escaping @MainActor (DeveloperToolsSession) async throws -> Void) {
-        run(inCurrentDocument: true) { session in
-            try await change(session)
-            _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
+    enum DOMMutation {
+        case outerHTML(id: Int, html: String, parent: Int, index: Int?)
+        case delete(id: Int, parent: Int, next: Int)
+        case duplicate(id: Int, parent: Int)
+        case tag(id: Int, name: String, parent: Int)
+        case attribute(id: Int, original: String?, text: String)
+        case text(id: Int, text: String)
+        case move(id: Int, parent: Int, before: Int?, from: Int)
+        case setClasses(id: Int, classes: [String])
+        case paste(id: Int, source: Int)
+    }
+
+    func perform(_ action: DOMMutation) async throws {
+        switch action {
+        case let .outerHTML(id, html, parent, index):
+            _ = try await command("DOM.setOuterHTML", ["nodeId": id, "outerHTML": html], targetID: domTargetID)
+            await reloadChildren(of: parent)
+            let children = nodes[parent]?.children ?? []
+            if let index, children.indices.contains(index) { selectNode(children[index]) }
+            else { selectNode(parent) }
+        case let .delete(id, parent, next):
+            _ = try await command("DOM.removeNode", ["nodeId": id], targetID: domTargetID)
+            await reloadChildren(of: parent)
+            if selectedNode == id || selectedNode == nil { selectNode(next) }
+        case let .duplicate(id, parent):
+            let html = try await outerHTML(of: id)
+            _ = try await command("DOM.insertAdjacentHTML", ["nodeId": id, "position": "afterend", "html": html],
+                                  targetID: domTargetID)
+            await reloadChildren(of: parent)
+        case let .tag(id, name, parent):
+            let reply = try await command("DOM.setNodeName", ["nodeId": id, "name": name], targetID: domTargetID)
+            await reloadChildren(of: parent)
+            if let new = reply["nodeId"] as? Int { selectNode(new) }
+        case let .attribute(id, original, text):
+            if text.isEmpty, let original {
+                _ = try await command("DOM.removeAttribute", ["nodeId": id, "name": original], targetID: domTargetID)
+            } else {
+                var params: [String: Any] = ["nodeId": id, "text": text]
+                if let original { params["name"] = original }
+                _ = try await command("DOM.setAttributesAsText", params, targetID: domTargetID)
+            }
+            await refreshAttributes(id)
+        case let .text(id, text):
+            _ = try await command("DOM.setNodeValue", ["nodeId": id, "value": text], targetID: domTargetID)
+            nodes[id]?.text = String(text.prefix(300))
+        case let .move(id, parent, before, from):
+            var params: [String: Any] = ["nodeId": id, "targetNodeId": parent]
+            if let before { params["insertBeforeNodeId"] = before }
+            let reply = try await command("DOM.moveTo", params, targetID: domTargetID)
+            await reloadChildren(of: from)
+            if from != parent { await reloadChildren(of: parent) }
+            expanded.insert(parent)
+            if let moved = reply["nodeId"] as? Int { selectNode(moved) }
+        case let .setClasses(id, classes):
+            _ = try await command("DOM.setAttributeValue", [
+                "nodeId": id, "name": "class", "value": classes.joined(separator: " "),
+            ], targetID: domTargetID)
+            await refreshAttributes(id)
+        case let .paste(id, source):
+            let html = try await outerHTML(of: source)
+            _ = try await command("DOM.insertAdjacentHTML", ["nodeId": id, "position": "beforeend", "html": html],
+                                  targetID: domTargetID)
+            expanded.insert(id)
+            await reloadChildren(of: id)
         }
     }
 
@@ -475,13 +654,7 @@ extension DeveloperToolsSession {
     func setOuterHTML(_ id: Int, _ html: String) {
         guard let node = nodes[id], let parent = node.parent else { return }
         let index = nodes[parent]?.children.firstIndex(of: id)
-        edit { session in
-            _ = try await session.command("DOM.setOuterHTML", ["nodeId": id, "outerHTML": html], targetID: session.domTargetID)
-            await session.reloadChildren(of: parent)
-            let children = session.nodes[parent]?.children ?? []
-            if let index, children.indices.contains(index) { session.selectNode(children[index]) }
-            else { session.selectNode(parent) }
-        }
+        runInDocument(.mutate(.outerHTML(id: id, html: html, parent: parent, index: index)))
     }
 
     func deleteNode(_ id: Int) {
@@ -491,31 +664,18 @@ extension DeveloperToolsSession {
         // DevTools selects the next sibling, else the previous one, else the parent.
         let next = siblings.indices.contains(index + 1) ? siblings[index + 1]
             : index > 0 ? siblings[index - 1] : parent
-        edit { session in
-            _ = try await session.command("DOM.removeNode", ["nodeId": id], targetID: session.domTargetID)
-            await session.reloadChildren(of: parent)
-            if session.selectedNode == id || session.selectedNode == nil { session.selectNode(next) }
-        }
+        runInDocument(.mutate(.delete(id: id, parent: parent, next: next)))
     }
 
     func duplicate(_ id: Int) {
         guard let parent = nodes[id]?.parent else { return }
-        edit { session in
-            let html = try await session.outerHTML(of: id)
-            _ = try await session.command("DOM.insertAdjacentHTML", ["nodeId": id, "position": "afterend", "html": html],
-                                          targetID: session.domTargetID)
-            await session.reloadChildren(of: parent)
-        }
+        runInDocument(.mutate(.duplicate(id: id, parent: parent)))
     }
 
     func setTagName(_ id: Int, _ name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, let node = nodes[id], node.name != name.lowercased(), let parent = node.parent else { return }
-        edit { session in
-            let reply = try await session.command("DOM.setNodeName", ["nodeId": id, "name": name], targetID: session.domTargetID)
-            await session.reloadChildren(of: parent)
-            if let new = reply["nodeId"] as? Int { session.selectNode(new) }
-        }
+        runInDocument(.mutate(.tag(id: id, name: name, parent: parent)))
     }
 
     /// An attribute retyped as `name="value"` (several allowed), or a new
@@ -523,30 +683,15 @@ extension DeveloperToolsSession {
     func setAttributeText(_ id: Int, original: String?, text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard original != nil || !text.isEmpty else { return }
-        edit { session in
-            if text.isEmpty, let original {
-                _ = try await session.command("DOM.removeAttribute", ["nodeId": id, "name": original], targetID: session.domTargetID)
-            } else {
-                var params: [String: Any] = ["nodeId": id, "text": text]
-                if let original { params["name"] = original }
-                _ = try await session.command("DOM.setAttributesAsText", params, targetID: session.domTargetID)
-            }
-            await session.refreshAttributes(id)
-        }
+        runInDocument(.mutate(.attribute(id: id, original: original, text: text)))
     }
 
     func removeAttribute(_ id: Int, name: String) {
-        edit { session in
-            _ = try await session.command("DOM.removeAttribute", ["nodeId": id, "name": name], targetID: session.domTargetID)
-            await session.refreshAttributes(id)
-        }
+        runInDocument(.mutate(.attribute(id: id, original: name, text: "")))
     }
 
     func setText(_ id: Int, _ text: String) {
-        edit { session in
-            _ = try await session.command("DOM.setNodeValue", ["nodeId": id, "value": text], targetID: session.domTargetID)
-            session.nodes[id]?.text = String(text.prefix(300))
-        }
+        runInDocument(.mutate(.text(id: id, text: text)))
     }
 
     private func refreshAttributes(_ id: Int) async {
@@ -566,32 +711,14 @@ extension DeveloperToolsSession {
             if current == id { return }
             ancestor = nodes[current]?.parent
         }
-        edit { session in
-            var params: [String: Any] = ["nodeId": id, "targetNodeId": parent]
-            if let before { params["insertBeforeNodeId"] = before }
-            let reply = try await session.command("DOM.moveTo", params, targetID: session.domTargetID)
-            await session.reloadChildren(of: from)
-            if from != parent { await session.reloadChildren(of: parent) }
-            session.expanded.insert(parent)
-            if let moved = reply["nodeId"] as? Int { session.selectNode(moved) }
-        }
+        runInDocument(.mutate(.move(id: id, parent: parent, before: before, from: from)))
     }
 
     func undo() { history("DOM.undo") }
     func redo() { history("DOM.redo") }
 
     private func history(_ method: String) {
-        run(inCurrentDocument: true) { session in
-            _ = try await session.command(method, targetID: session.domTargetID)
-            // The tree follows from the DOM events WebKit sends back; the
-            // selection's styles and attributes are read again now.
-            if let selected = session.selectedNode, let parent = session.nodes[selected]?.parent {
-                await session.reloadChildren(of: parent)
-            }
-            if let selected = session.selectedNode, session.nodes[selected] != nil {
-                await session.refreshAttributes(selected)
-            }
-        }
+        runInDocument(.elements(.history(method: method)))
     }
 
     // MARK: Context menu
@@ -620,10 +747,7 @@ extension DeveloperToolsSession {
     }
 
     func copy(_ kind: CopyKind, of id: Int) {
-        run(inCurrentDocument: true) { session in
-            let text = try await session.copyText(kind, of: id)
-            session.clipboard.copy(text)
-        }
+        runInDocument(.elements(.copy(kind: kind, id: id)))
     }
 
     /// Copy styles: the selected element's winning author declarations, as
@@ -643,38 +767,20 @@ extension DeveloperToolsSession {
     func toggleHidden(_ id: Int) {
         guard nodes[id]?.type == 1 else { return }
         let hide = !elements.hidden.contains(id)
-        run(inCurrentDocument: true) { session in
-            let hidden = try await session.elementsBridge("return await searchElements.toggleHidden(node, target, hide);", [
-                "node": id, "target": session.target, "hide": hide,
-            ]) as? Bool ?? hide
-            if hidden { session.elements.hidden.insert(id) } else { session.elements.hidden.remove(id) }
-            _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
-            await session.refreshAttributes(id)
-        }
+        runInDocument(.elements(.visibility(id: id, hide: hide)))
     }
 
     /// Store as global variable: temp1, temp2… and echoed in the Console.
     func storeAsGlobal(_ id: Int) {
-        run(inCurrentDocument: true) { session in
-            let name = try await session.elementsBridge("return await searchElements.storeAsGlobal(node, target);", [
-                "node": id, "target": session.target,
-            ]) as? String
-            if let name { session.evaluate(name) }
-        }
+        runInDocument(.elements(.storeAsGlobal(id: id)))
     }
 
     func scrollIntoView(_ id: Int) {
-        run(inCurrentDocument: true) { session in
-            _ = try await session.elementsBridge("return await searchElements.scrollIntoView(node, target);", [
-                "node": id, "target": session.target,
-            ])
-        }
+        runInDocument(.elements(.scrollIntoView(id: id)))
     }
 
     func focusNode(_ id: Int) {
-        run(inCurrentDocument: true) { session in
-            _ = try await session.command("DOM.focus", ["nodeId": id], targetID: session.domTargetID)
-        }
+        runInDocument(.elements(.focus(id: id)))
     }
 
     /// The node's own pixels, as Page.snapshotNode renders them.
@@ -697,10 +803,7 @@ extension DeveloperToolsSession {
     /// (DeveloperScreenshots.swift).
     func captureScreenshot(_ id: Int) {
         let host = isPrivate ? nil : address?.host()
-        run(inCurrentDocument: true) { session in
-            let data = try await session.snapshot(id)
-            await DeveloperScreenshot.save(data, host: host)
-        }
+        runInDocument(.elements(.capture(id: id, host: host)))
     }
 
     // MARK: Styles
@@ -740,28 +843,14 @@ extension DeveloperToolsSession {
     func addRule(for id: Int, selector: String? = nil) {
         let selector = selector ?? simpleSelector(id)
         guard !selector.isEmpty else { return }
-        run(inCurrentDocument: true) { session in
-            let added = try await session.elementsBridge("return await searchElements.addRule(selector, target);", [
-                "selector": selector, "target": session.target,
-            ]) as? [String: Any]
-            if let sheet = added?["styleSheetId"] as? String {
-                session.elements.pendingSelector = StyleID(sheet: sheet, ordinal: added?["ordinal"] as? Int ?? 0)
-            }
-            _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
-            if session.selectedNode == id { session.selectNode(id) }
-        }
+        runInDocument(.elements(.rule(id: id, selector: selector)))
     }
 
     func setSelector(_ ruleID: Int, _ selector: String) {
         let selector = selector.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !selector.isEmpty, let rule = matchedStyles.first(where: { $0.id == ruleID })?.rule,
               let selected = selectedNode else { return }
-        run(inCurrentDocument: true) { session in
-            _ = try await session.command("CSS.setRuleSelector", ["ruleId": rule.protocolValue, "selector": selector],
-                                          targetID: session.domTargetID)
-            _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
-            if session.selectedNode == selected { session.selectNode(selected) }
-        }
+        runInDocument(.elements(.selector(rule: rule, selector: selector, selected: selected)))
     }
 
     /// One declaration set on element.style: the box model's edits.
@@ -814,17 +903,13 @@ extension DeveloperToolsSession {
     /// back: that would rebuild the pane under the editor.
     func writeStyle(_ style: StyleID, _ properties: [Detail]) {
         let text = properties.map(\.text).joined(separator: " ")
-        run(inCurrentDocument: true) { session in
-            try await session.setStyleText(style, text)
-        }
+        runInDocument(.elements(.writeStyle(style: style, text: text)))
     }
 
     /// Ends the history step: what was done since the last mark goes back
     /// with one ⌘Z.
     func markUndoableState() {
-        run(inCurrentDocument: true) { session in
-            _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
-        }
+        runInDocument(.elements(.markUndoableState))
     }
 
     /// The open editor's text folded into its declarations, written if they
@@ -861,9 +946,7 @@ extension DeveloperToolsSession {
         writeStyle(edit.style, edit.working)
         markUndoableState()
         if let selected = selectedNode {
-            run(inCurrentDocument: true) { session in
-                if session.selectedNode == selected { session.selectNode(selected) }
-            }
+            runInDocument(.elements(.reselect(selected: selected)))
         }
     }
 
@@ -941,12 +1024,7 @@ extension DeveloperToolsSession {
             if !off.contains(name) { off.append(name) }
         }
         elements.offClasses[id] = off.isEmpty ? nil : off
-        edit { session in
-            _ = try await session.command("DOM.setAttributeValue", [
-                "nodeId": id, "name": "class", "value": classes.joined(separator: " "),
-            ], targetID: session.domTargetID)
-            await session.refreshAttributes(id)
-        }
+        runInDocument(.mutate(.setClasses(id: id, classes: classes)))
     }
 
     func loadCatalog() {
@@ -960,37 +1038,13 @@ extension DeveloperToolsSession {
     }
 
     func loadFonts(_ id: Int) {
-        run(inCurrentDocument: true) { session in
-            let raw = (try? await session.elementsBridge("return await searchElements.fonts(node, target);", [
-                "node": id, "target": session.target,
-            ])) as? [[String: Any]] ?? []
-            guard session.selectedNode == id else { return }
-            session.elements.fontsNode = id
-            session.elements.fonts = raw.compactMap {
-                guard let name = $0["name"] as? String else { return nil }
-                return DeveloperElementsState.RenderedFont(name: name, url: $0["url"] as? String,
-                                                           glyphs: $0["glyphs"] as? Int ?? 0,
-                                                           synthesized: $0["synthesized"] as? Bool == true)
-            }
-        }
+        runInDocument(.elements(.fonts(id: id)))
     }
 
     // MARK: Layout
 
     func loadLayout() {
-        run(inCurrentDocument: true) { session in
-            let raw = try await session.elementsBridge("return await searchElements.layoutNodes(target);", [
-                "target": session.target,
-            ]) as? [[String: Any]] ?? []
-            let old = Dictionary(session.elements.containers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            session.elements.containers = raw.compactMap {
-                guard let id = $0["nodeId"] as? Int, let kind = $0["kind"] as? String else { return nil }
-                return DeveloperElementsState.LayoutContainer(id: id, kind: kind, label: $0["label"] as? String ?? "",
-                                                              showing: old[id]?.showing ?? false,
-                                                              color: old[id]?.color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2"))
-            }
-            for container in session.elements.containers { session.elements.layout[container.id] = container.kind }
-        }
+        runInDocument(.elements(.layout))
     }
 
     func setOverlay(_ id: Int, on: Bool, color: String? = nil) {
@@ -1003,13 +1057,8 @@ extension DeveloperToolsSession {
                                              showing: on, color: color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2")))
         }
         let shown = elements.containers.first { $0.id == id }?.color
-        let options = elements.gridOptions.protocolValue
-        run(inCurrentDocument: true) { session in
-            _ = try await session.elementsBridge("return await searchElements.setOverlay(node, target, on, kind, color, options);", [
-                "node": id, "target": session.target, "on": on, "kind": kind,
-                "color": shown as Any? ?? NSNull(), "options": options,
-            ])
-        }
+        let options = elements.gridOptions
+        runInDocument(.elements(.overlay(id: id, on: on, kind: kind, shown: shown, options: options)))
     }
 
     /// The tree's container and scroll-snap badges: their overlays were
@@ -1207,13 +1256,7 @@ extension DeveloperToolsSession {
             move(clip.node, into: id, before: nil)
             return
         }
-        edit { session in
-            let html = try await session.outerHTML(of: clip.node)
-            _ = try await session.command("DOM.insertAdjacentHTML", ["nodeId": id, "position": "beforeend", "html": html],
-                                          targetID: session.domTargetID)
-            session.expanded.insert(id)
-            await session.reloadChildren(of: id)
-        }
+        runInDocument(.mutate(.paste(id: id, source: clip.node)))
     }
 
     // MARK: Source links
@@ -1245,12 +1288,14 @@ extension DeveloperToolsSession {
             revealSource(url: url, line: line + 1)
             return
         }
-        run { session in
-            let tree = try await session.command("Page.getResourceTree")
-            guard let frame = Self.frame(holding: url, in: tree["frameTree"] as? [String: Any]) else { return }
-            session.select(.sources)
-            session.openSource(Resource(frame: frame, url: url, type: "Stylesheet"))
-        }
+        run(.stylesheet(url: url))
+    }
+
+    func revealStylesheet(_ url: String) async throws {
+        let tree = try await command("Page.getResourceTree")
+        guard let frame = Self.frame(holding: url, in: tree["frameTree"] as? [String: Any]) else { return }
+        select(.sources)
+        openSource(Resource(frame: frame, url: url, type: "Stylesheet"))
     }
 
     private static func frame(holding url: String, in tree: [String: Any]?) -> String? {
