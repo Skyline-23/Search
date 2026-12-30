@@ -264,12 +264,9 @@ extension Browser: WKDownloadDelegate {
               let tab = anyTab(for: webView), tab.id == activeID, !tab.isBlank,
               PrintSheet.allows(tab)
         else { done(); return }
-        let sheet = PrintSheet(tab) { done() }
-        Browser.printing(webView, frame: frame).runModal(
-            for: window, delegate: sheet,
-            didRun: #selector(PrintSheet.printOperationDidRun(_:success:contextInfo:)),
-            contextInfo: Unmanaged.passRetained(sheet).toOpaque()
-        )
+        let sheet = PrintSheet(tab)
+        let reply = sheet.dismissed.sink { done() }
+        sheet.present(PagePrinting.job(for: webView, frame: frame), for: window, replyingWith: reply)
     }
 
     func download(

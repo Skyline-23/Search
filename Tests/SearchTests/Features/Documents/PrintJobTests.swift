@@ -15,7 +15,7 @@ final class PrintJobTests: XCTestCase {
         let centered = shared.isHorizontallyCentered
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800))
 
-        let job = Browser.printing(web)
+        let job = PagePrinting.job(for: web)
 
         XCTAssertFalse(job.printInfo === shared)
         XCTAssertEqual(shared.horizontalPagination, pagination)

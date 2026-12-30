@@ -632,7 +632,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             guard tab.isWeb else { return NSSound.beep() }
             // A test run has no one to cancel the sheet: which page, said.
             guard !Store.testing else { group?.printed = tab.id; return }
-            Browser.printing(tab.web).runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+            PagePrinting.job(for: tab.web).runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
         case "file.savePage":
             browser?.savePage(tab)
         case "file.exportPDF":

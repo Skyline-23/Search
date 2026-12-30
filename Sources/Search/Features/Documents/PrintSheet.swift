@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// What a page's print() is waiting on: told when the sheet has gone,
@@ -5,14 +6,27 @@ import WebKit
 /// sheet's context keeps it alive until then.
 @MainActor
 final class PrintSheet: NSObject {
-    private let done: () -> Void
+    private let closing = PassthroughSubject<Void, Never>()
+    var dismissed: AnyPublisher<Void, Never> { closing.eraseToAnyPublisher() }
+    private var acknowledgement: AnyCancellable?
     private let cancellations: Cancellations
 
-    init(_ tab: Tab, _ done: @escaping () -> Void) {
+    init(_ tab: Tab) {
         let cancellations = tab.printCancellations ?? Cancellations(site: Self.site(of: tab))
         tab.printCancellations = cancellations
         self.cancellations = cancellations
-        self.done = done
+    }
+
+    /// A page's print() stays suspended until this exact sheet returns.
+    /// The browser can close or leave the site in the meantime. AppKit
+    /// retains the bridge through contextInfo, including the WebKit reply.
+    func present(_ operation: NSPrintOperation, for window: NSWindow, replyingWith reply: AnyCancellable) {
+        acknowledgement = reply
+        operation.runModal(
+            for: window, delegate: self,
+            didRun: #selector(printOperationDidRun(_:success:contextInfo:)),
+            contextInfo: Unmanaged.passRetained(self).toOpaque()
+        )
     }
 
     /// The sheets a page's print() had cancelled, by tab, on the site it
@@ -45,11 +59,15 @@ final class PrintSheet: NSObject {
     }
 
     @objc func printOperationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
-        if let contextInfo { Unmanaged<PrintSheet>.fromOpaque(contextInfo).release() }
+        defer {
+            if let contextInfo { Unmanaged<PrintSheet>.fromOpaque(contextInfo).release() }
+        }
         if !success {
             let now = Date()
             cancellations.when = cancellations.when.filter { now.timeIntervalSince($0) < 10 } + [now]
         }
-        done()
+        closing.send(())
+        closing.send(completion: .finished)
+        acknowledgement = nil
     }
 }

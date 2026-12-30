@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -30,13 +31,23 @@ final class PrintOriginTests: WindowTestCase {
         }
         try await visit(a.url("/one"))
         let operation = NSPrintOperation(view: NSView())
+        var answers = 0
         for _ in 0..<2 {
-            PrintSheet(tab) {}.printOperationDidRun(operation, success: false, contextInfo: nil)
+            let sheet = PrintSheet(tab)
+            let response = sheet.dismissed.sink { answers += 1 }
+            sheet.printOperationDidRun(operation, success: false, contextInfo: nil)
+            withExtendedLifetime(response) {}
         }
+        XCTAssertEqual(answers, 2)
         XCTAssertFalse(PrintSheet.allows(tab))
         try await visit(a.url("/two"))
         XCTAssertFalse(PrintSheet.allows(tab))
+        let old = PrintSheet(tab)
+        let reply = old.dismissed.sink { answers += 1 }
         try await visit(b.url("/other"))
+        old.printOperationDidRun(operation, success: false, contextInfo: nil)
+        withExtendedLifetime(reply) { XCTAssertEqual(answers, 3) }
+        XCTAssertNil(tab.printCancellations)
         try await visit(a.url("/one"))
         XCTAssertTrue(PrintSheet.allows(tab))
     }
