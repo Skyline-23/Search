@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import PDFKit
 import WebKit
 import XCTest
@@ -22,6 +23,21 @@ final class PDFExportTests: WindowTestCase {
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
     }
 
+    func testNavigationDuringExportLeavesTheExistingFileAlone() async throws {
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = try await page("Original page", in: browser)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Save-\(UUID()).tmp")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let previous = Data("Existing file".utf8)
+        try previous.write(to: file)
+        let pending = browser.exportPDF(tab, to: file)
+        tab.didCommit()
+        let result = await pending.value
+        XCTAssertFalse(result)
+        XCTAssertEqual(try Data(contentsOf: file), previous)
+    }
+
     func testExportKeepsRequestedTabAfterActiveTabChanges() async throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         let requested = try await page("Requested page", in: browser)
@@ -32,9 +48,7 @@ final class PDFExportTests: WindowTestCase {
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-PDF-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: file) }
-        let worked = await withCheckedContinuation { continuation in
-            browser.exportPDF(captured, to: file) { continuation.resume(returning: $0) }
-        }
+        let worked = await browser.exportPDF(captured, to: file).value
         XCTAssertTrue(worked)
         let text = try XCTUnwrap(PDFDocument(url: file)?.string)
         XCTAssertTrue(text.contains("Requested page"), "Exported the wrong tab: \(text)")
@@ -59,9 +73,7 @@ final class PDFExportTests: WindowTestCase {
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-PDF-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: file) }
-        let worked = await withCheckedContinuation { continuation in
-            browser.exportPDF(tab, to: file) { continuation.resume(returning: $0) }
-        }
+        let worked = await browser.exportPDF(tab, to: file).value
         XCTAssertTrue(worked)
         let text = try XCTUnwrap(PDFDocument(url: file)?.string)
         XCTAssertTrue(text.contains("Statement line 300"), "The box was cut at the window")
@@ -93,9 +105,7 @@ final class PDFExportTests: WindowTestCase {
         let tab = try await page("The end", html: html, in: browser)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-PDF-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: file) }
-        let worked = await withCheckedContinuation { continuation in
-            browser.exportPDF(tab, to: file) { continuation.resume(returning: $0) }
-        }
+        let worked = await browser.exportPDF(tab, to: file).value
         XCTAssertTrue(worked)
         let text = try XCTUnwrap(PDFDocument(url: file)?.string)
         XCTAssertTrue(text.contains("Article line 200"))
@@ -139,15 +149,11 @@ final class PDFExportTests: WindowTestCase {
             guard Date() < deadline else { throw XCTSkip("this WebKit didn't show the PDF itself") }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        let handed = await withCheckedContinuation { continuation in
-            Browser.displayedPDF(in: tab) { continuation.resume(returning: $0) }
-        }
+        let handed = await PageExport.displayedPDF(in: tab.web).value
         try XCTSkipIf(handed == nil, "this WebKit doesn't hand over the PDF")
 
         let file = folder.appendingPathComponent("export.pdf")
-        let worked = await withCheckedContinuation { continuation in
-            browser.exportPDF(tab, to: file) { continuation.resume(returning: $0) }
-        }
+        let worked = await browser.exportPDF(tab, to: file).value
         XCTAssertTrue(worked)
         let exported = try XCTUnwrap(PDFDocument(url: file))
         XCTAssertEqual(exported.pageCount, 3, "only part of the PDF was exported")

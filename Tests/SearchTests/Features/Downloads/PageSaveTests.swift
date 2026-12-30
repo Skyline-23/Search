@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import XCTest
 @testable import Search
@@ -28,6 +29,21 @@ final class PageSaveTests: WindowTestCase {
         pages.removeAll()
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
         XCTAssertFalse(NSApp.isActive)
+    }
+
+    func testNavigationDuringExportLeavesTheExistingFileAlone() async throws {
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        browsers.append(browser)
+        let tab = try await page("Original page", in: browser)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Save-\(UUID()).tmp")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let previous = Data("Existing file".utf8)
+        try previous.write(to: file)
+        let pending = browser.savePage(tab, to: file)
+        tab.didCommit()
+        let result = await pending.value
+        XCTAssertFalse(result)
+        XCTAssertEqual(try Data(contentsOf: file), previous)
     }
 
     func testSaveKeepsRequestedTabAfterActiveTabChanges() async throws {
@@ -63,9 +79,7 @@ final class PageSaveTests: WindowTestCase {
 
     private func save(_ tab: Search.Tab, in browser: Browser) async throws -> URL {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Page-\(UUID().uuidString).webarchive")
-        let worked = await withCheckedContinuation { continuation in
-            browser.savePage(tab, to: file) { continuation.resume(returning: $0) }
-        }
+        let worked = await browser.savePage(tab, to: file).value
         XCTAssertTrue(worked)
         return file
     }

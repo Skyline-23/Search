@@ -55,13 +55,12 @@ enum PDFUnclip {
     return kept.length;
     """
 
-    static func unclip(_ web: WKWebView, then go: @escaping (Bool) -> Void) {
-        web.callAsyncJavaScript(unclip, arguments: [:], in: nil, in: Web.world) { result in
-            if case .success(let value) = result { go((value as? Bool) ?? false) } else { go(false) }
-        }
+    static func expand(_ web: WKWebView) async -> Bool {
+        let result = try? await web.callAsyncJavaScript(unclip, in: nil, contentWorld: Web.world)
+        return result as? Bool ?? false
     }
 
-    static func restore(_ web: WKWebView, then go: @escaping () -> Void) {
-        web.callAsyncJavaScript(restore, arguments: [:], in: nil, in: Web.world) { _ in go() }
+    static func restore(_ web: WKWebView) async {
+        _ = try? await web.callAsyncJavaScript(restore, in: nil, contentWorld: Web.world)
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 import UniformTypeIdentifiers
 
@@ -8,9 +9,7 @@ extension Browser {
     /// taller than a PDF page can be (200 inches).
     func exportPDF(_ tab: Tab? = nil) {
         if tab == nil, toLittle("file.exportPDF") { return }
-        askWhereToSave(tab ?? active, as: .pdf, ending: "pdf") { [weak self] tab, file in
-            self?.exportPDF(tab, to: file)
-        }
+        askWhereToSave(tab ?? active, as: .pdf)
     }
 
     /// File › Save Page As…: the page with its pictures and styles in one
@@ -18,9 +17,7 @@ extension Browser {
     /// or Safari, offline too.
     func savePage(_ tab: Tab? = nil) {
         if tab == nil, toLittle("file.savePage") { return }
-        askWhereToSave(tab ?? active, as: .webArchive, ending: "webarchive") { [weak self] tab, file in
-            self?.savePage(tab, to: file)
-        }
+        askWhereToSave(tab ?? active, as: .webArchive)
     }
 
     /// File › Open File…, as Safari's: a page, a PDF, a picture or a text
@@ -32,11 +29,11 @@ extension Browser {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.allowedContentTypes = Browser.openableFiles
-        let take: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
-            guard answer == .OK, let self else { return }
-            for url in panel.urls { open(url, foreground: true) }
+        pageReads.observe(PageFilePanel.open(panel, for: window)) { selection in
+            selection.sink { [weak self] urls in
+                for url in urls { self?.open(url, foreground: true) }
+            }
         }
-        if let window { panel.beginSheetModal(for: window, completionHandler: take) } else { take(panel.runModal()) }
     }
 
     /// What Open File… offers.
@@ -44,110 +41,40 @@ extension Browser {
         [.html, .webArchive, .pdf, .png, .jpeg, .gif, .webP, .heic, .tiff, .bmp, .plainText]
         + [UTType("public.xhtml")].compactMap { $0 }
 
-    /// The save panel for a page, named after its title (or its site), in
-    /// Downloads.
-    private func askWhereToSave(_ tab: Tab?, as type: UTType, ending: String, then save: @escaping (Tab, URL) -> Void) {
-        guard let tab, tab.isWeb, let window = tab.web.window ?? self.window else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [type]
-        panel.canCreateDirectories = true
-        let title = tab.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stem = (title.isEmpty ? tab.pageAddress?.host() ?? "Page" : title)
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-        panel.nameFieldStringValue = stem.lowercased().hasSuffix(".\(ending)") ? stem : stem + ".\(ending)"
-        panel.directoryURL = downloadsFolder
-        panel.beginSheetModal(for: window) { answer in
-            guard answer == .OK, let file = panel.url else { return }
-            save(tab, file)
+    private func askWhereToSave(_ tab: Tab?, as format: PageExport.Format) {
+        guard let tab, let request = PageExport(tab, as: format),
+              let host = tab.web.window ?? window else { return }
+        let file = PageFilePanel.save(request.name, type: format.type, in: downloadsFolder, for: host)
+        pageReads.observe(file) { choice in
+            choice.sink { [weak self] url in self?.save(request, to: url) }
         }
     }
 
-    /// Keep the tab the save panel was opened for, even if another is active
-    /// when it finishes. The bench passes the current tab without a panel.
-    func exportPDF(_ tab: Tab, to file: URL, finished: ((Bool) -> Void)? = nil) {
-        guard tab.isWeb else {
-            finished?(false)
-            return
-        }
-        // A PDF open in the tab is saved as itself, every page of it: drawn
-        // again, WebKit's viewer gave only the part on screen.
-        if tab.showsPDF {
-            Browser.displayedPDF(in: tab) { [weak self] data in
-                guard let self else { finished?(false); return }
-                if let data {
-                    keep(.success(data), at: file, failed: "Couldn't export page", finished: finished)
+    @discardableResult
+    func exportPDF(_ tab: Tab, to file: URL) -> Future<Bool, Never> {
+        save(PageExport(tab, as: .pdf), to: file)
+    }
+
+    @discardableResult
+    func savePage(_ tab: Tab, to file: URL) -> Future<Bool, Never> {
+        save(PageExport(tab, as: .webArchive), to: file)
+    }
+
+    /// One confirmed save, even when the bench disconnects or the user
+    /// switches tabs. The request checks the originating document itself.
+    @discardableResult
+    private func save(_ request: PageExport?, to file: URL) -> Future<Bool, Never> {
+        Future { [weak self] resolve in
+            guard let request else { return resolve(.success(false)) }
+            Task {
+                let wrote = await request.write(to: file)
+                if wrote {
+                    self?.announce("Saved \(file.lastPathComponent)", file: file)
                 } else {
-                    drawPDF(tab, to: file, finished: finished)
+                    self?.announce(request.failure)
                 }
+                resolve(.success(wrote))
             }
-            return
-        }
-        drawPDF(tab, to: file, finished: finished)
-    }
-
-    /// The page as WebKit draws it, for Export as PDF….
-    private func drawPDF(_ tab: Tab, to file: URL, finished: ((Bool) -> Void)?) {
-        // A page that scrolls inside a box gives the whole box, not what
-        // was on screen of it (PDFUnclip, idea 1762).
-        let web = tab.web
-        PDFUnclip.unclip(web) { [weak self] unclipped in
-            web.createPDF(configuration: WKPDFConfiguration()) { result in
-                let done = {
-                    guard let self else { finished?(false); return }
-                    self.keep(result, at: file, failed: "Couldn't export page", finished: finished)
-                }
-                if unclipped { PDFUnclip.restore(web, then: done) } else { done() }
-            }
-        }
-    }
-
-    /// The bytes of the PDF a tab shows in WebKit's own viewer, as they
-    /// came. WebKit hands them over outside its public framework, so it is
-    /// asked first; nil for a web page or a WebKit without it.
-    static func displayedPDF(in tab: Tab, then give: @escaping (Data?) -> Void) {
-        let web = tab.web
-        let ask = NSSelectorFromString("_getMainResourceDataWithCompletionHandler:")
-        guard tab.showsPDF, web.responds(to: ask) else { return give(nil) }
-        typealias Ask = @convention(c) (AnyObject, Selector, @escaping @convention(block) (NSData?, NSError?) -> Void) -> Void
-        let call = unsafeBitCast(web.method(for: ask), to: Ask.self)
-        call(web, ask) { data, _ in
-            let bytes = data.map { $0 as Data }
-            // Only what really is a PDF: its first bytes say so.
-            let pdf = bytes.flatMap { $0.prefix(1024).range(of: Data("%PDF".utf8)) != nil ? $0 : nil }
-            DispatchQueue.main.async { give(pdf) }
-        }
-    }
-
-    /// What WebKit made of a page, written where it was asked for. Off the
-    /// main thread: a long page's PDF runs to tens of megabytes, and a folder
-    /// on a network or in iCloud can take its time.
-    private func keep(_ result: Result<Data, Error>, at file: URL, failed: String, marked: Bool = false,
-                      finished: ((Bool) -> Void)?) {
-        guard case .success(let data) = result else {
-            announce(failed)
-            finished?(false)
-            return
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let wrote = (try? data.write(to: file, options: .atomic)) != nil
-            if wrote, marked { DownloadProvenance.mark(file) }
-            DispatchQueue.main.async {
-                if wrote { self?.announce("Saved \(file.lastPathComponent)", file: file) } else { self?.announce(failed) }
-                finished?(wrote)
-            }
-        }
-    }
-
-    /// As exportPDF(_:to:finished:), for Save Page As….
-    func savePage(_ tab: Tab, to file: URL, finished: ((Bool) -> Void)? = nil) {
-        guard tab.isWeb else {
-            finished?(false)
-            return
-        }
-        tab.web.createWebArchiveData { [weak self] result in
-            guard let self else { finished?(false); return }
-            keep(result, at: file, failed: "Couldn't save page", marked: true, finished: finished)
         }
     }
 

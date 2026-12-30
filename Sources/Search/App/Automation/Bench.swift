@@ -5980,9 +5980,9 @@ final class Bench {
             }
             guard let tab = browser.active else { answer(["error": "page wasn't exported"]); return }
             let file = URL(fileURLWithPath: path)
-            browser.exportPDF(tab, to: file) { worked in
-                answer(worked ? ["saved": file.path] : ["error": "page wasn't exported"])
-            }
+            channel.keep(browser.exportPDF(tab, to: file).sink { [weak channel] worked in
+                channel?.send(worked ? ["saved": file.path] : ["error": "page wasn't exported"])
+            })
 
         case "devtools":
             // Developer tools packages (DevToolsPackages) in a test run pointed
