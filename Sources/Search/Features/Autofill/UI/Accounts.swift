@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 private extension EnvironmentValues {
@@ -21,16 +22,16 @@ struct AccountList: View {
     let asked: Browser.Suggesting
     /// Where the card came out in its host, for a host that has to know
     /// where it is to keep a click on it (see PaneStage's AccountHost).
-    var onFrame: ((CGRect) -> Void)? = nil
+    var frames: CurrentValueSubject<CGRect, Never>? = nil
     /// How far below the top of its host the page starts (a small window's
     /// bar): the box's spot is from the page's top-left.
     var top: CGFloat = 0
 
     /// Kept clear between the list and the host's edge.
-    static let margin: CGFloat = 8
+    nonisolated static let margin: CGFloat = 8
     /// Less room than this under the box, and more above it: the list goes
     /// above. Never shorter than this either, if the page is that small.
-    static let least: CGFloat = 140
+    nonisolated static let least: CGFloat = 140
 
     /// Where the list goes for a box at `spot` on a page `height` tall:
     /// under it or above it, and how tall it may be.
@@ -47,7 +48,7 @@ struct AccountList: View {
             let place = Self.place(spot: spot, height: space.size.height)
             card(room: place.room)
                 // Measured inside the offset, so where it is drawn, not laid out.
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<AccountList>.space)) }) { onFrame?($0) }
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<AccountList>.space)) }) { frames?.send($0) }
                 // Above the box: its foot 6 points over the box's top.
                 .frame(height: place.up ? max(0, spot.minY - 6) : nil, alignment: .bottom)
                 // Just under the box (or over it), left edges lined up. The

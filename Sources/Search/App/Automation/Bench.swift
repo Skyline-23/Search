@@ -4380,7 +4380,7 @@ final class Bench {
             }
             // With Split View's stage, the card as drawn, in the window from
             // its top-left, and the page-sized box it hangs in.
-            if let drawn = PaneStage.accountCard() {
+            if let drawn = PaneStage.accountCard(in: browser, for: list.tab) {
                 func box(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height].map { Double($0) } }
                 out["card"] = box(drawn.card)
                 out["host"] = box(drawn.host)

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Settings › Passwords: the switch for the Mac's Passwords app, and, once
@@ -111,7 +112,7 @@ struct ApplePairingCard: View {
     let pairing: Browser.ApplePairing
     /// Where the card is, from its host's top-left: the host takes a click
     /// only there (PairingHost.card).
-    var onFrame: ((CGRect) -> Void)? = nil
+    var frames: CurrentValueSubject<CGRect, Never>? = nil
     @State private var code = ""
     @FocusState private var typing: Bool
 
@@ -160,7 +161,7 @@ struct ApplePairingCard: View {
         // Measured inside the offset, so where it is drawn, not laid out:
         // measured after it, the host took clicks at the page's corner and
         // a click on the card went to the page.
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<ApplePairingCard>.space)) }) { onFrame?($0) }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<ApplePairingCard>.space)) }) { frames?.send($0) }
         .offset(x: pairing.spot.minX, y: pairing.spot.maxY + 6)
         .onExitCommand { browser.endApplePairing(paired: false) }
         .onAppear { if apple.state == .code { typing = true } }

@@ -257,7 +257,7 @@ final class PaneStage: NSView {
             addSubview(host, positioned: .above, relativeTo: nil)
         }
         guard let host = pairingCard else { return }
-        view.onFrame = { [weak host] in host?.card = $0 }
+        view.frames = host.frames
         host.rootView = FromTopLeft(content: view)
         host.spot = pairing.pairing.spot
         pairingFor = pairing.pairing.tab
@@ -282,7 +282,7 @@ final class PaneStage: NSView {
             addSubview(host, positioned: .above, relativeTo: nil)
         }
         guard let host = accountList else { return }
-        view.onFrame = { [weak host] in host?.card = $0 }
+        view.frames = host.frames
         host.spot = accounts.asked.spot
         host.rootView = FromTopLeft(content: view)
         accountsFor = accounts.asked.tab
@@ -1540,8 +1540,9 @@ struct FromTopLeft<Content: View>: View {
 final class PairingHost: NSHostingView<FromTopLeft<ApplePairingCard>> {
     /// The sign-in box, from the page's top-left (Browser.ApplePairing.spot).
     var spot = CGRect.zero
-    /// Where the card is drawn, from the host's top-left (ApplePairingCard.onFrame).
-    var card = CGRect.zero
+    /// Where the card is drawn, from the host's top-left (ApplePairingCard.frames).
+    let frames = CurrentValueSubject<CGRect, Never>(.zero)
+    var card: CGRect { frames.value }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let inside = convert(point, from: superview)
@@ -1555,16 +1556,9 @@ final class PairingHost: NSHostingView<FromTopLeft<ApplePairingCard>> {
 final class AccountHost: NSHostingView<FromTopLeft<AccountList>> {
     /// The sign-in box, from the page's top-left (Browser.Suggesting.spot).
     var spot = CGRect.zero
-    /// Where the card is drawn, from the host's top-left (AccountList.onFrame).
-    var card = CGRect.zero
-    /// The list up now, for the bench.
-    static weak var shown: AccountHost?
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil { Self.shown = self }
-    }
-
+    /// Where the card is drawn, from the host's top-left (AccountList.frames).
+    let frames = CurrentValueSubject<CGRect, Never>(.zero)
+    var card: CGRect { frames.value }
     // Never the keys' view: a press on a row leaves the caret in the page's
     // box, as Safari's list does, so no blur of the box can take the list
     // down under the hand before the row's click is through.
@@ -1619,7 +1613,7 @@ private struct AccountsOver: NSViewRepresentable {
 
     func updateNSView(_ host: AccountHost, context: Context) {
         var view = AccountList(browser: browser, asked: asked)
-        view.onFrame = { [weak host] in host?.card = $0 }
+        view.frames = host.frames
         host.spot = asked.spot
         host.rootView = FromTopLeft(content: view)
     }
@@ -1642,7 +1636,7 @@ private struct PairingOver: NSViewRepresentable {
 
     func updateNSView(_ host: PairingHost, context: Context) {
         var view = card
-        view.onFrame = { [weak host] in host?.card = $0 }
+        view.frames = host.frames
         host.rootView = FromTopLeft(content: view)
         host.spot = pairing.spot
     }
@@ -1656,8 +1650,21 @@ extension PaneStage {
     /// The account list's card and its host, in the window, from its
     /// top-left: for the bench, which asks whether the card hangs under the
     /// box it was drawn for.
-    static func accountCard() -> (card: CGRect, host: CGRect)? {
-        guard let host = AccountHost.shown, let window = host.window, !host.isHidden else { return nil }
+    static func accountCard(in browser: Browser, for tab: Tab.ID) -> (card: CGRect, host: CGRect)? {
+        // Only the bench walks the visible part of this page's window.
+        // A pop-up can have a different window from the main tab strip.
+        let page = browser.tabs.first { $0.id == tab }?.built
+        guard let window = page?.window ?? browser.window, let root = window.contentView else { return nil }
+        func find(in view: NSView) -> AccountHost? {
+            guard !view.isHidden, !(view is WKWebView) else { return nil }
+            if let host = view as? AccountHost, host.rootView.content.browser === browser,
+               host.rootView.content.asked.tab == tab { return host }
+            for child in view.subviews {
+                if let host = find(in: child) { return host }
+            }
+            return nil
+        }
+        guard let host = find(in: root) else { return nil }
         func top(_ r: CGRect) -> CGRect {
             let w = host.convert(r, to: nil)
             return CGRect(x: w.minX, y: window.frame.height - w.maxY, width: w.width, height: w.height)

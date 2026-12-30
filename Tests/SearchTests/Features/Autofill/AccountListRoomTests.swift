@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -30,9 +31,9 @@ final class AccountListRoomTests: WindowTestCase {
     private func drawn(_ asked: Browser.Suggesting, name: String) -> CGRect {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
-        var card = CGRect.zero
+        let frames = CurrentValueSubject<CGRect, Never>(.zero)
         var view = AccountList(browser: browser, asked: asked)
-        view.onFrame = { card = $0 }
+        view.frames = frames
         let host = NSHostingView(rootView: FromTopLeft(content: view).frame(width: page.width, height: page.height))
         host.appearance = NSAppearance(named: .aqua)
         host.frame = CGRect(origin: .zero, size: page)
@@ -45,7 +46,33 @@ final class AccountListRoomTests: WindowTestCase {
             try? rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
         }
-        return card
+        return frames.value
+    }
+
+    func testBenchMeasuresOnlyTheRequestedWindowsAccountHost() throws {
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let second = testWindows.makeWindow(record: WindowRecord())
+        let asked = list(3, at: 55)
+        func attach(to browser: Browser, width: CGFloat) -> NSWindow {
+            let frame = NSRect(x: -20000, y: -20000, width: width, height: 420)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            let host = AccountHost(rootView: FromTopLeft(content: AccountList(browser: browser, asked: asked)))
+            host.sizingOptions = []
+            window.contentView = host
+            browser.window = window
+            return window
+        }
+        let left = attach(to: first, width: 500)
+        let right = attach(to: second, width: 750)
+        defer { first.closeAll(); second.closeAll(); left.close(); right.close() }
+
+        XCTAssertEqual(try XCTUnwrap(PaneStage.accountCard(in: first, for: asked.tab)).host.width, 500)
+        XCTAssertEqual(try XCTUnwrap(PaneStage.accountCard(in: second, for: asked.tab)).host.width, 750)
+        XCTAssertNil(PaneStage.accountCard(in: first, for: UUID()))
+        left.contentView?.isHidden = true
+        XCTAssertNil(PaneStage.accountCard(in: first, for: asked.tab))
+        XCTAssertNotNil(PaneStage.accountCard(in: second, for: asked.tab))
     }
 
     func testSignInListFollowsWindowGlass() {
@@ -107,14 +134,14 @@ final class AccountListRoomTests: WindowTestCase {
     func testTheSmallWindowsBarIsAllowedFor() {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
-        var card = CGRect.zero
+        let frames = CurrentValueSubject<CGRect, Never>(.zero)
         var view = AccountList(browser: browser, asked: list(3, at: 120), top: 34)
-        view.onFrame = { card = $0 }
+        view.frames = frames
         let host = NSHostingView(rootView: FromTopLeft(content: view).frame(width: page.width, height: page.height))
         host.frame = CGRect(origin: .zero, size: page)
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        XCTAssertEqual(card.minY, 156 + 34, accuracy: 1)
+        XCTAssertEqual(frames.value.minY, 156 + 34, accuracy: 1)
     }
 
     /// ↓ past the foot of a long list scrolls it to the row lit. In a window
