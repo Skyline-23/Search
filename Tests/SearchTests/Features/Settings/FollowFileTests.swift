@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -108,6 +109,35 @@ final class FollowFileTests: XCTestCase {
             // Arc-style sidebar polish.
             "arcSidebar",
         ])
+    }
+
+    func testEachApplicationObservesOnlyItsOwnAppearanceChangesUntilRelease() throws {
+        let updates = PassthroughSubject<Void, Never>()
+        var subscriptions = 0
+        var cancellations = 0
+        var environment = PreferenceEnvironment.isolated
+        environment.appearanceChanges = updates
+            .handleEvents(receiveSubscription: { _ in subscriptions += 1 }, receiveCancel: { cancellations += 1 })
+            .eraseToAnyPublisher()
+        var prefs: Preferences? = isolatedPreferences(environment: environment)
+        weak var observed = prefs
+        let other = isolatedPreferences()
+        prefs?.followFile()
+        prefs?.followFile()
+        other.followFile()
+        XCTAssertEqual(subscriptions, 1)
+        let initial = try XCTUnwrap(prefs?.roomyTabs)
+        let before = other.roomyTabs
+        prefs?.store.set(!initial, forKey: "sidebar.roomy")
+        other.store.set(!before, forKey: "sidebar.roomy")
+        prefs?.store.set(false, forKey: "shield")
+        updates.send(())
+        XCTAssertEqual(prefs?.roomyTabs, !initial)
+        XCTAssertEqual(other.roomyTabs, before)
+        XCTAssertEqual(prefs?.shielded, true)
+        prefs = nil
+        XCTAssertNil(observed)
+        XCTAssertEqual(cancellations, 1)
     }
 
     func testAProtectionWrittenFromOutsideWaitsForLaunch() {

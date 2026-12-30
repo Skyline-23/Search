@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // Everything there is to set, in one observable place.
@@ -2883,7 +2884,7 @@ final class Preferences: ObservableObject {
 
     /// The folder the settings file is in, watched for as long as the app
     /// runs (see followFile).
-    private var fileWatch: DispatchSourceFileSystemObject?
+    private var fileWatch: AnyCancellable?
 
     /// A line of the settings file changed from outside, by `defaults write`
     /// while Search runs, moves its switch at once, as if it had been
@@ -2893,13 +2894,8 @@ final class Preferences: ObservableObject {
     /// process's own writes, and KVO misses every key with a dot in it.
     /// Started once, at launch, for the app's own settings (see Links).
     func followFile() {
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
-        let handle = open(folder.path, O_EVTONLY)
-        guard handle >= 0 else { return }
-        let watch = DispatchSource.makeFileSystemObjectSource(fileDescriptor: handle, eventMask: .write, queue: .main)
-        watch.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.reread() } }
-        watch.resume()
-        fileWatch = watch
+        guard fileWatch == nil else { return }
+        fileWatch = environment.appearanceChanges?.sink { [weak self] in self?.reread() }
     }
 
     /// The settings that only change how the tabs, the sidebar and the

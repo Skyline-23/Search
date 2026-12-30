@@ -50,6 +50,7 @@ struct PreferenceEnvironment {
     var permissions: any PreferencePermissions
     var system: any PreferenceSystem
     let profiles: (any ProfileCounting)?
+    var appearanceChanges: AnyPublisher<Void, Never>?
 
     /// An owner observes only the events from its own preferences.
     /// Delivery stays synchronous so the effect follows the stored change.

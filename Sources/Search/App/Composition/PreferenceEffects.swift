@@ -54,7 +54,7 @@ extension PreferenceEnvironment {
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
                          permissions: approvals,
                          system: system,
-                         profiles: directory)
+                         profiles: directory, appearanceChanges: system.appearanceChanges)
         input.delivery = input.effects.sink { [weak windows] effect in
             apply(effect, text: system.text, agents: agents, windows: windows)
         }

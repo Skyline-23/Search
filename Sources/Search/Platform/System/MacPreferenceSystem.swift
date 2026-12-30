@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import EventDelivery
 import Security
 
 @MainActor
@@ -7,6 +9,11 @@ struct MacPreferenceSystem: PreferenceSystem {
     let testing: Bool
     let text = MacTextPreferences(defaults: .standard)
     var substitutions: any TextSubstituting { text }
+
+    var appearanceChanges: AnyPublisher<Void, Never> {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return DirectoryEvents.refreshes(at: home.appendingPathComponent("Library/Preferences", isDirectory: true))
+    }
 
     func downloads(_ saved: String?) -> URL {
         if testing {
