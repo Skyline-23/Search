@@ -5,6 +5,23 @@ import WebKit
 /// The frame and focus flags are updated together by the WebKit relay.
 /// No password value is part of this state.
 struct PageFormFocus {
+    /// The host of the frame the sign-in box with the caret is in, when it
+    /// isn't the page itself: an offer is only made from the page's own site
+    /// (ApplePasswordsOffer). Set before `fieldFocused` by FormRelay.
+    fileprivate var fieldFrameHost: String?
+    /// The caret's stay in the box it is in, a new one each time it comes to
+    /// a box (Forms.swift's `visit`): a scroll or a click there says the same.
+    /// Set before `fieldFocused`, as the frame is.
+    fileprivate var fieldVisit: String?
+
+    /// The frame the card box with the caret is in: the page's own (nil
+    /// frame info means the page) or a payment frame CardRelay let through.
+    /// A pick fills that frame and no other.
+    fileprivate var fieldFrame: WKFrameInfo?
+
+    /// What is typed in the sign-in name box the caret is in, as the page
+    /// last said: the list under it keeps the accounts whose name starts
+    /// with it. Empty in any other box. In memory only.
     fileprivate var fieldTyped = ""
     /// A payment frame of another origin has the caret in a card box: the
     /// page's own "no box here", about the frame's element, isn't heard.
@@ -14,37 +31,80 @@ struct PageFormFocus {
     fileprivate var cardFrames: [WKFrameInfo] = []
     /// A cross-origin same-site sign-in frame (such as idmsa.apple.com inside
     /// appstoreconnect.apple.com) has the caret in a sign-in or code box.
-    fileprivate var signInFrameFocused = false
-    fileprivate var signInFrameToken = 0
-    fileprivate var signInFrameState: (frame: WKFrameInfo, rect: CGRect, passwords: Bool, name: Bool, wide: Bool, code: Bool, typed: String)?
+    fileprivate struct SignInFrame {
+        let frame: WKFrameInfo
+        let rect: CGRect
+        let passwords: Bool
+        let name: Bool
+        let wide: Bool
+        let code: Bool
+        let typed: String
+        let visit: String?
+    }
+
+    fileprivate var signInFrame: SignInFrame?
+
+    // At most one field has the caret. Switching fields, navigating or
+    // dropping the view cancels the previous measurement.
+    fileprivate var measurement: AnyCancellable?
 }
 
 extension Tab {
+    var fieldFrameHost: String? {
+        get { formFocus.fieldFrameHost }
+        set { formFocus.fieldFrameHost = newValue }
+    }
+    var fieldVisit: String? {
+        get { formFocus.fieldVisit }
+        set { formFocus.fieldVisit = newValue }
+    }
+    var fieldFrame: WKFrameInfo? {
+        get { formFocus.fieldFrame }
+        set { formFocus.fieldFrame = newValue }
+    }
+
     var fieldTyped: String { formFocus.fieldTyped }
     var cardFrameFocused: Bool { formFocus.cardFrameFocused }
-    var signInFrameFocused: Bool { formFocus.signInFrameFocused }
+    var signInFrameFocused: Bool { formFocus.signInFrame != nil }
 
-    func cardFrameLeft() { formFocus.cardFrameFocused = false }
+    func cardFrameLeft() {
+        guard formFocus.cardFrameFocused else { return }
+        formFocus.cardFrameFocused = false
+        formFocus.measurement = nil
+    }
+
+    private func frameOffset() -> AnyPublisher<CGPoint, Never>? {
+        built?.evaluation("window.__officeForms && window.__officeForms.frameBox()")
+            .map { value in
+                let place = value as? [String: Double]
+                return CGPoint(x: place?["x"] ?? 0, y: place?["y"] ?? 0)
+            }
+            .eraseToAnyPublisher()
+    }
 
     // MARK: same-site sign-in frames (#2320)
 
     func signInFrameLeft() {
-        formFocus.signInFrameFocused = false
-        formFocus.signInFrameState = nil
+        guard signInFrameFocused else { return }
+        formFocus.measurement = nil
+        formFocus.signInFrame = nil
     }
 
     func signInFrameMoved(_ offset: CGPoint) {
-        guard formFocus.signInFrameFocused, let state = formFocus.signInFrameState else { return }
+        guard let state = formFocus.signInFrame else { return }
+        formFocus.measurement = nil
         let origin = state.frame.securityOrigin
         guard FormRelay.sameSiteFrame(scheme: origin.protocol, host: origin.host, as: pageAddress) else {
             signInFrameLeft()
             fieldFrame = nil
             fieldFrameHost = nil
+            fieldVisit = nil
             fieldFocused(nil)
             return
         }
         fieldFrameHost = origin.host
         fieldFrame = state.frame
+        fieldVisit = state.visit
         fieldFocused(state.rect.offsetBy(dx: offset.x, dy: offset.y),
                      passwords: state.passwords, name: state.name, wide: state.wide, code: state.code, typed: state.typed)
     }
@@ -58,41 +118,28 @@ extension Tab {
         guard let inner = body["rect"] as? [String: Double],
               let x = inner["x"], let y = inner["y"], let w = inner["w"], let h = inner["h"]
         else {
-            guard formFocus.signInFrameFocused else { return }
+            guard signInFrameFocused else { return }
             signInFrameLeft()
             fieldFrame = nil
             fieldFrameHost = nil
+            fieldVisit = nil
             fieldFocused(nil)
             return
         }
         cardFrameLeft()
-        formFocus.signInFrameFocused = true
         let rect = CGRect(x: x, y: y, width: w, height: h)
         let passwords = body["passwords"] as? Bool ?? true
         let name = body["name"] as? Bool ?? false
         let wide = body["wide"] as? Bool ?? true
         let code = body["code"] as? Bool ?? false
         let typed = body["typed"] as? String ?? ""
-        formFocus.signInFrameState = (frame, rect, passwords, name, wide, code, typed)
-        formFocus.signInFrameToken += 1
-        let token = formFocus.signInFrameToken
-        built?.evaluateInSearch("window.__officeForms && window.__officeForms.frameBox()") { [weak self] at in
-            MainActor.assumeIsolated {
-                guard let self, self.formFocus.signInFrameFocused, self.formFocus.signInFrameToken == token,
-                      FormRelay.sameSiteFrame(scheme: origin.protocol, host: origin.host, as: self.pageAddress)
-                else { return }
-                let place = at as? [String: Double]
-                self.fieldFrameHost = origin.host
-                self.fieldFrame = frame
-                self.fieldVisit = body["visit"] as? String
-                self.fieldFocused(CGRect(x: x + (place?["x"] ?? 0), y: y + (place?["y"] ?? 0), width: w, height: h),
-                                  passwords: passwords, name: name, wide: wide, code: code, typed: typed)
-            }
+        formFocus.signInFrame = .init(frame: frame, rect: rect, passwords: passwords, name: name,
+                                      wide: wide, code: code, typed: typed, visit: body["visit"] as? String)
+        formFocus.measurement = frameOffset()?.sink { [weak self] offset in
+            self?.signInFrameMoved(offset)
         }
     }
 
-    /// A payment frame's word about its card box (CardRelay): where it is in
-    /// the frame, or nil once the caret has left it.
     func cardFrameFocus(_ frame: WKFrameInfo, body: [String: Any]) {
         let origin = frame.securityOrigin
         let gate = CardGate.Frame(scheme: origin.protocol, host: origin.host, port: origin.port)
@@ -104,11 +151,14 @@ extension Tab {
               let x = inner["x"], let y = inner["y"], let w = inner["w"], let h = inner["h"]
         else {
             guard formFocus.cardFrameFocused else { return }
-            formFocus.cardFrameFocused = false
+            cardFrameLeft()
             fieldFrame = nil
+            fieldFrameHost = nil
+            fieldVisit = nil
             fieldFocused(nil)
             return
         }
+        signInFrameLeft()
         formFocus.cardFrameFocused = true
         // The same frame, told by its origin and address (a message brings a
         // new WKFrameInfo each time).
@@ -118,18 +168,14 @@ extension Tab {
         let box = body["box"] as? Int ?? 0
         // Where the frame sits on the page, asked of the page: a frame of
         // another origin can't see it.
-        built?.evaluateInSearch("window.__officeForms && window.__officeForms.frameBox()") { [weak self] at in
-            MainActor.assumeIsolated {
-                guard let self, self.formFocus.cardFrameFocused else { return }
-                let place = at as? [String: Double]
-                self.fieldFrameHost = origin.host
-                self.fieldFrame = frame
-                // A payment frame says when the caret leaves; its box's number
-                // tells one from the next.
-                self.fieldVisit = "card \(origin.host) \(box)"
-                self.fieldFocused(CGRect(x: x + (place?["x"] ?? 0), y: y + (place?["y"] ?? 0), width: w, height: h),
-                                  passwords: false, wide: false, fill: .card(kind, box: box))
-            }
+        formFocus.measurement = frameOffset()?.sink { [weak self] offset in
+            guard let self, formFocus.cardFrameFocused else { return }
+            formFocus.measurement = nil
+            fieldFrameHost = origin.host
+            fieldFrame = frame
+            fieldVisit = "card \(origin.host) \(box)"
+            let rect = CGRect(x: x + offset.x, y: y + offset.y, width: w, height: h)
+            fieldFocused(rect, passwords: false, wide: false, fill: .card(kind, box: box))
         }
     }
 

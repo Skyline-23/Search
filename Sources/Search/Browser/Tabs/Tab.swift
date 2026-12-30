@@ -228,6 +228,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func didCommit() {
         readerRequest = nil
         documentGeneration &+= 1
+        formFocus = PageFormFocus()
         needsTopColor = true
         // The last page's colour stays until this one's is read: from one
         // dark page to the next, the row went white in between (#2729).
@@ -652,9 +653,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let built { Muter.set(muted, on: built) }
     }
 
-    /// What is typed in the sign-in name box the caret is in, as the page
-    /// last said: the list under it keeps the accounts whose name starts
-    /// with it. Empty in any other box. In memory only.
     var formFocus = PageFormFocus()
     private(set) var currentForm: PageFormSession?
     var formSession: PageFormSession {
@@ -1856,25 +1854,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     func stopPicking() { web.evaluateInSearch("window.__officeVeil && window.__officeVeil.off()") }
 
-    /// From the page, in CSS pixels; passed on in points. Page zoom is the
-    /// only scale between the two that matters here.
-    /// `passwords`: a box of a sign-in with a password, not one only for
-    /// passkeys. `name`: the name box of a sign-in that asks for the
-    /// password on the next page.
-    /// The host of the frame the sign-in box with the caret is in, when it
-    /// isn't the page itself: an offer is only made from the page's own site
-    /// (ApplePasswordsOffer). Set before `fieldFocused` by FormRelay.
-    var fieldFrameHost: String?
-    /// The caret's stay in the box it is in, a new one each time it comes to
-    /// a box (Forms.swift's `visit`): a scroll or a click there says the same.
-    /// Set before `fieldFocused`, as the frame is.
-    var fieldVisit: String?
-
-    /// The frame the card box with the caret is in: the page's own (nil
-    /// frame info means the page) or a payment frame CardRelay let through.
-    /// A pick fills that frame and no other.
-    var fieldFrame: WKFrameInfo?
-
     func picked(_ veil: Veil) {
         report(.pick(veil))
     }
@@ -2998,6 +2977,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pullRequestPreference = nil
         loadGeneration &+= 1
         typedAddress = nil
+        formFocus = PageFormFocus()
         currentForm?.discard()
         popupGesture.clear()
         if !blockedPopups.isEmpty { blockedPopups = [] }
