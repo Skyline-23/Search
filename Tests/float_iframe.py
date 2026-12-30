@@ -22,8 +22,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("float-iframe")
-
 PLAYER_HTML = """<!doctype html><meta charset=utf-8><title>player</title>
 <style>
   html, body { margin: 0; width: 100%; height: 100%; background: #111; overflow: hidden; }
@@ -41,6 +39,7 @@ setInterval(function () {
 }, 40);
 var v = document.getElementById('v');
 v.srcObject = c.captureStream(25);
+v.addEventListener('playing', () => parent.postMessage('playing', '*'), {once: true});
 v.play();
 </script>"""
 
@@ -52,6 +51,15 @@ PARENT_HTML = """<!doctype html><meta charset=utf-8><title>drive-like</title>
   iframe { width: 100%; height: 100%; border: 0; display: block; }
 </style>
 <div class="bar">Drive header</div>
+<script>
+window.players = [];
+addEventListener('message', event => {
+  if (event.data !== 'playing') return;
+  for (const frame of document.querySelectorAll('iframe')) {
+    if (event.source === frame.contentWindow) players.push(frame.id);
+  }
+});
+</script>
 <div class="wrap">
   <iframe id="player" src="__FRAME_URL__" allow="autoplay; picture-in-picture"></iframe>
 </div>"""
@@ -80,12 +88,14 @@ def serve_dir(path):
 
 
 def main():
+    sv.fresh_world("iframe")
     parent_dir = Path(tempfile.mkdtemp(prefix="float-iframe-parent-"))
     frame_dir = Path(tempfile.mkdtemp(prefix="float-iframe-child-"))
     frame_srv = serve_dir(frame_dir)
     parent_srv = serve_dir(parent_dir)
 
     (frame_dir / "player.html").write_text(PLAYER_HTML)
+    (frame_dir / "mini.html").write_text(PLAYER_HTML)
     (parent_dir / "index.html").write_text(
         PARENT_HTML.replace("__FRAME_URL__", f"http://127.0.0.1:{frame_srv.server_port}/player.html")
     )
@@ -94,8 +104,7 @@ def main():
 
     t = sv.T()
     try:
-        sv.setup()
-        sv.launch()
+        sv.launch(arguments=sv.probe_arguments())
 
         # 1. Manual lift (⇧⌘P) on a cross-origin iframe video.
         tab = sv.cmd({"do": "open", "url": parent_url})["id"]
@@ -137,13 +146,48 @@ def main():
                 closed = True
                 break
         t.ok("iframe removed while floating: floating window closes", closed)
+
+        # The smaller video begins later. Ranking must finish before a frame
+        # takes the page, irrespective of the order its area checks return.
+        tab = sv.cmd({"do": "open", "url": parent_url + "?two"})["id"]
+        sv.cmd({"do": "select", "id": tab})
+        end = time.monotonic() + 6
+        while time.monotonic() < end and not sv.ev(tab, "window.players?.includes('player')"):
+            time.sleep(0.1)
+        sv.ev(tab, """(() => {
+          const mini = document.createElement('iframe');
+          mini.id = 'mini';
+          mini.allow = 'autoplay; picture-in-picture';
+          mini.style.cssText = 'position:fixed;left:0;top:0;width:180px;height:128px';
+          mini.src = new URL('mini.html', document.getElementById('player').src).href;
+          document.body.appendChild(mini);
+          return true;
+        })()""")
+        end = time.monotonic() + 6
+        while time.monotonic() < end and not sv.ev(tab, "players.includes('mini')"):
+            time.sleep(0.1)
+        playing = sv.ev(tab, "players")
+        t.ok("larger frame started before the smaller one", playing == ["player", "mini"], playing)
+        up = sv.cmd({"do": "float", "action": "lift", "wait": 1.5})
+        during = json.loads(sv.ev(tab, IFRAME_BOX))
+        t.ok("the larger player fills the floating window",
+             up.get("showing") is True and during["floating"] is True
+             and abs(during["w"] - during["iw"]) <= 2 and abs(during["h"] - during["ih"]) <= 2, during)
+        sv.cmd({"do": "float", "action": "return"})
+        time.sleep(1)
+        after = json.loads(sv.ev(tab, IFRAME_BOX))
+        t.ok("both frames remain in the page after return",
+             not after["floating"] and abs(after["w"] - 640) <= 2
+             and sv.ev(tab, "document.querySelectorAll('iframe').length") == 2, after)
     finally:
-        sv.quit()
-        parent_srv.shutdown()
-        frame_srv.shutdown()
+        sv.finish()
+        for server in (parent_srv, frame_srv):
+            server.shutdown()
+            server.server_close()
         shutil.rmtree(parent_dir, ignore_errors=True)
         shutil.rmtree(frame_dir, ignore_errors=True)
     t.done()
+    sys.exit(1 if t.failed else 0)
 
 
 if __name__ == "__main__":
