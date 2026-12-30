@@ -1,4 +1,5 @@
 import Combine
+import UniformTypeIdentifiers
 import WebKit
 import XCTest
 @testable import Search
@@ -442,6 +443,13 @@ final class TestApplicationRoutes: ApplicationRoutes {
     func application(id: String) -> URL? { installed[id] }
 
     func launch(id: String) { launched.append(id) }
+
+    private(set) var revealed: [URL] = []
+    var icons: [URL: NSImage] = [:]
+
+    func reveal(_ file: URL) { revealed.append(file) }
+    func icon(for file: URL) -> NSImage { icons[file] ?? NSImage(size: NSSize(width: 16, height: 16)) }
+    func icon(for type: UTType) -> NSImage { NSImage(size: NSSize(width: 16, height: 16)) }
 
     func open(_ url: URL) { opened.append((url, nil)) }
 

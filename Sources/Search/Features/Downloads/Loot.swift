@@ -102,14 +102,6 @@ final class Loot: ObservableObject {
         save()
     }
 
-    func reveal(_ keep: Keep) {
-        NSWorkspace.shared.activateFileViewerSelecting([keep.url])
-    }
-
-    func open(_ keep: Keep) {
-        NSWorkspace.shared.open(keep.url)
-    }
-
     private func load() {
         guard let data = try? Data(contentsOf: file),
               let list = try? JSONDecoder().decode([Keep].self, from: data)

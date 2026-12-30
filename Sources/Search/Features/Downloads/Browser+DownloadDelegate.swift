@@ -69,7 +69,7 @@ extension Browser: WKDownloadDelegate {
             }
             pageDialogs.show(alert, over: webView) { answers in
                 answers.sink { [weak self] answer in
-                    if answer == .alertSecondButtonReturn { self?.loot.reveal(keep) }
+                    if answer == .alertSecondButtonReturn { self?.routes.reveal(keep.url) }
                     choice.answer(answer == .alertFirstButtonReturn)
                 }
             }

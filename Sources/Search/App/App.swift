@@ -1779,8 +1779,8 @@ struct ContentView: View {
                     .truncationMode(.middle)
                 // A file just saved: the line shows it in the Finder.
                 if let file = browser.announcedFile, symbol != nil {
-                    Quick("Open") { NSWorkspace.shared.open(file) }
-                    Quick("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                    Quick("Open") { browser.routes.open(file) }
+                    Quick("Show in Finder") { browser.routes.reveal(file) }
                 } else if browser.announcedFile != nil {
                     Text("Show in Finder")
                         .foregroundStyle(Palette.muted)
@@ -1793,7 +1793,7 @@ struct ContentView: View {
                 .font(.system(size: 12))
                 .contentShape(Capsule())
                 .onTapGesture {
-                    if let file = browser.announcedFile { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                    if let file = browser.announcedFile { browser.routes.reveal(file) }
                     else if browser.announcedTab != nil { browser.goToAnnouncedTab() }
                 }
                 .padding(.horizontal, 15)

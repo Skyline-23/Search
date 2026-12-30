@@ -8016,13 +8016,13 @@ enum ExtensionShims {
                 guard owner.ownDownloads[id]?.contains(keep.path) == true else {
                     throw Unsupported(what: "Only a download this extension started can be opened by it")
                 }
-                browser.loot.open(keep)
+                browser.routes.open(keep.url)
             } else {
-                browser.loot.reveal(keep)
+                browser.routes.reveal(keep.url)
             }
             return nil
         case "downloads.showDefaultFolder":
-            NSWorkspace.shared.open(browser.downloadsFolder)
+            browser.routes.open(browser.downloadsFolder)
             return nil
         case "downloads.erase":
             return []

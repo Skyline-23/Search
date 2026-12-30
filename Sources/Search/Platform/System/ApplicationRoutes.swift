@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Opening a URL doesn't give a view access to the installed-app list.
 @MainActor
@@ -25,7 +26,18 @@ protocol BrowserDestinations {
 }
 
 @MainActor
-protocol ApplicationRoutes: LinkRouting, ApplicationLookup, BrowserDestinations {
+protocol FileIcons {
+    func icon(for file: URL) -> NSImage
+    func icon(for type: UTType) -> NSImage
+}
+
+@MainActor
+protocol FilePresentation: FileIcons, LinkOpening {
+    func reveal(_ file: URL)
+}
+
+@MainActor
+protocol ApplicationRoutes: LinkRouting, ApplicationLookup, BrowserDestinations, FilePresentation {
     func launch(id: String)
 }
 
@@ -56,6 +68,18 @@ extension WorkspaceApplications: ApplicationRoutes {
     func launch(id: String) {
         guard let app = application(id: id) else { return }
         workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func reveal(_ file: URL) {
+        workspace.activateFileViewerSelecting([file])
+    }
+
+    func icon(for file: URL) -> NSImage {
+        workspace.icon(forFile: file.path)
+    }
+
+    func icon(for type: UTType) -> NSImage {
+        workspace.icon(for: type)
     }
 
     func open(_ url: URL) {

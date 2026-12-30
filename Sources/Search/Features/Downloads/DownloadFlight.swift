@@ -128,7 +128,7 @@ extension Browser {
         let ext = download.originalRequest?.url?.pathExtension ?? ""
         let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? .data)
         let edge = folded && !peeking
-        let trip = DownloadTrip(from: press.at, icon: NSWorkspace.shared.icon(for: type),
+        let trip = DownloadTrip(from: press.at, icon: routes.icon(for: type),
                                 duration: DownloadFlight.duration(light: self.prefs.motion.light), edge: edge)
         if edge { withAnimation(.easeOut(duration: 0.2)) { downloadsEdge = true } }
         flight = trip

@@ -460,7 +460,7 @@ struct DownloadsPanel: View {
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
                 Door(icon: "folder", help: "Open the Downloads Folder") {
-                    NSWorkspace.shared.open(browser.downloadsFolder)
+                    browser.routes.open(browser.downloadsFolder)
                 }
                 if let close { Door(icon: "xmark", help: "Close", act: close) }
             }
@@ -540,8 +540,7 @@ struct DownloadsPanel: View {
                                         keep: keep, clipboard: browser.pageServices.clipboard,
                                         prefs: browser.prefs,
                                         compact: compact,
-                                        open: { loot.open(keep) },
-                                        reveal: { loot.reveal(keep) },
+                                        files: browser.routes,
                                         forget: { loot.forget(keep) }
                                     )
                                 }
@@ -792,11 +791,13 @@ struct DownloadsPanel: View {
         let clipboard: any ClipboardSource
         @ObservedObject var prefs: Preferences
         let compact: Bool
-        let open: () -> Void
-        let reveal: () -> Void
+        let files: any FilePresentation
         let forget: () -> Void
 
         @State private var hovering = false
+
+        private func open() { files.open(keep.url) }
+        private func reveal() { files.reveal(keep.url) }
 
         var body: some View {
             HStack(spacing: 12) {
@@ -836,7 +837,7 @@ struct DownloadsPanel: View {
             .background(hovering ? Palette.hover : .clear)
             .contentShape(Rectangle())
             .contextMenu { if let address = keep.address { CopyAddress(address: address, clipboard: clipboard) } }
-            .modifier(DragOut(keep: keep))
+            .modifier(DragOut(keep: keep, icons: files))
             .onTapGesture { if keep.stillThere { open() } }
             .onHover { hovering = $0 }
             .animation(prefs.motion.quick, value: hovering)
@@ -849,13 +850,14 @@ struct DownloadsPanel: View {
     /// once the pointer moves, so a click still opens the file.
     private struct DragOut: ViewModifier {
         let keep: Keep
+        let icons: any FileIcons
 
         func body(content: Content) -> some View {
             if keep.stillThere {
                 content.onDrag {
                     keep.dragged ?? NSItemProvider()
                 } preview: {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: keep.path))
+                    Image(nsImage: icons.icon(for: keep.url))
                         .resizable()
                         .frame(width: 32, height: 32)
                 }
