@@ -29,7 +29,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf_tools  # noqa: E402
 import split_view as sv  # noqa: E402
 
-sv.use("sleep-pictures")
 if os.environ.get("SLEEP_APP"):
     sv.APP = os.environ["SLEEP_APP"]
 
@@ -101,23 +100,19 @@ def kinds(pid):
 def main():
     a = sys.argv[1:]
     n = int(a[a.index("--tabs") + 1]) if "--tabs" in a else 40
-    sv.setup()
-    subprocess.run(["defaults", "write", sv.SUITE, "sleep.after", "-float", "6"])
-    os.makedirs(sv.SUPPORT, exist_ok=True)
-    json.dump({"tabs": [{"url": f"{BASE}/p-{i}", "title": f"Page {i}"} for i in range(n)], "active": 0},
-              open(f"{sv.SUPPORT}/session.json", "w"))
+    if n < 2:
+        raise ValueError("Use at least one visible tab and one sleeping tab")
+    sv.fresh_world("sleep")
+    Path(sv.SUPPORT).mkdir(parents=True)
     try:
-        if os.path.exists(sv.SOCK):
-            os.remove(sv.SOCK)
-        before = sv.running()
-        subprocess.run(["open", "-n", "-g", "-j", "--env", f"SEARCH_PROBE={sv.W}", "--env", "SEARCH_MEASURE=1", sv.APP])
-        for _ in range(300):
-            if os.path.exists(sv.SOCK):
-                break
-            time.sleep(0.1)
-        time.sleep(3)
-        sv.started.update((sv.running() - before) & sv.holding())
-        pid = int(sv.pids()[0])
+        session = {"tabs": [{"url": f"{BASE}/p-{i}", "title": f"Page {i}"} for i in range(n)], "active": 0}
+        (Path(sv.SUPPORT) / "session.json").write_text(json.dumps(session))
+        sv.launch(measure=True, arguments=[*sv.probe_arguments(), "-sleep.after", "6"])
+        time.sleep(1)
+        processes = sv.pids()
+        if len(processes) != 1 or len(sv.cmd({"do": "tabs"})["tabs"]) != n:
+            raise RuntimeError("The probe did not open the intended session")
+        pid = int(processes[0])
         base = footprint(pid)
         k0 = kinds(pid)
         h0 = heap_all(pid)
@@ -128,6 +123,7 @@ def main():
             sv.cmd({"do": "wait", "id": tabs[i]["id"], "seconds": 20})
         sv.cmd({"do": "perfselect", "index": 0, "seconds": 0.2})
         time.sleep(4)
+        already_asleep = sum(bool(t.get("asleep")) for t in sv.cmd({"do": "tabs"})["tabs"])
         awake = footprint(pid)
         k1 = kinds(pid)
         asleep_count = 0
@@ -136,6 +132,8 @@ def main():
             asleep_count = sum(1 for t in sv.cmd({"do": "tabs"})["tabs"] if t.get("asleep"))
             if asleep_count >= n - 1:
                 break
+        if asleep_count != n - 1:
+            raise RuntimeError(f"Only {asleep_count} of {n - 1} background tabs went to sleep")
         time.sleep(5)
         slept = footprint(pid)
         k2 = kinds(pid)
@@ -153,9 +151,12 @@ def main():
             info = sv.cmd({"do": "kept", "id": t["id"], "path": path})
             if os.path.exists(path):
                 sizes["article" if i % 2 else "noise"].append((os.path.getsize(path), info.get("pixels")))
-        res = {"tabs": n, "asleep": asleep_count, "atStart": base, "allAwake": awake, "allAsleep": slept,
-               "appPerSleepingTabKB": round((slept[0] - base[0]) * 1024 / max(asleep_count, 1)),
-               "appPerAwakeTabKB": round((awake[0] - base[0]) * 1024 / max(n - 1, 1)),
+        if sum(len(items) for items in sizes.values()) != asleep_count:
+            raise RuntimeError("A sleeping tab lost its picture")
+        res = {"tabs": n, "asleep": asleep_count, "atStart": base, "allAwake": None if already_asleep else awake,
+               "alreadyAsleep": already_asleep, "allAsleep": slept,
+               "appPerSleepingTabKB": round((slept[0] - base[0]) * 1024 / asleep_count),
+               "appPerAwakeTabKB": None if already_asleep else round((awake[0] - base[0]) * 1024 / (n - 1)),
                "objects": {"start": k0, "awake": k1, "asleep": k2}, "pictureKB": {k: (round(sum(x[0] for x in v) / len(v) / 1024), v[0][1]) for k, v in sizes.items() if v}}
         print(json.dumps(res), flush=True)
         if "--out" in a:
