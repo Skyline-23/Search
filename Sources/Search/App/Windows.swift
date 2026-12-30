@@ -21,7 +21,7 @@ import SwiftUI
 /// A window's saved state: where it was, which space it showed, and its
 /// row of tabs in every space it has one in. The oldest window's rows are
 /// in the session files instead, and its line here only holds the frame.
-struct WindowRecord: Codable {
+struct WindowRecord: Codable, Sendable {
     var id = UUID()
     var frame: String?
     var space: UUID = Space.firstID

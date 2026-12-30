@@ -39,6 +39,27 @@ final class ClosedWindowsHistoryTests: WindowTestCase {
         XCTAssertEqual(reopened.all(profileID: profile).first?.id, item.id)
     }
 
+    func testInteractionStateSurvivesInMemoryButNeverEntersTheJournal() throws {
+        let state = NSObject()
+        var shape = row(["https://kept.example"])
+        shape.tabs[0].keepsake = Browser.Keepsake(state: state)
+        XCTAssertEqual(shape.tabs[0].keepsake, Browser.Keepsake(state: state))
+        XCTAssertNotEqual(shape.tabs[0].keepsake, Browser.Keepsake(state: NSObject()))
+
+        let id = UUID()
+        let journal = testWindows.journals.closed
+        journal.remember(record(shape), profileID: id)
+        let key = Space.firstID.uuidString
+        let tab = try XCTUnwrap(journal.all(profileID: id).first?.record.rows[key]?.tabs.first)
+        XCTAssertTrue(tab.keepsake?.state === state)
+
+        let reopened = ClosedWindows(file: testFolder.appendingPathComponent("closed-windows.json"),
+                                     writer: FileWriter(backups: nil))
+        let saved = try XCTUnwrap(reopened.all(profileID: id).first?.record.rows[key]?.tabs.first)
+        XCTAssertEqual(saved.url, tab.url)
+        XCTAssertNil(saved.keepsake)
+    }
+
     func testRememberingSkipsAnEmptyWindow() {
         let profile = UUID()
         testWindows.journals.closed.remember(record(row([])), profileID: profile)

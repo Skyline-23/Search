@@ -11,7 +11,7 @@ import Foundation
 /// with nothing in History to bring it back.
 @MainActor
 final class ClosedWindows {
-    struct Entry: Codable, Identifiable {
+    struct Entry: Codable, Identifiable, Sendable {
         var id: UUID
         var profileID: UUID
         var closedAt: Date

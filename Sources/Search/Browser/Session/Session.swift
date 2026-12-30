@@ -5,7 +5,7 @@ import Foundation
 // page or in the history file next door.
 
 enum Session {
-    struct Entry: Codable {
+    struct Entry: Codable, Sendable {
         var url: String
         var title: String
         var pin: String?
@@ -49,7 +49,7 @@ enum Session {
         enum CodingKeys: String, CodingKey { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted, unseen }
     }
 
-    struct Shape: Codable {
+    struct Shape: Codable, Sendable {
         var tabs: [Entry]
         var active: Int
         /// Nil in sessions written before tab groups existed. Written whether
@@ -61,7 +61,7 @@ enum Session {
     }
 
     /// A split (see TabSplit), its pages by their place in `tabs`.
-    struct Split: Codable {
+    struct Split: Codable, Sendable {
         var tabs: [Int]
         var axis: TabSplit.Axis = .horizontal
         var sizes: [Double]

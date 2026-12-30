@@ -47,9 +47,20 @@ extension Browser {
     }
 
     /// WebKit's interactionState is opaque; boxed so a Ghost still compares.
-    struct Keepsake: Equatable {
-        let state: Any
-        static func == (a: Keepsake, b: Keepsake) -> Bool { (a.state as AnyObject) === (b.state as AnyObject) }
+    /// WebKit's interaction state stays on the main actor, including when
+    /// the enclosing session goes to the writer. Only its identity is needed
+    /// for equality, and Session.Entry omits the state from its coding keys.
+    @MainActor
+    final class Keepsake: Equatable {
+        let state: AnyObject
+        private let identity: ObjectIdentifier
+
+        init(state: Any) {
+            self.state = state as AnyObject
+            identity = ObjectIdentifier(self.state)
+        }
+
+        nonisolated static func == (a: Keepsake, b: Keepsake) -> Bool { a.identity == b.identity }
     }
 
     /// ⌘⇧T. Back into the row at the place it left.
