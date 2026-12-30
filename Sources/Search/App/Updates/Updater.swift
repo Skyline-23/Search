@@ -36,6 +36,7 @@ final class Updater: ObservableObject {
 
     private let settings: UserDefaults
     private let source: any UpdateSource
+    private let opener: (any LinkOpening)?
     private let lines = PassthroughSubject<String, Never>()
     private let checked = PassthroughSubject<Bulletin, Never>()
     private var termination: AnyCancellable?
@@ -44,7 +45,8 @@ final class Updater: ObservableObject {
     var messages: AnyPublisher<String, Never> { lines.eraseToAnyPublisher() }
     var bulletins: AnyPublisher<Bulletin, Never> { checked.eraseToAnyPublisher() }
 
-    init(settings: UserDefaults, source: any UpdateSource) {
+    init(settings: UserDefaults, source: any UpdateSource, opener: (any LinkOpening)?) {
+        self.opener = opener
         self.settings = settings
         self.source = source
     }
@@ -280,7 +282,7 @@ final class Updater: ObservableObject {
                 fetchingDisk = false
                 switch result {
                 case .success(let dmg):
-                    if Store.testing { diskVerdict = "verified" } else { NSWorkspace.shared.open(dmg) }
+                    if let opener { opener.open(dmg) } else { diskVerdict = "verified" }
                 case .failure(let error):
                     diskVerdict = "refused: \(error)"
                     lines.send("That download didn't check out — get Search from searchbrowser.app")

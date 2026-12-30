@@ -45,7 +45,8 @@ final class LiveApplication: ApplicationSource {
         source: Store.testing ? .quiet : .application(SpotifyBridge()),
         sessions: Store.testing ? nil : proxy.sessions, applications: applications)
     private(set) lazy var updater: Updater = {
-        let updater = Updater(settings: settings, source: SignedUpdates(sessions: proxy.sessions))
+        let updater = Updater(settings: settings, source: SignedUpdates(sessions: proxy.sessions),
+                              opener: Store.testing ? nil : applications)
         addOns = updater.bulletins.sink { [weak self] bulletin in
             if let offer = bulletin.engine {
                 self?.assistance.engine.offered = offer

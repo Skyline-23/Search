@@ -39,7 +39,7 @@ final class UpdateNoticeTests: WindowTestCase {
         let a = isolatedApplication(), b = isolatedApplication()
         let next = release(Updater.build + 1)
         a.defaults.set(false, forKey: Updater.installKey)
-        let first = Updater(settings: a.defaults, source: OfflineUpdates(release: next))
+        let first = Updater(settings: a.defaults, source: OfflineUpdates(release: next), opener: nil)
         let second = b.updater
         let finished = expectation(description: "Checked exactly once")
         var lines = [String]()
@@ -60,6 +60,33 @@ final class UpdateNoticeTests: WindowTestCase {
         XCTAssertNil(b.defaults.object(forKey: "update.checked"))
         XCTAssertNil(second.lastChecked)
         withExtendedLifetime(subscriptions) {}
+    }
+
+    func testFallbackOpensOnlyTheDiskImageAcceptedByThisSource() async {
+        let image = testFolder.appendingPathComponent("update.dmg")
+        let next = release(Updater.build + 1)
+        for accepted in [false, true] {
+            let routes = TestApplicationRoutes()
+            let settings = isolatedSettings()
+            settings.set(true, forKey: Updater.installKey)
+            let source = OfflineUpdates(release: next, diskImage: accepted ? image : nil)
+            let updater = Updater(settings: settings, source: source, opener: routes)
+            let offered = expectation(description: "Offer the disk after the normal install failed")
+            let ready = updater.$stage.sink { stage in
+                if case .offered = stage { offered.fulfill() }
+            }
+            updater.check(byHand: true)
+            await fulfillment(of: [offered], timeout: 2)
+            ready.cancel()
+            XCTAssertTrue(routes.opened.isEmpty)
+            let finished = expectation(description: "Finish checking the disk")
+            let fetch = updater.$fetchingDisk.dropFirst().filter { !$0 }.sink { _ in finished.fulfill() }
+            updater.openDisk()
+            updater.openDisk()
+            await fulfillment(of: [finished], timeout: 2)
+            fetch.cancel()
+            XCTAssertEqual(routes.opened.map(\.url), accepted ? [image] : [])
+        }
     }
 
     func testWhatShowsForEachStage() {

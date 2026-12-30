@@ -128,7 +128,7 @@ extension XCTestCase {
             desktop: desktop,
             journals: WindowJournals(backups: library.backups, writer: writer),
             spotify: SpotifyPlayer(source: .quiet, sessions: nil),
-            updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
+            updater: Updater(settings: store, source: OfflineUpdates(), opener: nil), preferences: prefs, directory: directory,
             automation: AutomationAccess(
                 agents: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
                 bench: BenchAccess(socket: folder.appendingPathComponent("bench.sock"), approval: TestApproval(),
@@ -345,12 +345,17 @@ struct OfflineFilters: FilterDownloads {
 
 struct OfflineUpdates: UpdateSource {
     var release: Updater.Release? = nil
+    var diskImage: URL?
 
     func latest() async -> Updater.Bulletin? {
         release.map { Updater.Bulletin(release: $0, engine: nil, packages: []) }
     }
 
-    func disk(_ release: Updater.Release) async throws -> URL { throw URLError(.notConnectedToInternet) }
+    func disk(_ release: Updater.Release) async throws -> URL {
+        guard let diskImage else { throw URLError(.notConnectedToInternet) }
+        return diskImage
+    }
+
     func install(_ release: Updater.Release) async throws { throw URLError(.notConnectedToInternet) }
 }
 
