@@ -132,7 +132,12 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
 
     private var open: [ObjectIdentifier: Exchange] = [:]
 
-    private lazy var session: URLSession = {
+    private var transport: URLSession?
+
+    isolated deinit { transport?.invalidateAndCancel() }
+
+    private var session: URLSession {
+        if let transport { return transport }
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
@@ -144,8 +149,10 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
         config.timeoutIntervalForRequest = 24 * 60 * 60
         // Each open stream holds a connection.
         config.httpMaximumConnectionsPerHost = 64
-        return URLSession(configuration: config, delegate: self, delegateQueue: .main)
-    }()
+        let session = URLSession(configuration: config, delegate: Relay(self), delegateQueue: nil)
+        transport = session
+        return session
+    }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         let origin = task.request.value(forHTTPHeaderField: "Origin")
@@ -266,17 +273,49 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
     }
 }
 
-extension LocalServers: @preconcurrency URLSessionDataDelegate {
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+private extension LocalServers {
+    // URLSession retains its delegate until invalidation. Keep the owner
+    // weak so a closed application can tear down even an idle session.
+    @MainActor final class Relay: NSObject, URLSessionDataDelegate {
+        private weak var owner: LocalServers?
+
+        init(_ owner: LocalServers) { self.owner = owner }
+
+        nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                                    didReceive response: URLResponse) async -> URLSession.ResponseDisposition {
+            await owner?.accept(response, for: dataTask) ?? .cancel
+        }
+
+        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                    willPerformHTTPRedirection response: HTTPURLResponse,
+                                    newRequest request: URLRequest) async -> URLRequest? {
+            await owner?.redirect(task, to: request)
+        }
+
+        // A session's serial delegate queue delivers chunks, then its end.
+        // Enqueue them on the same FIFO so completion cannot overtake data.
+        nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            DispatchQueue.main.async { [weak self] in
+                self?.owner?.exchange(of: dataTask)?.task.didReceive(data)
+            }
+        }
+
+        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            DispatchQueue.main.async { [weak self] in self?.owner?.finish(task, error: error) }
+        }
+    }
+
+    func accept(_ response: URLResponse, for dataTask: URLSessionDataTask) -> URLSession.ResponseDisposition {
         guard let exchange = exchange(of: dataTask), let http = response as? HTTPURLResponse, let url = exchange.task.request.url
-        else { completionHandler(.cancel); return }
+        else { return .cancel }
         if exchange.asking {
-            completionHandler(.cancel)
-            guard Self.agrees(http, to: exchange.request) else { fail(exchange, URLError(.noPermissionsToReadFile)); return }
+            guard Self.agrees(http, to: exchange.request) else {
+                fail(exchange, URLError(.noPermissionsToReadFile))
+                return .cancel
+            }
             exchange.asking = false
             send(exchange.request, for: exchange)
-            return
+            return .cancel
         }
         // Already unpacked by URLSession, so neither is true any more; and
         // what it sets is kept nowhere.
@@ -288,16 +327,12 @@ extension LocalServers: @preconcurrency URLSessionDataDelegate {
         // same GET a while later was never asked again.
         headers["Cache-Control"] = "no-store"
         guard let answer = HTTPURLResponse(url: url, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers)
-        else { completionHandler(.cancel); fail(exchange, URLError(.badServerResponse)); return }
+        else { fail(exchange, URLError(.badServerResponse)); return .cancel }
         exchange.task.didReceive(answer)
-        completionHandler(.allow)
+        return .allow
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        exchange(of: dataTask)?.task.didReceive(data)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    func finish(_ task: URLSessionTask, error: Error?) {
         // A preflight's own end is nobody's: by then its request is the one kept.
         guard let exchange = exchange(of: task) else { return }
         if let error { fail(exchange, error); return }
@@ -307,15 +342,13 @@ extension LocalServers: @preconcurrency URLSessionDataDelegate {
 
     /// Only within the same server: a hop elsewhere would take the page
     /// somewhere it was never let reach. A preflight follows none.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let exchange = exchange(of: task) else { completionHandler(nil); return }
+    func redirect(_ task: URLSessionTask, to request: URLRequest) -> URLRequest? {
+        guard let exchange = exchange(of: task) else { return nil }
         let from = exchange.request.url, to = request.url
         guard !exchange.asking, to?.scheme == "http", to?.host() == from?.host(), to?.port == from?.port else {
-            completionHandler(nil)
             fail(exchange, URLError(.redirectToNonExistentLocation))
-            return
+            return nil
         }
-        completionHandler(request)
+        return request
     }
 }
