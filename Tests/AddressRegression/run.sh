@@ -6,7 +6,7 @@ build_dir=$(mktemp -d "${TMPDIR:-/tmp}/search-address-regression.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT HUP INT TERM
 
 swiftc \
-  -swift-version 6 \
+  -swift-version 6 -strict-concurrency=complete \
   "$repo_root/Sources/Search/Features/Address/Address.swift" \
   "$repo_root/Sources/Search/Features/Address/InternationalDomain.swift" \
   "$repo_root/Tests/AddressRegression/main.swift" \

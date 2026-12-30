@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 APP = r'''
+import Combine
 import SwiftUI
 import AppKit
 import ObjectiveC
@@ -61,13 +62,14 @@ func shown() -> Int {
     }.count
 }
 
+@MainActor
 final class Delegate: NSObject, NSApplicationDelegate {
+    private var closing: AnyCancellable?
     var other: NSWindow?
     var closes = 0
     func applicationDidFinishLaunching(_ n: Notification) {
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
-            self.closes += 1
-        }
+        closing = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)
+            .sink { [weak self] _ in self?.closes += 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             // A second window, as Search's other windows are: AppKit's own.
             let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 300, height: 200),
@@ -131,7 +133,7 @@ def run(fixed, folder):
     src.write_text(APP)
     exe = folder / ("fixed" if fixed else "before")
     flags = ["-DFIXED"] if fixed else []
-    subprocess.run(["swiftc", "-parse-as-library", *flags, str(src), "-o", str(exe)], check=True)
+    subprocess.run(["swiftc", "-swift-version", "6", "-strict-concurrency=complete", "-parse-as-library", *flags, str(src), "-o", str(exe)], check=True)
     out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30).stdout
     got = dict(re.findall(r"^(continue|open) closes=(\d+)", out, re.M))
     return out, {k: int(v) for k, v in got.items()}

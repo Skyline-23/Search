@@ -13,7 +13,7 @@ set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/relaunch-probe.XXXXXX")
 trap 'for a in "$work"/run*/Probe.app; do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$a" 2>/dev/null; done; rm -rf "$work"' EXIT
-swiftc -O "$root/Tests/RelaunchProbe/main.swift" "$root/Sources/Search/App/Updates/Relaunch.swift" -o "$work/probe" || exit 1
+swiftc -swift-version 6 -strict-concurrency=complete -O "$root/Tests/RelaunchProbe/main.swift" "$root/Sources/Search/App/Updates/Relaunch.swift" -o "$work/probe" || exit 1
 
 bundle() { # bundle <path> <gen>
     mkdir -p "$1/Contents/MacOS"

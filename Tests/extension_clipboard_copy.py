@@ -5,7 +5,7 @@ Chrome lets it (idea 1491). In a hidden probe.
 Build first (`./build.sh`), then run it under a guard that keeps the Mac's
 clipboard as it was:
 
-    swiftc -O Tests/pbguard.swift -o "$TMPDIR/pbguard"
+    swiftc -swift-version 6 -strict-concurrency=complete -O Tests/pbguard.swift -o "$TMPDIR/pbguard"
     "$TMPDIR/pbguard" python3 Tests/extension_clipboard_copy.py
 
 1Password's popup said "Copied" and ⌘V pasted what was there before. A

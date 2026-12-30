@@ -5,7 +5,7 @@ a copy listener, as Paper Snapshot does (idea 1130). In a hidden probe.
 Build first (`./build.sh`), then run it under the guard that keeps the Mac's
 clipboard as it was, since WebKit's own copy goes there:
 
-    swiftc -O Tests/pbguard.swift -o "$TMPDIR/pbguard"
+    swiftc -swift-version 6 -strict-concurrency=complete -O Tests/pbguard.swift -o "$TMPDIR/pbguard"
     "$TMPDIR/pbguard" python3 Tests/extension_offscreen_html.py
 
 What Search writes goes to a pasteboard of its own (SEARCH_CLIPBOARD), which
