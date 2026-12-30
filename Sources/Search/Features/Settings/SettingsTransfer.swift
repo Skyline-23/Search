@@ -151,7 +151,7 @@ struct SettingsTransfer: Codable, Equatable {
                 let prefs = plan.prefs
                 // Import clears a temporary fold even when the icons are already showing.
                 if prefs.iconsTurnedByFold { plan.changes.append("Clear the temporary column fold") }
-                plan.actions.append { prefs.iconsTurnedByFold = false }
+                plan.record(\.iconsTurnedByFold, false)
                 plan.set("Icons only", \.sideIcons, sideIcons)
             }
             if let sideWidth, (Metrics.sideMin...Metrics.sideMax).contains(sideWidth) {
@@ -180,7 +180,7 @@ struct SettingsTransfer: Codable, Equatable {
                    $0.count == 7 && $0.first == "#" && $0.dropFirst().allSatisfy(\.isHexDigit)
                }) {
                 if plan.prefs.homeTuning != tuning { plan.changes.append("Replace Home colours and theme adjustments") }
-                plan.actions.append { [prefs = plan.prefs] in prefs.homeTuning = tuning }
+                plan.record(\.homeTuning, tuning)
             }
         }
     }
@@ -261,8 +261,44 @@ struct SettingsTransfer: Codable, Equatable {
     @MainActor final class Plan {
         fileprivate let prefs: Preferences
         fileprivate(set) var changes: [String] = []
-        fileprivate var actions: [() -> Void] = []
-        fileprivate var applyFilters: ((Bool) -> Void)?
+        private var writes: [any PreferenceWrite] = []
+        fileprivate var filterUpdate: FilterUpdate?
+        var subscriptions: [URL] { filterUpdate?.subscriptions ?? [] }
+
+        private protocol PreferenceWrite {
+            @MainActor func apply(to prefs: Preferences)
+        }
+
+        private struct Assignment<Value>: PreferenceWrite {
+            let path: ReferenceWritableKeyPath<Preferences, Value>
+            let value: Value
+
+            @MainActor func apply(to prefs: Preferences) { prefs[keyPath: path] = value }
+        }
+
+        fileprivate func record<T>(_ path: ReferenceWritableKeyPath<Preferences, T>, _ value: T) {
+            writes.append(Assignment(path: path, value: value))
+        }
+
+        /// Freeze what was offered for review. Another window can remove an
+        /// existing subscription while the confirmation dialog is open.
+        @MainActor
+        fileprivate struct FilterUpdate {
+            let filters: CustomFilters
+            let enabled: Bool?
+            let rules: String?
+            let subscriptions: [URL]
+
+            func apply(addSubscriptions: Bool) {
+                if enabled == false { filters.setEnabled(false) }
+                if let rules { filters.save(rules) }
+                if addSubscriptions, !subscriptions.isEmpty {
+                    let configured = Set(filters.lists.compactMap(CustomFilters.subscriptionURL))
+                    filters.add(subscriptions.filter { !configured.contains($0) })
+                }
+                if enabled == true { filters.setEnabled(true) }
+            }
+        }
 
         fileprivate init(_ prefs: Preferences) { self.prefs = prefs }
 
@@ -271,7 +307,7 @@ struct SettingsTransfer: Codable, Equatable {
             guard let value else { return }
             let old = prefs[keyPath: path]
             if old != value { changes.append("\(name)   \(show(old)) → \(show(value))") }
-            actions.append { [prefs] in prefs[keyPath: path] = value }
+            record(path, value)
         }
 
         fileprivate func set(_ name: String, _ path: ReferenceWritableKeyPath<Preferences, Bool>, _ value: Bool?) {
@@ -279,8 +315,8 @@ struct SettingsTransfer: Codable, Equatable {
         }
 
         func apply(addSubscriptions: Bool = false) {
-            for action in actions { action() }
-            applyFilters?(addSubscriptions)
+            for write in writes { write.apply(to: prefs) }
+            filterUpdate?.apply(addSubscriptions: addSubscriptions)
         }
     }
 
@@ -312,12 +348,8 @@ struct SettingsTransfer: Codable, Equatable {
                 : filters.myFilters.isEmpty ? "Add custom rules" : "Replace custom rules")
         }
         plan.changes.sort()
-        plan.applyFilters = { addSubscriptions in
-            if usesCustomFilters == false { filters.setEnabled(false) }
-            if let customFilters { filters.save(customFilters) }
-            if addSubscriptions { filters.add(newSubscriptions(excluding: filters.lists)) }
-            if usesCustomFilters == true { filters.setEnabled(true) }
-        }
+        plan.filterUpdate = Plan.FilterUpdate(filters: filters, enabled: usesCustomFilters, rules: customFilters,
+                                              subscriptions: newSubscriptions(excluding: filters.lists))
         return plan
     }
 
@@ -407,8 +439,8 @@ extension Browser {
         do {
             guard let transfer = try SettingsTransfer.read(file) else { return false }
             let filters = pageServices.loading.filters
-            let subscriptions = transfer.newSubscriptions(excluding: filters.lists)
             let plan = transfer.plan(for: prefs, filters: filters)
+            let subscriptions = plan.subscriptions
             let alert = NSAlert()
             alert.messageText = "Import Search settings?"
             alert.informativeText = plan.changes.isEmpty ? "Your settings already match the supported choices in this file."

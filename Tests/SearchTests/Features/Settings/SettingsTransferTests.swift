@@ -129,6 +129,39 @@ final class SettingsTransferLayoutTests: XCTestCase {
         XCTAssertEqual(file.plan(for: prefs, filters: filters).changes, [])
     }
 
+    func testConfirmationCannotOptIntoMoreSubscriptionsThanReviewed() throws {
+        let prefs = isolatedPreferences()
+        let removed = "https://example.test/removed.txt"
+        let added = "https://example.test/reviewed.txt"
+        prefs.store.set([removed], forKey: "shield.lists")
+        let filters = isolatedFilters(prefs)
+        XCTAssertEqual(filters.lists, [removed])
+        let transfer = SettingsTransfer(filterSubscriptions: [removed, added, added])
+        let plan = transfer.plan(for: prefs, filters: filters)
+        XCTAssertEqual(plan.subscriptions.map(\.absoluteString), [added])
+        // Another window removes a list while the confirmation is visible.
+        filters.remove(removed)
+        plan.apply(addSubscriptions: true)
+        XCTAssertEqual(filters.lists, [added])
+    }
+
+    func testReviewAndConfirmationStayInTheirOwnApplication() {
+        let left = isolatedPreferences()
+        let right = isolatedPreferences()
+        let first = isolatedFilters(left), second = isolatedFilters(right)
+        let before = SettingsTransfer.capture(right, filters: second, includeFilters: true)
+        let file = SettingsTransfer(sidebar: !left.sidebar, customFilters: "example.test##.ad",
+                                    filterSubscriptions: ["https://example.test/subscription.txt"])
+        let plan = file.plan(for: left, filters: first)
+        XCTAssertNotEqual(left.sidebar, file.sidebar)
+        XCTAssertTrue(first.lists.isEmpty)
+        plan.apply()
+        XCTAssertEqual(left.sidebar, file.sidebar)
+        XCTAssertEqual(first.myFilters, file.customFilters)
+        XCTAssertTrue(first.lists.isEmpty)
+        XCTAssertEqual(SettingsTransfer.capture(right, filters: second, includeFilters: true), before)
+    }
+
     func testEveryPortableSwitchFitsInAScrollingReviewWithSubscriptionsOutside() throws {
         let prefs = isolatedPreferences()
         let filters = isolatedFilters(prefs)
