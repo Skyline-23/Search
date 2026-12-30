@@ -42,3 +42,20 @@ final class InstalledPasswordHelper: ApplePasswordHelper {
         return UnixSocket.silence(socket)
     }
 }
+
+/// Recover an existing connection without granting permission to create
+/// a new helper. Availability checks and user-initiated launches stay separate.
+@MainActor
+protocol PairingRecovery {
+    func recoverLink() async -> KeptLink?
+}
+
+struct KeeperRecovery: PairingRecovery {
+    let socket: URL
+
+    func recoverLink() async -> KeptLink? {
+        guard #available(macOS 15.4, *) else { return nil }
+        let link = KeeperLink(socket: socket, launch: nil)
+        return (try? await link.start()) == nil ? nil : link
+    }
+}

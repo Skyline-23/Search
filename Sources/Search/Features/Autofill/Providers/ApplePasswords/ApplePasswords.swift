@@ -216,7 +216,7 @@ final class ApplePasswords: ObservableObject {
     /// keeper still holding its helper (AppleKeeper.swift). Nil: a pairing
     /// lasts as long as this Search.
     private let pairings: PairingStore?
-    private let findKept: (@MainActor () async -> KeptLink?)?
+    private let recovery: (any PairingRecovery)?
     /// Why the last kept pairing couldn't be picked up (tests).
     private(set) var lostKept: String?
     /// A kept pairing being picked up as Search starts; Connect waits for it.
@@ -280,7 +280,7 @@ final class ApplePasswords: ObservableObject {
     }
 
     init(helper: any ApplePasswordHelper, policy: (any ApplePairingPolicy)? = nil,
-         pairings: PairingStore? = nil, findKept: (@MainActor () async -> KeptLink?)? = nil,
+         pairings: PairingStore? = nil, recovery: (any PairingRecovery)? = nil,
          pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
@@ -293,7 +293,7 @@ final class ApplePasswords: ObservableObject {
         self.goneAtOnce = goneAtOnce
         self.entitled = entitled
         self.pairings = pairings
-        self.findKept = findKept
+        self.recovery = recovery
         self.helper = helper
         self.pickUpRetryFor = pickUpRetryFor
         self.identifyWithin = identifyWithin
@@ -534,7 +534,7 @@ final class ApplePasswords: ObservableObject {
 
     private func pickUp() async {
         guard state == .idle, link == nil, let pairings else { return }
-        var found = await findKept?()
+        var found = await recovery?.recoverLink()
         // A keeper with no pairing kept for it (one whose Search crashed
         // before it could say) has nothing to keep: it is let go, as it
         // would otherwise wait with no time limit.
@@ -563,7 +563,7 @@ final class ApplePasswords: ObservableObject {
             // timed out would otherwise hold it, and it takes one at a time.
             found?.close()
             try? await Task.sleep(nanoseconds: 250_000_000)
-            found = await findKept?()
+            found = await recovery?.recoverLink()
             holds = await found?.identified(within: identifyWithin)
         }
         // Turned off or disconnected meanwhile: nothing to pick up. Turned

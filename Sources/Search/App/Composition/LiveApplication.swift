@@ -360,12 +360,10 @@ private final class ApplicationAppleConnections: AppleConnections {
     // The helper for an individual window must never perform that recovery.
     private lazy var helper: any ApplePasswordHelper = probe == nil
         ? InstalledPasswordHelper(hosts: hosts, socket: socket) : StandInLink(socket: socket)
-    private(set) lazy var keeper = ApplePasswords(helper: helper,
-                                                 policy: preferences, pairings: pairings, findKept: { [socket] in
-        guard #available(macOS 15.4, *) else { return nil }
-        let link = KeeperLink(socket: socket, launch: nil)
-        return (try? await link.start()) == nil ? nil : link
-    }, entitled: ApplePasswords.holdsBrowserEntitlement, events: events)
+    private(set) lazy var keeper = ApplePasswords(
+        helper: helper, policy: preferences, pairings: pairings, recovery: KeeperRecovery(socket: socket),
+        entitled: ApplePasswords.holdsBrowserEntitlement, events: events
+    )
 
     func forWindow() -> ApplePasswords { probe?.forWindow() ?? keeper }
 }

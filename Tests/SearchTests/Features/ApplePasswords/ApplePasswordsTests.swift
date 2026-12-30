@@ -992,10 +992,47 @@ final class ApplePasswordsTests: XCTestCase {
         init(_ keeps: Bool = true) { keepsPairing = keeps }
     }
 
+    /// Resume only after the test has changed the setting or cancelled.
+    @MainActor
+    private final class PausedRecovery: PairingRecovery {
+        let next: (any PairingRecovery)?
+        private let gate = CurrentValueSubject<Bool, Never>(false)
+        private(set) var waiting = false
+
+        init(_ next: (any PairingRecovery)? = nil) { self.next = next }
+
+        func recoverLink() async -> KeptLink? {
+            waiting = true
+            for await open in gate.values where open { break }
+            waiting = false
+            return await next?.recoverLink()
+        }
+
+        func proceed() { gate.send(true) }
+    }
+
+    @MainActor
+    private final class RetryRecovery: PairingRecovery {
+        let silent: KeeperRecovery
+        let next: any PairingRecovery
+        private(set) var attempts = 0
+
+        init(silent: URL, next: any PairingRecovery) {
+            self.silent = KeeperRecovery(socket: silent)
+            self.next = next
+        }
+
+        func recoverLink() async -> KeptLink? {
+            attempts += 1
+            if attempts == 1 { return await silent.recoverLink() }
+            return await next.recoverLink()
+        }
+    }
+
     /// A keeper on a socket of its own, in this process, holding `fake`.
     @available(macOS 15.4, *)
     @MainActor
-    private final class Keeping {
+    private final class Keeping: PairingRecovery {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("k-\(UUID().uuidString.prefix(8))")
         var socket: URL { folder.appendingPathComponent("k.sock") }
         var ended: Bool { keeper.ended }
@@ -1011,15 +1048,13 @@ final class ApplePasswordsTests: XCTestCase {
 
         func link() -> KeeperLink { KeeperLink(socket: socket, launch: nil) }
 
-        /// `signed`: false as for a keeper whose program an update deleted.
-        func found() async -> KeptLink? {
-            let link = KeeperLink(socket: socket, launch: nil)
-            return (try? await link.start()) == nil ? nil : link
+        func recoverLink() async -> KeptLink? {
+            await KeeperRecovery(socket: socket).recoverLink()
         }
 
         func apple(_ pairings: Pairings, policy: Retention = Retention()) -> ApplePasswords {
             ApplePasswords(helper: TestAppleHelper { self.link() }, policy: policy, pairings: pairings,
-                           findKept: { await self.found() })
+                           recovery: self)
         }
 
         deinit { try? FileManager.default.removeItem(at: folder) }
@@ -1102,7 +1137,7 @@ final class ApplePasswordsTests: XCTestCase {
         await first.enter("246810")
         first.quitting()
         let next = ApplePasswords(helper: TestAppleHelper(reason: "no keeper runs, killed") { kept.link() },
-                                  policy: Retention(), pairings: pairings, findKept: { nil })
+                                  policy: Retention(), pairings: pairings)
         await next.resume()
         XCTAssertEqual(next.lostKept, "no keeper runs, killed")
         XCTAssertEqual(next.state, .idle)
@@ -1259,7 +1294,7 @@ final class ApplePasswordsTests: XCTestCase {
         let kept = Keeping(fake)
         let started = await kept.keeper.start()
         XCTAssertTrue(started)
-        guard let link = await kept.found() else { return XCTFail("no keeper") }
+        guard let link = await kept.recoverLink() else { return XCTFail("no keeper") }
         link.keep(Data(repeating: 3, count: 32))
         link.detach()
         try? await Task.sleep(nanoseconds: 200_000_000)
@@ -1296,13 +1331,13 @@ final class ApplePasswordsTests: XCTestCase {
         _ = await kept.keeper.start()
         let old = Data(repeating: 1, count: 32), new = Data(repeating: 2, count: 32)
         for secret in [old, new] {
-            guard let link = await kept.found() else { return XCTFail("no keeper") }
+            guard let link = await kept.recoverLink() else { return XCTFail("no keeper") }
             link.keep(secret)
             try? await Task.sleep(nanoseconds: 100_000_000)
             link.detach()
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
-        guard let next = await kept.found() else { return XCTFail("no keeper") }
+        guard let next = await kept.recoverLink() else { return XCTFail("no keeper") }
         let holds = await next.identified(within: 3)
         XCTAssertEqual(holds, kept.keeper.helperID)
         XCTAssertTrue(next.proves(new))
@@ -1330,7 +1365,7 @@ final class ApplePasswordsTests: XCTestCase {
         first.quitting()
 
         let updated = ApplePasswords(helper: TestAppleHelper { kept.link() }, policy: Retention(), pairings: pairings,
-                                     findKept: { await kept.found() })
+                                     recovery: kept)
         await updated.resume()
         XCTAssertEqual(updated.state, .paired, "no code asked for after an update")
         XCTAssertEqual(fake.handshakes, 1)
@@ -1358,7 +1393,7 @@ final class ApplePasswordsTests: XCTestCase {
                                     fillsCodes: saved.fillsCodes, keeper: Data(repeating: 7, count: 32))
 
         let next = ApplePasswords(helper: TestAppleHelper { kept.link() }, policy: Retention(), pairings: pairings,
-                                  findKept: { await kept.found() })
+                                  recovery: kept)
         await next.resume()
         XCTAssertEqual(next.state, .idle)
         XCTAssertNil(pairings.kept)
@@ -1441,7 +1476,7 @@ final class ApplePasswordsTests: XCTestCase {
         let pairings = Pairings()
         pairings.kept = KeptPairing(helper: "h", tid: "0x80", base64: false, secret: Data(repeating: 1, count: 32), fillsCodes: false,
                                   keeper: Data(repeating: 2, count: 32))
-        let idle = ApplePasswords(helper: TestAppleHelper { throw ApplePasswordsError.gone }, pairings: pairings, findKept: { nil })
+        let idle = ApplePasswords(helper: TestAppleHelper { throw ApplePasswordsError.gone }, pairings: pairings)
         idle.quitting()
         XCTAssertNotNil(pairings.kept)
     }
@@ -1456,7 +1491,7 @@ final class ApplePasswordsTests: XCTestCase {
                                   keeper: Data(repeating: 2, count: 32))
         let pairings = Pairings()
         pairings.kept = lost
-        let nobody = ApplePasswords(helper: TestAppleHelper { throw ApplePasswordsError.gone }, pairings: pairings, findKept: { nil })
+        let nobody = ApplePasswords(helper: TestAppleHelper { throw ApplePasswordsError.gone }, pairings: pairings)
         await nobody.resume()
         XCTAssertEqual(nobody.state, .idle)
         XCTAssertNil(pairings.kept)
@@ -1673,7 +1708,7 @@ final class ApplePasswordsTests: XCTestCase {
         // As ApplePasswords.link(to:kept:) chooses: a keeper only with the switch on.
         func make() -> ApplePasswords {
             ApplePasswords(helper: TestAppleHelper { chosen.keepsPairing ? kept.link() as AppleLink : own }, policy: chosen, pairings: pairings,
-                           findKept: { await kept.found() })
+                           recovery: kept)
         }
         let apple = make()
         await apple.connect()
@@ -1769,14 +1804,14 @@ final class ApplePasswordsTests: XCTestCase {
             _ = await settle { kept.keeper.keeping }
             first.quitting()
 
-            let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, policy: prefs, pairings: pairings, findKept: {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                return await kept.found()
-            })
+            let recovery = PausedRecovery(kept)
+            let second = ApplePasswords(helper: TestAppleHelper { kept.link() },
+                policy: prefs, pairings: pairings, recovery: recovery)
             async let picking: Void = second.resume()
-            let pending = await settle { second.pickingUp }
+            let pending = await settle { second.pickingUp && recovery.waiting }
             XCTAssertTrue(pending, which)
             if which == "Apple Passwords" { prefs.applePasswords = false } else { prefs.appleStaysConnected = false }
+            recovery.proceed()
             await picking
             XCTAssertEqual(second.state, .idle, which)
             XCTAssertNil(pairings.kept, which)
@@ -1825,16 +1860,11 @@ final class ApplePasswordsTests: XCTestCase {
         accepting.resume()
         defer { accepting.cancel(); reading?.cancel(); if taken >= 0 { close(taken) } }
 
-        var asked = 0
-        let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, policy: Retention(), pairings: pairings, findKept: {
-            asked += 1
-            if asked == 1 {
-                let link = KeeperLink(socket: silent, launch: nil)
-                return (try? await link.start()) == nil ? nil : link
-            }
-            return await kept.found()
-        }, identifyWithin: 0.3)
+        let retry = RetryRecovery(silent: silent, next: kept)
+        let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, policy: Retention(),
+                                    pairings: pairings, recovery: retry, identifyWithin: 0.3)
         await second.resume()
+        XCTAssertEqual(retry.attempts, 2)
         XCTAssertTrue(closedByPeer, "the connection that timed out was closed")
         XCTAssertEqual(second.state, .paired, "then picked up")
         XCTAssertFalse(kept.ended)
@@ -1852,16 +1882,16 @@ final class ApplePasswordsTests: XCTestCase {
         pairings.kept = KeptPairing(helper: "h", tid: "0x80", base64: false, secret: Data(repeating: 1, count: 32),
                                     fillsCodes: false, keeper: Data(repeating: 2, count: 32))
         var made = 0
-        let apple = ApplePasswords(helper: TestAppleHelper { made += 1; return FakeHelper(code: "246810") }, policy: Retention(), pairings: pairings, findKept: {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            return nil
-        })
+        let recovery = PausedRecovery()
+        let apple = ApplePasswords(helper: TestAppleHelper { made += 1; return FakeHelper(code: "246810") },
+            policy: Retention(), pairings: pairings, recovery: recovery)
         async let picking: Void = apple.resume()
-        let pending = await settle { apple.pickingUp }
+        let pending = await settle { apple.pickingUp && recovery.waiting }
         XCTAssertTrue(pending)
         async let connecting: Void = apple.connect()
         try? await Task.sleep(nanoseconds: 50_000_000)
         apple.disconnect()
+        recovery.proceed()
         await picking
         await connecting
         XCTAssertEqual(made, 0, "no helper started")
@@ -1887,14 +1917,14 @@ final class ApplePasswordsTests: XCTestCase {
         first.quitting()
 
         // A pick-up that takes a moment, as finding the keeper can.
-        let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, policy: Retention(), pairings: pairings, findKept: {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            return await kept.found()
-        })
+        let recovery = PausedRecovery(kept)
+        let second = ApplePasswords(helper: TestAppleHelper { kept.link() },
+            policy: Retention(), pairings: pairings, recovery: recovery)
         async let picking: Void = second.resume()
-        let pending = await settle { second.pickingUp }
+        let pending = await settle { second.pickingUp && recovery.waiting }
         XCTAssertTrue(pending)
         second.disconnect()
+        recovery.proceed()
         await picking
         XCTAssertEqual(second.state, .paired, "picked up, no code")
         XCTAssertNotNil(pairings.kept)
