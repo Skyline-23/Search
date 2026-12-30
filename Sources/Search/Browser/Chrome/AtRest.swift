@@ -122,7 +122,7 @@ struct AtRest: Equatable {
     }
 
     /// The Mac's own list of public suffixes (see PublicSuffix.test).
-    static let systemSuffix: ((String) -> Bool)? = PublicSuffix.test
+    static let systemSuffix: (@Sendable (String) -> Bool)? = PublicSuffix.test
 }
 
 /// Host names as they are, and as they are safe to show.

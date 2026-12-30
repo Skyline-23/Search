@@ -60,34 +60,55 @@ enum InternationalDomain {
     }
 
     #if canImport(ICU)
-    private static let converter: OpaquePointer? = {
+    /// ICU objects are scoped to a conversion, including both directions
+    /// of a display check. They never cross a concurrency boundary.
+    private static func makeConverter() -> OpaquePointer? {
         var status = U_ZERO_ERROR
         let options = UIDNA_USE_STD3_RULES | UIDNA_CHECK_BIDI | UIDNA_CHECK_CONTEXTJ | UIDNA_CHECK_CONTEXTO
             | UIDNA_NONTRANSITIONAL_TO_ASCII | UIDNA_NONTRANSITIONAL_TO_UNICODE
         let converter = uidna_openUTS46(UInt32(options), &status)
-        return status.rawValue <= 0 ? converter : nil
+        guard status.rawValue <= 0 else {
+            if let converter { uidna_close(converter) }
+            return nil
+        }
+        return converter
+    }
+
+    static let available: Bool = {
+        guard let converter = makeConverter() else { return false }
+        uidna_close(converter)
+        return true
     }()
 
-    static var available: Bool { converter != nil }
+    static let canCheckDisplay: Bool = {
+        guard available, let api = SpoofAPI.system, let checker = api.makeChecker() else { return false }
+        api.close(checker)
+        return true
+    }()
 
-    static var canCheckDisplay: Bool { available && SpoofAPI.system != nil }
-
-    static func ascii(_ name: String) -> String? { convert(name, toASCII: true) }
+    static func ascii(_ name: String) -> String? {
+        guard name.utf8.count < 1024, let converter = makeConverter() else { return nil }
+        defer { uidna_close(converter) }
+        return convert(name, toASCII: true, with: converter)
+    }
 
     static func displayed(_ host: String) -> String? {
         let ascii = host.lowercased()
         guard ascii.split(separator: ".").contains(where: { $0.hasPrefix("xn--") }),
-              let api = SpoofAPI.system,
-              let unicode = convert(ascii, toASCII: false),
-              unicode != ascii, convert(unicode, toASCII: true) == ascii
+              ascii.utf8.count < 1024, let converter = makeConverter() else { return nil }
+        defer { uidna_close(converter) }
+        guard let unicode = convert(ascii, toASCII: false, with: converter),
+              unicode != ascii, convert(unicode, toASCII: true, with: converter) == ascii,
+              let api = SpoofAPI.system, let checker = api.makeChecker()
         else { return nil }
+        defer { api.close(checker) }
         let labels = unicode.split(separator: ".").filter { !$0.allSatisfy(\.isASCII) }
         // Both: ICU's checks, and Search's own list of scripts that can't
         // pass for Latin. ICU's alone let through IPA small capitals (ɢ, ʙ),
         // Cherokee and whole Cyrillic or Greek words; opening those is a
         // separate decision.
         guard !labels.isEmpty,
-              labels.allSatisfy({ scriptsAllowed(String($0)) && safe(String($0), using: api) }) else { return nil }
+              labels.allSatisfy({ scriptsAllowed(String($0)) && safe(String($0), using: api, checker: checker) }) else { return nil }
         return unicode
     }
 
@@ -95,20 +116,21 @@ enum InternationalDomain {
     /// read the same, whatever scripts their letters are from. Nil when it
     /// can't tell.
     static func skeleton(_ words: String) -> String? {
-        guard let api = SpoofAPI.system, words.utf8.count < 1024 else { return nil }
+        guard words.utf8.count < 1024, let api = SpoofAPI.system, let checker = api.makeChecker() else { return nil }
+        defer { api.close(checker) }
         var status = U_ZERO_ERROR
         var buffer = [CChar](repeating: 0, count: 8192)
         let length = words.withCString { source in
             buffer.withUnsafeMutableBufferPointer { output in
-                api.skeleton(api.checker, 0, source, Int32(words.utf8.count), output.baseAddress, Int32(output.count), &status)
+                api.skeleton(checker, 0, source, Int32(words.utf8.count), output.baseAddress, Int32(output.count), &status)
             }
         }
         guard status.rawValue <= 0, length > 0, length < buffer.count else { return nil }
         return decode(buffer, count: length)
     }
 
-    private static func convert(_ name: String, toASCII: Bool) -> String? {
-        guard let converter, name.utf8.count < 1024 else { return nil }
+    private static func convert(_ name: String, toASCII: Bool, with converter: OpaquePointer) -> String? {
+        guard name.utf8.count < 1024 else { return nil }
         var status = U_ZERO_ERROR
         var info = UIDNAInfo()
         info.size = Int16(MemoryLayout<UIDNAInfo>.size)
@@ -129,30 +151,36 @@ enum InternationalDomain {
 
     // macOS ships ICU's spoof checker but omits uspoof.h from its SDK. Look
     // up the stable ICU C entry points, keeping a fallback if they are absent.
-    private struct SpoofAPI {
+    private struct SpoofAPI: Sendable {
+        typealias Close = @convention(c) (OpaquePointer) -> Void
         typealias Open = @convention(c) (UnsafeMutablePointer<UErrorCode>) -> OpaquePointer?
         typealias Check = @convention(c) (OpaquePointer, UnsafePointer<CChar>, Int32, UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<UErrorCode>) -> Int32
         typealias Skeleton = @convention(c) (OpaquePointer, UInt32, UnsafePointer<CChar>, Int32, UnsafeMutablePointer<CChar>?, Int32, UnsafeMutablePointer<UErrorCode>) -> Int32
 
-        let checker: OpaquePointer
+        let open: Open
+        let close: Close
         let check: Check
         let skeleton: Skeleton
+
+        func makeChecker() -> OpaquePointer? {
+            var status = U_ZERO_ERROR
+            guard let checker = open(&status) else { return nil }
+            guard status.rawValue <= 0 else { close(checker); return nil }
+            return checker
+        }
 
         static let system: SpoofAPI? = {
             guard let library = dlopen("/usr/lib/libicucore.A.dylib", RTLD_LAZY | RTLD_LOCAL) else { return nil }
             guard let open = dlsym(library, "uspoof_open"),
+                  let close = dlsym(library, "uspoof_close"),
                   let check = dlsym(library, "uspoof_checkUTF8"),
                   let skeleton = dlsym(library, "uspoof_getSkeletonUTF8") else {
                 dlclose(library)
                 return nil
             }
-            var status = U_ZERO_ERROR
-            guard let checker = unsafeBitCast(open, to: Open.self)(&status), status.rawValue <= 0 else {
-                dlclose(library)
-                return nil
-            }
-            // The checker and the library stay available while Search runs.
-            return SpoofAPI(checker: checker, check: unsafeBitCast(check, to: Check.self),
+            // Only the immutable function table lives with the library.
+            return SpoofAPI(open: unsafeBitCast(open, to: Open.self), close: unsafeBitCast(close, to: Close.self),
+                            check: unsafeBitCast(check, to: Check.self),
                             skeleton: unsafeBitCast(skeleton, to: Skeleton.self))
         }()
     }
@@ -160,7 +188,7 @@ enum InternationalDomain {
     private static let lookalikeLetters: Set<UInt32> = [0xF0, 0xFE, 0x131, 0x138, 0x13F, 0x140, 0x149, 0x17F]
     private static let strokes: Set<UInt32> = [0x1175, 0x30FC, 0x30CE, 0x4E00, 0x4E28, 0x4E36, 0x30FD, 0x30FE]
 
-    private static func safe(_ label: String, using api: SpoofAPI) -> Bool {
+    private static func safe(_ label: String, using api: SpoofAPI, checker: OpaquePointer) -> Bool {
         let scalars = label.unicodeScalars
         if scalars.contains(where: { lookalikeLetters.contains($0.value) }) { return false }
         // The script checks permit Japanese with Latin. Keep Search's
@@ -172,10 +200,10 @@ enum InternationalDomain {
         return label.withCString { source in
             // A fresh ICU checker uses the Highly Restrictive profile and
             // checks for invisible characters and mixed numbering systems.
-            guard api.check(api.checker, source, inputLength, nil, &status) == 0, status.rawValue <= 0 else { return false }
+            guard api.check(checker, source, inputLength, nil, &status) == 0, status.rawValue <= 0 else { return false }
             var buffer = [CChar](repeating: 0, count: 1024)
             let length = buffer.withUnsafeMutableBufferPointer { output in
-                api.skeleton(api.checker, 0, source, inputLength, output.baseAddress, Int32(output.count), &status)
+                api.skeleton(checker, 0, source, inputLength, output.baseAddress, Int32(output.count), &status)
             }
             guard status.rawValue <= 0, length > 0, length < buffer.count else { return false }
             // A dot under an otherwise ASCII look-alike can disappear at

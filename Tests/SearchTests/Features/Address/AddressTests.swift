@@ -78,6 +78,24 @@ final class AddressTests: XCTestCase {
                        home.absoluteString)
     }
 
+    func testIDNAAndLookalikeChecksRemainIndependentAcrossWorkers() async throws {
+        try XCTSkipUnless(InternationalDomain.canCheckDisplay)
+        let names = ["한글.com", "bücher.de", "例え.テスト"]
+        await withTaskGroup(of: Bool.self) { jobs in
+            for index in 0..<48 {
+                jobs.addTask {
+                    let name = names[index % names.count]
+                    guard let ascii = InternationalDomain.ascii(name),
+                          let lookalike = InternationalDomain.ascii("ɢoogle.com") else { return false }
+                    return InternationalDomain.displayed(ascii) == name
+                        && InternationalDomain.displayed(lookalike) == nil
+                        && InternationalDomain.skeleton("Search") != nil
+                }
+            }
+            for await valid in jobs { XCTAssertTrue(valid) }
+        }
+    }
+
     func testInternationalAddressDisplaysWithoutChangingTheDestination() throws {
         try XCTSkipUnless(InternationalDomain.canCheckDisplay)
         let host = Hosts.ascii("例え.jp")

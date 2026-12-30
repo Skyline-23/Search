@@ -12,7 +12,7 @@ enum PublicSuffix {
         return unsafeBitCast(symbol, to: (@convention(c) (CFString) -> Bool).self)
     }()
 
-    static let test: ((String) -> Bool)? = lookup.map { check in { check($0 as CFString) } }
+    static let test: (@Sendable (String) -> Bool)? = lookup.map { check in { @Sendable in check($0 as CFString) } }
 
     static func domain(_ host: String) -> String {
         Registrable.domain(of: host, isSuffix: test)
