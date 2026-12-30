@@ -37,6 +37,10 @@ private struct PreferenceApprovals: PreferencePermissions {
     }
 }
 
+extension ProfileDirectory: ProfileCounting {
+    var several: Bool { profiles.several }
+}
+
 /// Connect the settings model to the effects owned by the running app.
 /// Resolve services only when a setting uses them. The first window may
 /// still be starting and reading its preferences here.
@@ -48,27 +52,12 @@ extension PreferenceEnvironment {
                          motion: motion,
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
                          permissions: approvals,
-                         downloads: { downloads($0, under: folder) },
-                         darkAppearance: { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua },
-                         multipleProfiles: { directory.profiles.several },
-                         canKeepCards: { Store.testing || KeychainShelf.usable },
-                         entitledToPasskeys: { Preferences.entitledToPasskeys },
-                         spellingCorrection: { NSSpellChecker.isAutomaticSpellingCorrectionEnabled },
-                         inlinePredictions: { Preferences.macPredicts })
+                         system: MacPreferenceSystem(root: folder, testing: Store.testing),
+                         profiles: directory)
         input.delivery = input.effects.sink { [weak windows] effect in
             apply(effect, agents: agents, windows: windows)
         }
         return input
-    }
-
-    private static func downloads(_ path: String?, under root: URL) -> URL {
-        if Store.testing {
-            let folder = root.appendingPathComponent("Downloads", isDirectory: true)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            return folder
-        }
-        return path.map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
 
     private static func apply(_ effect: Effect, agents: AgentAccess, windows: Browsers?) {

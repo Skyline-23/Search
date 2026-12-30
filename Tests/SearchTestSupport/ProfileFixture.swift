@@ -157,6 +157,21 @@ final class TestPermissions: PreferencePermissions {
     }
 }
 
+extension Profiles: ProfileCounting {}
+
+struct TestPreferenceSystem: PreferenceSystem {
+    let root: URL
+    var darkAppearance = false
+    var canKeepCards = true
+    var entitledToPasskeys = false
+    var spellingCorrection = false
+    var inlinePredictions = true
+
+    func downloads(_ saved: String?) -> URL {
+        root.appendingPathComponent("Downloads", isDirectory: true)
+    }
+}
+
 extension PreferenceEnvironment {
     /// No changes to AppKit, the Keychain or a running application's pages.
     static var isolated: Self { isolated(in: TestWorld.home) }
@@ -165,10 +180,7 @@ extension PreferenceEnvironment {
         Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
              motion: Motion.Fixed(reduceMotion: false, conservePower: false),
              testing: testing, ranBefore: false, permissions: TestPermissions(),
-             downloads: { _ in folder.appendingPathComponent("Downloads", isDirectory: true) },
-             darkAppearance: { false }, multipleProfiles: { profiles?.several ?? false }, canKeepCards: { true },
-             entitledToPasskeys: { false },
-             spellingCorrection: { false }, inlinePredictions: { true })
+             system: TestPreferenceSystem(root: folder), profiles: profiles)
     }
 }
 

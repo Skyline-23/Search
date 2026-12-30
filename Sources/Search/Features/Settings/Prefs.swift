@@ -470,7 +470,7 @@ final class Preferences: ObservableObject {
     }
     /// View › Toggle Dark Mode: from what is on screen now to the other, so
     /// one press changes it whichever of the three it is set to.
-    func toggleLook() { look = look.opposite(darkNow: environment.darkAppearance()) }
+    func toggleLook() { look = look.opposite(darkNow: environment.system.darkAppearance) }
     /// The painted wall behind the blank tab (see HomeTheme). Off unless chosen.
     @Published var homeTheme: HomeTheme {
         didSet { store.set(homeTheme.rawValue, forKey: "home.theme") }
@@ -1047,7 +1047,7 @@ final class Preferences: ObservableObject {
     /// Top still puts it there too (#2080).
     @Published var newTabRowOnTop: Bool { didSet { store.set(newTabRowOnTop, forKey: "column.newTab.top") } }
     /// The profile's badge is drawn: several profiles, and not hidden.
-    var multipleProfiles: Bool { environment.multipleProfiles() }
+    var multipleProfiles: Bool { environment.profiles?.several ?? false }
     var showsProfileDoor: Bool { multipleProfiles && !hidesProfileDoor }
     /// Tabs you haven't pinned, named or grouped close once left alone this
     /// long, as in Arc. Never unless asked for.
@@ -1482,7 +1482,7 @@ final class Preferences: ObservableObject {
             store.set(fillsContacts, forKey: "contacts.fill")
         }
     }
-    var canKeepCards: Bool { environment.canKeepCards() }
+    var canKeepCards: Bool { environment.system.canKeepCards }
 
     /// Cards and addresses saved in Search, under a checkout's boxes
     /// (Cards.swift, #2013). Off unless turned on.
@@ -2670,7 +2670,7 @@ final class Preferences: ObservableObject {
         // person's. "passkeys.for" is the kind of build the switch was last
         // set under; before it there was only "passkeys.entitled", which a
         // build that couldn't wrote on its first run as well.
-        let entitled = environment.entitledToPasskeys()
+        let entitled = environment.system.entitledToPasskeys
         passkeysPossible = entitled
         let settledFor = store.object(forKey: "passkeys.for") as? Bool
             ?? (entitled && store.bool(forKey: "passkeys.entitled") ? true : nil)
@@ -2687,7 +2687,7 @@ final class Preferences: ObservableObject {
         // A test run downloads into its own folder: ~/Downloads would have
         // macOS stop it to ask for access, with a dialog on the screen of
         // whoever is working beside it.
-        downloads = environment.downloads(store.string(forKey: "downloads"))
+        downloads = environment.system.downloads(store.string(forKey: "downloads"))
         asksWhereToSave = store.bool(forKey: "downloads.ask")
         remembersDownloadFolder = store.bool(forKey: "downloads.rememberFolder")
         warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
@@ -2871,7 +2871,7 @@ final class Preferences: ObservableObject {
         // always there.
         store.removeObject(forKey: "inspector")
         let corrects = store.object(forKey: "autocorrect") as? Bool
-            ?? environment.spellingCorrection()
+            ?? environment.system.spellingCorrection
         autocorrect = corrects
         // Before the first web view exists: WebKit reads these once.
         environment.effects.send(.initialAutocorrect(corrects))
@@ -2880,7 +2880,7 @@ final class Preferences: ObservableObject {
         // only a choice made here is written into Search's defaults, so the
         // Mac's keeps counting until then.
         let chosePredictions = store.object(forKey: "inlinePredictions") as? Bool
-        inlinePredictions = chosePredictions ?? environment.inlinePredictions()
+        inlinePredictions = chosePredictions ?? environment.system.inlinePredictions
         environment.effects.send(.predictions(chosePredictions))
         environment.effects.send(.substitutions)
         pageZoom = store.object(forKey: "pageZoom") as? Double ?? 1

@@ -9,6 +9,23 @@ protocol PreferencePermissions {
     func authorize(_ permission: PreferenceEnvironment.Permission, _ on: Bool)
 }
 
+@MainActor
+protocol PreferenceSystem {
+    func downloads(_ saved: String?) -> URL
+    var darkAppearance: Bool { get }
+    var canKeepCards: Bool { get }
+    var entitledToPasskeys: Bool { get }
+    var spellingCorrection: Bool { get }
+    var inlinePredictions: Bool { get }
+}
+
+/// The profile list loads on first access. Reading the other settings must
+/// not open it, and the answer can change after launch.
+@MainActor
+protocol ProfileCounting {
+    var several: Bool { get }
+}
+
 /// Inputs that cannot be read from the preference domain. Checking an
 /// existing approval and recording an explicit user choice are distinct
 /// operations. A reload of the appearance keys can do neither.
@@ -24,13 +41,9 @@ struct PreferenceEnvironment {
     /// from other applications in the same process.
     var readsEarlierChoices = true
     var permissions: any PreferencePermissions
-    var downloads: (String?) -> URL
-    var darkAppearance: () -> Bool
-    var multipleProfiles: () -> Bool
-    var canKeepCards: () -> Bool
-    var entitledToPasskeys: () -> Bool
-    var spellingCorrection: () -> Bool
-    var inlinePredictions: () -> Bool
+    var system: any PreferenceSystem
+    let profiles: (any ProfileCounting)?
+
     /// An owner observes only the events from its own preferences.
     /// Delivery stays synchronous so the effect follows the stored change.
     let effects = PassthroughSubject<Effect, Never>()

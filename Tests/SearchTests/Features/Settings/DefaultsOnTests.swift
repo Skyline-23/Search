@@ -173,7 +173,7 @@ final class DefaultsOnTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: webKitDomain) }
         func reload(followsSystem: Bool) -> Preferences {
             var environment = PreferenceEnvironment.isolated
-            environment.inlinePredictions = { followsSystem }
+            environment.system = TestPreferenceSystem(root: TestWorld.home, inlinePredictions: followsSystem)
             environment.delivery = environment.effects.sink { effect in
                 if case .predictions(let value) = effect {
                     Preferences.tellWebKit(inlinePredictions: value, in: defaults)
