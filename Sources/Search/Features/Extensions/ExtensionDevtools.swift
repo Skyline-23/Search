@@ -361,16 +361,14 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { close() }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { close() }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let frame = navigationAction.targetFrame, let url = navigationAction.request.url,
-              !navigationAction.shouldPerformDownload else { return decisionHandler(.cancel) }
+              !navigationAction.shouldPerformDownload else { return .cancel }
         if !frame.isMainFrame {
-            decisionHandler(url.scheme == page.scheme && url.host == page.host || url.absoluteString == "about:blank" ? .allow : .cancel)
-            return
+            return url.scheme == page.scheme && url.host == page.host || url.absoluteString == "about:blank" ? .allow : .cancel
         }
         let allowed = phase == .probing ? probe : page
-        decisionHandler(url.scheme == allowed.scheme && url.host == allowed.host && url.path == allowed.path ? .allow : .cancel)
+        return url.scheme == allowed.scheme && url.host == allowed.host && url.path == allowed.path ? .allow : .cancel
     }
 }
 

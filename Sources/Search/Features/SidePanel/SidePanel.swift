@@ -835,13 +835,12 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// still check each frame's address and run in their usual content world.
     private var pageScripts: [WKUserScript] = []
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-        guard navigationResponse.canShowMIMEType else { return decisionHandler(.cancel) }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard navigationResponse.canShowMIMEType else { return .cancel }
         if navigationResponse.isForMainFrame {
             updateScripts(in: webView, for: navigationResponse.response.url)
         }
-        decisionHandler(.allow)
+        return .allow
     }
 
     private func updateScripts(in web: WKWebView, for url: URL?) {
@@ -867,12 +866,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     private var crashes = CrashCount()
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 preferences: WKWebpagePreferences,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
-        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel, preferences) }
-        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow, preferences) }
+                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        if navigationAction.shouldPerformDownload { return (.cancel, preferences) }
+        guard navigationAction.targetFrame?.isMainFrame == true else { return (.allow, preferences) }
         let url = navigationAction.request.url
-        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel, preferences) }
+        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return (.cancel, preferences) }
         refreshStyleOnCommit = navigationAction.navigationType == .backForward
         prepareStyle(for: url, in: webView)
         // The blocker on or off for where it is going, a site paused in
@@ -885,7 +883,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         // (#2666). A store that keeps nothing always has it, as private tabs.
         PrivacySignal.apply(to: preferences, on: browser?.prefs.sendsPrivacySignal ?? true,
                             shy: !webView.configuration.websiteDataStore.isPersistent)
-        decisionHandler(.allow, preferences)
+        return (.allow, preferences)
     }
 
     /// A link to a new window: a tab, after a click in the panel.
@@ -898,10 +896,9 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     /// No camera, no microphone.
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
-        decisionHandler(.deny)
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        return .deny
     }
 
     /// No screen sharing: answered here, as no (0), so WebKit never shows
@@ -964,13 +961,9 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// response arrives: the page is told what the site would tell it, and
     /// shows what it shows without that frame (PanelFrameFallback). Every
     /// other answer is WebKit's default.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-        if !navigationResponse.isForMainFrame,
-           let script = PanelFrameFallback.script(for: navigationResponse.response.url, hosts: fallbackHosts) {
-            webView.evaluateJavaScript(script, completionHandler: nil)
-        }
-        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        PanelFrameFallback.notifyParent(of: navigationResponse, in: webView, hosts: fallbackHosts)
+        return navigationResponse.canShowMIMEType ? .allow : .cancel
     }
 
     /// The panel's page never came up (a missing file, a page WebKit
@@ -1090,6 +1083,13 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
 /// starts, before it has shown anything. Drop this once WebKit sends a
 /// frame in an extension's page its site's Lax cookies.
 enum PanelFrameFallback {
+    /// Enqueue the message now. Waiting for the parent frame to evaluate
+    /// JavaScript would hold up the navigation it is being notified about.
+    @MainActor static func notifyParent(of response: WKNavigationResponse, in webView: WKWebView, hosts: [String]) {
+        guard !response.isForMainFrame, let source = script(for: response.response.url, hosts: hosts) else { return }
+        webView.evaluateJavaScript(source, completionHandler: nil)
+    }
+
     /// claude.ai's hosts, as Claude's panel accepts its messages from them.
     static let claudeHosts = ["claude.ai", "preview.claude.ai"]
 

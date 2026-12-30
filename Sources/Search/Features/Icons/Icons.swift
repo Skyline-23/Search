@@ -1148,10 +1148,9 @@ final class SVGIcons: NSObject, WKNavigationDelegate {
 
     // MARK: - WKNavigationDelegate
 
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         // Only the empty page it starts on; never a site.
-        decisionHandler(action.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+        return action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

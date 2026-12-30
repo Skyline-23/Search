@@ -190,26 +190,23 @@ final class ExtensionAuth {
             reply.resume(with: result)
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             let main = action.targetFrame?.isMainFrame ?? true
-            if main, answer(action.request.url) { return decisionHandler(.cancel) }
+            if main, answer(action.request.url) { return .cancel }
             if Self.chromiumapp(action.request.url) {
-                decisionHandler(.cancel)
                 if main { end(.failure(Quiet.failure("Authorization page could not be loaded."))) }
-                return
+                return .cancel
             }
             let scheme = action.request.url?.scheme?.lowercased() ?? ""
             let fine = main ? ["http", "https"] : ["http", "https", "about", "data", "blob"]
             guard !action.shouldPerformDownload, action.targetFrame != nil, fine.contains(scheme) else {
-                return decisionHandler(.cancel)
+                return .cancel
             }
-            decisionHandler(.allow)
+            return .allow
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
-                     decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-            decisionHandler(response.canShowMIMEType ? .allow : .cancel)
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+            return response.canShowMIMEType ? .allow : .cancel
         }
 
         func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
@@ -223,12 +220,11 @@ final class ExtensionAuth {
         // A site asking who you are, or holding out a client certificate,
         // gets no answer here: that is interaction. Only the certificate
         // check goes on as usual (and fails the load if it fails).
-        func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
-                     completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
             if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
-                completionHandler(.performDefaultHandling, nil)
+                return (.performDefaultHandling, nil)
             } else {
-                completionHandler(.rejectProtectionSpace, nil)
+                return (.rejectProtectionSpace, nil)
             }
         }
 
@@ -238,29 +234,26 @@ final class ExtensionAuth {
                      for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
-            completionHandler()
-        }
+                     initiatedByFrame frame: WKFrameInfo) async {}
 
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
-            completionHandler(false)
+                     initiatedByFrame frame: WKFrameInfo) async -> Bool {
+            return false
         }
 
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (String?) -> Void) {
-            completionHandler(nil)
+                     initiatedByFrame frame: WKFrameInfo) async -> String? {
+            return nil
         }
 
         func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
-            completionHandler(nil)
+                     initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+            return nil
         }
 
-        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                     initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
-            decisionHandler(.deny)
+        func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                     initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+            return .deny
         }
 
         @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)

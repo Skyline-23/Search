@@ -288,17 +288,15 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // it liked, with the extension's configuration. Its frames may go
     // anywhere; reading sites in them is what it is for. Nothing is saved
     // from it: no one asked for a file from a page no one sees.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
-        guard navigationAction.targetFrame?.isMainFrame != false else { return decisionHandler(.allow) }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if navigationAction.shouldPerformDownload { return .cancel }
+        guard navigationAction.targetFrame?.isMainFrame != false else { return .allow }
         let to = navigationAction.request.url
-        decisionHandler(to?.scheme == url.scheme && to?.host == url.host ? .allow : .cancel)
+        return to?.scheme == url.scheme && to?.host == url.host ? .allow : .cancel
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        return navigationResponse.canShowMIMEType ? .allow : .cancel
     }
 
     // Only its first page failing ends it: once it is there, a later
