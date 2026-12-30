@@ -424,6 +424,20 @@ final class ContactFillTests: WindowTestCase {
         XCTAssertNil(Tab.origin(of: URL(string: "about:blank")))
     }
 
+    func testEditingTheSourceContactCannotChangePendingOffers() async {
+        let snapshot = await Task.detached {
+            let contact = CNMutableContact()
+            contact.givenName = "Ada"
+            contact.emailAddresses = [CNLabeledValue(label: nil, value: "ada@example.test" as NSString)]
+            let card = MeCard.snapshot(contact)
+            contact.givenName = "Eve"
+            contact.emailAddresses = []
+            return card
+        }.value
+        XCTAssertEqual(snapshot.offers(for: "email").first?.title, "ada@example.test")
+        XCTAssertEqual(snapshot.offers(for: "given-name").first?.title, "Ada")
+    }
+
     func testTheRowsFollowTheBox() {
         let card = CNMutableContact()
         card.givenName = "Ada"

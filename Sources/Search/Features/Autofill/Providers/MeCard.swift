@@ -17,7 +17,7 @@ import Combine
 final class MeCard {
     /// One row under a box: one of your addresses, emails or phone numbers,
     /// with the rest of the card beside it.
-    struct Offer: Identifiable, Equatable {
+    struct Offer: Identifiable, Equatable, Sendable {
         let id: String
         /// What goes into the box the caret is in.
         let title: String
@@ -27,10 +27,9 @@ final class MeCard {
         let fields: [String: String]
     }
 
-    private let store = CNContactStore()
     /// Your card as last read, read off the main thread: Contacts answers
     /// from another process, and a list under a box can't wait on it.
-    private var card: CNContact?
+    private var card: Card?
     private var read = false
     private var reading: Task<Bool, Never>?
     private var watch: AnyCancellable?
@@ -65,7 +64,7 @@ final class MeCard {
     /// macOS's question, the first time; the answer it gave, after.
     func ask() async -> Bool {
         if Self.allowed { return true }
-        return (try? await store.requestAccess(for: .contacts)) ?? false
+        return (try? await CNContactStore().requestAccess(for: .contacts)) ?? false
     }
 
     /// Reads your card again; whether there is one to fill in from.
@@ -75,9 +74,11 @@ final class MeCard {
         let task = Task<Bool, Never> {
             defer { reading = nil }
             guard Self.allowed else { card = nil; read = true; return false }
-            card = await Task.detached(priority: .userInitiated) {
-                try? CNContactStore().unifiedMeContactWithKeys(toFetch: MeCard.keys())
+            let snapshot = await Task.detached(priority: .userInitiated) { () -> Card? in
+                guard let card = try? CNContactStore().unifiedMeContactWithKeys(toFetch: MeCard.keys()) else { return nil }
+                return Self.snapshot(card)
             }.value
+            card = Self.allowed ? snapshot : nil
             read = true
             return card != nil
         }
@@ -96,7 +97,7 @@ final class MeCard {
     func offers(for kind: String) -> [Offer] {
         guard Self.allowed else { return [] }
         if !read { Task { await reload() } }
-        return card.map { Self.offers(from: $0, for: kind) } ?? []
+        return card?.offers(for: kind) ?? []
     }
 
 
@@ -104,6 +105,57 @@ final class MeCard {
     /// box, per email under an email's, per number under a phone's; under
     /// a name's, one per address. Four at most.
     nonisolated static func offers(from card: CNContact, for kind: String) -> [Offer] {
+        snapshot(card).offers(for: kind)
+    }
+
+    /// A value snapshot of the fields the form can accept. Contacts
+    /// objects, formatting and phone parsing stay on the reader's worker.
+    struct Card: Sendable {
+        struct Row: Sendable {
+            let id: String
+            let fields: [String: String]
+            let label: String?
+            let line: String?
+        }
+
+        let name: String
+        let emails: [Row]
+        let phones: [Row]
+        let places: [Row]
+        let fallback: Row?
+
+        func offers(for kind: String) -> [Offer] {
+            let rows: [Row]
+            switch kind {
+            case "email": rows = emails
+            case "tel", "tel-national": rows = phones
+            default:
+                let address = kind.hasPrefix("address-") || ["street-address", "postal-code", "country", "country-name"].contains(kind)
+                if !address, let fallback { rows = [fallback] } else { rows = places }
+            }
+            var results: [Offer] = []
+            for row in rows {
+                let all = row.fields
+                let shown = kind == "country" ? all["country-name"] : kind == "street-address"
+                    ? all["street-address"]?.replacingOccurrences(of: "\n", with: ", ") : all[kind]
+                guard let title = shown, !title.isEmpty else { continue }
+                let detail: [String?]
+                switch kind {
+                case "email", "tel", "tel-national": detail = [name, row.label]
+                case "address-line1", "street-address": detail = [row.label, name]
+                case let k where k.hasPrefix("address-") || ["postal-code", "country", "country-name"].contains(k):
+                    detail = [row.label, row.line]
+                default: detail = row.line == nil ? [all["email"], all["tel"]] : [row.line, row.label]
+                }
+                let rest = detail.compactMap { $0 }.filter { !$0.isEmpty && $0 != title }
+                results.append(Offer(id: row.id, title: title, detail: rest.isEmpty ? "Your card" : rest.joined(separator: " · "), fields: all))
+                if results.count == 4 { break }
+            }
+            return results
+        }
+    }
+
+    nonisolated static func snapshot(_ card: CNContact) -> Card {
         let name = CNContactFormatter.string(from: card, style: .fullName)
             ?? [card.givenName, card.familyName].filter { !$0.isEmpty }.joined(separator: " ")
         let emails = card.emailAddresses.map { (label: $0.label, value: $0.value as String) }
@@ -147,43 +199,25 @@ final class MeCard {
             [place.street.components(separatedBy: .newlines).first ?? "", place.city]
                 .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
         }
-        func offer(_ id: String, _ all: [String: String], detail: [String?]) -> Offer? {
-            // What the box itself takes; a country's box shows its name.
-            let shown = kind == "country" ? all["country-name"] : kind == "street-address"
-                ? all["street-address"]?.replacingOccurrences(of: "\n", with: ", ") : all[kind]
-            guard let title = shown, !title.isEmpty else { return nil }
-            let rest = detail.compactMap { $0 }.filter { !$0.isEmpty && $0 != title }
-            return Offer(id: id, title: title, detail: rest.isEmpty ? "Your card" : rest.joined(separator: " · "), fields: all)
-        }
 
         let email = emails.first?.value
         let phone = phones.first?.value
         let place = places.first?.value
-        var out: [Offer?] = []
-        switch kind {
-        case "email":
-            for (i, e) in emails.enumerated() {
-                out.append(offer("email\(i)", fields(email: e.value, phone: phone, place: place), detail: [name, label(e.label)]))
-            }
-        case "tel", "tel-national":
-            for (i, p) in phones.enumerated() {
-                out.append(offer("tel\(i)", fields(email: email, phone: p.value, place: place), detail: [name, label(p.label)]))
-            }
-        case let k where k.hasPrefix("address-") || ["street-address", "postal-code", "country", "country-name"].contains(k):
-            for (i, p) in places.enumerated() {
-                out.append(offer("place\(i)", fields(email: email, phone: phone, place: p.value),
-                                 detail: [label(p.label), k == "address-line1" || k == "street-address" ? name : oneLine(p.value)]))
-            }
-        default:
-            // A name or a company: with each address, or with none.
-            if places.isEmpty {
-                out.append(offer("card", fields(email: email, phone: phone, place: nil), detail: [email, phone]))
-            }
-            for (i, p) in places.enumerated() {
-                out.append(offer("place\(i)", fields(email: email, phone: phone, place: p.value),
-                                 detail: [oneLine(p.value), label(p.label)]))
-            }
+        let emailRows = emails.enumerated().map { i, e in
+            Card.Row(id: "email\(i)", fields: fields(email: e.value, phone: phone, place: place),
+                     label: label(e.label), line: nil)
         }
-        return Array(out.compactMap { $0 }.prefix(4))
+        let phoneRows = phones.enumerated().map { i, p in
+            Card.Row(id: "tel\(i)", fields: fields(email: email, phone: p.value, place: place),
+                     label: label(p.label), line: nil)
+        }
+        let addressRows = places.enumerated().map { i, p in
+            Card.Row(id: "place\(i)", fields: fields(email: email, phone: phone, place: p.value),
+                     label: label(p.label), line: oneLine(p.value))
+        }
+        let fallback = places.isEmpty
+            ? Card.Row(id: "card", fields: fields(email: email, phone: phone, place: nil), label: nil, line: nil)
+            : nil
+        return Card(name: name, emails: emailRows, phones: phoneRows, places: addressRows, fallback: fallback)
     }
 }
