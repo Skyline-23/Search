@@ -1,4 +1,5 @@
 import BookmarkFormat
+import CloudRecords
 import Foundation
 import TransientPreferences
 import XCTest

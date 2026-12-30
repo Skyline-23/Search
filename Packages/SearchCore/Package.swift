@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "BookmarkFormat", targets: ["BookmarkFormat"]),
+        .library(name: "CloudRecords", targets: ["CloudRecords"]),
         .library(name: "MarkdownRendering", targets: ["MarkdownRendering"]),
         .library(name: "URLRules", targets: ["URLRules"]),
         .library(name: "TranslationRules", targets: ["TranslationRules"]),
@@ -20,6 +21,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "BookmarkFormat"),
+        .target(name: "CloudRecords", dependencies: ["BookmarkFormat", "SyncModels"]),
         .target(name: "MarkdownRendering"),
         .target(name: "URLRules"),
         .target(name: "TranslationRules"),
@@ -32,6 +34,7 @@ let package = Package(
         .target(name: "SyncModels"),
         .target(name: "AutofillRules", dependencies: ["URLRules"]),
         .testTarget(name: "BookmarkFormatTests", dependencies: ["BookmarkFormat"]),
+        .testTarget(name: "CloudRecordsTests", dependencies: ["CloudRecords", "BookmarkFormat", "SyncModels"]),
         .testTarget(name: "MarkdownRenderingTests", dependencies: ["MarkdownRendering"]),
         .testTarget(name: "TranslationRulesTests", dependencies: ["TranslationRules"]),
         .testTarget(name: "ContentRulesTests", dependencies: ["ContentRules"]),

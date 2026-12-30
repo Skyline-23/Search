@@ -6,6 +6,7 @@ import XCTest
 import AppKit
 import CloudKit
 import TransientPreferences
+import CloudRecords
 @testable import Search
 
 /// Sync with iCloud (ICloudSync.swift), against SYNC.md in Search-iOS: the
@@ -809,29 +810,6 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(mac.marks, theirs + [ours])
     }
 
-    /// The same site or folder twice in a tree is not a tree that can't be
-    /// read; a folder there twice holds what both did.
-    func testTheSameBookmarkTwiceIsOne() throws {
-        let one = sites(1...3), folder = Bookmark.folder("Folder", [one[0]])
-        var again = folder
-        again.children = [one[1]]
-        let nested = Bookmark.folder("Outer", [again])
-        let state = try BookmarkSync.read(["bookmarks": json([folder, one[2], nested, one[2]])])
-        let merged = BookmarkSync.merge(base: [], local: [], remote: state, preferLocal: false)
-        XCTAssertEqual(merged.count, 3)
-        XCTAssertEqual(merged[0].children, [one[0], one[1]])
-    }
-
-    func testWhatCountsAsAListThatDidntRead() {
-        let mine = sites(1...10)
-        XCTAssertTrue(BookmarkSync.wiped(mine, in: []))
-        XCTAssertTrue(BookmarkSync.wiped(mine, in: Array(mine.prefix(5))))
-        XCTAssertFalse(BookmarkSync.wiped(mine, in: Array(mine.prefix(6))))
-        XCTAssertFalse(BookmarkSync.wiped(Array(mine.prefix(3)), in: [mine[0]]), "two are deletions")
-        XCTAssertFalse(BookmarkSync.wiped([], in: mine))
-        XCTAssertFalse(BookmarkSync.wiped(mine, in: [.folder("All", mine)]), "moved, not gone")
-    }
-
     /// The Mac's own list didn't read at launch: put back from the copy kept
     /// with the sync, never sent up as deletions. One deleted just before
     /// quitting stays deleted.
@@ -931,18 +909,6 @@ final class ICloudSyncTests: XCTestCase {
         }
         XCTAssertEqual(ends[0], ends[1])
         XCTAssertEqual(BookmarkSync.distinct(ends[0]), ends[0])
-    }
-
-    func testLateBookmarkAcknowledgementAndRestartKeepLocalAddition() throws {
-        let a = Bookmark(title: "A", url: "https://a.test")
-        let b = Bookmark(title: "B", url: "https://b.test")
-        let c = Bookmark(title: "C", url: "https://c.test")
-        var state = BookmarkSync(agreed: ["bookmarks": json([a])])
-        state = try JSONDecoder().decode(BookmarkSync.self, from: json(state))
-        let edit = BookmarkSync.Change(key: "bookmarks", data: json([a, c]), at: .now)
-        let result = try state.receive([edit], local: [a, b], localDate: .distantPast)
-        XCTAssertEqual(result, [a, c, b])
-        XCTAssertEqual(try BookmarkSync.read(state.agreed), [a, c])
     }
 
     func testNoEcho() async {

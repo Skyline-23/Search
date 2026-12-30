@@ -1,3 +1,4 @@
+import CloudRecords
 import Foundation
 import XCTest
 @testable import Search

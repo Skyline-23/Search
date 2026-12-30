@@ -99,6 +99,13 @@ class SwiftSuitesTests(unittest.TestCase):
             self.assertEqual(self.plan.select([Path(f"Sources/{module}/Example.swift")]),
                              {"DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests", "SearchWebTests"})
 
+    def test_cloud_records_reach_sync_and_restore_without_loading_webkit_for_pure_tests(self):
+        chosen = self.plan.select([CORE / "Sources/CloudRecords/BookmarkSync.swift"])
+        self.assertTrue({"CloudRecordsTests", "SearchSyncTests", "SearchSettingsTests", "SearchWindowTests"} <= chosen)
+        self.assertLess(chosen, self.plan.all)
+        self.assertEqual(self.plan.select([CORE / "Tests/CloudRecordsTests/BookmarkRecordTests.swift"]),
+                         {"CloudRecordsTests"})
+
     def test_saved_bookmark_formats_reach_home_tiles_as_well_as_the_library(self):
         chosen = self.plan.select([CORE / "Sources/BookmarkFormat/BookmarkNode.swift"])
         self.assertTrue({"SearchLayoutTests", "SearchLibraryTests"} <= chosen)

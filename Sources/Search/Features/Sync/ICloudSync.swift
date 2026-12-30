@@ -5,6 +5,7 @@ import CloudKit
 import Combine
 import CryptoKit
 import IOKit
+import CloudRecords
 
 // Sync with iCloud: the same open tabs, pins, spaces, bookmarks and a few
 // settings on this Mac, Search on the iPhone, and other Macs, through the
@@ -205,7 +206,7 @@ enum ICloudMerge {
     static let known: [Shape: Set<String>] = [
         .pins: ["id", "letter", "home", "title", "name", "listed", "folder", "pair"],
         .folders: ["id", "name", "parent", "feed", "color"],
-        .bookmarks: ["id", "title", "url", "children"],
+        .bookmarks: BookmarkPublication.fields,
         .spaces: ["id", "name", "colour", "icon", "sharesSignIns", "downloads", "profile", "gradient", "strength"],
         .settings: ["engine", "custom", "suggest", "look"],
     ]

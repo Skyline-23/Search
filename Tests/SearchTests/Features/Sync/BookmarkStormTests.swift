@@ -4,6 +4,7 @@ import BookmarkFormat
 import Foundation
 import XCTest
 import TransientPreferences
+import CloudRecords
 @testable import Search
 
 /// Bookmarks between several devices through one stand-in for iCloud, in
