@@ -298,7 +298,7 @@ final class FullScreenEscape {
         }
         let tab = page.surface.owner(of: page)
         immersion = tab?.immersion.sink { [weak self] on in
-            MainActor.assumeIsolated { if !on { self?.disarm() } }
+            if !on { self?.disarm() }
         }
     }
 

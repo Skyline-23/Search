@@ -3743,7 +3743,7 @@ private final class HiddenPage: NSObject, WKNavigationDelegate {
             loaded = done
             web.loadHTMLString("<!doctype html>", baseURL: base)
             DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
-                MainActor.assumeIsolated { self?.finish(false) }
+                self?.finish(false)
             }
         }
     }

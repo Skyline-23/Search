@@ -399,7 +399,7 @@ final class DeveloperExtensionPanels {
         self.browser = browser
         self.theme = theme
         watch = browser.extensionOwner.$contexts.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.reconcile() }
+            self?.reconcile()
         }
         let notices = [WKWebExtensionContext.permissionMatchPatternsWereGrantedNotification,
                        WKWebExtensionContext.permissionMatchPatternsWereDeniedNotification,
@@ -407,7 +407,7 @@ final class DeveloperExtensionPanels {
                        WKWebExtensionContext.deniedPermissionMatchPatternsWereRemovedNotification]
         permissionWatch = Publishers.MergeMany(notices.map { NotificationCenter.default.publisher(for: $0) })
             .receive(on: DispatchQueue.main).sink { [weak self] _ in
-                MainActor.assumeIsolated { self?.reconcile() }
+                self?.reconcile()
             }
         reconcile()
     }

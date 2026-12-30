@@ -62,7 +62,7 @@ extension Browser {
             still.disablesAnimations = true
             withTransaction(still) { self.leavingOnGlass = on }
         }
-        if delay <= 0 { set() } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { set() } } }
+        if delay <= 0 { set() } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { set() } }
     }
 
     /// Whether the window should be marked opaque to the window server.
@@ -336,10 +336,8 @@ final class GlassPanes: NSView {
         }
         let ticket = settleTicket
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.calm) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, ticket == self.settleTicket else { return }
-                self.cut()
-            }
+            guard let self, ticket == self.settleTicket else { return }
+            self.cut()
         }
     }
 

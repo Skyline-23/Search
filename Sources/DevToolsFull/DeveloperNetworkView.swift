@@ -360,12 +360,10 @@ private struct DeveloperNetworkPanel: View {
             guard let data, let url = URL(dataRepresentation: data, relativeTo: nil),
                   let contents = try? Data(contentsOf: url) else { return }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    do {
-                        try tools.importHAR(contents)
-                    } catch {
-                        tools.message = "This file isn’t a HAR log: " + error.localizedDescription
-                    }
+                do {
+                    try tools.importHAR(contents)
+                } catch {
+                    tools.message = "This file isn’t a HAR log: " + error.localizedDescription
                 }
             }
         }
