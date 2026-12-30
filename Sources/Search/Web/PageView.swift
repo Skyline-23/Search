@@ -755,6 +755,7 @@ final class PageView: WKWebView, @MainActor NSTextContent {
     private var canSwipeBack: Bool { canGoBack || canLeave || canStopForBack }
 
     private var pulls = 0
+    private var swipeAnswer: AnyCancellable?
     /// Armed and held there: in a moment the disc becomes the list of pages
     /// that way, and moving the fingers up or down picks one (as in Dia).
     private var holding: DispatchWorkItem?
@@ -904,6 +905,7 @@ final class PageView: WKWebView, @MainActor NSTextContent {
             // A disc still on its way out belongs to the last gesture. It is
             // already invisible; it is only taken off the stage so the next
             // one arrives fresh rather than fading back in.
+            swipeAnswer = nil
             pulls += 1
             if going {
                 going = false
@@ -1186,7 +1188,8 @@ final class PageView: WKWebView, @MainActor NSTextContent {
         let zoom = pageZoom > 0 ? pageZoom : 1
         let fallback = CGPoint(x: bounds.midX / zoom, y: bounds.midY / zoom)
         let checkPoint = answered && !needsEdgeCheck ? nil : (swipePoint ?? fallback)
-        heard(check: checkPoint, deltaX: back ? -1 : 1, refuseOnTimeout: free == nil) { [weak self] taken in
+        let answer = heard(check: checkPoint, deltaX: back ? -1 : 1, refuseOnTimeout: free == nil)
+        swipeAnswer = answer.sink { [weak self] taken in
             guard let self, pulls == gesture else { return }
             // The load can finish while the page answers. Once committed,
             // use ordinary Back. Never stop a replacement or step past a
@@ -1227,16 +1230,13 @@ final class PageView: WKWebView, @MainActor NSTextContent {
         if commitSwipeInNewTab(modifiers: modifiers) {
             // Opened in a new tab; keep this tab where it is.
         } else if stops != nil, items.indices.contains(picked) {
-            let item = items[picked]
-            afterTheBounce { [weak self] in self?.go(to: item) }
+            afterTheBounce(.item(items[picked]))
         } else if back && canStopForBack {
             if !inNewTab { stopLoading() }
         } else if leaves {
             if !inNewTab { leaveSoon() }
-        } else if back {
-            afterTheBounce { [weak self] in self?.goBack() }
         } else {
-            afterTheBounce { [weak self] in self?.goForward() }
+            afterTheBounce(back ? .back : .forward)
         }
         pulls += 1
         let mine = pulls
@@ -1282,14 +1282,7 @@ final class PageView: WKWebView, @MainActor NSTextContent {
     /// sent: its answers come back in order, ahead of this one. A page that
     /// can't answer — a PDF, a page that failed — or that is stuck for a
     /// second is not waited on longer.
-    private func heard(check point: CGPoint?, deltaX: Double, refuseOnTimeout: Bool, _ then: @escaping (Bool) -> Void) {
-        final class Once { var done = false }
-        let once = Once()
-        let finish = { (taken: Bool) in
-            guard !once.done else { return }
-            once.done = true
-            then(taken)
-        }
+    private func heard(check point: CGPoint?, deltaX: Double, refuseOnTimeout: Bool) -> AnyPublisher<Bool, Never> {
         // A commit destroys the outgoing document's timers. While a new
         // page is pending, ask the visible page now and give its wheel
         // replies the same 80 ms here, where the wait survives the commit.
@@ -1301,17 +1294,29 @@ final class PageView: WKWebView, @MainActor NSTextContent {
             "y": Double(point?.y ?? 0),
             "dx": deltaX,
         ]
-        callAsyncJavaScript(Swipe.heard, arguments: args, in: nil, in: Web.world) { result in
-            let taken = (try? result.get()) as? Bool ?? false
-            MainActor.assumeIsolated {
-                if waitInApp {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { finish(taken) }
-                } else {
-                    finish(taken)
-                }
+        let reply = Future<Bool, Never> { answer in
+            self.callAsyncJavaScript(Swipe.heard, arguments: args, in: nil, in: Web.world) { result in
+                answer(.success((try? result.get()) as? Bool ?? false))
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(refuseOnTimeout) }
+        let wheel = waitInApp
+            ? reply.delay(for: .milliseconds(80), scheduler: DispatchQueue.main).eraseToAnyPublisher()
+            : reply.eraseToAnyPublisher()
+        return wheel.timeout(.seconds(1), scheduler: DispatchQueue.main)
+            .replaceEmpty(with: refuseOnTimeout)
+            .eraseToAnyPublisher()
+    }
+
+    private enum HistoryStep {
+        case back, forward, item(WKBackForwardListItem)
+
+        @MainActor func apply(to page: PageView) {
+            switch self {
+            case .back: page.goBack()
+            case .forward: page.goForward()
+            case .item(let item): page.go(to: item)
+            }
+        }
     }
 
     /// Pinched in, the sides still bounce (Swipe.calm), and a swipe back
@@ -1325,13 +1330,13 @@ final class PageView: WKWebView, @MainActor NSTextContent {
     /// stretch let go of takes about a quarter of a second, and a beat
     /// more; never longer than a second. At its own size nothing bounces,
     /// and it goes at once.
-    private func afterTheBounce(_ step: @escaping () -> Void, waited: Int = 0, inside: Bool = false) {
-        guard magnification > 1, waited < 20 else { step(); return }
+    private func afterTheBounce(_ step: HistoryStep, waited: Int = 0, inside: Bool = false) {
+        guard magnification > 1, waited < 20 else { step.apply(to: self); return }
         evaluateJavaScript(PageView.inside, in: nil, in: .defaultClient) { [weak self] result in
             guard let self else { return }
             // A page that can't answer is not held up.
             let now = (try? result.get()) as? Bool ?? true
-            if now, inside { step(); return }
+            if now, inside { step.apply(to: self); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                 self?.afterTheBounce(step, waited: waited + 1, inside: now)
             }
