@@ -104,7 +104,7 @@ final class Passkeys: NSObject {
         if let (key, waiting) = conditional.first(where: { $0.value.token == token }) {
             conditional[key] = nil
             waiting.answer.resolve(Passkeys.failure("AbortError", "The operation was aborted."))
-            Passkeys.changed(waiting.web)
+            changed(waiting.web)
             return
         }
         if token == self.token { controller?.cancel() } else { withdrawn = token }
@@ -139,11 +139,12 @@ final class Passkeys: NSObject {
     /// One per page, by its view.
     private var conditional: [ObjectIdentifier: Waiting] = [:]
 
-    /// Said when what a page is offered changes, with its view.
-    static let offeredChanged = Notification.Name("search.passkeys.offered")
+    /// Only windows using this coordinator should receive these page events.
+    private let changes = PassthroughSubject<WKWebView, Never>()
+    var offerChanges: AnyPublisher<WKWebView, Never> { changes.eraseToAnyPublisher() }
 
-    private static func changed(_ web: WKWebView?) {
-        NotificationCenter.default.post(name: offeredChanged, object: web)
+    private func changed(_ web: WKWebView?) {
+        if let web { changes.send(web) }
     }
 
     /// The passkeys to offer under the fields of this page, and the site
@@ -208,7 +209,7 @@ final class Passkeys: NSObject {
         waiting.offered = offered
         conditional[key] = waiting
         Passkeys.log.notice("\(offered.count, privacy: .public) offered under the field for \(waiting.rp, privacy: .private)")
-        Passkeys.changed(waiting.web)
+        changed(waiting.web)
     }
 
     /// One of the passkeys under the field, picked: the Mac's sheet for it
@@ -221,7 +222,7 @@ final class Passkeys: NSObject {
               Store.testing || (NSApp.isActive && web.window?.isKeyWindow == true)
         else { return }
         conditional[key] = nil
-        Passkeys.changed(web)
+        changed(web)
         activity.record(["kind": "get", "rp": waiting.rp, "origin": waiting.origin, "requests": 1, "conditional": true])
         Passkeys.log.notice("picked under the field for \(waiting.rp, privacy: .private)")
         if Store.testing {
@@ -361,7 +362,7 @@ final class Passkeys: NSObject {
         // the field is over, as in any browser.
         if let web = caller.web, caller.mainFrame, let waiting = conditional.removeValue(forKey: ObjectIdentifier(web)) {
             waiting.answer.resolve(Passkeys.failure("NotAllowedError", "A newer request took its place."))
-            Passkeys.changed(web)
+            changed(web)
         }
 
         var requests: [ASAuthorizationRequest]

@@ -44,6 +44,8 @@ final class SignInServicesTests: XCTestCase {
     }
 
     private final class Keys: PasskeyHandling {
+        let changes = PassthroughSubject<WKWebView, Never>()
+        var offerChanges: AnyPublisher<WKWebView, Never> { changes.eraseToAnyPublisher() }
         let permission = PasskeyPermission(source: nil)
         let activity = PasskeyActivity()
         var offers: [Passkeys.Offered] = []
@@ -235,6 +237,25 @@ final class SignInServicesTests: XCTestCase {
         pending.send(true)
         pending.send(true)
         XCTAssertEqual(accounts.reads, ["ann"])
+    }
+
+    func testOnlyThisCoordinatorCanRefreshTheFocusedFieldsPasskeys() throws {
+        let a = Keys(), b = Keys()
+        let first = window(Accounts(), "ann", keys: a)
+        let second = window(Accounts(), "bob", keys: b)
+        defer { first.closeAll(); second.closeAll() }
+        let page = try show(first, buildWebView: true)
+        let other = try show(second, buildWebView: true)
+        let id = Data([3, 4])
+        a.offers = [.init(id: id, name: "ann", provider: "Test")]
+        b.changes.send(page.web)
+        a.changes.send(other.web)
+        XCTAssertEqual(first.suggesting?.passkeys.count, 0)
+        a.changes.send(page.web)
+        XCTAssertEqual(first.suggesting?.passkeys.map(\.id), [id])
+        XCTAssertEqual(second.suggesting?.passkeys.count, 0)
+        XCTAssertTrue(a.signed.isEmpty)
+        XCTAssertTrue(b.signed.isEmpty)
     }
 
     func testPasskeyChoiceUsesTheCoordinatorThatOfferedIt() throws {

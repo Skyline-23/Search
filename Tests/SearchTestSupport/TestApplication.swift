@@ -221,6 +221,7 @@ private struct EmptyCertificates: ClientCertificateSource {
 
 @MainActor
 private final class TestPasskeys: PasskeyHandling {
+    let offerChanges = Empty<WKWebView, Never>().eraseToAnyPublisher()
     let permission = PasskeyPermission(source: nil)
     let activity = PasskeyActivity()
     func perform(_ body: [String: Any], from caller: Passkeys.Caller) -> AnyPublisher<[String: Any], Never> {

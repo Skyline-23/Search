@@ -102,9 +102,9 @@ extension Browser {
 
         // A page's passkeys for under its field, arriving while the caret
         // is already there, or going with the page's request.
-        NotificationCenter.default.publisher(for: Passkeys.offeredChanged)
-            .sink { [weak self] note in
-                guard let self, let web = note.object as? WKWebView, let field = credentials.field, let tab = tab(for: web),
+        signIn.passkeys.offerChanges
+            .sink { [weak self] web in
+                guard let self, let field = credentials.field, let tab = tab(for: web),
                       tab.id == field.tab
                 else { return }
                 credentials.looked = nil

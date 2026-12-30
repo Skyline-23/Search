@@ -26,6 +26,7 @@ protocol PasswordAccess {
 @MainActor
 protocol PasskeyHandling: AnyObject {
     var permission: PasskeyPermission { get }
+    var offerChanges: AnyPublisher<WKWebView, Never> { get }
     var activity: PasskeyActivity { get }
     func perform(_ body: [String: Any], from caller: Passkeys.Caller) -> AnyPublisher<[String: Any], Never>
     func cancel(token: String?)
