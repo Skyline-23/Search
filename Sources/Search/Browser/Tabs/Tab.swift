@@ -833,7 +833,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// browsed in, and ⌘W with Pins go back home left the host in its
     /// place, the row saying 127.0.0.1 or mail.google.com (idea 937).
     var pinTitle: String?
-    /// For a pin, one every space shows (see Pins.shared). Set when the row
+    /// For a pin, one every space shows (see the profile’s pin library). Set when the row
     /// is built; pins.json, not the session, says which pins these are.
     var everywhere = false
     /// For a pin, the site a link from it was just peeked at, and when: the

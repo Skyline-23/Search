@@ -246,7 +246,7 @@ class WindowSlot: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Whether a slot makes its browser's live view as it is made. Not the
-    /// scene's on macOS 14: SwiftUI makes SceneSlot.shared while it builds
+    /// scene's on macOS 14: SwiftUI asks for the scene slot while building
     /// the App's scenes (the Window's content, the menus' `browser`), before
     /// NSApplication is up, and an NSHostingView made in the middle of that
     /// left SwiftUI 14 with no subgraph to add the scene's next attribute

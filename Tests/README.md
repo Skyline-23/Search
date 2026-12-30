@@ -9,10 +9,13 @@ python3 Tests/run-ci-tests.py --changed --plan
 python3 Tests/run-ci-tests.py --changed "$(git merge-base HEAD main)"
 # Exercise one or more products by name.
 python3 Tests/run-ci-tests.py --suite HistorySearchTests SearchAddressTests
-# Check selection rules and run both packages, including every download journey.
+# Check composition boundaries, selection rules and both packages.
+python3 -B Tests/test_composition.py
 python3 -B Tests/test_swift_suites.py
 python3 Tests/run-ci-tests.py
 ```
+
+The composition checks inspect both SwiftPM manifests and first-party Swift sources, including standalone helpers. They catch common global lookups and concurrency opt-outs. The compiler and the independent application tests check actual isolation. The separate pasteboard guard is a command-line tool, outside the XCTest fixtures.
 
 A change in a [SearchCore](../Packages/SearchCore/Package.swift) library selects its tests, dependent libraries and their app adapters. A test-only change selects its own target. Inside the Search module, SwiftPM cannot see individual feature dependencies. For local changes [the selector](swift_suites.py) includes known integration suites. Changes to window composition, shared tab code, manifests or unrecognized paths run the complete plan. CI should always use the last command without a filter.
 

@@ -6,7 +6,7 @@ import Foundation
 // MacSide, so pins, folders and rows go where they really go) over this
 // engine instead of CloudKit: a record saved is a file in the shared
 // folder, a fetch reads the files another probe wrote. CloudKit is never
-// reached, nothing is signed in, and the real ICloudSync.shared stays off.
+// reached, nothing is signed in, and the application’s cloud service stays off.
 // Test runs only: the bench refuses it anywhere else.
 
 @MainActor

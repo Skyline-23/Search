@@ -7853,7 +7853,7 @@ final class Bench {
             // What ⇧⌘T would bring back, as its menu item says it.
             "reopenTitle": browser.reopenTitle,
             "ghosts": browser.ghosts.count,
-            // The pins every space shows (Pins.shared), and which cookie
+            // The pins every space shows (the profile’s pin library), and which cookie
             // store each pin's tab signs in with.
             "everywhere": browser.tabs.filter { $0.pin != nil && $0.everywhere }.map { Bench.short($0) },
             "pinStores": Dictionary(uniqueKeysWithValues: browser.tabs.filter { $0.pin != nil }

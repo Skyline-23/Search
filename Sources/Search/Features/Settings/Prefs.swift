@@ -2255,7 +2255,7 @@ final class Preferences: ObservableObject {
     /// Whether the pinned rows are drawn in their folders.
     var showsPinFolders: Bool { pinFolders && showsPinRows }
     /// Pins every space shows above its own, as Arc's favourites sit above
-    /// every space (see Pins.shared).
+    /// every space (see the profile’s pin library).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
     /// adds a command, so there is no switch. Still a property, for the
     /// code that asks and the tests that turn it off; never written.

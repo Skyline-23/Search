@@ -2,7 +2,7 @@ import Combine
 import XCTest
 @testable import Search
 
-/// Pins every space shows (Pins.shared): moving a pin in and out of them,
+/// Pins every space shows (the profile’s pin library): moving a pin in and out of them,
 /// a row's order, and pins.json with and without them. In memory only.
 final class SharedPinsTests: WindowTestCase {
     override class func setUp() {
