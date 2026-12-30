@@ -99,14 +99,14 @@ enum SyncSettings {
         })
     }
 
-    private static func coded<T: Codable & Equatable>(_ key: String, _ path: ReferenceWritableKeyPath<Preferences, T>) -> Setting {
+    @MainActor private static func coded<T: Codable & Equatable>(_ key: String, _ path: ReferenceWritableKeyPath<Preferences, T>) -> Setting {
         Setting(key: key, read: { SyncMerge.text($0[keyPath: path]) }, write: { prefs, text in
             guard let value = SyncMerge.value(T.self, text), prefs[keyPath: path] != value else { return }
             prefs[keyPath: path] = value
         })
     }
 
-    private static func raw<T: RawRepresentable & Equatable>(_ key: String, _ path: ReferenceWritableKeyPath<Preferences, T>) -> Setting
+    @MainActor private static func raw<T: RawRepresentable & Equatable>(_ key: String, _ path: ReferenceWritableKeyPath<Preferences, T>) -> Setting
         where T.RawValue: Codable {
         Setting(key: key, read: { SyncMerge.text($0[keyPath: path].rawValue) }, write: { prefs, text in
             guard let raw = SyncMerge.value(T.RawValue.self, text), let value = T(rawValue: raw),

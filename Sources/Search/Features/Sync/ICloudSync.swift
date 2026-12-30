@@ -433,7 +433,7 @@ enum ICloudMerge {
 
 /// CloudKit, or a stand-in for it in the tests.
 @MainActor
-protocol ICloudEngine: AnyObject {
+protocol ICloudEngine: AnyObject, Sendable {
     func save(_ keys: [String])
     func delete(_ keys: [String])
     /// Everything new in iCloud: arrives through ICloudSync.arrived.
