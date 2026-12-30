@@ -1083,7 +1083,16 @@ final class SourceTextView: NSTextView {
     var canSetBreakpoints = false
     var actions: SourceEditorActions?
     var language = SourceLanguage.plain
-    weak var document: SourceDocument?
+    weak var document: SourceDocument? {
+        didSet {
+            if document == nil || oldValue !== document {
+                menuSelection = nil
+                commands = nil
+            }
+        }
+    }
+    private var commands: SourceMenu?
+    private var menuSelection: AnyCancellable?
     var askQuickOpen: ((String) -> Void)?
     weak var gutter: SourceGutterView?
 
@@ -1696,55 +1705,54 @@ final class SourceTextView: NSTextView {
         if !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             menu.addItem(.separator())
             // Chrome's pair, with its keys: ⌃⇧A and ⌃⇧E.
-            menu.addItem(item("Add selected text to watches") { [weak self] in self?.actions?.addWatch(selection) })
-            menu.addItem(item("Evaluate selected text in console") { [weak self] in self?.actions?.evaluate(selection) })
+            menu.addItem(item("Add selected text to watches", .watch(selection)))
+            menu.addItem(item("Evaluate selected text in console", .evaluate(selection)))
         }
         if let actions, actions.run != nil {
             menu.addItem(.separator())
-            menu.addItem(item("Run") { [weak self] in guard let self else { return }; actions.run?(self.string) })
+            menu.addItem(item("Run", .run))
         }
         menu.addItem(.separator())
         if let actions, actions.canPrettyPrint {
-            menu.addItem(item(actions.isPretty ? "Show original" : "Pretty print") { actions.togglePretty() })
+            menu.addItem(item(actions.isPretty ? "Show original" : "Pretty print", .pretty))
         }
-        menu.addItem(item("Go to line…") { [weak self] in self?.askQuickOpen?(":") })
-        menu.addItem(item("Go to symbol…") { [weak self] in self?.askQuickOpen?("@") })
-        menu.addItem(item("Find…") { [weak self] in self?.perform(.showFindInterface) })
+        menu.addItem(item("Go to line…", .quickOpen(":")))
+        menu.addItem(item("Go to symbol…", .quickOpen("@")))
+        menu.addItem(item("Find…", .find))
         if let url = actions?.url, !url.isEmpty, !url.hasPrefix("snippet:") {
             menu.addItem(.separator())
-            if let reveal = actions?.revealInSidebar {
-                menu.addItem(item("Reveal in sidebar", reveal))
+            if actions?.revealInSidebar != nil {
+                menu.addItem(item("Reveal in sidebar", .reveal))
             }
             if let address = URL(string: url), address.scheme?.hasPrefix("http") == true {
-                menu.addItem(item("Open in new tab") { [weak client = actions?.client] in client?.openURL(address) })
+                menu.addItem(item("Open in new tab", .open(address)))
             }
-            menu.addItem(item("Copy link address") { [clipboard = actions?.clipboard] in clipboard?.copy(url) })
-            menu.addItem(item("Copy file name") { [clipboard = actions?.clipboard] in clipboard?.copy(SourceTree.fileName(url)) })
-            menu.addItem(item("Save as…") { [weak self] in self?.saveAs(name: SourceTree.fileName(url)) })
-            if let override = actions?.overrideContent {
-                menu.addItem(item("Override content", override))
+            menu.addItem(item("Copy link address", .copy(url)))
+            menu.addItem(item("Copy file name", .copy(SourceTree.fileName(url))))
+            menu.addItem(item("Save as…", .saveAs(SourceTree.fileName(url))))
+            if actions?.overrideContent != nil {
+                menu.addItem(item("Override content", .overrideContent))
             }
-            if let save = actions?.save {
-                menu.addItem(item("Save", save))
+            if actions?.save != nil {
+                menu.addItem(item("Save", .save))
             }
             if let actions, actions.sourceMap != nil || actions.ignoreState != nil {
                 menu.addItem(.separator())
             }
             if let destination = actions?.sourceMap {
-                menu.addItem(item("Add source map…") { [weak self] in self?.askSourceMapURL(destination) })
+                menu.addItem(item("Add source map…", .map(destination)))
             }
             if let actions, let state = actions.ignoreState {
                 switch state {
                 case .listed:
-                    menu.addItem(item("Remove from ignore list") { actions.setIgnored(false) })
+                    menu.addItem(item("Remove from ignore list", .ignore(false)))
                 case .byRule:
                     // A rule or a source map's ignore list, kept in Settings.
-                    let removal = item("Remove from ignore list") {}
-                    removal.action = nil
+                    let removal = NSMenuItem(title: "Remove from ignore list", action: nil, keyEquivalent: "")
                     removal.toolTip = "A rule in Settings › Ignore list ignores this script."
                     menu.addItem(removal)
                 case .notIgnored:
-                    menu.addItem(item("Add script to ignore list") { actions.setIgnored(true) })
+                    menu.addItem(item("Add script to ignore list", .ignore(true)))
                 }
             }
         }
@@ -1782,34 +1790,28 @@ final class SourceTextView: NSTextView {
     func addBreakpointItems(to menu: NSMenu, line: Int) {
         guard let actions else { return }
         if actions.paused {
-            menu.addItem(item("Continue to here") { actions.continueToHere(line) })
+            menu.addItem(item("Continue to here", .resume(line)))
             menu.addItem(.separator())
         }
         let existing = actions.breakpointsAt(line)
         if let first = existing.first {
             let ids = existing.map(\.id)
             let several = existing.count > 1
-            menu.addItem(item(several ? "Remove all breakpoints in line" : "Remove breakpoint") {
-                actions.removeBreakpoints(ids)
-            })
+            menu.addItem(item(several ? "Remove all breakpoints in line" : "Remove breakpoint", .remove(ids)))
             let kind = first.kind == .regular ? DeveloperDebugger.Breakpoint.Kind.conditional : first.kind
-            menu.addItem(item(first.kind == .logpoint ? "Edit logpoint…" : "Edit breakpoint…") { [weak self] in
-                self?.editBreakpoint(line: line, kind: kind)
-            })
+            menu.addItem(item(first.kind == .logpoint ? "Edit logpoint…" : "Edit breakpoint…", .edit(line, kind)))
             if existing.contains(where: \.enabled) {
-                menu.addItem(item(several ? "Disable all breakpoints in line" : "Disable breakpoint") {
-                    actions.setBreakpointsEnabled(ids, false)
-                })
+                menu.addItem(item(several ? "Disable all breakpoints in line" : "Disable breakpoint",
+                                  .enable(ids, false)))
             } else {
-                menu.addItem(item(several ? "Enable all breakpoints in line" : "Enable breakpoint") {
-                    actions.setBreakpointsEnabled(ids, true)
-                })
+                menu.addItem(item(several ? "Enable all breakpoints in line" : "Enable breakpoint",
+                                  .enable(ids, true)))
             }
         } else {
-            menu.addItem(item("Add breakpoint") { actions.toggleBreakpoint(line) })
-            menu.addItem(item("Add conditional breakpoint…") { [weak self] in self?.editBreakpoint(line: line, kind: .conditional) })
-            menu.addItem(item("Add logpoint…") { [weak self] in self?.editBreakpoint(line: line, kind: .logpoint) })
-            menu.addItem(item("Never pause here") { actions.setBreakpoint(line, "false", nil) })
+            menu.addItem(item("Add breakpoint", .toggle(line)))
+            menu.addItem(item("Add conditional breakpoint…", .edit(line, .conditional)))
+            menu.addItem(item("Add logpoint…", .edit(line, .logpoint)))
+            menu.addItem(item("Never pause here", .neverPause(line)))
         }
         menu.addItem(.separator())
     }
@@ -1868,11 +1870,38 @@ final class SourceTextView: NSTextView {
         }
     }
 
-    fileprivate func item(_ title: String, _ perform: @escaping () -> Void) -> NSMenuItem {
-        let item = SourceMenuItem(title: title, action: #selector(SourceMenuItem.fire), keyEquivalent: "")
-        item.handler = perform
-        item.target = item
-        return item
+    func item(_ title: String, _ command: SourceMenu.Command) -> NSMenuItem {
+        if let commands { return commands.item(title, command) }
+        let menu = SourceMenu()
+        commands = menu
+        menuSelection = menu.selected.sink { [weak self] in self?.choose($0) }
+        return menu.item(title, command)
+    }
+
+    private func choose(_ command: SourceMenu.Command) {
+        switch command {
+        case .watch(let text): actions?.addWatch(text)
+        case .evaluate(let text): actions?.evaluate(text)
+        case .run: actions?.run?(string)
+        case .pretty: actions?.togglePretty()
+        case .quickOpen(let prefix): askQuickOpen?(prefix)
+        case .find: perform(.showFindInterface)
+        case .reveal: actions?.revealInSidebar?()
+        case .open(let url): actions?.client?.openURL(url)
+        case .copy(let text): actions?.clipboard.copy(text)
+        case .saveAs(let name): saveAs(name: name)
+        case .save: actions?.save?()
+        case .overrideContent: actions?.overrideContent?()
+        case .map(let destination): askSourceMapURL(destination)
+        case .ignore(let ignored): actions?.setIgnored(ignored)
+        case .resume(let line): actions?.continueToHere(line)
+        case .remove(let ids): actions?.removeBreakpoints(ids)
+        case .enable(let ids, let value): actions?.setBreakpointsEnabled(ids, value)
+        case .edit(let line, let kind): editBreakpoint(line: line, kind: kind)
+        case .toggle(let line): actions?.toggleBreakpoint(line)
+        case .neverPause(let line): actions?.setBreakpoint(line, "false", nil)
+        case .clearProfile: actions?.clearLineProfile()
+        }
     }
 
     // MARK: Keys
@@ -2059,12 +2088,6 @@ enum DeveloperSourceKeys {
         }
         return true
     }
-}
-
-/// A menu item that runs a closure.
-final class SourceMenuItem: NSMenuItem {
-    var handler: (() -> Void)?
-    @objc func fire() { handler?() }
 }
 
 // MARK: Gutter
@@ -2294,8 +2317,8 @@ final class SourceGutterView: NSRulerView {
         if textView.canSetBreakpoints, let hit = visibleLines().last(where: { $0.1 <= point.y }) {
             textView.addBreakpointItems(to: menu, line: hit.0)
         }
-        if !textView.profileLines.isEmpty, let actions = textView.actions {
-            menu.addItem(textView.item("Clear line-level profile data", actions.clearLineProfile))
+        if !textView.profileLines.isEmpty, textView.actions != nil {
+            menu.addItem(textView.item("Clear line-level profile data", .clearProfile))
         }
         if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
         return menu.items.isEmpty ? nil : menu
