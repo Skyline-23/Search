@@ -147,7 +147,10 @@ def main():
     access = make("Panel Access", ["http://localhost/*"])
     without = make("Panel Without", [])
     try:
-        sv.setup(sidebar=True); sv.launch()
+        # Compare the extension and ordinary page with prevention on.
+        # The default since November 2026 keeps cross-site sign-ins instead.
+        sv.setup(sidebar=True, **{"sites.keep": False})
+        sv.launch()
         # Signed in on the site, in a tab, as Drice was on claude.ai.
         sv.cmd({"do": "open", "url": f"{SITE}/login"}); time.sleep(1.2)
 

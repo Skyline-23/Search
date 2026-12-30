@@ -64,7 +64,9 @@ def waited(within=8):
 
 
 def opened(name):
-    sv.setup(); sv.launch()
+    # The observations database is maintained only with prevention on.
+    sv.setup(**{"sites.keep": False})
+    sv.launch()
     id = sv.cmd({"do": "split", "action": "open", "url": f"{SITE}/{name}"})["resultID"]
     time.sleep(3)
     return id

@@ -122,10 +122,11 @@ def stop(how):
 ONLY = [m for m in os.environ.get("COOKIES_ONLY", "").split(",") if m]
 
 
-def case(t, mark, after, how="quit", **prefs):
+def case(t, mark, after, how="quit", *, keep=False):
     if ONLY and (mark not in ONLY or STORE): return
     tag = f"{STORE}{mark}: "
-    sv.setup(**prefs)
+    # Both modes are intentional. The app now defaults to keeping sign-ins.
+    sv.setup(**{"sites.keep": keep})
     if STORE: forget_copy_store()
     sv.launch()
     id = sv.cmd({"do": "open", "url": f"http://127.0.0.1:{PORT}/set?{mark}"})["id"]
@@ -141,8 +142,11 @@ def case(t, mark, after, how="quit", **prefs):
     t.ok(tag + "after relaunch, the script's cookie is sent", f"js={mark}" in got.get("sent", ""), got)
     t.ok(tag + "after relaunch, local storage is there", got.get("ls") == mark, got)
     framed = check("localhost")
-    if prefs.get("sites.keep"):
+    if keep:
         t.ok(tag + "after relaunch, the framed site's cookie is sent", f"consentlax={mark}" in framed.get("sent", ""), framed)
+    else:
+        # A missing check page is a failure too. It must report an empty header.
+        t.ok(tag + "prevention on: the frame left no cookies after relaunch", framed.get("sent") == "", framed)
     print(f"  ..   {tag}framed site sees {framed.get('sent')!r}")
 
 
@@ -168,8 +172,8 @@ def main():
             case(t, "term", 0, "term")
             case(t, "kill", 0, "kill")
             case(t, "killslow", 10, "kill")
-            case(t, "fastkeep", 0, **{"sites.keep": True})
-            case(t, "slowkeep", 10, **{"sites.keep": True})
+            case(t, "fastkeep", 0, keep=True)
+            case(t, "slowkeep", 10, keep=True)
             sv.finish()
     finally:
         t.done(); sv.finish(); forget_copy()
