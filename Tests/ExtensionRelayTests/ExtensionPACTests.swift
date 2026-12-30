@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Search
+@testable import ExtensionRelay
 
 /// A PAC script as Search runs it (ExtensionPAC.swift): apart from Search,
 /// with the helpers PAC expects, and stopped by the clock.

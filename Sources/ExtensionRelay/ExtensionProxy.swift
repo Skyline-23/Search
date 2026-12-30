@@ -121,7 +121,7 @@ enum ProxyRoute: Equatable {
 /// What an extension set with chrome.proxy.settings.set, read once when it
 /// is set. Nil for "system" (Search's own settings apply) and for a value
 /// that can't be followed.
-struct ExtensionProxyRules: Sendable {
+package struct ExtensionProxyRules: Sendable {
     enum Kind {
         case direct
         case fixed(single: ProxyRoute?, http: ProxyRoute?, https: ProxyRoute?, fallback: ProxyRoute?, bypass: [String])
@@ -140,7 +140,7 @@ struct ExtensionProxyRules: Sendable {
 
     /// Throws for a value Search can't act on, so the extension hears so at
     /// once instead of believing it is in control; nil for "system".
-    static func read(_ value: Any?) throws -> ExtensionProxyRules? {
+    package static func read(_ value: Any?) throws -> ExtensionProxyRules? {
         guard let value = value as? [String: Any] else { return nil }
         switch value["mode"] as? String ?? "" {
         case "system", "auto_detect":
@@ -201,7 +201,7 @@ struct ExtensionProxyRules: Sendable {
     /// kept: what read(_:) refuses is refused. fixed_servers is followed
     /// now, so a well-formed one is kept, as "system", "auto_detect" and
     /// "direct" are.
-    static func checkWhenSet(_ value: Any?) throws {
+    package static func checkWhenSet(_ value: Any?) throws {
         _ = try read(value)
     }
 
@@ -325,9 +325,14 @@ struct ExtensionProxyRules: Sendable {
 // MARK: - the relay
 
 /// A proxy's sign-in, as onAuthRequired answers one.
-struct ProxyCredentials: Equatable, Sendable {
+package struct ProxyCredentials: Equatable, Sendable {
     let username: String
     let password: String
+
+    package init(username: String, password: String) {
+        self.username = username
+        self.password = password
+    }
 
     var header: String {
         "Proxy-Authorization: Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
@@ -335,18 +340,18 @@ struct ProxyCredentials: Equatable, Sendable {
 }
 
 /// What the relay asks when a proxy wants a sign-in.
-struct ProxyChallenge: Sendable {
-    let url: String
-    let method: String
-    let proxyHost: String
-    let proxyPort: UInt16
-    let realm: String
-    let scheme: String
+package struct ProxyChallenge: Sendable {
+    package let url: String
+    package let method: String
+    package let proxyHost: String
+    package let proxyPort: UInt16
+    package let realm: String
+    package let scheme: String
     /// From a private tab: only extensions let into them may hear of it.
-    var inPrivate = false
+    package var inPrivate = false
 }
 
-protocol ProxyAuthentication: Sendable {
+package protocol ProxyAuthentication: Sendable {
     func credentials(for challenge: ProxyChallenge) async -> ProxyCredentials?
 }
 
@@ -354,7 +359,7 @@ protocol ProxyAuthentication: Sendable {
 /// the proxy. It speaks just enough HTTP to read where a connection is for
 /// — CONNECT host:port, or a plain request with its full address — then
 /// asks the rules and joins the two ends.
-final class ExtensionProxyRelay: Sendable {
+package final class ExtensionProxyRelay: Sendable {
     private let queue = DispatchQueue(label: "search.proxy-relay")
     private struct State: Sendable {
         var listener: NWListener?
@@ -386,18 +391,18 @@ final class ExtensionProxyRelay: Sendable {
     private let authentication: (any ProxyAuthentication)?
     /// What WebKit signs in to the relay with (see the top of this file):
     /// one secret for ordinary tabs, one for private tabs.
-    static let username = "search"
-    let secret = UUID().uuidString
-    let privateSecret = UUID().uuidString
+    package static let username = "search"
+    package let secret = UUID().uuidString
+    package let privateSecret = UUID().uuidString
 
     /// Whether the extension in control is let into private tabs: if not,
     /// a request signed in with the private tabs' secret is turned away.
-    var privateLetIn: Bool {
+    package var privateLetIn: Bool {
         get { state.withLock { $0.lettingPrivate } }
         set { state.withLock { $0.lettingPrivate = newValue } }
     }
 
-    init(authentication: (any ProxyAuthentication)? = nil, headTime: TimeInterval = 10,
+    package init(authentication: (any ProxyAuthentication)? = nil, headTime: TimeInterval = 10,
          mostWaiting: Int = 64, mostAtAll: Int = 512, silentFor: TimeInterval = 1) {
         self.authentication = authentication
         self.headTime = headTime
@@ -410,14 +415,14 @@ final class ExtensionProxyRelay: Sendable {
     /// and one a proxy turns down is forgotten and asked for again.
     /// Tailchrome sets its rules again each time its state changes, and
     /// its helper would otherwise be signed in to over and over.
-    var rules: ExtensionProxyRules? {
+    package var rules: ExtensionProxyRules? {
         get { state.withLock { $0.rules } }
         set { state.withLock { $0.rules = newValue } }
     }
 
     /// When another extension takes over the proxy: what the last one
     /// signed in to isn't the new one's to use.
-    func forgetSignIns() {
+    package func forgetSignIns() {
         state.withLock { $0.credentials = [:] }
     }
 
@@ -442,7 +447,7 @@ final class ExtensionProxyRelay: Sendable {
     }
 
     /// Starts listening on 127.0.0.1 and says the port once it is known.
-    @MainActor func start() -> Future<UInt16?, Never> {
+    @MainActor package func start() -> Future<UInt16?, Never> {
         Future { [weak self] promise in
             guard let self else { return promise(.success(nil)) }
             let parameters = NWParameters.tcp
@@ -478,7 +483,7 @@ final class ExtensionProxyRelay: Sendable {
         }
     }
 
-    func stop() {
+    package func stop() {
         let (listener, open) = state.withLock { state in
             defer {
                 state.listener = nil

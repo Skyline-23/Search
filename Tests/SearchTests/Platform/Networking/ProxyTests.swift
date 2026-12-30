@@ -1,6 +1,7 @@
 import Network
 import WebKit
 import XCTest
+@testable import ExtensionRelay
 @testable import Search
 
 /// The proxy's own rules, without a proxy running: what a typed setting is

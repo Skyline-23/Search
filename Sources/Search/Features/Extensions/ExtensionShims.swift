@@ -3,6 +3,7 @@ import WebKit
 import Combine
 import NaturalLanguage
 import CryptoKit
+import ExtensionRelay
 
 // The Chrome APIs WebKit doesn't have, filled in by the browser itself.
 //

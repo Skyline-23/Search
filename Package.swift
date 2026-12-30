@@ -8,7 +8,7 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     ["EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
+     ["ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
      ["EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore")]),
@@ -32,7 +32,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchApplePasswordsTests", ["Features/ApplePasswords"],
      ["EventDelivery", .product(name: "AutofillRules", package: "SearchCore"), .product(name: "URLRules", package: "SearchCore")]),
     ("SearchAgentTests", ["Features/Agents"], []),
-    ("SearchExtensionTests", ["Features/Extensions"], ["EventDelivery"]),
+    ("SearchExtensionTests", ["Features/Extensions"], ["ExtensionRelay", "EventDelivery"]),
     ("SearchDocumentTests", ["Features/Reading", "Features/Documents", "Features/Screenshots"],
      ["EventDelivery", "PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
@@ -72,6 +72,8 @@ let package = Package(
     targets: [
         .target(name: "EventDelivery"),
         .testTarget(name: "EventDeliveryTests", dependencies: ["EventDelivery"]),
+        .target(name: "ExtensionRelay", dependencies: ["EventDelivery"]),
+        .testTarget(name: "ExtensionRelayTests", dependencies: ["ExtensionRelay", "EventDelivery"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -108,6 +110,7 @@ let package = Package(
             name: "Search",
             dependencies: [
                 "EventDelivery",
+                "ExtensionRelay",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

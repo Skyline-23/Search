@@ -33,6 +33,15 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertTrue({"SearchTransferTests", "SearchSettingsTests", "SearchWindowTests"} <= chosen)
         self.assertNotEqual(chosen, self.plan.all)
 
+    def test_relay_tests_build_without_search_and_rules_still_cover_the_host(self):
+        self.assertEqual(self.plan.select([Path("Tests/ExtensionRelayTests/ExtensionPACTests.swift")]),
+                         {"ExtensionRelayTests"})
+        chosen = self.plan.select([Path("Sources/ExtensionRelay/ExtensionProxy.swift")])
+        self.assertTrue({"SearchWindowTests", "SearchExtensionTests", "ExtensionRelayTests"} <= chosen)
+        self.assertLess(chosen, self.plan.all)
+        delivery = self.plan.select([Path("Sources/EventDelivery/Once.swift")])
+        self.assertTrue(chosen | {"EventDeliveryTests"} <= delivery)
+
     def test_viewport_changes_run_capture_and_find_consumers(self):
         chosen = self.plan.select([CORE / "Sources/WebGeometry/SnapGeometry.swift"])
         # Includes the application dependents of both Find and Capture.

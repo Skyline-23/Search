@@ -205,7 +205,7 @@ The [execution phase](verification/regression.csv) took 601.08 seconds less on t
 
 ### The intermittent failure in the first parallel run
 
-The [loopback relay test](../../Tests/SearchTests/Features/Extensions/ExtensionProxyTests.swift) opened 150 connections at once. It received 148 echoes in the first parallel run and 150 in both the serial run and the full repeat. Its batch ran alone in all three runs. I also saw two failures in ten isolated fork runs.
+The [loopback relay test](../../Tests/ExtensionRelayTests/ExtensionProxyTests.swift) opened 150 connections at once. It received 148 echoes in the first parallel run and 150 in both the serial run and the full repeat. Its batch ran alone in all three runs. I also saw two failures in ten isolated fork runs.
 
 I then alternated the unmodified test in fresh processes with the order reversed in every other pair. **Both versions passed 19 of 20 runs.** Upstream received 2,998 of 3,000 echoes and the fork received 2,999. A separate diagnostic caught one upstream broken pipe while the client sent the first header. The original test discards the individual errors, so the cause of its two lost responses remains unknown.
 

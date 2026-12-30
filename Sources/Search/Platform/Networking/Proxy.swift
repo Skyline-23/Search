@@ -1,4 +1,5 @@
 import Combine
+import ExtensionRelay
 import Network
 import SwiftUI
 import WebKit
