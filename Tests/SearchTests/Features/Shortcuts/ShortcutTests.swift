@@ -129,6 +129,33 @@ final class ShortcutTests: WindowTestCase {
         XCTAssertTrue(page.singleKeys(matching: "split").isEmpty)
     }
 
+    func testResolvedActionUsesTheReceivingWindowEachTime() throws {
+        let first = isolatedWindows()
+        let second = isolatedWindows()
+        let a = first.makeWindow(record: WindowRecord())
+        let b = second.makeWindow(record: WindowRecord())
+        defer { a.closeAll(); b.closeAll() }
+        let action = try XCTUnwrap(Command.named("bookmarks.bar"))
+        a.prefs.bookmarksBar = false
+        b.prefs.bookmarksBar = false
+        action.run(a)
+        XCTAssertTrue(a.prefs.bookmarksBar)
+        XCTAssertFalse(b.prefs.bookmarksBar)
+        action.run(b)
+        XCTAssertTrue(a.prefs.bookmarksBar)
+        XCTAssertTrue(b.prefs.bookmarksBar)
+    }
+
+    func testSingleKeysAndMenusResolveToTheSameWindowActions() throws {
+        let ids = ["tabs.next", "tabs.previous", "file.closeTab", "tabs.split", "file.newTab"]
+        let actions = try ids.map { try XCTUnwrap(Command.named($0)).action }
+        XCTAssertEqual(ModernKeys.bindings.map(\.action), actions)
+        XCTAssertEqual(Command.named("spaces.1")?.action, .space(1))
+        XCTAssertEqual(Command.named("spaces.9")?.action, .space(9))
+        XCTAssertEqual(Command.named("profiles.1")?.action, .profile(1))
+        XCTAssertEqual(Command.named("profiles.9")?.action, .profile(9))
+    }
+
     func testSplitViewSingleKeyRequiresPlainV() throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         let before = browser.prefs.splitView

@@ -3,24 +3,26 @@ import AppKit
 /// The single-key page shortcuts listed in Settings when Single-key navigation is on.
 @MainActor
 enum ModernKeys {
-    struct Binding {
+    struct Binding: Sendable {
         let keys: [String]
         let title: String
-        let run: (Browser) -> Void
+        let action: ShortcutAction
 
-        init(_ keys: [String], _ title: String, _ run: @escaping (Browser) -> Void) {
+        init(_ keys: [String], _ title: String, _ action: ShortcutAction) {
             self.keys = keys
             self.title = title
-            self.run = run
+            self.action = action
         }
+
+        @MainActor func run(_ browser: Browser) { action.run(browser) }
     }
 
     static let bindings: [Binding] = [
-        Binding(["J"], "Next tab") { $0.step(1) },
-        Binding(["K"], "Previous tab") { $0.step(-1) },
-        Binding(["D"], "Close tab") { $0.closeFront() },
-        Binding(["V"], "Enter or leave Split View") { $0.splitKey() },
-        Binding(["/", "Space"], "Open search in a new tab") { $0.launch() },
+        Binding(["J"], "Next tab", .nextTab),
+        Binding(["K"], "Previous tab", .previousTab),
+        Binding(["D"], "Close tab", .closeTab),
+        Binding(["V"], "Enter or leave Split View", .splitView),
+        Binding(["/", "Space"], "Open search in a new tab", .newTab),
     ]
 
     private static let byKey = Dictionary(uniqueKeysWithValues: bindings.flatMap { binding in
