@@ -469,21 +469,20 @@ final class Bench {
             }
             let start = CACurrentMediaTime()
             var seen: [[Int]] = []
-            let look = Timer(timeInterval: 0.004, repeats: true) { _ in
+            let look = Timer.publish(every: 0.004, on: .main, in: .common).autoconnect().sink { _ in
                 let t = Int((CACurrentMediaTime() - start) * 1000)
                 web.evaluateJavaScript(probe) { value, _ in
                     let y = (value as? NSNumber)?.intValue ?? -1
                     if seen.last?[1] != y { seen.append([t, y]) }
                 }
             }
-            RunLoop.main.add(look, forMode: .common)
             for n in 0..<notches {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 + Double(n) * gap) {
                     if let e = notch() { web.scrollWheel(with: e) }
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 + Double(notches) * gap + 0.6) {
-                look.invalidate()
+                look.cancel()
                 // Steps of a notch: positions it went through before the next.
                 answer(["positions": seen, "last": seen.last?[1] ?? -1, "smooth": browser.prefs.wheelGlides])
             }
@@ -2487,23 +2486,20 @@ final class Bench {
             }
             // How much of the Home background lies behind a window's chrome.
             let home = { (b: Browser) -> Double in b.spaceMotion.washMix.now?.homeShare ?? (b.homeBehindChrome ? 1 : 0) }
-            let sampler = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in
-                MainActor.assumeIsolated {
-                    // Then the colour drawn: the space the wash is of, and
-                    // while a swipe mixes two (WashMix) the space each look
-                    // is first worn by and how far from the one to the other
-                    // (-1 for no mix).
-                    let worn = { (look: SpaceLook?) -> Double in Double(browser.spaces.firstIndex { $0.look == look } ?? -1) }
-                    let mix = browser.spaceMotion.washMix.now
-                    samples.append([CACurrentMediaTime() - began, Double(browser.spaceSwipe),
-                                    Double(index(browser.spaceID)), Double(index(browser.spaceMotion.coming)),
-                                    Double(index(browser.washSpace.id)), mix.map { worn($0.from) } ?? -1,
-                                    mix.map { worn($0.toward) } ?? -1, mix.map { Double($0.amount) } ?? -1,
-                                    drawn(browser), registry.front === browser ? 1 : 0, registry.front.map(drawn) ?? -1,
-                                    home(browser), registry.front.map(home) ?? -1])
-                }
+            let sampler = Timer.publish(every: 1.0 / 120, on: .main, in: .common).autoconnect().sink { _ in
+                // Then the colour drawn: the space the wash is of, and
+                // while a swipe mixes two (WashMix) the space each look
+                // is first worn by and how far from the one to the other
+                // (-1 for no mix).
+                let worn = { (look: SpaceLook?) -> Double in Double(browser.spaces.firstIndex { $0.look == look } ?? -1) }
+                let mix = browser.spaceMotion.washMix.now
+                samples.append([CACurrentMediaTime() - began, Double(browser.spaceSwipe),
+                                Double(index(browser.spaceID)), Double(index(browser.spaceMotion.coming)),
+                                Double(index(browser.washSpace.id)), mix.map { worn($0.from) } ?? -1,
+                                mix.map { worn($0.toward) } ?? -1, mix.map { Double($0.amount) } ?? -1,
+                                drawn(browser), registry.front === browser ? 1 : 0, registry.front.map(drawn) ?? -1,
+                                home(browser), registry.front.map(home) ?? -1])
             }
-            RunLoop.main.add(sampler, forMode: .common)
             send(128, 0, 0)
             send(1, 0, 0)
             let each = ms / 1000 / Double(steps)
@@ -2544,7 +2540,7 @@ final class Bench {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + total + (swipeAfter ?? 0)) {
-                sampler.invalidate()
+                sampler.cancel()
                 answer(["slides": browser.windows.swipes.slides.started - starts, "samples": samples, "events": taken, "making": browser.makingSpace,
                         "space": index(browser.spaceID), "width": Double(SpaceSwipe.page(browser))])
             }
@@ -8504,23 +8500,26 @@ extension Bench {
 /// Each pass of the main run loop, from waking to going back to sleep, in
 /// milliseconds: the ones that carried a pointer move ("hoversweep") apart
 /// from the rest (timers, animation, anything else).
-final class LoopClock: @unchecked Sendable {
+@MainActor
+final class LoopClock {
     private(set) var marked: [Double] = []
     private(set) var unmarked: [Double] = []
     private var woke: CFAbsoluteTime = 0
     private var carrying = false
     private var observers: [CFRunLoopObserver] = []
 
+    isolated deinit { stop() }
+
     func mark() { carrying = true }
 
     func start() {
         // First to hear the loop wake, last to hear it sleep: after Core
         // Animation's commit, which is where SwiftUI's update lands.
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { [unowned self] _, _ in
-            woke = CFAbsoluteTimeGetCurrent()
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { [weak self] _, _ in
+            self?.woke = CFAbsoluteTimeGetCurrent()
         }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { [unowned self] _, _ in
-            guard woke > 0 else { return }
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { [weak self] _, _ in
+            guard let self, woke > 0 else { return }
             let ms = (CFAbsoluteTimeGetCurrent() - woke) * 1000
             if carrying { marked.append(ms) } else { unmarked.append(ms) }
             carrying = false

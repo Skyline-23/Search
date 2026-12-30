@@ -56,9 +56,9 @@ final class BenchSeams {
     /// test answer on AppKit's thread and pass other reads through.
     private nonisolated static func probe<T: Sendable>(_ object: AnyObject,
                                                        _ read: @MainActor (BenchSeams) -> T?) -> T? {
-        guard Thread.isMainThread else { return nil }
+        guard Thread.isMainThread, let window = object as? NSWindow else { return nil }
         return MainActor.assumeIsolated {
-            guard let window = object as? NSWindow, let state = current(window) else { return nil }
+            guard let state = current(window) else { return nil }
             return read(state)
         }
     }
@@ -112,9 +112,8 @@ final class BenchSeams {
         }
         override(#selector(NSWindow.sendEvent(_:)), "v@:@") { old in
             { (me: AnyObject, event: NSEvent) in
-                let _: Void? = probe(me) { state in
-                    if event.type == .keyDown, event.keyCode == 53 { state.escapes += 1 }
-                    return ()
+                if event.type == .keyDown, event.keyCode == 53 {
+                    let _: Void? = probe(me) { state in state.escapes += 1 }
                 }
                 unsafeBitCast(old, to: Send.self)(me, #selector(NSWindow.sendEvent(_:)), event)
             } as @convention(block) (AnyObject, NSEvent) -> Void
