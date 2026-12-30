@@ -50,6 +50,29 @@ final class LauncherTests: WindowTestCase {
         XCTAssertFalse(first.launcher.registered)
     }
 
+    func testActivationDismissesOnlyTheLauncherOnItsOwnDesktop() async {
+        let first = isolatedWindows(), other = isolatedWindows()
+        for app in [first, other] {
+            app.preferences.bench = true
+            app.preferences.launcher = true
+            app.preferences.launcherKey = .suggested
+            app.launcher.start()
+            app.launcher.show()
+            XCTAssertTrue(app.launcher.up)
+        }
+        defer {
+            first.launcher.dismiss(keeping: false)
+            other.launcher.dismiss(keeping: false)
+        }
+        first.desktop.appEvents.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        // Wait behind the launcher's receive(on: .main) delivery.
+        await withCheckedContinuation { marker in
+            DispatchQueue.main.async { marker.resume() }
+        }
+        XCTAssertFalse(first.launcher.up)
+        XCTAssertTrue(other.launcher.up)
+    }
+
     func testOffUntilAskedForAndNoKeyTaken() {
         let prefs = reloadedPreferences()
         XCTAssertFalse(prefs.launcher)

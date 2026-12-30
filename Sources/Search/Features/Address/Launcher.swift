@@ -47,6 +47,7 @@ struct LauncherKey: Codable, Equatable {
 final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private weak var registry: Browsers?
     fileprivate var icons: Favicons? { target?.pageServices.display.icons }
+    private let desktop: any DesktopActivity
     private let preferences: Preferences
     fileprivate let clipboard: any ClipboardSource
     fileprivate let shortcuts: ShortcutStore
@@ -57,6 +58,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     init(windows: Browsers, shortcuts: ShortcutStore, shortcut: any LauncherShortcut) {
         self.shortcut = shortcut
         registry = windows
+        desktop = windows.desktop
         clipboard = windows.pageServices.clipboard
         preferences = windows.preferences
         self.shortcuts = shortcuts
@@ -134,7 +136,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     var wants: Bool {
         let prefs = preferences
         guard prefs.launcher, prefs.launcherKey != nil, !shortcuts.recording else { return false }
-        return up || !Self.standsAside(active: NSApp.isActive, windowShowing: windowShowing,
+        return up || !Self.standsAside(active: desktop.isActive, windowShowing: windowShowing,
                                        little: prefs.launcherLittle || prefs.launcherInSearch)
     }
 
@@ -149,9 +151,10 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
             NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification,
             NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
         ]
-        Publishers.MergeMany(names.map { NotificationCenter.default.publisher(for: $0) })
+        Publishers.MergeMany(names.map { desktop.appEvents.publisher(for: $0) })
+            .map(\.name)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] note in self?.noticed(note) }
+            .sink { [weak self] name in self?.noticed(name) }
             .store(in: &bag)
         let prefs = preferences
         prefs.$launcher.dropFirst().sink { [weak self] _ in
@@ -172,10 +175,10 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         refresh()
     }
 
-    private func noticed(_ note: Notification) {
+    private func noticed(_ name: Notification.Name) {
         // Search brought forward some other way — its Dock icon, a link —
         // with the field up over the app it left: the field goes too.
-        if note.name == NSApplication.didBecomeActiveNotification, up { dismiss(away: .searchCame) }
+        if name == NSApplication.didBecomeActiveNotification, up { dismiss(away: .searchCame) }
         // After a window closing has closed.
         DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
@@ -292,14 +295,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         app.activate(from: .current, options: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard !app.isTerminated, self?.up == false,
-                  self?.registry?.desktop.frontmost?.processIdentifier == getpid()
+                  self?.desktop.frontmost?.processIdentifier == getpid()
             else { return }
             app.activate()
         }
     }
 
     private func present() {
-        let front = registry?.desktop.frontmost
+        let front = desktop.frontmost
         previous = front?.processIdentifier == getpid() ? nil : front
         let panel = self.panel ?? makePanel()
         self.panel = panel
