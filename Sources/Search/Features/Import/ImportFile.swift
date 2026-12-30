@@ -59,11 +59,10 @@ enum ImportFile {
 
     /// Readers can report from several threads. State changes are protected
     /// by one short lock. Only one sender drains updates, always outside the
-    /// lock so a subscriber can cancel or report again. Combine's subject
-    /// does not itself declare Sendable.
-    final class Control: @unchecked Sendable {
-        private let events = PassthroughSubject<Progress, Never>()
-        var progress: AnyPublisher<Progress, Never> { events.eraseToAnyPublisher() }
+    /// lock so a subscriber can cancel or report again.
+    final class Control: Sendable {
+        private let events = WorkerEvents<Progress>()
+        var progress: AnyPublisher<Progress, Never> { events.publisher }
         private let state = OSAllocatedUnfairLock(initialState: State())
 
         func cancel() { state.withLock { $0.cancelled = true } }
