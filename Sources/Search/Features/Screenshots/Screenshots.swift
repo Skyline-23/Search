@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EventDelivery
 import Foundation
 import SwiftUI
 
@@ -28,7 +29,7 @@ final class Screenshots: ObservableObject {
     /// Being watched, for the bench.
     @Published private(set) var folder: URL?
 
-    private var source: DispatchSourceFileSystemObject?
+    private var observation: AnyCancellable?
     private let destination: ScreenshotDestination?
     private var directory: ScreenshotDirectory?
     private var read: Task<Void, Never>?
@@ -41,7 +42,6 @@ final class Screenshots: ObservableObject {
 
     deinit {
         read?.cancel()
-        source?.cancel()
     }
 
     func follow(_ enabled: AnyPublisher<Bool, Never>) {
@@ -54,44 +54,34 @@ final class Screenshots: ObservableObject {
         read = nil
         changedDuringRead = false
         directory = nil
-        source?.cancel()
-        source = nil
+        observation = nil
         folder = nil
         guard on, let destination else { refused = nil; return }
         let directory = ScreenshotDirectory()
         self.directory = directory
         read = Task { [weak self] in
             guard !Task.isCancelled else { return }
-            let (url, handle) = await directory.start(destination)
+            let (url, events) = await directory.start(destination)
             guard let self, self.directory === directory else { return }
             read = nil
-            guard let handle else {
+            guard let events else {
                 refused = url
                 folder = url
                 return
             }
-            begin(directory, at: url, handle: handle)
+            begin(directory, at: url, events: events)
         }
     }
 
-    private func begin(_ directory: ScreenshotDirectory, at url: URL, handle: FileHandle) {
+    private func begin(_ directory: ScreenshotDirectory, at url: URL, events: DirectoryEvents) {
         refused = nil
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: handle.fileDescriptor,
-                                                               eventMask: [.write, .rename, .delete], queue: .main)
-        source.setEventHandler { [weak self, weak source] in
-            guard let events = source?.data else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.directory === directory else { return }
-                if !events.intersection([.rename, .delete]).isEmpty {
-                    self.watch(true)
-                } else {
-                    self.changed(directory, at: url)
-                }
+        observation = events.changes.sink { [weak self] change in
+            guard let self, self.directory === directory else { return }
+            switch change {
+            case .relocated: self.watch(true)
+            case .contents: self.changed(directory, at: url)
             }
         }
-        source.setCancelHandler { try? handle.close() }
-        self.source = source
-        source.resume()
         folder = url
         // Cover a file that arrived between the baseline and subscription.
         changed(directory, at: url)

@@ -1,5 +1,6 @@
 import Darwin
 import Dispatch
+import EventDelivery
 import Foundation
 
 enum ScreenshotDestination: Sendable {
@@ -45,12 +46,11 @@ actor ScreenshotDirectory {
 
     private var seen = Set<String>()
 
-    func start(_ destination: ScreenshotDestination) -> (URL, FileHandle?) {
+    func start(_ destination: ScreenshotDestination) -> (URL, DirectoryEvents?) {
         let url = destination.url
         guard let names = contents(url) else { return (url, nil) }
         seen = names
-        let fd = open(url.path, O_EVTONLY | O_CLOEXEC)
-        return (url, fd < 0 ? nil : FileHandle(fileDescriptor: fd, closeOnDealloc: true))
+        return (url, DirectoryEvents(at: url))
     }
 
     func additions(in folder: URL) -> [Keep] {

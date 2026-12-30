@@ -110,6 +110,47 @@ final class ScreenshotsTests: XCTestCase {
         XCTAssertEqual(added.count, 1)
     }
 
+    func testReplacingTheDirectoryRetiresTheOldScanAndObservesTheNewFolder() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let current = root.appendingPathComponent("shots", isDirectory: true)
+        let moved = root.appendingPathComponent("old", isDirectory: true)
+        try files.createDirectory(at: current, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let shots = Screenshots(destination: .folder(current))
+        defer { shots.watch(false) }
+        let first = expectation(description: "Watching original directory")
+        let second = expectation(description: "Watching replacement")
+        var opened = 0
+        let watcher = shots.$folder.compactMap { $0 }.sink { url in
+            XCTAssertEqual(url, current)
+            opened += 1
+            if opened == 1 { first.fulfill() }
+            if opened == 2 { second.fulfill() }
+        }
+        defer { watcher.cancel() }
+        shots.watch(true)
+        wait(for: [first], timeout: 5)
+        XCTAssertNil(shots.refused)
+        try files.moveItem(at: current, to: moved)
+        try files.createDirectory(at: current, withIntermediateDirectories: false)
+        try Data([1]).write(to: current.appendingPathComponent("Screenshot 2026-11-25 at 09.00.00.png"))
+        wait(for: [second], timeout: 5)
+        XCTAssertNil(shots.refused)
+
+        let listed = expectation(description: "Listed only a new capture at the selected path")
+        var names: [String] = []
+        let subscription = shots.added.sink { entry in
+            names.append(entry.name)
+            listed.fulfill()
+        }
+        defer { subscription.cancel() }
+        try Data([2]).write(to: moved.appendingPathComponent("Screenshot 2026-11-25 at 09.05.00.png"))
+        try Data([3]).write(to: current.appendingPathComponent("Screenshot 2026-11-25 at 09.10.00.png"))
+        wait(for: [listed], timeout: 5)
+        XCTAssertEqual(names, ["Screenshot 2026-11-25 at 09.10.00.png"])
+    }
+
     func testTurningOffWhileDeliveringABatchDropsTheRest() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shots-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
