@@ -115,9 +115,7 @@ let package = Package(
                 .product(name: "AutofillRules", package: "SearchCore")
             ],
             path: "Sources/Search",
-            // AppKit and WebKit stay here. The Foundation-only rules in
-            // SearchCore build under Swift 6 with strict concurrency checks.
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // Test-only: keeps every window the unit tests make off the screen.
         .target(
