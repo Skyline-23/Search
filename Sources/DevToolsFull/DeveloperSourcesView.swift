@@ -519,39 +519,10 @@ struct DeveloperSourcePane: View {
         actions.isPretty = document.pretty
         actions.canPrettyPrint = document.language.canPrettyPrint && !isSnippet && !overridden && !mapped
         let overrides = overrides
-        let workspace = workspace
-        if mapped {
-            let page = session.address?.absoluteString
-            actions.edited = { text in
-                document.editedText = text
-                tabs.unsaved.insert(url)
-            }
-            actions.save = {
-                do {
-                    let text = document.editedText ?? document.originalText
-                    let css = document.language == .css
-                    try workspace.save(url: url, page: page, content: text, needsReload: !css)
-                    tabs.unsaved.remove(url)
-                    if css { DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session) }
-                } catch {
-                    session.message = error.localizedDescription
-                }
-            }
-        } else if overridden {
-            actions.edited = { text in
-                document.editedText = text
-                tabs.unsaved.insert(url)
-            }
-            actions.save = {
-                do {
-                    let text = document.editedText ?? document.originalText
-                    try overrides.save(url: url, content: text)
-                    tabs.unsaved.remove(url)
-                    if document.language == .css { DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session) }
-                } catch {
-                    session.message = error.localizedDescription
-                }
-            }
+        if (mapped || overridden),
+           let destination = SourceEditDestination.resolve(url, page: session.address?.absoluteString, in: session.files) {
+            actions.edited = { text in tabs.edit(document, text: text, in: destination) }
+            actions.save = { tabs.save(document, to: destination) }
         } else if !isSnippet, !isAuthored, session.sourceResource?.type != "ContentScript",
                   session.sourceResource?.type != DeveloperWorker.scriptType,
                   DeveloperLocalOverrides.relativePath(for: url) != nil {

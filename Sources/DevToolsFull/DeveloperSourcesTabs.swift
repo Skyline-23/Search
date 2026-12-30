@@ -14,8 +14,8 @@ import WebKit
 final class DeveloperSourceTabs: ObservableObject {
     private(set) weak var session: DeveloperToolsSession?
     @Published private(set) var tabs: [SourceResource] = []
-    /// Files edited for Local Overrides and not saved yet, by address.
-    @Published var unsaved = Set<String>()
+    @Published private var edits: [String: SourceEditDestination] = [:]
+    var unsaved: Dictionary<String, SourceEditDestination>.Keys { edits.keys }
     /// The Search pane (⌥⌘F, ⇧⌘F), and a count that asks its field for focus.
     @Published var searchShown = false
     @Published private(set) var searchFocus = 0
@@ -57,7 +57,7 @@ final class DeveloperSourceTabs: ObservableObject {
         guard let index = tabs.firstIndex(of: resource) else { return }
         tabs.remove(at: index)
         documents[resource.url] = nil
-        unsaved.remove(resource.url)
+        edits[resource.url] = nil
         guard let session, session.sourceResource == resource else { return }
         if tabs.isEmpty { session.closeSource() } else { select(tabs[min(index, tabs.count - 1)]) }
     }
@@ -99,7 +99,7 @@ final class DeveloperSourceTabs: ObservableObject {
     /// goes, so the editor opens it again from the overrides folder.
     func reload(_ url: String) {
         documents[url] = nil
-        unsaved.remove(url)
+        edits[url] = nil
         objectWillChange.send()
     }
 
@@ -126,28 +126,31 @@ final class DeveloperSourceTabs: ObservableObject {
         return items[((index + offset) % count + count) % count]
     }
 
-    /// ⌥⌘S, Chrome's Save all: every Local Overrides or workspace file
-    /// edited and not saved yet.
+    func edit(_ document: SourceDocument, text: String, in destination: SourceEditDestination) {
+        guard documents[document.url] === document else { return }
+        document.editedText = text
+        if edits[document.url] == nil { edits[document.url] = destination }
+    }
+
+    func save(_ document: SourceDocument, to destination: SourceEditDestination) {
+        let url = document.url
+        guard documents[url] === document, let session else { return }
+        do {
+            let text = document.editedText ?? document.originalText
+            let css = document.language == .css
+            try (edits[url] ?? destination).save(text, url: url, css: css,
+                                                 page: session.address?.absoluteString, files: session.files)
+            edits[url] = nil
+            if css { DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session) }
+        } catch {
+            session.message = error.localizedDescription
+        }
+    }
+
+    /// ⌥⌘S uses the same target checks as a single-file save.
     func saveAll() {
-        guard let files = session?.files else { return }
-        let overrides = files.overrides
-        let workspace = files.workspace
-        let page = session?.address?.absoluteString
-        for url in unsaved.sorted() {
-            guard let document = documents[url] else { continue }
-            do {
-                let text = document.editedText ?? document.originalText
-                let css = document.language == .css
-                if !overrides.isOverridden(url), workspace.isMapped(url, page: page) {
-                    try workspace.save(url: url, page: page, content: text, needsReload: !css)
-                } else {
-                    try overrides.save(url: url, content: text)
-                }
-                unsaved.remove(url)
-                if css, let session { DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session) }
-            } catch {
-                session?.message = error.localizedDescription
-            }
+        for (url, destination) in edits.sorted(by: { $0.key < $1.key }) {
+            if let document = documents[url] { save(document, to: destination) }
         }
     }
 }

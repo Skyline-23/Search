@@ -92,4 +92,46 @@ final class InspectorFolderTests: XCTestCase {
         picker.choices[0].send(root)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
     }
+    func testAnEditCannotSwitchFromAWorkspaceToAnotherFolderOrOverride() async throws {
+        let root = try folder(), replacement = try folder(), overrides = try folder()
+        let files = DeveloperSourceFiles(defaults: DevMemoryDefaults(), inspection: DeveloperInspection(),
+                                         folders: InspectorTestFolders())
+        let host = "https://example.test", url = host + "/sample.js"
+        let first = root.appendingPathComponent("sample.js")
+        let second = replacement.appendingPathComponent("sample.js")
+        try "first".write(to: first, atomically: true, encoding: .utf8)
+        try "other".write(to: second, atomically: true, encoding: .utf8)
+        files.workspace.add(root, origin: host)
+        let original = try await destination(url, files: files)
+        try original.save("changed", url: url, css: false, page: nil, files: files)
+        XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), "changed")
+        files.workspace.remove(try XCTUnwrap(files.workspace.folders.first))
+        files.overrides.setFolder(overrides)
+        XCTAssertThrowsError(try original.save("lost", url: url, css: false, page: nil, files: files))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: overrides.path), [])
+        files.workspace.add(replacement, origin: host)
+        let other = try await destination(url, files: files)
+        XCTAssertNotEqual(original, other)
+        XCTAssertThrowsError(try original.save("wrong", url: url, css: false, page: nil, files: files))
+        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "other")
+
+        try files.overrides.save(url: url, content: "overridden")
+        let override = try XCTUnwrap(SourceEditDestination.resolve(url, page: nil, in: files))
+        XCTAssertEqual(override, .overrides(overrides))
+        XCTAssertThrowsError(try other.save("wrong", url: url, css: false, page: nil, files: files))
+        try override.save("updated", url: url, css: false, page: nil, files: files)
+        files.overrides.clearConfiguration()
+        XCTAssertThrowsError(try override.save("wrong", url: url, css: false, page: nil, files: files))
+        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "other")
+        XCTAssertEqual(try String(contentsOf: overrides.appendingPathComponent("example.test/sample.js"),
+                                  encoding: .utf8), "updated")
+    }
+
+    private func destination(_ url: String, files: DeveloperSourceFiles) async throws -> SourceEditDestination {
+        let until = ContinuousClock.now + .seconds(3)
+        while SourceEditDestination.resolve(url, page: nil, in: files) == nil && .now < until {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        return try XCTUnwrap(SourceEditDestination.resolve(url, page: nil, in: files))
+    }
 }
