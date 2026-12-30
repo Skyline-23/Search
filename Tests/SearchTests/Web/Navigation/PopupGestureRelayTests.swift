@@ -80,9 +80,7 @@ final class PopupGestureRelayTests: WindowTestCase {
     }
 
     private func checkMessageDelivery(to tab: Tab) async throws {
-        _ = try await tab.web.evaluateJavaScript(
-            "window.webkit.messageHandlers.officePopupGesture.postMessage('input'); true",
-            in: nil, in: Web.world)
+        tab.web.evaluateInSearch("window.webkit.messageHandlers.officePopupGesture.postMessage('input')")
         // Message delivery is asynchronous; spending the grant is evidence
         // that the native handler routed it to this surviving view's tab.
         for _ in 0..<100 {

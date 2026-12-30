@@ -24,7 +24,8 @@ final class HungPageReloadTests: WindowTestCase {
         try await withPage { tab in
             let first = try XCTUnwrap(self.process(tab))
             // Stuck for good, as a page in an endless loop is.
-            tab.web.evaluateJavaScript("setTimeout(function () { for (;;) {} }, 0); true;", completionHandler: nil)
+            // Deliberately do not wait on the process we are about to hang.
+            tab.web.evaluateJavaScript("setTimeout(function () { for (;;) {} }, 0); true;", in: nil, in: .page)
             try await Task.sleep(nanoseconds: 300_000_000)
             let health = try XCTUnwrap(tab.services.processes.health as? TestPageHealth)
             let other = try XCTUnwrap(PageProcesses.isolated().health as? TestPageHealth)

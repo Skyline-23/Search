@@ -177,7 +177,8 @@ final class CrashLoopTests: WindowTestCase {
         browser.newTab()
         XCTAssertNotEqual(browser.activeID, behind.id)
 
-        behind.web.evaluateJavaScript("setTimeout(() => confirm('still there?'), 0); true") { _, _ in }
+        // The dialog holds the page. Wait for the native prompt below.
+        behind.web.evaluateJavaScript("setTimeout(() => confirm('still there?'), 0); true", in: nil, in: .page)
         try await until("the question is held") { browser.prompts.heldDialogs[behind.id]?.isEmpty == false }
         kill(behind.web)
         try await until("the dead page's question is dropped") { browser.prompts.heldDialogs[behind.id] == nil }
