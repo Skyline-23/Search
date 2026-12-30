@@ -325,14 +325,12 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     /// the frame itself: nothing else can look in it.
     private func sealedState() async -> [Any]? {
         try? await Task.sleep(for: .milliseconds(50))
-        return await withCheckedContinuation { continuation in
-            web.callAsyncJavaScript("""
-                return await new Promise(done => {
-                    addEventListener('message', event => done(event.data), { once: true });
-                    document.querySelector('iframe').contentWindow.postMessage('?', '*');
-                });
-                """, arguments: [:], in: nil, in: .page) { continuation.resume(returning: (try? $0.get()) as? [Any]) }
-        }
+        return try? await web.callAsyncJavaScript("""
+            return await new Promise(done => {
+                addEventListener('message', event => done(event.data), { once: true });
+                document.querySelector('iframe').contentWindow.postMessage('?', '*');
+            });
+            """, contentWorld: .page) as? [Any]
     }
 
     private func checkCutWalkFallsBackToWebKit() async {
@@ -1080,12 +1078,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     }
 
     private func evaluate(_ script: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { continuation in
-            web.evaluateJavaScript(script) { value, error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume(returning: value) }
-            }
-        }
+        try await web.evaluateJavaScript(script)
     }
 }
 

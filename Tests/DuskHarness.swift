@@ -4,7 +4,7 @@ import WebKit
 
 // Dark pages (Dusk.swift), on pages made to look every way a site can.
 //
-//     swiftc -parse-as-library Tests/DuskHarness.swift -o .build/dusk-harness && .build/dusk-harness [SHOTS_DIR]
+//     swiftc -swift-version 6 -strict-concurrency=complete -parse-as-library Tests/DuskHarness.swift -o .build/dusk-harness && .build/dusk-harness [SHOTS_DIR]
 //
 // The page script is read out of Dusk.swift, with the colour engine from
 // DuskColours.swift in its slot, so this runs what ships.
@@ -652,25 +652,23 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
         window.orderOut(nil)
     }
 
-    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let frame = message.frameInfo
-        MainActor.assumeIsolated {
-            guard let body = message.body as? [String: Any], let web = current else { return }
-            // What DuskRelay does: a frame is kept and told whether its page
-            // is darkened; the page's changes are told to every frame.
-            if !frame.isMainFrame {
-                guard body["frame"] as? Bool == true else { return }
-                frameInfos.append(frame)
-                web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(pageOn))", in: frame, in: Self.world) { _ in }
-                return
-            }
-            told.append(body)
-            let on = body["on"] as? Bool ?? false
-            guard on != pageOn else { return }
-            pageOn = on
-            for f in frameInfos {
-                web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: f, in: Self.world) { _ in }
-            }
+        guard let body = message.body as? [String: Any], let web = current else { return }
+        // What DuskRelay does: a frame is kept and told whether its page
+        // is darkened; the page's changes are told to every frame.
+        if !frame.isMainFrame {
+            guard body["frame"] as? Bool == true else { return }
+            frameInfos.append(frame)
+            web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(pageOn))", in: frame, in: Self.world) { _ in }
+            return
+        }
+        told.append(body)
+        let on = body["on"] as? Bool ?? false
+        guard on != pageOn else { return }
+        pageOn = on
+        for f in frameInfos {
+            web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: f, in: Self.world) { _ in }
         }
     }
 }
