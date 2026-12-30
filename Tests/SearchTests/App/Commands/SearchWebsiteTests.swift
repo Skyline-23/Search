@@ -4,7 +4,7 @@ import XCTest
 /// Help › Search Website and the link in the About window open Search's own
 /// site, over https, and nowhere else.
 final class SearchWebsiteTests: XCTestCase {
-    func testWebsiteIsSearchsOwnSiteOverHTTPS() {
+    @MainActor func testWebsiteIsSearchsOwnSiteOverHTTPS() {
         XCTAssertEqual(Links.website.scheme, "https")
         XCTAssertEqual(Links.website.host(), "searchbrowser.app")
         XCTAssertTrue(Links.website.path.isEmpty || Links.website.path == "/")

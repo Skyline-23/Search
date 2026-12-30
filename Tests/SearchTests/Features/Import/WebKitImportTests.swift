@@ -18,16 +18,18 @@ final class WebKitImportTests: XCTestCase {
 
     private var safari: URL { locations.support.appendingPathComponent("Safari", isDirectory: true) }
 
-    static let favourites: [String: Any] = [
-        "f-bar": ["id": "f-bar", "type": "folder", "title": "Favorites", "index": 0, "parentId": "root"],
-        "f-work": ["id": "f-work", "type": "folder", "title": "Work", "index": 1, "parentId": "f-bar"],
-        "b-docs": ["id": "b-docs", "type": "bookmark", "title": "Docs", "url": "https://docs.example/", "index": 0, "parentId": "f-work"],
-        "b-kagi": ["id": "b-kagi", "type": "bookmark", "title": "Kagi", "url": "https://kagi.example/", "index": 0, "parentId": "f-bar"],
-        "b-loose": ["id": "b-loose", "type": "bookmark", "title": "", "url": "https://loose.example/", "index": 1, "parentId": "root"],
-        "b-bad": ["id": "b-bad", "type": "bookmark", "title": "Bad", "url": "javascript:void(0)", "index": 2, "parentId": "root"],
-        "f-empty": ["id": "f-empty", "type": "folder", "title": "Empty", "index": 3, "parentId": "root"],
-        "f-loop": ["id": "f-loop", "type": "folder", "title": "Loop", "index": 4, "parentId": "f-loop"],
-    ]
+    static var favourites: [String: Any] {
+        [
+            "f-bar": ["id": "f-bar", "type": "folder", "title": "Favorites", "index": 0, "parentId": "root"],
+            "f-work": ["id": "f-work", "type": "folder", "title": "Work", "index": 1, "parentId": "f-bar"],
+            "b-docs": ["id": "b-docs", "type": "bookmark", "title": "Docs", "url": "https://docs.example/", "index": 0, "parentId": "f-work"],
+            "b-kagi": ["id": "b-kagi", "type": "bookmark", "title": "Kagi", "url": "https://kagi.example/", "index": 0, "parentId": "f-bar"],
+            "b-loose": ["id": "b-loose", "type": "bookmark", "title": "", "url": "https://loose.example/", "index": 1, "parentId": "root"],
+            "b-bad": ["id": "b-bad", "type": "bookmark", "title": "Bad", "url": "javascript:void(0)", "index": 2, "parentId": "root"],
+            "f-empty": ["id": "f-empty", "type": "folder", "title": "Empty", "index": 3, "parentId": "root"],
+            "f-loop": ["id": "f-loop", "type": "folder", "title": "Loop", "index": 4, "parentId": "f-loop"],
+        ]
+    }
 
     func testOrionFavouritesRebuildTheirFolders() throws {
         let items = try XCTUnwrap(WebKitBrowser.orionItems(Self.favourites))
@@ -107,25 +109,27 @@ final class WebKitImportTests: XCTestCase {
 
     // MARK: - Safari
 
-    static let safariBookmarks: [String: Any] = [
-        "WebBookmarkType": "WebBookmarkTypeList", "Title": "", "Children": [
-            ["WebBookmarkType": "WebBookmarkTypeProxy", "Title": "History"],
-            ["WebBookmarkType": "WebBookmarkTypeList", "Title": "BookmarksBar", "Children": [
-                ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://apple.example/", "URIDictionary": ["title": "Apple"]],
-                ["WebBookmarkType": "WebBookmarkTypeList", "Title": "Work", "Children": [
-                    ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://user:pw@work.example/", "URIDictionary": ["title": "Work"]],
+    static var safariBookmarks: [String: Any] {
+        [
+            "WebBookmarkType": "WebBookmarkTypeList", "Title": "", "Children": [
+                ["WebBookmarkType": "WebBookmarkTypeProxy", "Title": "History"],
+                ["WebBookmarkType": "WebBookmarkTypeList", "Title": "BookmarksBar", "Children": [
+                    ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://apple.example/", "URIDictionary": ["title": "Apple"]],
+                    ["WebBookmarkType": "WebBookmarkTypeList", "Title": "Work", "Children": [
+                        ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://user:pw@work.example/", "URIDictionary": ["title": "Work"]],
+                    ]],
                 ]],
-            ]],
-            ["WebBookmarkType": "WebBookmarkTypeList", "Title": "BookmarksMenu", "Children": [
-                ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://menu.example/", "Title": "Menu page"],
-                ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "javascript:alert(1)", "URIDictionary": ["title": "Bookmarklet"]],
-            ]],
-            ["WebBookmarkType": "WebBookmarkTypeList", "Title": "com.apple.ReadingList", "Children": [
-                ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://later.example/", "URIDictionary": ["title": "Later"],
-                 "ReadingList": ["PreviewText": "…"]],
-            ]],
-        ],
-    ]
+                ["WebBookmarkType": "WebBookmarkTypeList", "Title": "BookmarksMenu", "Children": [
+                    ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://menu.example/", "Title": "Menu page"],
+                    ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "javascript:alert(1)", "URIDictionary": ["title": "Bookmarklet"]],
+                ]],
+                ["WebBookmarkType": "WebBookmarkTypeList", "Title": "com.apple.ReadingList", "Children": [
+                    ["WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": "https://later.example/", "URIDictionary": ["title": "Later"],
+                     "ReadingList": ["PreviewText": "…"]],
+                ]],
+            ],
+        ]
+    }
 
     func testSafariIsReadDirectlyWhenItsFilesOpen() async throws {
         try FileManager.default.createDirectory(at: safari, withIntermediateDirectories: true)

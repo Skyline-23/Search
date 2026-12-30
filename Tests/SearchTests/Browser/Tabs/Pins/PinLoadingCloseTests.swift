@@ -10,27 +10,38 @@ import XCTest
 /// and never answers keeps the page loading. Nothing is shown.
 @MainActor
 final class PinLoadingCloseTests: WindowTestCase {
-    private var listener: NWListener?
-    private var held: [NWConnection] = []
+    @MainActor
+    private final class Requests {
+        private var connections: [NWConnection] = []
+        private var closed = false
+
+        func accept(_ connection: NWConnection) {
+            guard !closed else { return connection.cancel() }
+            connections.append(connection)
+            connection.start(queue: .main)
+        }
+
+        func close() {
+            closed = true
+            for connection in connections { connection.cancel() }
+            connections.removeAll()
+        }
+    }
 
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
     }
 
-    override func tearDown() {
-        listener?.cancel()
-        for connection in held { connection.cancel() }
-        held = []
-    }
-
-    /// An address that takes a connection and says nothing.
     private func silent() async throws -> URL {
         let listener = try NWListener(using: .tcp, on: .any)
-        self.listener = listener
-        listener.newConnectionHandler = { [weak self] connection in
-            connection.start(queue: .main)
-            MainActor.assumeIsolated { self?.held.append(connection) }
+        let requests = Requests()
+        addTeardownBlock { @MainActor in
+            listener.cancel()
+            requests.close()
+        }
+        listener.newConnectionHandler = { connection in
+            Task { @MainActor in requests.accept(connection) }
         }
         listener.start(queue: .main)
         for _ in 0..<50 where listener.port == nil { try await Task.sleep(for: .milliseconds(20)) }

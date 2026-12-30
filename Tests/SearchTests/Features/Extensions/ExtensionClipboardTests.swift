@@ -1,6 +1,7 @@
 import AppKit
 import JavaScriptCore
 import Network
+import os
 import WebKit
 import XCTest
 @testable import Search
@@ -613,13 +614,22 @@ final class ExtensionClipboardTests: WindowTestCase {
     func testChildFramesInspectsRealWebKitIframeTree() async throws {
         let listener = try NWListener(using: .tcp, on: .any)
         let queue = DispatchQueue(label: "test-clip-frames")
-        let port: UInt16 = await withCheckedContinuation { cont in
-            var resumed = false
+        let port: UInt16 = try await withCheckedThrowingContinuation { reply in
+            let pending = OSAllocatedUnfairLock(initialState: Optional(reply))
             listener.stateUpdateHandler = { state in
-                if case .ready = state, !resumed, let p = listener.port?.rawValue {
-                    resumed = true
-                    cont.resume(returning: p)
+                let result: Result<UInt16, Error>
+                switch state {
+                case .ready:
+                    guard let port = listener.port else { return }
+                    result = .success(port.rawValue)
+                case .failed(let error): result = .failure(error)
+                case .cancelled: result = .failure(CancellationError())
+                default: return
                 }
+                pending.withLock { slot in
+                    defer { slot = nil }
+                    return slot
+                }?.resume(with: result)
             }
             listener.newConnectionHandler = { conn in
                 conn.start(queue: queue)
