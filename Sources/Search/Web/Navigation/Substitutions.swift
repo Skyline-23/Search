@@ -69,7 +69,7 @@ enum Substitution: String, CaseIterable {
 
     /// Whether it's on in pages, asked of WebKit the way it is asked for a
     /// menu's tick. Without a web view yet, what WebKit will read.
-    func isOn(in web: WKWebView?) -> Bool {
+    @MainActor func isOn(in web: WKWebView?) -> Bool {
         guard let web, web.responds(to: action) else { return UserDefaults.standard.bool(forKey: key) }
         let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
         _ = web.validateUserInterfaceItem(item)
@@ -78,7 +78,7 @@ enum Substitution: String, CaseIterable {
 
     /// Flipped for every page, through WebKit's own action; without a web
     /// view yet, written where WebKit will read it.
-    func toggle(in web: WKWebView?) {
+    @MainActor func toggle(in web: WKWebView?) {
         if let web, web.responds(to: action) {
             web.perform(action, with: nil)
         } else {
@@ -87,7 +87,7 @@ enum Substitution: String, CaseIterable {
     }
 
     /// The Mac's own panel of them, as Show Substitutions opens it in Safari.
-    static func showPanel() {
+    @MainActor static func showPanel() {
         NSSpellChecker.shared.substitutionsPanel.orderFront(nil)
     }
 }
