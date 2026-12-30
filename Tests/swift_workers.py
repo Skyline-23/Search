@@ -9,6 +9,7 @@ import subprocess
 # These products use process-local fixtures. Be conservative with new suites:
 # the remaining app tests share one lane for the pasteboard, focus and events.
 INDEPENDENT = {
+    "InspectorCommandsTests",
     "RequestPoliciesTests",
     "TransientPreferencesTests",
     "SitePermissionsTests",

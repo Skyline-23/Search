@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import InspectorCommands
 import SwiftUI
 
 /// The Elements tree as the rows it shows: the expanded nodes flattened in

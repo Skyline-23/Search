@@ -77,6 +77,9 @@ class SwiftSuitesTests(unittest.TestCase):
                                     "DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests"})
         for path, product in (("PageRenderingTests", "CaptureRendererTests"), ("DevToolsFullUnitTests", "PanelKeyTests")):
             self.assertEqual(self.plan.select([Path(f"Tests/{path}/{product}.swift")]), {path})
+        self.assertEqual(self.plan.select([Path("Sources/InspectorCommands/DeveloperPanelInput.swift")]),
+                         {"InspectorCommandsTests", "DevToolsFullUnitTests", "SearchDeveloperTests",
+                          "SearchExtensionTests", "SearchWebTests"})
         for module in ("DevToolsFull", "DevToolsShared", "SearchPluginAPI"):
             self.assertEqual(self.plan.select([Path(f"Sources/{module}/Example.swift")]),
                              {"DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests", "SearchWebTests"})

@@ -1,4 +1,5 @@
 import AppKit
+import InspectorCommands
 import SwiftUI
 import WebKit
 

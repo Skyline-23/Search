@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import InspectorCommands
 import SwiftUI
 
 /// What a key does with the keyboard in DevTools, decided apart from the
@@ -504,29 +505,6 @@ struct DeveloperToolsContext {
         case .searchResults(let expanded): session.sourceSearch.setAllExpanded(expanded)
         case .searchAllFiles: shell.showDrawer(.tool(.search))
         }
-    }
-}
-
-/// An AppKit monitor has to return the original event immediately if no
-/// visible panel handled it. Keep delivery synchronous on the UI actor.
-/// SwiftUI owns the subscription, so the inspection never retains its views.
-@MainActor
-final class DeveloperPanelInput<Command> {
-    @MainActor
-    final class Request {
-        let command: Command
-        var handled = false
-        init(_ command: Command) { self.command = command }
-    }
-
-    private let requests = PassthroughSubject<Request, Never>()
-    private(set) lazy var events = requests.eraseToAnyPublisher()
-
-    @discardableResult
-    func send(_ command: Command) -> Bool {
-        let request = Request(command)
-        requests.send(request)
-        return request.handled
     }
 }
 

@@ -91,6 +91,8 @@ let package = Package(
         .testTarget(name: "RequestPoliciesTests", dependencies: ["RequestPolicies"]),
         .target(name: "PopoverPresentation"),
         .testTarget(name: "PopoverPresentationTests", dependencies: ["PopoverPresentation"]),
+        .target(name: "InspectorCommands"),
+        .testTarget(name: "InspectorCommandsTests", dependencies: ["InspectorCommands"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -114,7 +116,7 @@ let package = Package(
         // into each (Sources/DevToolsShared, linked in as Shared/).
         .target(
             name: "DevToolsFull",
-            dependencies: ["SearchPluginAPI", "PageRendering"],
+            dependencies: ["SearchPluginAPI", "PageRendering", "InspectorCommands"],
             path: "Sources/DevToolsFull",
             exclude: ["package.json"]
         ),
