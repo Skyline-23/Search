@@ -76,6 +76,10 @@ final class DevToolsTests: XCTestCase {
         packages.prefersWebInspector = true
         let host = DevToolsHostBridge(id: "full", packages: packages)
         let another = DevToolsHostBridge(id: "full", packages: second)
+        XCTAssertEqual(host.pasteboard.name, browser.pageServices.clipboard.board.name)
+        XCTAssertEqual(another.pasteboard.name, other.pageServices.clipboard.board.name)
+        XCTAssertNotEqual(host.pasteboard.name, .general)
+        XCTAssertNotEqual(host.pasteboard.name, another.pasteboard.name)
         XCTAssertEqual(host.temporaryFolder, packages.temporaryFolder("full"))
         XCTAssertEqual(another.temporaryFolder, second.temporaryFolder("full"))
         XCTAssertNotEqual(host.temporaryFolder, another.temporaryFolder)

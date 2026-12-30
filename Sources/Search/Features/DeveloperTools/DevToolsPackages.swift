@@ -104,14 +104,17 @@ struct DevToolsOffer: Equatable, Identifiable {
 final class DevToolsPackages: ObservableObject {
     private let settings: UserDefaults
     fileprivate let sessions: ProxySessions
+    fileprivate let clipboard: any ClipboardSource
     private let suiteBase: String
     private let temporary: URL
     let folder: URL
     weak var windows: Browsers?
 
-    init(settings: UserDefaults, sessions: ProxySessions, folder: URL, suiteBase: String, temporary: URL) {
+    init(settings: UserDefaults, sessions: ProxySessions, clipboard: any ClipboardSource,
+         folder: URL, suiteBase: String, temporary: URL) {
         self.settings = settings
         self.sessions = sessions
+        self.clipboard = clipboard
         self.folder = folder.appendingPathComponent("DevTools", isDirectory: true)
         self.suiteBase = suiteBase
         self.temporary = temporary
@@ -701,7 +704,9 @@ final class DevToolsPackages: ObservableObject {
 
 /// Search, as one package sees it.
 @MainActor
-final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDevToolsTemporaryFiles {
+final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDevToolsTemporaryFiles, SearchDevToolsPasteboard {
+    private let clipboard: any ClipboardSource
+    var pasteboard: NSPasteboard { clipboard.board }
     let temporaryFolder: URL
     let id: String
     let isolatedWorld: WKContentWorld
@@ -720,6 +725,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
         self.suite = packages.suite(id)
         temporaryFolder = packages.temporaryFolder(id)
         sessions = packages.sessions
+        clipboard = packages.clipboard
         isolatedWorld = WKContentWorld.world(name: "Search Developer \(id)")
     }
 

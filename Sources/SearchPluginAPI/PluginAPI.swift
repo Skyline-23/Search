@@ -124,3 +124,10 @@ public protocol SearchDevToolsPlugin: NSObjectProtocol {
 public protocol SearchDevToolsTemporaryFiles: SearchDevToolsHost {
     var temporaryFolder: URL { get }
 }
+
+/// Optional in v1. Resolve the app's pasteboard only when the user copies
+/// or pastes. A package used by a test host must stay on its named board.
+@objc(SearchDevToolsPasteboard) @MainActor
+public protocol SearchDevToolsPasteboard: NSObjectProtocol {
+    var pasteboard: NSPasteboard { get }
+}

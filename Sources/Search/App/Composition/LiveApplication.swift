@@ -33,8 +33,9 @@ final class LiveApplication: ApplicationSource {
     private var trim: Trim?
     private var locationNotice: AnyCancellable?
     private var updateNotices: AnyCancellable?
+    private let clipboard = MacClipboard(probe: Store.testing ? ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"] : nil)
     private lazy var packages = DevToolsPackages(
-        settings: settings, sessions: proxy.sessions, folder: folder,
+        settings: settings, sessions: proxy.sessions, clipboard: clipboard, folder: folder,
         suiteBase: Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")"
             : (Bundle.main.bundleIdentifier ?? "com.officecommun.search"),
         temporary: FileManager.default.temporaryDirectory)
@@ -150,7 +151,6 @@ final class LiveApplication: ApplicationSource {
                                     sites: .init(fixtures: Store.testing ? settings : nil))
         let icons = Favicons(folder: folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
-        let clipboard = MacClipboard(probe: Store.testing ? ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"] : nil)
         let pages = PageDependencies(
             input: PageInput(physical: !Store.testing, motion: preferences.motion), processes: processes,
             retries: PageRetries(paths: Store.testing ? Empty().eraseToAnyPublisher() : NetworkPathState.system(),

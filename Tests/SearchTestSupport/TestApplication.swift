@@ -59,7 +59,8 @@ extension XCTestCase {
         let shortcuts = ShortcutStore(settings: store)
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(preferences: prefs)
-        let packages = DevToolsPackages(settings: store, sessions: transports, folder: folder, suiteBase: domain,
+        let packages = DevToolsPackages(settings: store, sessions: transports, clipboard: clipboard,
+                                        folder: folder, suiteBase: domain,
                                         temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
