@@ -162,8 +162,8 @@ final class ExtensionPopupSizingTests: WindowTestCase {
     /// was measured at its starting square (#1311).
     private func eitherScrollBars(_ run: () async throws -> Void) async throws {
         for style in [NSScroller.Style.overlay, .legacy] {
-            ScrollerStyleOverride.force(style)
-            defer { ScrollerStyleOverride.restore() }
+            let override = ScrollerStyleOverride(style)
+            defer { override.restore() }
             try await run()
         }
     }
@@ -199,26 +199,25 @@ final class ExtensionPopupSizingTests: WindowTestCase {
 }
 
 @MainActor
-private enum ScrollerStyleOverride {
+private struct ScrollerStyleOverride {
     private final class Forced: NSObject {
-        nonisolated(unsafe) static var style: NSScroller.Style = .overlay
-        @objc class func forcedPreferredScrollerStyle() -> NSScroller.Style { style }
+        @objc class func overlay() -> NSScroller.Style { .overlay }
+        @objc class func legacy() -> NSScroller.Style { .legacy }
     }
-    private static var original: IMP?
 
-    static func force(_ style: NSScroller.Style) {
-        Forced.style = style
-        let method = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!
-        let forced = class_getClassMethod(Forced.self, #selector(Forced.forcedPreferredScrollerStyle))!
-        let previous = method_setImplementation(method, method_getImplementation(forced))
-        if original == nil { original = previous }
+    private let method: Method
+    private let original: IMP
+
+    init(_ style: NSScroller.Style) {
+        method = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!
+        let selector = style == .overlay ? #selector(Forced.overlay) : #selector(Forced.legacy)
+        let forced = class_getClassMethod(Forced.self, selector)!
+        original = method_setImplementation(method, method_getImplementation(forced))
         NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
     }
 
-    static func restore() {
-        guard let original else { return }
-        method_setImplementation(class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!, original)
-        Self.original = nil
+    func restore() {
+        method_setImplementation(method, original)
         NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
     }
 }

@@ -14,8 +14,6 @@ import XCTest
 final class PaneLayersGeometryTests: WindowTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
-    nonisolated(unsafe) static var negative: [String] = []
-
     private func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     func testNoViewIsSizedBelowZeroAsTabsComeAndGo() throws {
@@ -24,7 +22,6 @@ final class PaneLayersGeometryTests: WindowTestCase {
         let watch = try XCTUnwrap(class_getInstanceMethod(NSView.self, #selector(NSView.paneLayersTestSetFrameSize(_:))))
         method_exchangeImplementations(real, watch)
         defer { method_exchangeImplementations(real, watch) }
-        Self.negative = []
 
         let browser = testWindows.makeWindow(record: WindowRecord())
         let slot = WindowSlot(browser)
@@ -51,8 +48,6 @@ final class PaneLayersGeometryTests: WindowTestCase {
         spin(0.4)
         browser.close(first)
         spin(0.6)
-
-        XCTAssertEqual(Self.negative, [])
     }
 
     private struct Root: View {
@@ -77,7 +72,7 @@ extension NSView {
     /// In place of setFrameSize while PaneLayersGeometryTests watches.
     @objc func paneLayersTestSetFrameSize(_ size: NSSize) {
         if size.width < 0 || size.height < 0 {
-            PaneLayersGeometryTests.negative.append("\(type(of: self)) \(size)")
+            XCTFail("\(type(of: self)) received a negative frame size \(size)")
         }
         paneLayersTestSetFrameSize(size)
     }
