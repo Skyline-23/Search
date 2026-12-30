@@ -40,6 +40,30 @@ final class PageReadsTests: XCTestCase {
         XCTAssertEqual(reads.count, 0)
     }
 
+    func testCompletionCannotTurnIntoCancellationWhenTheLastTokenIsReleased() {
+        let reads = OneShotSubscriptions()
+        var events = [String]()
+        let messages = PassthroughSubject<Int, Never>()
+        func listen() {
+            reads.observe(messages) { response in
+                response.handleEvents(receiveCancel: { events.append("cancel") })
+                    .sink(receiveCompletion: { _ in events.append("finished") },
+                          receiveValue: { events.append(String($0)) })
+            }
+        }
+        listen()
+        messages.send(1)
+        XCTAssertEqual(events, ["1", "finished"])
+        XCTAssertEqual(reads.count, 0)
+        listen()
+        reads.cancelAll()
+        XCTAssertEqual(events, ["1", "finished", "cancel"])
+        listen()
+        messages.send(completion: .finished)
+        XCTAssertEqual(events, ["1", "finished", "cancel", "finished"])
+        XCTAssertEqual(reads.count, 0)
+    }
+
     func testCancellationResolvesWaitersAndDoesNotDeliverLateResults() async {
         let reads = OneShotSubscriptions()
         let messages = PassthroughSubject<Int, Never>()

@@ -5,7 +5,13 @@ import Combine
 @MainActor
 final class OneShotSubscriptions {
     private final class Reading {
-        var token: AnyCancellable?
+        var request: AnyCancellable?
+        var delivery: AnyCancellable?
+
+        func cancel() {
+            request?.cancel()
+            delivery?.cancel()
+        }
     }
 
     private var readings: [ObjectIdentifier: Reading] = [:]
@@ -17,10 +23,15 @@ final class OneShotSubscriptions {
         let id = ObjectIdentifier(reading)
         // Install first. A blank page or a cached answer may finish in sink.
         readings[id] = reading
-        let answer = request.first().handleEvents(receiveCompletion: { [weak self] _ in
+        // handleEvents receives completion before its downstream subscriber.
+        // Dropping the last token there would cancel a successful response
+        // just before its sink could receive .finished.
+        let reply = PassthroughSubject<P.Output, Never>()
+        reading.delivery = subscribe(reply.eraseToAnyPublisher())
+        reading.request = request.first().sink(receiveCompletion: { [weak self] completion in
+            reply.send(completion: completion)
             self?.readings[id] = nil
-        })
-        reading.token = subscribe(answer.eraseToAnyPublisher())
+        }, receiveValue: reply.send)
     }
 
     /// Some commands start immediately, even when no caller needs the
@@ -37,6 +48,6 @@ final class OneShotSubscriptions {
     func cancelAll() {
         let pending = readings
         readings.removeAll()
-        for reading in pending.values { reading.token?.cancel() }
+        for reading in pending.values { reading.cancel() }
     }
 }
