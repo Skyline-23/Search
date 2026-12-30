@@ -97,24 +97,40 @@ struct RowDropMark: ViewModifier {
     }
 }
 
-struct RowPlacementGesture {
-    let preview: (CGPoint?) -> Void
-    let commit: () -> Void
+/// Geometry stays with the view that measured it. The cache is local to
+/// a single gesture, and is discarded when the view replaces its layout.
+@MainActor
+protocol RowPlacementSource {
+    func placement(at point: CGPoint, layout: inout RowDropLayout?) -> RowPlacement?
+}
 
-    @MainActor
-    init(browser: Browser, tab: Tab, shown: Binding<RowPlacement?>,
-         resolve: @escaping (CGPoint) -> RowPlacement?) {
-        preview = { point in
-            let outside = browser.isPastEdge(browser.windows.tabDrag.pointer(in: browser))
-            var next = outside ? nil : point.flatMap(resolve)
-            if case .member? = next?.destination, tab.shy { next = nil }
-            if next != shown.wrappedValue { shown.wrappedValue = next }
-        }
-        commit = {
-            guard let place = shown.wrappedValue, !browser.isPastEdge(browser.windows.tabDrag.pointer(in: browser)) else { return }
-            withAnimation(browser.prefs.motion.settle) {
-                browser.placeTab(tab, at: place.destination)
-            }
+@MainActor
+final class RowPlacementGesture {
+    private let browser: Browser
+    private let tab: Tab
+    private let shown: Binding<RowPlacement?>
+    private let source: any RowPlacementSource
+    private var layout: RowDropLayout?
+
+    init(browser: Browser, tab: Tab, shown: Binding<RowPlacement?>, source: any RowPlacementSource) {
+        self.browser = browser
+        self.tab = tab
+        self.shown = shown
+        self.source = source
+    }
+
+    private var outside: Bool { browser.isPastEdge(browser.windows.tabDrag.pointer(in: browser)) }
+
+    func preview(_ point: CGPoint?) {
+        var next = outside ? nil : point.flatMap { source.placement(at: $0, layout: &layout) }
+        if case .member? = next?.destination, tab.shy { next = nil }
+        if next != shown.wrappedValue { shown.wrappedValue = next }
+    }
+
+    func commit() {
+        guard let place = shown.wrappedValue, !outside else { return }
+        withAnimation(browser.prefs.motion.settle) {
+            browser.placeTab(tab, at: place.destination)
         }
     }
 }

@@ -16,7 +16,7 @@ final class HeldEdges: ObservableObject {
 /// the pinned squares, the cross that appears under the pointer — laid out the
 /// other way. The traffic lights keep their corner; the column starts under
 /// them and the page takes the whole height beside it.
-struct SideBar: View {
+struct SideBar: View, RowPlacementSource {
     private var uiMotion: Motion { prefs.motion }
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
@@ -2557,19 +2557,19 @@ struct SideBar: View {
 
     private func rowPlacement(tab: Tab) -> RowPlacementGesture? {
         guard prefs.usesTabGroups, !browser.tabGroups.isEmpty else { return nil }
-        // Only the held row asks. Its layout is good until the column draws
-        // again; pointer travel alone never rebuilds the plan.
-        var layout: RowDropLayout?
-        return RowPlacementGesture(browser: browser, tab: tab, shown: $insertion) { point in
-            let column = columnPoint(point, from: .rows)
-            let point = CGPoint(x: column.x - frames.rows.minX, y: column.y - frames.rows.minY)
-            guard point.y >= 0 else { return nil }
-            if layout == nil {
-                let drawn = dropFrames()
-                layout = RowDropLayout(vertical: true, groups: browser.tabGroups, frames: drawn.groups, loose: drawn.loose)
-            }
-            return layout?.resolve(at: point, memberInset: icons ? 0 : 14)
+        return RowPlacementGesture(browser: browser, tab: tab, shown: $insertion, source: self)
+    }
+
+    // Cache the plan for the held row across pointer updates.
+    func placement(at point: CGPoint, layout: inout RowDropLayout?) -> RowPlacement? {
+        let column = columnPoint(point, from: .rows)
+        let point = CGPoint(x: column.x - frames.rows.minX, y: column.y - frames.rows.minY)
+        guard point.y >= 0 else { return nil }
+        if layout == nil {
+            let drawn = dropFrames()
+            layout = RowDropLayout(vertical: true, groups: browser.tabGroups, frames: drawn.groups, loose: drawn.loose)
         }
+        return layout?.resolve(at: point, memberInset: icons ? 0 : 14)
     }
 
     private func drop(_ tab: Tab, at point: CGPoint) {

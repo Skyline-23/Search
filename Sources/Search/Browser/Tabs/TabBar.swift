@@ -5,7 +5,7 @@ import TabPolicy
 /// The only chrome there is. Titles, one of them in a grey pill, and the pill
 /// slides from the tab you left to the tab you picked rather than blinking out
 /// of one and into the other.
-struct TabBar: View {
+struct TabBar: View, RowPlacementSource {
     @Environment(\.stripDrawing) private var drawing
     private var uiMotion: Motion { browser.prefs.motion }
     /// The room kept at the start for the window's buttons: none to speak of
@@ -633,13 +633,15 @@ struct TabBar: View {
     }
 
     private func rowPlacement(tab: Tab) -> RowPlacementGesture {
-        RowPlacementGesture(browser: browser, tab: tab, shown: $insertion) { point in
-            let shown = Set(browser.displayedTabs.filter {
-                $0.pin == nil && (!browser.prefs.usesTabGroups || browser.group(of: $0) == nil)
-            }.map(\.id))
-            return RowDropLayout(vertical: false, groups: browser.prefs.usesTabGroups ? browser.tabGroups : [], frames: groupFrames,
-                                 loose: looseFrames.rects.filter { shown.contains($0.key) }).resolve(at: point)
-        }
+        RowPlacementGesture(browser: browser, tab: tab, shown: $insertion, source: self)
+    }
+
+    func placement(at point: CGPoint, layout: inout RowDropLayout?) -> RowPlacement? {
+        let shown = Set(browser.displayedTabs.filter {
+            $0.pin == nil && (!browser.prefs.usesTabGroups || browser.group(of: $0) == nil)
+        }.map(\.id))
+        return RowDropLayout(vertical: false, groups: browser.prefs.usesTabGroups ? browser.tabGroups : [], frames: groupFrames,
+                             loose: looseFrames.rects.filter { shown.contains($0.key) }).resolve(at: point)
     }
 
     private func destination(_ tab: Tab, at point: CGPoint) -> GroupDropTarget? {
