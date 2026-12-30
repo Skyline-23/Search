@@ -53,10 +53,13 @@ struct SystemOwner: DeviceOwner {
         // The card reader still needs the context after that handoff.
         var pending: LAContext? = context
         return Future<OwnerProof, Never> { resolve in
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
-                DispatchQueue.main.async {
-                    resolve(.success(ok ? .approved(context) : .refused))
+            Task { @MainActor in
+                let approved = await withCheckedContinuation { answer in
+                    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+                        answer.resume(returning: ok)
+                    }
                 }
+                resolve(.success(approved ? .approved(context) : .refused))
             }
         }
         .handleEvents(receiveOutput: { _ in pending = nil }, receiveCancel: { pending?.invalidate() })

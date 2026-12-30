@@ -16,8 +16,10 @@ struct MacPasskeyPermission: PasskeyPermissionSource {
 
     func request() -> AnyPublisher<Void, Never> {
         Future { resolve in
-            ASAuthorizationWebBrowserPublicKeyCredentialManager().requestAuthorizationForPublicKeyCredentials { _ in
-                DispatchQueue.main.async { resolve(.success(())) }
+            Task { @MainActor in
+                let manager = ASAuthorizationWebBrowserPublicKeyCredentialManager()
+                _ = await manager.requestAuthorizationForPublicKeyCredentials()
+                resolve(.success(()))
             }
         }.eraseToAnyPublisher()
     }

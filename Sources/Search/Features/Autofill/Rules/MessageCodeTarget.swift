@@ -21,13 +21,17 @@ struct MessageCodeTarget: Equatable {
 
     /// Recheck the server's chain without a network lookup. Continuing past a
     /// certificate warning lets someone visit the page, not use autofill on it.
-    static func trusts(_ trust: SecTrust, host: String) async -> Bool {
-        await Task.detached {
-            guard let chain = SecTrustCopyCertificateChain(trust) else { return false }
-            var local: SecTrust?
-            guard SecTrustCreateWithCertificates(chain, SecPolicyCreateSSL(true, host as CFString), &local) == errSecSuccess,
-                  let local, SecTrustSetNetworkFetchAllowed(local, false) == errSecSuccess else { return false }
-            return SecTrustEvaluateWithError(local, nil)
-        }.value
+    @MainActor static func trusts(_ trust: SecTrust, host: String) async -> Bool {
+        // Keep the page's mutable trust with WebKit. Only its immutable
+        // certificates cross to the worker that builds and checks a new trust.
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate] else { return false }
+        return await evaluate(chain, host: host)
+    }
+
+    @concurrent private static func evaluate(_ chain: [SecCertificate], host: String) async -> Bool {
+        var local: SecTrust?
+        guard SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateSSL(true, host as CFString), &local) == errSecSuccess,
+              let local, SecTrustSetNetworkFetchAllowed(local, false) == errSecSuccess else { return false }
+        return SecTrustEvaluateWithError(local, nil)
     }
 }
