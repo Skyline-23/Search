@@ -26,7 +26,6 @@ With passkeys on: the same page reaches its passkey (a test run's made-up
 one) and nothing throws.
 """
 import json
-import subprocess
 import sys
 import threading
 import time
@@ -36,7 +35,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("passkeys-off-signin")
+SETTLE = r"""function settle(name, make) {
+  var started = Date.now();
+  var timer = setTimeout(function () { log.at[name] = 'still waiting'; }, 3000);
+  try {
+    Promise.resolve(make()).then(function (v) { clearTimeout(timer); log.at[name] = ['resolved', v === null ? null : typeof v === 'object' ? 'object' : v, Date.now() - started]; },
+                                 function (e) { clearTimeout(timer); log.at[name] = ['rejected', e && e.name, Date.now() - started]; });
+  } catch (e) { clearTimeout(timer); log.at[name] = ['threw', e.name + ': ' + e.message]; }
+}
+"""
+
+OTHER_REQUESTS = r"""settle('identity', function () { return navigator.credentials.get({ identity: { providers: [{ configURL: 'https://idp.invalid/config.json', clientId: 'x' }] } }); });
+settle('password', function () { return navigator.credentials.get({ password: true }); });
+"""
 
 LOGIN = r"""<!doctype html><html><head><title>sign in</title></head><body>
 <form id=f onsubmit="return false">
@@ -48,14 +59,7 @@ LOGIN = r"""<!doctype html><html><head><title>sign in</title></head><body>
 var log = window.__log = { errors: [], at: {}, step: 'name' };
 addEventListener('error', function (e) { log.errors.push(String(e.message)); });
 addEventListener('unhandledrejection', function (e) { log.errors.push('unhandled ' + (e.reason && e.reason.name) + ': ' + (e.reason && e.reason.message)); });
-function settle(name, make) {
-  var started = Date.now();
-  var timer = setTimeout(function () { log.at[name] = 'still waiting'; }, 3000);
-  try {
-    Promise.resolve(make()).then(function (v) { clearTimeout(timer); log.at[name] = ['resolved', v === null ? null : typeof v === 'object' ? 'object' : v, Date.now() - started]; },
-                                 function (e) { clearTimeout(timer); log.at[name] = ['rejected', e && e.name, Date.now() - started]; });
-  } catch (e) { clearTimeout(timer); log.at[name] = ['threw', e.name + ': ' + e.message]; }
-}
+""" + SETTLE + r"""
 // X's own checks, word for word.
 function supported() { return 'PublicKeyCredential' in window && 'isUserVerifyingPlatformAuthenticatorAvailable' in window.PublicKeyCredential; }
 function constructor() { return window.PublicKeyCredential ?? null; }
@@ -64,8 +68,7 @@ log.shape = { inWindow: 'PublicKeyCredential' in window, type: typeof window.Pub
 try { log.shape.supported = supported(); } catch (e) { log.shape.supported = 'threw ' + e.name; }
 var bytes = function () { return new Uint8Array(16); };
 // Under the field at load: an identity request, then the passkey one if the browser has them.
-settle('identity', function () { return navigator.credentials.get({ identity: { providers: [{ configURL: 'https://idp.invalid/config.json', clientId: 'x' }] } }); });
-settle('password', function () { return navigator.credentials.get({ password: true }); });
+""" + OTHER_REQUESTS + r"""
 settle('uvpa', function () { return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); });
 settle('caps', function () { var P = constructor(); return P && P.getClientCapabilities ? P.getClientCapabilities().then(function (c) { return JSON.stringify(c); }) : 'none'; });
 settle('cma', function () {
@@ -117,23 +120,32 @@ def until(tid, js, within):
     return value
 
 
-def entitled_build():
-    """Whether the build has Apple's passkey entitlement (Search.provisionprofile
-    beside build.sh): the switch is kept as set only when "passkeys.for" names
-    the kind of build it runs in (Preferences.init)."""
-    out = subprocess.run(["codesign", "-d", "--entitlements", ":-", sv.APP],
-                         capture_output=True, text=True).stdout
-    return "com.apple.developer.web-browser.public-key-credential" in out
+def webkit_replies(tid):
+    """Read unpatched CredentialsContainer in a separate content world.
+    The page wrappers must preserve both the native disposition and value.
+    Use this WebKit build as the reference for both success and rejection."""
+    def isolated(js):
+        result = sv.cmd({"do": "eval", "id": tid, "js": js, "world": "search"})
+        if "error" in result:
+            raise RuntimeError(result["error"])
+        return result.get("value")
+
+    isolated("(() => { const log = window.__nativeReplies = {at: {}};\n" +
+             SETTLE + OTHER_REQUESTS + "})()")
+    end = time.monotonic() + 4
+    while time.monotonic() < end:
+        replies = json.loads(isolated("JSON.stringify(window.__nativeReplies.at)"))
+        if len(replies) == 2:
+            return replies
+        time.sleep(0.05)
+    raise RuntimeError("WebKit did not answer the control requests")
 
 
 def run(t, port, offered):
     label = "on" if offered else "off"
-    # "passkeys.for" names the kind of build, so the switch is kept as set
-    # here rather than reset for it.
-    kind = entitled_build()
-    sv.setup(**{"passkeys": offered, "passkeys.for": kind, "passkeys.entitled": kind})
-    sv.launch()
+    sv.fresh_world("signin")
     try:
+        sv.launch(arguments=sv.passkey_arguments(offered))
         tid = sv.cmd({"do": "open", "url": f"http://127.0.0.1:{port}/login"})["id"]
         until(tid, "window.__log && Object.keys(__log.at).length >= 7 ? 'yes' : ''", 10)
         time.sleep(3.5)
@@ -141,9 +153,12 @@ def run(t, port, offered):
         shape, at = log["shape"], log["at"]
         t.ok(f"{label}: the passkey object is there", shape["inWindow"] and shape["type"] == "function", shape)
         t.ok(f"{label}: X's check for passkeys answers without throwing", shape["supported"] is True, shape)
-        t.ok(f"{label}: the identity request is WebKit's own", at.get("identity", [None])[0] == "rejected"
-             and at["identity"][1] == "NotSupportedError", at.get("identity"))
-        t.ok(f"{label}: the password request is WebKit's own", at.get("password", [None])[0] in ("rejected", "resolved"), at.get("password"))
+        native = webkit_replies(tid)
+        for name in ("identity", "password"):
+            control, actual = native[name], at.get(name)
+            t.ok(f"{label}: the {name} request is WebKit's own",
+                 isinstance(control, list) and control[0] in ("rejected", "resolved")
+                 and isinstance(actual, list) and actual[:2] == control[:2], (actual, control))
         if not offered:
             t.ok("off: isConditionalMediationAvailable() is false", at.get("cma") and at["cma"][:2] == ["resolved", False], at.get("cma"))
             t.ok("off: isUserVerifyingPlatformAuthenticatorAvailable() is false", at.get("uvpa") and at["uvpa"][:2] == ["resolved", False], at.get("uvpa"))
