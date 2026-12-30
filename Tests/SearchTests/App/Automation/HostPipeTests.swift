@@ -349,7 +349,10 @@ final class HostPipeTests: XCTestCase {
         let exits = Counter()
         // A one-shot host's: a connected one's lasts while its group runs (see (m)).
         let pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
-        pipe.events.sink { if case .closed = $0 { exits.bump() } }.store(in: &subscriptions)
+        let finished = expectation(description: "The one-shot host's output completes")
+        pipe.events.sink(receiveCompletion: { _ in finished.fulfill() }, receiveValue: {
+            if case .closed = $0 { exits.bump() }
+        }).store(in: &subscriptions)
         try pipe.start()
         XCTAssertTrue(settle { self.alive(childFile) })
         let waiter = try await waiting(pipe)
@@ -358,6 +361,10 @@ final class HostPipeTests: XCTestCase {
         let exited = Date()
         guard case .failure(let error) = await result(waiter) else { return XCTFail("waiter got a reply") }
         XCTAssertEqual(error.localizedDescription, "Native host has exited.")
+        // finish() resumes readers before it queues .closed behind any
+        // messages already read. Both must arrive within the same budget.
+        let remaining = HostPipe.exitGrace + 1 - Date().timeIntervalSince(exited)
+        await fulfillment(of: [finished], timeout: max(0, remaining))
         XCTAssertLessThan(Date().timeIntervalSince(exited), HostPipe.exitGrace + 1)
         XCTAssertEqual(exits.count, 1)
         XCTAssertTrue(alive(childFile))
