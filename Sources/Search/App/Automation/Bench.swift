@@ -772,7 +772,7 @@ final class Bench {
                 answer([
                     "bytes": data?.count ?? -1,
                     "ms": Int((CACurrentMediaTime() - started) * 1000),
-                    "reasonable": data.map(Browser.reasonable) ?? false,
+                    "reasonable": await Browser.reasonable(data),
                 ])
             }
 
