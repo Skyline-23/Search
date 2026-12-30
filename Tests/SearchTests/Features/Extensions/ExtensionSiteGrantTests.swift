@@ -11,19 +11,59 @@ final class ExtensionSiteGrantTests: WindowTestCase {
         super.setUp()
     }
 
-    private func fixture(_ patterns: [String], optional: Bool = false) async throws -> (URL, WKWebExtension) {
+    private func fixture(_ patterns: [String], optional: Bool = false, permissions: [String] = []) async throws -> (URL, WKWebExtension) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-grants-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var manifest: [String: Any] = [
             "manifest_version": 3, "name": "Site grants", "version": "1",
             (optional ? "optional_host_permissions" : "host_permissions"): patterns,
         ]
+        if !permissions.isEmpty { manifest["permissions"] = permissions }
         if !optional {
             manifest["content_scripts"] = [["matches": patterns.filter { !$0.hasPrefix("file:") }, "js": ["content.js"]]]
         }
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         try Data("document.documentElement.dataset.injected = 'yes';".utf8).write(to: folder.appendingPathComponent("content.js"))
         return (folder, try await WKWebExtension(resourceBaseURL: folder))
+    }
+
+    func testNotificationsAndFontRequestsGoOnlyToTheGrantingApplication() async throws {
+        let (folder, granted) = try await fixture([], optional: true, permissions: ["notifications", "fontSettings"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (plainFolder, plain) = try await fixture([], optional: true)
+        defer { try? FileManager.default.removeItem(at: plainFolder) }
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        registerForTest(browser)
+        defer { browser.closeAll() }
+        let other = isolatedWindows()
+        let first = try XCTUnwrap(testExtensions.devices as? TestExtensionDevices)
+        let second = try XCTUnwrap(other.pageServices.extensions.owner(for: Profile.personalID).devices as? TestExtensionDevices)
+        first.fontFamilies = ["Example"]
+        let send: [String: Any] = ["api": "notifications.create", "args": ["same", ["message": "ready"]]]
+        let fonts = ["api": "fontSettings.getFontList"]
+        let blocked = WKWebExtensionContext(for: plain)
+        for request in [send, fonts] {
+            let reply = try await ExtensionShims.answer(request, from: blocked, owner: testExtensions) as? [String: Any]
+            XCTAssertNotNil(reply?["error"])
+        }
+        XCTAssertTrue(first.notices.isEmpty)
+
+        let context = WKWebExtensionContext(for: granted)
+        let reply = try await ExtensionShims.answer(send, from: context, owner: testExtensions) as? [String: Any]
+        XCTAssertEqual(reply?["value"] as? String, "same")
+        let id = context.uniqueIdentifier + ".same"
+        let notice = ExtensionNotice(id: id, title: "Site grants", subtitle: "Site grants", body: "ready")
+        XCTAssertEqual(first.notices, [id: notice])
+        XCTAssertTrue(second.notices.isEmpty)
+        let list = try await ExtensionShims.answer(fonts, from: context, owner: testExtensions) as? [String: Any]
+        XCTAssertEqual(list?["value"] as? [[String: String]], [["fontId": "Example", "displayName": "Example"]])
+        XCTAssertTrue(second.fontFamilies.isEmpty)
+
+        await second.deliver(notice)
+        _ = try await ExtensionShims.answer(["api": "notifications.clear", "args": ["same"]],
+                                            from: context, owner: testExtensions)
+        XCTAssertTrue(first.notices.isEmpty)
+        XCTAssertEqual(second.notices, [id: notice])
     }
 
     func testWildcardRemovesCoveredGrantsWithoutChangingSiteAccess() async throws {

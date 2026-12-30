@@ -2,7 +2,6 @@ import AppKit
 import WebKit
 import Combine
 import NaturalLanguage
-import UserNotifications
 import CryptoKit
 
 // The Chrome APIs WebKit doesn't have, filled in by the browser itself.
@@ -8120,7 +8119,7 @@ enum ExtensionShims {
 
         // MARK: fonts — what the Mac has; the page's own fonts stay the page's
         case "fontSettings.getFontList":
-            return NSFontManager.shared.availableFontFamilies.map { ["fontId": $0, "displayName": $0] }
+            return owner.devices.fontFamilies.map { ["fontId": $0, "displayName": $0] }
         case "fontSettings.getFont":
             return ["fontId": "", "levelOfControl": "not_controllable"]
         case "fontSettings.getDefaultFontSize":
@@ -8203,17 +8202,15 @@ enum ExtensionShims {
             let named = first as? String
             let options = (named == nil ? first : (args.count > 1 ? args[1] : nil)) as? [String: Any] ?? [:]
             let key = named ?? UUID().uuidString
-            let center = UNUserNotificationCenter.current()
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
-            let content = UNMutableNotificationContent()
-            content.title = options["title"] as? String ?? (context.webExtension.displayName ?? "")
-            content.body = options["message"] as? String ?? ""
-            content.subtitle = context.webExtension.displayName ?? ""
-            try? await center.add(UNNotificationRequest(identifier: "\(id).\(key)", content: content, trigger: nil))
+            let name = context.webExtension.displayName ?? ""
+            await owner.devices.deliver(ExtensionNotice(
+                id: "\(id).\(key)", title: options["title"] as? String ?? name,
+                subtitle: name, body: options["message"] as? String ?? ""
+            ))
             return key
         case "notifications.clear":
             if let key = first as? String {
-                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["\(id).\(key)"])
+                owner.devices.clearNotification(id: "\(id).\(key)")
             }
             return true
         case "notifications.getAll":

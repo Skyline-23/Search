@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import IOKit.pwr_mgt
+import UserNotifications
 
 @MainActor
 final class MacExtensionDevices: ExtensionDevices {
@@ -11,6 +12,22 @@ final class MacExtensionDevices: ExtensionDevices {
     var clipboard: NSPasteboard { source.board }
 
     init(clipboard: any ClipboardSource) { source = clipboard }
+
+    var fontFamilies: [String] { NSFontManager.shared.availableFontFamilies }
+
+    func deliver(_ notice: ExtensionNotice) async {
+        let center = UNUserNotificationCenter.current()
+        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.subtitle = notice.subtitle
+        content.body = notice.body
+        try? await center.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil))
+    }
+
+    func clearNotification(id: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
+    }
 
     func keepAwake(display: Bool) -> AnyCancellable? {
         var assertion: IOPMAssertionID = 0

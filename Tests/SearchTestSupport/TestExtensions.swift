@@ -91,6 +91,11 @@ final class TestExtensionDevices: ExtensionDevices {
 
     init(clipboard: any ClipboardSource) { source = clipboard }
 
+    var fontFamilies: [String] = []
+    private(set) var notices: [String: ExtensionNotice] = [:]
+    func deliver(_ notice: ExtensionNotice) async { notices[notice.id] = notice }
+    func clearNotification(id: String) { notices[id] = nil }
+
     let speech: any ExtensionSpeech = TestVoice()
     func keepAwake(display: Bool) -> AnyCancellable? { nil }
     func reportActivity() {}
