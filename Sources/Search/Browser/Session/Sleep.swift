@@ -439,7 +439,7 @@ extension Browser {
 // nothing of one is written down; so does one whose file couldn't be written.
 // The file goes with the picture, and any left by a run that didn't end well
 // are cleared at the next launch.
-final class KeptPicture: @unchecked Sendable {
+final class KeptPicture: Sendable {
     private let data: Data?
     private let file: URL?
 

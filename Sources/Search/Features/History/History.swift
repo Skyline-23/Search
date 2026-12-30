@@ -2,6 +2,7 @@ import HistorySearch
 import URLRules
 import Combine
 import Foundation
+import os
 
 extension Address: HistoryAddress {}
 
@@ -109,17 +110,14 @@ private struct LoadedHistory: Sendable {
 
 // Quitting may need the result before the main queue gets its turn. The work
 // still runs off that queue; only the final write waits for it.
-private final class HistoryLoad: @unchecked Sendable {
+private final class HistoryLoad: Sendable {
     private let group = DispatchGroup()
-    private let lock = NSLock()
-    private var loaded = LoadedHistory()
+    private let loaded = OSAllocatedUnfairLock(initialState: LoadedHistory())
 
     init() { group.enter() }
 
     func finish(_ result: LoadedHistory) {
-        lock.lock()
-        loaded = result
-        lock.unlock()
+        loaded.withLock { $0 = result }
         group.leave()
     }
 
@@ -131,9 +129,7 @@ private final class HistoryLoad: @unchecked Sendable {
 
     func result() -> LoadedHistory {
         group.wait()
-        lock.lock()
-        defer { lock.unlock() }
-        return loaded
+        return loaded.withLock { $0 }
     }
 }
 
