@@ -142,9 +142,6 @@ struct SensorOrientation: Hashable, Identifiable {
 /// One tab's emulation. All of it holds only while the toolbar is up.
 @MainActor
 final class DeviceEmulation: ObservableObject {
-    /// The stand-in for a tab with no session: never on.
-    static let idle = DeviceEmulation()
-
     weak var session: DevToolsSession?
 
     @Published var on = false { didSet { if on != oldValue { changed(reload: true) } } }
