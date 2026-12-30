@@ -8,7 +8,7 @@ let test = unsafeBitCast(symbol, to: (@convention(c) (CFString) -> Bool).self)
 let suffix: (String) -> Bool = { test($0 as CFString) }
 
 var failures = 0
-func expect(_ ok: Bool, _ what: String) {
+@MainActor func expect(_ ok: Bool, _ what: String) {
     if !ok { failures += 1; print("FAIL: \(what)") } else { print("ok    \(what)") }
 }
 expect(Registrable.sameSite("account.apple.com", "idmsa.apple.com", isSuffix: suffix), "Apple's sign-in frame is the page's own site")

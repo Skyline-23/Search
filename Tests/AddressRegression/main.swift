@@ -6,11 +6,11 @@ enum InternalPage { static let scheme = "search" }
 
 private var failures = 0
 
-private func expect(_ typed: String, _ wanted: String?) {
+@MainActor private func expect(_ typed: String, _ wanted: String?) {
     let got = Address.url(from: typed)?.absoluteString
     guard got != wanted else { return }
     failures += 1
-    fputs("FAIL: \(typed) became \(got ?? "nothing"), expected \(wanted ?? "nothing")\n", stderr)
+    FileHandle.standardError.write(Data("FAIL: \(typed) became \(got ?? "nothing"), expected \(wanted ?? "nothing")\n".utf8))
 }
 
 // A server on this Mac or on the local network, which almost never has a
@@ -48,10 +48,10 @@ expect("192.168.1.1.example.com", "https://192.168.1.1.example.com")
 expect("hello world", nil)
 expect("todo", nil)
 
-private func same(_ actual: String?, _ wanted: String, _ detail: String) {
+@MainActor private func same(_ actual: String?, _ wanted: String, _ detail: String) {
     guard actual != wanted else { return }
     failures += 1
-    fputs("FAIL: \(detail): got \(actual ?? "nothing"), expected \(wanted)\n", stderr)
+    FileHandle.standardError.write(Data("FAIL: \(detail): got \(actual ?? "nothing"), expected \(wanted)\n".utf8))
 }
 
 if InternationalDomain.canCheckDisplay {
@@ -60,7 +60,7 @@ if InternationalDomain.canCheckDisplay {
     for name in names {
         guard let page = URL(string: "https://\(name)/"), let ascii = page.host(percentEncoded: false) else {
             failures += 1
-            fputs("FAIL: couldn't construct URL for \(name)\n", stderr)
+            FileHandle.standardError.write(Data("FAIL: couldn't construct URL for \(name)\n".utf8))
             continue
         }
         expect(name + "/", page.absoluteString)
@@ -89,7 +89,7 @@ if InternationalDomain.canCheckDisplay {
              "full field keeps port and path and omits credentials")
     } else {
         failures += 1
-        fputs("FAIL: couldn't remove credentials from the test URL\n", stderr)
+        FileHandle.standardError.write(Data("FAIL: couldn't remove credentials from the test URL\n".utf8))
     }
 }
 
@@ -97,7 +97,7 @@ expect("xn--e1aybc.xn--/", nil)
 expect("xn--a.xn--p1ai/", nil)
 
 if failures > 0 {
-    fputs("\(failures) address assertion(s) failed.\n", stderr)
+    FileHandle.standardError.write(Data("\(failures) address assertion(s) failed.\n".utf8))
     exit(1)
 }
 print("Address regressions passed.")
