@@ -239,6 +239,14 @@ def process_groups(listing, products, packages_built):
     return groups
 
 
+def duplicate_plugin_class(line):
+    """XCTest alone succeeds if a package and its host register the same class."""
+    match = re.search(r"objc\[\d+\]: Class (\S+) is implemented in both ", line)
+    if match and ".bundle/Contents/MacOS/" in line and ".xctest/Contents/MacOS/" in line:
+        return match.group(1)
+    return None
+
+
 def reported_cases(output):
     # XCTest exits successfully for a filter that selected zero cases.
     return [(f"{suite}/{method}", outcome) for suite, method, outcome in re.findall(

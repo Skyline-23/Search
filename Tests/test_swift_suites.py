@@ -4,7 +4,7 @@ import re
 import unittest
 from threading import Barrier, Lock
 
-from swift_suites import APP, CORE, FIXTURES, ROOT, TESTS, TestPlan, cases_in_suite, reported_cases, isolated_suites, process_groups
+from swift_suites import duplicate_plugin_class, APP, CORE, FIXTURES, ROOT, TESTS, TestPlan, cases_in_suite, reported_cases, isolated_suites, process_groups
 from compare_swift_runs import compare
 from swift_workers import batches, capacity, execute
 
@@ -128,6 +128,14 @@ class SwiftSuitesTests(unittest.TestCase):
         for listing in (other, f"{case}\n{case}"):
             with self.assertRaises(RuntimeError):
                 cases_in_suite(listing, "SearchDownloadTests", "DownloadLifecycleTests")
+
+    def test_the_host_and_a_package_cannot_register_the_same_class(self):
+        warning = ("objc[123]: Class Renderer is implemented in both "
+                   "/tmp/Host.xctest/Contents/MacOS/Host (0x123) and "
+                   "/tmp/DevToolsFull.bundle/Contents/MacOS/DevToolsFull (0x456)")
+        self.assertEqual(duplicate_plugin_class(warning), "Renderer")
+        self.assertIsNone(duplicate_plugin_class(warning.replace(".bundle/", ".framework/")))
+        self.assertIsNone(duplicate_plugin_class("Test Case 'Renderer' passed"))
 
     def test_loaded_developer_packages_need_fresh_processes(self):
         product = "SearchDeveloperTests"

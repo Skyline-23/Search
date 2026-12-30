@@ -11,7 +11,7 @@ import time
 from threading import Lock
 
 sys.dont_write_bytecode = True
-from swift_suites import CORE, ROOT, TestPlan, changed_files, process_groups, reported_cases
+from swift_suites import duplicate_plugin_class, CORE, ROOT, TestPlan, changed_files, process_groups, reported_cases
 from compare_swift_runs import inputs
 from swift_workers import batches, execute, worker_limit
 
@@ -56,6 +56,7 @@ def run(batch):
     with output:
         print(f"Running {len(batch.cases)} tests in {batch.product} ({batch.lane})", flush=True)
     results = []
+    collisions = set()
     started = time.monotonic()
     env = dict(os.environ, SEARCH_PROBE=f"ci-{os.getpid()}-{time.monotonic_ns()}")
     with subprocess.Popen(command, cwd=batch.folder, env=env, stdout=subprocess.PIPE,
@@ -63,10 +64,16 @@ def run(batch):
         for line in process.stdout:
             with output:
                 print(line, end="")
+            if "is implemented in both" in line:
+                if name := duplicate_plugin_class(line):
+                    collisions.add(name)
             if "Test Case " in line:
                 results.extend(reported_cases(line))
         status = process.wait()
     seconds = time.monotonic() - started
+    if collisions:
+        print(f"{batch.product} and a loaded plugin both registered {sorted(collisions)}", file=sys.stderr, flush=True)
+        status = 1
     actual = [name for name, _ in results]
     if sorted(actual) != sorted(batch.cases):
         print(f"{batch.product}: missing {sorted(set(batch.cases) - set(actual))}, "
