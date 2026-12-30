@@ -2,10 +2,11 @@
 // and mouse wheel notches as Tests/scroll_chain_menu.py gives Search through
 // the bench, over the same menu page: what WebKit itself does (idea 1492).
 //
-//   swiftc -O Tests/ScrollPlain/main.swift -o build/scroll-plain && build/scroll-plain URL
+//   swiftc -swift-version 6 -strict-concurrency=complete -O Tests/ScrollPlain/main.swift -o build/scroll-plain && build/scroll-plain URL
 // Prints one JSON line per page: the menu's and the page's scroll after a
 // gesture past the menu's end, after a second, and after 30 notches.
 import AppKit
+import Combine
 import WebKit
 
 let base = CommandLine.arguments[1]
@@ -16,18 +17,18 @@ let web = WKWebView(frame: window.contentView!.bounds, configuration: WKWebViewC
 window.contentView!.addSubview(web)
 
 final class Loaded: NSObject, WKNavigationDelegate {
-    var done: (() -> Void)?
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?(); done = nil }
+    let finished = PassthroughSubject<Void, Never>()
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished.send(()) }
 }
 let loaded = Loaded()
 web.navigationDelegate = loaded
 
-func over() -> CGPoint {
+@MainActor func over() -> CGPoint {
     let middle = web.convert(NSPoint(x: web.bounds.midX, y: web.bounds.midY), to: nil)
     return CGPoint(x: middle.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - middle.y)
 }
 /// As the bench's "wheel": a trackpad's phases, in points.
-func pad(_ phase: Int64, _ y: Double) {
+@MainActor func pad(_ phase: Int64, _ y: Double) {
     guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(y), wheel2: 0, wheel3: 0) else { return }
     cg.location = over()
     cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
@@ -37,7 +38,7 @@ func pad(_ phase: Int64, _ y: Double) {
     if let e = NSEvent(cgEvent: cg) { web.scrollWheel(with: e) }
 }
 /// As the bench's "notches": a wheel that steps in lines.
-func notch() {
+@MainActor func notch() {
     guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0) else { return }
     cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 0)
     cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -1)
@@ -46,53 +47,54 @@ func notch() {
     if let e = NSEvent(cgEvent: cg) { web.scrollWheel(with: e) }
 }
 
-func later(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
-func state(_ f: @escaping (String) -> Void) {
-    web.evaluateJavaScript("JSON.stringify([document.getElementById('menu').scrollTop, scrollY])") { v, _ in f(v as? String ?? "?") }
-}
-func reset(_ f: @escaping () -> Void) {
-    web.evaluateJavaScript("document.getElementById('menu').scrollTop = 0; scrollTo(0, 0); 1") { _, _ in later(0.4, f) }
-}
-func gesture(_ dy: Double, steps: Int, ms: Double, _ f: @escaping () -> Void) {
-    pad(128, 0); pad(1, 0)
-    for n in 1...steps {
-        later(ms / 1000 * Double(n) / Double(steps)) {
-            pad(2, dy / Double(steps))
-            if n == steps { pad(4, 0) }
-        }
-    }
-    later(ms / 1000 + 0.6, f)
+@MainActor func state() async -> String {
+    let script = "JSON.stringify([document.getElementById('menu').scrollTop, scrollY])"
+    return (try? await web.evaluateJavaScript(script) as? String) ?? "?"
 }
 
-var queries = ["", "?contain", "?contain&listener", "?listener"]
-func next() {
-    guard !queries.isEmpty else { exit(0) }
-    let q = queries.removeFirst()
-    loaded.done = {
-        later(0.5) {
-            reset {
-                gesture(-1500, steps: 15, ms: 300) {
-                    state { first in
-                        gesture(-400, steps: 8, ms: 200) {
-                            state { second in
-                                reset {
-                                    for n in 0..<30 { later(0.05 + Double(n) * 0.06) { notch() } }
-                                    later(0.05 + 30 * 0.06 + 0.6) {
-                                        state { notches in
-                                            print("{\"page\": \"\(q.isEmpty ? "plain" : q)\", \"first\": \(first), \"second\": \(second), \"notches\": \(notches)}")
-                                            next()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    web.load(URLRequest(url: URL(string: base + q)!))
+@MainActor func reset() async throws {
+    _ = try await web.evaluateJavaScript("document.getElementById('menu').scrollTop = 0; scrollTo(0, 0); 1")
+    try await Task.sleep(for: .milliseconds(400))
 }
-next()
-later(120) { exit(2) }
+
+@MainActor func gesture(_ dy: Double, steps: Int, ms: Double) async throws {
+    pad(128, 0)
+    pad(1, 0)
+    let start = ContinuousClock.now
+    for n in 1...steps {
+        try await Task.sleep(until: start + .milliseconds(ms * Double(n) / Double(steps)), clock: .continuous)
+        pad(2, dy / Double(steps))
+    }
+    pad(4, 0)
+    try await Task.sleep(until: start + .milliseconds(ms + 600), clock: .continuous)
+}
+
+Task { @MainActor in
+    do {
+        for q in ["", "?contain", "?contain&listener", "?listener"] {
+            web.load(URLRequest(url: URL(string: base + q)!))
+            for await _ in loaded.finished.values { break }
+            try await Task.sleep(for: .milliseconds(500))
+            try await reset()
+            try await gesture(-1500, steps: 15, ms: 300)
+            let first = await state()
+            try await gesture(-400, steps: 8, ms: 200)
+            let second = await state()
+            try await reset()
+            let start = ContinuousClock.now
+            for n in 0..<30 {
+                try await Task.sleep(until: start + .milliseconds(50 + n * 60), clock: .continuous)
+                notch()
+            }
+            try await Task.sleep(until: start + .milliseconds(2450), clock: .continuous)
+            let notches = await state()
+            print("{\"page\": \"\(q.isEmpty ? "plain" : q)\", \"first\": \(first), \"second\": \(second), \"notches\": \(notches)}")
+        }
+        exit(0)
+    } catch {
+        print(error)
+        exit(1)
+    }
+}
+DispatchQueue.main.asyncAfter(deadline: .now() + 120) { exit(2) }
 NSApplication.shared.run()

@@ -2,7 +2,7 @@
 // Tests/nav_click.py: typed (load), link, form and spa, for comparison with
 // Search (idea 1327). Built and run by nav_click.py --plain.
 //
-//   swiftc -O Tests/NavPlain/main.swift -o build/nav-plain && build/nav-plain BASE ROUNDS
+//   swiftc -swift-version 6 -strict-concurrency=complete -O Tests/NavPlain/main.swift -o build/nav-plain && build/nav-plain BASE ROUNDS
 import AppKit
 import WebKit
 
@@ -21,7 +21,7 @@ let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1280, hei
 // comes as much later (idea 1327).
 let flags = Set((ProcessInfo.processInfo.environment["PLAIN_FLAGS"] ?? "").split(separator: ",").map(String.init))
 let config = WKWebViewConfiguration()
-func setPref(_ name: String, _ on: Bool) {
+@MainActor func setPref(_ name: String, _ on: Bool) {
     let set = NSSelectorFromString(name)
     guard config.preferences.responds(to: set) else { return }
     typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
@@ -39,9 +39,8 @@ if flags.contains("inspectable") { web.isInspectable = true }
 final class Answering: NSObject, WKNavigationDelegate {
     let hold: useconds_t
     init(hold: useconds_t) { self.hold = hold }
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(.allow)
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        .allow
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if hold > 0 { usleep(hold) }

@@ -370,7 +370,7 @@ def plain():
     exe = sv.ROOT / "build" / "nav-plain"
     src = Path(__file__).resolve().parent / "NavPlain" / "main.swift"
     if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:
-        subprocess.run(["swiftc", "-O", str(src), "-o", str(exe)], check=True)
+        subprocess.run(["swiftc", "-swift-version", "6", "-strict-concurrency=complete", "-O", str(src), "-o", str(exe)], check=True)
     out = subprocess.run([str(exe), BASE, str(ROUNDS)], capture_output=True, text=True, timeout=600).stdout.strip()
     print(out if AS_JSON else json.dumps(json.loads(out), indent=1))
 
