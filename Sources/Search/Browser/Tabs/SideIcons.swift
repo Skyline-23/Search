@@ -95,7 +95,10 @@ struct IconTileRow<Content: View>: View {
     /// With the titles shown, the pointer's row dims and lights its name.
     var titled = false
     var interactive = true
-    var close: () -> Void = {}
+    /// The title can belong to the focused side of a split. Its menu
+    /// still closes the leading tab, as it did before opening the tiles.
+    var leading: Tab?
+    private var closing: TabClosing { leading.map(TabClosing.leading) ?? .direct }
     /// The tab in front, and the pill's namespace: the opened pill is the
     /// live ground, gliding from row to row as a tile's does.
     var live = false
@@ -152,7 +155,7 @@ struct IconTileRow<Content: View>: View {
                         browser.clearTabSelection()
                         browser.select(tab, taking: true)
                     }
-                    .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
+                    .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, closing: closing) } }
                     .transition(.opacity)
                 if speakerShows {
                     // At the pill's end, with the cross's place kept clear
@@ -178,13 +181,13 @@ struct IconTileRow<Content: View>: View {
             if pillOn, interactive {
                 PillCross(clicks: browser.windows.tabDrag.clicks, shows: (hovering || overPill) && pillClosable,
                           symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
-                    if deletes { browser.deletePin(tab) } else { close() }
+                    if deletes { browser.deletePin(tab) } else { closing.perform(on: tab, in: browser) }
                 }
                 .padding(.trailing, 7)
             }
         }
-        .overlay { if pillOn, interactive { MiddleClick(act: close) } }
-        .contextMenu { if pillOn, interactive { TabMenu(browser: browser, tab: tab, close: close) } }
+        .overlay { if pillOn, interactive { MiddleClick { [browser, tab, closing] in closing.perform(on: tab, in: browser) } } }
+        .contextMenu { if pillOn, interactive { TabMenu(browser: browser, tab: tab, closing: closing) } }
     }
 
     /// The pill's ground: the tile's own, stretched over the title — the
@@ -220,7 +223,6 @@ struct PinSquareTitle: View {
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
-    var close: () -> Void = {}
     /// The pin in front, and the pill's namespace, for the live ground.
     var live = false
     var pill: Namespace.ID? = nil
@@ -263,7 +265,7 @@ struct PinSquareTitle: View {
                         browser.clearTabSelection()
                         browser.select(tab, taking: true)
                     }
-                    .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+                    .contextMenu { TabMenu(browser: browser, tab: tab) }
                     .transition(.opacity)
                 if speakerShows {
                     Speaker(tab: tab)
@@ -284,12 +286,12 @@ struct PinSquareTitle: View {
             .overlay(alignment: .trailing) {
                 PillCross(clicks: browser.windows.tabDrag.clicks, shows: hovering && closable,
                           symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
-                    if deletes { browser.deletePin(tab) } else { close() }
+                    if deletes { browser.deletePin(tab) } else { browser.close(tab) }
                 }
                 .padding(.trailing, 7)
             }
-            .overlay { MiddleClick(act: close) }
-            .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+            .overlay { MiddleClick { [browser, tab] in browser.close(tab) } }
+            .contextMenu { TabMenu(browser: browser, tab: tab) }
         } else {
             // Off: the name beside the square, as it was, and the square
             // keeps its own ground and corner speaker.
@@ -307,7 +309,7 @@ struct PinSquareTitle: View {
                     browser.clearTabSelection()
                     browser.select(tab, taking: true)
                 }
-                .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+                .contextMenu { TabMenu(browser: browser, tab: tab) }
                 .transition(.opacity)
         }
     }
@@ -355,7 +357,6 @@ struct IconTile: View {
     @ObservedObject var nav: Navigation
     let live: Bool
     let pill: Namespace.ID
-    let close: () -> Void
     var interactive = true
     /// Half of a pair: the pair's tile draws the ground and the edge.
     var half = false
@@ -440,7 +441,7 @@ struct IconTile: View {
         }
         .overlay {
             if closable && middle {
-                CloseClick(clicks: browser.windows.tabDrag.clicks, armed: middleCrossShows, act: close)
+                CloseClick(clicks: browser.windows.tabDrag.clicks, armed: middleCrossShows) { [browser, tab] in browser.close(tab) }
                     .frame(width: 22, height: 22)
             }
         }
@@ -484,7 +485,7 @@ struct IconTile: View {
             if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive))
-        .overlay { if interactive { MiddleClick(act: close) } }
+        .overlay { if interactive { MiddleClick { [browser, tab] in browser.close(tab) } } }
         .onHover { over in
             hovering = over
             // A glance at its page, as a row in the column has (PinPreview.swift).
@@ -527,7 +528,7 @@ struct IconTile: View {
                 tiles.seen(tab.id, tile: me, frame: frame, tip: tip)
             }
         }
-        .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
+        .contextMenu { if interactive { TabMenu(browser: browser, tab: tab) } }
         // A tile has no address to open: its card hangs from it (ideas 1081, 1118).
         .modifier(SiteCardAnchors.Square(anchors: browser.tabEditor.anchors, id: tab.id, on: interactive))
         .background {
@@ -542,7 +543,7 @@ struct IconTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tip)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "Close tab") { if interactive { close() } }
+        .accessibilityAction(named: "Close tab") { if interactive { browser.close(tab) } }
         .animation(nil, value: hovering)
         .animation(uiMotion.quick, value: crossShows)
         .animation(uiMotion.quick, value: nav.loading)
@@ -559,7 +560,7 @@ struct IconTile: View {
             .background(Palette.ground, in: Circle())
             .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
             .opacity(crossShows ? 1 : 0)
-            .overlay { CloseClick(clicks: browser.windows.tabDrag.clicks, armed: crossShows, act: close) }
+            .overlay { CloseClick(clicks: browser.windows.tabDrag.clicks, armed: crossShows) { [browser, tab] in browser.close(tab) } }
             .contentShape(Circle())
             .onHover { over in overCross = over && dwelled }
             .offset(x: Self.crossFrame.minX, y: Self.crossFrame.minY)
@@ -714,7 +715,7 @@ struct IconPair: View {
 
     private func half(_ tab: Tab) -> some View {
         IconTile(browser: browser, prefs: prefs, tab: tab, nav: tab.nav, live: focused == tab.id, pill: pill,
-                 close: { browser.close(tab) }, interactive: interactive, half: true)
+                 interactive: interactive, half: true)
             .opacity(separation.leaving.map { leaving in leaving != tab.id && pages.contains { $0.id == leaving } } == true ? 0.35 : 1)
             .background {
                 ZStack {

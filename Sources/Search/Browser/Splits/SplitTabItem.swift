@@ -278,7 +278,7 @@ private struct SplitTabHalf: View {
                 else if stacked, hovered == tab.id { hovered = nil }
             }
             .contextMenu {
-                if interactive { TabMenu(browser: browser, tab: tab, close: { browser.close(tab) }) }
+                if interactive { TabMenu(browser: browser, tab: tab) }
             }
             .background {
                 if interactive && browser.prefs.splitView {

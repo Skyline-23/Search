@@ -62,8 +62,7 @@ struct TabBar: View, RowPlacementSource {
     /// left keep it for a moment, so the next cross comes to where the last
     /// one was and tabs can be closed one after another without chasing it
     /// (see hold). Made wide again once the closing stops.
-    @State private var held: CGFloat?
-    @State private var holding = 0
+    @StateObject private var closingWidths = StripWidthHold()
 
     var body: some View {
         let _ = browser.draws.count("tabbar")
@@ -617,19 +616,7 @@ struct TabBar: View, RowPlacementSource {
         } else {
             TabPill(browser: browser, prefs: browser.prefs, tab: tab,
                     live: tab.id == activeID, width: width, room: room, pill: pill,
-                    close: interactive ? { hold(width); browser.close(tab) } : {})
-        }
-    }
-
-    /// Keeps the tabs at `width` until half a second passes with nothing
-    /// more closed from the row, then lets them take the room again.
-    private func hold(_ width: CGFloat) {
-        if held == nil { held = width }
-        holding += 1
-        let ticket = holding
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            guard ticket == holding else { return }
-            withAnimation(uiMotion.settle) { held = nil }
+                    widthHold: interactive ? closingWidths : nil)
         }
     }
 
@@ -686,7 +673,7 @@ struct TabBar: View, RowPlacementSource {
     private func measures(in strip: CGFloat) -> Measures {
         let items = TabStripContent(browser: browser, gap: runGap)
         let room = room(in: strip)
-        let each = min(items.fit(in: room), held ?? .infinity)
+        let each = min(items.fit(in: room), closingWidths.width ?? .infinity)
         var measured = items.sizing.content(at: each)
         if let id = browser.editingTab, let tab = browser.tabs.first(where: { $0.id == id }) {
             let split = browser.split(for: tab).map { StripSizing.splitWidth(base: each, pages: $0.tabs.count) }
@@ -991,7 +978,11 @@ private struct TabPill: View, Equatable {
     /// How much of the strip there is, for the field that grows over it.
     let room: CGFloat
     let pill: Namespace.ID
-    let close: () -> Void
+    let widthHold: StripWidthHold?
+    private var closing: TabClosing {
+        if let widthHold { return .strip(widthHold, width) }
+        return .inactive
+    }
     /// Its address being typed in the pill.
     private let editing: Bool
     /// Its letter being changed, pinned.
@@ -1001,7 +992,7 @@ private struct TabPill: View, Equatable {
     private let refusals: Int
 
     init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, width: CGFloat, room: CGFloat,
-         pill: Namespace.ID, close: @escaping () -> Void) {
+         pill: Namespace.ID, widthHold: StripWidthHold?) {
         self.browser = browser
         identity = TabRowIdentity(prefs, tab)
         self.prefs = prefs
@@ -1011,17 +1002,17 @@ private struct TabPill: View, Equatable {
         self.width = width
         self.room = room
         self.pill = pill
-        self.close = close
+        self.widthHold = widthHold
         editing = browser.editingTab == tab.id
         lettering = browser.editingPin == tab.id
         selected = browser.selectedTabIDs.contains(tab.id)
         refusals = browser.refusals
     }
 
-    /// The close action is left out: it closes the same tab every time.
     nonisolated static func == (a: TabPill, b: TabPill) -> Bool {
         a.browser === b.browser && a.identity == b.identity && a.live == b.live
-            && a.width == b.width && a.room == b.room && a.pill == b.pill && a.editing == b.editing
+            && a.widthHold === b.widthHold && a.width == b.width && a.room == b.room
+            && a.pill == b.pill && a.editing == b.editing
             && a.lettering == b.lettering && a.selected == b.selected && a.refusals == b.refusals
     }
 
@@ -1193,7 +1184,7 @@ private struct TabPill: View, Equatable {
             if pinned, CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab, speakers: browser.popovers.speakers) }
         }
         .animation(uiMotion.quick, value: pinned && CornerSpeaker.shows(for: tab))
-        .overlay { MiddleClick(act: close) }
+        .overlay { MiddleClick { [browser, tab, closing] in closing.perform(on: tab, in: browser) } }
         .onHover { hovering = $0 }
         // The dwell starts again each time the tab becomes the one you're
         // on: picked by a click, the pointer is on it already.
@@ -1208,7 +1199,7 @@ private struct TabPill: View, Equatable {
             }
         }
         .onDisappear { benchHover = nil }
-        .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+        .contextMenu { TabMenu(browser: browser, tab: tab, closing: closing) }
         .help(pinned || compact ? compactTip : "")
         // A pinned or compact pill has no title to give the line to, so
         // there is nothing here to measure.
@@ -1260,7 +1251,9 @@ private struct TabPill: View, Equatable {
             // The cross alone; the rest of the tab still edits its address.
             .overlay {
                 if live && !crossBeside {
-                    CloseClick(clicks: browser.windows.tabDrag.clicks, armed: compactCross, tab: tab.id, act: close)
+                    CloseClick(clicks: browser.windows.tabDrag.clicks, armed: compactCross, tab: tab.id) { [browser, tab, closing] in
+                        closing.perform(on: tab, in: browser)
+                    }
                         .frame(width: 22, height: 22)
                 }
             }
@@ -1281,7 +1274,9 @@ private struct TabPill: View, Equatable {
                                 .help(crossHelp)
                                 .transition(.opacity)
                         }
-                        CloseClick(clicks: browser.windows.tabDrag.clicks, armed: compactCross, tab: tab.id, act: close)
+                        CloseClick(clicks: browser.windows.tabDrag.clicks, armed: compactCross, tab: tab.id) { [browser, tab, closing] in
+                            closing.perform(on: tab, in: browser)
+                        }
                             .frame(width: 20, height: 22)
                     }
                     .padding(.trailing, Metrics.tabTrail - 2)
@@ -1382,7 +1377,9 @@ private struct TabPill: View, Equatable {
             // cross shows (see CloseClick).
             .overlay {
                 if !editing {
-                    CloseClick(clicks: browser.windows.tabDrag.clicks, armed: hovering, tab: tab.id, act: close)
+                    CloseClick(clicks: browser.windows.tabDrag.clicks, armed: hovering, tab: tab.id) { [browser, tab, closing] in
+                        closing.perform(on: tab, in: browser)
+                    }
                         .frame(width: 30, height: 28)
                 }
             }
@@ -2108,7 +2105,7 @@ struct TabAddressField: NSViewRepresentable {
 struct TabMenu: View {
     @ObservedObject var browser: Browser
     @ObservedObject var tab: Tab
-    let close: () -> Void
+    var closing: TabClosing = .direct
 
     var body: some View {
         // Right-clicked among tabs picked in the column: only what can be
@@ -2441,7 +2438,7 @@ struct TabMenu: View {
             Button("Put Away") { browser.putAway(tab) }
             Button("Close Tab") { browser.close(tab) }
         } else {
-            Button("Close Tab", action: close)
+            Button("Close Tab") { closing.perform(on: tab, in: browser) }
                 .disabled(!browser.canClose(tab))
         }
         Button("Close Other Tabs") { browser.closeOthers(but: tab) }

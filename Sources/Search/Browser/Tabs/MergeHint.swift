@@ -8,7 +8,6 @@ struct SidebarRowTarget: NSViewRepresentable {
     let browser: Browser
     let tab: Tab
     let splitView: Bool
-    let close: () -> Void
 
     final class Row: MiddleClick.Catch, TabDropTarget {
         weak var browser: Browser? { didSet { followMove(from: oldValue) } }
@@ -19,7 +18,9 @@ struct SidebarRowTarget: NSViewRepresentable {
     func makeNSView(context: Context) -> Row { Row() }
 
     func updateNSView(_ view: Row, context: Context) {
-        view.act = close
+        view.act = { [weak browser, weak tab] in
+            if let tab { browser?.close(tab) }
+        }
         if splitView {
             view.browser = browser
             view.tab = tab

@@ -1469,10 +1469,10 @@ struct SideBar: View, RowPlacementSource {
         case .pin(.pin(let tab, let depth)):
             if icons {
                 IconTile(browser: browser, prefs: prefs, tab: tab, nav: tab.nav, live: tab.id == row.active,
-                         pill: pill, close: {}, interactive: false)
+                         pill: pill, interactive: false)
             } else {
                 SideRow(browser: browser, prefs: prefs, tab: tab, live: tab.id == row.active,
-                        pill: pill, close: {}, interactive: false)
+                        pill: pill, interactive: false)
                     .padding(.leading, CGFloat(depth) * PinFolderHeading.indent)
             }
         case .heading(let group):
@@ -1485,7 +1485,7 @@ struct SideBar: View, RowPlacementSource {
             // and none of them was dimmed: the space's own groups decided
             // that, and another space's tab is in none of them (idea 955).
             rowItem(tab, tabs: row.tabs, splits: row.splits, activeID: row.active,
-                    interactive: false, pill: pill, close: {}, grouped: group != nil)
+                    interactive: false, pill: pill, grouped: group != nil)
                 .padding(.leading, group != nil && !icons ? 14 : 0)
                 .padding(.trailing, group.map(groupRowInset) ?? 0)
         case .keep:
@@ -1579,7 +1579,6 @@ struct SideBar: View, RowPlacementSource {
         activeID: Tab.ID?,
         interactive: Bool,
         pill: Namespace.ID,
-        close: @escaping () -> Void,
         grouped: Bool? = nil
     ) -> some View {
         let pair = prefs.splitView ? splits.first(where: { $0.left == tab.id }) : nil
@@ -1591,7 +1590,7 @@ struct SideBar: View, RowPlacementSource {
                 // again or moving.
                 IconTileRow(browser: browser, prefs: prefs,
                             tab: titledPair(pair, pages, activeID: activeID) ?? tab,
-                            titled: titled && interactive, interactive: interactive, close: close,
+                            titled: titled && interactive, interactive: interactive, leading: tab,
                             pillRow: false) {
                     IconPair(browser: browser, separation: browser.windows.tabDrag.pairHint, prefs: prefs, pages: pages,
                              live: activeID.map { pair.contains($0) } ?? false,
@@ -1601,7 +1600,7 @@ struct SideBar: View, RowPlacementSource {
                 // The row itself, as its tile (SideRow.compact): ⌘S turns
                 // the column without making another view for every tab.
                 SideRow(browser: browser, prefs: prefs, tab: tab, live: tab.id == activeID,
-                        pill: pill, close: close, interactive: interactive, grouped: grouped,
+                        pill: pill, interactive: interactive, grouped: grouped,
                         compact: true, titled: titled)
             }
         } else if let pair, pages.count >= 2 {
@@ -1613,7 +1612,7 @@ struct SideBar: View, RowPlacementSource {
                 .frame(maxWidth: .infinity)
         } else {
             SideRow(browser: browser, prefs: prefs, tab: tab,
-                    live: tab.id == activeID, pill: pill, close: close,
+                    live: tab.id == activeID, pill: pill,
                     interactive: interactive, grouped: grouped)
         }
     }
@@ -1835,7 +1834,6 @@ struct SideBar: View, RowPlacementSource {
                         // ended: the name sits after the cell, as it did.
                         // Off, the name beside the cell, as it was.
                         PinSquareTitle(browser: browser, prefs: prefs, tab: tab,
-                                       close: { browser.close(tab) },
                                        live: tab.id == browser.activeID, pill: pill,
                                        cellWidth: spots[index].width, cellHeight: spots[index].height,
                                        pills: prefs.openedIconPills)
@@ -1903,7 +1901,7 @@ struct SideBar: View, RowPlacementSource {
                         FeedItemRow(browser: browser, prefs: prefs, item: item, depth: depth, compact: icons)
                     case .pin(let tab, let depth):
                         rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: browser.activeID,
-                                interactive: true, pill: pill, close: { browser.close(tab) })
+                                interactive: true, pill: pill)
                             .padding(.leading, icons ? 0 : CGFloat(depth) * PinFolderHeading.indent)
                             .overlay(alignment: .leading) {
                                 if arc, !icons, depth > 0 {
@@ -2064,7 +2062,7 @@ struct SideBar: View, RowPlacementSource {
                     RowGhost(tab: carried, height: rowHeight, size: prefs.sideTitle)
                 }
                 rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: browser.activeID,
-                        interactive: true, pill: pill, close: { browser.close(tab) })
+                        interactive: true, pill: pill)
                     .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: pinSteps, vertical: true,
                                       space: "listed",
                                       cross: { cross(tab, $0, from: .listed) },
@@ -2500,8 +2498,7 @@ struct SideBar: View, RowPlacementSource {
         // columnPlan): it is not faded as a tab crossing the pins is.
         let ghosted = ghostPlace != nil && crossing?.tab == tab.id
         return rowItem(tab, tabs: browser.tabs, splits: browser.splits,
-                       activeID: browser.activeID, interactive: true, pill: pill,
-                       close: { browser.close(tab) })
+                       activeID: browser.activeID, interactive: true, pill: pill)
             // Draw against the row's own top, before Carried replaces that
             // guide with the column offset to position it in the outer stack.
             .modifier(RowDropMark(line: insertion?.line, id: tab.id, compact: icons))
@@ -2670,8 +2667,7 @@ struct SideBar: View, RowPlacementSource {
         return VStack(spacing: rowGap) {
             ForEach(rows, id: \.tab.id) { index, tab, above in
                 rowItem(tab, tabs: browser.tabs, splits: browser.splits,
-                        activeID: browser.activeID, interactive: true, pill: pill,
-                        close: { browser.close(tab) })
+                        activeID: browser.activeID, interactive: true, pill: pill)
                     .padding(EdgeInsets(top: 0, leading: icons ? 0 : 14, bottom: 0, trailing: inset))
                     .modifier(Carried(drag: browser.windows.tabDrag, index: index, steps: places, vertical: true,
                                       space: "rows", onDropTab: { source, point in drop(source, at: point) },
@@ -3713,7 +3709,7 @@ private struct PinSquare: View, Equatable {
             // A glance at its page, when it is asked for (PinPreview.swift).
             if !inMap { browser.popovers.pinPreview.hover(on, tab: tab, in: browser) }
         }
-        .contextMenu { TabMenu(browser: browser, tab: tab, close: { browser.close(tab) }) }
+        .contextMenu { TabMenu(browser: browser, tab: tab) }
         // Another space's page draws its squares too: only this space's say
         // where they are.
         .modifier(SiteCardAnchors.Square(anchors: browser.tabEditor.anchors, id: tab.id, on: !inMap && browser.tabs.contains { $0 === tab }))
@@ -3814,7 +3810,6 @@ private struct SideRow: View, Equatable {
     @ObservedObject var nav: Navigation
     let live: Bool
     let pill: Namespace.ID
-    let close: () -> Void
     var interactive = true
     /// Its address being typed in the row.
     private let editing: Bool
@@ -3836,7 +3831,7 @@ private struct SideRow: View, Equatable {
     private let titled: Bool
 
     init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, pill: Namespace.ID,
-         close: @escaping () -> Void, interactive: Bool = true, grouped: Bool? = nil,
+         interactive: Bool = true, grouped: Bool? = nil,
          compact: Bool = false, titled: Bool = false) {
         self.browser = browser
         identity = TabRowIdentity(prefs, tab)
@@ -3845,7 +3840,6 @@ private struct SideRow: View, Equatable {
         nav = tab.nav
         self.live = live
         self.pill = pill
-        self.close = close
         self.interactive = interactive
         self.compact = compact
         self.titled = titled
@@ -3862,7 +3856,6 @@ private struct SideRow: View, Equatable {
         self.grouped = prefs.usesTabGroups && (grouped ?? (browser.group(of: tab) != nil))
     }
 
-    /// The close action is left out: it closes the same tab every time.
     nonisolated static func == (a: SideRow, b: SideRow) -> Bool {
         a.browser === b.browser && a.identity == b.identity && a.live == b.live
             && a.pill == b.pill && a.interactive == b.interactive && a.editing == b.editing
@@ -3938,10 +3931,10 @@ private struct SideRow: View, Equatable {
             // over the page: the views the column of icons draws, in the
             // row's place (Icons only).
             IconTileRow(browser: browser, prefs: prefs, tab: tab,
-                        titled: titled && interactive, interactive: interactive, close: close,
+                        titled: titled && interactive, interactive: interactive,
                         live: live, pill: pill) {
                 IconTile(browser: browser, prefs: prefs, tab: tab, nav: nav, live: live,
-                         pill: pill, close: close, interactive: interactive,
+                         pill: pill, interactive: interactive,
                          inPill: titled && interactive)
             }
         } else if interactive {
@@ -4126,7 +4119,7 @@ private struct SideRow: View, Equatable {
                         .contentShape(Rectangle())
                         .onTapGesture {
                             guard hovering && closable else { return }
-                            if deletes { browser.deletePin(tab) } else { close() }
+                            if deletes { browser.deletePin(tab) } else { browser.close(tab) }
                         }
                 }
                 .padding(.trailing, 7)
@@ -4161,7 +4154,7 @@ private struct SideRow: View, Equatable {
             if live { browser.clickedTabOnScreen(tab, clicks: browser.windows.tabDrag.clicks.count) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
-        .overlay { SidebarRowTarget(browser: browser, tab: tab, splitView: prefs.splitView, close: close) }
+        .overlay { SidebarRowTarget(browser: browser, tab: tab, splitView: prefs.splitView) }
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !editing,
                         hovering: hovering, memory: $memory)
         .onHover(perform: hover)
@@ -4172,7 +4165,7 @@ private struct SideRow: View, Equatable {
         .onDisappear { benchHover = nil }
         // Another space's tab come into this row (Browser.rowKey).
         .onChange(of: tab.id) { watchHover() }
-        .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+        .contextMenu { TabMenu(browser: browser, tab: tab) }
         .overlay {
             if tab.pin == nil && prefs.dropsOntoTabs { MergeHint(browser: browser, merge: browser.windows.tabDrag.merge, tab: tab) }
         }
