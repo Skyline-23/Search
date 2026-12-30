@@ -1419,8 +1419,7 @@ enum ExtensionShims {
         // worker, and pages post to it as Chrome's docs show (Zotero does).
         if (controller) {
           kept.add(container);
-          let own = controller;
-          try { Object.defineProperty(container, "controller", { configurable: true, get: () => own }); } catch (e) {}
+          try { Object.defineProperty(container, "controller", { configurable: true, get: () => controller }); } catch (e) {}
           const readyOf = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(container), "ready");
           if (readyOf && typeof readyOf.get === "function") {
             let ready = null;
@@ -1431,29 +1430,34 @@ enum ExtensionShims {
               })) });
             } catch (e) {}
           }
-          // A page that, told a worker controls it, loads a script of its
-          // own the extension doesn't ship counts on that worker's fetch
-          // handler to make it, as Chrome lets it: Stylus's popup writes in
-          // <script src="data?…"> for its first data. WebKit's worker never
-          // sees an extension page's requests, the script fails, and the
-          // page, sure it has its data, stopped there: a blank popup. Such a
-          // page is told no worker controls it, which sends it the way
-          // Chrome's pages go without one, and `ready` brings it the same
-          // stand-in to talk to the worker through. The failed script is
-          // parser-inserted, so this happens before the page's next one.
-          const shipped = new Set(__SEARCH_SCRIPTS__.map((p) => p.replace(/^-/, "")));
-          const registration = {
-            active: controller, installing: null, waiting: null, scope: location.origin + "/",
-            update() { return Promise.resolve(this); }, unregister: () => Promise.resolve(false),
-            addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-          };
-          if (typeof document !== "undefined") document.addEventListener("error", (e) => {
+        }
+        // An extension may ask its worker to generate a script, as Stylus
+        // does with <script src="data?…">. Even WebKit versions that supply
+        // a real controller can fail to route that fetch. Before the next
+        // parser-inserted script runs, let the page take its no-controller
+        // path. Keep a native registration and its messaging intact.
+        if (script && typeof document !== "undefined") {
+          document.addEventListener("error", function missing(e) {
             const s = e.target;
-            if (!own || !(s instanceof HTMLScriptElement) || !s.src) return;
-            let url; try { url = new URL(s.src); } catch (x) { return; }
-            if (url.origin !== location.origin || shipped.has(decodeURIComponent(url.pathname))) return;
-            own = null;
-            try { Object.defineProperty(container, "ready", { configurable: true, get: () => Promise.resolve(registration) }); } catch (x) {}
+            if (!(s instanceof HTMLScriptElement) || !s.src || !container.controller) return;
+            try {
+              const url = new URL(s.src);
+              if (url.origin !== location.origin) return;
+              const path = decodeURIComponent(url.pathname);
+              const shipped = __SEARCH_SCRIPTS__;
+              if (shipped.includes(path) || shipped.includes("-" + path)) return;
+              Object.defineProperty(container, "controller", { configurable: true, get: () => null });
+            } catch (x) { return; }
+            document.removeEventListener("error", missing, true);
+            if (!controller) return;
+            // With only a stand-in there may be no native registration.
+            // Expose the same relay and the same promise on every read.
+            const ready = Promise.resolve({
+              active: controller, installing: null, waiting: null, scope: location.origin + "/",
+              update() { return Promise.resolve(this); }, unregister: () => Promise.resolve(false),
+              addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
+            });
+            try { Object.defineProperty(container, "ready", { configurable: true, get: () => ready }); } catch (x) {}
           }, true);
         }
       }
