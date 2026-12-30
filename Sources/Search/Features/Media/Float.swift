@@ -1620,9 +1620,6 @@ enum Isolate {
     };
     """
 
-    /// `on`, for a video floating out on its own: only one of the `real`.
-    static let quietly = real + on
-
     /// Whether the floated video has gone: taken out of the page, emptied
     /// of its source, hidden with its player, or ended a while ago with
     /// nothing after it. YouTube's preview ended and went, and the window

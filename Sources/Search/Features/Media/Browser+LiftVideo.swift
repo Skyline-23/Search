@@ -90,10 +90,10 @@ extension Browser {
         picture.afterScreenUpdates = false
         picture.snapshotWidth = NSNumber(value: Double(min(shape.width, most) / fine))
         let handoff = VideoHandoff(in: self, from: tab, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
-        let capture = VideoLift(handoff: handoff, quietly: quietly).capture(picture)
-        pageReads.observe(capture) { result in
-            result.handleEvents(receiveCancel: { handoff.cancel() }).sink { [weak self] value in
-                guard let self, let tab = handoff.current else { return handoff.cancel() }
+        let request = VideoLift(handoff: handoff, quietly: quietly)
+        pageReads.observe(request.capture(picture)) { result in
+            result.handleEvents(receiveCancel: { request.cancel() }).sink { [weak self] value in
+                guard let self, let tab = handoff.current else { return request.cancel() }
                 defer { handoff.finish() }
                 self.lifted(tab, capture: value, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
             }

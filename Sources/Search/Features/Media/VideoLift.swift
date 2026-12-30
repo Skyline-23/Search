@@ -5,7 +5,7 @@ import WebKit
 /// before waiting for any reply. The page process handles them in order,
 /// but their replies can arrive in a different order.
 @MainActor
-struct VideoLift {
+final class VideoLift {
     struct Source {
         let details: [String: Any]
         let frame: WKFrameInfo?
@@ -23,23 +23,63 @@ struct VideoLift {
         let source: Source?
     }
 
-    let handoff: VideoHandoff
-    let quietly: Bool
+    private let handoff: VideoHandoff
+    private let quietly: Bool
+    private let request = UUID()
+    private var child: WKFrameInfo?
     private var page: PageView { handoff.page }
-    private var isolate: String { quietly ? Isolate.quietly : Isolate.on }
+
+    init(handoff: VideoHandoff, quietly: Bool) {
+        self.handoff = handoff
+        self.quietly = quietly
+    }
+
+    /// Cancelling a subscriber cannot recall a script already sent to
+    /// WebKit. Stamp only successful isolations in Search's isolated world.
+    /// A newer lift or a replacement document must never be undone.
+    private func isolate(in frame: WKFrameInfo? = nil, host: String? = nil) -> Future<Any?, Never> {
+        let filter = quietly && host == nil ? Isolate.real : ""
+        let script = host.map(Isolate.frameOn) ?? Isolate.on
+        return page.evaluation("""
+        (function () {
+          \(filter)
+          const result = \(script)
+          if (result && result.floating) window.__officeFloatHome.request = '\(request.uuidString)';
+          return result;
+        })()
+        """, in: frame)
+    }
+
+    private func restore(in frame: WKFrameInfo?) {
+        guard handoff.pendingOnPage else { return }
+        page.evaluateInSearch("""
+        if (window.__officeFloatHome?.request === '\(request.uuidString)') {
+          \(Isolate.off)
+        }
+        """, in: frame)
+    }
+
+    func cancel() {
+        if let child { restore(in: child) }
+        restore(in: nil)
+        handoff.cancel()
+    }
 
     func capture(_ picture: WKSnapshotConfiguration) -> AnyPublisher<Capture, Never> {
         let before = snapshot(picture)
-        let selection = page.evaluation(isolate)
+        let selection = isolate()
+        // The second picture omits controls, captions and other overlays
+        // that would flash in a crop of the original page (#543).
         let after = snapshot(picture)
         return Publishers.Zip3(before, selection, after)
-            .flatMap { shot, value, alone -> AnyPublisher<Capture, Never> in
+            .receive(on: DispatchQueue.main)
+            .flatMap { [self] shot, value, alone -> AnyPublisher<Capture, Never> in
                 let source = Source(value)
                 guard source == nil, let tab = handoff.current, !tab.mediaFrames.isEmpty else {
                     return Just(Capture(page: shot, isolated: alone, source: source)).eraseToAnyPublisher()
                 }
                 return ranked(Array(tab.mediaFrames.reversed()))
-                    .flatMap { select(in: $0) }
+                    .flatMap { [self] in select(in: $0) }
                     .map { Capture(page: shot, isolated: nil, source: $0) }
                     .eraseToAnyPublisher()
             }
@@ -48,7 +88,7 @@ struct VideoLift {
 
     private func snapshot(_ picture: WKSnapshotConfiguration) -> Future<NSImage?, Never> {
         Future { resolve in
-            page.takeSnapshot(with: picture) { image, _ in resolve(.success(image)) }
+            self.page.takeSnapshot(with: picture) { image, _ in resolve(.success(image)) }
         }
     }
 
@@ -58,7 +98,7 @@ struct VideoLift {
         guard frames.count > 1 else { return Just(frames).eraseToAnyPublisher() }
         let probe = Isolate.videoArea(quietly: quietly)
         let checks = frames.enumerated().map { index, frame in
-            page.evaluation(probe, in: frame).map { result in
+            self.page.evaluation(probe, in: frame).map { result in
                 (index: index, area: (result as? NSNumber)?.doubleValue ?? 0)
             }
         }
@@ -73,7 +113,7 @@ struct VideoLift {
     /// whose host disappeared before trying the next one.
     private func select(in frames: [WKFrameInfo]) -> AnyPublisher<Source?, Never> {
         frames.publisher
-            .flatMap(maxPublishers: .max(1)) { isolateFrame($0) }
+            .flatMap(maxPublishers: .max(1)) { [self] in isolateFrame($0) }
             .compactMap { $0 }
             .first()
             .map(Optional.some)
@@ -83,13 +123,14 @@ struct VideoLift {
 
     private func isolateFrame(_ frame: WKFrameInfo) -> AnyPublisher<Source?, Never> {
         guard handoff.current != nil else { return Just(nil).eraseToAnyPublisher() }
-        return page.evaluation(isolate, in: frame)
-            .flatMap { answer -> AnyPublisher<Source?, Never> in
+        child = frame
+        return isolate(in: frame)
+            .flatMap { [self] answer -> AnyPublisher<Source?, Never> in
                 guard Source(answer) != nil, handoff.current != nil else { return Just(nil).eraseToAnyPublisher() }
                 let frameURL = frame.request.url?.absoluteString ?? ""
-                return page.evaluation(Isolate.frameOn(url: frameURL)).map { result in
+                return isolate(host: frameURL).map { [self] result in
                     let selected = Source(result, in: frame)
-                    if selected == nil { page.evaluateInSearch(Isolate.off, in: frame) }
+                    if selected == nil { restore(in: frame) }
                     return selected
                 }.eraseToAnyPublisher()
             }

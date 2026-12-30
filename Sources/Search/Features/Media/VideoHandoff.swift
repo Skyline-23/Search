@@ -25,9 +25,14 @@ final class VideoHandoff {
         stage?.keep(page)
     }
 
+    // A completed subscription can send cancellation while tearing down.
+    // The floating window owns an accepted video by then.
+    var pendingOnPage: Bool {
+        !completed && source?.built === page && source?.documentGeneration == document
+    }
+
     var current: Tab? {
-        guard !completed, let owner, !owner.retired, let source, source.built === page,
-              source.documentGeneration == document, source.delegate === owner else { return nil }
+        guard pendingOnPage, let owner, !owner.retired, source?.delegate === owner else { return nil }
         return source
     }
 
