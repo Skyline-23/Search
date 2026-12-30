@@ -8,18 +8,27 @@ struct NetworkPathState: Equatable, Sendable {
 
     /// Subscribe on demand. A cancelled launch releases its monitor even
     /// when the network stays unchanged for the rest of the process.
-    static func system() -> AnyPublisher<Self, Never> {
-        Deferred {
-            let monitor = NWPathMonitor()
-            let paths = CurrentValueSubject<Self?, Never>(nil)
-            monitor.pathUpdateHandler = { [weak paths] path in
-                paths?.send(Self(connected: path.status == .satisfied,
-                                 interfaces: path.availableInterfaces.map(\.name)))
+    /// The monitor is lazy and lasts exactly as long as one subscription.
+    /// A path and its interface objects never leave the network callback.
+    @MainActor static func system() -> AnyPublisher<Self, Never> {
+        Deferred { Feed().start() }.eraseToAnyPublisher()
+    }
+
+    @MainActor
+    private final class Feed {
+        private let monitor = NWPathMonitor()
+        private let paths = CurrentValueSubject<NetworkPathState?, Never>(nil)
+
+        func start() -> AnyPublisher<NetworkPathState, Never> {
+            monitor.pathUpdateHandler = { [weak self] path in
+                let snapshot = NetworkPathState(connected: path.status == .satisfied,
+                                                interfaces: path.availableInterfaces.map(\.name))
+                DispatchQueue.main.async { [weak self] in self?.paths.send(snapshot) }
             }
             monitor.start(queue: .global(qos: .utility))
             return paths.compactMap { $0 }
-                .handleEvents(receiveCancel: { monitor.cancel() })
-                .receive(on: DispatchQueue.main)
-        }.eraseToAnyPublisher()
+                .handleEvents(receiveCancel: { self.monitor.cancel() })
+                .eraseToAnyPublisher()
+        }
     }
 }
