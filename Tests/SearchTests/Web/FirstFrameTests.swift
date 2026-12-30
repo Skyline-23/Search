@@ -10,7 +10,10 @@ final class FirstFrameTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
 
     func testCreatingAHeldViewDoesNotPublishTheInitialValueDuringLayout() throws {
         let tab = Tab(services: testWindows.pageServices, space: Space.firstID)

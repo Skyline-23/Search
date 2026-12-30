@@ -10,7 +10,10 @@ final class PageServicesTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
 
     func testAnUnattachedSurfaceDoesNotRetainItsWindowGraphOrProfiles() {
         weak var windows: Browsers?

@@ -43,7 +43,10 @@ final class IndependentApplicationTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
 
     func testFreshApplicationsShareNeitherProvidersNorDataForTheSameProfile() throws {
         let a = isolatedWindows()

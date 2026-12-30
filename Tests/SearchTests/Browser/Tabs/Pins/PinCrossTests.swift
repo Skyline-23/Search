@@ -16,14 +16,16 @@ final class PinCrossTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         browser = testWindows.makeWindow(record: WindowRecord())
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     /// A pin at its home, in the row.

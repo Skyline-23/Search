@@ -15,16 +15,16 @@ final class SyncDefaultTests: XCTestCase {
     private var suite = ""
     private var store: UserDefaults!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "com.officecommun.search.test.sync-default-\(getpid())-\(UUID().uuidString)"
         store = UserDefaults(suiteName: suite)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store.removePersistentDomain(forName: suite)
         store = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func sync(available: Bool = true, engine given: ICloudSyncTests.FakeEngine? = nil) -> ICloudSync {

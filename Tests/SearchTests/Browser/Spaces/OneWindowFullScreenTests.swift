@@ -9,8 +9,8 @@ import XCTest
 /// after its animation; nothing reaches the screen.
 @MainActor
 final class OneWindowFullScreenTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
     }
 

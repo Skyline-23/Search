@@ -14,8 +14,8 @@ final class TabTearOffTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
@@ -27,10 +27,10 @@ final class TabTearOffTests: WindowTestCase {
         return blank
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser?.closeAll()
         browser = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testLastPageCanMoveToNewWindow() {

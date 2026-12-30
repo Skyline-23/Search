@@ -17,18 +17,20 @@ final class PinSleepTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.siteNotifications = true
         testWindows.preferences.store.removeObject(forKey: notifying)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         existingTestWindows?.preferences.store.removeObject(forKey: notifying)
         browser.parked = [:]
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     /// A pinned tab with its page made, last looked at long ago.

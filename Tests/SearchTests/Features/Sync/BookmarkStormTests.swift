@@ -183,9 +183,9 @@ final class BookmarkStormTests: XCTestCase {
     }
 
     private var suites: [String] = []
-    override func tearDown() {
+    override func tearDown() async throws {
         for suite in suites { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func device(_ cloud: Cloud) async -> MacDevice {

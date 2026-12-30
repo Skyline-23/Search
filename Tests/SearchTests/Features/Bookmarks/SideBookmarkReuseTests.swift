@@ -16,7 +16,8 @@ final class SideBookmarkReuseTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         browser = testWindows.makeWindow(record: WindowRecord())
         saved = browser.prefs.sideBookmarksReuse
@@ -25,10 +26,11 @@ final class SideBookmarkReuseTests: WindowTestCase {
         browser.closeAll()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.prefs.sideBookmarksReuse = saved
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     private func add(_ url: URL) -> Tab {

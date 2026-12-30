@@ -7,9 +7,9 @@ import XCTest
 final class WindowTestCaseTests: WindowTestCase {
     private weak var used: Browsers?
 
-    override func tearDown() {
+    override func tearDown() async throws {
         XCTAssertTrue(used === existingTestWindows)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testAConfigurationIsNotBuiltForAWindowlessTest() {

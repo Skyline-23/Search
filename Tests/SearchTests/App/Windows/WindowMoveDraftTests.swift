@@ -13,18 +13,20 @@ final class WindowMoveDraftTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         testWindows.questions.testing = false
         source = testWindows.makeWindow(record: WindowRecord())
         destination = testWindows.makeWindow(record: WindowRecord(space: source.spaceID))
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         if !source.retired { source.closeAll() }
         if !destination.retired { destination.closeAll() }
         source = nil
         destination = nil
+        try await super.tearDown()
     }
 
     // PageDraftTests covers detecting edits inside WebKit. Here we control

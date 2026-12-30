@@ -15,15 +15,15 @@ final class SyncTests: XCTestCase {
 
     private var folder: URL!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("search-sync-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// One Mac: what it has, what it last agreed, its own clock. A pass

@@ -16,13 +16,17 @@ final class AccountListKeysTests: WindowTestCase {
     private var suite = ""
     private var store: UserDefaults!
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         suite = "bld-account-keys-store-\(getpid())"
         store = UserDefaults(suiteName: suite)
     }
 
-    override func tearDown() { store.removePersistentDomain(forName: suite) }
+    override func tearDown() async throws {
+        store.removePersistentDomain(forName: suite)
+        try await super.tearDown()
+    }
 
     private func browser() -> Browser {
         let link = StandInLink()

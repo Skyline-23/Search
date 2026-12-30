@@ -13,16 +13,16 @@ final class OptInTests: XCTestCase {
     private var seen = [Site.Seen]()
     private let suite = "com.officecommun.search.optin-tests-\(UUID().uuidString)"
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         TestWorld.enter()
         store = UserDefaults(suiteName: suite)
         store.removePersistentDomain(forName: suite)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - flags

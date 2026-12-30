@@ -13,13 +13,14 @@ final class CloseKeysTests: WindowTestCase {
     private var browser: Browser!
     private var profile: Profile!
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         profile = testWindows.directory.profiles.add(named: "Close Keys")
         browser = testWindows.makeWindow(record: WindowRecord(space: profile.home))
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for key in ["tabs.closeWindowWithPage", "tabs.closeUnderField", "tabs.keepWindow", "tabs.closeGroupedTabs"] {
             existingTestWindows?.preferences.store.removeObject(forKey: key)
         }
@@ -31,6 +32,7 @@ final class CloseKeysTests: WindowTestCase {
         browser = nil
         existingTestWindows?.directory.profiles.delete(profile.id)
         profile = nil
+        try await super.tearDown()
     }
 
     private func page(_ n: Int) -> Tab {

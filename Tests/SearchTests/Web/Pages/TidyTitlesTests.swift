@@ -33,10 +33,10 @@ class TitleTestCase: WindowTestCase {
         app.pages.display.titleDelay = .milliseconds(10)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model.hold = false
         model.resume()
-        super.tearDown()
+        try await super.tearDown()
     }
 }
 
@@ -49,15 +49,15 @@ final class TidyTitlesTests: TitleTestCase {
 
     private var tabs: [Tab] = []
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         testWindows.preferences.tidiesTitles = true
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         tabs.forEach { $0.close() }
         tabs = []
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private let long = "How to bake sourdough bread at home: a beginner's guide | The Kitchen Blog"

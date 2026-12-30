@@ -14,18 +14,18 @@ final class TabListeningTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
         browser.closeAll()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser?.closeAll()
         browser = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func tab(_ name: String) -> Tab {

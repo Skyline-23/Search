@@ -10,16 +10,16 @@ import XCTest
 final class DataPagesTests: XCTestCase {
     private var dir: URL!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("data-pages-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: dir)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func open(_ name: String, _ text: String, ask js: String) async throws -> Any? {

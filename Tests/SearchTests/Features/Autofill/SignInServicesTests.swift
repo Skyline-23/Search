@@ -12,7 +12,8 @@ final class SignInServicesTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
     }
 

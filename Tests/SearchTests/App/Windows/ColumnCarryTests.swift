@@ -15,8 +15,8 @@ final class ColumnCarryTests: XCTestCase {
     private var column: ColumnCarry { registry.swipes.column }
     private var keptMotion: Bool?
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         let prefs = registry.preferences
         keptMotion = registry.preferences.motion.testReduceMotion
         prefs.sidebar = true
@@ -24,9 +24,9 @@ final class ColumnCarryTests: XCTestCase {
         registry.preferences.motion.testReduceMotion = false
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         registry.preferences.motion.testReduceMotion = keptMotion
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// A browser shown in a slot of a window in full screen, or not.

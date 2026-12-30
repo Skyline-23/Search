@@ -9,16 +9,16 @@ import XCTest
 final class ImageBackdropTests: XCTestCase {
     private var dir: URL!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("image-backdrop-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: dir)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func background(of file: URL) async throws -> String {

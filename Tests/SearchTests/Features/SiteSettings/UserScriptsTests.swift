@@ -15,16 +15,16 @@ final class UserScriptsTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("search-userscripts-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
-        try super.tearDownWithError()
+        try await super.tearDown()
     }
 
     func testHeaderParsingAndDefaults() {

@@ -14,7 +14,10 @@ final class AccountListRoomTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
 
     private let page = CGSize(width: 800, height: 600)
 

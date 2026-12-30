@@ -17,7 +17,8 @@ final class AddressDeleteLineTests: WindowTestCase {
     private let field = NSTextField()
     private let editor = NSTextView()
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
@@ -25,9 +26,10 @@ final class AddressDeleteLineTests: WindowTestCase {
         editor.isFieldEditor = true
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     /// "goo" typed, "gle.com" offered after it and selected, as the field

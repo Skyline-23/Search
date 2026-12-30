@@ -18,8 +18,8 @@ final class UpdateQuitTabsTests: WindowTestCase {
     private var made: [Browser] = []
     private var restorePrefs: (() -> Void)?
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let prefs = testWindows.preferences
@@ -30,11 +30,11 @@ final class UpdateQuitTabsTests: WindowTestCase {
         prefs.sharesPins = false
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for browser in made { browser.closeAll() }
         made = []
         restorePrefs?()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// The first window of a launch: the session files' (record nil).

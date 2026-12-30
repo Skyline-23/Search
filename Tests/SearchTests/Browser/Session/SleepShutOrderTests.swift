@@ -38,10 +38,11 @@ final class SleepShutOrderTests: WindowTestCase {
         }
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.shut = false
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     func testOneAtATimeAndASecondCallAddsNothingTwice() async throws {

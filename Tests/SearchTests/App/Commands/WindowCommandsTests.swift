@@ -10,7 +10,10 @@ final class WindowCommandsTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
 
     private func key(_ window: NSWindow?) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(

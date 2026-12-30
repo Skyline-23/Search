@@ -11,13 +11,13 @@ final class OneWindowGlideTests: WindowTestCase {
 
     private var opened: [Browser] = []
 
-    override func tearDown() {
+    override func tearDown() async throws {
         // Closed as a deleted profile's are, as other tests close theirs.
         if let windows = existingTestWindows {
             for browser in opened where windows.all.contains(where: { $0 === browser }) { windows.discard(browser) }
         }
         opened = []
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func goToAnotherProfile(reduced: Bool, back: Bool = false) throws -> Browser {

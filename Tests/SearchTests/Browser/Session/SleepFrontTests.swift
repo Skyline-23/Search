@@ -15,7 +15,8 @@ final class SleepFrontTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
@@ -23,11 +24,12 @@ final class SleepFrontTests: WindowTestCase {
         browser.prefs.awakeSites = []
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.closeAll()
         browser.prefs.keepsSitesAwake = false
         browser.prefs.awakeSites = []
         browser = nil
+        try await super.tearDown()
     }
 
     func testTheCommandHasNoKeyUntilYouGiveOne() throws {

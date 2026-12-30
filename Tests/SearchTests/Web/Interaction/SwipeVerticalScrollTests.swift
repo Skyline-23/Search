@@ -13,8 +13,8 @@ final class SwipeVerticalScrollTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         testWindows.pageServices.swipe.testing = true

@@ -13,7 +13,8 @@ final class PinCommandClickTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.pinCommandOpensTab = true
@@ -21,11 +22,12 @@ final class PinCommandClickTests: WindowTestCase {
         browser.closeAll()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.prefs.pinCommandOpensTab = false
         for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     private func pin(home: URL, current: URL? = nil, listed: Bool = false) -> Tab {

@@ -16,7 +16,8 @@ final class SleepTypedTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
@@ -24,10 +25,11 @@ final class SleepTypedTests: WindowTestCase {
         browser.prefs.sleepsSelfSaving = false
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.closeAll()
         browser.prefs.sleepsSelfSaving = false
         browser = nil
+        try await super.tearDown()
     }
 
     func testOnlyGoogleDocsSheetsAndSlidesSaveByThemselves() {

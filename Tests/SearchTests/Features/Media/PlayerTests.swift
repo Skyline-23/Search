@@ -16,7 +16,8 @@ final class PlayerTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         browser = testWindows.makeWindow(record: WindowRecord())
         sidebar = browser.prefs.sidebar
@@ -25,11 +26,12 @@ final class PlayerTests: WindowTestCase {
         browser.prefs.showsPlayer = true
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.closeAll()
         browser.prefs.showsPlayer = shows
         browser.prefs.sidebar = sidebar
         browser = nil
+        try await super.tearDown()
     }
 
     private func tab(_ url: String) -> Tab {

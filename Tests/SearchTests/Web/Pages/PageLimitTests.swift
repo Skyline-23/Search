@@ -26,7 +26,8 @@ final class PageLimitTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
@@ -39,7 +40,7 @@ final class PageLimitTests: WindowTestCase {
         browser.prefs.awakeSites = []
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.prefs.pageLimit = .off
         browser.prefs.sleepsTabs = true
         browser.prefs.keepsSitesAwake = false
@@ -50,6 +51,7 @@ final class PageLimitTests: WindowTestCase {
         }
         browser = nil
         other = nil
+        try await super.tearDown()
     }
 
     // MARK: - a pass

@@ -10,15 +10,15 @@ final class IPhoneAskTests: XCTestCase {
     private var store: UserDefaults!
     private let suite = "com.officecommun.search.iphoneask-tests-\(UUID().uuidString)"
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         store = UserDefaults(suiteName: suite)
         store.removePersistentDomain(forName: suite)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testOpenUntilJoinedOrDismissed() {

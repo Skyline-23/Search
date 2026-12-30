@@ -12,7 +12,11 @@ import XCTest
 @MainActor
 final class SceneSlotSizingTests: XCTestCase {
     private var windows: [NSWindow] = []
-    override func tearDown() { windows.forEach { $0.close() }; windows = []; super.tearDown() }
+    override func tearDown() async throws {
+        windows.forEach { $0.close() }
+        windows = []
+        try await super.tearDown()
+    }
 
     /// The slot hosted as SceneRoot hosts it, in a window never shown, with
     /// a view held by constraints deep inside, as the browser's own are.

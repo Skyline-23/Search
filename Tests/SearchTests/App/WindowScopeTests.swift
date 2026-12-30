@@ -10,7 +10,10 @@ final class WindowScopeTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
 
     func testDisplayObserverCancellationReleasesOnlyItsSampler() async throws {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else {

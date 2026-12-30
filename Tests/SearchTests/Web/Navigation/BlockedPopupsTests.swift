@@ -12,16 +12,18 @@ final class BlockedPopupsTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         browser = testWindows.makeWindow(record: WindowRecord())
         browser.prefs.popupSites = []
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.closeAll()
         browser.prefs.popupSites = []
         browser = nil
+        try await super.tearDown()
     }
 
     private func tab(_ url: String, privateMode: Bool = false) -> Tab {

@@ -15,8 +15,8 @@ final class LaunchDraftTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
@@ -24,11 +24,11 @@ final class LaunchDraftTests: WindowTestCase {
         browser.prefs.floatingNewTab = true
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.prefs.floatingNewTab = floating
         browser.closeAll()
         browser = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func page(_ name: String, shy: Bool = false) -> Tab {

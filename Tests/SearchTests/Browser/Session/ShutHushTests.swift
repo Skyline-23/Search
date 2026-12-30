@@ -15,16 +15,18 @@ final class ShutHushTests: WindowTestCase {
         super.setUp()
     }
 
-    override func setUp() {
+    override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = testWindows.makeWindow(record: WindowRecord())
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         browser.shut = false
         browser.closeAll()
         browser = nil
+        try await super.tearDown()
     }
 
     func testTheLastWindowClosedStopsItsSound() {
