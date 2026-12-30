@@ -413,12 +413,16 @@ final class DeveloperToolsSession: ObservableObject {
         // disconnect fails what is still waiting (failPendingFrontendCalls),
         // so nothing awaiting it keeps the closed session alive.
         let id = UUID()
-        let result: Any? = try await withCheckedThrowingContinuation { continuation in
+        // WebKit objects stay on this actor. The continuation signals
+        // completion or disconnect without transferring the object graph.
+        var result: Any?
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Swift.Error>) in
             frontendCalls[id] = continuation
             Task { @MainActor [weak self] in
-                let outcome: Result<Any?, Swift.Error>
+                let outcome: Result<Void, Swift.Error>
                 do {
-                    outcome = .success(try await frontend.callAsyncJavaScript(source, arguments: arguments, in: nil, contentWorld: .page))
+                    result = try await frontend.callAsyncJavaScript(source, arguments: arguments, in: nil, contentWorld: .page)
+                    outcome = .success(())
                 } catch let error as NSError where error.userInfo["WKJavaScriptExceptionMessage"] != nil {
                     // WebKit's own wording is "A JavaScript exception occurred";
                     // the exception's message says which.
@@ -434,7 +438,7 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     /// Frontend calls waiting on their answer (callFrontend).
-    private var frontendCalls: [UUID: CheckedContinuation<Any?, Swift.Error>] = [:]
+    private var frontendCalls: [UUID: CheckedContinuation<Void, Swift.Error>] = [:]
 
     private func failPendingFrontendCalls() {
         let waiting = frontendCalls.values
@@ -1215,32 +1219,27 @@ final class DeveloperToolsSession: ObservableObject {
             let ancestors = self.ancestorLabels(of: id)
             do {
                 // None of these depends on another: sent together.
-                async let inspected = self.optionalCommand("DOM.setInspectedNode", ["nodeId": id], targetID: target)
-                async let computed = self.command("CSS.getComputedStyleForNode", ["nodeId": id], targetID: target)
+                async let inspected: Void = self.inspect(id, targetID: target)
+                async let computed = self.computedStyle(of: id, targetID: target)
                 // The parent's too, for the hints on declarations its
                 // layout makes inactive (flex-grow outside a flex container).
                 async let parentComputed = self.parentComputedStyle(of: id, targetID: target)
-                async let matched = self.elementsBridge("return await searchElements.styles(node, target, ancestors);", [
-                    "node": id, "target": target as Any? ?? NSNull(), "ancestors": ancestors,
-                ])
-                async let attributes = self.optionalCommand("DOM.getAttributes", ["nodeId": id], targetID: target)
+                async let matched = self.matchedRules(of: id, targetID: target, ancestors: ancestors)
+                async let attributes = self.nodeAttributes(of: id, targetID: target)
                 if self.nodes[id] == nil {
                     try? await self.addPath(to: id, target: target, revision: revision)
                     guard current() else { return }
                 }
-                _ = await inspected
+                await inspected
                 guard current() else { return }
                 let values = await attributes
                 guard current() else { return }
-                if let values = values?["attributes"] as? [String] {
+                if let values {
                     self.nodes[id]?.attributes = values.prefix(60).map { String($0.prefix(300)) }
                 }
                 let result = try await computed
                 guard current() else { return }
-                self.styles = (result["computedStyle"] as? [[String: String]] ?? []).compactMap {
-                    guard let name = $0["name"], let value = $0["value"] else { return nil }
-                    return Detail(name: name, value: value)
-                }
+                self.styles = result
                 let parentValues = await parentComputed
                 guard current() else { return }
                 var ownValues: [String: String] = [:]
@@ -1251,15 +1250,42 @@ final class DeveloperToolsSession: ObservableObject {
                 self.layoutContext = DeveloperInactiveCSS.Context(
                     tag: nodeName, svgShape: nodeName != nodeName.uppercased(),
                     computed: ownValues, parent: parentValues)
-                let rules = (try? await matched) as? [[String: Any]] ?? []
+                let rules = (try? await matched) ?? []
                 guard current() else { return }
-                self.matchedStyles = StyleRule.cascade(rules.enumerated().compactMap { StyleRule(raw: $1, id: $0) })
+                self.matchedStyles = rules
                 if self.listenersShown { self.loadListeners() }
             } catch is CancellationError {
             } catch {
                 if self.ready, self.selectedNode == id { self.message = error.localizedDescription }
             }
         }
+    }
+
+    // Keep the five inspector requests concurrent. Only their typed
+    // results cross child-task boundaries, never WebKit dictionaries.
+    private func inspect(_ id: Int, targetID: String?) async {
+        _ = try? await command("DOM.setInspectedNode", ["nodeId": id], targetID: targetID)
+    }
+
+    private func nodeAttributes(of id: Int, targetID: String?) async -> [String]? {
+        let result = try? await command("DOM.getAttributes", ["nodeId": id], targetID: targetID)
+        return result?["attributes"] as? [String]
+    }
+
+    private func computedStyle(of id: Int, targetID: String?) async throws -> [Detail] {
+        let result = try await command("CSS.getComputedStyleForNode", ["nodeId": id], targetID: targetID)
+        return (result["computedStyle"] as? [[String: String]] ?? []).compactMap {
+            guard let name = $0["name"], let value = $0["value"] else { return nil }
+            return Detail(name: name, value: value)
+        }
+    }
+
+    private func matchedRules(of id: Int, targetID: String?, ancestors: [(id: Int, label: String)]) async throws -> [StyleRule] {
+        let rows = ancestors.map { ["nodeId": $0.id, "label": $0.label] as [String: Any] }
+        let rules = try await elementsBridge("return await searchElements.styles(node, target, ancestors);", [
+            "node": id, "target": targetID as Any? ?? NSNull(), "ancestors": rows,
+        ]) as? [[String: Any]] ?? []
+        return StyleRule.cascade(rules.enumerated().compactMap { StyleRule(raw: $1, id: $0) })
     }
 
     /// The computed style of the element a node's layout comes from: its

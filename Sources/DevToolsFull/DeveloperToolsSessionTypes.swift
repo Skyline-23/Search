@@ -114,7 +114,7 @@ extension DeveloperToolsSession {
         }
     }
 
-    struct Detail: Identifiable, Equatable {
+    struct Detail: Identifiable, Equatable, Sendable {
         var name: String
         var value: String
         var enabled = true
@@ -136,13 +136,13 @@ extension DeveloperToolsSession {
         }
     }
 
-    struct StyleID: Equatable {
+    struct StyleID: Equatable, Sendable {
         let sheet: String
         let ordinal: Int
         var protocolValue: [String: Any] { ["styleSheetId": sheet, "ordinal": ordinal] }
     }
 
-    struct StyleRule: Identifiable {
+    struct StyleRule: Identifiable, Sendable {
         let id: Int
         let selector: String
         let origin: String

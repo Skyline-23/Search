@@ -387,11 +387,11 @@ extension DeveloperToolsSession {
 
     /// The element ancestors of a node, nearest first, as the Styles
     /// pane's "Inherited from …" headers name them.
-    func ancestorLabels(of id: Int) -> [[String: Any]] {
-        var output: [[String: Any]] = []
+    func ancestorLabels(of id: Int) -> [(id: Int, label: String)] {
+        var output: [(id: Int, label: String)] = []
         var parent = nodes[id]?.parent
         while let current = parent, let node = nodes[current], output.count < 100 {
-            if node.type == 1 { output.append(["nodeId": current, "label": Self.label(node)]) }
+            if node.type == 1 { output.append((current, Self.label(node))) }
             parent = node.parent
         }
         return output
