@@ -426,6 +426,28 @@ final class ExtensionWorkerPortTests: XCTestCase {
     }
 
     @MainActor
+    func testTheSameExtensionAndLifetimeRetireOnlyInTheObservingProfile() async throws {
+        let left = ExtensionWorkerRecovery(), right = ExtensionWorkerRecovery(), worker = UUID()
+        var a: [Int?] = [], b: [Int?] = []
+        left.observe("same", generation: 0, token: "same", lifetime: worker) { $0.sink { a.append($0) } }
+        right.observe("same", generation: 0, token: "same", lifetime: worker) { $0.sink { b.append($0) } }
+        var view: NSObject? = NSObject()
+        right.watchRetirement(of: try XCTUnwrap(view), id: "same", lifetime: worker)
+        autoreleasepool {
+            let other = NSObject()
+            left.watchRetirement(of: other, id: "same", lifetime: worker)
+        }
+        for _ in 0..<100 where a.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(a, [0])
+        XCTAssertTrue(b.isEmpty)
+        view = nil
+        for _ in 0..<100 where b.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(a, [0])
+        XCTAssertEqual(b, [0])
+        withExtendedLifetime((left, right)) {}
+    }
+
+    @MainActor
     func testReleasingTheWorkerViewRetiresItsPorts() async throws {
         let recovery = ExtensionWorkerRecovery(), worker = UUID()
         var old: [Int?] = []

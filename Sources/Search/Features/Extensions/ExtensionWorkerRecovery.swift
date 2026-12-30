@@ -164,23 +164,37 @@ final class ExtensionWorkerRecovery {
         createdWorker(id, lifetime: background.lifetime)
     }
 
-    nonisolated(unsafe) private static var sentinelKey: UInt8 = 0
-
-    /// Released with the background view it hangs on: WebKit closes and drops
-    /// that view when the worker unloads, before any replacement exists.
-    private final class Sentinel {
-        let gone: @MainActor () -> Void
-        init(_ gone: @escaping @MainActor () -> Void) { self.gone = gone }
-        deinit { let gone = gone; Task { @MainActor in gone() } }
+    private struct Retirement: Sendable {
+        let id: String
+        let lifetime: UUID
     }
 
-    /// WebKit closes and releases a worker's view when it unloads it after
-    /// idling; nothing tells the content scripts' ports. The sentinel goes
-    /// with the view, so they hear onDisconnect then, as in Chrome.
+    private lazy var retirements = PassthroughSubject<Retirement, Never>()
+    private var retiring: AnyCancellable?
+
+    /// WebKit may release a background view on another thread. Keep only
+    /// the worker identity and its event stream on the view. The receiver
+    /// and all port state remain with this profile.
+    private final class Sentinel {
+        private let event: Retirement
+        private let stream: PassthroughSubject<Retirement, Never>
+
+        init(_ event: Retirement, stream: PassthroughSubject<Retirement, Never>) {
+            self.event = event
+            self.stream = stream
+        }
+
+        deinit { stream.send(event) }
+    }
+
     func watchRetirement(of view: AnyObject, id: String, lifetime: UUID) {
-        objc_setAssociatedObject(view, &Self.sentinelKey, Sentinel { [weak self] in
-            self?.retired(id, lifetime: lifetime)
-        }, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        if retiring == nil {
+            retiring = retirements.receive(on: DispatchQueue.main).sink { [weak self] event in
+                self?.retired(event.id, lifetime: event.lifetime)
+            }
+        }
+        let token = Sentinel(Retirement(id: id, lifetime: lifetime), stream: retirements)
+        objc_setAssociatedObject(view, associatedObjectKey(Sentinel.self), token, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     /// The worker that `lifetime` names is gone. As in Chrome, its ports
