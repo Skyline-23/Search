@@ -27,6 +27,21 @@ final class UserScriptsTests: WindowTestCase {
         try await super.tearDown()
     }
 
+    func testOpeningScriptsCreatesTheFolderInTheAskingApplication() async {
+        let mine = TestApplicationRoutes()
+        let other = TestApplicationRoutes()
+        let one = isolatedWindows { $0.tools.routes = mine }
+        let two = isolatedWindows { $0.tools.routes = other }
+        let browser = one.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        let scripts = browser.pageServices.display.scripts
+        XCTAssertNotEqual(scripts.directory, two.pageServices.display.scripts.directory)
+        await scripts.openFolder(using: browser.routes)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: scripts.directory.path))
+        XCTAssertEqual(mine.opened.map(\.url), [scripts.directory])
+        XCTAssertTrue(other.opened.isEmpty)
+    }
+
     func testHeaderParsingAndDefaults() {
         let source = """
         // ==UserScript==

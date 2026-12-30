@@ -1378,7 +1378,7 @@ struct SettingsPanel: View {
             Steps(stops: Preferences.zooms, value: $prefs.pageZoom, home: 1) { "\(Int(($0 * 100).rounded()))%" }
         case "pages.120": Segmented(options: FastPages.allCases.map { ($0, $0.title) }, selection: $prefs.fastPages)
         case "sites.styles": SiteStylesControl(prefs: prefs, styles: browser.pageServices.display.styles)
-        case "sites.scripts": UserScriptsControl(prefs: prefs, scripts: browser.pageServices.display.scripts)
+        case "sites.scripts": UserScriptsControl(prefs: prefs, scripts: browser.pageServices.display.scripts, links: browser.routes)
         case "find.center": Switch(on: $prefs.findCenters)
         case "pages.capture.copyOnly": Switch(on: $prefs.copiesCapturesOnly)
         case "hiding.shapes": Switch(on: $prefs.hidingShapes)

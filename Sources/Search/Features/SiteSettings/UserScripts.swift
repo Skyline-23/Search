@@ -531,9 +531,14 @@ final class UserScripts: ObservableObject {
     }
 
     /// Creates the Scripts folder if needed and opens it in Finder.
-    func openFolder() {
+    func openFolder(using links: any LinkOpening) async {
+        await Self.ensureFolder(directory)
+        guard !Task.isCancelled else { return }
+        links.open(directory)
+    }
+
+    @concurrent private static func ensureFolder(_ directory: URL) async {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(directory)
     }
 }
 
@@ -541,12 +546,13 @@ final class UserScripts: ObservableObject {
 struct UserScriptsControl: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var scripts: UserScripts
+    let links: any LinkOpening
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Switch(on: $prefs.userScripts)
-                Pill("Open Folder") { scripts.openFolder() }
+                Pill("Open Folder") { Task { await scripts.openFolder(using: links) } }
                 if prefs.userScripts {
                     Pill("Reload") { scripts.reload() }
                 }
