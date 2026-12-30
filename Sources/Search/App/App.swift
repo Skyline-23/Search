@@ -1649,7 +1649,7 @@ struct ContentView: View {
                     browser.windowReturned()
                 }
             }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
+            .onReceive(browser.windows.desktop.workspaceEvents.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
                 if browser.prefs.keepsWindow, browser.tabs.contains(where: \.immersed) { immersing() }
                 browser.windowReturned()
                 SecureInput.scheduleRelease()

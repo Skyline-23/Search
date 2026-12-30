@@ -1,6 +1,21 @@
 import AppKit
 import UniformTypeIdentifiers
 
+/// Window activation and workspace events come from different channels.
+/// Tests provide both per application without watching the current desktop.
+@MainActor
+protocol DesktopActivity {
+    var appEvents: NotificationCenter { get }
+    var workspaceEvents: NotificationCenter { get }
+    var frontmost: NSRunningApplication? { get }
+}
+
+extension WorkspaceApplications: DesktopActivity {
+    var appEvents: NotificationCenter { .default }
+    var workspaceEvents: NotificationCenter { workspace.notificationCenter }
+    var frontmost: NSRunningApplication? { workspace.frontmostApplication }
+}
+
 /// Opening a URL doesn't give a view access to the installed-app list.
 @MainActor
 protocol LinkOpening {

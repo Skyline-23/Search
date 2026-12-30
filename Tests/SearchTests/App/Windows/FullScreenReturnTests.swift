@@ -26,6 +26,16 @@ final class FullScreenReturnTests: WindowTestCase {
         return made
     }
 
+    func testWindowRegistriesDoNotShareDesktopEvents() {
+        let other = isolatedWindows()
+        let own = testWindows.desktop
+        let theirs = other.desktop
+        XCTAssertFalse(own.workspaceEvents === theirs.workspaceEvents)
+        XCTAssertFalse(own.appEvents === theirs.appEvents)
+        XCTAssertFalse(own.workspaceEvents === own.appEvents)
+        XCTAssertNil(own.frontmost)
+    }
+
     func testWatchingActivationsDoesNotKeepAnotherApplicationAlive() {
         let center = NotificationCenter()
         let other = isolatedWindows()

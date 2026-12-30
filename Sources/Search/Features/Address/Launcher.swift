@@ -292,14 +292,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         app.activate(from: .current, options: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard !app.isTerminated, self?.up == false,
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+                  self?.registry?.desktop.frontmost?.processIdentifier == getpid()
             else { return }
             app.activate()
         }
     }
 
     private func present() {
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = registry?.desktop.frontmost
         previous = front?.processIdentifier == getpid() ? nil : front
         let panel = self.panel ?? makePanel()
         self.panel = panel

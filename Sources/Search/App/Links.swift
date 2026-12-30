@@ -152,7 +152,7 @@ final class Links: NSObject, NSApplicationDelegate {
         }
         // Which app was in front before Search, for a small window to leave
         // the browser's windows behind it (StayBehind).
-        windows.stayBehind.start()
+        windows.stayBehind.start(center: windows.desktop.appEvents, workspace: windows.desktop.workspaceEvents)
         // A test run takes no links from outside (see handle), so it is
         // handed one this way to launch with, taken where the Apple Event
         // would be (Tests/little_window.py).
@@ -194,7 +194,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // Live folders fetched, and kept fresh (LiveFolders.swift).
         windows.liveFolders.start()
         // Back to a page's full screen after ⌘Tab (FullScreenReturn.swift).
-        windows.fullScreenReturn.start()
+        windows.fullScreenReturn.start(center: windows.desktop.appEvents, workspace: windows.desktop.workspaceEvents)
         // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).
         windows.screenshots.follow(windows.preferences.$screenshotsInDownloads.eraseToAnyPublisher())
         // The pairing with Apple Passwords the last Search kept, picked

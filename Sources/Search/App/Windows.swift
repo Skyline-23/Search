@@ -355,6 +355,7 @@ final class Browsers {
     let pins: PinLibrary
     private let feeds: any FeedLoading
     private(set) lazy var liveFolders = LiveFolders(library: pins, preferences: application.preferences, reader: feeds)
+    var desktop: any DesktopActivity { source.desktop }
     var journals: WindowJournals { source.journals }
     let records: any WindowRecords
     let sessions: any SessionRows

@@ -220,7 +220,7 @@ struct Omnibox: View {
                     // an app. Not over a theme (Settings › Themes): the wall
                     // moves the eye already, and the ink's haze lay over a
                     // picture as a white or dark smudge (idea 952).
-                    UnlessThemed(over: over, prefs: prefs) { Breath() }
+                    UnlessThemed(over: over, prefs: prefs) { Breath(workspace: browser.windows.desktop.workspaceEvents) }
 
                     // Settings › Themes › Transparency: never past 70%, so
                     // what is typed on it still reads over any picture.
@@ -556,7 +556,11 @@ private struct Breath: NSViewRepresentable {
     /// measured on pictures of both (24 Sep 2026), so 7%.
     static let strength: Swift.Float = 0.07
 
-    func makeNSView(context: Context) -> NSView { Lung(motion: context.environment.searchMotion) }
+    let workspace: NotificationCenter
+
+    func makeNSView(context: Context) -> NSView {
+        Lung(motion: context.environment.searchMotion, workspace: workspace)
+    }
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Lung: NSView {
@@ -565,7 +569,9 @@ private struct Breath: NSViewRepresentable {
 
         private let motion: Motion
 
-        init(motion: Motion) {
+        private var changes: AnyCancellable?
+
+        init(motion: Motion, workspace: NotificationCenter) {
             self.motion = motion
             super.init(frame: .zero)
             wantsLayer = true
@@ -573,9 +579,8 @@ private struct Breath: NSViewRepresentable {
             glow.shadowOffset = .zero
             glow.shadowRadius = 26
             layer?.addSublayer(glow)
-            NSWorkspace.shared.notificationCenter.addObserver(
-                self, selector: #selector(breathe),
-                name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+            changes = workspace.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+                .sink { [weak self] _ in self?.breathe() }
         }
 
         @available(*, unavailable)
@@ -608,7 +613,7 @@ private struct Breath: NSViewRepresentable {
         /// Reduce Motion on it doesn't start: the glow holds still, at its
         /// full strength. Asked again when that setting changes, so turning
         /// it on stills a breath already going.
-        @objc private func breathe() {
+        private func breathe() {
             glow.removeAnimation(forKey: "breath")
             guard !motion.reduced else { return }
             let size = CABasicAnimation(keyPath: "transform.scale")

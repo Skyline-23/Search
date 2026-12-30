@@ -42,7 +42,7 @@ final class StayBehind {
         return cameOver.pid
     }
 
-    func start(center: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+    func start(center: NotificationCenter, workspace: NotificationCenter) {
         guard watching.isEmpty else { return }
         let own = ProcessInfo.processInfo.processIdentifier
         workspace.publisher(for: NSWorkspace.didActivateApplicationNotification)
@@ -81,7 +81,7 @@ final class StayBehind {
     /// moment ago; nil when Search was already the app in use.
     private func appInFront(now: TimeInterval) -> pid_t? {
         let other = !NSApp.isActive
-            ? NSWorkspace.shared.frontmostApplication?.processIdentifier
+            ? registry?.desktop.frontmost?.processIdentifier
             : now - becameActive < Self.window ? lastOther : nil
         return other == ProcessInfo.processInfo.processIdentifier ? nil : other
     }

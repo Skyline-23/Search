@@ -45,7 +45,7 @@ final class FullScreenReturn {
     /// The least time between two landings that bring the video back.
     static let gap: TimeInterval = 0.3
 
-    func start(center: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+    func start(center: NotificationCenter, workspace: NotificationCenter) {
         guard watches.isEmpty else { return }
         // Before the key window resigns, which it does as the app goes.
         center.publisher(for: NSApplication.willResignActiveNotification)

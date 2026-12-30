@@ -8,6 +8,7 @@ import WebKit
 @MainActor
 final class LiveApplication: ApplicationSource {
     private lazy var applications = WorkspaceApplications(workspace: .shared)
+    var desktop: any DesktopActivity { applications }
 
     private var importLocations: ImportLocations {
         if Store.testing {
@@ -183,7 +184,7 @@ final class LiveApplication: ApplicationSource {
                                    dialogs: PageDialogs(probe: Store.testing ? .init() : nil),
                                    paymentFrames: Store.testing ? TestPaymentFrames() : nil)
         )
-        let locks = ScreenLock.events(workspace: NSWorkspace.shared.notificationCenter,
+        let locks = ScreenLock.events(workspace: desktop.workspaceEvents,
                                       distributed: DistributedNotificationCenter.default())
         let owner: any DeviceOwner = Store.testing ? ProbeOwner() : SystemOwner()
         let protection = PasswordProtection(settings: settings, owner: owner, locks: locks)
@@ -201,6 +202,7 @@ final class LiveApplication: ApplicationSource {
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
         return AppDependencies(
+            desktop: desktop,
             journals: journals,
             spotify: spotify, updater: updater, preferences: preferences, directory: directory,
             automation: AutomationAccess(agents: agentAccess,
@@ -222,8 +224,8 @@ final class LiveApplication: ApplicationSource {
                                defaults: applications, routes: applications,
                                sharing: SystemLinkSharing(),
                                contacts: SystemContacts(preferences: preferences), news: news,
-                               meetings: MeetingClock(reader: MeetingReader(), center: .default,
-                                                      workspace: NSWorkspace.shared.notificationCenter,
+                               meetings: MeetingClock(reader: MeetingReader(), center: desktop.appEvents,
+                                                      workspace: desktop.workspaceEvents,
                                                       preferences: preferences)),
             fileTransfers: TransferServices(store: preferences.store, locations: importLocations,
                                             imports: FileImports(reader: ImportFileReader()), exports: FileExports()),

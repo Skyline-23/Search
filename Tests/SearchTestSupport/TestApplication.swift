@@ -110,6 +110,7 @@ extension XCTestCase {
         let locks = Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
         let protection = PasswordProtection(settings: store, owner: owner, locks: locks)
         let cards = CardKeeper(shelf: MemoryShelf(), proof: CardProof(owner: owner, locks: locks), settings: store)
+        let desktop = TestDesktopActivity()
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(settings: store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes),
@@ -120,10 +121,11 @@ extension XCTestCase {
             menuProbe: MenuProbe(), shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
             defaults: TestDefaultApplications(), routes: TestApplicationRoutes(), sharing: TestLinkSharing(),
             contacts: EmptyContacts(), news: TestNews(),
-            meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
-                                   workspace: NotificationCenter(), preferences: prefs)
+            meetings: MeetingClock(reader: EmptyCalendar(), center: desktop.appEvents,
+                                   workspace: desktop.workspaceEvents, preferences: prefs)
         )
         return AppDependencies(
+            desktop: desktop,
             journals: WindowJournals(backups: library.backups, writer: writer),
             spotify: SpotifyPlayer(source: .quiet, sessions: nil),
             updater: Updater(settings: store, source: OfflineUpdates()), preferences: prefs, directory: directory,
@@ -411,6 +413,13 @@ extension ProxySessions {
     convenience init() {
         self.init(responses: .isolated(URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)))
     }
+}
+
+@MainActor
+struct TestDesktopActivity: DesktopActivity {
+    let appEvents = NotificationCenter()
+    let workspaceEvents = NotificationCenter()
+    var frontmost: NSRunningApplication? { nil }
 }
 
 @MainActor
