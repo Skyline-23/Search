@@ -184,20 +184,21 @@ enum OptIn {
 
     /// One POST, once, answered on the main queue. Never retried here: a
     /// failure waits for the person to press again.
-    static func send(email: String, list: List, source: Source, base: URL, session: URLSession)
+    @MainActor static func send(email: String, list: List, source: Source, base: URL, session: URLSession)
         -> Future<Result<Void, Failure>, Never> {
         Future { answer in
             guard let email = cleaned(email) else { answer(.success(.failure(.notAnEmail))); return }
             let request = request(email: email, list: list, source: source, base: base)
-            session.dataTask(with: request) { _, response, error in
+            Task {
+                let response = try? await session.data(for: request).1
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 let outcome: Result<Void, Failure>
-                if error == nil, status == 200 { outcome = .success(()) }
+                if status == 200 { outcome = .success(()) }
                 else if status == 400 { outcome = .failure(.notAnEmail) }
                 else if status == 429 { outcome = .failure(.tooMany) }
                 else { outcome = .failure(.unreachable) }
-                DispatchQueue.main.async { answer(.success(outcome)) }
-            }.resume()
+                answer(.success(outcome))
+            }
         }
     }
 
@@ -224,7 +225,7 @@ enum OptIn {
         /// Once submitted the result still belongs to this store if the
         /// sheet or the window closes while waiting for the site.
         func submit(email: String, list: List, source: Source) async -> Result<Void, Failure> {
-            let outcome = await site.post(email: email, list: list, source: source).value
+            let outcome = await site.post(email: email, list: list, source: source).presentedValue
             if case .success = outcome { OptIn.remember(list, in: store) }
             return outcome
         }

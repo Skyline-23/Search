@@ -48,7 +48,7 @@ struct PageExport {
         case .webArchive:
             bytes = await Future<Data?, Never> { finish in
                 web.createWebArchiveData { finish(.success(try? $0.get())) }
-            }.value
+            }.presentedValue
         }
         guard current, let bytes else { return false }
         return await Self.write(bytes, to: file, downloaded: format == .webArchive)
@@ -58,7 +58,7 @@ struct PageExport {
     /// capture (#1762). Restore styles and position even on a failed draw.
     private func pdf(in web: WKWebView) async -> Data? {
         if tab?.showsPDF == true {
-            if let original = await Self.displayedPDF(in: web).value { return original }
+            if let original = await Self.displayedPDF(in: web).presentedValue { return original }
             guard current else { return nil }
         }
         let expanded = await PDFUnclip.expand(web)

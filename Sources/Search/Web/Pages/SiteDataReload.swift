@@ -58,7 +58,7 @@ final class SiteDataReload {
         alert.addButton(withTitle: "Clear and Reload").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.buttons.first?.keyEquivalent = ""
-        let answer = await present(alert, web).value
+        let answer = await present(alert, web).presentedValue
         guard answer == .alertFirstButtonReturn, !Task.isCancelled, stillThere() else { return false }
         await clear(site, in: store)
         return !Task.isCancelled && stillThere()

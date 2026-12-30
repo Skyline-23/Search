@@ -13,7 +13,7 @@ enum SharedSignInQuestion {
         if keeper != nil { options.append("Separate Spaces") }
         options.append("Cancel")
         let choice = await questions.choose("Stop sharing \(site)?", detail: unshareDetail(keeper), options: options,
-                                      destructive: keeper != nil ? 1 : nil).value
+                                      destructive: keeper != nil ? 1 : nil).presentedValue
         switch choice {
         case 0:
             sharing.unshare(site, profile: profile)
