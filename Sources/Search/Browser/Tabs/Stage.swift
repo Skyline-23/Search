@@ -1012,6 +1012,7 @@ final class StageView: NSView {
 /// page leaves the window as any tab behind does. WebKit's camera and
 /// microphone states are public and observable; its screen's is asked for
 /// by name, only where it answers to it.
+@MainActor
 final class CallWatch: NSObject {
     private static let keys = ["cameraCaptureState", "microphoneCaptureState", "_displayCaptureState"]
     private(set) weak var web: WKWebView?
@@ -1028,7 +1029,7 @@ final class CallWatch: NSObject {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let web { for key in watching { web.removeObserver(self, forKeyPath: key) } }
     }
 

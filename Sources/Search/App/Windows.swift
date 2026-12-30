@@ -1337,56 +1337,49 @@ final class Browsers {
     /// The window has moved or changed size.
     func watchFrames() {
         guard watching.isEmpty else { return }
+        let center = NotificationCenter.default
+        // AppKit posts window lifecycle events on the main thread. Keep
+        // willClose synchronous so the next session write sees the removal.
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    let window = note.object as? NSWindow
-                    guard let browser = self.browser(for: window) else { return }
+            center.publisher(for: name)
+                .compactMap { $0.object as? NSWindow }
+                .sink { [weak self] window in
+                    guard let self, let browser = self.browser(for: window) else { return }
                     self.saveSoon()
-                    // A live resize (a split's divider dragged) fits once it ends.
-                    // Animated zoom/Fill emits rapid didResize notifications; coalesce fitTucked.
-                    if name == NSWindow.didResizeNotification, window?.inLiveResize == false {
+                    if name == NSWindow.didResizeNotification, !window.inLiveResize {
                         self.fitTuckedTicket += 1
                         let ticket = self.fitTuckedTicket
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak browser] in
-                            guard ticket == self.fitTuckedTicket, let browser, browser.window?.inLiveResize == false else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self, weak browser] in
+                            guard ticket == self?.fitTuckedTicket, let browser, browser.window?.inLiveResize == false else { return }
                             OneWindow.fitTucked(around: browser)
                         }
                     }
                 }
-            })
+                .store(in: &watching)
         }
-        // Once in full screen, the tucked windows at its size (OneWindow.fit),
-        // and again once a live resize of it ends; once out of it, back at
-        // their own.
-        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didEndLiveResizeNotification] {
-            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                MainActor.assumeIsolated {
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didEndLiveResizeNotification,
+                     NSWindow.didExitFullScreenNotification] {
+            center.publisher(for: name)
+                .compactMap { $0.object as? NSWindow }
+                .sink { [weak self] window in
                     guard let self else { return }
                     self.fitTuckedTicket += 1
-                    guard let browser = self.browser(for: note.object as? NSWindow) else { return }
-                    OneWindow.fitTucked(around: browser)
+                    guard let browser = self.browser(for: window) else { return }
+                    if name == NSWindow.didExitFullScreenNotification {
+                        OneWindow.unfitTucked(around: browser)
+                    } else {
+                        OneWindow.fitTucked(around: browser)
+                    }
                 }
-            })
+                .store(in: &watching)
         }
-        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.fitTuckedTicket += 1
-                guard let browser = self.browser(for: note.object as? NSWindow) else { return }
-                OneWindow.unfitTucked(around: browser)
-            }
-        })
-        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                guard let window = note.object as? NSWindow else { return }
-                self.closing(window)
-            }
-        })
+        center.publisher(for: NSWindow.willCloseNotification)
+            .compactMap { $0.object as? NSWindow }
+            .sink { [weak self] window in self?.closing(window) }
+            .store(in: &watching)
     }
-    private var watching: [Any] = []
+
+    private var watching = Set<AnyCancellable>()
     private var fitTuckedTicket = 0
 }
 
