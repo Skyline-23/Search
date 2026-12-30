@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import Search
@@ -19,6 +20,36 @@ final class PageFormSessionTests: XCTestCase {
     private func submit(_ name: String, in form: PageFormSession) throws -> UUID {
         form.submit(on: page, user: name, password: "fixture", updateOnly: false, newPassword: false, at: now)
         return try XCTUnwrap(form.current(at: now))
+    }
+
+    func testLateRepliesAreCancelledPerSubmissionWithoutCancellingAnotherPage() throws {
+        let first = PageFormSession(sites: ExactHost.self)
+        let second = PageFormSession(sites: ExactHost.self)
+        let replies = PassthroughSubject<Bool, Never>()
+        var offers = [String]()
+        func waitForReply(_ user: String, in page: PageFormSession) throws {
+            let id = try submit(user, in: page)
+            let now = self.now
+            page.checks.observe(replies) { values in
+                values.sink { [weak page] visible in
+                    if let offer = page?.result(for: id, hasPassword: visible, at: now) {
+                        offers.append(offer.login.user)
+                    }
+                }
+            }
+        }
+        try waitForReply("closed", in: first)
+        try waitForReply("old", in: second)
+        first.discard()
+        try waitForReply("current", in: second)
+        XCTAssertEqual(first.checks.count, 0)
+        XCTAssertEqual(second.checks.count, 1)
+        replies.send(false)
+        XCTAssertEqual(offers, ["current"])
+        XCTAssertEqual(second.checks.count, 0)
+        try waitForReply("expired", in: first)
+        XCTAssertNil(first.current(at: now.addingTimeInterval(45)))
+        XCTAssertEqual(first.checks.count, 0)
     }
 
     func testEqualTimestampsDoNotLetTheFirstReplyConsumeTheSecondSubmission() throws {

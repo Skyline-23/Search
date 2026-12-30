@@ -8,7 +8,7 @@ protocol FormSite {
 extension PublicSuffix: FormSite {}
 
 /// The page's own sign-in steps. Only the identifier crosses a delayed
-/// callback. A newer submission or closing the view invalidates that callback.
+/// check. A newer submission or closing the view cancels outstanding checks.
 @MainActor
 final class PageFormSession {
     struct Offer {
@@ -24,6 +24,7 @@ final class PageFormSession {
         let offer: Offer
     }
 
+    let checks = OneShotSubscriptions()
     private var previous: PreviousName?
     private var pending: Submission?
     private let sites: any FormSite.Type
@@ -49,13 +50,14 @@ final class PageFormSession {
                           clear: identity.cleartext)
         let offer = Offer(login: login, appleOrigin: identity.appleOrigin,
                           updateOnly: updateOnly, asksName: identity.asksName)
+        checks.cancelAll()
         pending = Submission(date: now, offer: offer)
     }
 
     func current(at now: Date = Date()) -> UUID? {
         guard let pending else { return nil }
         guard now.timeIntervalSince(pending.date) < 45 else {
-            self.pending = nil
+            discard()
             return nil
         }
         return pending.id
@@ -65,11 +67,14 @@ final class PageFormSession {
     /// Only a confirmed absence permits a save through Apple Passwords.
     func result(for id: UUID, hasPassword: Bool?, at now: Date = Date()) -> Offer? {
         guard current(at: now) == id, hasPassword != true, let offer = pending?.offer else { return nil }
-        pending = nil
+        discard()
         previous = nil
         if hasPassword == false { return offer }
         return Offer(login: offer.login, appleOrigin: nil, updateOnly: offer.updateOnly, asksName: offer.asksName)
     }
 
-    func discard() { pending = nil }
+    func discard() {
+        pending = nil
+        checks.cancelAll()
+    }
 }

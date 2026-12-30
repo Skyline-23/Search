@@ -263,17 +263,21 @@ extension Tab {
     /// server says no — and offering in between is offering a password that
     /// may be wrong.
     func settleSignIn(navigated: Bool = true) {
-        guard let request = currentForm?.current() else { return }
+        guard let form = currentForm, let request = form.current() else { return }
         guard navigated else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self, self.currentForm?.current() == request else { return }
-                self.settleSignIn(navigated: true)
+            let pause = Just(request).delay(for: .milliseconds(1500), scheduler: DispatchQueue.main)
+            form.checks.observe(pause) { delayed in
+                delayed.sink { [weak self] id in
+                    guard let self, self.currentForm?.current() == id else { return }
+                    self.settleSignIn()
+                }
             }
             return
         }
         guard let built else { return }
-        built.evaluateInSearch("!!(window.__officeForms && window.__officeForms.hasPassword())") { [weak self] still in
-            MainActor.assumeIsolated {
+        let check = built.evaluation("!!(window.__officeForms && window.__officeForms.hasPassword())")
+        form.checks.observe(check) { result in
+            result.sink { [weak self] still in
                 guard let self, let offer = self.currentForm?.result(for: request, hasPassword: still as? Bool) else { return }
                 self.report(.credentials(offer))
             }
