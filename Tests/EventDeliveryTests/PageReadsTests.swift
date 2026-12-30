@@ -1,6 +1,6 @@
 import Combine
 import XCTest
-@testable import Search
+import EventDelivery
 
 @MainActor
 final class PageReadsTests: XCTestCase {

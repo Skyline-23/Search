@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EventDelivery
 import SwiftUI
 
 // Profiles in one window (idea 419; #726, #459): off unless turned on in

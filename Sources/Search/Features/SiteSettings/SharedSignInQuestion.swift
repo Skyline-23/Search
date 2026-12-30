@@ -1,4 +1,5 @@
 import Combine
+import EventDelivery
 import Foundation
 
 /// A dismissed sheet restores the row in Settings. Only separation

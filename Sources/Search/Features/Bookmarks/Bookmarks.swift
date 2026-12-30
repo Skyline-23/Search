@@ -3,6 +3,7 @@ import HistorySearch
 import AppKit
 import Combine
 import SwiftUI
+import EventDelivery
 
 // Bookmarks: folders and sites, kept in a small file.
 //

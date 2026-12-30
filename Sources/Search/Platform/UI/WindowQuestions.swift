@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EventDelivery
 
 /// Sheets opened by a window or menu belong to the application that
 /// requested them, including its pending answers and any test overrides.

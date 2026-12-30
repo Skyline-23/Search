@@ -3,7 +3,7 @@ import Combine
 /// Keep a subscription until the first reply or cancellation. Several
 /// page reads or requests for a sheet can overlap in the same window.
 @MainActor
-final class OneShotSubscriptions {
+package final class OneShotSubscriptions {
     private final class Reading {
         var request: AnyCancellable?
         var delivery: AnyCancellable?
@@ -15,9 +15,11 @@ final class OneShotSubscriptions {
     }
 
     private var readings: [ObjectIdentifier: Reading] = [:]
-    var count: Int { readings.count }
+    package init() {}
 
-    func observe<P: Publisher>(_ request: P, using subscribe: (AnyPublisher<P.Output, Never>) -> AnyCancellable)
+    package var count: Int { readings.count }
+
+    package func observe<P: Publisher>(_ request: P, using subscribe: (AnyPublisher<P.Output, Never>) -> AnyCancellable)
         where P.Failure == Never {
         let reading = Reading()
         let id = ObjectIdentifier(reading)
@@ -36,7 +38,7 @@ final class OneShotSubscriptions {
 
     /// Some commands start immediately, even when no caller needs the
     /// result. Awaiters still get a terminal value if the window closes.
-    func start<P: Publisher>(_ work: P, cancelled: P.Output) -> Future<P.Output, Never> where P.Failure == Never {
+    package func start<P: Publisher>(_ work: P, cancelled: P.Output) -> Future<P.Output, Never> where P.Failure == Never {
         Future { resolve in
             self.observe(work.replaceEmpty(with: cancelled)) { answer in
                 answer.handleEvents(receiveCancel: { resolve(.success(cancelled)) })
@@ -45,7 +47,7 @@ final class OneShotSubscriptions {
         }
     }
 
-    func cancelAll() {
+    package func cancelAll() {
         let pending = readings
         readings.removeAll()
         for reading in pending.values { reading.cancel() }

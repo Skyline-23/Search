@@ -1,4 +1,5 @@
 import AppKit
+import EventDelivery
 
 extension Browser {
     func moveDisplayedTab(_ tab: Tab, to index: Int) {

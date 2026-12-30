@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EventDelivery
 import WebKit
 
 /// A prompt belongs to the application presenting it. Answers can be

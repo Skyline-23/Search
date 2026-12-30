@@ -1,6 +1,7 @@
 import BookmarkFormat
 import Combine
 import Dispatch
+import EventDelivery
 
 extension Browser {
     func bookmarkCommands(for bookmarks: Bookmarks) -> BookmarkCommands {

@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import os
 import Darwin
+import EventDelivery
 
 // What another browser exported to a file, brought in: the way in from a
 // browser Search can't read directly, from another Mac, or from Safari,

@@ -1,5 +1,6 @@
 import AuthenticationServices
 import Combine
+import EventDelivery
 
 typealias PasskeyAccess = ASAuthorizationWebBrowserPublicKeyCredentialManager.AuthorizationState
 

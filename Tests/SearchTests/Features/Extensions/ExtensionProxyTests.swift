@@ -3,6 +3,7 @@ import Foundation
 import Network
 import os
 import XCTest
+import EventDelivery
 @testable import Search
 
 /// chrome.proxy.settings as Search follows it (ExtensionProxy.swift): the

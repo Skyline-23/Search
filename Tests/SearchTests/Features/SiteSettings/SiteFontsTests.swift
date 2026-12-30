@@ -2,6 +2,7 @@ import Combine
 import os
 import WebKit
 import XCTest
+import EventDelivery
 @testable import Search
 
 /// Fonts installed by hand, in a site style (SiteFonts.swift).

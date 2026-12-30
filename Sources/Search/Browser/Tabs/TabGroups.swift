@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import EventDelivery
 
 /// Unshifted heading and member frames in the layout's named coordinate space.
 struct GroupDropFrame: Equatable {

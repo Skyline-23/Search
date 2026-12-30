@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Darwin
+import EventDelivery
 import Foundation
 import SwiftUI
 import WebKit

@@ -105,7 +105,7 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 
 The [application graph](Sources/Search/App/Composition/AppDependencies.swift) groups services for construction. For example, [page loading](Sources/Search/App/Composition/PageLoading.swift) receives the rule lists and sign-in prerequisite. [Window tools](Sources/Search/App/Composition/WindowTools.swift) and [file transfers](Sources/Search/App/Composition/TransferServices.swift) have their own inputs. [Test providers](Tests/SearchTestSupport/TestApplication.swift) supply the same contracts.
 
-Combine carries recurring updates. [OneShotSubscriptions](Sources/Search/App/Composition/OneShotSubscriptions.swift) manages completion and cancellation for individual requests. WebKit delegate methods, plug-in interfaces and some view actions still accept escaping closures. The [lifetime checks](Benchmarks/2917/validation.md#window-lifetimes) show why synthetic hover callbacks must avoid retaining the view that owns the subscription.
+Combine carries recurring updates. [OneShotSubscriptions](Sources/EventDelivery/OneShotSubscriptions.swift) manages completion and cancellation for individual requests. WebKit delegate methods, plug-in interfaces and some view actions still accept escaping closures. The [lifetime checks](Benchmarks/2917/validation.md#window-lifetimes) show why synthetic hover callbacks must avoid retaining the view that owns the subscription.
 
 ## Current directory layout
 

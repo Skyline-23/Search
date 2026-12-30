@@ -3,7 +3,7 @@ import Combine
 extension Future where Output: Sendable, Failure == Never {
     /// The subscription and its cancellation stay with the presenting
     /// actor. Only the single, typed reply goes through the continuation.
-    @MainActor var presentedValue: Output {
+    @MainActor package var presentedValue: Output {
         get async {
             var token: AnyCancellable?
             defer { token?.cancel() }

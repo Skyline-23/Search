@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EventDelivery
 
 extension NSWindow {
     /// A strip and the page below it can both claim the same title bar.

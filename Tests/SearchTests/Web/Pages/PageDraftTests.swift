@@ -1,3 +1,4 @@
+import EventDelivery
 import WebKit
 import XCTest
 @testable import Search

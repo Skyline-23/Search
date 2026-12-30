@@ -1,5 +1,6 @@
 import Combine
 import Darwin
+import EventDelivery
 import Foundation
 import XCTest
 import os
