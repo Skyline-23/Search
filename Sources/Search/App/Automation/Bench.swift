@@ -727,13 +727,11 @@ final class Bench {
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             house(tab)
             tab.web.evaluateJavaScript("document.body ? document.body.innerText : ''") { value, error in
-                MainActor.assumeIsolated {
-                    if let error { answer(["error": error.localizedDescription]); return }
-                    var text = (value as? String) ?? ""
-                    var cut = false
-                    if text.count > 120_000 { text = String(text.prefix(120_000)); cut = true }
-                    answer(["text": text, "truncated": cut, "url": tab.address?.absoluteString ?? "", "title": tab.title])
-                }
+                if let error { answer(["error": error.localizedDescription]); return }
+                var text = (value as? String) ?? ""
+                var cut = false
+                if text.count > 120_000 { text = String(text.prefix(120_000)); cut = true }
+                answer(["text": text, "truncated": cut, "url": tab.address?.absoluteString ?? "", "title": tab.title])
             }
 
         case "nowplaying":
@@ -1024,10 +1022,8 @@ final class Bench {
                 return
             }
             tab.web.evaluateJavaScript(js) { value, error in
-                MainActor.assumeIsolated {
-                    if let error { answer(["error": error.localizedDescription]); return }
-                    answer(["value": Bench.plain(value)])
-                }
+                if let error { answer(["error": error.localizedDescription]); return }
+                answer(["value": Bench.plain(value)])
             }
 
         case "tap":
@@ -1042,23 +1038,21 @@ final class Bench {
             house(tab)
             let view = tab.web
             view.evaluateJavaScript(Bench.locate(selector)) { value, error in
-                MainActor.assumeIsolated {
-                    guard let point = value as? [Double], point.count == 2, view.window != nil else {
-                        answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"])
-                        return
-                    }
-                    // Held while clicking: "shift", "cmd", "opt".
-                    var held: NSEvent.ModifierFlags = []
-                    for name in request["mods"] as? [String] ?? [] {
-                        if name == "shift" { held.insert(.shift) }
-                        if name == "cmd" { held.insert(.command) }
-                        if name == "opt" { held.insert(.option) }
-                    }
-                    // "button": "middle" clicks with the middle button.
-                    let middle = request["button"] as? String == "middle"
-                    PageHands.click(view, at: point, held: held, middle: middle)
-                    answer(["ok": true, "at": point.map { Int($0) }])
+                guard let point = value as? [Double], point.count == 2, view.window != nil else {
+                    answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"])
+                    return
                 }
+                // Held while clicking: "shift", "cmd", "opt".
+                var held: NSEvent.ModifierFlags = []
+                for name in request["mods"] as? [String] ?? [] {
+                    if name == "shift" { held.insert(.shift) }
+                    if name == "cmd" { held.insert(.command) }
+                    if name == "opt" { held.insert(.option) }
+                }
+                // "button": "middle" clicks with the middle button.
+                let middle = request["button"] as? String == "middle"
+                PageHands.click(view, at: point, held: held, middle: middle)
+                answer(["ok": true, "at": point.map { Int($0) }])
             }
 
         case "click", "type", "submit":
@@ -1070,11 +1064,9 @@ final class Bench {
             house(tab)
             let text = request["text"] as? String ?? ""
             tab.web.evaluateJavaScript(Bench.act(verb, selector: selector, text: text)) { value, error in
-                MainActor.assumeIsolated {
-                    if let error { answer(["error": error.localizedDescription]); return }
-                    let said = (value as? String) ?? "?"
-                    answer(said == "ok" ? ["ok": true] : ["error": said])
-                }
+                if let error { answer(["error": error.localizedDescription]); return }
+                let said = (value as? String) ?? "?"
+                answer(said == "ok" ? ["ok": true] : ["error": said])
             }
 
         case "towindow":
@@ -3954,11 +3946,9 @@ final class Bench {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 web.evaluateJavaScript("JSON.stringify(window.__keys || [])") { seen, _ in
-                    MainActor.assumeIsolated {
-                        answer(["firstPass": firstPass, "pageSaw": seen as? String ?? "",
-                                "finding": [before.finding, browser.finding], "fieldUp": [before.summoning, browser.editing],
-                                "folded": [before.folded, browser.folded]])
-                    }
+                    answer(["firstPass": firstPass, "pageSaw": seen as? String ?? "",
+                            "finding": [before.finding, browser.finding], "fieldUp": [before.summoning, browser.editing],
+                            "folded": [before.folded, browser.folded]])
                 }
             }
 
@@ -4579,10 +4569,8 @@ final class Bench {
             if let js = request["js"] as? String {
                 guard let page = browser.peekTab?.built else { answer(["error": "no peek"]); return }
                 page.evaluateJavaScript(js) { value, error in
-                    MainActor.assumeIsolated {
-                        if let error { answer(["error": error.localizedDescription]); return }
-                        answer(["value": Bench.plain(value)])
-                    }
+                    if let error { answer(["error": error.localizedDescription]); return }
+                    answer(["value": Bench.plain(value)])
                 }
                 return
             }
@@ -5128,24 +5116,22 @@ final class Bench {
                     guard page.isLoading, tries > 0 else {
                         DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
                             page.takeSnapshot(with: nil) { image, _ in
-                                MainActor.assumeIsolated {
-                                    giveBack()
-                                    let drawn = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: chrome.pixelsWide, pixelsHigh: chrome.pixelsHigh,
-                                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-                                    guard let drawn else { answer(["error": "nothing drawn"]); return }
-                                    drawn.size = frame.bounds.size
-                                    NSGraphicsContext.saveGraphicsState()
-                                    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: drawn)
-                                    chrome.draw(in: frame.bounds)
-                                    image?.draw(in: rect)
-                                    NSGraphicsContext.restoreGraphicsState()
-                                    do {
-                                        try drawn.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                                        answer(["saved": path, "pixels": [drawn.pixelsWide, drawn.pixelsHigh], "page": [Int(rect.minX), Int(frame.bounds.height - rect.maxY), Int(rect.width), Int(rect.height)],
-                                                "points": [Int(frame.bounds.width), Int(frame.bounds.height)], "lights": Bench.lights(of: window)])
-                                    } catch { answer(["error": error.localizedDescription]) }
-                                }
+                                giveBack()
+                                let drawn = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: chrome.pixelsWide, pixelsHigh: chrome.pixelsHigh,
+                                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+                                guard let drawn else { answer(["error": "nothing drawn"]); return }
+                                drawn.size = frame.bounds.size
+                                NSGraphicsContext.saveGraphicsState()
+                                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: drawn)
+                                chrome.draw(in: frame.bounds)
+                                image?.draw(in: rect)
+                                NSGraphicsContext.restoreGraphicsState()
+                                do {
+                                    try drawn.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                                    answer(["saved": path, "pixels": [drawn.pixelsWide, drawn.pixelsHigh], "page": [Int(rect.minX), Int(frame.bounds.height - rect.maxY), Int(rect.width), Int(rect.height)],
+                                            "points": [Int(frame.bounds.width), Int(frame.bounds.height)], "lights": Bench.lights(of: window)])
+                                } catch { answer(["error": error.localizedDescription]) }
                             }
                         }
                         return
@@ -5190,11 +5176,9 @@ final class Bench {
             guard left > 0 else { draw(); return }
             for web in shown {
                 web.takeSnapshot(with: nil) { image, _ in
-                    MainActor.assumeIsolated {
-                        if let image { taken.append((web, image)) }
-                        left -= 1
-                        if left == 0 { draw() }
-                    }
+                    if let image { taken.append((web, image)) }
+                    left -= 1
+                    if left == 0 { draw() }
                 }
             }
 
@@ -5277,22 +5261,18 @@ final class Bench {
             case "eval":
                 guard windows.indices.contains(n), let js = request["js"] as? String else { answer(["error": "no window \(n)"]); return }
                 windows[n].web.evaluateJavaScript(js) { value, error in
-                    MainActor.assumeIsolated {
-                        if let error { answer(["error": error.localizedDescription]); return }
-                        answer(["value": Bench.plain(value)])
-                    }
+                    if let error { answer(["error": error.localizedDescription]); return }
+                    answer(["value": Bench.plain(value)])
                 }
             case "tap":
                 guard windows.indices.contains(n), let selector = request["selector"] as? String else { answer(["error": "no window \(n)"]); return }
                 let view = windows[n].web
                 view.evaluateJavaScript(Bench.locate(selector)) { value, error in
-                    MainActor.assumeIsolated {
-                        guard let point = value as? [Double], point.count == 2, view.window != nil else {
-                            answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"]); return
-                        }
-                        PageHands.click(view, at: point)
-                        answer(["ok": true])
+                    guard let point = value as? [Double], point.count == 2, view.window != nil else {
+                        answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"]); return
                     }
+                    PageHands.click(view, at: point)
+                    answer(["ok": true])
                 }
             case "close":
                 guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
@@ -6174,10 +6154,8 @@ final class Bench {
                 }
                 tab.web.window?.makeFirstResponder(tab.web)
                 tab.web.evaluateJavaScript(js) { value, error in
-                    MainActor.assumeIsolated {
-                        if let error { answer(["error": error.localizedDescription]); return }
-                        answer(["value": Bench.plain(value)])
-                    }
+                    if let error { answer(["error": error.localizedDescription]); return }
+                    answer(["value": Bench.plain(value)])
                 }
                 return
             case "lift":
@@ -6945,22 +6923,20 @@ final class Bench {
             // what a deleted space should have taken with it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
-                    MainActor.assumeIsolated {
-                        // What is still in the stores of deleted spaces — none, if deleting emptied them.
-                        let erasing = (browser.defaults.stringArray(forKey: "spaces.erasing") ?? []).compactMap(UUID.init)
-                        guard request["records"] as? Bool == true, !erasing.isEmpty else {
-                            answer(out.merging(["stores": ids.map(\.uuidString)]) { a, _ in a })
-                            return
+                    // What is still in the stores of deleted spaces — none, if deleting emptied them.
+                    let erasing = (browser.defaults.stringArray(forKey: "spaces.erasing") ?? []).compactMap(UUID.init)
+                    guard request["records"] as? Bool == true, !erasing.isEmpty else {
+                        answer(out.merging(["stores": ids.map(\.uuidString)]) { a, _ in a })
+                        return
+                    }
+                    Task { @MainActor in
+                        var left: [String: [String]] = [:]
+                        for id in erasing where ids.contains(id) {
+                            let records = await WKWebsiteDataStore(forIdentifier: id)
+                                .dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
+                            left[id.uuidString] = records.map { "\($0.displayName): \($0.dataTypes.sorted().joined(separator: ","))" }
                         }
-                        Task { @MainActor in
-                            var left: [String: [String]] = [:]
-                            for id in erasing where ids.contains(id) {
-                                let records = await WKWebsiteDataStore(forIdentifier: id)
-                                    .dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
-                                left[id.uuidString] = records.map { "\($0.displayName): \($0.dataTypes.sorted().joined(separator: ","))" }
-                            }
-                            answer(out.merging(["stores": ids.map(\.uuidString), "erasingRecords": left]) { a, _ in a })
-                        }
+                        answer(out.merging(["stores": ids.map(\.uuidString), "erasingRecords": left]) { a, _ in a })
                     }
                 }
             }
@@ -8089,15 +8065,13 @@ final class Bench {
                   let web = browser.pageServices.extensions.popup.view
             else { answer(["error": "no popup open for that extension"]); return }
             web.evaluateJavaScript(request["js"] as? String ?? "document.title") { value, error in
-                MainActor.assumeIsolated {
-                    if let error { answer(["error": error.localizedDescription]); return }
-                    // Whether the popover is up, and where its window stands
-                    // beside the browser's, from their bottom-left corners.
-                    let frame = { (w: NSWindow?) in w.map { [Int($0.frame.minX), Int($0.frame.minY), Int($0.frame.width), Int($0.frame.height)] } ?? [] }
-                    answer(["value": Bench.plain(value), "up": browser.pageServices.extensions.popup.isUp,
-                            "visible": web.window?.isVisible ?? false, "frame": frame(web.window), "browser": frame(browser.window),
-                            "placement": browser.pageServices.extensions.popup.placement, "popover": browser.pageServices.extensions.popup.drawn])
-                }
+                if let error { answer(["error": error.localizedDescription]); return }
+                // Whether the popover is up, and where its window stands
+                // beside the browser's, from their bottom-left corners.
+                let frame = { (w: NSWindow?) in w.map { [Int($0.frame.minX), Int($0.frame.minY), Int($0.frame.width), Int($0.frame.height)] } ?? [] }
+                answer(["value": Bench.plain(value), "up": browser.pageServices.extensions.popup.isUp,
+                        "visible": web.window?.isVisible ?? false, "frame": frame(web.window), "browser": frame(browser.window),
+                        "placement": browser.pageServices.extensions.popup.placement, "popover": browser.pageServices.extensions.popup.drawn])
             }
         case "ext-page":
             // One of the extension's own pages in a bench tab, where `eval`

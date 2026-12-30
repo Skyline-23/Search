@@ -7654,12 +7654,10 @@ enum ExtensionShims {
                 "return Boolean(globalThis[Symbol.for('search.ext.clipboardToken')]?.(token));",
                 arguments: ["token": token], in: frame, in: .page
             ) { result in
-                MainActor.assumeIsolated {
-                    if case .success(let value) = result {
-                        continuation.resume(returning: (value as? Bool) ?? ((value as? NSNumber)?.boolValue ?? false))
-                    } else {
-                        continuation.resume(returning: false)
-                    }
+                if case .success(let value) = result {
+                    continuation.resume(returning: (value as? Bool) ?? ((value as? NSNumber)?.boolValue ?? false))
+                } else {
+                    continuation.resume(returning: false)
                 }
             }
         }

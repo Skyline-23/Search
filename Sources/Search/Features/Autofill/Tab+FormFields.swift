@@ -207,16 +207,14 @@ extension Tab {
                 var c = window.__searchCards;
                 return c && c.found ? c.found() : null;
                 """, arguments: ["origin": key], in: frame, in: Web.world) { [weak self] result in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    if let got = try? result.get() as? [String: Any] {
-                        found[key, default: [:]].merge(strings(got)) { mine, _ in mine }
-                    }
-                    waiting -= 1
-                    guard waiting == 0, self.pageAddress.flatMap(Tab.origin(of:)) == Tab.origin(of: page) else { return }
-                    if let whole = found.values.first(where: { $0["number"] != nil }) {
-                        self.report(.card(host: host, fields: whole))
-                    }
+                guard let self else { return }
+                if let got = try? result.get() as? [String: Any] {
+                    found[key, default: [:]].merge(strings(got)) { mine, _ in mine }
+                }
+                waiting -= 1
+                guard waiting == 0, self.pageAddress.flatMap(Tab.origin(of:)) == Tab.origin(of: page) else { return }
+                if let whole = found.values.first(where: { $0["number"] != nil }) {
+                    self.report(.card(host: host, fields: whole))
                 }
             }
         }

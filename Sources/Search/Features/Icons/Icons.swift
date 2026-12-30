@@ -518,27 +518,25 @@ final class Favicons: ObservableObject {
         let shy = tab.shy
         let route = network?.route(for: tab.store)
         tab.web.evaluateJavaScript(Favicons.probe) { [weak self, weak tab] answer, error in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // Navigation can replace the document before WebKit runs the probe.
-                let result = answer as? [String: Any]
-                let documentURL = (result?["url"] as? String).flatMap { URL(string: $0) }
-                guard error != nil || documentURL == url else {
-                    self.busy.remove(busyKey)
-                    return
-                }
-                // A failed probe can still fall back to the requested site's favicon.ico.
-                let declared = (result?["icons"] as? [[String: String]]) ?? []
-                if early, declared.isEmpty {
-                    self.busy.remove(busyKey)
-                    // The page may have finished meanwhile, and its own ask
-                    // been turned away as this one was under way.
-                    if let tab, !tab.loading { self.fetch(for: tab) }
-                    return
-                }
-                let candidates = Favicons.rank(declared, page: url, dark: dark)
-                Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, route: route, live: live) }
+            guard let self else { return }
+            // Navigation can replace the document before WebKit runs the probe.
+            let result = answer as? [String: Any]
+            let documentURL = (result?["url"] as? String).flatMap { URL(string: $0) }
+            guard error != nil || documentURL == url else {
+                self.busy.remove(busyKey)
+                return
             }
+            // A failed probe can still fall back to the requested site's favicon.ico.
+            let declared = (result?["icons"] as? [[String: String]]) ?? []
+            if early, declared.isEmpty {
+                self.busy.remove(busyKey)
+                // The page may have finished meanwhile, and its own ask
+                // been turned away as this one was under way.
+                if let tab, !tab.loading { self.fetch(for: tab) }
+                return
+            }
+            let candidates = Favicons.rank(declared, page: url, dark: dark)
+            Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, route: route, live: live) }
         }
     }
 

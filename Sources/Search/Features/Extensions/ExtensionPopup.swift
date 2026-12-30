@@ -439,24 +439,22 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     private func measure(force: Bool = false) {
         guard let web else { return }
         web.evaluateJavaScript(Self.watch(force: force), in: nil, in: Self.world) { [weak self] result in
-            MainActor.assumeIsolated {
-                guard let self, web === self.web, let popover = self.popover,
-                      case .success(let value) = result, let pair = value as? [Double], pair.count == 2 else { return }
-                let wanted = NSSize(width: pair[0], height: pair[1])
-                // Still empty when measured regardless, a second after it
-                // loaded or later: shown at the size it stands at, not shrunk
-                // to the 25-point square, or to a strip. Already shown, it
-                // keeps its size until there is something in it. NordPass's popup is empty until its
-                // worker answers: it came up at its old size, then as a
-                // speck that looked like no popup at all, kept for every
-                // opening after (idea 1179).
-                if ExtensionPopup.isEmpty(wanted) {
-                    if force, !self.shown { self.reveal() }
-                    return
-                }
-                let now = popover.contentSize
-                if !self.shown || abs(wanted.width - now.width) > 1 || abs(wanted.height - now.height) > 1 { self.apply(wanted) }
+            guard let self, web === self.web, let popover = self.popover,
+                  case .success(let value) = result, let pair = value as? [Double], pair.count == 2 else { return }
+            let wanted = NSSize(width: pair[0], height: pair[1])
+            // Still empty when measured regardless, a second after it
+            // loaded or later: shown at the size it stands at, not shrunk
+            // to the 25-point square, or to a strip. Already shown, it
+            // keeps its size until there is something in it. NordPass's popup is empty until its
+            // worker answers: it came up at its old size, then as a
+            // speck that looked like no popup at all, kept for every
+            // opening after (idea 1179).
+            if ExtensionPopup.isEmpty(wanted) {
+                if force, !self.shown { self.reveal() }
+                return
             }
+            let now = popover.contentSize
+            if !self.shown || abs(wanted.width - now.width) > 1 || abs(wanted.height - now.height) > 1 { self.apply(wanted) }
         }
     }
 

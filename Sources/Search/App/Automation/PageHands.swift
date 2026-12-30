@@ -632,13 +632,11 @@ enum PageHands {
             shot.afterScreenUpdates = true
             if let width { shot.snapshotWidth = NSNumber(value: width) }
             web.takeSnapshot(with: shot) { image, error in
-                MainActor.assumeIsolated {
-                    guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else {
-                        done(.failure(error ?? NSError(domain: "Search", code: 1, userInfo: [NSLocalizedDescriptionKey: "no picture"])))
-                        return
-                    }
-                    done(.success(rep))
+                guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else {
+                    done(.failure(error ?? NSError(domain: "Search", code: 1, userInfo: [NSLocalizedDescriptionKey: "no picture"])))
+                    return
                 }
+                done(.success(rep))
             }
         }
     }

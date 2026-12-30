@@ -1056,17 +1056,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         config.rect = CGRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - 2, width: web.bounds.width, height: 2)
         config.snapshotWidth = 96
         web.takeSnapshot(with: config) { [weak self, weak web] image, _ in
-            MainActor.assumeIsolated {
-                guard let self, let web, self.built === web, self.documentGeneration == document,
-                      self.colorRequest == request else { return }
-                guard web.window != nil, let image, let color = Tab.commonColor(in: image) else {
-                    self.needsTopColor = true
-                    // Looked at, with no colour of its own: not the last page's.
-                    if web.window != nil, image != nil, self.pageColor != nil { self.pageColor = nil }
-                    return
-                }
-                if color != self.pageColor { self.pageColor = color }
+            guard let self, let web, self.built === web, self.documentGeneration == document,
+                  self.colorRequest == request else { return }
+            guard web.window != nil, let image, let color = Tab.commonColor(in: image) else {
+                self.needsTopColor = true
+                // Looked at, with no colour of its own: not the last page's.
+                if web.window != nil, image != nil, self.pageColor != nil { self.pageColor = nil }
+                return
             }
+            if color != self.pageColor { self.pageColor = color }
         }
     }
 
@@ -2445,14 +2443,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     return
                 }
                 view.evaluateJavaScript("document.readyState") { [weak self, weak view] _, error in
-                    MainActor.assumeIsolated {
-                        guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil,
-                              let error = error as NSError? else { return }
-                        guard error.domain == WKErrorDomain,
-                              error.code == WKError.webContentProcessTerminated.rawValue
-                        else { return }
-                        view.open(url)
-                    }
+                    guard let self, let view, self.loadGeneration == token, self.built === view, self.failure == nil,
+                          let error = error as NSError? else { return }
+                    guard error.domain == WKErrorDomain,
+                          error.code == WKError.webContentProcessTerminated.rawValue
+                    else { return }
+                    view.open(url)
                 }
             }
     }
@@ -2483,14 +2479,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let view = built
         let token = loadGeneration
         view.evaluateJavaScript("document.readyState") { [weak self, weak view] _, error in
-            MainActor.assumeIsolated {
-                guard let self, let view, self.loadGeneration == token, self.built === view,
-                      let error = error as NSError? else { return }
-                guard error.domain == WKErrorDomain,
-                      error.code == WKError.webContentProcessTerminated.rawValue
-                else { return }
-                self.recoverFromCrash()
-            }
+            guard let self, let view, self.loadGeneration == token, self.built === view,
+                  let error = error as NSError? else { return }
+            guard error.domain == WKErrorDomain,
+                  error.code == WKError.webContentProcessTerminated.rawValue
+            else { return }
+            self.recoverFromCrash()
         }
     }
 
