@@ -242,36 +242,48 @@ struct DevBar: View {
                     .fill(Palette.hairline)
                     .frame(width: 1, height: 16)
                     .padding(.horizontal, 4)
-                tool(.inspector, symbol: "hammer", activeSymbol: "hammer.fill",
-                     title: inspectorOpen ? "Close Web Inspector" : "Web Inspector",
-                     detail: inspectorOpen ? "Put the inspector away"
-                                           : "Inspect elements, styles and scripts",
-                     keys: "view.inspector", on: inspectorOpen) {
+                Button {
                     inspectorOpen.toggle()
                     inspectorHoldUntil = Date().addingTimeInterval(0.8)
                     browser.toggleInspector()
+                } label: {
+                    tool(.inspector, symbol: "hammer", activeSymbol: "hammer.fill",
+                         title: inspectorOpen ? "Close Web Inspector" : "Web Inspector",
+                         detail: inspectorOpen ? "Put the inspector away"
+                                               : "Inspect elements, styles and scripts",
+                         keys: "view.inspector", on: inspectorOpen)
                 }
-                tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
-                     detail: "Load once fresh from the server", keys: "view.reloadOrigin",
-                     spinCount: spin?.count ?? 0,
-                     spinAt: spin?.at ?? .distantPast) {
+                .buttonStyle(DevPress())
+                Button {
                     mode.spinReload(tab.id)
                     tab.reload(fromOrigin: true)
+                } label: {
+                    tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
+                         detail: "Load once fresh from the server", keys: "view.reloadOrigin",
+                         spinCount: spin?.count ?? 0,
+                         spinAt: spin?.at ?? .distantPast)
                 }
-                tool(.cache,
-                     symbol: "externaldrive.badge.xmark",
-                     activeSymbol: "externaldrive.fill.badge.xmark",
-                     title: noCache ? "Cache Off for This Site" : "Keep Cache Off",
-                     detail: noCache ? "Reloads skip the cache — turn it back on"
-                                     : "Skip the cache for this site's reloads",
-                     on: noCache) {
+                .buttonStyle(DevPress())
+                Button {
                     mode.setSkipsCache(!noCache, for: url)
+                } label: {
+                    tool(.cache,
+                         symbol: "externaldrive.badge.xmark",
+                         activeSymbol: "externaldrive.fill.badge.xmark",
+                         title: noCache ? "Cache Off for This Site" : "Keep Cache Off",
+                         detail: noCache ? "Reloads skip the cache — turn it back on"
+                                         : "Skip the cache for this site's reloads",
+                         on: noCache)
                 }
-                tool(.close, symbol: "xmark", title: "Turn Off Developer Mode",
-                     detail: "Hide this bar for this site", keys: "view.developerMode",
-                     danger: true) {
+                .buttonStyle(DevPress())
+                Button {
                     mode.set(false, for: url, shy: tab.shy)
+                } label: {
+                    tool(.close, symbol: "xmark", title: "Turn Off Developer Mode",
+                         detail: "Hide this bar for this site", keys: "view.developerMode",
+                         danger: true)
                 }
+                .buttonStyle(DevPress())
             }
             .padding(.horizontal, 4)
             .frame(height: 34)
@@ -385,11 +397,11 @@ struct DevBar: View {
                       title: String, detail: String? = nil,
                       keys: String? = nil, on: Bool = false,
                       spinCount: Int = 0, spinAt: Date = .distantPast,
-                      danger: Bool = false, action: @escaping () -> Void) -> some View {
-        DevToolButton(shortcuts: browser.shortcuts, symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
-                      keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
-                      danger: danger, hovered: hoveredTool == kind,
-                      tipShown: tipShown && hoveredTool == kind, action: action)
+                      danger: Bool = false) -> some View {
+        DevToolLabel(shortcuts: browser.shortcuts, symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
+                     keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
+                     danger: danger, hovered: hoveredTool == kind,
+                     tipShown: tipShown && hoveredTool == kind)
             .onHover { inside in hover(kind, inside) }
     }
 }
@@ -397,7 +409,7 @@ struct DevBar: View {
 /// A tool on the Developer Mode bar: its icon lights up and takes a wash
 /// while the pointer is on it, gives a little under a press, and its
 /// tooltip says what it does above the bar.
-private struct DevToolButton: View {
+private struct DevToolLabel: View {
     @Environment(\.searchMotion) private var uiMotion
     @ObservedObject var shortcuts: ShortcutStore
     let symbol: String
@@ -411,28 +423,24 @@ private struct DevToolButton: View {
     var danger = false
     var hovered = false
     var tipShown = false
-    let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            DevToolIcon(symbol: symbol, activeSymbol: activeSymbol, on: on,
-                        foreground: foreground, fill: fill, shape: shape,
-                        spinCount: spinCount, spinAt: spinAt)
-        }
-        .buttonStyle(DevPress())
-        .accessibilityLabel(title)
-        .accessibilityHint(detail ?? "")
-        .overlay(alignment: .topTrailing) {
-            if tipShown {
-                DevTipAnchor {
-                    DevTip(title: title, detail: detail,
-                           keys: keys.flatMap { shortcuts.display($0) })
+        DevToolIcon(symbol: symbol, activeSymbol: activeSymbol, on: on,
+                    foreground: foreground, fill: fill, shape: shape,
+                    spinCount: spinCount, spinAt: spinAt)
+            .accessibilityLabel(title)
+            .accessibilityHint(detail ?? "")
+            .overlay(alignment: .topTrailing) {
+                if tipShown {
+                    DevTipAnchor {
+                        DevTip(title: title, detail: detail,
+                               keys: keys.flatMap { shortcuts.display($0) })
+                    }
+                    .transition(.devTip)
                 }
-                .transition(.devTip)
             }
-        }
-        .animation(DevMotion(motion: uiMotion).hover, value: hovered)
-        .animation(DevMotion(motion: uiMotion).hover, value: on)
+            .animation(DevMotion(motion: uiMotion).hover, value: hovered)
+            .animation(DevMotion(motion: uiMotion).hover, value: on)
     }
 
     /// Rounded squares like the other tools; the close button's trailing
