@@ -7,6 +7,10 @@ import Foundation
 enum LocalText {
     static let largest = 5 << 20
 
+    @concurrent static func read(_ url: URL) async -> Data? {
+        contents(of: url)
+    }
+
     static func contents(of url: URL) -> Data? {
         guard url.isFileURL,
               let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),

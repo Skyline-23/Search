@@ -80,16 +80,13 @@ extension Browser {
         if !response.canShowMIMEType || plain, response.isForMainFrame,
            let url = response.response.url, url.isFileURL {
             let showable = response.canShowMIMEType
-            Task.detached(priority: .userInitiated) {
-                let text = LocalText.contents(of: url)
-                await MainActor.run {
-                    guard let text else {
-                        decisionHandler(showable ? .allow : .download)
-                        return
-                    }
-                    decisionHandler(.cancel)
-                    webView.load(text, mimeType: "text/plain", characterEncodingName: "utf-8", baseURL: url)
+            Task(priority: .userInitiated) { @MainActor in
+                guard let text = await LocalText.read(url) else {
+                    decisionHandler(showable ? .allow : .download)
+                    return
                 }
+                decisionHandler(.cancel)
+                webView.load(text, mimeType: "text/plain", characterEncodingName: "utf-8", baseURL: url)
             }
             return
         }
