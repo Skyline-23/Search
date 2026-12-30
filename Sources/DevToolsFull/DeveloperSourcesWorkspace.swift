@@ -42,7 +42,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// Chrome's Folder exclude pattern, by default.
     static let defaultExcludePattern =
         #"/node_modules/|/bower_components/|/\.devtools|/\.git/|/\.sass-cache/|/\.hg/|/\.idea/|/\.svn/|/\.cache/|/\.project/|/Thumbs.db$|/ehthumbs.db$|/Desktop.ini$|/\$RECYCLE.BIN/"#
-    static let fileLimit = 50_000
+    nonisolated static let fileLimit = 50_000
     private let picker: any InspectorFolders
     private var selection: AnyCancellable?
     private let defaults: UserDefaults
@@ -52,14 +52,15 @@ final class DeveloperWorkspace: ObservableObject {
     /// (or apply) only after a reload: the editor notes it.
     @Published private(set) var needsReload = Set<String>()
     /// Each folder's files, by folder id: relative paths, and by file name.
-    private var files: [String: [String]] = [:]
+    private var indexes: [String: WorkspaceIndex] = [:]
+    private var scans: [String: Task<Void, Never>] = [:]
+    private let reader: any WorkspaceIndexing
     /// Bumped whenever a folder is listed again, for the Workspace tab.
     @Published private(set) var revision = 0
     @Published private(set) var excluded: [String: [String]]
     /// Files and folders whose paths in a folder match it are left out of
     /// the workspace; an invalid pattern is ignored, as in Chrome.
     @Published private(set) var excludePattern: String
-    private var byName: [String: [String: [String]]] = [:]
     /// Lookups already made, by page origin and address.
     private var matches: [String: Mapping?] = [:]
     /// Files read from disk, by path.
@@ -67,7 +68,9 @@ final class DeveloperWorkspace: ObservableObject {
 
     private let inspection: DeveloperInspection
 
-    init(defaults: UserDefaults, inspection: DeveloperInspection, picker: any InspectorFolders) {
+    init(defaults: UserDefaults, inspection: DeveloperInspection, picker: any InspectorFolders,
+         reader: any WorkspaceIndexing) {
+        self.reader = reader
         self.picker = picker
         self.inspection = inspection
         self.defaults = defaults
@@ -144,7 +147,10 @@ final class DeveloperWorkspace: ObservableObject {
         var found: Mapping?
         if let name = parts.last {
             for folder in folders where folder.origin == origin {
-                if let path = Self.match(parts, among: byName[folder.id]?[name] ?? []) {
+                // Preserve the priority of a previously connected folder
+                // even if its index has not arrived yet.
+                guard let index = indexes[folder.id] else { return nil }
+                if let path = Self.match(parts, among: index.byName[name] ?? []) {
                     found = Mapping(folder: folder, path: path)
                     break
                 }
@@ -248,8 +254,8 @@ final class DeveloperWorkspace: ObservableObject {
     /// Chrome's "Remove folder from workspace" (the files stay).
     func remove(_ folder: Folder) {
         folders.removeAll { $0 == folder }
-        files[folder.id] = nil
-        byName[folder.id] = nil
+        scans.removeValue(forKey: folder.id)?.cancel()
+        indexes[folder.id] = nil
         if excluded.removeValue(forKey: folder.id) != nil { persistExcluded() }
         persist()
         changed()
@@ -388,14 +394,14 @@ final class DeveloperWorkspace: ObservableObject {
     // MARK: Files in a folder (the Workspace tab's menus)
 
     /// A folder's files, as last listed: paths inside it.
-    func files(in folder: Folder) -> [String] { files[folder.id] ?? [] }
+    func files(in folder: Folder) -> [String] { indexes[folder.id]?.files ?? [] }
 
     /// A path inside a folder with `.`, `..` and empty parts taken out.
-    static func clean(_ path: String) -> String {
+    nonisolated static func clean(_ path: String) -> String {
         path.split(separator: "/").filter { $0 != "." && $0 != ".." && !$0.isEmpty }.joined(separator: "/")
     }
 
-    static func isExcluded(_ path: String, by excluded: [String]) -> Bool {
+    nonisolated static func isExcluded(_ path: String, by excluded: [String]) -> Bool {
         excluded.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 
@@ -410,12 +416,12 @@ final class DeveloperWorkspace: ObservableObject {
         list.append(path)
         excluded[folder.id] = list
         persistExcluded()
-        scan(folder)
+        scan(folder, invalidate: true)
     }
 
     /// The exclude pattern as a regular expression: nil when it is empty
     /// or not a valid one, so nothing is left out by it.
-    static func excludeExpression(_ pattern: String) -> NSRegularExpression? {
+    nonisolated static func excludeExpression(_ pattern: String) -> NSRegularExpression? {
         guard !pattern.isEmpty else { return nil }
         return try? NSRegularExpression(pattern: pattern)
     }
@@ -428,7 +434,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// Whether the pattern leaves a path in the folder out, tested as
     /// Chrome tests it: with a leading slash, and a folder's with a
     /// trailing one too (`/node_modules/`).
-    static func matchesExcludePattern(_ path: String, isFolder: Bool, expression: NSRegularExpression?) -> Bool {
+    nonisolated static func matchesExcludePattern(_ path: String, isFolder: Bool, expression: NSRegularExpression?) -> Bool {
         guard let expression else { return false }
         let tested = "/" + clean(path) + (isFolder ? "/" : "")
         return expression.firstMatch(in: tested, range: NSRange(tested.startIndex..., in: tested)) != nil
@@ -440,7 +446,7 @@ final class DeveloperWorkspace: ObservableObject {
         guard pattern != excludePattern else { return }
         excludePattern = pattern
         defaults.set(pattern, forKey: Self.excludePatternKey)
-        rescan()
+        for folder in folders { scan(folder, invalidate: true) }
     }
 
     /// Chrome's name for a new file: NewFile, then NewFile1, NewFile2….
@@ -480,7 +486,7 @@ final class DeveloperWorkspace: ObservableObject {
             throw DeveloperLocalOverrides.OverrideError("“\(name)” already exists.")
         }
         try FileManager.default.moveItem(at: folder.url.appendingPathComponent(path), to: destination)
-        scan(folder)
+        scan(folder, invalidate: true)
         return renamed
     }
 
@@ -489,7 +495,7 @@ final class DeveloperWorkspace: ObservableObject {
         let path = Self.clean(path)
         guard !path.isEmpty else { throw DeveloperLocalOverrides.OverrideError("The workspace folder itself can’t be deleted here.") }
         try FileManager.default.trashItem(at: folder.url.appendingPathComponent(path), resultingItemURL: nil)
-        scan(folder)
+        scan(folder, invalidate: true)
     }
 
     /// One row of a folder's tree in the Workspace tab.
@@ -553,38 +559,29 @@ final class DeveloperWorkspace: ObservableObject {
         texts = [:]
     }
 
-    /// Lists a folder's files: hidden ones, excluded folders and what the
-    /// exclude pattern matches left out.
-    private func scan(_ folder: Folder) {
-        var found: [String] = []
-        let root = folder.url.standardizedFileURL.path
-        let expression = Self.excludeExpression(excludePattern)
-        if let walker = FileManager.default.enumerator(at: folder.url, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-                                                       options: [.skipsPackageDescendants]) {
-            for case let url as URL in walker {
-                guard found.count < Self.fileLimit else { break }
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
-                let name = url.lastPathComponent
-                let full = url.standardizedFileURL.path
-                let relative = full.hasPrefix(root + "/") ? String(full.dropFirst(root.count + 1)) : name
-                let isFolder = values?.isDirectory == true
-                if name.hasPrefix(".") || Self.matchesExcludePattern(relative, isFolder: isFolder, expression: expression)
-                    || (isFolder && Self.isExcluded(relative, by: excluded[folder.id] ?? [])) {
-                    if isFolder { walker.skipDescendants() }
-                    continue
-                }
-                guard values?.isRegularFile == true else { continue }
-                guard full.hasPrefix(root + "/") else { continue }
-                found.append(relative)
-            }
+    func isIndexing(_ folder: Folder) -> Bool { scans[folder.id] != nil }
+
+    private func scan(_ folder: Folder, invalidate: Bool = false) {
+        let id = folder.id
+        scans[id]?.cancel()
+        if invalidate {
+            indexes[id] = nil
+            changed()
         }
-        files[folder.id] = found
-        var names: [String: [String]] = [:]
-        for path in found { names[(path as NSString).lastPathComponent, default: []].append(path) }
-        byName[folder.id] = names
-        matches = [:]
-        texts = [:]
+        let request = WorkspaceScan(folder: folder.url, pattern: excludePattern, excluding: excluded[id] ?? [])
+        scans[id] = Task { [weak self, reader] in
+            let index = await reader.read(request)
+            guard !Task.isCancelled, let self else { return }
+            self.scans[id] = nil
+            self.indexes[id] = index
+            self.changed()
+            self.revision += 1
+        }
         revision += 1
+    }
+
+    isolated deinit {
+        for scan in scans.values { scan.cancel() }
     }
 }
 
@@ -691,7 +688,6 @@ struct DeveloperWorkspaceNavigator: View {
     private func startRenaming(_ folder: DeveloperWorkspace.Folder, _ path: String) {
         newName = (path as NSString).lastPathComponent
         renaming = key(folder, path)
-        DispatchQueue.main.async { nameFocused = true }
     }
 
     private func finishRenaming(_ folder: DeveloperWorkspace.Folder, _ path: String) {
@@ -740,7 +736,9 @@ struct DeveloperWorkspaceNavigator: View {
         let all = workspace.files(in: folder)
         let files = filter.isEmpty ? all : all.filter { $0.localizedCaseInsensitiveContains(filter) }
         let open = filter.isEmpty ? expanded[folder.id] ?? [] : DeveloperWorkspace.directories(of: files)
-        if mapped.isEmpty {
+        if workspace.isIndexing(folder) {
+            ProgressView().controlSize(.small).padding(.horizontal, DeveloperToolsStyle.gutter + 18)
+        } else if mapped.isEmpty {
             Text("No files the page loaded are in this folder.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, DeveloperToolsStyle.gutter + 18).padding(.vertical, 4)
@@ -768,6 +766,7 @@ struct DeveloperWorkspaceNavigator: View {
                 TextField("Name", text: $newName)
                     .textFieldStyle(.plain)
                     .focused($nameFocused)
+                    .onAppear { nameFocused = true }
                     .onSubmit { finishRenaming(folder, row.path) }
                     .onExitCommand { renaming = nil }
                     .onChange(of: nameFocused) { _, focused in if !focused { finishRenaming(folder, row.path) } }

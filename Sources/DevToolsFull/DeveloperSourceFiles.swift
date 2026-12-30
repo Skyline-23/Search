@@ -8,7 +8,8 @@ final class DeveloperSourceFiles {
     private let inspection: DeveloperInspection
     private let folders: any InspectorFolders
 
-    lazy var workspace = DeveloperWorkspace(defaults: defaults, inspection: inspection, picker: folders)
+    lazy var workspace = DeveloperWorkspace(defaults: defaults, inspection: inspection,
+                                            picker: folders, reader: WorkspaceReader())
     lazy var overrides = DeveloperLocalOverrides(defaults: defaults, picker: folders)
     lazy var snippets = DeveloperSnippets(defaults: defaults)
     lazy var mapQueue = DeveloperSourceMapQueue()
