@@ -57,7 +57,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// WebKit's own dialog, and never without asking.
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
         guard let browser = owner?.browser else { return decisionHandler(.deny) }
         browser.webView(webView, requestMediaCapturePermissionFor: origin,
                         initiatedByFrame: frame, type: type, decisionHandler: decisionHandler)
@@ -523,7 +523,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// policy and then never asks for the new view, so the click did
     /// nothing — Raindrop.io's Sign in (idea 972). It's taken here instead.
     /// window.open still comes through createWebViewWith above.
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard action.targetFrame == nil, webView === web else { return decisionHandler(.allow) }
         decisionHandler(.cancel)
         leave(for: action.request.url)

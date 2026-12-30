@@ -10,7 +10,7 @@ extension Browser: WKNavigationDelegate {
         _ webView: WKWebView,
         decidePolicyFor action: WKNavigationAction,
         preferences: WKWebpagePreferences,
-        decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
         let autoplay = Autoplay(settings: defaults)
         decide(webView, action) { [weak self] policy in
@@ -75,7 +75,7 @@ extension Browser: WKNavigationDelegate {
     private func decide(
         _ webView: WKWebView,
         _ action: WKNavigationAction,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        decisionHandler: (WKNavigationActionPolicy) -> Void
     ) {
         // A coding agent's tab stays on the web: no file to download, none of
         // Search's own pages, no file:// and no link handed to another app,

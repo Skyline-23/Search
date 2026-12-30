@@ -224,7 +224,7 @@ final class ExtensionAuth {
         // gets no answer here: that is interaction. Only the certificate
         // check goes on as usual (and fails the load if it fails).
         func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
-                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                     completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
             if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
                 completionHandler(.performDefaultHandling, nil)
             } else {
@@ -238,28 +238,28 @@ final class ExtensionAuth {
                      for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
             completionHandler()
         }
 
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
             completionHandler(false)
         }
 
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (String?) -> Void) {
             completionHandler(nil)
         }
 
         func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
             completionHandler(nil)
         }
 
         func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                      initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                     decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+                     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
             decisionHandler(.deny)
         }
 
@@ -271,7 +271,7 @@ final class ExtensionAuth {
 
         @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
         func location(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
-                      decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+                      decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
             decisionHandler(.deny)
         }
 

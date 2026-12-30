@@ -357,7 +357,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { close() }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let frame = navigationAction.targetFrame, let url = navigationAction.request.url,
               !navigationAction.shouldPerformDownload else { return decisionHandler(.cancel) }
         if !frame.isMainFrame {

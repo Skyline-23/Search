@@ -373,7 +373,7 @@ struct MeetPiP {
 
 /// The page's words, from MeetPiP.bridge in Search's world.
 final class MeetPiPRelay: NSObject, WKScriptMessageHandler {
-    static let name = "officeMeetPiP"
+    nonisolated static let name = "officeMeetPiP"
     weak var tab: Tab?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

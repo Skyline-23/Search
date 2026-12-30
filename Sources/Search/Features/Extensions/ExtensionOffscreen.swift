@@ -279,7 +279,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // anywhere; reading sites in them is what it is for. Nothing is saved
     // from it: no one asked for a file from a page no one sees.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
         guard navigationAction.targetFrame?.isMainFrame != false else { return decisionHandler(.allow) }
         let to = navigationAction.request.url
@@ -287,7 +287,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
         decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
     }
 
@@ -308,7 +308,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // that has no window.
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
         guard records, let browser = Extensions.owner(of: extensionContext)?.browser else { return decisionHandler(.deny) }
         browser.webView(webView, requestMediaCapturePermissionFor: origin,
                         initiatedByFrame: frame, type: type, decisionHandler: decisionHandler)

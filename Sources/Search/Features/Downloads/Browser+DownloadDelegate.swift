@@ -8,7 +8,7 @@ extension Browser: WKDownloadDelegate {
         _ download: WKDownload,
         decideDestinationUsing response: URLResponse,
         suggestedFilename: String,
-        completionHandler: @escaping (URL?) -> Void
+        completionHandler: @escaping @MainActor (URL?) -> Void
     ) {
         if let twice = twice(download) {
             let choice = PageReply<Bool>(dismissed: false) { answers in
@@ -89,7 +89,7 @@ extension Browser: WKDownloadDelegate {
         _ download: WKDownload,
         response: URLResponse,
         suggestedFilename: String,
-        completionHandler: @escaping (URL?) -> Void
+        completionHandler: @escaping @MainActor (URL?) -> Void
     ) {
         let asked = Browser.takeName(&transfers.names, asked: download.originalRequest?.url, answered: response.url)
         let chosen = fetches.destination(for: download)

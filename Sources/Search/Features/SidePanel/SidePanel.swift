@@ -742,7 +742,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// itself, history.pushState). A page only asked for, or on its way,
     /// leaves it as it was, so the line never names a site not yet there.
     @Published private(set) var arrived: URL?
-    private var watching: NSKeyValueObservation?
+    private var watching: AnyCancellable?
 
     private var styleChanges: AnyCancellable?
     private var styleScript: WKUserScript?
@@ -755,13 +755,12 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
             if web.isLoading { refreshStyleOnCommit = true }
             applyStyle(to: web, host: here)
         }
-        watching = web.observe(\.url, options: [.new]) { [weak self] web, _ in
-            let now = web.url
-            DispatchQueue.main.async {
+        watching = web.publisher(for: \.url, options: [.new])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] now in
                 guard let self, let now, let was = self.arrived, Self.sameSite(now, was) else { return }
                 self.arrived = now
             }
-        }
     }
 
     static func sameSite(_ a: URL, _ b: URL) -> Bool {
@@ -837,7 +836,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     private var pageScripts: [WKUserScript] = []
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
         guard navigationResponse.canShowMIMEType else { return decisionHandler(.cancel) }
         if navigationResponse.isForMainFrame {
             updateScripts(in: webView, for: navigationResponse.response.url)
@@ -869,7 +868,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  preferences: WKWebpagePreferences,
-                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel, preferences) }
         guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow, preferences) }
         let url = navigationAction.request.url
@@ -901,7 +900,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// No camera, no microphone.
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
         decisionHandler(.deny)
     }
 
@@ -966,7 +965,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// shows what it shows without that frame (PanelFrameFallback). Every
     /// other answer is WebKit's default.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
         if !navigationResponse.isForMainFrame,
            let script = PanelFrameFallback.script(for: navigationResponse.response.url, hosts: fallbackHosts) {
             webView.evaluateJavaScript(script, completionHandler: nil)
@@ -1021,7 +1020,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
         guard let browser else { return decisionHandler(.deny) }
         browser.webView(webView, requestMediaCapturePermissionFor: origin,
                         initiatedByFrame: frame, type: type, decisionHandler: decisionHandler)
@@ -1048,7 +1047,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// opens in a tab instead. Frames inside the page are the page's business
     /// (ChatGPT's and Claude's panels show their site in one).
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
         guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url else {
             return decisionHandler(.allow)
