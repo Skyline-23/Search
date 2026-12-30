@@ -4443,7 +4443,7 @@ final class Bench {
                 return
             }
             Task { @MainActor in
-                let link = KeeperLink(socket: socket, launch: KeeperLink.launcher(program: URL(fileURLWithPath: program)))
+                let link = KeeperLink(socket: socket, launch: SearchKeeperLaunch(program: URL(fileURLWithPath: program)))
                 guard (try? await link.start()) != nil, let helper = await link.identified(within: 10) else {
                     answer(["error": "no keeper: \(UnixSocket.silence(socket))"]); return
                 }

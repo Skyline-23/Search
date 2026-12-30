@@ -60,6 +60,7 @@ import Security
 
 /// A link may answer during send(). Deliver in order, synchronously,
 /// without replaying an earlier connection's message to its successor.
+@MainActor
 final class AppleLinkEvents {
     enum Event { case message([String: Any]), ended }
     private let stream = PassthroughSubject<Event, Never>()
@@ -71,6 +72,7 @@ final class AppleLinkEvents {
 
 /// The two ends of a conversation with the helper: a program run with a
 /// pipe, or (in tests) something that answers as it would.
+@MainActor
 protocol AppleLink: AnyObject {
     var events: AppleLinkEvents { get }
     func start() async throws
@@ -96,12 +98,16 @@ final class HelperLink: AppleLink {
         }
     }
 
-    @MainActor func start() throws {
+    func start() async throws {
         let started = Date()
         pipe.diagnostics = pipe.terminations.sink { @Sendable note in
             let lived = Int(Date().timeIntervalSince(started))
             ApplePasswords.log.notice("Helper process ended: \(note, privacy: .public), after \(lived, privacy: .public)s")
         }
+        try await Self.start(pipe)
+    }
+
+    @concurrent private static func start(_ pipe: HostPipe) async throws {
         try pipe.start()
     }
     func send(_ message: [String: Any]) throws { try pipe.write(message) }
@@ -210,7 +216,7 @@ final class ApplePasswords: ObservableObject {
     /// keeper still holding its helper (AppleKeeper.swift). Nil: a pairing
     /// lasts as long as this Search.
     private let pairings: PairingStore?
-    private let findKept: (() async -> KeptLink?)?
+    private let findKept: (@MainActor () async -> KeptLink?)?
     /// Why the last kept pairing couldn't be picked up (tests).
     private(set) var lostKept: String?
     /// A kept pairing being picked up as Search starts; Connect waits for it.
@@ -237,7 +243,7 @@ final class ApplePasswords: ObservableObject {
     /// Counts the pairings dropped, so a code still being checked when its
     /// pairing goes can tell, and leave the next one alone.
     private var dropped = 0
-    private var waiters: [Int: (id: Int, continuation: CheckedContinuation<[String: Any], Error>)] = [:]
+    private var waiters: [Int: (id: Int, continuation: CheckedContinuation<[String: any Sendable], Error>)] = [:]
     private var savingTab: Int?
     private var nextWaiter = 0
     private var busy = false
@@ -273,7 +279,7 @@ final class ApplePasswords: ObservableObject {
     }
 
     init(helper: any ApplePasswordHelper, prefs: Preferences? = nil,
-         pairings: PairingStore? = nil, findKept: (() async -> KeptLink?)? = nil,
+         pairings: PairingStore? = nil, findKept: (@MainActor () async -> KeptLink?)? = nil,
          keeps: (() -> Bool)? = nil, pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
@@ -461,7 +467,7 @@ final class ApplePasswords: ObservableObject {
     /// (AppleKeeper.swift), which runs the helper checked here.
     @available(macOS 15.4, *)
     static func link(to program: URL, kept: Bool, hosts: NativeHosts, socket: URL) -> AppleLink {
-        kept ? KeeperLink(socket: socket, launch: KeeperLink.launcher()) : HelperLink(hosts: hosts, program: program)
+        kept ? KeeperLink(socket: socket, launch: SearchKeeperLaunch(program: nil)) : HelperLink(hosts: hosts, program: program)
     }
 
     /// Paired through the keeper: the pairing is kept for the next Search,
@@ -767,7 +773,7 @@ final class ApplePasswords: ObservableObject {
 
     /// One question at a time: the helper's answers carry no number to tell
     /// two of the same kind apart.
-    private func exclusive<T>(_ work: () async throws -> T) async throws -> T {
+    private func exclusive<T>(_ work: @MainActor () async throws -> T) async throws -> T {
         while busy { await withCheckedContinuation { queue.append($0) } }
         busy = true
         defer {
@@ -777,7 +783,7 @@ final class ApplePasswords: ObservableObject {
         return try await work()
     }
 
-    private func request(_ message: [String: Any], timeout: TimeInterval) async throws -> [String: Any] {
+    private func request(_ message: [String: Any], timeout: TimeInterval) async throws -> [String: any Sendable] {
         guard let link, let command = message["cmd"] as? Int else { throw ApplePasswordsError.gone }
         asking = command
         defer { asking = nil }
@@ -801,7 +807,7 @@ final class ApplePasswords: ObservableObject {
     private func resolve(_ command: Int, id: Int? = nil, with result: Result<[String: Any], Error>) {
         guard let waiter = waiters[command], id == nil || waiter.id == id else { return }
         waiters[command] = nil
-        waiter.continuation.resume(with: result)
+        waiter.continuation.resume(with: Result { try result.get().mapValues(NativeJSON.snapshot) })
     }
 
     private func received(_ message: [String: Any]) {

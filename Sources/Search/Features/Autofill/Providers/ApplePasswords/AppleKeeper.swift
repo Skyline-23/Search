@@ -49,6 +49,20 @@ struct AppleKeeperFiles: Sendable {
     }
 }
 
+/// Only the keeper process needs to verify the connecting application
+/// and to check that its installation still exists while it is away.
+@MainActor
+protocol KeeperClient {
+    func admits(_ fd: Int32) -> Bool
+    var installed: Bool { get }
+}
+
+private struct SearchInstallation: KeeperClient {
+    let home: String
+    func admits(_ fd: Int32) -> Bool { Signature.isSearch(fd) }
+    var installed: Bool { FileManager.default.fileExists(atPath: home) }
+}
+
 /// The keeper's side uses one helper with one Search at a time.
 @available(macOS 15.4, *)
 @MainActor
@@ -78,9 +92,8 @@ final class AppleKeeper {
             let home = Bundle.main.bundlePath
             let hosts = NativeHosts()
             let files = AppleKeeperFiles(root: Store.folder)
-            let keeper = AppleKeeper(helper: HelperLink(hosts: hosts, program: program), admits: Signature.isSearch,
-                                     folder: files.folder, socket: files.socket,
-                                     installed: { FileManager.default.fileExists(atPath: home) })
+            let keeper = AppleKeeper(helper: HelperLink(hosts: hosts, program: program), owner: SearchInstallation(home: home),
+                                     folder: files.folder, socket: files.socket)
             // Only a real keeper process exits when the helper and its
             // process group have stopped. A test owns its own lifetime.
             let shutdown = keeper.finished.sink {
@@ -118,7 +131,7 @@ final class AppleKeeper {
     /// exactly as long as its helper.
     let helperID = UUID().uuidString
     private let helper: AppleLink
-    private let admits: (Int32) -> Bool
+    private let owner: any KeeperClient
     private let folder: URL
     private let path: URL
     private let finished = PassthroughSubject<Void, Never>()
@@ -140,7 +153,6 @@ final class AppleKeeper {
     var waitsWithALimit: Bool { away != nil }
     /// Whether Search is still on the Mac, asked while Search is away: one
     /// moved to the Trash takes its keeper with it.
-    private let installed: () -> Bool
     private var missing = 0
     /// The socket file as bound: one deleted or replaced since (a listen()
     /// elsewhere unlinks it) leaves no way to tell this keeper to stop, so
@@ -156,17 +168,15 @@ final class AppleKeeper {
     private var secret: SymmetricKey?
     private(set) var ended = false
 
-    init(helper: AppleLink, admits: @escaping (Int32) -> Bool, folder: URL,
+    init(helper: AppleLink, owner: any KeeperClient, folder: URL,
          socket: URL, waitsForSearch: TimeInterval = AppleKeeper.waitsForSearch,
-         nudgeEvery: TimeInterval = ApplePasswords.keepAliveEvery,
-         installed: @escaping () -> Bool = { true }) {
+         nudgeEvery: TimeInterval = ApplePasswords.keepAliveEvery) {
         self.helper = helper
-        self.admits = admits
+        self.owner = owner
         self.folder = folder
         self.path = socket
         self.waits = waitsForSearch
         self.nudgeEvery = nudgeEvery
-        self.installed = installed
     }
 
     func start() async -> Bool {
@@ -205,7 +215,7 @@ final class AppleKeeper {
         let fd = Darwin.accept(listener, nil, nil)
         guard fd >= 0 else { return }
         // One Search at a time, and only Search.
-        guard client == nil, UnixSocket.sameUser(fd), admits(fd) else {
+        guard client == nil, UnixSocket.sameUser(fd), owner.admits(fd) else {
             close(fd)
             Self.log.notice("Keeper: refused a connection")
             return
@@ -256,7 +266,7 @@ final class AppleKeeper {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 guard self.socketIsOurs() else { return self.end("socket gone") }
-                self.missing = self.installed() ? 0 : self.missing + 1
+                self.missing = self.owner.installed ? 0 : self.missing + 1
                 guard self.missing < 2 else { return self.end("Search isn't on the Mac any more") }
                 do { try self.helper.send(AppleMessages.tabEvent(tab: 1)) } catch { self.end("the helper couldn't be written to") }
             }
@@ -335,6 +345,29 @@ final class AppleKeeper {
     }
 }
 
+/// Opening or replacing a connection can involve a signature check and
+/// process creation. The launching side never owns the UI or the channel.
+protocol KeeperLaunching: Sendable {
+    func admits(_ fd: Int32) -> Bool
+    func start() async throws -> any RunningKeeper
+}
+
+protocol RunningKeeper: Sendable {
+    var isRunning: Bool { get }
+}
+
+@available(macOS 15.4, *)
+struct SearchKeeperLaunch: KeeperLaunching {
+    let program: URL?
+
+    func admits(_ fd: Int32) -> Bool { Signature.isSearch(fd) }
+
+    func start() async throws -> any RunningKeeper {
+        guard let me = Bundle.main.executableURL else { throw ApplePasswordsError.gone }
+        return try KeeperProcess(me, [AppleKeeper.flag] + (program.map { [$0.path] } ?? []))
+    }
+}
+
 /// Search's side: the helper, through the keeper. Started when you choose
 /// Connect, or found still running when Search starts.
 @available(macOS 15.4, *)
@@ -343,8 +376,7 @@ final class KeeperLink: AppleLink {
     /// Which helper the keeper holds, once said hello to.
     private(set) var helperID = ""
     private let path: URL
-    private let launch: (() throws -> () -> Bool)?
-    private let admits: (Int32) -> Bool
+    private let launch: (any KeeperLaunching)?
     private var channel: KeeperChannel?
     private var channelEvents: AnyCancellable?
     private var waiting: [CheckedContinuation<String?, Never>] = []
@@ -355,49 +387,35 @@ final class KeeperLink: AppleLink {
     /// ended): nothing more will be said on it.
     private var closed = false
 
-    /// `launch`: how to start a keeper when none answers, saying whether it
-    /// still runs; nil to only find one already running.
-    init(socket: URL, admits: @escaping (Int32) -> Bool = Signature.isSearch,
-         launch: (() throws -> () -> Bool)?) {
-        self.path = socket
-        self.admits = admits
+    /// A nil launcher may only resume an existing session.
+    init(socket: URL, launch: (any KeeperLaunching)?) {
+        path = socket
         self.launch = launch
-    }
-
-    /// A keeper started from this very program: it goes on when Search
-    /// quits, in a session of its own (see KeeperProcess).
-    static func launcher(program: URL? = nil) -> () throws -> () -> Bool {
-        {
-            guard let me = Bundle.main.executableURL else { throw ApplePasswordsError.gone }
-            let process = try KeeperProcess(me, [AppleKeeper.flag] + (program.map { [$0.path] } ?? []))
-            return { process.isRunning }
-        }
     }
 
     /// Waited for without holding up the main thread: a keeper being
     /// started, or one asked to end.
-    private static func pause() async { try? await Task.sleep(nanoseconds: 50_000_000) }
+    private nonisolated static func pause() async { try? await Task.sleep(nanoseconds: 50_000_000) }
 
-    func start() async throws {
+    @concurrent private static func connect(_ path: URL, launch: (any KeeperLaunching)?) async throws -> Int32 {
         var fd = UnixSocket.connect(path)
         // Starting a pairing, a keeper Search can't vouch for is asked to
         // end and a new one started: most likely one an update left running
         // whose pairing was given up. Nothing secret is said to it.
-        if let found = fd, launch != nil, !admits(found) {
-            let stale = KeeperChannel(fd: found)
-            stale.send(["keeper": "stop"])
-            stale.close()
+        if let found = fd, let launch, !launch.admits(found) {
+            _ = KeeperChannel.write(["keeper": "stop"], to: found)
+            Darwin.close(found)
             fd = nil
             let until = Date().addingTimeInterval(3)
             while FileManager.default.fileExists(atPath: path.path), Date() < until { await Self.pause() }
             guard !FileManager.default.fileExists(atPath: path.path) else { throw ApplePasswordsError.notTheHelper }
         }
         if fd == nil, let launch {
-            let running = try launch()
+            let running = try await launch.start()
             let until = Date().addingTimeInterval(5)
             // A keeper that ends at once (its helper refused, idea 781) is
             // gone at once too, as the helper was.
-            while fd == nil, Date() < until, running() {
+            while fd == nil, Date() < until, running.isRunning {
                 await Self.pause()
                 fd = UnixSocket.connect(path)
             }
@@ -406,9 +424,18 @@ final class KeeperLink: AppleLink {
         // One started here is checked by its signature. One found running is
         // known by its proof instead (proves): the program it runs may be
         // one an update has since deleted.
-        guard launch == nil || admits(fd) else {
+        if let launch, !launch.admits(fd) {
             Darwin.close(fd)
             throw ApplePasswordsError.notTheHelper
+        }
+        return fd
+    }
+
+    func start() async throws {
+        let fd = try await Self.connect(path, launch: launch)
+        guard !closed, !Task.isCancelled else {
+            Darwin.close(fd)
+            throw ApplePasswordsError.gone
         }
         let channel = KeeperChannel(fd: fd)
         self.channel = channel
@@ -420,14 +447,14 @@ final class KeeperLink: AppleLink {
                 if message["keeper"] as? String == "hello" {
                     self.helperID = message["helper"] as? String ?? ""
                     self.proof = (message["proof"] as? String).flatMap { Data(base64Encoded: $0) }
-                    MainActor.assumeIsolated { self.said() }
+                    self.said()
                     return
                 }
                 self.events.message(message)
             case .ended:
                 self.channelEvents = nil
                 self.closed = true
-                MainActor.assumeIsolated { self.said() }
+                self.said()
                 self.events.end()
             }
         }
@@ -437,7 +464,6 @@ final class KeeperLink: AppleLink {
 
     /// Which helper the keeper holds, once it says; nil if it doesn't say
     /// within `seconds`, or goes.
-    @MainActor
     func identified(within seconds: TimeInterval = 3) async -> String? {
         if !helperID.isEmpty { return helperID }
         // Closed before this was asked: no answer is coming, so none is
@@ -452,7 +478,6 @@ final class KeeperLink: AppleLink {
         }
     }
 
-    @MainActor
     private func said() {
         let id = helperID.isEmpty ? nil : helperID
         let all = waiting
@@ -488,6 +513,7 @@ final class KeeperLink: AppleLink {
     /// Search quitting with the pairing kept: the keeper and its helper go
     /// on until the pairing is let go.
     func detach() {
+        closed = true
         channel?.send(["keeper": "keep"])
         channelEvents = nil
         channel?.close()
@@ -497,6 +523,7 @@ final class KeeperLink: AppleLink {
     /// This connection closed, nothing said: the keeper goes on, free for
     /// the next Search's connection.
     func close() {
+        closed = true
         channelEvents = nil
         channel?.close()
         channel = nil
@@ -504,6 +531,7 @@ final class KeeperLink: AppleLink {
 
     /// The keeper ends, and the helper with it.
     func stop() {
+        closed = true
         channelEvents = nil
         channel?.send(["keeper": "stop"])
         channel?.close()
@@ -512,11 +540,12 @@ final class KeeperLink: AppleLink {
 }
 
 /// A link to a helper held by the keeper, which can outlive Search.
+@MainActor
 protocol KeptLink: AppleLink {
     /// Which helper the keeper holds: a kept pairing is good only with it.
     var helperID: String { get }
     /// The same, waited for: nil if the keeper doesn't say in time.
-    @MainActor func identified(within seconds: TimeInterval) async -> String?
+    func identified(within seconds: TimeInterval) async -> String?
     /// Whether the keeper proved it holds the secret kept with the pairing.
     func proves(_ secret: Data) -> Bool
     /// Paired: the keeper outlives Search from now on, until let go, and
@@ -620,6 +649,7 @@ final class ProbePairings: PairingStore {
 /// Chrome's framing (four bytes of length, then JSON) over a socket, read on
 /// the main queue.
 @available(macOS 15.4, *)
+@MainActor
 final class KeeperChannel {
     let events = AppleLinkEvents()
     private let fd: Int32
@@ -676,7 +706,11 @@ final class KeeperChannel {
 
     @discardableResult
     func send(_ message: [String: Any]) -> Bool {
-        guard !closed, let json = try? JSONSerialization.data(withJSONObject: message), json.count <= HostPipe.frameCap
+        !closed && Self.write(message, to: fd)
+    }
+
+    nonisolated static func write(_ message: [String: Any], to fd: Int32) -> Bool {
+        guard let json = try? JSONSerialization.data(withJSONObject: message), json.count <= HostPipe.frameCap
         else { return false }
         var length = UInt32(json.count).littleEndian
         var frame = Data(bytes: &length, count: 4)
@@ -745,7 +779,7 @@ enum Signature {
 /// own but leaves it in Search's session, within reach of whatever is sent to
 /// that session as Search goes. It gets Search's environment, nothing on its
 /// standard input and outputs, and none of Search's open files.
-final class KeeperProcess: Sendable {
+final class KeeperProcess: RunningKeeper {
     let pid: pid_t
     private let gone = OSAllocatedUnfairLock(initialState: false)
     private let exit: DispatchSourceProcess

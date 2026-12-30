@@ -928,6 +928,43 @@ final class ApplePasswordsTests: XCTestCase {
         func clear() { kept = nil }
     }
 
+    @MainActor
+    private final class Installation: KeeperClient {
+        var allows = true
+        var there = true
+        private(set) var asked = 0
+        var installed: Bool { asked += 1; return there }
+        func admits(_ fd: Int32) -> Bool { allows }
+    }
+
+    @available(macOS 15.4, *)
+    @MainActor
+    private final class Replacement: KeeperLaunching {
+        private struct Active: RunningKeeper { let isRunning = true }
+        private let first = Once()
+        let stale: Keeping
+        private(set) var started: AppleKeeper?
+        private(set) var requested = false
+        var ready = true
+
+        init(_ stale: Keeping) { self.stale = stale }
+
+        nonisolated func admits(_ fd: Int32) -> Bool {
+            XCTAssertFalse(Thread.isMainThread)
+            return !first.first()
+        }
+
+        func start() async throws -> any RunningKeeper {
+            requested = true
+            while !ready { try await Task.sleep(for: .milliseconds(10)) }
+            let keeper = AppleKeeper(helper: FakeHelper(code: "246810"), owner: Installation(),
+                                     folder: stale.folder, socket: stale.socket)
+            started = keeper
+            guard await keeper.start() else { throw ApplePasswordsError.gone }
+            return Active()
+        }
+    }
+
     /// A keeper on a socket of its own, in this process, holding `fake`.
     @available(macOS 15.4, *)
     @MainActor
@@ -939,16 +976,17 @@ final class ApplePasswordsTests: XCTestCase {
 
         /// `installed`: whether Search is still on the Mac.
         init(_ fake: FakeHelper, waits: TimeInterval = 3600, nudgeEvery: TimeInterval = 3600,
-             installed: @escaping () -> Bool = { true }) {
-            keeper = AppleKeeper(helper: fake, admits: { _ in true }, folder: folder, socket: folder.appendingPathComponent("k.sock"),
-                                 waitsForSearch: waits, nudgeEvery: nudgeEvery, installed: installed)
+             installation: Installation? = nil) {
+            keeper = AppleKeeper(helper: fake, owner: installation ?? Installation(), folder: folder,
+                                 socket: folder.appendingPathComponent("k.sock"),
+                                 waitsForSearch: waits, nudgeEvery: nudgeEvery)
         }
 
-        func link() -> KeeperLink { KeeperLink(socket: socket, admits: { _ in true }, launch: nil) }
+        func link() -> KeeperLink { KeeperLink(socket: socket, launch: nil) }
 
         /// `signed`: false as for a keeper whose program an update deleted.
-        func found(signed: Bool = true) async -> KeptLink? {
-            let link = KeeperLink(socket: socket, admits: { _ in signed }, launch: nil)
+        func found() async -> KeptLink? {
+            let link = KeeperLink(socket: socket, launch: nil)
             return (try? await link.start()) == nil ? nil : link
         }
 
@@ -1130,9 +1168,8 @@ final class ApplePasswordsTests: XCTestCase {
     @MainActor
     func testAKeeperEndsOnceSearchIsGone() async {
         let fake = FakeHelper(code: "246810")
-        var there = true
-        var asked = 0
-        let kept = Keeping(fake, nudgeEvery: 0.15, installed: { asked += 1; return there })
+        let installation = Installation()
+        let kept = Keeping(fake, nudgeEvery: 0.15, installation: installation)
         let started = await kept.keeper.start()
         XCTAssertTrue(started)
         let pairings = Pairings()
@@ -1141,10 +1178,10 @@ final class ApplePasswordsTests: XCTestCase {
         await apple.enter("246810")
         _ = await settle { kept.keeper.keeping }
         apple.quitting()
-        let checked = await settle { asked >= 2 }
+        let checked = await settle { installation.asked >= 2 }
         XCTAssertTrue(checked, "asked while Search is away")
         XCTAssertFalse(kept.ended, "Search still there")
-        there = false
+        installation.there = false
         let ended = await settle { kept.ended }
         XCTAssertTrue(ended, "Search gone: the keeper ends")
         XCTAssertTrue(fake.stopped)
@@ -1266,7 +1303,7 @@ final class ApplePasswordsTests: XCTestCase {
         first.quitting()
 
         let updated = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings,
-                                     findKept: { await kept.found(signed: false) }, keeps: { true })
+                                     findKept: { await kept.found() }, keeps: { true })
         await updated.resume()
         XCTAssertEqual(updated.state, .paired, "no code asked for after an update")
         XCTAssertEqual(fake.handshakes, 1)
@@ -1294,7 +1331,7 @@ final class ApplePasswordsTests: XCTestCase {
                                     fillsCodes: saved.fillsCodes, keeper: Data(repeating: 7, count: 32))
 
         let next = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings,
-                                  findKept: { await kept.found(signed: false) }, keeps: { true })
+                                  findKept: { await kept.found() }, keeps: { true })
         await next.resume()
         XCTAssertEqual(next.state, .idle)
         XCTAssertNil(pairings.kept)
@@ -1338,25 +1375,39 @@ final class ApplePasswordsTests: XCTestCase {
         let stale = Keeping(FakeHelper(code: "111111"))
         let staleStarted = await stale.keeper.start()
         XCTAssertTrue(staleStarted)
-        let fresh = FakeHelper(code: "246810")
-        var started: AppleKeeper?
-        var asked = 0
-        let link = KeeperLink(socket: stale.socket, admits: { _ in asked += 1; return asked > 1 }, launch: {
-            let keeper = AppleKeeper(helper: fresh, admits: { _ in true }, folder: stale.folder, socket: stale.socket)
-            started = keeper
-            Task { @MainActor in _ = await keeper.start() }
-            return { true }
-        })
+        let replacement = Replacement(stale)
+        let link = KeeperLink(socket: stale.socket, launch: replacement)
         let apple = ApplePasswords(helper: TestAppleHelper { link })
         await apple.connect()
         XCTAssertTrue(stale.ended, "the keeper it couldn't vouch for ended")
-        XCTAssertNotNil(started, "a new one started")
+        XCTAssertNotNil(replacement.started, "a new one started")
         XCTAssertEqual(apple.state, .code)
         apple.disconnect()
     }
 
     /// Search quits before it got to picking the kept pairing up (or holds
     /// none at all): the pairing is left for the next one, not forgotten.
+    @available(macOS 15.4, *)
+    @MainActor
+    func testStoppingDuringReplacementRejectsTheLateConnection() async {
+        let stale = Keeping(FakeHelper(code: "111111"))
+        let started = await stale.keeper.start()
+        XCTAssertTrue(started)
+        let replacement = Replacement(stale)
+        replacement.ready = false
+        defer { replacement.started?.end("test complete") }
+        let link = KeeperLink(socket: stale.socket, launch: replacement)
+        let connecting = Task { try await link.start() }
+        let requested = await settle { replacement.requested }
+        link.stop()
+        replacement.ready = true
+        XCTAssertTrue(requested)
+        guard case .failure = await connecting.result else { return XCTFail("a stopped link reopened") }
+        XCTAssertNotNil(replacement.started)
+        let identity = await link.identified(within: 0.2)
+        XCTAssertNil(identity)
+    }
+
     @available(macOS 15.4, *)
     @MainActor
     func testAQuitBeforeThePickUpKeepsThePairing() async {
@@ -1751,7 +1802,7 @@ final class ApplePasswordsTests: XCTestCase {
         let second = ApplePasswords(helper: TestAppleHelper { kept.link() }, pairings: pairings, findKept: {
             asked += 1
             if asked == 1 {
-                let link = KeeperLink(socket: silent, admits: { _ in true }, launch: nil)
+                let link = KeeperLink(socket: silent, launch: nil)
                 return (try? await link.start()) == nil ? nil : link
             }
             return await kept.found()
@@ -1836,13 +1887,15 @@ final class ApplePasswordsTests: XCTestCase {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("k-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: folder) }
         let socket = folder.appendingPathComponent("k.sock")
-        let keeper = AppleKeeper(helper: fake, admits: { _ in false }, folder: folder, socket: socket)
+        let installation = Installation()
+        installation.allows = false
+        let keeper = AppleKeeper(helper: fake, owner: installation, folder: folder, socket: socket)
         let started = await keeper.start()
         XCTAssertTrue(started)
         let mode = try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o700)
 
-        let other = KeeperLink(socket: socket, admits: { _ in true }, launch: nil)
+        let other = KeeperLink(socket: socket, launch: nil)
         try? await other.start()
         let told = await other.identified(within: 2)
         XCTAssertNil(told, "closed before a word")
@@ -1916,7 +1969,7 @@ final class ApplePairingTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() async throws { _ = NSApplication.shared }
 
     func testNothingRunsUntilAsked() async {
         var made = 0

@@ -62,6 +62,7 @@ final class GoneClientTests: XCTestCase {
 
     /// Search's own end: a keeper that refuses it, hanging up at once.
     @available(macOS 15.4, *)
+    @MainActor
     func testAKeeperThatHangsUpAtOnceDoesNotEndSearch() throws {
         let listener = try XCTUnwrap(AgentControl.listen(folder: folder, socket: socket))
         defer { close(listener) }
