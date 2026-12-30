@@ -311,11 +311,9 @@ final class DownloadsOpeningTests: WindowTestCase {
         panel.orderFront(nil)
         defer { panel.orderOut(nil) }
         var stamps: [(TimeInterval, CGFloat)] = []
-        let token = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel,
-                                                           queue: .main) { _ in
-            stamps.append((ProcessInfo.processInfo.systemUptime, panel.frame.height))
-        }
-        defer { NotificationCenter.default.removeObserver(token) }
+        let token = NotificationCenter.default.publisher(for: NSWindow.didResizeNotification, object: panel)
+            .sink { _ in stamps.append((ProcessInfo.processInfo.systemUptime, panel.frame.height)) }
+        defer { token.cancel() }
         let target = NSRect(x: -30000, y: -30000, width: 380, height: 390)
         DownloadsFloat.move(panel, to: target, animated: true, motion: testWindows.preferences.motion)
         // Not there at once: an animation, not a jump.

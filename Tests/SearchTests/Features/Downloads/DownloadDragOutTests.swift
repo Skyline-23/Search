@@ -162,11 +162,8 @@ final class DownloadDragOutTests: XCTestCase {
     }
 
     private func call(_ web: WKWebView, _ body: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { (result: Result<Any, Error>) in
-                continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
-            }
-        }
+        let result = try await web.callAsyncJavaScript(body, contentWorld: .page)
+        return result is NSNull ? nil : result
     }
 
     private final class Loaded: NSObject, WKNavigationDelegate {
