@@ -221,3 +221,16 @@ class StoredPageTestCase: WindowTestCase {
         }
     }
 }
+
+extension NSWindow {
+    /// AppKit may use a proxy for the editor's delegate. Check which
+    /// control actually owns this window's current field editor.
+    func addressFieldUses(_ editor: NSTextView) -> Bool {
+        func ownsEditor(_ view: NSView) -> Bool {
+            if let field = view as? AddressField.Field, field.currentEditor() === editor { return true }
+            return view.subviews.contains(where: ownsEditor)
+        }
+        guard let contentView else { return false }
+        return ownsEditor(contentView)
+    }
+}

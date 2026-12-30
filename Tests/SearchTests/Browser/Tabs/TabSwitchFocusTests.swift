@@ -58,7 +58,7 @@ final class TabSwitchFocusTests: WindowTestCase {
         }
         func fieldHasTheKeys() -> Bool {
             guard let editor = window.firstResponder as? NSTextView else { return false }
-            return editor.delegate is AddressField.Field
+            return window.addressFieldUses(editor)
         }
         func what() -> String { String(describing: window.firstResponder) }
 

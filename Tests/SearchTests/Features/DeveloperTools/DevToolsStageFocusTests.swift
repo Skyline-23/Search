@@ -79,7 +79,7 @@ final class DevToolsStageFocusTests: XCTestCase {
 
     private func fieldHasTheKeys(_ window: NSWindow) -> Bool {
         guard let editor = window.firstResponder as? NSTextView else { return false }
-        return editor.delegate is AddressField.Field
+        return window.addressFieldUses(editor)
     }
 }
 
