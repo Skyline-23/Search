@@ -2191,9 +2191,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     return resolve(.success(nil))
                 }
                 let scale = CGFloat(cg.width) / image.size.width
-                DispatchQueue.global(qos: .utility).async {
-                    let data = Tab.jpeg(cg, scale: scale)
-                    DispatchQueue.main.async { resolve(.success(data)) }
+                Task(priority: .utility) { @MainActor in
+                    let data = await Tab.jpeg(cg, scale: scale)
+                    resolve(.success(data))
                 }
             }
         }
@@ -2205,17 +2205,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func preview(width: CGFloat) -> Future<NSImage?, Never> {
         Future { [picture, built] resolve in
             if let picture {
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let source = picture.bytes.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
-                    let options = [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceThumbnailMaxPixelSize: Int(width * 2)
-                    ] as CFDictionary
-                    let thumbnail = source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) }
-                    DispatchQueue.main.async {
-                        let image = thumbnail.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
-                        resolve(.success(image))
-                    }
+                Task(priority: .userInitiated) { @MainActor in
+                    let thumbnail = await Tab.thumbnail(picture, width: width)
+                    let image = thumbnail.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+                    resolve(.success(image))
                 }
                 return
             }
@@ -2228,7 +2221,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// `scale`: pixels to a point, written as the picture's density (72 a
     /// point), which is what NSImage reads its size from.
-    nonisolated private static func jpeg(_ image: CGImage, scale: CGFloat) -> Data? {
+    @concurrent private static func thumbnail(_ picture: KeptPicture, width: CGFloat) async -> CGImage? {
+        let source = picture.bytes.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(width * 2)
+        ] as CFDictionary
+        return source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) }
+    }
+
+    @concurrent private static func jpeg(_ image: CGImage, scale: CGFloat) async -> Data? {
         let data = NSMutableData()
         guard let out = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
         let dpi = 72 * (scale > 0 ? scale : 1)
