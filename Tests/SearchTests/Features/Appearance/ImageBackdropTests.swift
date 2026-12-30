@@ -27,18 +27,12 @@ final class ImageBackdropTests: XCTestCase {
             WKUserScript(source: ImageBackdrop.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 300, height: 300), configuration: config)
         let loaded = expectation(description: "loaded")
-        let delegate = Done { loaded.fulfill() }
+        let delegate = NavigationExpectation(loaded)
         web.navigationDelegate = delegate
         web.loadFileURL(file, allowingReadAccessTo: dir)
         await fulfillment(of: [loaded], timeout: 20)
         withExtendedLifetime(delegate) {}
         return try await web.evaluateJavaScript("getComputedStyle(document.documentElement).backgroundColor") as? String ?? ""
-    }
-
-    private final class Done: NSObject, WKNavigationDelegate {
-        let done: () -> Void
-        init(_ done: @escaping () -> Void) { self.done = done }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done() }
     }
 
     func testPictureOnItsOwnIsGrey() async throws {

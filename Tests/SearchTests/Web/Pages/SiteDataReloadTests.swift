@@ -91,7 +91,7 @@ final class SiteDataReloadTests: WindowTestCase {
             XCTAssertEqual(hasData, "yes|yes|searchTest=kept")
         }
         let loaded = expectation(description: "reloaded after clearing")
-        let delegate = Navigation { loaded.fulfill() }
+        let delegate = NavigationExpectation(loaded)
         target.navigationDelegate = delegate
         let site = try XCTUnwrap(SiteDataReload.site(at: address))
         let shouldReload = await sessions.resets.run(site: site, in: store, over: target, stillThere: { true }) { _, _ in
@@ -143,7 +143,7 @@ final class SiteDataReloadTests: WindowTestCase {
 
     private func open(_ web: WKWebView, at address: URL) async throws {
         let loaded = expectation(description: "loaded \(address)")
-        let delegate = Navigation { loaded.fulfill() }
+        let delegate = NavigationExpectation(loaded)
         web.navigationDelegate = delegate
         web.load(URLRequest(url: address))
         await fulfillment(of: [loaded], timeout: 10)
@@ -153,11 +153,5 @@ final class SiteDataReloadTests: WindowTestCase {
 
     private func data(in web: WKWebView) async throws -> String? {
         try await web.evaluateJavaScript("[localStorage.getItem('kept'), sessionStorage.getItem('kept'), document.cookie].join('|')") as? String
-    }
-
-    private final class Navigation: NSObject, WKNavigationDelegate {
-        let done: () -> Void
-        init(_ done: @escaping () -> Void) { self.done = done }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done() }
     }
 }

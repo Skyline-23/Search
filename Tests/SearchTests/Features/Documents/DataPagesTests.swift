@@ -30,18 +30,12 @@ final class DataPagesTests: XCTestCase {
             WKUserScript(source: DataPages.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), configuration: config)
         let loaded = expectation(description: "loaded")
-        let delegate = Done { loaded.fulfill() }
+        let delegate = NavigationExpectation(loaded)
         web.navigationDelegate = delegate
         web.loadFileURL(file, allowingReadAccessTo: dir)
         await fulfillment(of: [loaded], timeout: 20)
         withExtendedLifetime(delegate) {}
         return try await web.evaluateJavaScript(js, contentWorld: Web.world)
-    }
-
-    private final class Done: NSObject, WKNavigationDelegate {
-        let done: () -> Void
-        init(_ done: @escaping () -> Void) { self.done = done }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done() }
     }
 
     private let feed = """
