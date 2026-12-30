@@ -160,7 +160,7 @@ struct PopupGesture {
         return to != from
     }
 
-    static func origin(_ info: WKFrameInfo) -> String? {
+    @MainActor static func origin(_ info: WKFrameInfo) -> String? {
         let origin = info.securityOrigin
         if let key = originKey(scheme: origin.protocol, host: origin.host, port: origin.port) { return key }
         // A sandboxed frame has an opaque origin: no tuple, so its own click
@@ -183,7 +183,7 @@ struct PopupGesture {
 final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
     static let name = "officePopupGesture"
 
-    static let script = """
+    nonisolated static let script = """
     (() => {
       const keys = new Set();
       function note(e) {

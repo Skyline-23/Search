@@ -29,7 +29,7 @@ extension WKWebView {
     /// /private/var as /var), and WebKit compares the two as text: a page at
     /// /private/tmp/… with read access to /tmp/… loaded nothing at all.
     /// The query and fragment stay as they were.
-    static func spelledLike(_ folder: URL, _ page: URL) -> URL {
+    nonisolated static func spelledLike(_ folder: URL, _ page: URL) -> URL {
         guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return page }
         parts.path = folder.appendingPathComponent(page.lastPathComponent).path
         return parts.url ?? page
@@ -45,7 +45,7 @@ extension WKWebView {
     /// The folders are told apart by what they are on disk, not by how the
     /// address spells them: /System/Volumes/Data/Users/you, /users/you or a
     /// link to the home folder is the home folder too.
-    static func readRoot(_ folder: URL, home: URL) -> URL {
+    nonisolated static func readRoot(_ folder: URL, home: URL) -> URL {
         func spelledBroad(_ candidate: URL) -> Bool {
             let parent = candidate.deletingLastPathComponent()
             return candidate.path == home.path || parent.path == home.path || candidate.pathComponents.count <= 3
@@ -68,7 +68,7 @@ extension WKWebView {
 
     /// The same folder on disk, however each is spelled (links followed,
     /// case, the data volume's own path). False when either can't be read.
-    static func sameItem(_ a: URL, _ b: URL) -> Bool {
+    nonisolated static func sameItem(_ a: URL, _ b: URL) -> Bool {
         func id(_ url: URL) -> NSObject? {
             (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]))?
                 .fileResourceIdentifier as? NSObject
@@ -78,7 +78,7 @@ extension WKWebView {
     }
 
     /// A disk or a volume itself, the data volume's /System/Volumes/Data too.
-    static func isVolume(_ url: URL) -> Bool {
+    nonisolated static func isVolume(_ url: URL) -> Bool {
         (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
     }
 
