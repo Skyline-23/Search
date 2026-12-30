@@ -190,8 +190,15 @@ if [ "$STEP" = "devtools" ]; then
   exit 0
 fi
 
-swift build "${SWIFTFLAGS[@]}" --product Search
-BINARY="$(swift build "${SWIFTFLAGS[@]}" --show-bin-path)/Search"
+# The app links the feature libraries statically. Keep their public Swift
+# symbols out of the executable's dynamic interface. Developer Tools packages
+# are separate products and must keep their own entry points.
+APPFLAGS=("${SWIFTFLAGS[@]}")
+if [ "$CONFIG" = "release" ]; then
+  APPFLAGS+=(-Xlinker -exported_symbols_list -Xlinker "$PWD/Search.exports")
+fi
+swift build "${APPFLAGS[@]}" --product Search
+BINARY="$(swift build "${APPFLAGS[@]}" --show-bin-path)/Search"
 [ "$(lipo -archs "$BINARY")" = "$ARCH" ] || { echo "$BINARY is not a $ARCH binary" >&2; exit 1; }
 
 rm -rf "$APP"

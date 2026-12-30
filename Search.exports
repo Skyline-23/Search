@@ -1,0 +1,5 @@
+# Executable entry points and the existing SearchPluginAPI surface.
+# The host and the optional packages match Objective-C protocols by name.
+_main
+__mh_execute_header
+_$s*SearchPluginAPI*
