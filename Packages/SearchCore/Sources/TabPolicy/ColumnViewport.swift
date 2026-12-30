@@ -19,23 +19,61 @@ public enum ColumnViewport {
     /// Half a room made a dozen at once, ~140 ms at 400 tabs.
     public static func windowStep(_ room: CGFloat) -> CGFloat { room / CGFloat(stepsPerRoom) }
 
-    /// One window for both directions. The extra room lets the scroll
-    /// reverse without remaking the same groups. Move only the edge the
-    /// scroll reaches, and keep a single step ahead of either edge.
-    public static func drawingWindow(at top: Int, previous: Range<Int>?) -> Range<Int> {
-        // The top is rounded down, so the bottom can be in the next step.
+    /// A partially visible step at the bottom, plus one on either side.
+    private static let margin = 3
+
+    /// Save up to one more room when scrolling back over the same rows.
+    /// A gesture can move several steps in one update. Keep the old window
+    /// if the viewports overlap and their union still fits the same budget.
+    public static func drawingWindow(at top: Int, previous: Range<Int>?, within bounds: Range<Int>? = nil) -> Range<Int> {
         let needed = (top - 1)..<(top + stepsPerRoom + 2)
-        // A non-adjacent jump starts with just the destination.
-        guard let previous, needed.lowerBound >= previous.lowerBound - 1,
-              needed.upperBound <= previous.upperBound + 1 else { return needed }
+        let visible = bounds.map { needed.clamped(to: $0) } ?? needed
+        guard let previous else { return visible }
+        let old = bounds.map { previous.clamped(to: $0) } ?? previous
         let capacity = needed.count + stepsPerRoom
-        if needed.lowerBound < previous.lowerBound {
-            return needed.lowerBound..<min(previous.upperBound, needed.lowerBound + capacity)
+        let union = min(old.lowerBound, visible.lowerBound)..<max(old.upperBound, visible.upperBound)
+        if union.count <= capacity, old.clamped(to: visible).count > margin { return union }
+
+        // Move just the leading edge for a single step. Larger jumps with
+        // no shared rows in view start again at the destination.
+        guard visible.lowerBound >= old.lowerBound - 1,
+              visible.upperBound <= old.upperBound + 1 else { return visible }
+        if visible.lowerBound < old.lowerBound {
+            return visible.lowerBound..<min(old.upperBound, visible.lowerBound + capacity)
         }
-        if needed.upperBound > previous.upperBound {
-            return max(previous.lowerBound, needed.upperBound - capacity)..<needed.upperBound
+        if visible.upperBound > old.upperBound {
+            return max(old.lowerBound, visible.upperBound - capacity)..<visible.upperBound
         }
-        return previous
+        return old
+    }
+
+    /// Clip both ends to actual content. Off-column steps would otherwise
+    /// count towards the reversal budget when selecting a tab near an end.
+    public static func scrolling(offset: CGFloat, height: CGFloat, total: CGFloat,
+                                 previous: Range<Int>?) -> Range<Int> {
+        let step = windowStep(windowRoom(height))
+        let top = Int(exactly: (offset / step).rounded(.down)) ?? 0
+        guard height.isFinite, total > 0, let end = Int(exactly: (total / step).rounded(.up)) else {
+            return drawingWindow(at: top, previous: previous)
+        }
+        return drawingWindow(at: top, previous: previous, within: 0..<end)
+    }
+
+    /// A space arrives centred on the selection. Within a space SwiftUI
+    /// scrolls only as far as necessary to reveal it. Cover that leading
+    /// or trailing edge when the selection is outside the scrolling band.
+    public static func destination(for active: CGRect, room: CGFloat, total: CGFloat,
+                                   scrolling: (CGFloat, CGFloat)?) -> (CGFloat, CGFloat) {
+        let step = windowStep(room)
+        let top = Int(exactly: ((active.midY - room / 2) / step).rounded(.down)) ?? 0
+        let centred = drawingWindow(at: top, previous: nil)
+        var lo = max(0, min(CGFloat(centred.lowerBound) * step, total - room))
+        var hi = min(total, max(CGFloat(centred.upperBound) * step, room))
+        if let (start, end) = scrolling {
+            if active.minY < start { hi = max(hi, min(total, active.minY + room)) }
+            if active.maxY > end { lo = min(lo, max(0, active.maxY - room)) }
+        }
+        return (min(active.minY, lo), max(active.maxY, hi))
     }
 }
 

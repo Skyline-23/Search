@@ -2336,7 +2336,10 @@ struct SideBar: View, RowPlacementSource {
             } else if active == nil {
                 ranges.append((0, room + 2 * step))
             }
-            if let active { ranges.append((active.minY - room, active.maxY + room)) }
+            if let active {
+                ranges.append(ColumnViewport.destination(for: active, room: room, total: plan.total,
+                                                         scrolling: ranges.first))
+            }
             return plan.units.compactMap { unit in
                 guard ranges.contains(where: { unit.y + unit.height >= $0.0 && unit.y <= $0.1 }) else { return nil }
                 guard case .group = unit.kind, GroupWindow.needed(height: unit.height, room: room) else { return unit }
@@ -2361,10 +2364,9 @@ struct SideBar: View, RowPlacementSource {
             }
             // How far down the run the scroll is: the band of it drawn, told
             // only as it moves a step on (windowStep).
-            .onGeometryChange(for: CGFloat.self, of: { -$0.frame(in: .named("scroll")).minY }) { [room, space] top in
-                let now = Int((top / ColumnViewport.windowStep(ColumnViewport.windowRoom(room.height))).rounded(.down))
+            .onGeometryChange(for: CGFloat.self, of: { -$0.frame(in: .named("scroll")).minY }) { [room, space, total = plan.total] top in
                 let previous = band?.space == space ? band?.at : nil
-                let next = ColumnViewport.drawingWindow(at: now, previous: previous)
+                let next = ColumnViewport.scrolling(offset: top, height: room.height, total: total, previous: previous)
                 if next != previous { band = (space, next) }
             }
         }
