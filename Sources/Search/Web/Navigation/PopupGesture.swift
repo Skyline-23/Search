@@ -255,15 +255,13 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? String, let press = Self.read(body) else { return }
-        MainActor.assumeIsolated {
-            guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
-            if press.kind == "menu", let page = webView as? PageView {
-                page.menuLink = tab.services.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
-            }
-            tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
-                                     mainFrame: message.frameInfo.isMainFrame,
-                                     command: press.command, shift: press.shift,
-                                     pointer: press.mouse, link: press.link)
+        guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
+        if press.kind == "menu", let page = webView as? PageView {
+            page.menuLink = tab.services.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
         }
+        tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
+                                 mainFrame: message.frameInfo.isMainFrame,
+                                 command: press.command, shift: press.shift,
+                                 pointer: press.mouse, link: press.link)
     }
 }

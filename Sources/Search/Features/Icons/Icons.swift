@@ -978,10 +978,8 @@ final class IconRelay: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
-        MainActor.assumeIsolated {
-            guard let tab, tab.built === message.webView else { return }
-            tab.services.display.icons.fetch(for: tab, changed: true)
-        }
+        guard let tab, tab.built === message.webView else { return }
+        tab.services.display.icons.fetch(for: tab, changed: true)
     }
 
     static let script = """

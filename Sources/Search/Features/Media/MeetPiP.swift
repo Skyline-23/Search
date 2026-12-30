@@ -380,21 +380,19 @@ final class MeetPiPRelay: NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
               let kind = body["kind"] as? String else { return }
         let width = (body["width"] as? Double) ?? 0, height = (body["height"] as? Double) ?? 0
-        MainActor.assumeIsolated {
-            guard let tab, let web = message.webView, web === tab.built else { return }
-            switch kind {
-            case "fresh":
-                tab.meetPiPArmed = false
-                tab.meetPiPAsk = nil
-            case "armed", "disarmed":
-                tab.meetPiPArmed = kind == "armed" && tab.services.prefs.meetPolicy.applies(web.url)
-            case "ask":
-                guard tab.services.prefs.meetPolicy.applies(web.url), width > 0, height > 0 else { return }
-                tab.meetPiPAsk = (ProcessInfo.processInfo.systemUptime, width, height)
-            case "back":
-                tab.services.meetPanels.all.first { $0.openerID == tab.id }?.back()
-            default: break
-            }
+        guard let tab, let web = message.webView, web === tab.built else { return }
+        switch kind {
+        case "fresh":
+            tab.meetPiPArmed = false
+            tab.meetPiPAsk = nil
+        case "armed", "disarmed":
+            tab.meetPiPArmed = kind == "armed" && tab.services.prefs.meetPolicy.applies(web.url)
+        case "ask":
+            guard tab.services.prefs.meetPolicy.applies(web.url), width > 0, height > 0 else { return }
+            tab.meetPiPAsk = (ProcessInfo.processInfo.systemUptime, width, height)
+        case "back":
+            tab.services.meetPanels.all.first { $0.openerID == tab.id }?.back()
+        default: break
         }
     }
 }

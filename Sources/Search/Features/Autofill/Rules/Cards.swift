@@ -442,10 +442,8 @@ final class CardRelay: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], body["kind"] as? String == "focus" else { return }
         let frame = message.frameInfo
-        MainActor.assumeIsolated {
-            guard let tab, !frame.isMainFrame else { return }
-            tab.cardFrameFocus(frame, body: body)
-        }
+        guard let tab, !frame.isMainFrame else { return }
+        tab.cardFrameFocus(frame, body: body)
     }
 
     /// Said to every frame, before its own scripts, with cards on.

@@ -23,11 +23,9 @@ final class StoreRelay: NSObject, WKScriptMessageHandler {
         didReceive message: WKScriptMessage
     ) {
         guard let body = message.body as? [String: Any] else { return }
-        MainActor.assumeIsolated {
-            guard let tab else { return }
-            if body["add"] != nil { tab.report(.addExtension) }
-            if let placed = body["placed"] as? String { tab.storePlaced = placed }
-        }
+        guard let tab else { return }
+        if body["add"] != nil { tab.report(.addExtension) }
+        if let placed = body["placed"] as? String { tab.storePlaced = placed }
     }
 
     /// Main frame, every page, returning at once anywhere but the store. The

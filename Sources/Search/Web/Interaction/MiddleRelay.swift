@@ -123,10 +123,8 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
                   let url = URL(string: file), url.isFileURL
             else { return }
             let blank = body["blank"] as? Bool ?? false
-            MainActor.assumeIsolated { [weak self] in
-                guard let self, let tab, tab.address?.isFileURL == true else { return }
-                tab.report(.fileLink(url, blank: blank))
-            }
+            guard let tab, tab.address?.isFileURL == true else { return }
+            tab.report(.fileLink(url, blank: blank))
             return
         }
         guard let body = message.body as? [String: Any],
@@ -138,9 +136,7 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
         else { return }
         // Only a ⌘-click carries the Shift key's state, even when false.
         let click: Tab.LinkClick = (body["front"] as? Bool).map { $0 ? .shiftCommand : .command } ?? .middle
-        MainActor.assumeIsolated { [weak self] in
-            guard let self, let tab else { return }
-            tab.report(.openLink(url, click))
-        }
+        guard let tab else { return }
+        tab.report(.openLink(url, click))
     }
 }

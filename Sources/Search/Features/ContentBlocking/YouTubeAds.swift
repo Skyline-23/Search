@@ -816,16 +816,14 @@ final class YouTubeAmbient: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let values = message.body as? [String], values.contains(where: { Self.withShortsChoice($0) != nil })
         else { return }
-        MainActor.assumeIsolated {
-            let host = message.frameInfo.securityOrigin.host
-            // youtube-nocookie.com keeps no preferences: the page script
-            // skips it, and so does this, should a message come from it.
-            guard message.frameInfo.isMainFrame, hosts.contains(host),
-                  !host.hasSuffix("youtube-nocookie.com"),
-                  let jar = message.webView?.configuration.websiteDataStore.httpCookieStore else { return }
-            Task { @MainActor in
-                if let pref = Self.update(await jar.allCookies(), host: host) { await jar.setCookie(pref) }
-            }
+        let host = message.frameInfo.securityOrigin.host
+        // youtube-nocookie.com keeps no preferences: the page script
+        // skips it, and so does this, should a message come from it.
+        guard message.frameInfo.isMainFrame, hosts.contains(host),
+              !host.hasSuffix("youtube-nocookie.com"),
+              let jar = message.webView?.configuration.websiteDataStore.httpCookieStore else { return }
+        Task { @MainActor in
+            if let pref = Self.update(await jar.allCookies(), host: host) { await jar.setCookie(pref) }
         }
     }
 }

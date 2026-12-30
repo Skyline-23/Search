@@ -131,11 +131,9 @@ final class ImageRelay: NSObject, WKScriptMessageHandler {
                 ["http", "https", "data", "blob"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil
             }
             let keep = body["keep"] as? Bool == true
-            MainActor.assumeIsolated { [weak self] in
-                guard let self, let tab else { return }
-                frame = message.frameInfo
-                tab.built?.keepPicture(url, keep: keep)
-            }
+            guard let tab else { return }
+            frame = message.frameInfo
+            tab.built?.keepPicture(url, keep: keep)
             return
         }
         guard let body = message.body as? [String: Any],
@@ -147,13 +145,11 @@ final class ImageRelay: NSObject, WKScriptMessageHandler {
               // already checks, but any page can post to this handler.
               ["http", "https", "data", "blob"].contains(url.scheme?.lowercased() ?? "")
         else { return }
-        MainActor.assumeIsolated { [weak self] in
-            guard let self, let tab else { return }
-            frame = message.frameInfo
-            // No WebKit menu came for it: the page kept it away.
-            tab.built?.keepPicture(nil, keep: false)
-            tab.report(.pictureMenu(url))
-        }
+        guard let tab else { return }
+        frame = message.frameInfo
+        // No WebKit menu came for it: the page kept it away.
+        tab.built?.keepPicture(nil, keep: false)
+        tab.report(.pictureMenu(url))
     }
 }
 

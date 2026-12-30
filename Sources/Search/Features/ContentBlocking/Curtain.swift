@@ -240,29 +240,27 @@ final class VeilRelay: NSObject, WKScriptMessageHandler {
         didReceive message: WKScriptMessage
     ) {
         guard let body = message.body as? [String: Any] else { return }
-        MainActor.assumeIsolated {
-            if let trouble = body["trouble"] as? String {
-                tab?.pickingFailed(trouble)
-            } else if body["off"] as? Bool == true {
-                tab?.pickingEnded()
-            } else if let selector = body["selector"] as? String {
-                let print = body["print"] as? String, family = body["family"] as? String
-                // A drag rather than a click: moved or resized, not hidden.
-                let shape = (body["shape"] as? [String: Any]).map {
-                    Veil.Shape(width: $0["width"] as? Double, height: $0["height"] as? Double,
-                               dx: $0["dx"] as? Double, dy: $0["dy"] as? Double)
-                }
-                let veil = Veil(
-                    selector: selector,
-                    label: body["label"] as? String ?? selector,
-                    note: body["note"] as? String ?? "",
-                    date: Date(),
-                    print: print?.isEmpty == false ? print : nil,
-                    family: family?.isEmpty == false ? family : nil,
-                    shape: shape
-                )
-                if shape != nil { tab?.shaped(veil) } else { tab?.picked(veil) }
+        if let trouble = body["trouble"] as? String {
+            tab?.pickingFailed(trouble)
+        } else if body["off"] as? Bool == true {
+            tab?.pickingEnded()
+        } else if let selector = body["selector"] as? String {
+            let print = body["print"] as? String, family = body["family"] as? String
+            // A drag rather than a click: moved or resized, not hidden.
+            let shape = (body["shape"] as? [String: Any]).map {
+                Veil.Shape(width: $0["width"] as? Double, height: $0["height"] as? Double,
+                           dx: $0["dx"] as? Double, dy: $0["dy"] as? Double)
             }
+            let veil = Veil(
+                selector: selector,
+                label: body["label"] as? String ?? selector,
+                note: body["note"] as? String ?? "",
+                date: Date(),
+                print: print?.isEmpty == false ? print : nil,
+                family: family?.isEmpty == false ? family : nil,
+                shape: shape
+            )
+            if shape != nil { tab?.shaped(veil) } else { tab?.picked(veil) }
         }
     }
 }

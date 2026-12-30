@@ -675,15 +675,13 @@ final class TranslateRelay: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let said = message.body as? [String: Any] else { return }
         let frame = message.frameInfo
-        MainActor.assumeIsolated {
-            guard let tab, let web = tab.built, web === message.webView else { return }
-            if said["frame"] != nil, !frame.isMainFrame {
-                tab.translateFrames.append(frame)
-                if tab.translateFrames.count > 64 { tab.translateFrames.removeFirst() }
-                tab.translator?.arrived(frame)
-            } else if said["dirty"] != nil {
-                tab.translator?.changed(in: frame.isMainFrame ? nil : frame)
-            }
+        guard let tab, let web = tab.built, web === message.webView else { return }
+        if said["frame"] != nil, !frame.isMainFrame {
+            tab.translateFrames.append(frame)
+            if tab.translateFrames.count > 64 { tab.translateFrames.removeFirst() }
+            tab.translator?.arrived(frame)
+        } else if said["dirty"] != nil {
+            tab.translator?.changed(in: frame.isMainFrame ? nil : frame)
         }
     }
 }

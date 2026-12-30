@@ -541,11 +541,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         remove(key)
     }
 
-    nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
-        MainActor.assumeIsolated {
-            guard let key = watched.first(where: { $0.value.httpCookieStore === cookieStore })?.key else { return }
-            changed(key)
-        }
+    func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+        guard let key = watched.first(where: { $0.value.httpCookieStore === cookieStore })?.key else { return }
+        changed(key)
     }
 
     private func changed(_ key: String) {

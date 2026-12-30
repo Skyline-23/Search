@@ -28,146 +28,144 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         guard let body = message.body as? [String: Any],
               let kind = body["kind"] as? String
         else { return }
-        MainActor.assumeIsolated {
-            // A frame only ever says where the caret is: same-origin frames
-            // (which also report codeBlur) or cross-origin same-site https
-            // frames for sign-in boxes (#2320, e.g. idmsa.apple.com inside
-            // appstoreconnect.apple.com). Anything else from a frame — a
-            // sign-in sent, a full screen — is dropped.
-            let isSameOriginFrame: Bool
-            if !message.frameInfo.isMainFrame {
-                isSameOriginFrame = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress)
-                if !isSameOriginFrame {
-                    guard kind == "focus",
-                          Self.sameSiteFrame(scheme: message.frameInfo.securityOrigin.protocol,
-                                             host: message.frameInfo.securityOrigin.host,
-                                             as: tab?.pageAddress,
-                                             ancestors: body["ancestors"] as? [String]) else { return }
-                } else {
-                    guard kind == "focus" || kind == "codeBlur" else { return }
-                }
+        // A frame only ever says where the caret is: same-origin frames
+        // (which also report codeBlur) or cross-origin same-site https
+        // frames for sign-in boxes (#2320, e.g. idmsa.apple.com inside
+        // appstoreconnect.apple.com). Anything else from a frame — a
+        // sign-in sent, a full screen — is dropped.
+        let isSameOriginFrame: Bool
+        if !message.frameInfo.isMainFrame {
+            isSameOriginFrame = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress)
+            if !isSameOriginFrame {
+                guard kind == "focus",
+                      Self.sameSiteFrame(scheme: message.frameInfo.securityOrigin.protocol,
+                                         host: message.frameInfo.securityOrigin.host,
+                                         as: tab?.pageAddress,
+                                         ancestors: body["ancestors"] as? [String]) else { return }
             } else {
-                isSameOriginFrame = true
+                guard kind == "focus" || kind == "codeBlur" else { return }
             }
-            switch kind {
-            case "codeBlur":
-                if let tab, let web = message.webView, web === tab.built, let old = body["field"] as? String,
-                   old == tab.codeFieldID {
-                    tab.codeFieldID = nil
-                    tab.built?.clearMessageCodeHint()
-                }
-            case "navigationKey":
-                guard message.frameInfo.isMainFrame, let key = body["key"] as? String,
-                      let page = message.webView as? PageView, tab?.built === page,
-                      body["revision"] as? Int == page.navigationRevision,
-                      let browser = ModernKeys.browser(for: page),
-                      let binding = ModernKeys.binding(for: key, in: browser) else { return }
-                binding.run(browser)
-            case "cardSent":
-                // A form went out from the page with a card typed in, or a
-                // payment frame's card may be (Tab.cardSent asks it).
-                tab?.cardSent(body["card"] as? [String: Any])
-            case "submit":
-                guard let tab, let web = message.webView, tab.built === web,
-                      Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
-                tab.sentSignIn(
-                    user: body["user"] as? String ?? "",
-                    password: body["password"] as? String ?? "",
-                    updateOnly: body["updateOnly"] as? Bool == true,
-                    newPassword: body["newPassword"] as? Bool == true
-                )
-            case "name":
-                guard let tab, let web = message.webView, tab.built === web,
-                      Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
-                tab.gaveName(body["user"] as? String ?? "")
-            case "settled":
-                tab?.settleSignIn(navigated: false)
-            case "frameMoved":
-                guard message.frameInfo.isMainFrame,
-                      let box = body["box"] as? [String: Double],
-                      let x = box["x"], let y = box["y"] else { return }
-                tab?.signInFrameMoved(CGPoint(x: x, y: y))
-            case "focus":
-                // A cross-origin same-site sign-in frame: never touches
-                // contacts, cards or Messages code hints; its box is offset
-                // by the main frame's frameBox() (#2320).
-                if !isSameOriginFrame {
-                    guard body["card"] == nil, body["contact"] == nil else { return }
-                    tab?.signInFrameFocus(message.frameInfo, body: body)
-                    break
-                }
-                // Revoke the native text hint even if the card provider below
-                // owns this focus change. Messages from a retired view do not count.
-                if let tab, let web = message.webView, web === tab.built {
-                    let sameSite = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.committed)
-                    tab.codeFieldID = sameSite && web.hasOnlySecureContent ? body["codeFieldID"] as? String : nil
-                    tab.report(.codeFocus(message.frameInfo, field: tab.codeFieldID))
-                }
-                // Set only when it changes: every assignment to a published
-                // value redraws whatever watches the tab, same value or not.
-                let typing = body["typing"] as? Bool ?? false
-                if tab?.typing != typing { tab?.typing = typing }
-                // The caret is inside a cross-origin same-site sign-in frame:
-                // the main frame's "nothing here" about the <iframe> element
-                // must not dismiss the child frame's account list.
-                if !(body["rect"] is [String: Double]),
-                   body["inChildFrame"] as? Bool == true,
-                   tab?.signInFrameFocused == true {
-                    break
-                }
-                tab?.signInFrameLeft()
-                // Which sign-in box the caret is in, and where it sits on the
-                // page — so a list of accounts can hang from it.
-                // A box of a name and password, or one the page marks for
-                // passkeys alone ("webauthn"), which takes no password.
-                tab?.fieldFrameHost = message.frameInfo.isMainFrame ? nil : message.frameInfo.securityOrigin.host
-                // The page's own word: the box with the caret is here, not in
-                // a payment frame of another origin (CardRelay).
-                let card = body["card"] as? String
-                if body["rect"] is [String: Double] || card != nil { tab?.cardFrameLeft() }
-                // A payment frame has the caret: the page's "nothing here"
-                // is about the frame's element, and isn't heard.
-                if !(body["rect"] is [String: Double]), tab?.cardFrameFocused == true {
-                    let typing = body["typing"] as? Bool ?? false
-                    if tab?.typing != typing { tab?.typing = typing }
-                    break
-                }
-                tab?.fieldFrame = card != nil ? message.frameInfo : nil
-                tab?.fieldVisit = body["visit"] as? String
-                if let rect = body["rect"] as? [String: Double],
-                   let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
-                    // `wide`: a box that is clearly a sign-in's, offered the
-                    // accounts of the site's other hosts too; otherwise only
-                    // those kept for this very host.
-                    // `code`: a box for a verification code, not a sign-in's;
-                    // `wide` then means it says so, rather than a guess.
-                    // A box for a detail of your own: what hangs from it is
-                    // your card in Contacts, not an account.
-                    let generation = message.frameInfo.isMainFrame && message.webView === tab?.built &&
-                        Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress)
-                        ? body["generate"] as? String : nil
-                    tab?.fieldFocused(CGRect(x: x, y: y, width: w, height: h), passwords: body["passwords"] as? Bool ?? true,
-                                      name: body["name"] as? Bool ?? false, wide: body["wide"] as? Bool ?? true,
-                                      code: body["code"] as? Bool ?? false,
-                                      typed: body["typed"] as? String ?? "",
-                                      fill: generation.map { .generate($0, needsAccount: body["needsAccount"] as? Bool == true) }
-                                        ?? card.map { .card($0, box: body["box"] as? Int ?? 0) }
-                                        ?? (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
-                } else {
-                    tab?.fieldFocused(nil)
-                }
-            case "fullscreen":
-                // Late, the page's word (see immersed() below): WebKit's
-                // state has said it already. A "going" while WebKit is still on
-                // its way in is early, our window still in view, the chrome gone
-                // before WebKit's window covered it; on its way out, stale.
-                let on = body["on"] as? Bool ?? false
-                if on, let state = tab?.built?.fullscreenState,
-                   state == .enteringFullscreen || state == .exitingFullscreen { break }
-                if tab?.immersed != on { tab?.immersed = on }
-            default:
+        } else {
+            isSameOriginFrame = true
+        }
+        switch kind {
+        case "codeBlur":
+            if let tab, let web = message.webView, web === tab.built, let old = body["field"] as? String,
+               old == tab.codeFieldID {
+                tab.codeFieldID = nil
+                tab.built?.clearMessageCodeHint()
+            }
+        case "navigationKey":
+            guard message.frameInfo.isMainFrame, let key = body["key"] as? String,
+                  let page = message.webView as? PageView, tab?.built === page,
+                  body["revision"] as? Int == page.navigationRevision,
+                  let browser = ModernKeys.browser(for: page),
+                  let binding = ModernKeys.binding(for: key, in: browser) else { return }
+            binding.run(browser)
+        case "cardSent":
+            // A form went out from the page with a card typed in, or a
+            // payment frame's card may be (Tab.cardSent asks it).
+            tab?.cardSent(body["card"] as? [String: Any])
+        case "submit":
+            guard let tab, let web = message.webView, tab.built === web,
+                  Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
+            tab.sentSignIn(
+                user: body["user"] as? String ?? "",
+                password: body["password"] as? String ?? "",
+                updateOnly: body["updateOnly"] as? Bool == true,
+                newPassword: body["newPassword"] as? Bool == true
+            )
+        case "name":
+            guard let tab, let web = message.webView, tab.built === web,
+                  Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
+            tab.gaveName(body["user"] as? String ?? "")
+        case "settled":
+            tab?.settleSignIn(navigated: false)
+        case "frameMoved":
+            guard message.frameInfo.isMainFrame,
+                  let box = body["box"] as? [String: Double],
+                  let x = box["x"], let y = box["y"] else { return }
+            tab?.signInFrameMoved(CGPoint(x: x, y: y))
+        case "focus":
+            // A cross-origin same-site sign-in frame: never touches
+            // contacts, cards or Messages code hints; its box is offset
+            // by the main frame's frameBox() (#2320).
+            if !isSameOriginFrame {
+                guard body["card"] == nil, body["contact"] == nil else { return }
+                tab?.signInFrameFocus(message.frameInfo, body: body)
                 break
             }
+            // Revoke the native text hint even if the card provider below
+            // owns this focus change. Messages from a retired view do not count.
+            if let tab, let web = message.webView, web === tab.built {
+                let sameSite = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.committed)
+                tab.codeFieldID = sameSite && web.hasOnlySecureContent ? body["codeFieldID"] as? String : nil
+                tab.report(.codeFocus(message.frameInfo, field: tab.codeFieldID))
+            }
+            // Set only when it changes: every assignment to a published
+            // value redraws whatever watches the tab, same value or not.
+            let typing = body["typing"] as? Bool ?? false
+            if tab?.typing != typing { tab?.typing = typing }
+            // The caret is inside a cross-origin same-site sign-in frame:
+            // the main frame's "nothing here" about the <iframe> element
+            // must not dismiss the child frame's account list.
+            if !(body["rect"] is [String: Double]),
+               body["inChildFrame"] as? Bool == true,
+               tab?.signInFrameFocused == true {
+                break
+            }
+            tab?.signInFrameLeft()
+            // Which sign-in box the caret is in, and where it sits on the
+            // page — so a list of accounts can hang from it.
+            // A box of a name and password, or one the page marks for
+            // passkeys alone ("webauthn"), which takes no password.
+            tab?.fieldFrameHost = message.frameInfo.isMainFrame ? nil : message.frameInfo.securityOrigin.host
+            // The page's own word: the box with the caret is here, not in
+            // a payment frame of another origin (CardRelay).
+            let card = body["card"] as? String
+            if body["rect"] is [String: Double] || card != nil { tab?.cardFrameLeft() }
+            // A payment frame has the caret: the page's "nothing here"
+            // is about the frame's element, and isn't heard.
+            if !(body["rect"] is [String: Double]), tab?.cardFrameFocused == true {
+                let typing = body["typing"] as? Bool ?? false
+                if tab?.typing != typing { tab?.typing = typing }
+                break
+            }
+            tab?.fieldFrame = card != nil ? message.frameInfo : nil
+            tab?.fieldVisit = body["visit"] as? String
+            if let rect = body["rect"] as? [String: Double],
+               let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
+                // `wide`: a box that is clearly a sign-in's, offered the
+                // accounts of the site's other hosts too; otherwise only
+                // those kept for this very host.
+                // `code`: a box for a verification code, not a sign-in's;
+                // `wide` then means it says so, rather than a guess.
+                // A box for a detail of your own: what hangs from it is
+                // your card in Contacts, not an account.
+                let generation = message.frameInfo.isMainFrame && message.webView === tab?.built &&
+                    Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress)
+                    ? body["generate"] as? String : nil
+                tab?.fieldFocused(CGRect(x: x, y: y, width: w, height: h), passwords: body["passwords"] as? Bool ?? true,
+                                  name: body["name"] as? Bool ?? false, wide: body["wide"] as? Bool ?? true,
+                                  code: body["code"] as? Bool ?? false,
+                                  typed: body["typed"] as? String ?? "",
+                                  fill: generation.map { .generate($0, needsAccount: body["needsAccount"] as? Bool == true) }
+                                    ?? card.map { .card($0, box: body["box"] as? Int ?? 0) }
+                                    ?? (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
+            } else {
+                tab?.fieldFocused(nil)
+            }
+        case "fullscreen":
+            // Late, the page's word (see immersed() below): WebKit's
+            // state has said it already. A "going" while WebKit is still on
+            // its way in is early, our window still in view, the chrome gone
+            // before WebKit's window covered it; on its way out, stale.
+            let on = body["on"] as? Bool ?? false
+            if on, let state = tab?.built?.fullscreenState,
+               state == .enteringFullscreen || state == .exitingFullscreen { break }
+            if tab?.immersed != on { tab?.immersed = on }
+        default:
+            break
         }
     }
 

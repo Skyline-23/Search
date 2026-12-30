@@ -280,26 +280,24 @@ final class MediaKeys: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let frame = message.frameInfo
         let body = message.body
-        MainActor.assumeIsolated {
-            // This tab's page only: a controller can be shared.
-            guard let tab, let web = tab.built, web === message.webView else { return }
-            if let state = body as? [String: Any],
-               let fid = state["id"] as? String,
-               let playing = state["playing"] as? Bool {
-                if playing { playingFrames.insert(fid) } else { playingFrames.remove(fid) }
-                tab.playingVideo = !playingFrames.isEmpty
-                return
-            }
-            // The video scrolled out of sight, or back (see ScrolledPast.swift).
-            if frame.isMainFrame, let past = (body as? [String: Any])?["past"] as? Bool {
-                tab.services.windows?.all.first { $0.visibleTabIDs.contains(tab.id) }?.scrolled(tab, past: past)
-                return
-            }
-            guard !frame.isMainFrame else { return }
-            // Each frame's document says it once.
-            frames.append(frame)
-            if frames.count > 8 { frames.removeFirst(frames.count - 8) }
+        // This tab's page only: a controller can be shared.
+        guard let tab, let web = tab.built, web === message.webView else { return }
+        if let state = body as? [String: Any],
+           let fid = state["id"] as? String,
+           let playing = state["playing"] as? Bool {
+            if playing { playingFrames.insert(fid) } else { playingFrames.remove(fid) }
+            tab.playingVideo = !playingFrames.isEmpty
+            return
         }
+        // The video scrolled out of sight, or back (see ScrolledPast.swift).
+        if frame.isMainFrame, let past = (body as? [String: Any])?["past"] as? Bool {
+            tab.services.windows?.all.first { $0.visibleTabIDs.contains(tab.id) }?.scrolled(tab, past: past)
+            return
+        }
+        guard !frame.isMainFrame else { return }
+        // Each frame's document says it once.
+        frames.append(frame)
+        if frames.count > 8 { frames.removeFirst(frames.count - 8) }
     }
 
     /// The page went: its frames with it.

@@ -773,34 +773,32 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let said = message.body as? [String: Any] else { return }
         let frame = message.frameInfo
-        MainActor.assumeIsolated {
-            guard let tab, let web = tab.built, web === message.webView else { return }
-            // A frame asking whether its page is darkened: kept, to be told
-            // again whenever that changes, and told now.
-            guard frame.isMainFrame else {
-                guard said["frame"] as? Bool == true else { return }
-                tab.duskFrames.append(frame)
-                DuskRelay.tell(frame, tab.dusked, in: web, for: tab)
-                return
-            }
-            let on = said["on"] as? Bool ?? false
-            let dark = said["dark"] as? Bool ?? false
-            if said["known"] as? Bool == true {
-                tab.duskNative = dark
-                // A private tab remembers nothing, not even this.
-                if !tab.shy, let host = Dusk.host(of: web.url) { tab.services.display.appearance.saw(host, dark: dark) }
-            }
-            if tab.dusked != on {
-                tab.dusked = on
-                tab.services.display.appearance.heard()
-                // Every frame on the page follows it.
-                for frame in tab.duskFrames {
-                    DuskRelay.tell(frame, on, in: web, for: tab)
-                }
-            }
-            // On the glass the shade under this page stays clear.
-            web.underPageBackgroundColor = web.onGlass ? .clear : (on ? Dusk.underPage : nil)
+        guard let tab, let web = tab.built, web === message.webView else { return }
+        // A frame asking whether its page is darkened: kept, to be told
+        // again whenever that changes, and told now.
+        guard frame.isMainFrame else {
+            guard said["frame"] as? Bool == true else { return }
+            tab.duskFrames.append(frame)
+            DuskRelay.tell(frame, tab.dusked, in: web, for: tab)
+            return
         }
+        let on = said["on"] as? Bool ?? false
+        let dark = said["dark"] as? Bool ?? false
+        if said["known"] as? Bool == true {
+            tab.duskNative = dark
+            // A private tab remembers nothing, not even this.
+            if !tab.shy, let host = Dusk.host(of: web.url) { tab.services.display.appearance.saw(host, dark: dark) }
+        }
+        if tab.dusked != on {
+            tab.dusked = on
+            tab.services.display.appearance.heard()
+            // Every frame on the page follows it.
+            for frame in tab.duskFrames {
+                DuskRelay.tell(frame, on, in: web, for: tab)
+            }
+        }
+        // On the glass the shade under this page stays clear.
+        web.underPageBackgroundColor = web.onGlass ? .clear : (on ? Dusk.underPage : nil)
     }
 
     /// A frame's page is darkened, or not. A frame that has gone since

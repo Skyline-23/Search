@@ -19,27 +19,23 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
             (message.webView as? PageView)?.allowLoadingSwipe(allowed)
         }
         if let side = body["side"] as? String {
-            MainActor.assumeIsolated {
-                guard let page = tab?.built else { return }
-                page.reportScroll(free: side == "free", mainFrame: message.frameInfo.isMainFrame)
-            }
+            guard let page = tab?.built else { return }
+            page.reportScroll(free: side == "free", mainFrame: message.frameInfo.isMainFrame)
             return
         }
-        MainActor.assumeIsolated {
-            guard let services = tab?.services else { return }
-            services.followReadingChanges()
-            let reading = services.prefs.showsReading
-            let screens = body["screens"] as? Double
-            if reading, let y = body["y"] as? Double, let ceiling = body["max"] as? Double {
-                tab?.scrolled(to: y, of: ceiling, screens: screens)
-            } else if let screens {
-                tab?.measured(screens: screens)
-            }
-            // A page restored from WebKit's back/forward cache can have missed
-            // a change to the setting while it was away.
-            if body["ready"] as? Bool == true, reading {
-                message.webView?.evaluateInSearch(ScrollRelay.setReading(true))
-            }
+        guard let services = tab?.services else { return }
+        services.followReadingChanges()
+        let reading = services.prefs.showsReading
+        let screens = body["screens"] as? Double
+        if reading, let y = body["y"] as? Double, let ceiling = body["max"] as? Double {
+            tab?.scrolled(to: y, of: ceiling, screens: screens)
+        } else if let screens {
+            tab?.measured(screens: screens)
+        }
+        // A page restored from WebKit's back/forward cache can have missed
+        // a change to the setting while it was away.
+        if body["ready"] as? Bool == true, reading {
+            message.webView?.evaluateInSearch(ScrollRelay.setReading(true))
         }
     }
 
