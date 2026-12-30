@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniformTypeIdentifiers
 
 /// Window activation and workspace events come from different channels.
@@ -9,6 +10,14 @@ protocol DesktopActivity {
     var isActive: Bool { get }
     var workspaceEvents: NotificationCenter { get }
     var frontmost: NSRunningApplication? { get }
+}
+
+extension DesktopActivity {
+    var closingWindows: AnyPublisher<NSWindow, Never> {
+        appEvents.publisher(for: NSWindow.willCloseNotification)
+            .compactMap { $0.object as? NSWindow }
+            .eraseToAnyPublisher()
+    }
 }
 
 extension WorkspaceApplications: DesktopActivity {

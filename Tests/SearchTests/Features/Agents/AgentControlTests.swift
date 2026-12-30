@@ -17,6 +17,39 @@ final class AgentControlTests: WindowTestCase {
 
     // MARK: - consent
 
+    func testClosingFollowsTheAttachedAgentWindowWithinItsApplication() {
+        _ = NSApplication.shared
+        let owner = isolatedWindows()
+        let other = isolatedWindows()
+        let browser = owner.makeWindow(record: WindowRecord())
+        let control = owner.automation.agents
+        let old = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        let current = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        old.isReleasedWhenClosed = false
+        current.isReleasedWhenClosed = false
+        defer {
+            control.showForTest(nil)
+            browser.window = nil
+            browser.closeAll()
+            old.close()
+            current.close()
+        }
+
+        // A session may already have a browser while its native window
+        // has yet to appear. A nil window must never match every close.
+        control.showForTest("Example", in: browser)
+        let notice = NSWindow.willCloseNotification
+        owner.desktop.appEvents.post(name: notice, object: old)
+        XCTAssertEqual(control.shown(in: browser).count, 1)
+        browser.window = old
+        browser.window = current
+        owner.desktop.appEvents.post(name: notice, object: old)
+        other.desktop.appEvents.post(name: notice, object: current)
+        XCTAssertEqual(control.shown(in: browser).count, 1)
+        owner.desktop.appEvents.post(name: notice, object: current)
+        XCTAssertTrue(control.shown(in: browser).isEmpty)
+    }
+
     func testFirstReplyCancelsDeadlineAndReleasesRequest() {
         let reply = AutomationReply()
         var values = [Int]()

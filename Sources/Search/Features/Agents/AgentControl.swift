@@ -1101,6 +1101,7 @@ final class AgentControl: ObservableObject {
         let session = AgentSession(fd: -1, program: "test", trust: trust)
         session.client = client
         session.browser = browser
+        watchClosing(session)
         session.consent.hello()
         session.consent.answer(allow: true, seesTabs: false)
         session.busy = busy
@@ -1191,20 +1192,17 @@ final class AgentControl: ObservableObject {
     private func arrive(_ session: AgentSession) -> Bool {
         guard session.askedFor != nil else { return true }
         guard let registry, reachable(session), let wanted = session.wanted else { return false }
-        let window = Self.window(at: wanted, in: registry)
-        if window !== session.browser {
-            session.browser = window
-            watchClosing(session)
-        }
+        session.browser = Self.window(at: wanted, in: registry)
         return true
     }
 
     /// Its window closing ends it.
     private func watchClosing(_ session: AgentSession) {
-        session.closing = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification,
-                                                                object: session.browser?.window)
-            .sink { [weak self, weak session] _ in
-                guard let self, let session else { return }
+        // The browser can still be waiting for a native window or move to
+        // another space after approval. Resolve the owner at delivery.
+        session.closing = registry?.desktop.closingWindows
+            .sink { [weak self, weak session] closed in
+                guard let self, let session, closed === session.browser?.window else { return }
                 self.end(session, "the window closed")
             }
     }

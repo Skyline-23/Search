@@ -1374,8 +1374,7 @@ final class Browsers {
                 }
                 .store(in: &watching)
         }
-        center.publisher(for: NSWindow.willCloseNotification)
-            .compactMap { $0.object as? NSWindow }
+        desktop.closingWindows
             .sink { [weak self] window in self?.closing(window) }
             .store(in: &watching)
     }
