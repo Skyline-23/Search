@@ -51,6 +51,6 @@ extension Browser {
             anchor = NSRect(x: view.bounds.maxX - inset, y: y, width: 1, height: 1)
         }
         let edge: NSRectEdge = view.isFlipped ? .maxY : .minY
-        windowTools.sharing.present(urls, relativeTo: anchor, of: view, edge: edge)
+        linkSharing.present(urls, relativeTo: anchor, of: view, edge: edge)
     }
 }

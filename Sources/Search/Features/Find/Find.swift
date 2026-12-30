@@ -157,6 +157,6 @@ struct FindBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityHint(help)
-        .shortcutHelp(browser.windowTools.shortcuts, help, shortcut)
+        .shortcutHelp(browser.shortcuts, help, shortcut)
     }
 }

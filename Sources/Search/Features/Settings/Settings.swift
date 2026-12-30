@@ -868,7 +868,7 @@ struct SettingsPanel: View {
     @State private var choosingCalendars = false
 
     /// On, but macOS no longer lets Search read Calendars (revoked since). Reading the status doesn't ask.
-    private var meetingsDenied: Bool { prefs.showsMeetingCountdown && !browser.windowTools.meetings.allowed }
+    private var meetingsDenied: Bool { prefs.showsMeetingCountdown && !browser.meetingClock.allowed }
 
     private func detail(of item: SettingsItem) -> String {
         switch item.id {
@@ -1051,7 +1051,7 @@ struct SettingsPanel: View {
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.speed": Switch(on: $prefs.showsDownloadSpeed)
-        case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs, screenshots: browser.windowTools.screenshots)
+        case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs, screenshots: browser.screenshots)
         case "downloads.open":
             Picker("Open Downloads", selection: $prefs.downloadsOpening) {
                 ForEach(DownloadsOpening.allCases) { Text($0.title).tag($0) }
@@ -1431,12 +1431,12 @@ struct SettingsPanel: View {
             HStack(spacing: 10) {
                 // Every calendar counts until some are chosen off.
                 Pill("Choose…") { choosingCalendars = true }
-                    .disabled(!prefs.showsMeetingCountdown || !browser.windowTools.meetings.allowed)
-                    .opacity(prefs.showsMeetingCountdown && browser.windowTools.meetings.allowed ? 1 : 0.4)
+                    .disabled(!prefs.showsMeetingCountdown || !browser.meetingClock.allowed)
+                    .opacity(prefs.showsMeetingCountdown && browser.meetingClock.allowed ? 1 : 0.4)
                 Switch(on: Binding(get: { prefs.showsMeetingCountdown }, set: { on in
                     guard on else { prefs.showsMeetingCountdown = false; return }
                     Task { @MainActor in
-                        guard await browser.windowTools.meetings.ask() else {
+                        guard await browser.meetingClock.ask() else {
                             browser.announce("Search may not read Calendars: System Settings › Privacy & Security › Calendars")
                             return
                         }
@@ -1444,7 +1444,7 @@ struct SettingsPanel: View {
                     }
                 }))
             }
-            .sheet(isPresented: $choosingCalendars) { MeetingCalendarsSheet(prefs: prefs, clock: browser.windowTools.meetings) }
+            .sheet(isPresented: $choosingCalendars) { MeetingCalendarsSheet(prefs: prefs, clock: browser.meetingClock) }
         case "pins.listedTiles": Switch(on: $prefs.listedPinsTiles)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "tabs.preview": Switch(on: $prefs.tabPreviews)

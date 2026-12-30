@@ -951,8 +951,8 @@ final class Bench {
             // test's (downloads.screenshots.folder), never the Mac's.
             guard Store.testing else { answer(["error": "screenshots only works on a --test run"]); return }
             if let on = request["set"] as? Bool { browser.prefs.screenshotsInDownloads = on }
-            answer(["on": browser.prefs.screenshotsInDownloads, "folder": browser.windowTools.screenshots.folder?.path ?? "",
-                    "refused": browser.windowTools.screenshots.refused?.path ?? "",
+            answer(["on": browser.prefs.screenshotsInDownloads, "folder": browser.screenshots.folder?.path ?? "",
+                    "refused": browser.screenshots.refused?.path ?? "",
                     "completed": browser.loot.kept.map { ["name": $0.name, "from": $0.from, "path": $0.path] }])
 
         case "pinpreview":
@@ -1392,7 +1392,7 @@ final class Bench {
             guard let window = browser.window, let frame = window.contentView?.superview,
                   let x = request["x"] as? Double, let y = request["y"] as? Double
             else { answer(["error": "columnmenu needs an x and a y"]); return }
-            guard let probe = browser.windowTools.menuProbe else { answer(["error": "no menu probe"]); return }
+            guard let probe = browser.menuProbe else { answer(["error": "no menu probe"]); return }
             let (hit, menu) = probe.inspect(browser, pasting: request["paste"] as? String ?? "") {
                 let point = NSPoint(x: x, y: Double(window.frame.height) - y)
                 let hit = frame.hitTest(frame.convert(point, from: nil))
@@ -7727,7 +7727,7 @@ final class Bench {
         case "pressReload":
             // Press the rendered button through accessibility. A hidden
             // window doesn't deliver pointer events to SwiftUI buttons.
-            let help = request["stop"] as? Bool == true ? "Stop   ⌘." : browser.windowTools.shortcuts.tip("Reload", "view.reload")
+            let help = request["stop"] as? Bool == true ? "Stop   ⌘." : browser.shortcuts.tip("Reload", "view.reload")
             AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
             func press(_ element: AnyObject) -> Bool {
                 if element is WKWebView { return false }

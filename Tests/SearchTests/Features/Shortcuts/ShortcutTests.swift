@@ -471,7 +471,7 @@ final class ShortcutTests: WindowTestCase {
         let previous = other.shortcuts.key(for: "tabs.back")
         XCTAssertNotEqual(previous, key)
         testWindows.shortcuts.assign(key, to: "tabs.back")
-        XCTAssertEqual(browser.windowTools.shortcuts.key(for: "tabs.back"), key)
+        XCTAssertEqual(browser.shortcuts.key(for: "tabs.back"), key)
         XCTAssertEqual(ShortcutStore(settings: browser.defaults).key(for: "tabs.back"), key)
         XCTAssertEqual(other.shortcuts.key(for: "tabs.back"), previous)
     }

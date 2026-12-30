@@ -326,10 +326,10 @@ struct SiteCard: View {
             if let safety {
                 Row(safety.title, submenu: true) { deeper = true }
             }
-            Row("Copy Address", keys: browser.windowTools.shortcuts.key(for: "tabs.copyAddress")?.display ?? "") { after(.copyAddress) }
-            Row("Share…", keys: browser.windowTools.shortcuts.key(for: "file.share")?.display ?? "") { after(.share) }
+            Row("Copy Address", keys: browser.shortcuts.key(for: "tabs.copyAddress")?.display ?? "") { after(.copyAddress) }
+            Row("Share…", keys: browser.shortcuts.key(for: "file.share")?.display ?? "") { after(.share) }
             Separator()
-            Row("Print…", keys: browser.windowTools.shortcuts.key(for: "file.print")?.display ?? "") { after(.print) }
+            Row("Print…", keys: browser.shortcuts.key(for: "file.print")?.display ?? "") { after(.print) }
             zoom
             blocker
             signIns
@@ -340,7 +340,7 @@ struct SiteCard: View {
             grounded
             darken
             if DevMode.host(of: tab.pageAddress) != nil {
-                Developer(tab: tab, shortcuts: browser.windowTools.shortcuts)
+                Developer(tab: tab, shortcuts: browser.shortcuts)
             }
             if prefs.keepsSitesAwake, tab.awakeHost != nil {
                 HStack(spacing: 0) {
@@ -424,7 +424,7 @@ struct SiteCard: View {
     /// paused, and the frame dark. It takes effect on the page at once.
     @ViewBuilder private var darken: some View {
         if browser.canDusk(tab) {
-            Darken(shortcuts: browser.windowTools.shortcuts, on: Binding(get: { tab.dusked }, set: { browser.dusk($0, tab) }))
+            Darken(shortcuts: browser.shortcuts, on: Binding(get: { tab.dusked }, set: { browser.dusk($0, tab) }))
         }
     }
 
@@ -532,7 +532,7 @@ struct SiteCard: View {
                 .font(MenuMetrics.font)
                 .foregroundStyle(Color(nsColor: .labelColor))
             Spacer(minLength: 24)
-            Step(shortcuts: browser.windowTools.shortcuts, symbol: "minus", help: "Zoom Out", shortcut: "view.zoomOut") { browser.zoom(by: 1 / 1.1) }
+            Step(shortcuts: browser.shortcuts, symbol: "minus", help: "Zoom Out", shortcut: "view.zoomOut") { browser.zoom(by: 1 / 1.1) }
             Button { browser.resetZoom() } label: {
                 Text("\(Int((tab.zoom * 100).rounded()))%")
                     .font(MenuMetrics.font)
@@ -542,8 +542,8 @@ struct SiteCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .shortcutHelp(browser.windowTools.shortcuts, "Actual Size", "view.actualSize")
-            Step(shortcuts: browser.windowTools.shortcuts, symbol: "plus", help: "Zoom In", shortcut: "view.zoomIn") { browser.zoom(by: 1.1) }
+            .shortcutHelp(browser.shortcuts, "Actual Size", "view.actualSize")
+            Step(shortcuts: browser.shortcuts, symbol: "plus", help: "Zoom In", shortcut: "view.zoomIn") { browser.zoom(by: 1.1) }
         }
         .padding(.leading, MenuMetrics.text)
         .padding(.trailing, MenuMetrics.inset + 4)

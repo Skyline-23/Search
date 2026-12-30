@@ -68,7 +68,7 @@ struct AgentStatus: View {
     var body: some View {
         let shown = agents.shown(in: browser)
         if !shown.isEmpty {
-            let faces = ForEach(shown) { AgentStatusFace(shortcuts: browser.windowTools.shortcuts, session: $0, style: style, prefs: browser.prefs, agents: agents) }
+            let faces = ForEach(shown) { AgentStatusFace(shortcuts: browser.shortcuts, session: $0, style: style, prefs: browser.prefs, agents: agents) }
             if style == .door {
                 HStack(spacing: spacing) { faces }
             } else {

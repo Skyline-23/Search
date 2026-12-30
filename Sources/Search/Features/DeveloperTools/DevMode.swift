@@ -386,7 +386,7 @@ struct DevBar: View {
                       keys: String? = nil, on: Bool = false,
                       spinCount: Int = 0, spinAt: Date = .distantPast,
                       danger: Bool = false, action: @escaping () -> Void) -> some View {
-        DevToolButton(shortcuts: browser.windowTools.shortcuts, symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
+        DevToolButton(shortcuts: browser.shortcuts, symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
                       keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
                       danger: danger, hovered: hoveredTool == kind,
                       tipShown: tipShown && hoveredTool == kind, action: action)

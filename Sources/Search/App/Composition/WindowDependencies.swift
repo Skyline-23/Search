@@ -45,7 +45,13 @@ struct WindowDependencies {
     let fetches: Fetches
     let pages: PageServices
     let permissions: WebPermissions
-    let tools: WindowTools
+    let pageCaptures: PageCaptures
+    let screenshots: Screenshots
+    let linkSharing: any LinkSharing
+    let shortcuts: ShortcutStore
+    let contactOffers: any ContactOffering
+    let menuProbe: MenuProbe?
+    let meetingClock: MeetingClock
     let popovers: WindowPopovers
     let fileTransfers: TransferServices
     let automation: AutomationServices
@@ -63,7 +69,10 @@ extension AppDependencies {
                                   shown: shown, profile: directory.dependencies(for: shown),
                                   preferences: preferences,
                                   defaults: defaults, curtain: tools.curtain, floater: tools.floater, fetches: tools.fetches,
-                                  pages: windows.pageServices, permissions: permissions, tools: tools, popovers: windows.popovers,
+                                  pages: windows.pageServices, permissions: permissions,
+                                  pageCaptures: tools.captures, screenshots: tools.screenshots, linkSharing: tools.sharing,
+                                  shortcuts: tools.shortcuts, contactOffers: tools.contacts, menuProbe: tools.menuProbe,
+                                  meetingClock: tools.meetings, popovers: windows.popovers,
                                   fileTransfers: fileTransfers, automation: windows.automation,
                                   signIn: signIn.window(), addressWorker: search.address(),
                                   pageFind: search.find(), otherDevices: search, launch: launch)

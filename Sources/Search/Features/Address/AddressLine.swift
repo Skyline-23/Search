@@ -335,7 +335,7 @@ struct AddressLine: View {
                     browser.edit(inAddressLine: !floating, floating: floating)
                 }
             }
-            .shortcutHelp(browser.windowTools.shortcuts, "Type an address or a search", "file.openAddress")
+            .shortcutHelp(browser.shortcuts, "Type an address or a search", "file.openAddress")
             // ⌘L's suggestions, hanging under the line at its width.
             .overlay(alignment: .topLeading) {
                 if editing {

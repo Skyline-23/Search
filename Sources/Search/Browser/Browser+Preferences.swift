@@ -383,11 +383,11 @@ extension Browser {
     /// The user asked to turn on contact suggestions in this window.
     /// Neither denial nor a missing personal card may enable the switch.
     func requestContactFilling() async {
-        guard await windowTools.contacts.ask() else {
+        guard await contactOffers.ask() else {
             announce("Search may not read Contacts: System Settings › Privacy & Security › Contacts")
             return
         }
-        guard await windowTools.contacts.reload() else {
+        guard await contactOffers.reload() else {
             announce("No card of yours in Contacts: pick yours there, then Card › Make This My Card")
             return
         }

@@ -140,8 +140,8 @@ final class SnapCopyOnlyTests: XCTestCase {
         XCTAssertEqual(Set([a.board.name, b.board.name, c.board.name]).count, 3)
         XCTAssertNotEqual(a.board.name, .general)
         XCTAssertNotEqual(a.folder, c.folder)
-        XCTAssertTrue(first.windowTools.captures === second.windowTools.captures)
-        XCTAssertFalse(first.windowTools.captures === other.windowTools.captures)
+        XCTAssertTrue(first.pageCaptures === second.pageCaptures)
+        XCTAssertFalse(first.pageCaptures === other.pageCaptures)
     }
 
     func testOffUnlessAskedForAndAChoiceStands() {

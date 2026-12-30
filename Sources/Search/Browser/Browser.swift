@@ -110,7 +110,13 @@ final class Browser: NSObject, ObservableObject {
     let profileStores: ProfileDependencies
     let pageServices: PageServices
     let webPermissions: WebPermissions
-    let windowTools: WindowTools
+    let pageCaptures: PageCaptures
+    let screenshots: Screenshots
+    let linkSharing: any LinkSharing
+    let shortcuts: ShortcutStore
+    let contactOffers: any ContactOffering
+    let menuProbe: MenuProbe?
+    let meetingClock: MeetingClock
     let popovers: WindowPopovers
     let fileTransfers: TransferServices
     let automation: AutomationServices
@@ -293,7 +299,7 @@ final class Browser: NSObject, ObservableObject {
     private(set) var activeCapture: CaptureSession?
     var capture: CaptureSession {
         if let activeCapture { return activeCapture }
-        let session = windowTools.captures.makeSession()
+        let session = pageCaptures.makeSession()
         activeCapture = session
         return session
     }
@@ -632,7 +638,13 @@ final class Browser: NSObject, ObservableObject {
         floater = dependencies.floater
         pageServices = dependencies.pages
         webPermissions = dependencies.permissions
-        windowTools = dependencies.tools
+        pageCaptures = dependencies.pageCaptures
+        screenshots = dependencies.screenshots
+        linkSharing = dependencies.linkSharing
+        shortcuts = dependencies.shortcuts
+        contactOffers = dependencies.contactOffers
+        menuProbe = dependencies.menuProbe
+        meetingClock = dependencies.meetingClock
         popovers = dependencies.popovers
         fileTransfers = dependencies.fileTransfers
         automation = dependencies.automation

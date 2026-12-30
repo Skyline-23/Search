@@ -691,7 +691,7 @@ private struct QuitAndHelp: Commands {
                 get: { browser.alwaysOnTop },
                 set: { browser.alwaysOnTop = $0 }
             ))
-            .shortcut(browser.windowTools.shortcuts, "view.alwaysOnTop")
+            .shortcut(browser.shortcuts, "view.alwaysOnTop")
             .disabled(browser.fullScreen)
             // This window's alone: the pins stay in the others.
             if offersPinless {
@@ -1585,7 +1585,7 @@ struct ContentView: View {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
             }
             .environment(\.searchMotion, browser.prefs.motion)
-            .environment(\.menuProbe, browser.windowTools.menuProbe)
+            .environment(\.menuProbe, browser.menuProbe)
             .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
             .environment(\.swappedNumberKeys, browser.prefs.usesSpaces && browser.prefs.spacesOnCommand)
             // One gradient across the column, the bars and the ground alike.

@@ -153,7 +153,7 @@ extension Browser {
         }
         let contacts: [MeCard.Offer] = {
             guard case .contact(let kind, _) = fill else { return [] }
-            let mine = prefs.fillsContacts ? windowTools.contacts.offers(for: kind) : []
+            let mine = prefs.fillsContacts ? contactOffers.offers(for: kind) : []
             // Addresses saved in Search, never in a private tab.
             let saved = prefs.fillsCards && !tab.shy ? SavedAddress.offers(signIn.cards.shelf.addresses(), for: kind) : []
             return Array((mine + saved).prefix(6))

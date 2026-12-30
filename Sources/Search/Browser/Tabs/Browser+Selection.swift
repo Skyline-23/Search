@@ -102,7 +102,7 @@ extension Browser {
         var numbers: [UUID: Int] = [:]
         for (index, space) in everySpace.prefix(9).enumerated() {
             let id = "spaces.\(index + 1)"
-            guard let key = windowTools.shortcuts.key(for: id), key == windowTools.shortcuts.defaultKey(for: id) else { continue }
+            guard let key = shortcuts.key(for: id), key == shortcuts.defaultKey(for: id) else { continue }
             numbers[space.id] = index + 1
         }
         return numbers

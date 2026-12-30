@@ -306,7 +306,7 @@ struct TabBar: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .shortcutHelp(browser.windowTools.shortcuts, "New Tab", "file.newTab")
+                    .shortcutHelp(browser.shortcuts, "New Tab", "file.newTab")
                     .onHover { plussed = $0 }
                     .opacity(nearby ? 1 : 0)
                     .scaleEffect(nearby ? 1 : 0.7, anchor: .leading)
@@ -837,7 +837,7 @@ struct Helm: View {
             Helm.stack(vertical, spread: spread) {
                 // Each can be hidden in Settings › Appearance (idea 815).
                 if !browser.prefs.hidesBack {
-                    Door(icon: "chevron.left", help: "Back", shortcut: (browser.windowTools.shortcuts, "tabs.back"), held: { Rewind.menu(tab, back: true, in: browser) }) {
+                    Door(icon: "chevron.left", help: "Back", shortcut: (browser.shortcuts, "tabs.back"), held: { Rewind.menu(tab, back: true, in: browser) }) {
                         front()
                         browser.backClick(from: tab)
                     }
@@ -853,7 +853,7 @@ struct Helm: View {
                     .opacity(back ? 1 : Helm.dimmed)
                 }
                 if !browser.prefs.hidesForward {
-                    Door(icon: "chevron.right", help: "Forward", shortcut: (browser.windowTools.shortcuts, "tabs.forward"), held: { Rewind.menu(tab, back: false, in: browser) }) {
+                    Door(icon: "chevron.right", help: "Forward", shortcut: (browser.shortcuts, "tabs.forward"), held: { Rewind.menu(tab, back: false, in: browser) }) {
                         front()
                         browser.forwardClick(from: tab)
                     }
@@ -875,7 +875,7 @@ struct Helm: View {
                         icon: nav.loading ? "xmark" : "arrow.clockwise",
                         // Stop's ⌘. is the Mac's own, not one of Settings › Shortcuts.
                         help: nav.loading ? "Stop   ⌘." : "Reload",
-                        shortcut: nav.loading ? nil : (browser.windowTools.shortcuts, "view.reload")
+                        shortcut: nav.loading ? nil : (browser.shortcuts, "view.reload")
                     ) {
                         front()
                         if nav.loading { tab.stop() } else { browser.reload() }
@@ -886,13 +886,13 @@ struct Helm: View {
                     .contextMenu {
                         if !nav.loading && enabled {
                             Button("Reload Page") { front(); browser.reload() }
-                                .shortcut(browser.windowTools.shortcuts, "view.reload")
+                                .shortcut(browser.shortcuts, "view.reload")
                         }
                         if !nav.loading && tab.isWeb {
                             Button("Reload Page From Origin") { front(); browser.reload(fromOrigin: true) }
-                                .shortcut(browser.windowTools.shortcuts, "view.reloadOrigin")
+                                .shortcut(browser.shortcuts, "view.reloadOrigin")
                             Button(SiteDataReload.title) { browser.clearSiteAndReload() }
-                                .shortcut(browser.windowTools.shortcuts, SiteDataReload.command)
+                                .shortcut(browser.shortcuts, SiteDataReload.command)
                                 .disabled(!browser.canClearSiteAndReload)
                         }
                     }

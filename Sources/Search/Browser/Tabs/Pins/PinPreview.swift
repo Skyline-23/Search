@@ -152,7 +152,7 @@ final class PinPreview {
         last["pictured"] = picture != nil
 
         // A snapshot: the card is short-lived and sized once. Its tooltip is empty with this card on, so the meeting is said here.
-        let meeting = Meetings.shows(on: tab, in: browser) ? browser.windowTools.meetings.next?.label : nil
+        let meeting = Meetings.shows(on: tab, in: browser) ? browser.meetingClock.next?.label : nil
         let card = PinPreviewCard(tab: tab, unread: Self.glance(tab), picture: picture, meeting: meeting)
         let host = NSHostingView(rootView: card.environment(\.searchMotion, browser.prefs.motion))
         host.sizingOptions = [.intrinsicContentSize]

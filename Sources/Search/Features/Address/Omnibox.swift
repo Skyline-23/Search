@@ -270,7 +270,7 @@ struct Omnibox: View {
             }
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
                 // Not in ⌘K, where every row but the last is an open tab.
-                Row(shortcuts: browser.windowTools.shortcuts, icons: browser.pageServices.display.icons, offer: offer, picked: browser.picked == index,
+                Row(shortcuts: browser.shortcuts, icons: browser.pageServices.display.icons, offer: offer, picked: browser.picked == index,
                     switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }

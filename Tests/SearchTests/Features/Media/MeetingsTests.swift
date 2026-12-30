@@ -207,8 +207,8 @@ final class MeetingsTests: XCTestCase {
         defer { one.closeAll(); two.closeAll() }
         let square = MeetingViewer()
         let other = MeetingViewer()
-        let mine = one.windowTools.meetings
-        let theirs = two.windowTools.meetings
+        let mine = one.meetingClock
+        let theirs = two.meetingClock
         mine.watch(square)
         theirs.watch(other)
         defer { mine.leave(square); theirs.leave(other) }

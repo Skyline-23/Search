@@ -37,7 +37,7 @@ final class TabShareTests: WindowTestCase {
         second.restore(url: URL(string: "https://example.com/second")!, title: "Second")
         browser.select(second)
 
-        let sharing = try XCTUnwrap(browser.windowTools.sharing as? TestLinkSharing)
+        let sharing = try XCTUnwrap(browser.linkSharing as? TestLinkSharing)
 
         // Default shares the active tab.
         browser.share()
@@ -62,7 +62,7 @@ final class TabShareTests: WindowTestCase {
         browser.newTab()
         let blank = browser.tabs[2]
 
-        let sharing = try XCTUnwrap(browser.windowTools.sharing as? TestLinkSharing)
+        let sharing = try XCTUnwrap(browser.linkSharing as? TestLinkSharing)
 
         browser.share(blank)
         XCTAssertTrue(sharing.requests.isEmpty, "a blank tab has no address to share")
@@ -77,8 +77,8 @@ final class TabShareTests: WindowTestCase {
         let link = try XCTUnwrap(URL(string: "https://example.com/one"))
         first.tabs[0].restore(url: link, title: "One")
         first.share(first.tabs[0])
-        let a = try XCTUnwrap(first.windowTools.sharing as? TestLinkSharing)
-        let b = try XCTUnwrap(second.windowTools.sharing as? TestLinkSharing)
+        let a = try XCTUnwrap(first.linkSharing as? TestLinkSharing)
+        let b = try XCTUnwrap(second.linkSharing as? TestLinkSharing)
         XCTAssertEqual(a.requests, [[link]])
         XCTAssertTrue(b.requests.isEmpty)
         XCTAssertNil(b.source)

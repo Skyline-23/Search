@@ -26,7 +26,7 @@ enum ColumnMenu {
         // key it has included: where there is no tab to right-click, this
         // is where a closed one is looked for (#2293).
         let reopen = add(browser.reopenTitle, .reopen)
-        if let key = browser.windowTools.shortcuts.key(for: "file.reopen"), key.key.count == 1 {
+        if let key = browser.shortcuts.key(for: "file.reopen"), key.key.count == 1 {
             reopen.keyEquivalent = key.key
             var mask: NSEvent.ModifierFlags = []
             if key.command { mask.insert(.command) }
@@ -64,7 +64,7 @@ enum ColumnMenu {
     /// name with a dot and no spaces. Words to search for are not offered.
     static func pasted(for browser: Browser) -> URL? {
         let value: String
-        if let sample = browser.windowTools.menuProbe?.paste(for: browser) {
+        if let sample = browser.menuProbe?.paste(for: browser) {
             value = sample
         } else {
             let board = browser.pageServices.clipboard.board

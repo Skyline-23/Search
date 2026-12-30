@@ -41,17 +41,17 @@ struct WindowKeys {
         guard event.type == .keyDown else {
             // ⌃ with the tab numbers on it (Settings › Spaces & Pins) is
             // also the switcher's: its cards are up, not the numbers.
-            let held = browser.prefs.showsTabShortcuts && browser.windowTools.shortcuts.rules.holdsTabNumbers(event.modifierFlags)
-                && !(browser.windowTools.shortcuts.rules.spacesOnCommand && browser.tabSwitcher.active)
+            let held = browser.prefs.showsTabShortcuts && browser.shortcuts.rules.holdsTabNumbers(event.modifierFlags)
+                && !(browser.shortcuts.rules.spacesOnCommand && browser.tabSwitcher.active)
             if browser.commandHeld != held { browser.commandHeld = held }
             // The spaces' key, for their buttons' numbers (idea 1451):
             // not while ⌃Tab's cards are up.
             let spacesHeld = browser.prefs.showsTabShortcuts && browser.showsSpaces
-                && browser.windowTools.shortcuts.rules.holdsSpaceNumbers(event.modifierFlags) && !browser.tabSwitcher.active
+                && browser.shortcuts.rules.holdsSpaceNumbers(event.modifierFlags) && !browser.tabSwitcher.active
             if browser.spaceKeysHeld != spacesHeld { browser.spaceKeysHeld = spacesHeld }
             // ⌃ let go of switches to the tab the switcher is on — or
             // whichever its key is held with (Settings › Shortcuts).
-            if browser.tabSwitcher.active, !browser.windowTools.shortcuts.recentHeld(event.modifierFlags) {
+            if browser.tabSwitcher.active, !browser.shortcuts.recentHeld(event.modifierFlags) {
                 browser.commitTabSwitch()
             }
             // ⌘ let go of ends a ⌘K walk, wherever it stopped.
@@ -160,9 +160,9 @@ struct WindowKeys {
     /// A key that goes to another tab or a new one: the switcher's, ⌘T,
     /// ⌘1 through ⌘9 (⌃1–⌃9 while ⌘1–⌘9 switch spaces).
     private func movesTab(_ event: NSEvent) -> Bool {
-        if browser.windowTools.shortcuts.recentSwitch(event) != nil { return true }
+        if browser.shortcuts.recentSwitch(event) != nil { return true }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        if let number = Self.digits[event.keyCode], number != 0, flags == browser.windowTools.shortcuts.rules.tabNumberModifier { return true }
+        if let number = Self.digits[event.keyCode], number != 0, flags == browser.shortcuts.rules.tabNumberModifier { return true }
         return flags == .command && event.shortcutCharacters == "t"
     }
 
@@ -366,8 +366,8 @@ struct WindowKeys {
         // dismisses its permission question.
         if let popup = browser.windows.browser(for: event.window), popup.isPopup {
             if popup.websitePopup, let combo = KeyCombo(event: event) {
-                if combo == browser.windowTools.shortcuts.key(for: "file.newTab") { popup.newTabByHand(); return true }
-                if combo == browser.windowTools.shortcuts.key(for: "file.newPrivateTab") { popup.newShyTab(); return true }
+                if combo == browser.shortcuts.key(for: "file.newTab") { popup.newTabByHand(); return true }
+                if combo == browser.shortcuts.key(for: "file.newPrivateTab") { popup.newShyTab(); return true }
             }
             if let taken = WindowKeys.accountKeys(event, in: popup) { return taken }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -380,7 +380,7 @@ struct WindowKeys {
             return true
         }
         // A key being typed into Settings › Shortcuts is for the box.
-        guard !browser.windowTools.shortcuts.recording else { return false }
+        guard !browser.shortcuts.recording else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.shortcutCharacters
         // The Mission Control over the peeks is in front: Escape puts it away
@@ -402,13 +402,13 @@ struct WindowKeys {
            source === event.window?.firstResponder { return false }
         // ⌃Tab, or the key Settings › Shortcuts gave the switcher instead,
         // and whether ⇧ sends it back.
-        let recent = browser.windowTools.shortcuts.recentSwitch(event)
+        let recent = browser.shortcuts.recentSwitch(event)
 
         // While the tab switcher is up, ⌃ and the arrows move through it and
         // ⌃Tab goes on below; any other key puts it away, and Escape does
         // nothing else. ⌃ is whatever the switcher's key is held with.
         if browser.tabSwitcher.active, recent == nil {
-            if browser.windowTools.shortcuts.recentOnly(flags) {
+            if browser.shortcuts.recentOnly(flags) {
                 let direction: TabSwitcher.Direction? = switch event.keyCode {
                 case 123: .left
                 case 124: .right
@@ -544,7 +544,7 @@ struct WindowKeys {
         // never see ⌃⌘→ on a page.
         if browser.prefs.splitView, browser.activeSplit != nil, let combo = KeyCombo(event: event),
            !(combo.movesCaret && caretIn(event)) {
-            let store = browser.windowTools.shortcuts
+            let store = browser.shortcuts
             if combo == store.key(for: "tabs.focusLeftPane") { browser.focusPane(onLeft: true); return true }
             if combo == store.key(for: "tabs.focusRightPane") { browser.focusPane(onLeft: false); return true }
             if combo == store.key(for: "tabs.focusOtherPane") { browser.focusOtherPane(); return true }
@@ -632,7 +632,7 @@ struct WindowKeys {
         // ⌃1–⌃9 pick a tab while ⌘1–⌘9 switch spaces (Settings › Spaces &
         // Pins), as in Arc: by the key, as ⌘1–⌘9 below, and before any
         // command a ⌃ digit was given while it was free.
-        if browser.windowTools.shortcuts.rules.spacesOnCommand, flags.intersection([.command, .shift, .option, .control]) == .control,
+        if browser.shortcuts.rules.spacesOnCommand, flags.intersection([.command, .shift, .option, .control]) == .control,
            let number = WindowKeys.digits[event.keyCode], number != 0 {
             browser.select(index: number == 9 ? browser.tabShortcutTargets.count - 1 : number - 1)
             return true
@@ -640,8 +640,8 @@ struct WindowKeys {
 
         // Space keys have no menu; other commands arrive here when rebound.
         // A key taken off a command goes back to the page.
-        if browser.windowTools.shortcuts.anyChanged || browser.prefs.usesSpaces, let combo = KeyCombo(event: event) {
-            if let command = browser.windowTools.shortcuts.customCommand(on: combo) {
+        if browser.shortcuts.anyChanged || browser.prefs.usesSpaces, let combo = KeyCombo(event: event) {
+            if let command = browser.shortcuts.customCommand(on: combo) {
                 if command.section == .spaces, !browser.showsSpaces { return false }
                 if command.section == .profiles, !browser.profileStores.profiles.several { return false }
                 if Command.split.contains(command.id), !browser.prefs.splitView { return false }
@@ -671,14 +671,14 @@ struct WindowKeys {
                 command.run(browser)
                 return true
             }
-            if browser.windowTools.shortcuts.isFreed(combo) { return false }
+            if browser.shortcuts.isFreed(combo) { return false }
         }
 
         // A shortcut an extension registered — ⌥⇧D, ⌃⇧Y — before ours, since
         // none of ours use those. Never one of ours, nor one of the Mac's:
         // those an extension doesn't get (see ShortcutStore.adopt).
         if #available(macOS 15.4, *), !flags.intersection([.command, .option, .control]).isEmpty,
-           KeyCombo(event: event).map({ !browser.windowTools.shortcuts.keepsFromExtensions($0) }) ?? true,
+           KeyCombo(event: event).map({ !browser.shortcuts.keepsFromExtensions($0) }) ?? true,
            browser.extensionOwner.take(event) {
             return true
         }
@@ -741,7 +741,7 @@ struct WindowKeys {
             if pageFirst(event, key: String(number), shifted: false) { return false }
             if number == 0 {
                 browser.resetZoom()
-            } else if browser.windowTools.shortcuts.rules.spacesOnCommand {
+            } else if browser.shortcuts.rules.spacesOnCommand {
                 // The spaces' (above), unless one was taken off: the page's then.
                 return false
             } else {

@@ -1269,7 +1269,7 @@ struct SpaceDot: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(uiMotion.quick, value: space.look)
-        .help("\(browser.space.name) — \(browser.windowTools.shortcuts.rules.spacesOnCommand ? "⌘1–⌘9" : "⌃1–⌃9"), or two fingers \(browser.prefs.sidebar ? "sideways" : "up or down") over the tabs, to switch")
+        .help("\(browser.space.name) — \(browser.shortcuts.rules.spacesOnCommand ? "⌘1–⌘9" : "⌃1–⌃9"), or two fingers \(browser.prefs.sidebar ? "sideways" : "up or down") over the tabs, to switch")
         // The name comes with the space on its way in — as soon as the
         // switch is asked for, or the fingers have pulled it far enough to
         // come — rather than after it has landed (SpaceSwipe.landSoon).
@@ -1811,7 +1811,7 @@ private struct SpaceButton: View {
         // Its name and its key as it stands: ⌃N, ⌘N with ⌘1–⌘9 on spaces,
         // or one of yours. The one you're in says its click opens the menu.
         // Dots have SpaceTip instead: the Mac's didn't come up over them.
-        .shortcutHelp(browser.windowTools.shortcuts, dots ? "" : space.name, spaceShortcut,
+        .shortcutHelp(browser.shortcuts, dots ? "" : space.name, spaceShortcut,
                       suffix: !dots && current ? " — click for the space’s menu" : "")
         .accessibilityLabel(space.name)
         .accessibilityAddTraits(current ? .isSelected : [])
