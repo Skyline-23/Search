@@ -20,13 +20,9 @@ import XCTest
     }
 
     func testSpotifySeeking() async throws {
-        var seeks: [Double] = []
-        var source = SpotifySource.quiet
-        source.running = { 42 }
-        source.permission = { _, _ in .allowed }
-        source.query = { .playing(SpotifyTrack(title: "Track", artist: "Artist")) }
-        source.timeline = { MediaTimeline(15, 180) }
-        source.seek = { seeks.append($0) }
+        let source = FakeSpotify()
+        source.reply = .playing(SpotifyTrack(title: "Track", artist: "Artist"))
+        source.timing = MediaTimeline(15, 180)
         let player = SpotifyPlayer(source: source, sessions: nil)
         player.seekFromRow(1)
         await player.refresh()
@@ -38,7 +34,7 @@ import XCTest
         player.seekFromRow(.nan)
         player.close()
         player.seekFromRow(80)
-        XCTAssertEqual(seeks, [120, 21])
+        XCTAssertEqual(source.seeks, [120, 21])
     }
 
     func testWebMediaControls() async throws {

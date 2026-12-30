@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import SwiftUI
 
 // The Spotify app on this Mac, at the foot of the sidebar beside the tabs
@@ -72,185 +71,29 @@ enum SpotifyPermissionReply: Equatable {
 /// Everything the player asks of the Mac. The live one talks to Spotify's
 /// own scripting dictionary; tests hand in their own answers so they never
 /// open Spotify, prompt for Automation or wait on a timer.
-@MainActor
-struct SpotifySource {
-    /// The running Spotify app's process, nil when it isn't open. Checked
-    /// before any Apple event, since asking a script by bundle id would
-    /// launch the app.
-    var running: () -> pid_t?
-    /// Whether Search may control Spotify; ask brings up macOS's question
-    /// when it hasn't been answered yet.
-    var permission: (pid_t, Bool) async -> SpotifyPermissionReply
-    var query: () async -> SpotifyReply
-    /// Sent without waiting: the next look picks up whether it worked.
-    var send: (SpotifyCommand) -> Void
-    var activate: () -> Void
-    /// False for the shared player in a test run: it never starts a timer.
-    var polls = true
-    var timeline: () async -> MediaTimeline? = { nil }
-    var seek: (Double) -> Void = { _ in }
-
-    static let quiet = SpotifySource(
-        running: { nil },
-        permission: { _, _ in .notRunning },
-        query: { .notRunning },
-        send: { _ in },
-        activate: {},
-        polls: false
-    )
+protocol SpotifySource: Sendable {
+    /// Check for a running process first. Sending an event by bundle ID
+    /// could otherwise launch the app.
+    @MainActor var runningPID: pid_t? { get }
+    @MainActor var polls: Bool { get }
+    func permission(pid: pid_t, ask: Bool) async -> SpotifyPermissionReply
+    func query() async -> SpotifyReply
+    func timeline() async -> MediaTimeline?
+    @MainActor func send(_ command: SpotifyCommand)
+    @MainActor func activate()
+    @MainActor func seek(_ seconds: Double)
 }
 
-/// The Apple events themselves, on one background queue so a slow or
-/// unanswered Spotify never holds the window and only one ask is in flight.
-final class SpotifyBridge: Sendable {
-    static let bundleID = "com.spotify.client"
-
-    private let queue = DispatchQueue(label: "com.officecommun.search.spotify", qos: .utility)
-
-    @MainActor
-    static var running: NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .first { !$0.isTerminated }
-    }
-
-    func permission(pid: pid_t, ask: Bool) async -> SpotifyPermissionReply {
-        await withCheckedContinuation { continuation in
-            queue.async {
-                // The address has to name a running app, which SpotifyBridge.running
-                // checked on the main thread before this was asked.
-                let target = NSAppleEventDescriptor(processIdentifier: pid)
-                guard let address = target.aeDesc else {
-                    continuation.resume(returning: .failed)
-                    return
-                }
-                let status = AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, ask)
-                let reply: SpotifyPermissionReply
-                switch status {
-                case noErr: reply = .allowed
-                case OSStatus(errAEEventNotPermitted): reply = .denied
-                case OSStatus(errAEEventWouldRequireUserConsent): reply = .undetermined
-                case OSStatus(procNotFound): reply = .notRunning
-                default: reply = .failed
-                }
-                continuation.resume(returning: reply)
-            }
-        }
-    }
-
-    func query() async -> SpotifyReply {
-        await withCheckedContinuation { continuation in
-            queue.async {
-                let (text, error) = Self.run(Self.queryScript)
-                if let error {
-                    continuation.resume(returning: Self.reply(for: error))
-                    return
-                }
-                // character id 31 separates the fields, leaving commas and
-                // anything else in a song's name as it is.
-                let parts = (text ?? "").components(separatedBy: "\u{1f}")
-                switch parts.first {
-                case "playing":
-                    guard parts.count >= 3, !parts[1].isEmpty else {
-                        continuation.resume(returning: .failed)
-                        return
-                    }
-                    let artwork = parts.count > 3 && !parts[3].isEmpty ? parts[3] : nil
-                    continuation.resume(returning: .playing(SpotifyTrack(title: parts[1], artist: parts[2], artworkURL: artwork)))
-                case "paused":
-                    continuation.resume(returning: .paused)
-                case "stopped":
-                    continuation.resume(returning: .stopped)
-                default:
-                    continuation.resume(returning: .failed)
-                }
-            }
-        }
-    }
-
-    func send(_ command: SpotifyCommand) {
-        queue.async {
-            _ = Self.run(Self.script(command))
-        }
-    }
-
-    private static func reply(for error: Int) -> SpotifyReply {
-        switch error {
-        case errAEEventNotPermitted: return .denied
-        case procNotFound: return .notRunning
-        default: return .failed
-        }
-    }
-
-    /// Returns the script's text, or its AppleScript error number.
-    private static func run(_ source: String) -> (String?, Int?) {
-        guard let script = NSAppleScript(source: source) else { return (nil, nil) }
-        var info: NSDictionary?
-        let result = script.executeAndReturnError(&info)
-        if let info {
-            return (nil, (info[NSAppleScript.errorNumber] as? NSNumber)?.intValue)
-        }
-        return (result.stringValue, nil)
-    }
-
-    // Read timing only while the card is open. AppleScript rounds position to
-    // milliseconds so locale decimal separators never affect parsing.
-    static let timingScript = """
-    with timeout of 2 seconds
-      tell application id "com.spotify.client"
-        set elapsedMS to round (player position * 1000)
-        return (elapsedMS as text) & "|" & ((duration of current track) as text)
-      end tell
-    end timeout
-    """
-
-    static func timing(_ text: String) -> MediaTimeline? {
-        let fields = text.split(separator: "|")
-        guard fields.count == 2, let ms = Double(fields[0]), let duration = Double(fields[1]) else { return nil }
-        return MediaTimeline(ms / 1000, duration / 1000)
-    }
-
-    func timeline() async -> MediaTimeline? {
-        await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: Self.run(Self.timingScript).0.flatMap(Self.timing)) }
-        }
-    }
-
-    static func seekScript(_ seconds: Double) -> String {
-        """
-        with timeout of 2 seconds
-          tell application id "com.spotify.client" to set player position to (\(Int(seconds * 1000)) / 1000)
-        end timeout
-        """
-    }
-
-    func seek(_ seconds: Double) { queue.async { _ = Self.run(Self.seekScript(seconds)) } }
-
-    static let queryScript = """
-    with timeout of 5 seconds
-      tell application id "com.spotify.client"
-        if player state is playing then
-          set t to current track
-          set art to ""
-          try
-            set art to (artwork url of t) as text
-          end try
-          return "playing" & (character id 31) & (name of t) & (character id 31) & (artist of t) & (character id 31) & art
-        else if player state is paused then
-          return "paused"
-        else
-          return "stopped"
-        end if
-      end tell
-    end timeout
-    """
-
-    static func script(_ command: SpotifyCommand) -> String {
-        """
-        with timeout of 2 seconds
-          tell application id "com.spotify.client" to \(command.rawValue)
-        end timeout
-        """
-    }
+/// Hidden and test windows must never prompt, poll or send Apple events.
+struct QuietSpotify: SpotifySource {
+    let polls = false
+    var runningPID: pid_t? { nil }
+    func permission(pid: pid_t, ask: Bool) async -> SpotifyPermissionReply { .notRunning }
+    func query() async -> SpotifyReply { .notRunning }
+    func timeline() async -> MediaTimeline? { nil }
+    func send(_ command: SpotifyCommand) {}
+    func activate() {}
+    func seek(_ seconds: Double) {}
 }
 
 /// The Spotify app's playing song and what the sidebar's row is for. Shared
@@ -258,6 +101,7 @@ final class SpotifyBridge: Sendable {
 /// the sidebar has room for titles and the setting is on (see Player.swift).
 @MainActor
 final class SpotifyPlayer: ObservableObject {
+    nonisolated static let bundleID = "com.spotify.client"
     nonisolated static let settingKey = "sidebar.spotify"
     /// How often the open app is asked what it plays.
     static let interval: Duration = .milliseconds(1500)
@@ -284,7 +128,7 @@ final class SpotifyPlayer: ObservableObject {
     /// Closed while this song plays: hidden until another song starts.
     @Published private var hiddenTrack: SpotifyTrack?
 
-    private let source: SpotifySource
+    private let source: any SpotifySource
     private var task: Task<Void, Never>?
     private var nudge: Task<Void, Never>?
     private var enabled = false
@@ -297,11 +141,11 @@ final class SpotifyPlayer: ObservableObject {
 
     private let applications: (any ApplicationLookup & FileIcons)?
     private(set) lazy var icon: NSImage? = {
-        guard let applications, let app = applications.application(id: SpotifyBridge.bundleID) else { return nil }
+        guard let applications, let app = applications.application(id: Self.bundleID) else { return nil }
         return applications.icon(for: app)
     }()
 
-    init(source: SpotifySource, sessions: ProxySessions?, applications: (any ApplicationLookup & FileIcons)? = nil) {
+    init(source: any SpotifySource, sessions: ProxySessions?, applications: (any ApplicationLookup & FileIcons)? = nil) {
         self.applications = applications
         self.sessions = sessions
         self.source = source
@@ -363,7 +207,7 @@ final class SpotifyPlayer: ObservableObject {
     /// Search control it, and what it plays. Called by the timer, and by
     /// the tests directly.
     func refresh() async {
-        guard let pid = source.running() else {
+        guard let pid = source.runningPID else {
             if Task.isCancelled { return }
             apply(.notRunning)
             return
@@ -371,7 +215,7 @@ final class SpotifyPlayer: ObservableObject {
         if permission == .denied {
             // Checked without asking again, in case it was allowed in
             // System Settings › Privacy & Security › Automation since.
-            let status = await source.permission(pid, false)
+            let status = await source.permission(pid: pid, ask: false)
             if Task.isCancelled { return }
             switch status {
             case .allowed: setPermission(.allowed)
@@ -381,7 +225,7 @@ final class SpotifyPlayer: ObservableObject {
             }
         }
         if permission == .unknown {
-            let status = await source.permission(pid, true)
+            let status = await source.permission(pid: pid, ask: true)
             if Task.isCancelled { return }
             switch status {
             case .allowed: setPermission(.allowed)
@@ -463,13 +307,13 @@ final class SpotifyPlayer: ObservableObject {
     }
 
     func timingFromRow() async -> MediaTimeline? {
-        guard showsRow, permission == .allowed, source.running() != nil else { return nil }
+        guard showsRow, permission == .allowed, source.runningPID != nil else { return nil }
         return await source.timeline()
     }
 
     func seekFromRow(_ seconds: Double) {
         guard seconds.isFinite, (0...1e10).contains(seconds), showsRow,
-              permission == .allowed, source.running() != nil else { return }
+              permission == .allowed, source.runningPID != nil else { return }
         source.seek(seconds)
     }
 

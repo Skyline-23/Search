@@ -49,7 +49,7 @@ final class LiveApplication: ApplicationSource {
                                                  temporaryKeys: Store.testing)
     private var addOns: AnyCancellable?
     private(set) lazy var spotify = SpotifyPlayer(
-        source: Store.testing ? .quiet : .application(SpotifyBridge()),
+        source: Store.testing ? QuietSpotify() : SpotifyBridge(),
         sessions: Store.testing ? nil : proxy.sessions, applications: applications)
     private(set) lazy var updater: Updater = {
         let updater = Updater(settings: settings, source: SignedUpdates(sessions: proxy.sessions),
@@ -381,21 +381,4 @@ private final class ApplicationAppleConnections: AppleConnections {
 private struct SubscriptionDownloads: FilterDownloads {
     let sessions: ProxySessions
     func fetch(_ url: URL) async throws -> Data { try await CustomFilters.download(url, sessions: sessions) }
-}
-
-private extension SpotifySource {
-    static func application(_ bridge: SpotifyBridge) -> SpotifySource {
-        SpotifySource(
-            running: { SpotifyBridge.running?.processIdentifier },
-            permission: { pid, ask in await bridge.permission(pid: pid, ask: ask) },
-            query: { await bridge.query() },
-            send: { command in
-                guard SpotifyBridge.running != nil else { return }
-                bridge.send(command)
-            },
-            activate: { SpotifyBridge.running?.activate(options: []) },
-            timeline: { await bridge.timeline() },
-            seek: { bridge.seek($0) }
-        )
-    }
 }

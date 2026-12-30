@@ -2,6 +2,43 @@ import AppKit
 import XCTest
 @testable import Search
 
+@MainActor
+final class FakeSpotify: SpotifySource {
+    var pid: pid_t? = 42
+    var permissionReply: SpotifyPermissionReply = .allowed
+    var reply: SpotifyReply = .stopped
+    var asked: [Bool] = []
+    var queries = 0
+    var sent: [SpotifyCommand] = []
+    var activated = 0
+    var holdNextQuery = false
+    var heldQuery: CheckedContinuation<SpotifyReply, Never>?
+
+    let polls = false
+    var runningPID: pid_t? { pid }
+    var timing: MediaTimeline?
+    var seeks: [Double] = []
+
+    func permission(pid: pid_t, ask: Bool) async -> SpotifyPermissionReply {
+        asked.append(ask)
+        return permissionReply
+    }
+
+    func query() async -> SpotifyReply {
+        queries += 1
+        if holdNextQuery {
+            holdNextQuery = false
+            return await withCheckedContinuation { heldQuery = $0 }
+        }
+        return reply
+    }
+
+    func send(_ command: SpotifyCommand) { sent.append(command) }
+    func activate() { activated += 1 }
+    func timeline() async -> MediaTimeline? { timing }
+    func seek(_ seconds: Double) { seeks.append(seconds) }
+}
+
 /// The Spotify app's song at the foot of the sidebar (Spotify.swift):
 /// which look at Spotify shows the row, its pause and play, and what it
 /// keeps when paused or put away. A stand-in source answers instead of
@@ -16,53 +53,16 @@ final class SpotifyTests: XCTestCase {
     func testAppIconLoadsLazilyPerPlayer() {
         let installed = TestApplicationRoutes()
         let missing = TestApplicationRoutes()
-        let one = SpotifyPlayer(source: .quiet, sessions: nil, applications: installed)
-        let two = SpotifyPlayer(source: .quiet, sessions: nil, applications: missing)
+        let one = SpotifyPlayer(source: QuietSpotify(), sessions: nil, applications: installed)
+        let two = SpotifyPlayer(source: QuietSpotify(), sessions: nil, applications: missing)
         let path = URL(fileURLWithPath: "/Applications/Example.app")
         let art = NSImage(size: NSSize(width: 16, height: 16))
-        installed.installed[SpotifyBridge.bundleID] = path
+        installed.installed[SpotifyPlayer.bundleID] = path
         installed.icons[path] = art
         XCTAssertTrue(one.icon === art)
         XCTAssertNil(two.icon)
         installed.icons.removeAll()
         XCTAssertTrue(one.icon === art)
-    }
-
-    @MainActor
-    private final class FakeSpotify {
-        var pid: pid_t? = 42
-        var permissionReply: SpotifyPermissionReply = .allowed
-        var reply: SpotifyReply = .stopped
-        var asked: [Bool] = []
-        var queries = 0
-        var sent: [SpotifyCommand] = []
-        var activated = 0
-        var holdNextQuery = false
-        var heldQuery: CheckedContinuation<SpotifyReply, Never>?
-
-        func source() -> SpotifySource {
-            var source = SpotifySource(
-                running: { [weak self] in self?.pid },
-                permission: { [weak self] _, ask in
-                    guard let self else { return .failed }
-                    self.asked.append(ask)
-                    return self.permissionReply
-                },
-                query: { [weak self] in
-                    guard let self else { return .failed }
-                    self.queries += 1
-                    if self.holdNextQuery {
-                        self.holdNextQuery = false
-                        return await withCheckedContinuation { self.heldQuery = $0 }
-                    }
-                    return self.reply
-                },
-                send: { [weak self] command in self?.sent.append(command) },
-                activate: { [weak self] in self?.activated += 1 }
-            )
-            source.polls = false
-            return source
-        }
     }
 
     func testWindowsShareOnlyTheirOwnPlayerAndTemporarySourcesCannotFetchArtwork() {
@@ -72,15 +72,35 @@ final class SpotifyTests: XCTestCase {
         XCTAssertTrue(a.windows.spotify === b.windows.spotify)
         XCTAssertFalse(a.windows.spotify === other.spotify)
         XCTAssertNil(first.spotify.artwork)
-        let one = SpotifyPlayer(source: .quiet, sessions: first.proxy.sessions)
-        let two = SpotifyPlayer(source: .quiet, sessions: other.proxy.sessions)
+        let one = SpotifyPlayer(source: QuietSpotify(), sessions: first.proxy.sessions)
+        let two = SpotifyPlayer(source: QuietSpotify(), sessions: other.proxy.sessions)
         XCTAssertNotNil(one.artwork)
         XCTAssertFalse(one.artwork === two.artwork)
     }
 
+    func testPlayersKeepTheirOwnPermissionAndTransport() async {
+        let allowed = FakeSpotify()
+        let denied = FakeSpotify()
+        allowed.reply = .playing(SpotifyTrack(title: "Example", artist: "Artist"))
+        denied.permissionReply = .denied
+        let first = SpotifyPlayer(source: allowed, sessions: nil)
+        let other = SpotifyPlayer(source: denied, sessions: nil)
+
+        await first.refresh()
+        await other.refresh()
+        first.pauseFromRow()
+        other.pauseFromRow()
+        XCTAssertEqual(first.permission, .allowed)
+        XCTAssertEqual(other.permission, .denied)
+        XCTAssertEqual(allowed.queries, 1)
+        XCTAssertEqual(denied.queries, 0)
+        XCTAssertEqual(allowed.sent, [.pause])
+        XCTAssertTrue(denied.sent.isEmpty)
+    }
+
     func testPlayingSongShowsTheRowOnlyWithRoom() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         let track = SpotifyTrack(title: "One More Time", artist: "Daft Punk")
         fake.reply = .playing(track)
         await player.refresh()
@@ -121,7 +141,7 @@ final class SpotifyTests: XCTestCase {
 
     func testPauseAndPlayFromTheRow() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
         await player.refresh()
 
@@ -148,7 +168,7 @@ final class SpotifyTests: XCTestCase {
 
     func testAQueryInFlightBeforePauseDoesNotDropThePausedRow() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         let song = SpotifyTrack(title: "Song", artist: "Artist")
         fake.reply = .playing(song)
         await player.refresh()
@@ -177,7 +197,7 @@ final class SpotifyTests: XCTestCase {
 
     func testPreviousNextAndPausePlaySendTheirCommands() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         // Nothing playing out of sight: no transport button sends anything.
         player.previousFromRow()
         player.nextFromRow()
@@ -205,7 +225,7 @@ final class SpotifyTests: XCTestCase {
 
     func testPausedOutsideHidesAndCloseStaysGoneUntilPlayback() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
         await player.refresh()
         XCTAssertTrue(player.showsRow)
@@ -233,7 +253,7 @@ final class SpotifyTests: XCTestCase {
 
     func testCloseWhilePlayingHidesUntilTheNextSong() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         let first = SpotifyTrack(title: "First", artist: "Artist")
         fake.reply = .playing(first)
         await player.refresh()
@@ -256,7 +276,7 @@ final class SpotifyTests: XCTestCase {
 
     func testClosingWhilePlayingSurvivesPauseAndResumeOfTheSameSong() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         let song = SpotifyTrack(title: "Song", artist: "Artist")
         fake.reply = .playing(song)
         await player.refresh()
@@ -271,7 +291,7 @@ final class SpotifyTests: XCTestCase {
 
     func testTrackChangeWhilePlayingUpdatesTheLabel() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
         await player.refresh()
         fake.reply = .playing(SpotifyTrack(title: "Second", artist: "Artist"))
@@ -281,7 +301,7 @@ final class SpotifyTests: XCTestCase {
 
     func testDeniedPermissionSendsNoSpotifyEvents() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.permissionReply = .denied
         await player.refresh()
         XCTAssertEqual(player.permission, .denied)
@@ -300,7 +320,7 @@ final class SpotifyTests: XCTestCase {
 
     func testDeniedBySpotifyHidesTheRow() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
         await player.refresh()
         XCTAssertTrue(player.showsRow)
@@ -313,7 +333,7 @@ final class SpotifyTests: XCTestCase {
 
     func testSpotifyNotRunningHidesTheRowAndNeverLaunchesIt() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
         await player.refresh()
         XCTAssertTrue(player.showsRow)
@@ -331,7 +351,7 @@ final class SpotifyTests: XCTestCase {
 
     func testClickingTheRowBringsSpotifyForward() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
         await player.refresh()
         player.activate()
@@ -340,7 +360,7 @@ final class SpotifyTests: XCTestCase {
 
     func testSlowSpotifyKeepsTheLastRow() async {
         let fake = FakeSpotify()
-        let player = SpotifyPlayer(source: fake.source(), sessions: nil)
+        let player = SpotifyPlayer(source: fake, sessions: nil)
         fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
         await player.refresh()
         fake.reply = .failed

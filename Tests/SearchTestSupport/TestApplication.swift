@@ -138,7 +138,7 @@ extension XCTestCase {
         return AppDependencies(
             desktop: desktop,
             journals: WindowJournals(backups: library.backups, writer: writer),
-            spotify: SpotifyPlayer(source: .quiet, sessions: nil),
+            spotify: SpotifyPlayer(source: QuietSpotify(), sessions: nil),
             updater: Updater(settings: store, source: OfflineUpdates(), opener: nil), preferences: prefs, directory: directory,
             automation: AutomationAccess(
                 agents: AgentAccess(folder: folder.appendingPathComponent("Agent"), vault: MemoryVault()),
