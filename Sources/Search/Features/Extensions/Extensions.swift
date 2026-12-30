@@ -1062,6 +1062,11 @@ final class Extensions: NSObject, ObservableObject {
         loadTickets[id, default: 0] += 1
         notStarted[id] = nil
         guard let context = contexts[id] else { return false }
+        // Release the offscreen page while its extension is still loaded.
+        // WebKit can hold the page until the surrounding event drains.
+        // Unloading first can leave an immediately re-enabled worker
+        // without the extension APIs it needs at startup (#2169).
+        autoreleasepool { offscreen.close(for: scoped(id)) }
         var unloaded = false
         do { try controller.unload(context); unloaded = true } catch {}
         // All paths retire the same endpoint: recovery, reload, disable and
@@ -1081,9 +1086,6 @@ final class Extensions: NSObject, ObservableObject {
             if !port.isDisconnected { port.disconnect() }
         }
         registry?.closePopups(of: id, in: browsers)
-        // What it kept going outside WebKit goes with it: its offscreen
-        // page, and a Mac kept awake on its behalf.
-        offscreen.close(for: scoped(id))
         capture.purge(scoped(id))
         // Its side panel, and what it said about it.
         registry?.pageServices.panels.forget(id, in: browsers)
