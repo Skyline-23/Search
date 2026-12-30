@@ -15,7 +15,7 @@ struct GroupDropTarget: Equatable {
 }
 
 struct GroupDropFrames: PreferenceKey {
-    static var defaultValue: [UUID: GroupDropFrame] = [:]
+    static let defaultValue: [UUID: GroupDropFrame] = [:]
 
     static func reduce(value: inout [UUID: GroupDropFrame], nextValue: () -> [UUID: GroupDropFrame]) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })

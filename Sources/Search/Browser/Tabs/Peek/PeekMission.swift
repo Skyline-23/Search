@@ -46,7 +46,7 @@ private struct PeekMissionMotion {
 
 /// Where the Close All Peeks button sits, for the cards to vanish into it.
 private struct PeekMissionCloseAllFrame: PreferenceKey {
-    static var defaultValue: CGRect = .zero
+    static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
         if next != .zero { value = next }
@@ -418,7 +418,7 @@ struct PeekLayer: View {
         let frontOwner = browser.peekFrom
         let frontIDs = Set(front.map(\.id))
         for stack in stacks where stack.owner.id != frontOwner {
-            for (index, tab) in stack.pages.enumerated() where !frontIDs.contains(tab.id) {
+            for tab in stack.pages where !frontIDs.contains(tab.id) {
                 let order = layout.slots[tab.id]?.order ?? items.count
                 items.append(PeekItem(tab: tab, depth: 0, stackOrder: -1, isTop: false,
                                       isParked: true, order: order))
