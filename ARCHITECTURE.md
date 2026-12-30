@@ -1,10 +1,21 @@
 # Keeping Search responsive with PureDI
 
 > [!IMPORTANT]
-> **Downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
+> **In progress · downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
 > [Why PureDI](#why-puredi) · [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Validation](Benchmarks/2917/validation.md) · [Pilot measurements](#pilot-measurements)
 >
-> The [validation report](Benchmarks/2917/validation.md) compares upstream with the Swift 6 implementation at `e1aa9c98`. The tables on this page describe the earlier pilot.
+> The [Release comparison](Benchmarks/2917/validation.md) covers upstream `92ae8dfb` and the fork at `e1aa9c98`. The [pilot](#pilot-measurements) used an earlier revision.
+
+## What changed in practice?
+
+PureDI lets a caller choose where work runs and how long a dependency lives. Those choices have separate effects.
+
+- **Scheduling.** For one rename among 6,000 bookmarks, the median longest gap between main-actor samples was 125.61 ms with direct calls and 130.54 ms with synchronous injection. Moving preparation to a worker brought the gap down to 3.07 ms. Total time rose to 127.55 ms.
+- **App responsiveness.** With 418 tabs, the median longest main-loop pass during a space switch fell from 164.48 to 149.60 ms with offscreen drawing. Restoring the destination rows still stalled the main loop. Scrolling 118 tabs gave mixed results. These probes do not count dropped frames.
+- **Memory.** After offscreen scrolling and switching, Search used 122.1 → 124.1 MiB at 118 tabs and 152.2 → 151.4 MiB at 418 tabs. Both builds released all 60 closed web processes in the separate heavy-tab test.
+- **[Test isolation](Benchmarks/2917/validation.md#regression-coverage).** Serial execution and the parallel repeat each passed 4,415 cases and skipped 31. Execution time fell by 32.6% on the repeat. One loopback test failed on the first parallel run and also failed intermittently on both revisions in isolation.
+
+**After the benchmark**, [window lifetime tests](Tests/SearchTests/App/WindowScopeTests.swift) cover releasing synthetic hover subscriptions in three tab layouts while a second window stays open. The figures above exclude that fix and later module changes.
 
 ## Why PureDI
 
@@ -94,7 +105,7 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 
 The [application graph](Sources/Search/App/Composition/AppDependencies.swift) groups services for construction. For example, [page loading](Sources/Search/App/Composition/PageLoading.swift) receives the rule lists and sign-in prerequisite. [Window tools](Sources/Search/App/Composition/WindowTools.swift) and [file transfers](Sources/Search/App/Composition/TransferServices.swift) have their own inputs. [Test providers](Tests/SearchTestSupport/TestApplication.swift) supply the same contracts.
 
-Combine carries recurring updates. [OneShotSubscriptions](Sources/Search/App/Composition/OneShotSubscriptions.swift) manages completion and cancellation for individual requests. WebKit delegate methods, plug-in interfaces and some view actions still accept escaping closures. One diagnostic subscription can keep a closed window's model alive in test mode. The [lifetime checks](Benchmarks/2917/validation.md#window-lifetimes) cover that exception.
+Combine carries recurring updates. [OneShotSubscriptions](Sources/Search/App/Composition/OneShotSubscriptions.swift) manages completion and cancellation for individual requests. WebKit delegate methods, plug-in interfaces and some view actions still accept escaping closures. The [lifetime checks](Benchmarks/2917/validation.md#window-lifetimes) show why synthetic hover callbacks must avoid retaining the view that owns the subscription.
 
 ## Current directory layout
 
