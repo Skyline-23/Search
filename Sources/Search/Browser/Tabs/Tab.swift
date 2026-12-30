@@ -108,7 +108,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     if Store.testing { services.liveTabs.add(self) }
                     services.titles.saw(self)
                     if let built {
-                        built.attach(to: services)
+                        built.attach(to: services.surface)
                         followPullRequests()
                     }
                 }
@@ -1373,7 +1373,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // opened in a tab behind (a link's Open in New Tab) fitted a
         // zero-wide view and stayed a thin strip that zoom couldn't bring
         // to a readable size (#2488). An HTML page lays out again anyway.
-        let make = { PageView(services: self.services, frame: NSRect(origin: .zero, size: self.services.lastPageSize),
+        let make = { PageView(surface: self.services.surface, frame: NSRect(origin: .zero, size: self.services.surface.lastPageSize),
                               configuration: self.configuration) }
         let web = if #available(macOS 15.4, *) { Extensions.page(configuration, make) } else { make() }
         web.setPageGlass(pageOnGlass, dusk: dusked)
@@ -1451,7 +1451,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 MainActor.assumeIsolated {
                     self?.title = self?.built?.title ?? ""
                     // Its full-screen window keeps its name (FullScreenTitle.swift).
-                    if let page = self?.built, page.fullscreenState == .inFullscreen { FullScreenTitle.follow(page, in: page.pageServices.windows) }
+                    if let page = self?.built, page.fullscreenState == .inFullscreen { page.surface.followTitle(of: page) }
                 }
             },
             web.observe(\.url, options: [.new]) { [weak self] _, _ in
@@ -1541,17 +1541,17 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                             page.leavesInWindowFullScreenOnEntry = false
                             InWindowFullScreen.leave(page)
                         } else if page.usesInWindowFullScreen {
-                            page.pageServices.presentation.syncSession(page)
+                            page.surface.presentation.syncSession(page)
                         } else {
-                            FullScreenTitle.follow(page, in: page.pageServices.windows)
+                            page.surface.followTitle(of: page)
                         }
                     }
                     // Home behind another tab: its stage puts it away.
                     if state == .notInFullscreen {
                         page.leavesInWindowFullScreenOnEntry = false
-                        page.pageServices.presentation.ended(page)
+                        page.surface.presentation.ended(page)
                         page.superview?.needsLayout = true
-                        if page.usesInWindowFullScreen != page.pageServices.settings.bool(forKey: InWindowFullScreen.key) {
+                        if page.usesInWindowFullScreen != page.surface.prefs.fullScreenInWindow {
                             DispatchQueue.main.async { [weak page] in
                                 if let page { InWindowFullScreen.update(page) }
                             }
@@ -3031,7 +3031,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // A concurrent memory check must only count the remaining pages.
         services.views.remove(web)
         services.turns.remove(web)
-        web.pageServices.presentation.ended(web)
+        web.surface.presentation.ended(web)
         web.inPictureInPicture = false
         if pausedOcclusion {
             pausedOcclusion = false

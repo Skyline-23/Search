@@ -9,8 +9,8 @@ final class InWindowFullScreenTests: XCTestCase {
         _ = NSApplication.shared
         let a = isolatedWindows(), b = isolatedWindows()
         let first = a.pageServices, second = b.pageServices
-        let one = PageView(services: first, frame: .zero, configuration: first.configuration(shy: true))
-        let two = PageView(services: second, frame: .zero, configuration: second.configuration(shy: true))
+        let one = PageView(surface: first.surface, frame: .zero, configuration: first.configuration(shy: true))
+        let two = PageView(surface: second.surface, frame: .zero, configuration: second.configuration(shy: true))
         a.preferences.fullScreenInWindow = true
         XCTAssertNotNil(one.fullScreenClient)
         XCTAssertNil(two.fullScreenClient)

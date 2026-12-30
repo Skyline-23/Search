@@ -12,6 +12,26 @@ final class PageServicesTests: XCTestCase {
 
     override func setUp() { _ = NSApplication.shared }
 
+    func testAnUnattachedSurfaceDoesNotRetainItsWindowGraphOrProfiles() {
+        weak var windows: Browsers?
+        weak var pages: PageServices?
+        weak var directory: ProfileDirectory?
+        let view = autoreleasepool {
+            let owner = Browsers.isolated(application: isolatedApplication())
+            windows = owner
+            pages = owner.pageServices
+            directory = owner.pageServices.directory
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            return PageView(surface: owner.pageServices.surface, frame: .zero, configuration: configuration)
+        }
+        XCTAssertNil(windows)
+        XCTAssertNil(pages)
+        XCTAssertNil(directory)
+        XCTAssertTrue(view.surface.views.contains(view))
+        XCTAssertNil(view.surface.browser(for: nil))
+    }
+
     func testIdenticalScriptSitesReuseOnlyTheirOwnApplicationsObject() {
         let a = isolatedWindows(), b = isolatedWindows()
         func cached(_ owner: Browsers, _ source: String, world: WKContentWorld? = nil) -> WKUserScript {
@@ -163,6 +183,8 @@ final class PageServicesTests: XCTestCase {
         let view = first.web
         b.prepare(first)
         XCTAssertTrue(first.web === view)
+        XCTAssertTrue(view.surface === b.pageServices.surface)
+        XCTAssertFalse(view.surface === two.pageServices.surface)
         XCTAssertTrue(b.pageServices.views.contains(view))
         XCTAssertFalse(two.pageServices.views.contains(view))
         XCTAssertTrue(b.pageServices.turns === a.pageServices.turns)
@@ -257,7 +279,7 @@ final class PageServicesTests: XCTestCase {
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let page = PageView(services: a.pageServices, frame: .zero, configuration: configuration)
+        let page = PageView(surface: a.pageServices.surface, frame: .zero, configuration: configuration)
         XCTAssertTrue(one.prepared)
         XCTAssertFalse(two.prepared)
         withExtendedLifetime(page) {}

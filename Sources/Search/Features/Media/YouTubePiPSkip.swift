@@ -9,7 +9,7 @@ enum YouTubePiPSkip {
 
     @MainActor static func hosts(for page: PageView) -> [String] {
         guard let host = page.url?.host(percentEncoded: false)?.lowercased() else { return [] }
-        let hosts = page.pageServices.loading.shield.sites.youtubeHosts
+        let hosts = page.surface.youtubeHosts
         return hosts.contains(host) ? hosts : []
     }
 
@@ -52,11 +52,11 @@ enum YouTubePiPSkip {
     }
 
     @MainActor static func activate(_ page: PageView, armed mode: Any?) {
-        guard page.window != nil, page.pageServices.prefs.floatYouTubeSkipAd, !hosts(for: page).isEmpty,
+        guard page.window != nil, page.surface.prefs.floatYouTubeSkipAd, !hosts(for: page).isEmpty,
               let mode = mode as? String, mode == "control-option" || mode == "control" else { return }
         let flags: NSEvent.ModifierFlags = mode == "control-option" ? [.control, .option] : .control
         if PageHands.key(page, code: accessKeyCode, characters: accessKey, flags: flags) != nil {
-            page.pageServices.connections.interacted(with: page)
+            page.surface.connections.interacted(with: page)
         }
     }
 

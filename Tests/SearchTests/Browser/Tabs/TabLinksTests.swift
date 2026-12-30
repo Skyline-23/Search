@@ -24,9 +24,9 @@ final class TabLinksTests: WindowTestCase {
     func testTheSwitchReachesNewAndOpenPages() {
         let prefs = testWindows.preferences
         prefs.tabHighlightsLinks = false
-        let open = PageView(services: testWindows.pageServices, frame: .zero, configuration: testWindows.pageServices.configuration())
+        let open = PageView(surface: testWindows.pageServices.surface, frame: .zero, configuration: testWindows.pageServices.configuration())
         let other = isolatedWindows().pageServices
-        let second = PageView(services: other, frame: .zero, configuration: other.configuration())
+        let second = PageView(surface: other.surface, frame: .zero, configuration: other.configuration())
         XCTAssertFalse(open.configuration.preferences.tabFocusesLinks)
 
         prefs.tabHighlightsLinks = true

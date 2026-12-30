@@ -33,16 +33,16 @@ final class PageView: WKWebView, NSTextContent {
         underPageBackgroundColor = clear ? .clear : (dusk ? Dusk.underPage : nil)
     }
 
-    private(set) var pageServices: PageServices
+    private(set) var surface: PageSurface
 
-    func attach(to services: PageServices) {
-        guard services !== pageServices else { return }
-        if usesInWindowFullScreen { pageServices.presentation.ended(self) }
-        pageServices.midi.reset(self)
-        pageServices.turns.remove(self)
-        pageServices.views.remove(self)
+    func attach(to services: PageSurface) {
+        guard services !== surface else { return }
+        if usesInWindowFullScreen { surface.presentation.ended(self) }
+        surface.midi.reset(self)
+        surface.turns.remove(self)
+        surface.views.remove(self)
         glider?.stop()
-        pageServices = services
+        surface = services
         services.views.add(self)
         InWindowFullScreen.update(self)
     }
@@ -110,11 +110,11 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// Before WebKit can load anything into its store (WebsiteNetwork).
-    init(services: PageServices, frame: CGRect, configuration: WKWebViewConfiguration) {
-        pageServices = services
-        services.connections.prepareNetwork()
+    init(surface: PageSurface, frame: CGRect, configuration: WKWebViewConfiguration) {
+        self.surface = surface
+        surface.connections.prepareNetwork()
         super.init(frame: frame, configuration: configuration)
-        services.views.add(self)
+        surface.views.add(self)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -186,7 +186,7 @@ final class PageView: WKWebView, NSTextContent {
             if open {
                 browser.openPeekGrown()
             } else {
-                withAnimation(self.pageServices.prefs.motion.quick) { browser.peekPinch = 0 }
+                withAnimation(self.surface.prefs.motion.quick) { browser.peekPinch = 0 }
             }
         default:
             break
@@ -361,7 +361,7 @@ final class PageView: WKWebView, NSTextContent {
         guard let window else { return nil }
         // A page may still be attached to the old window during a move.
         // Panels without a tab delegate use the window they are hosted in.
-        guard let owner = navigationDelegate as? Browser else { return pageServices.windows?.browser(for: window) }
+        guard let owner = navigationDelegate as? Browser else { return surface.browser(for: window) }
         if owner.window === window { return owner }
         return owner.windows.browser(for: window)
     }
@@ -421,7 +421,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// `load` now, or in its turn while the page is out of sight (LoadTurns).
-    func inTurn(_ load: any PageLoad) { pageServices.turns.start(self, load) }
+    func inTurn(_ load: any PageLoad) { surface.turns.start(self, load) }
 
     /// Only allocate a signal for a page that has participated in a fold.
     private var sizes: PassthroughSubject<Void, Never>?
@@ -449,7 +449,7 @@ final class PageView: WKWebView, NSTextContent {
         sizes?.send(())
         if let window, !PageRoom.contains(window), !seenScaled,
            newSize.width >= 320, newSize.height >= 240 {
-            pageServices.lastPageSize = newSize
+            surface.lastPageSize = newSize
         }
         for view in subviews where view.autoresizingMask.contains([.width, .height]) && view.frame != bounds {
             let off = [view.frame.minX - bounds.minX, view.frame.minY - bounds.minY,
@@ -481,8 +481,8 @@ final class PageView: WKWebView, NSTextContent {
         // In sight now: a load waiting its turn starts (LoadTurns), and so
         // does a try at a site that couldn't be found (DNSRetry).
         if LoadTurns.inSight(self) {
-            pageServices.turns.shown(self)
-            pageServices.retries.shown(self)
+            surface.turns.shown(self)
+            surface.retries.shown(self)
         }
         guard window != nil, surfaceOwner != nil else { return }
         // Not in this very step: the stage puts the view in its window and
@@ -577,7 +577,7 @@ final class PageView: WKWebView, NSTextContent {
     override func keyDown(with event: NSEvent) {
         if let index = handed.firstIndex(where: { PageView.same($0, event) }) {
             handed.remove(at: index)
-            pageServices.input.quieted += 1
+            surface.input.quieted += 1
             return
         }
         handed.append(event)
@@ -586,7 +586,7 @@ final class PageView: WKWebView, NSTextContent {
         let now = event.timestamp
         handed.removeAll { now - $0.timestamp > 2 }
         if handed.count > 32 { handed.removeFirst(handed.count - 32) }
-        let mode: ModernKeys.Mode = pageServices.prefs.singleKeyNavigation
+        let mode: ModernKeys.Mode = surface.prefs.singleKeyNavigation
             ? ModernKeys.browser(for: self).map(ModernKeys.Mode.init) ?? .off : .off
         if mode != navigationMode {
             navigationMode = mode
@@ -658,7 +658,7 @@ final class PageView: WKWebView, NSTextContent {
             self.firstFrame = .shown
             self.emit(.firstFrame)
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = self.pageServices.prefs.motion.seconds(PageView.fadeIn)
+                context.duration = self.surface.prefs.motion.seconds(PageView.fadeIn)
                 self.animator().alphaValue = 1
             }
         }
@@ -817,7 +817,7 @@ final class PageView: WKWebView, NSTextContent {
     /// Precise scrolling and an untouched preference should not allocate
     /// a display clock or a Combine pipeline for each page.
     private func smooth(_ event: NSEvent) -> Bool {
-        if event.hasPreciseScrollingDeltas || !pageServices.prefs.wheelGlides {
+        if event.hasPreciseScrollingDeltas || !surface.prefs.wheelGlides {
             if glider?.active == true { glider?.stop() }
             return false
         }
@@ -826,7 +826,7 @@ final class PageView: WKWebView, NSTextContent {
             glideSteps = glide.events.sink { [weak self] event in self?.glide(event) }
             glider = glide
         }
-        return glider?.take(event, motion: pageServices.prefs.motion) ?? false
+        return glider?.take(event, motion: surface.prefs.motion) ?? false
     }
 
     /// A step of a glided notch, straight to WebKit: it is no swipe.
@@ -837,7 +837,7 @@ final class PageView: WKWebView, NSTextContent {
     override func scrollWheel(with event: NSEvent) {
         stopSmartZoom()
         emit(.touch)
-        if surfaceOwner != nil, let factor = WheelZoom.factor(event.wheel, on: pageServices.prefs.wheelZoom) {
+        if surfaceOwner != nil, let factor = WheelZoom.factor(event.wheel, on: surface.prefs.wheelZoom) {
             emit(.wheelZoom(factor))
             return
         }
@@ -857,7 +857,7 @@ final class PageView: WKWebView, NSTextContent {
         // Arm before handing the event to WebKit so the page's wheel listener
         // is queued ahead of the first sideways-leaning move, never behind it;
         // a gesture that starts up or down still never arms it (listenForSwipe).
-        if event.momentumPhase == [], pageServices.swipe.followsTheMac,
+        if event.momentumPhase == [], surface.swipe.followsTheMac,
            canSwipeBack || canGoForward,
            abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
            event.phase == .began || (event.phase == .changed && !spent && axis == nil && wheelRoute == nil) {
@@ -878,7 +878,7 @@ final class PageView: WKWebView, NSTextContent {
         // mouse wheel, which has no beginning or end to speak of.
         guard event.momentumPhase == [] else { return }
         // And only while the Mac says a swipe may go between pages.
-        guard pageServices.swipe.followsTheMac else { return }
+        guard surface.swipe.followsTheMac else { return }
 
         switch event.phase {
         case .mayBegin, .began:
@@ -1067,7 +1067,7 @@ final class PageView: WKWebView, NSTextContent {
         // Armed only near the furthest the fingers went: drawn back a little
         // from there, it lets go of the page (the lighter tap says so).
         let armed = travel >= PageView.arm && travel > peak - PageView.giveBack
-        if pageServices.swipe.holdsHistory, stops == nil, armed != armedNow {
+        if surface.swipe.holdsHistory, stops == nil, armed != armedNow {
             holding?.cancel()
             holding = nil
             if armed {
@@ -1076,7 +1076,7 @@ final class PageView: WKWebView, NSTextContent {
                 DispatchQueue.main.asyncAfter(deadline: .now() + PageView.hold, execute: hold)
             }
         }
-        if armed != armedNow, stops == nil, pageServices.swipe.taps {
+        if armed != armedNow, stops == nil, surface.swipe.taps {
             // Two different taps: one for reaching it, a lighter one for
             // stepping back from it, so you know without looking that
             // letting go now is safe.
@@ -1108,7 +1108,7 @@ final class PageView: WKWebView, NSTextContent {
         stops = list.map { Stop(title: $0.title ?? "", url: $0.url) }
         picked = back ? list.count - 1 : 0
         climbed = 0
-        if pageServices.swipe.taps { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        if surface.swipe.taps { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         tell()
     }
 
@@ -1134,7 +1134,7 @@ final class PageView: WKWebView, NSTextContent {
         }
         // At either end, the fingers going on further count for nothing.
         climbed = max(-PageView.step, min(PageView.step, climbed))
-        if moved, pageServices.swipe.taps { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        if moved, surface.swipe.taps { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
     }
 
     private var loadingRoute: WheelRoute {

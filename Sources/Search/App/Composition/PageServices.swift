@@ -85,12 +85,14 @@ final class PageServices {
     let directory: ProfileDirectory
     let turns: LoadTurns
     let memory: PageMemory
-    /// The size the last page seen in a window was given, which a tab's new
-    /// page starts at (Tab.build, #2488) until its stage sizes it.
-    var lastPageSize = NSSize(width: 1200, height: 800)
+    private(set) lazy var surface = PageSurface(
+        windows: windows, extensions: extensions, prefs: prefs,
+        menus: PageMenuInputs(prefs: prefs, clipboard: clipboard, inspection: loading.packages),
+        connections: connections, input: input, swipe: swipe, midi: midi, turns: turns, retries: retries,
+        views: views, styles: display.styles, youtubeHosts: loading.shield.sites.youtubeHosts
+    )
 
     let pace = TabPace()
-    private(set) lazy var presentation = InWindowFullScreen()
     let meetPanels = MeetPanels()
     /// A swipe can show another profile without opening either cookie
     /// store. Only tabs drawn for this application share the empty store.

@@ -62,7 +62,7 @@ enum Swipe {
     /// configuration avoids touching the page's styling and prevents the bug.
     /// Top and bottom bounce after all, when asked for in Settings (Prefs.bounces).
     @MainActor static func calm(_ web: PageView) {
-        let bounces = web.pageServices.swipe.bounces
+        let bounces = web.surface.swipe.bounces
         let set = NSSelectorFromString("_setRubberBandingEnabled:")
         guard web.responds(to: set) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, UInt) -> Void

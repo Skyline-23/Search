@@ -84,7 +84,7 @@ final class InWindowFullScreen {
     func beginWindowFullScreen(_ page: PageView) {
         guard page.usesInWindowFullScreen else { return }
         guard page.fullscreenState == .enteringFullscreen || page.fullscreenState == .inFullscreen else { return }
-        guard let window = page.window, let browser = page.pageServices.windows?.browser(for: window),
+        guard let window = page.window, let browser = page.surface.browser(for: window),
               window.isOnActiveSpace else { return }
         observeWindows()
         if let session = sessions.object(forKey: window) {
@@ -176,7 +176,7 @@ final class InWindowFullScreen {
     }
 
     static func update(_ web: PageView, enabled choice: Bool? = nil) {
-        let enabled = choice ?? web.pageServices.prefs.fullScreenInWindow
+        let enabled = choice ?? web.surface.prefs.fullScreenInWindow
         guard web.usesInWindowFullScreen != enabled, web.fullscreenState == .notInFullscreen,
               let api, let page = PageView.pageRef(of: web) else { return }
         if enabled {
@@ -185,12 +185,12 @@ final class InWindowFullScreen {
                 willEnter: { _, listener, info in
                     MainActor.assumeIsolated {
                         InWindowFullScreen.api?.complete(listener, nil)
-                        if let page = InWindowFullScreen.page(from: info) { page.pageServices.presentation.beginWindowFullScreen(page) }
+                        if let page = InWindowFullScreen.page(from: info) { page.surface.presentation.beginWindowFullScreen(page) }
                     }
                 },
                 beganEnter: { _, _, _, info in
                     MainActor.assumeIsolated {
-                        if let page = InWindowFullScreen.page(from: info) { page.pageServices.presentation.syncSession(page) }
+                        if let page = InWindowFullScreen.page(from: info) { page.surface.presentation.syncSession(page) }
                     }
                 }))
             web.fullScreenClient = box

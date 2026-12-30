@@ -8,8 +8,8 @@ final class PageMenuProbeTests: WindowTestCase {
     func testOnlyTheRequestedPageConsumesItsNextMenu() throws {
         _ = NSApplication.shared
         let services = testWindows.pageServices
-        let page = PageView(services: services, frame: .zero, configuration: services.configuration())
-        let other = PageView(services: services, frame: .zero, configuration: services.configuration())
+        let page = PageView(surface: services.surface, frame: .zero, configuration: services.configuration())
+        let other = PageView(surface: services.surface, frame: .zero, configuration: services.configuration())
         let click = try XCTUnwrap(NSEvent.mouseEvent(
             with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1

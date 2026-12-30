@@ -602,7 +602,7 @@ final class FormFieldCorpusTests: WindowTestCase {
         configuration.userContentController.addUserScript(
             WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 900)
-        let web = inline ? PageView(services: testWindows.pageServices, frame: frame, configuration: configuration) : WKWebView(frame: frame, configuration: configuration)
+        let web = inline ? PageView(surface: testWindows.pageServices.surface, frame: frame, configuration: configuration) : WKWebView(frame: frame, configuration: configuration)
         let loaded = Loaded()
         holding += [loaded, quiet, web]
         web.navigationDelegate = loaded

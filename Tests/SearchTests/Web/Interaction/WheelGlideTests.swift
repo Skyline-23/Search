@@ -21,8 +21,8 @@ final class WheelGlideTests: WindowTestCase {
         let b = isolatedWindows().pageServices
         a.prefs.wheelGlides = true
         b.prefs.wheelGlides = false
-        let page = PageView(services: a, frame: .zero, configuration: a.configuration())
-        let other = PageView(services: b, frame: .zero, configuration: b.configuration())
+        let page = PageView(surface: a.surface, frame: .zero, configuration: a.configuration())
+        let other = PageView(surface: b.surface, frame: .zero, configuration: b.configuration())
         let precise = try wheel(precise: true)
         page.scrollWheel(with: precise)
         XCTAssertNil(page.glider)
@@ -35,7 +35,12 @@ final class WheelGlideTests: WindowTestCase {
         XCTAssertFalse(glide.active, "the trackpad takes over immediately (#2821)")
         page.scrollWheel(with: try wheel())
         XCTAssertTrue(glide.active)
-        page.attach(to: b)
+        page.attach(to: b.surface)
+        XCTAssertTrue(page.surface === other.surface)
+        XCTAssertFalse(a.views.contains(page))
+        XCTAssertTrue(b.views.contains(page))
+        XCTAssertTrue(page.surface.midi === b.midi)
+        XCTAssertTrue(page.surface.menus.prefs === b.prefs)
         XCTAssertFalse(glide.active)
         page.scrollWheel(with: try wheel())
         XCTAssertFalse(glide.active)

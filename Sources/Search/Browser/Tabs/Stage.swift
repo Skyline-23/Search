@@ -330,31 +330,6 @@ protocol StageFullScreenHost: AnyObject {
     func endFullScreen(_ web: WKWebView)
 }
 
-extension PageServices: StageFullScreenHost {
-    var keepsWindow: Bool { prefs.keepsWindow }
-
-    /// A closed page no longer owns a placeholder. Check only tabs
-    /// still in this application, including those in another Space.
-    var anyPageAway: Bool {
-        windows?.all.contains {
-            $0.tabs.contains { tab in
-                guard let web = tab.built else { return false }
-                return !web.usesInWindowFullScreen && web.fullscreenState != .notInFullscreen
-            }
-        } ?? false
-    }
-
-    func revealChrome(for web: WKWebView) {
-        windows?.all.lazy.flatMap(\.tabs).first { $0.built === web }?.immersed = false
-    }
-
-    func returnToVideo(_ web: WKWebView) { web.window?.makeKeyAndOrderFront(nil) }
-
-    func endFullScreen(_ web: WKWebView) {
-        web.evaluateInSearch("if (document.fullscreenElement) document.exitFullscreen(); void 0")
-    }
-}
-
 /// The one place a page is allowed to be. Tabs hand their web view over when
 /// they become the live one and get it back untouched when they don't — no
 /// reload, no lost scroll position, no forgotten form.
@@ -701,7 +676,7 @@ final class StageView: NSView {
     }
 
     func show(_ page: NSView?) {
-        if let web = page as? PageView { fullScreenHost = web.pageServices }
+        if let web = page as? PageView { fullScreenHost = web.surface }
         if let page, page === parting {
             parting = nil
             page.alphaValue = 1

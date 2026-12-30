@@ -442,7 +442,7 @@ final class AccountListKeysTests: WindowTestCase {
         let (browser, _, _, window) = page()
         defer { browser.closeAll(); window.close() }
         XCTAssertNil(WindowKeys.accountKeys(press(53, in: window, flags: .command), in: browser))
-        let other = PageView(services: testWindows.pageServices, frame: .zero, configuration: WKWebViewConfiguration())
+        let other = PageView(surface: testWindows.pageServices.surface, frame: .zero, configuration: WKWebViewConfiguration())
         window.contentView?.addSubview(other)
         window.makeFirstResponder(other)
         XCTAssertNil(WindowKeys.accountKeys(press(53, in: window), in: browser))

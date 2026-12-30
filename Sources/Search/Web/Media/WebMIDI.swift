@@ -101,7 +101,7 @@ import WebKit
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping Reply) {
-        guard let web = message.webView as? PageView, web.pageServices.midi === self,
+        guard let web = message.webView as? PageView, web.surface.midi === self,
               offered(shy: !web.configuration.websiteDataStore.isPersistent),
               let origin = Self.origin(message.frameInfo, web),
               let body = message.body as? [String: String], let action = body["action"],

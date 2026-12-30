@@ -37,9 +37,9 @@ enum Stuck {
         // its background page, popup and offscreen documents, none of which
         // are in the page registry: busy there is the extension at work, not a
         // page left behind.
-        if #available(macOS 15.4, *), web.pageServices.extensions.ownsPages(web.configuration.userContentController) { return }
+        if #available(macOS 15.4, *), web.surface.belongsToExtension(web) { return }
         guard let pid = WebProcess.id(of: web), let born = started(pid), let start = cpu(pid) else { return }
-        weak let pages = web.pageServices.views
+        weak let pages = web.surface.views
         weak let gone = web
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             MainActor.assumeIsolated {

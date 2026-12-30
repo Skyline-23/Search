@@ -56,14 +56,14 @@ final class PDFBehindFitTests: WindowTestCase {
         let size = NSSize(width: 1000, height: 700)
         let shown = window(size)
         defer { shown.close() }
-        let page = PageView(services: testWindows.pageServices, frame: NSRect(origin: .zero, size: NSSize(width: 10, height: 10)),
+        let page = PageView(surface: testWindows.pageServices.surface, frame: NSRect(origin: .zero, size: NSSize(width: 10, height: 10)),
                             configuration: WKWebViewConfiguration())
         shown.contentView?.addSubview(page)
         page.frame = NSRect(origin: .zero, size: size)
-        XCTAssertEqual(testWindows.pageServices.lastPageSize, size)
+        XCTAssertEqual(testWindows.pageServices.surface.lastPageSize, size)
         let other = isolatedWindows()
-        XCTAssertEqual(other.pageServices.lastPageSize, NSSize(width: 1200, height: 800))
-        XCTAssertNotEqual(other.pageServices.lastPageSize, size)
+        XCTAssertEqual(other.pageServices.surface.lastPageSize, NSSize(width: 1200, height: 800))
+        XCTAssertNotEqual(other.pageServices.surface.lastPageSize, size)
         page.removeFromSuperview()
 
         let tab = Tab(services: testWindows.pageServices)
@@ -75,7 +75,7 @@ final class PDFBehindFitTests: WindowTestCase {
         let size = NSSize(width: 1000, height: 700)
         let shown = window(size)
         defer { shown.close() }
-        let seed = PageView(services: testWindows.pageServices, frame: .zero, configuration: WKWebViewConfiguration())
+        let seed = PageView(surface: testWindows.pageServices.surface, frame: .zero, configuration: WKWebViewConfiguration())
         shown.contentView?.addSubview(seed)
         seed.frame = NSRect(origin: .zero, size: size)
         seed.removeFromSuperview()

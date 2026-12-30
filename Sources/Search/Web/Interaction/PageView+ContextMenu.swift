@@ -63,7 +63,7 @@ extension PageView {
         // on some sites do nothing, done by this app's own (PictureMenu).
         if let kept = menuState.picture, Date().timeIntervalSince(kept.at) < PictureMenu.fresh {
             menuState.picture = nil
-            let replaced = PictureMenu.shape(menu, picture: kept.url, keep: kept.keep, board: pageServices.clipboard.board, items: { [weak self] in
+            let replaced = PictureMenu.shape(menu, picture: kept.url, keep: kept.keep, board: surface.menus.clipboard.board, items: { [weak self] in
                 self?.surfaceOwner?.pagePictureItems(for: $0) ?? []
             }, retarget: { [weak self] item in
                 guard let self else { return }
@@ -102,7 +102,7 @@ extension PageView {
             // With Split View on, the link beside this page instead, the two
             // as a pair. A copy of WebKit's item, for what WebKit reads off
             // it when the action reaches it.
-            if pageServices.prefs.splitView, let beside = item.copy() as? NSMenuItem {
+            if surface.menus.prefs.splitView, let beside = item.copy() as? NSMenuItem {
                 beside.title = "Open Link in Split View"
                 beside.identifier = NSUserInterfaceItemIdentifier("SearchOpenLinkInSplitView")
                 beside.keyEquivalentModifierMask = []
@@ -127,7 +127,7 @@ extension PageView {
             }
             if let link, Date().timeIntervalSince(link.at) < 1,
                let browsers = OtherBrowsers(link.url, from: PopupGestureRelay.tab(for: self),
-                                            enabled: pageServices.prefs.offersOtherBrowsers) {
+                                            enabled: surface.menus.prefs.offersOtherBrowsers) {
                 menu.insertItem(browsers.linkItem, at: at)
             }
             menuState.openLink = (item.target, item.action)
@@ -162,7 +162,7 @@ extension PageView {
         // if that is there. Not over a link or a picture, whose menus are
         // theirs; a private page can be bookmarked from the Bookmarks menu
         // too, so it is here as well.
-        if pageServices.prefs.bookmarksFromMenu, surfaceOwner != nil,
+        if surface.menus.prefs.bookmarksFromMenu, surfaceOwner != nil,
            let reload = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierReload" }) {
             var at = reload + 1
             if at < menu.items.count, menu.items[at].identifier?.rawValue == "SearchCopyCleanLink" { at += 1 }
@@ -193,7 +193,7 @@ extension PageView {
         // after Copy Link on a link (#2532), when
         // the words selected where the right-click was are an address, or
         // have one in them. Told by the page just before this menu.
-        if pageServices.prefs.goToSelection, surfaceOwner != nil,
+        if surface.menus.prefs.goToSelection, surfaceOwner != nil,
            let kept = menuState.selected, Date().timeIntervalSince(kept.at) < SelectedAddress.fresh,
            let target = SelectedAddress.url(in: kept.text),
            let at = SelectedAddress.place(in: menu.items.map { $0.identifier?.rawValue ?? "" }) {
@@ -247,7 +247,7 @@ extension PageView {
     /// nothing while the switch is off.
     func translateItem() -> NSMenuItem? {
         guard PageTranslator.enabled, let on = surfaceOwner?.pageIsTranslated else { return nil }
-        let language = PageTranslator.targetName(pageServices.prefs.translateTarget)
+        let language = PageTranslator.targetName(surface.menus.prefs.translateTarget)
         let item = NSMenuItem(title: on ? "Show Original" : "Translate Page to \(language)", action: #selector(translatePage(_:)), keyEquivalent: "")
         item.target = self
         return item
@@ -287,9 +287,9 @@ extension PageView {
     """
 
     @objc private func inspectFromPage(_ item: NSMenuItem) {
-        if let point = menuState.inspectPoint, let browser, pageServices.loading.packages.inspect(at: point, in: self, browser: browser) { return }
+        if let point = menuState.inspectPoint, let browser, surface.menus.inspection.inspect(at: point, in: self, browser: browser) { return }
         let target = menuState.inspectItem.target, action = menuState.inspectItem.action
-        menuState.inspection = pageServices.loading.packages.inspectorReady(self).sink { [weak self] in
+        menuState.inspection = surface.menus.inspection.inspectorReady(self).sink { [weak self] in
             guard let self, let action else { return }
             NSApp.sendAction(action, to: target, from: item)
             self.browser?.dressInspector(of: self)
@@ -310,7 +310,7 @@ extension PageView {
 
     @objc private func copyCleanLink(_ item: NSMenuItem) {
         guard let action = menuState.copyLink.action else { return }
-        let board = pageServices.clipboard.board
+        let board = surface.menus.clipboard.board
         let count = board.changeCount
         NSApp.sendAction(action, to: menuState.copyLink.target, from: item)
         CleanLink.rewrite(board, since: count)
@@ -318,7 +318,7 @@ extension PageView {
 
     @objc private func copyCleanPage(_ item: NSMenuItem) {
         guard let url = item.representedObject as? URL else { return }
-        CleanLink.copy(url, to: pageServices.clipboard.board)
+        CleanLink.copy(url, to: surface.menus.clipboard.board)
     }
 
     func keepPicture(_ url: URL?, keep: Bool) {

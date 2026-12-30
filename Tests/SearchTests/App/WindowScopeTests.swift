@@ -159,7 +159,7 @@ final class WindowScopeTests: XCTestCase {
         let a = isolatedWindows(), b = isolatedWindows()
         let first = a.makeWindow(record: WindowRecord())
         let second = a.makeWindow(record: WindowRecord())
-        let page = PageView(services: first.pageServices, frame: .zero,
+        let page = PageView(surface: first.pageServices.surface, frame: .zero,
                             configuration: first.pageServices.configuration(shy: true))
         let input = first.pageServices.input
         XCTAssertTrue(input === second.pageServices.input)

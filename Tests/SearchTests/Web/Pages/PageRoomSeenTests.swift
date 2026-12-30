@@ -58,7 +58,7 @@ final class PageRoomSeenTests: WindowTestCase {
     func testAPageInTheRoomIsSeenAndOutOfItIsNot() async throws {
         _ = NSApplication.shared
         let room = showPageRoom()
-        let page = PageView(services: testWindows.pageServices, frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: WKWebViewConfiguration())
+        let page = PageView(surface: testWindows.pageServices.surface, frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: WKWebViewConfiguration())
         room.contentView?.addSubview(page)
         defer { page.removeFromSuperview() }
         try await Task.sleep(nanoseconds: 1_500_000_000)

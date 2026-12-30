@@ -4,9 +4,8 @@ import WebKit
 /// Resolve the profile before handing a store to a platform adapter.
 /// A private store uses its profile's proxy and cannot receive notifications.
 @MainActor
-protocol PageConnections: NetworkStartup {
+protocol PageConnections: PageInteraction {
     func prepareOnFirstInput()
-    func interacted(with page: WKWebView)
     func proxy(_ store: WKWebsiteDataStore, profile: UUID)
     func notifications(_ store: WKWebsiteDataStore)
     func notifications(_ page: WKWebView)

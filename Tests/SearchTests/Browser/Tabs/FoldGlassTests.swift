@@ -30,9 +30,9 @@ final class FoldGlassTests: WindowTestCase {
         _ = NSApplication.shared
         let browser = testWindows.makeWindow(record: WindowRecord())
         self.browser = browser
-        let page = PageView(services: testWindows.pageServices, frame: NSRect(x: 0, y: 0, width: 640, height: 480),
+        let page = PageView(surface: testWindows.pageServices.surface, frame: NSRect(x: 0, y: 0, width: 640, height: 480),
                             configuration: WKWebViewConfiguration())
-        let other = PageView(services: testWindows.pageServices, frame: page.frame, configuration: WKWebViewConfiguration())
+        let other = PageView(surface: testWindows.pageServices.surface, frame: page.frame, configuration: WKWebViewConfiguration())
         browser.cover([page])
         XCTAssertNotNil(page.pendingFoldCover)
         XCTAssertNil(other.pendingFoldCover)
@@ -48,7 +48,7 @@ final class FoldGlassTests: WindowTestCase {
 
     func testRedrawDeadlineEndsOnceAndDoesNotDeliverAfterCancellation() async throws {
         _ = NSApplication.shared
-        let page = PageView(services: testWindows.pageServices, frame: NSRect(x: 0, y: 0, width: 640, height: 480),
+        let page = PageView(surface: testWindows.pageServices.surface, frame: NSRect(x: 0, y: 0, width: 640, height: 480),
                             configuration: WKWebViewConfiguration())
         var delivered = 0
         let first = Browser.drawn([page], within: 0.01).sink { delivered += 1 }

@@ -91,7 +91,7 @@ extension SiteStyles {
         Task { [weak self, weak web, fonts] in
             let ready = await fonts.loaded(for: css)
             guard !ready.isEmpty, let web, let self, self.css(on: site) == css else { return }
-            if let page = web as? PageView, page.pageServices.display.styles !== self { return }
+            if let page = web as? PageView, page.surface.styles !== self { return }
             _ = SiteFonts.put(ready, on: site, in: web)
         }
     }
