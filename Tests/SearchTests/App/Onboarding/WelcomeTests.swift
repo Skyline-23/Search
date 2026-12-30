@@ -75,6 +75,26 @@ final class WelcomeTests: WindowTestCase {
         }
     }
 
+    func testWelcomeCountStaysWithTheLaunch() {
+        _ = NSApplication.shared
+        let other = isolatedWindows()
+        let browser = testWindows.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: 640),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: WelcomePanel(browser: browser, prefs: browser.prefs))
+        XCTAssertEqual(testWindows.welcomeAppearances, 0)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(testWindows.welcomeAppearances, 1)
+        XCTAssertEqual(other.welcomeAppearances, 0)
+        XCTAssertFalse(window.isVisible)
+    }
+
     func testSystemRepliesStayWithTheScreenThatRequestedThem() {
         final class Replies: DefaultApplications {
             let http = PassthroughSubject<Bool, Never>()

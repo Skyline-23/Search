@@ -7327,7 +7327,7 @@ final class Bench {
             // one page (`page`) drawn apart from the window, light or `dark`,
             // at `width` × `height`.
             guard let path = request["path"] as? String else {
-                answer(["welcome": browser.welcoming, "shown": WelcomePanel.shown]); return
+                answer(["welcome": browser.welcoming, "shown": browser.windows.welcomeAppearances]); return
             }
             let width = (request["width"] as? NSNumber)?.doubleValue ?? 900
             let height = (request["height"] as? NSNumber)?.doubleValue ?? 640
@@ -7345,7 +7345,7 @@ final class Bench {
                 host.cacheDisplay(in: host.bounds, to: picture)
                 do {
                     try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                    answer(["saved": path, "size": [Int(host.bounds.width), Int(host.bounds.height)], "shown": WelcomePanel.shown])
+                    answer(["saved": path, "size": [Int(host.bounds.width), Int(host.bounds.height)], "shown": browser.windows.welcomeAppearances])
                 } catch { answer(["error": error.localizedDescription]) }
             }
 

@@ -63,11 +63,6 @@ struct WelcomePanel: View {
     /// The tips past the first few, folded until asked for.
     @State private var moreTips = false
 
-    /// How many welcomes have been shown since launch, for a probe: none
-    /// once it has been seen, since the panel, and everything here, is only
-    /// made while it is up (App.swift's panels).
-    nonisolated(unsafe) static var shown = 0
-
     init(browser: Browser, prefs: Preferences, startPage: Int = 0,
          optInStart: OptInForm.Phase = .idle, optInEmail: String = "") {
         self.browser = browser
@@ -119,7 +114,7 @@ struct WelcomePanel: View {
         .onAppear {
             guard !began else { return }
             began = true
-            Self.shown += 1
+            browser.windows.welcomeAppearances += 1
             page = min(startPage, pages - 1)
         }
     }

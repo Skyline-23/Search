@@ -405,6 +405,9 @@ final class Browsers {
     let incomingLinks = IncomingLinks()
     let linkActivation = LinkActivation()
     let linkProbe = LinkProbe()
+    /// The probe counts a welcome once when mounted, across windows
+    /// of this launch. Reading the count must never construct the panel.
+    var welcomeAppearances = 0
     private(set) lazy var mail = Mail(options: preferences, probe: linkProbe)
     private(set) lazy var stayBehind = StayBehind(windows: self)
     /// One monitor while any History list is mounted. Each list only
