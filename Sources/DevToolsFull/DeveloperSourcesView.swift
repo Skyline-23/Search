@@ -474,20 +474,17 @@ struct DeveloperSourcePane: View {
             for id in ids { debugger.removeBreakpoint(id) }
             session.updateBreakpoints()
         }
-        actions.breakpointEditor = { line, kind, done in
+        actions.breakpointEditor = { line, kind in
             // The one on the line, or a new one where a click would set it.
             let existing = breakpointsAt(line).first
             let target = document.breakpointTarget(line: line)
             let original = existing?.line ?? target.line
-            let editor = DeveloperBreakpointEditor(
+            return DeveloperBreakpointEditor(
                 debugger: debugger, url: url, line: original,
                 column: existing != nil ? existing?.column : target.column,
                 kind: existing.map { $0.kind == .regular ? kind : $0.kind } ?? kind,
                 expression: existing?.expression ?? "",
-                snippet: document.originalLine(original), done: done)
-            let controller = NSHostingController(rootView: editor)
-            controller.sizingOptions = .preferredContentSize
-            return controller
+                snippet: document.originalLine(original))
         }
         actions.paused = debugger.pause != nil
         actions.clearLineProfile = { session.clearLineProfile() }
@@ -788,10 +785,8 @@ final class SourceEditorActions {
     var breakpointsAt: (Int) -> [DeveloperDebugger.Breakpoint] = { _ in [] }
     var setBreakpointsEnabled: ([DeveloperDebugger.Breakpoint.ID], Bool) -> Void = { _, _ in }
     var removeBreakpoints: ([DeveloperDebugger.Breakpoint.ID]) -> Void = { _ in }
-    /// Chrome's inline breakpoint editor for a shown line, preset to a kind;
-    /// it calls back when closed.
-    var breakpointEditor: ((_ line: Int, _ kind: DeveloperDebugger.Breakpoint.Kind,
-                            _ done: @escaping () -> Void) -> NSViewController?)?
+    /// Chrome's inline breakpoint editor for a shown line, preset to a kind.
+    var breakpointEditor: ((_ line: Int, _ kind: DeveloperDebugger.Breakpoint.Kind) -> DeveloperBreakpointEditor?)?
     /// Whether the debugger is paused, for Continue to here.
     var paused = false
     var continueToHere: (Int) -> Void = { _ in }
@@ -1825,10 +1820,14 @@ final class SourceTextView: NSTextView {
     func editBreakpoint(line: Int, kind: DeveloperDebugger.Breakpoint.Kind) {
         breakpointPopover?.close()
         let popover = NSPopover()
-        guard let controller = actions?.breakpointEditor?(line, kind, { [weak popover] in popover?.close() }) else {
+        guard let editor = actions?.breakpointEditor?(line, kind) else {
             askCondition(line: line, log: kind == .logpoint)
             return
         }
+        let controller = NSHostingController(rootView: editor.onReceive(editor.closed) { [weak popover] in
+            popover?.close()
+        })
+        controller.sizingOptions = .preferredContentSize
         popover.contentViewController = controller
         popover.behavior = .transient
         popover.animates = false

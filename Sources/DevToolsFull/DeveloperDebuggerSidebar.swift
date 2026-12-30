@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The right-hand sidebar of Chrome's Sources panel: Watch, Breakpoints,
@@ -315,9 +316,12 @@ struct DeveloperDebuggerSidebar: View {
         .help(item.hover ?? item.url)
         .popover(isPresented: Binding(get: { editingBreakpoint == item.id },
                                       set: { if !$0 { editingBreakpoint = nil } }), arrowEdge: .leading) {
-            DeveloperBreakpointEditor(debugger: debugger, url: item.url, line: item.line, column: item.column,
+            let editor = DeveloperBreakpointEditor(debugger: debugger, url: item.url, line: item.line, column: item.column,
                                       kind: item.kind == .regular ? .conditional : item.kind,
-                                      expression: item.expression) { editingBreakpoint = nil }
+                                      expression: item.expression)
+            editor.onReceive(editor.closed) {
+                if editingBreakpoint == item.id { editingBreakpoint = nil }
+            }
         }
         .contextMenu {
             Button(item.kind == .logpoint ? "Edit logpoint" : "Edit condition") { editingBreakpoint = item.id }
@@ -880,10 +884,11 @@ struct DeveloperBreakpointEditor: View {
     @State var kind: DeveloperDebugger.Breakpoint.Kind
     @State var expression: String
     var snippet: String?
-    let done: () -> Void
+    private let dismissal = PassthroughSubject<Void, Never>()
+    var closed: AnyPublisher<Void, Never> { dismissal.prefix(1).eraseToAnyPublisher() }
 
     init(debugger: DeveloperDebugger, url: String, line: Int, column: Int? = nil, kind: DeveloperDebugger.Breakpoint.Kind,
-         expression: String = "", snippet: String? = nil, done: @escaping () -> Void) {
+         expression: String = "", snippet: String? = nil) {
         self.debugger = debugger
         self.url = url
         self.line = line
@@ -891,7 +896,6 @@ struct DeveloperBreakpointEditor: View {
         _kind = State(initialValue: kind)
         _expression = State(initialValue: expression)
         self.snippet = snippet
-        self.done = done
     }
 
     var body: some View {
@@ -909,7 +913,7 @@ struct DeveloperBreakpointEditor: View {
                 Spacer(minLength: 0)
                 DeveloperPanelIcon(symbol: "xmark", title: "Close edit dialog and save changes", size: 18, action: save)
             }
-            DeveloperFocusedField(text: $expression, placeholder: kind.placeholder, commit: save, cancel: done)
+            DeveloperFocusedField(text: $expression, placeholder: kind.placeholder, commit: save, cancel: { dismissal.send() })
                 .font(DeveloperToolsStyle.code)
                 .developerToolsField()
         }
@@ -919,7 +923,7 @@ struct DeveloperBreakpointEditor: View {
 
     private func save() {
         debugger.setBreakpoint(url: url, line: line, column: column, kind: kind, expression: expression, snippet: snippet)
-        done()
+        dismissal.send()
     }
 }
 
