@@ -13,7 +13,6 @@ screen that goes faster lets both go faster.
 """
 import json
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -24,7 +23,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("ext-page-rate")
 work = Path(tempfile.mkdtemp(prefix="search-ext-page-rate-"))
 
 SHADER = """
@@ -90,26 +88,29 @@ def main():
     (folder / "tab.js").write_text(SHADER)
     try:
         for mode in ("never", "always"):
-            sv.setup()
-            subprocess.run(["defaults", "write", sv.SUITE, "pages.120.mode", "-string", mode])
-            sv.launch()
-            sv.cmd({"do": "ext-answer", "answer": "yes"})
-            sv.cmd({"do": "ext-folder", "path": str(folder), "yes": True})
-            for _ in range(60):
-                if any(x["loaded"] for x in sv.cmd({"do": "extensions"})["extensions"]):
-                    break
-                time.sleep(0.25)
-            page, own = rates()
-            t.ok(f"{mode}: the extension's new tab is the one measured", own["url"].endswith("/newtab.html"), own)
-            t.ok(f"{mode}: the web page animates ({page['fps']} fps)", page["fps"] >= 50 and not page["timedOut"], page)
-            t.ok(f"{mode}: the extension's new tab as often ({own['fps']} vs {page['fps']} fps)",
-                 abs(own["fps"] - page["fps"]) <= page["fps"] * 0.1 and not own["timedOut"], own)
-            if mode == "always" and page["screenHz"] > 60:
-                t.ok(f"always, on a {page['screenHz']} Hz screen: past 60 ({own['fps']} fps)", own["fps"] > 75, own)
-            sv.quit()
+            sv.fresh_world("fps")
+            try:
+                sv.launch(arguments=sv.probe_arguments() + ["-pages.120.mode", mode])
+                sv.cmd({"do": "ext-answer", "answer": "yes"})
+                sv.cmd({"do": "ext-folder", "path": str(folder), "yes": True})
+                for _ in range(60):
+                    if any(x["loaded"] for x in sv.cmd({"do": "extensions"})["extensions"]):
+                        break
+                    time.sleep(0.25)
+                page, own = rates()
+                t.ok(f"{mode}: both pages use the requested setting",
+                     page["mode"] == own["mode"] == mode, (page, own))
+                t.ok(f"{mode}: the extension's new tab is the one measured", own["url"].endswith("/newtab.html"), own)
+                t.ok(f"{mode}: the web page animates ({page['fps']} fps)", page["fps"] >= 50 and not page["timedOut"], page)
+                t.ok(f"{mode}: the extension's new tab as often ({own['fps']} vs {page['fps']} fps)",
+                     abs(own["fps"] - page["fps"]) <= page["fps"] * 0.1 and not own["timedOut"], own)
+                if mode == "always" and page["screenHz"] > 60:
+                    t.ok(f"always, on a {page['screenHz']} Hz screen: past 60 ({own['fps']} fps)", own["fps"] > 75, own)
+            finally:
+                sv.finish()
     finally:
-        sv.finish()
         server.shutdown()
+        server.server_close()
         shutil.rmtree(work, ignore_errors=True)
     return t
 
