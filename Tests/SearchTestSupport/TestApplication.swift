@@ -229,24 +229,27 @@ private final class TestPasskeys: PasskeyHandling {
     func sign(in web: WKWebView, with id: Data) { XCTFail("No passkeys in this fixture") }
 }
 
-struct EmptyPasswords: PasswordAccess, PasswordLibrary {
-    func accounts(_ host: String, _ wide: Bool) -> [Kept] { [] }
-    func ask(_ host: String, _ shy: Bool) -> AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
-    func login(_ kept: Kept) -> Login? { nil }
-    func touch(_ kept: Kept) {}
+struct EmptyPasswords: PasswordLibrary {
     func all() -> [Kept] { [] }
     func save(_ login: Login) -> Bool { false }
     func exact(_ host: String) -> [Kept] { [] }
     func touch(_ login: Login) {}
     func forget(_ login: Kept) -> Bool { false }
     func secret(of login: Kept) -> String? { nil }
-    func isNever(_ host: String) -> Bool { false }
-    func exclude(_ hosts: Set<String>) {}
-    func prove(_ reason: String) -> AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
+    @MainActor func isNever(_ host: String) -> Bool { false }
+    @MainActor func exclude(_ hosts: Set<String>) {}
+    @MainActor func prove(_ reason: String) -> AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
     func take(csv: String, control: ImportFile.Control) -> (kept: Int, skipped: Int) { (0, 0) }
     func remembered(in space: HTTPAuthSpace) -> Kept? { nil }
     func credential(for space: HTTPAuthSpace) -> HTTPAuthCredential? { nil }
     func submit(_ credential: HTTPAuthCredential, for space: HTTPAuthSpace, remember: Bool, remembered: String?) -> Bool { false }
+}
+
+extension EmptyPasswords: PasswordAccess {
+    func accounts(_ host: String, _ wide: Bool) -> [Kept] { [] }
+    func ask(_ host: String, _ shy: Bool) -> AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
+    func login(_ kept: Kept) -> Login? { nil }
+    func touch(_ kept: Kept) {}
 }
 
 private struct NoProcessSamples: PageMeasuring {
