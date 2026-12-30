@@ -428,38 +428,7 @@ final class Bench {
         case "imageData":
             call.imageData(in: browser)
         case "page":
-            // bench-mcp's page scripts (PageScripts, shared with coding
-            // agents), run in Search's own world: read the page or outline
-            // it, touch one element of the last read, or check a condition.
-            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
-            house(tab)
-            func int(_ key: String, _ otherwise: Int) -> Int { (request[key] as? NSNumber)?.intValue ?? otherwise }
-            let key = "__benchMCP"
-            let script: String
-            switch request["script"] as? String {
-            case "read":
-                script = PageScripts.read(key: key, snap: int("snap", 1), most: int("most", 300),
-                                          longest: int("longest", 20000), text: request["text"] as? Bool ?? true)
-            case "touch":
-                script = PageScripts.touch(key: key, snap: int("snap", 0), index: int("index", -1),
-                                           how: request["how"] as? String ?? "", text: request["text"] as? String,
-                                           replace: request["replace"] as? Bool ?? true)
-            case "check":
-                script = PageScripts.check(request["condition"] as? [String: Any] ?? [:])
-            case "outline":
-                script = PageScripts.outline(key: key, snap: int("snap", 1),
-                                             options: request["options"] as? [String: Any] ?? [:])
-            default:
-                answer(["error": "page needs a script: read, touch, check or outline"])
-                return
-            }
-            tab.web.evaluateJavaScript(script, in: nil, in: Web.world) { result in
-                switch result {
-                case .success(let value): answer(["value": Bench.plain(value)])
-                case .failure(let error): answer(["error": error.localizedDescription])
-                }
-            }
-
+            handleInspectPage(request, in: browser, channel)
         case "agents":
             call.agents(in: browser)
         case "agent":
@@ -477,54 +446,9 @@ final class Bench {
         case "player":
             call.player(in: browser)
         case "eval":
-            // "little": true, in the newest small window's page.
-            guard let tab = Bench.page(request, in: browser) else { answer(Bench.missing(request)); return }
-            guard let js = request["js"] as? String else { answer(["error": "eval needs js"]); return }
-            house(tab)
-            // Search's own world is where its page scripts live (see Web.world).
-            if request["world"] as? String == "search" {
-                tab.web.evaluateJavaScript(js, in: nil, in: Web.world) { result in
-                    switch result {
-                    case .success(let value): answer(["value": Bench.plain(value)])
-                    case .failure(let error): answer(["error": error.localizedDescription])
-                    }
-                }
-                return
-            }
-            tab.web.evaluateJavaScript(js) { value, error in
-                if let error { answer(["error": error.localizedDescription]); return }
-                answer(["value": Bench.plain(value)])
-            }
-
+            handleEvaluate(request, in: browser, channel)
         case "tap":
-            // A real click on an element, delivered to the view as mouse
-            // events — trusted, as a hand's is — where `click` only runs
-            // element.click() in the page, which a password manager, for one,
-            // is right to ignore. `text=Sign in` picks a button or link by its
-            // words. "little": true, in the newest small window's page. Only
-            // on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "tap only works on a --test run — it would click in your page"]); return }
-            guard let tab = Bench.page(request, in: browser), let selector = request["selector"] as? String else { answer(Bench.missing(request)); return }
-            house(tab)
-            let view = tab.web
-            view.evaluateJavaScript(Bench.locate(selector)) { value, error in
-                guard let point = value as? [Double], point.count == 2, view.window != nil else {
-                    answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"])
-                    return
-                }
-                // Held while clicking: "shift", "cmd", "opt".
-                var held: NSEvent.ModifierFlags = []
-                for name in request["mods"] as? [String] ?? [] {
-                    if name == "shift" { held.insert(.shift) }
-                    if name == "cmd" { held.insert(.command) }
-                    if name == "opt" { held.insert(.option) }
-                }
-                // "button": "middle" clicks with the middle button.
-                let middle = request["button"] as? String == "middle"
-                PageHands.click(view, at: point, held: held, middle: middle)
-                answer(["ok": true, "at": point.map { Int($0) }])
-            }
-
+            handleTap(request, in: browser, channel)
         case "click", "type", "submit":
             guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             guard let selector = request["selector"] as? String else {
@@ -540,22 +464,7 @@ final class Bench {
             }
 
         case "towindow":
-            // A tab to another window, as its menu's Move to Window does: to
-            // the Nth, or a new one. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "towindow only works on a --test run"]); return }
-            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
-            if let at = request["at"] as? [Double], at.count == 2 {
-                // Let go at a point of the screen, as a drag out of the row.
-                let taken = browser.dragOut(tab, at: NSPoint(x: at[0], y: at[1]))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(["taken": taken, "windows": registry.all.count]) }
-                return
-            }
-            let n = request["to"] as? Int
-            let target = n.flatMap { registry.all.indices.contains($0 - 1) ? registry.all[$0 - 1] : nil }
-            if n != nil, target == nil { answer(["error": "no window \(n ?? 0)"]); return }
-            browser.moveToWindow(tab, target)
-            answer(["windows": registry.all.count])
-
+            handleMoveToWindow(request, in: browser, windows: registry, channel)
         case "iphoneask":
             call.phonePrompt(in: browser)
         case "news":
@@ -565,110 +474,17 @@ final class Bench {
         case "alive":
             call.alive(in: browser, windows: registry)
         case "holdpage":
-            // Holds a tab's page view, as a call still waiting on the page
-            // does, so a test can close or sleep the tab and see whether the
-            // page and its process go anyway (#1806). "release": true lets
-            // go of every one held. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "holdpage only works on a --test run"]); return }
-            if request["release"] as? Bool == true {
-                self.heldPages = []
-                answer(["held": 0])
-                return
-            }
-            if request["id"] != nil {
-                guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(["error": "no page to hold"]); return }
-                self.heldPages.append(web)
-            }
-            answer(["held": self.heldPages.count, "closed": self.heldPages.map { Web.closed($0) }])
-
+            handleHoldPage(request, in: browser, channel)
         case "windows":
             call.windows(in: browser, windows: registry)
         case "middle":
-            // The middle button pressed and let go at X Y of a tab's page (its
-            // own points from the top left), handed to its view as AppKit
-            // would: the page sees trusted mousedown, mouseup and auxclick.
-            // Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "middle only works on a --test run"]); return }
-            guard let tab = Bench.find(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double
-            else { answer(Bench.missing(request)); return }
-            house(tab)
-            let web = tab.web
-            let before = browser.tabs.count
-            let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
-            let point = web.convert(inView, to: nil)
-            for type in [NSEvent.EventType.otherMouseDown, .otherMouseUp] {
-                guard let event = NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: web.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
-                    pressure: type == .otherMouseDown ? 1 : 0
-                ) else { continue }
-                // A made event is button 0; the middle is 2, set on its CG form.
-                guard let cg = event.cgEvent else { continue }
-                cg.setIntegerValueField(.mouseEventButtonNumber, value: 2)
-                let middle = NSEvent(cgEvent: cg) ?? event
-                if type == .otherMouseDown { web.otherMouseDown(with: middle) } else { web.otherMouseUp(with: middle) }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                answer(["tabsBefore": before, "tabsAfter": browser.tabs.count])
-            }
-
+            handleMiddleClick(request, in: browser, channel)
         case "columnmenu":
             call.columnMenu(in: browser)
         case "picturemenu":
-            // The right-click menu over a picture, as PageView makes it from
-            // WebKit's (PictureMenu.shape), from a menu of WebKit's that is
-            // only described — "items": its items' identifiers, in order —
-            // never shown. "src": the picture's address, "keep": an
-            // extension's right-click items are about. The titles it ends
-            // with, and whether it became this app's. Test runs only.
-            guard Store.testing else { answer(["error": "picturemenu only works on a --test run"]); return }
-            guard let tab = Bench.page(request, in: browser), let ids = request["items"] as? [String] else { answer(Bench.missing(request)); return }
-            house(tab)
-            let menu = NSMenu()
-            for id in ids {
-                let item = NSMenuItem(title: id.replacingOccurrences(of: "WKMenuItemIdentifier", with: ""), action: nil, keyEquivalent: "")
-                item.identifier = NSUserInterfaceItemIdentifier(id)
-                menu.addItem(item)
-            }
-            let url = (request["src"] as? String).flatMap(URL.init(string:))
-            let web = tab.web
-            let replaced = PictureMenu.shape(menu, picture: url, keep: request["keep"] as? Bool == true,
-                                             board: tab.services.clipboard.board, items: { web.surfaceOwner?.pagePictureItems(for: $0) ?? [] }, retarget: { $0.representedObject = url })
-            answer(["replaced": replaced, "titles": menu.items.filter { !$0.isSeparatorItem }.map(\.title),
-                    "retargeted": menu.items.filter { $0.representedObject != nil }.map(\.title)])
-
+            handlePictureMenu(request, in: browser, channel)
         case "linkmenu":
-            // A right-click at X Y of a tab's page (its own points from the
-            // top left), and the item named "pick" chosen from the menu that
-            // comes up; "little": true, in the newest small window's page.
-            // Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "linkmenu only works on a --test run"]); return }
-            guard let tab = Bench.page(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double,
-                  let pick = request["pick"] as? String
-            else { answer(Bench.missing(request)); return }
-            house(tab)
-            let web = tab.web
-            let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
-            let point = web.convert(inView, to: nil)
-            let probe = PageMenuProbe(choice: pick)
-            web.menuState.probe = probe
-            for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
-                guard let event = NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: web.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
-                    pressure: type == .rightMouseDown ? 1 : 0
-                ) else { continue }
-                if type == .rightMouseDown { web.rightMouseDown(with: event) } else { web.rightMouseUp(with: event) }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                answer([
-                    "tabs": browser.tabs.map { Bench.short($0) },
-                    "urls": browser.tabs.map { $0.address?.absoluteString ?? "" },
-                    "active": browser.activeID.flatMap { id in browser.tabs.first { $0.id == id } }.map { Bench.short($0) } ?? "",
-                    "menu": probe.titles,
-                ])
-            }
-
+            handleLinkMenu(request, in: browser, channel)
         case "shot":
             guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             house(tab)
@@ -678,156 +494,17 @@ final class Bench {
             shoot(tab, to: URL(fileURLWithPath: path), width: width, channel)
 
         case "snap":
-            // Capture… (Snap.swift). start, stop and state work the layer as
-            // the menu does; area X Y W H, element X Y and page choose as a
-            // drag, a click or Whole Page would, the picture going to `path`
-            // and to a pasteboard of the bench's own, never the Mac's.
-            guard Store.testing, let probe = browser.capture.probe else {
-                answer(["error": "snap only works on a --test run"])
-                return
-            }
-            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
-            let mode = request["mode"] as? String ?? "state"
-            func number(_ key: String) -> Double { (request[key] as? NSNumber)?.doubleValue ?? 0 }
-            switch mode {
-            case "start", "stop", "state":
-                if mode == "start" {
-                    probe.last = nil
-                    probe.board.clearContents()
-                }
-                if mode == "start", !browser.snapping { browser.toggleSnap() }
-                if mode == "stop" { browser.stopSnapping() }
-                // "taken": what the layer itself last took, from a press
-                // handed to the page (split mouse … to view), and the PNG
-                // on the bench's own pasteboard, never the Mac's.
-                var taken = probe.last?.outcome.report ?? [:]
-                taken["kind"] = probe.last?.kind.rawValue
-                let copied = probe.board.data(forType: .png).flatMap(NSBitmapImageRep.init(data:))
-                let reading = tab.web.evaluation("!!(window.__officeCapture && window.__officeCapture.live())")
-                channel.keep(reading.sink { live in
-                    answer(["snapping": browser.snapping, "live": (live as? Bool) ?? false,
-                            "on": browser.prefs.capturesPages, "taken": taken,
-                            "copied": copied.map { [$0.pixelsWide, $0.pixelsHigh] } ?? []])
-                })
-            case "area", "element", "page":
-                house(tab)
-                let path = (request["path"] as? String)
-                    ?? NSTemporaryDirectory() + "search-bench-snap-\(Bench.short(tab)).png"
-                let choose = mode == "area" ? "window.__officeCapture.area(x, y, w, h);"
-                    : mode == "element" ? "window.__officeCapture.element(x, y);" : "window.__officeCapture.page();"
-                let request = tab.web.callResult(SnapGeometry.script + "\nreturn await new Promise(function (answer) { window.__officeCapture.on(answer); \(choose) });",
-                                                 arguments: ["x": number("x"), "y": number("y"), "w": number("w"), "h": number("h")])
-                channel.keep(request.sink { value in
-                    guard let choice = SnapGeometry.Choice(value) else { answer(["error": "nothing chosen"]); return }
-                    let task = Task {
-                        let outcome = await browser.snap(choice, in: tab, to: URL(fileURLWithPath: path))
-                        answer(outcome.report)
-                    }
-                    channel.keep(AnyCancellable { task.cancel() })
-                })
-            default:
-                answer(["error": "snap start|stop|state|area|element|page"])
-            }
-
+            handleSnapshot(request, in: browser, channel)
         case "probe":
             call.probe(in: browser)
         case "press":
             call.press(in: browser, windows: registry)
         case "key":
-            // Keys pressed on a tab, as real key events handed to its view —
-            // for what the page does with them, and what comes back unused.
-            // Only on a SEARCH_PROBE run: it types into a page.
-            guard Store.testing else { answer(["error": "key only works on a --test run — it would type into your page"]); return }
-            guard let tab = Bench.find(request, in: browser), let text = request["text"] as? String else { answer(Bench.missing(request)); return }
-            house(tab)
-            let view = tab.web
-            // As a click on the page leaves them (PageView.takeFocusAsIfClicked).
-            view.takeFocusAsIfClicked()
-            let before = browser.pageServices.input.quieted
-            // What WebKit sends back through the app because the page didn't
-            // use it: a key press seen here again after it was handed over.
-            var pressed: [NSEvent] = []
-            var resent = 0
-            let watch = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                if pressed.contains(where: { PageView.same($0, event) }) { resent += 1 }
-                return event
-            }
-            // "code": one key by its code (51 is ⌫), with "mods" held:
-            // shift, option, command, control.
-            if let code = request["code"] as? Int {
-                var flags: NSEvent.ModifierFlags = []
-                for name in request["mods"] as? [String] ?? [] {
-                    switch name {
-                    case "shift": flags.insert(.shift)
-                    case "option": flags.insert(.option)
-                    case "command": flags.insert(.command)
-                    case "control": flags.insert(.control)
-                    default: break
-                    }
-                }
-                _ = PageHands.key(view, code: UInt16(code), characters: text, flags: flags) { pressed.append($0) }
-            } else {
-                PageHands.type(text, into: view) { pressed.append($0) }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                if let watch { NSEvent.removeMonitor(watch) }
-                answer(["typed": text, "sentBackUnused": resent, "quieted": browser.pageServices.input.quieted - before])
-            }
-
+            handleKey(request, in: browser, channel)
         case "resize":
             call.resize(in: browser)
         case "hoversweep":
-            // The pointer taken down the column's rows and back, one row a
-            // frame, for what each crossing costs: how many rows were built
-            // again, and how long each pass of the main run loop took
-            // meanwhile, from waking to going back to sleep (the event,
-            // SwiftUI's update, layout, Core Animation's commit). A hidden
-            // probe's window gets no pointer, so each step calls the rows'
-            // own hover answers, the one left and then the one entered, as
-            // AppKit hands them over in one pass. Test runs only.
-            guard Store.testing else { answer(["error": "hoversweep is for test runs"]); return }
-            guard let window = browser.window ?? browser.windows.frontWindow, browser.prefs.sidebar else {
-                answer(["error": "hoversweep needs the tabs down the side"])
-                return
-            }
-            let prefs = browser.prefs
-            // The rows on screen, top to bottom.
-            let fit = Int((Double(window.frame.height) - Double(browser.prefs.stripHeight) - 60) / (Double(prefs.sideRow) + 2))
-            let order = browser.displayedTabs.map(\.id).filter { self.hoverRows[$0] != nil }
-            let rows = max(1, min(request["rows"] as? Int ?? fit, fit, order.count))
-            let interval = request["interval"] as? Double ?? 1.0 / 60
-            let ids = Array(order.prefix(rows))
-            let path = ids + ids.reversed().dropFirst()
-            var under: Tab.ID?
-            func send(_ id: Tab.ID?) {
-                if let under, under != id { self.hoverRows[under]?.send(false) }
-                if let id, id != under { self.hoverRows[id]?.send(true) }
-                under = id
-            }
-            let clock = LoopClock()
-            draws.bodies = [:]
-            clock.start()
-            func walk(_ n: Int) {
-                guard n < path.count else {
-                    send(nil)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        clock.stop()
-                        let crossings = path.count
-                        answer([
-                            "rows": rows, "crossings": crossings, "tabs": browser.tabs.count,
-                            "bodies": draws.bodies,
-                            "crossingMs": LoopClock.summary(clock.marked),
-                            "otherMs": LoopClock.summary(clock.unmarked),
-                        ])
-                    }
-                    return
-                }
-                clock.mark()
-                send(path[n])
-                DispatchQueue.main.asyncAfter(deadline: .now() + interval) { walk(n + 1) }
-            }
-            walk(0)
-
+            handleHoverSweep(request, in: browser, using: draws, channel)
         case "paceframes":
             call.paceFrames(in: browser)
         case "foldframes":
@@ -841,65 +518,7 @@ final class Bench {
             scroll.run(browser, request, channel)
 
         case "foldtime":
-            // ⌘S, timed: each pass of the main run loop for the next 0.7 s,
-            // from waking to going back to sleep, with when it started after
-            // the press, the page's width at its end, and the rows built in
-            // it. The first pass is the press itself, whatever it costs
-            // before the slide can start. Test runs only.
-            guard Store.testing else { answer(["error": "foldtime is for test runs"]); return }
-            guard let web = browser.active?.built else { answer(["error": "foldtime needs a page on screen"]); return }
-            var passes: [[String: Any]] = []
-            var woke: CFAbsoluteTime = 0
-            var rows = 0
-            // The window's buttons' slide, as Core Animation was given it:
-            // the column's own motion in its terms (see Fold.slide).
-            var lights: [String: Any]?
-            // Where the column's rows are, across the window, as it slides:
-            // the left edge of the views catching a middle click on each
-            // row (MiddleClick), the column's only AppKit views.
-            func columnX() -> Any { FoldFrames.columnX(browser) as Any? ?? NSNull() }
-            func buttonOffset() -> Any {
-                guard let bar = Fold.titlebar(in: browser.window), let layer = bar.layer else { return NSNull() }
-                return layer.value(forKeyPath: "transform.translation.x") as? Double ?? 0
-            }
-            let pressed = CFAbsoluteTimeGetCurrent()
-            let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
-                woke = CFAbsoluteTimeGetCurrent()
-            }
-            let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-                let now = CFAbsoluteTimeGetCurrent()
-                let start = woke > 0 ? woke : pressed
-                let built = draws.bodies["row", default: 0]
-                passes.append(["at": ((start - pressed) * 1000).rounded(), "ms": ((now - start) * 10000).rounded() / 10,
-                               "page": Double(web.frame.width), "rows": built - rows, "folded": browser.folded,
-                               "away": browser.foldingAway, "peeking": browser.peeking, "column": columnX(), "buttonOffset": buttonOffset(), "held": browser.fadeHeld,
-                               // Covers over what the page has yet to draw (Browser.cover).
-                               "covered": web.subviews.filter { $0 is FoldCover }.count])
-                rows = built
-                woke = 0
-                if lights == nil, let slide = Fold.titlebar(in: browser.windows.frontWindow)?.layer?.animation(forKey: "fold") {
-                    lights = ["kind": slide is CASpringAnimation ? "spring" : "eased", "duration": slide.duration,
-                              "path": (slide as? CABasicAnimation)?.keyPath ?? "",
-                              "timing": slide.timingFunction.map { "\($0)" } ?? ""]
-                }
-            }
-            for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
-            draws.bodies = [:]
-            self.foldCovers = 0
-            // "reduceMotion": the Mac's Reduce Motion as this run should see
-            // it (true, false, or null for the Mac's own), kept afterwards.
-            if request.keys.contains("reduceMotion") { browser.prefs.motion.testReduceMotion = request["reduceMotion"] as? Bool }
-            let before = Double(web.frame.width)
-            browser.toggleFold()
-            // "twice": ⌘S again at once, while the page takes its room.
-            if request["twice"] as? Bool == true { browser.toggleFold() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-                answer(["folded": browser.folded, "pageBefore": before, "passes": passes, "lights": lights ?? NSNull(),
-                        "slides": browser.prefs.slidesColumn, "covers": self.foldCovers,
-                        "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
-            }
-
+            handleFoldTime(request, in: browser, using: draws, channel)
         case "selecttold":
             call.selectTold(in: browser)
         case "selecttime":
@@ -911,32 +530,7 @@ final class Bench {
         case "perfwatch":
             call.observePerformance(in: browser, windows: registry, using: draws)
         case "perftimed":
-            // Another bench command ("inner"), with the main run loop's
-            // passes from just before it for `seconds`: how long the call
-            // held the main thread, and what it set off after. Test runs only.
-            guard Store.testing else { answer(["error": "perftimed is for test runs"]); return }
-            guard let inner = request["inner"] as? [String: Any] else { answer(["error": "perftimed needs inner"]); return }
-            let seconds = min(10, request["seconds"] as? Double ?? 0.8)
-            let cpu0 = PerfLog.cpuMs()
-            let start = CFAbsoluteTimeGetCurrent()
-            let samples = Bench.timePasses(draws: draws, for: seconds, from: start)
-            var reply: [String: Any] = [:]
-            var call = 0.0
-            let nested = AutomationReply()
-            channel.keep(nested.messages.sink { r in
-                reply = r
-                call = ((CFAbsoluteTimeGetCurrent() - start) * 10000).rounded() / 10
-            })
-            channel.keep(AnyCancellable { nested.cancel() })
-            handle(inner, nested)
-            channel.keep(samples.sink { passes in
-                var out = PerfLog.summary(passes)
-                out["callMs"] = call
-                out["cpuMs"] = ((PerfLog.cpuMs() - cpu0) * 10).rounded() / 10
-                out["reply"] = reply
-                answer(out)
-            })
-
+            handleTimeCommand(request, using: draws, channel)
         case "perfkeyspace":
             call.timeSpaceKey(in: browser)
         case "perfselect":
@@ -970,59 +564,7 @@ final class Bench {
         case "switcher":
             call.tabSwitcher(in: browser, windows: registry)
         case "recording":
-            // The recording pill (RecordingIndicator.swift): lines put up as
-            // ExtensionCapture would, a page lent to it, what it shows, and a
-            // picture of it drawn off every screen. A test run never puts
-            // the pill itself on a screen. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "recording only works on a --test run"]); return }
-            let pill = browser.pageServices.extensions.indicator
-            func state(_ extra: [String: Any] = [:]) -> [String: Any] {
-                var out: [String: Any] = [
-                    "lines": pill.lines.map { [$0.id, $0.name, $0.what] },
-                    "shown": pill.shown.map(\.id),
-                    "recordingTabs": browser.tabs.filter(\.recording).map { Bench.short($0) },
-                    "onScreen": NSApp.windows.contains { $0 is NSPanel && $0.isVisible && $0.contentView?.subviews.contains { $0 is NSHostingView<PillView> } == true },
-                ]
-                out.merge(extra) { _, new in new }
-                return out
-            }
-            switch request["action"] as? String ?? "state" {
-            case "show":
-                let names = request["names"] as? [String] ?? ["Loom"]
-                let what = request["what"] as? String ?? "is recording your screen"
-                let page = Bench.find(request, in: browser)?.built
-                let site = request["site"] as? Bool ?? false
-                pill.update(names.map { RecordingLine(id: $0.lowercased(), name: $0, what: what, dismissible: site) }, pages: page.map { [$0] } ?? [])
-                answer(state())
-            case "stop":
-                var stopped = ""
-                let observation = pill.stopRequests.sink { stopped = $0 }
-                defer { observation.cancel() }
-                pill.stop(request["name"] as? String ?? "")
-                answer(state(["stopped": stopped]))
-            case "dismiss":
-                pill.dismiss(request["name"] as? String ?? "")
-                answer(state())
-            case "clear": pill.update([]); answer(state())
-            case "host", "release":
-                guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(Bench.missing(request)); return }
-                // Where the page was before it was lent, to check it comes back there.
-                if request["action"] as? String == "host" {
-                    self.lentFrom[ObjectIdentifier(web)] = web.superview.map { WeakView($0) } ?? WeakView(nil)
-                    pill.host(web)
-                } else {
-                    pill.release(web)
-                }
-                let home = self.lentFrom[ObjectIdentifier(web)]?.view
-                answer(state(["hosted": pill.hosts(web), "backHome": web.superview === home]))
-            case "picture":
-                guard let path = request["path"] as? String, let rep = pill.picture(dark: request["dark"] as? Bool == true),
-                      let data = rep.representation(using: .png, properties: [:]) else { answer(["error": "no picture"]); return }
-                try? data.write(to: URL(fileURLWithPath: path))
-                answer(state(["saved": path]))
-            default: answer(state())
-            }
-
+            handleRecording(request, in: browser, channel)
         case "suggest":
             call.suggest(in: browser)
         case "sitesearch":
@@ -1030,69 +572,7 @@ final class Bench {
         case "bookmark":
             call.bookmark(in: browser)
         case "dropdown":
-            // The bookmark button's list, laid out off every screen, never in
-            // a popover: its height as it opens, the list's part of it, and
-            // how tall the tree is with every folder open.
-            // "popover": the list in the controller a popover is given, off
-            // every screen, and the size it asks its popover for (a SwiftUI
-            // popover follows its controller's preferred size); with a
-            // folder's name, that folder opened or closed in it first, as a
-            // click on its row does; "close" lets it go. A hidden probe's
-            // window never puts a real popover up. Only on a SEARCH_PROBE run.
-            if let what = request["popover"] as? String {
-                guard Store.testing else { answer(["error": "dropdown popover only works on a --test run"]); return }
-                switch what {
-                case "open":
-                    // How long the list took to be made and laid out, and how
-                    // many of its rows were built for it (idea 879).
-                    draws.bodies["bookmarkRow"] = 0
-                    let start = CACurrentMediaTime()
-                    let list = BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks,
-                                                 toggles: dropdownToggle.eraseToAnyPublisher())
-                    let held = NSHostingController(rootView: list)
-                    held.sizingOptions = [.preferredContentSize]
-                    _ = held.view
-                    held.view.layoutSubtreeIfNeeded()
-                    held.view.frame.size = held.preferredContentSize
-                    held.view.layoutSubtreeIfNeeded()
-                    held.view.displayIfNeeded()
-                    self.dropdownMade = ((CACurrentMediaTime() - start) * 1000, draws.bodies["bookmarkRow"] ?? 0)
-                    self.dropdownHeld = held
-                case "close": self.dropdownHeld = nil
-                default:
-                    if let folder = Bookmarks.folders(browser.bookmarks.roots).first(where: { $0.node.title == what }) {
-                        dropdownToggle.send(folder.node.id)
-                    }
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    self.dropdownHeld?.view.layoutSubtreeIfNeeded()
-                    answer(["popover": Double(self.dropdownHeld?.preferredContentSize.height ?? 0),
-                            "madeMs": self.dropdownMade.ms, "rowsBuilt": self.dropdownMade.rows])
-                }
-                return
-            }
-            let dropdown = BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks)
-            let whole = NSHostingView(rootView: dropdown).fittingSize
-            let all = Set(Bookmarks.folders(browser.bookmarks.roots).map(\.node.id))
-            let outline = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
-                .padding(6)
-                .frame(width: 280)
-            // As it opens, folders closed: what the list was once sized by.
-            let closed = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant([]), open: { _ in }, openInNewTab: { _ in })
-                .padding(6)
-                .frame(width: 280)
-            // And as it opens now, with what opens with it.
-            let opening = BookmarksDropdown.opening(browser.bookmarks.roots)
-            let shown = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(opening), open: { _ in }, openInNewTab: { _ in })
-                .padding(6)
-                .frame(width: 280)
-            answer(["height": Double(whole.height), "width": Double(whole.width), "list": Double(dropdown.listHeight),
-                    "listAllOpen": Double(BookmarksDropdown.listHeight(browser.bookmarks.roots, open: nil)),
-                    "allOpen": Double(NSHostingView(rootView: outline).fittingSize.height),
-                    "closed": Double(NSHostingView(rootView: closed).fittingSize.height),
-                    "shown": Double(NSHostingView(rootView: shown).fittingSize.height),
-                    "opening": opening.count])
-
+            handleDropdown(request, in: browser, using: draws, channel)
         case "bar":
             call.addressBar(in: browser)
         case "marks":
@@ -1130,68 +610,7 @@ final class Bench {
         case "icloud":
             call.cloud(in: browser)
         case "icloudpair":
-            // Sync with iCloud between two hidden probes (Tests/icloud_two_macs.py),
-            // over a shared folder rather than CloudKit (ICloudStandIn.swift):
-            // this Mac's real pins, folders and rows, a stand-in iCloud.
-            // "start" FOLDER joins, "sync" puts up what changed here, "fetch"
-            // takes what the other wrote (ONLY: records whose names start
-            // so), "stop". Test runs only.
-            guard Store.testing else { answer(["error": "icloudpair only works on a --test run"]); return }
-            let suite = pairingSuite
-            func state(_ extra: [String: Any] = [:]) -> [String: Any] {
-                var out: [String: Any] = ["joined": self.pair?.sync.joined ?? false,
-                                          "records": (self.pair?.sync.ledger.values.keys.sorted() ?? [])]
-                // The open tabs as History › Tabs on Your Other Devices lists
-                // them (idea 1112): this Mac's record as it stands in the
-                // ledger, and each other device's, by section: its group's
-                // name (null: in none) and its pages' addresses.
-                func sections(_ tabs: DeviceTabs) -> [[String: Any]] {
-                    tabs.sections.map { ["group": $0.group?.name ?? NSNull(), "colour": $0.group?.colour ?? NSNull(),
-                                         "pages": $0.pages.map(\.url)] }
-                }
-                if let sync = self.pair?.sync {
-                    out["mine"] = sync.ledger.values[sync.ledger.deviceKey]
-                        .flatMap { SyncRecord.decode(DeviceTabs.self, $0) }.map(sections) ?? []
-                    out["others"] = sync.devices.map { ["name": ICloudSync.title($0.tabs), "sections": sections($0.tabs)] }
-                }
-                for (key, value) in extra { out[key] = value }
-                return out
-            }
-            switch request["action"] as? String ?? "state" {
-            case "start":
-                guard self.pair == nil, let path = request["folder"] as? String, !path.isEmpty else { answer(["error": "start needs FOLDER, once"]); return }
-                guard let defaults = UserDefaults(suiteName: suite) else { answer(["error": "no defaults"]); return }
-                defaults.removePersistentDomain(forName: suite)
-                let engine = ICloudFolderEngine(folder: URL(fileURLWithPath: path, isDirectory: true))
-                let sync = ICloudSync(local: browser.windows.synchronization.mac, defaults: defaults, file: nil,
-                                  available: true, mac: ThisMac.fingerprint,
-                                  activity: browser.windows.synchronization.activity, engines: engine)
-            self.pair = (sync, engine)
-                sync.turnOn()
-                Task { @MainActor in
-                    await sync.join()
-                    answer(state(["sent": engine.flush()]))
-                }
-            case "sync":
-                guard let pair = self.pair else { answer(["error": "not started"]); return }
-                pair.sync.publish()
-                answer(state(["sent": pair.engine.flush()]))
-            case "fetch":
-                guard let pair = self.pair else { answer(["error": "not started"]); return }
-                pair.engine.only = request["only"] as? String
-                Task { @MainActor in
-                    try? await pair.engine.fetch()
-                    answer(state())
-                }
-            case "stop":
-                self.pair?.sync.turnOff()
-                self.pair = nil
-                UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
-                answer(state())
-            default:
-                answer(state())
-            }
-
+            handleCloudPair(request, in: browser, channel)
         case "menus":
             call.menus(in: browser)
         case "textcheck":
@@ -1209,131 +628,7 @@ final class Bench {
         case "visible":
             call.visible(verb)
         case "ai":
-            // The AI add-on's requests against a stand-in on this Mac: "mock"
-            // points every provider at it, "key" keeps a made-up key for the
-            // run (in memory), "ask" sends one question and gives back the
-            // whole answer or the error. Only on a SEARCH_PROBE run, and only
-            // ever to the loopback address.
-            guard Store.testing else { answer(["error": "ai only works on a --test run"]); return }
-            let assistance = browser.windows.assistance
-            switch request["action"] as? String {
-            case "mock":
-                guard let url = (request["url"] as? String).flatMap(URL.init(string:)),
-                      assistance.useTestServer(url)
-                else { answer(["error": "ai mock needs an address on this Mac"]); return }
-                answer(["mock": url.absoluteString])
-            case "key":
-                guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)),
-                      let key = request["key"] as? String
-                else { answer(["error": "ai key PROVIDER KEY"]); return }
-                let saved = assistance.account.keys.save(key, for: provider)
-                answer(["saved": "\(saved)", "hint": assistance.account.keys.hint(for: provider) ?? ""])
-            case "ask":
-                guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)) else {
-                    answer(["error": "ai ask PROVIDER MODEL TEXT"]); return
-                }
-                let model = request["model"] as? String ?? provider.defaultModel
-                let stream = assistance.account.client.stream(provider, model: model, system: "You are a test.",
-                                                    messages: [AIMessage(role: .user, text: request["text"] as? String ?? "")],
-                                                    key: assistance.account.keys.key(for: provider))
-                Task { @MainActor in
-                    var text = "", pieces = 0
-                    do {
-                        for try await piece in stream { text += piece; pieces += 1 }
-                        answer(["text": text, "pieces": pieces])
-                    } catch {
-                        answer(["error": error.localizedDescription, "text": text])
-                    }
-                }
-            case "signin":
-                // OpenRouter's sign-in, against the stand-in: the tab it opens,
-                // and a moment later whether a key is kept.
-                assistance.account.signIn.start(in: browser)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                    answer(["kept": assistance.account.keys.hint(for: .openRouter) ?? "", "waiting": assistance.account.signIn.waiting, "tabs": browser.tabs.count])
-                }
-            case "engine":
-                let engine = assistance.engine
-                // A test run's engine (engine.sh, signed ad-hoc) and a folder
-                // of models shared between test worlds; then the state.
-                if let path = request["path"] as? String {
-                    engine.stop()
-                    engine.testEngine = URL(fileURLWithPath: path)
-                }
-                if let models = request["models"] as? String { engine.testModels = URL(fileURLWithPath: models, isDirectory: true) }
-                engine.refreshState()
-                let running = engine.running
-                answer(["state": "\(engine.state)", "available": engine.available,
-                        "trusted": engine.testEngine.map { AIEngine.trusted($0) } ?? false,
-                        "pid": Int(running.pid), "ready": running.ready])
-            case "use":
-                // The add-on on, answered by this provider (and model).
-                guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)) else {
-                    answer(["error": "ai use PROVIDER [MODEL]"]); return
-                }
-                browser.prefs.ai = true
-                browser.prefs.aiProvider = provider
-                if let model = request["model"] as? String { browser.prefs.setAIModel(model, for: provider) }
-                answer(["provider": provider.rawValue, "model": browser.prefs.aiModel(for: provider)])
-            case "summarize", "question":
-                // The menu's Summarize Page or Ask About This Page… on a tab,
-                // then — for a question — the question typed and sent.
-                guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
-                browser.select(tab)
-                if request["action"] as? String == "summarize" { browser.summarizePage() } else { browser.askAboutPage() }
-                if let text = request["text"] as? String {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                        browser.assisting?.draft = text
-                        browser.assisting?.submit()
-                    }
-                }
-                answer(["open": browser.assisting != nil])
-            case "agree":
-                browser.assisting?.agree()
-                answer(["open": browser.assisting != nil])
-            case "state":
-                guard let assistant = browser.assisting else { answer(["open": false]); return }
-                answer([
-                    "open": true, "reading": assistant.reading, "notice": assistant.notice ?? "", "trouble": assistant.trouble ?? "",
-                    "addressed": assistant.addressed,
-                    "place": assistant.place,
-                    "turns": assistant.turns.map { ["question": $0.question ?? "", "answer": $0.answer, "done": $0.done,
-                                                     "failed": $0.failed ?? "", "strays": $0.strays] as [String: Any] },
-                ])
-            case "picture":
-                // The panel as it stands, and Settings › AI, drawn off screen
-                // to PNGs — no window.
-                guard let path = request["path"] as? String else { answer(["error": "ai picture PATH"]); return }
-                var made: [String] = []
-                func draw<V: View>(_ view: V, _ file: String) {
-                    let renderer = ImageRenderer(content: view.padding(20).background(Palette.wash))
-                    renderer.scale = 2
-                    guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-                          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
-                    let url = URL(fileURLWithPath: path).appendingPathComponent(file)
-                    if (try? png.write(to: url)) != nil { made.append(url.path) }
-                }
-                if let assistant = browser.assisting { draw(AssistantPanel(browser: browser, assistant: assistant, drawn: true), "ai-panel.png") }
-                draw(AISettings(browser: browser, prefs: browser.prefs, drawn: true).frame(width: 440), "ai-settings.png")
-                answer(["made": made])
-            case "read":
-                // What of the page would go to the model, and nothing sent.
-                guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
-                Task { @MainActor in
-                    guard let read = await AIPage.read(tab) else { answer(["error": "nothing to read"]); return }
-                    self.aiRead = read
-                    answer(["title": read.title, "text": read.text, "links": read.links.count, "cut": read.cut])
-                }
-            case "check":
-                // The last page read, and an answer checked against it.
-                guard let read = self.aiRead, let text = request["text"] as? String else {
-                    answer(["error": "ai read a page first, then ai check TEXT"]); return
-                }
-                answer(["strays": AIPage.strays(in: text, from: read)])
-            default:
-                answer(["error": "ai mock URL | key PROVIDER KEY | ask PROVIDER MODEL TEXT | read ID | check TEXT"])
-            }
-
+            handleAskAI(request, in: browser, channel)
         case "notifications":
             call.notifications(in: browser)
         case "answer":
@@ -1343,43 +638,7 @@ final class Bench {
         case "accounts":
             call.accounts(in: browser)
         case "icons":
-            // The column as icons only (SideIcons.swift): "on" turns it on or
-            // off as Settings' Icons only does; the answer is every tile the
-            // column has drawn — where, in the window from its top-left, and
-            // its tooltip — and the pairs among them. Test runs only.
-            guard let probe = browser.columnProbe?.tiles else { answer(["error": "icons only works on a --test run"]); return }
-            if let on = request["on"] as? Bool { browser.prefs.tabsLayout = on ? .icons : .left }
-            // "opened": the titles over the page, as the pointer on the icons
-            // opens them (Fold.followIcons), held there for the look.
-            if let opened = request["opened"] as? Bool {
-                self.iconsHeld = opened
-                browser.prefs.iconsOpened = opened
-                if !opened { probe.clearTitles() }
-            }
-            let waits = request["on"] != nil || request["opened"] != nil
-            channel.keep(Just(()).delay(for: .milliseconds(waits ? 600 : 0), scheduler: DispatchQueue.main).sink {
-                let named = Dictionary(uniqueKeysWithValues: browser.tabs.map { ($0.id, Bench.short($0)) })
-                let tiles = probe.frames.compactMap { id, frame -> [String: Any]? in
-                    guard let short = named[id] else { return nil }
-                    return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init),
-                            "tip": probe.tip(for: id) ?? "", "pair": probe.pairs[id].flatMap { named[$0] } ?? ""]
-                }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
-                func titled(_ frames: [Tab.ID: CGRect]) -> [[String: Any]] {
-                    frames.compactMap { id, frame in
-                        guard let short = named[id] else { return nil }
-                        return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init)]
-                    }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
-                }
-                answer([
-                    "on": browser.prefs.iconColumn, "layout": browser.prefs.tabsLayout.rawValue,
-                    "opened": browser.prefs.iconsOpened,
-                    "columnWidth": Double(browser.prefs.columnWidth), "sideWidth": Double(browser.prefs.sideWidth),
-                    "tiles": tiles,
-                    "titles": titled(probe.titles), "pinTitles": titled(probe.pinTitles),
-                    "lights": (browser.window ?? browser.windows.frontWindow).map(Bench.lights(of:)) ?? [],
-                ])
-            })
-
+            handleColumnIcons(request, in: browser, channel)
         #if DEBUG
         case "applekeeper":
             // The Apple Passwords keeper as a process of its own, holding a
@@ -1438,486 +697,17 @@ final class Bench {
         case "window":
             call.window(in: browser)
         case "pages":
-            // Pages that WebKit will paint, for `picture`, from a probe started
-            // hidden: the app shown again without coming forward, but only
-            // once its windows are all off the screen — the browser's own put
-            // away, the bench's room far off every screen. Anything of the
-            // app's that would show on a screen and the app is hidden again.
-            guard Store.testing, let window = browser.window ?? browser.windows.frontWindow else { answer(["error": "pages only works on a --test run"]); return }
-            func onScreen(_ w: NSWindow) -> Bool { NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
-            if request["on"] as? Bool == true {
-                _ = room ?? makeRoom()
-                window.orderOut(nil)
-                for other in NSApp.windows where other !== room && onScreen(other) { other.orderOut(nil) }
-                screens.pagesShown = true
-                NSApp.unhideWithoutActivation()
-                let showing = NSApp.windows.filter { $0.isVisible && onScreen($0) }
-                if !showing.isEmpty {
-                    NSApp.hide(nil)
-                    answer(["error": "a window would have shown: \(showing.map { "\(type(of: $0))" })"])
-                    return
-                }
-                answer(["pages": true])
-            } else {
-                NSApp.hide(nil)
-                screens.pagesShown = false
-                window.orderFront(nil)
-                answer(["pages": false])
-            }
-
+            handlePages(request, in: browser, channel)
         case "picture":
-            // The whole window as a picture — the app's own drawing, with each
-            // page on screen put in as WebKit pictures it — from a probe
-            // started hidden, so nothing shows on anybody's screen. For the
-            // images on the site.
-            guard Store.testing else { answer(["error": "picture only works on a --test run"]); return }
-            guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
-                  let path = request["path"] as? String, !path.isEmpty
-            else { answer(["error": "picture needs a path"]); return }
-            func pages(in view: NSView) -> [WKWebView] {
-                if let web = view as? WKWebView { return [web] }
-                return view.subviews.flatMap(pages)
-            }
-            // The page, when WebKit paints (see `pages`): the tab's address
-            // loaded afresh in a view of its own in the bench's room, sized
-            // as the page is, and pictured there.
-            if !NSApp.isHidden, request["page"] as? Bool != false, let tab = browser.active, let address = tab.address,
-               let live = tab.built, live.window === window {
-                let rect = live.convert(live.bounds, to: nil)
-                guard let chrome = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { answer(["error": "nothing drawn"]); return }
-                frame.cacheDisplay(in: frame.bounds, to: chrome)
-                let stand = room ?? makeRoom()
-                // The tab's own page by default — as it is, reader view or
-                // things hidden included — lent to the room for the picture
-                // and handed back; or, with `fresh`, the address loaded anew.
-                let fresh = request["fresh"] as? Bool == true
-                let home = live.superview
-                let homeFrame = live.frame
-                let page = fresh ? WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: browser.pageServices.configuration()) : live
-                if !fresh {
-                    live.removeFromSuperview()
-                    live.frame = NSRect(origin: .zero, size: rect.size)
-                    live.alphaValue = 1
-                }
-                func giveBack() {
-                    guard !fresh else { page.removeFromSuperview(); return }
-                    live.removeFromSuperview()
-                    live.frame = homeFrame
-                    home?.addSubview(live)
-                }
-                // A window off every screen counts as covered, and WebKit
-                // paints nothing it thinks nobody sees; this one is told to
-                // paint regardless.
-                let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-                if page.responds(to: occlusion) {
-                    typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-                    unsafeBitCast(page.method(for: occlusion), to: Setter.self)(page, occlusion, false)
-                }
-                stand.contentView?.addSubview(page)
-                if fresh { page.load(URLRequest(url: address)) }
-                let settle = request["settle"] as? Double ?? 3
-                func whenLoaded(_ tries: Int) {
-                    guard page.isLoading, tries > 0 else {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
-                            page.takeSnapshot(with: nil) { image, _ in
-                                giveBack()
-                                let drawn = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: chrome.pixelsWide, pixelsHigh: chrome.pixelsHigh,
-                                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-                                guard let drawn else { answer(["error": "nothing drawn"]); return }
-                                drawn.size = frame.bounds.size
-                                NSGraphicsContext.saveGraphicsState()
-                                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: drawn)
-                                chrome.draw(in: frame.bounds)
-                                image?.draw(in: rect)
-                                NSGraphicsContext.restoreGraphicsState()
-                                do {
-                                    try drawn.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                                    answer(["saved": path, "pixels": [drawn.pixelsWide, drawn.pixelsHigh], "page": [Int(rect.minX), Int(frame.bounds.height - rect.maxY), Int(rect.width), Int(rect.height)],
-                                            "points": [Int(frame.bounds.width), Int(frame.bounds.height)], "lights": Bench.lights(of: window)])
-                                } catch { answer(["error": error.localizedDescription]) }
-                            }
-                        }
-                        return
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { whenLoaded(tries - 1) }
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { whenLoaded(80) }
-                return
-            }
-            let shown = pages(in: frame).filter { !$0.isHidden && $0.alphaValue > 0 && !$0.frame.isEmpty }
-            var taken: [(WKWebView, NSImage)] = []
-            var left = shown.count
-            func draw() {
-                // Each page's picture where the page is, the page itself put
-                // aside for the one drawing.
-                var covers: [NSImageView] = []
-                for (web, image) in taken {
-                    let cover = NSImageView(frame: web.frame)
-                    cover.image = image
-                    cover.imageScaling = .scaleAxesIndependently
-                    cover.autoresizingMask = web.autoresizingMask
-                    web.superview?.addSubview(cover, positioned: .above, relativeTo: web)
-                    web.isHidden = true
-                    covers.append(cover)
-                }
-                frame.layoutSubtreeIfNeeded()
-                defer {
-                    covers.forEach { $0.removeFromSuperview() }
-                    taken.forEach { $0.0.isHidden = false }
-                }
-                guard let picture = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else {
-                    answer(["error": "nothing drawn"])
-                    return
-                }
-                frame.cacheDisplay(in: frame.bounds, to: picture)
-                do {
-                    try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                    answer(["saved": path, "pixels": [picture.pixelsWide, picture.pixelsHigh],
-                            "points": [Int(frame.bounds.width), Int(frame.bounds.height)], "lights": Bench.lights(of: window)])
-                } catch { answer(["error": error.localizedDescription]) }
-            }
-            guard left > 0 else { draw(); return }
-            for web in shown {
-                web.takeSnapshot(with: nil) { image, _ in
-                    if let image { taken.append((web, image)) }
-                    left -= 1
-                    if left == 0 { draw() }
-                }
-            }
-
+            handlePicture(request, in: browser, channel)
         case "seam":
-            // The browser's window told it is in full screen ("fullScreen")
-            // or in sight ("visible", with the occlusion notification macOS
-            // would post), without AppKit doing either (BenchSeams), and
-            // Search left for another app and come back to ("app": "left" or
-            // "back"), as its notifications say. "real" undoes the telling.
-            // Answers what the window says, the Escapes and full-screen asks
-            // that reached it, and the floating video. Hidden test runs only.
-            guard Store.testing, NSApp.isHidden else { answer(["error": "seam is for hidden test runs"]); return }
-            guard let window = browser.window else { answer(["error": "seam needs the browser's window"]); return }
-            let real = request["real"] as? Bool == true
-            if real { BenchSeams.restore(window) }
-            let simulate = request["fullScreen"] is Bool || request["visible"] is Bool
-                || request["count"] is Bool || request["minimized"] is Bool
-            let seam = simulate ? BenchSeams.fake(window) : BenchSeams.current(window)
-            if !real, let on = request["minimized"] as? Bool { seam?.minimized = on }
-            if let on = request["fullScreen"] as? Bool { seam?.fullScreen = on }
-            if request["count"] as? Bool == true { seam?.escapes = 0; seam?.toggles = 0 }
-            if let on = request["visible"] as? Bool {
-                seam?.visible = on
-                NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
-            }
-            if request["drawn"] as? Bool == true, let tab = browser.active {
-                NativePiP.setOcclusionDetection(tab.web, enabled: false)
-            }
-            if let on = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = on }
-            // "reopen": the Dock icon clicked, AppKit saying whether any
-            // window of the app is shown (its value: the floating video's,
-            // a download's): whether a browser window is brought. Only asked:
-            // a hidden probe's windows are never ordered in.
-            var reopens: Bool?
-            if let anyShown = request["reopen"] as? Bool { reopens = registry.reopening(anyShown: anyShown) }
-            switch request["app"] as? String {
-            case "left":
-                // The little window off every screen; the page taken for a
-                // player's, and drawn as if seen, so its video plays on.
-                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
-                if let tab = browser.active {
-                    if let host = tab.address?.host() { browser.floater.benchHosts.insert(host) }
-                    let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-                    if tab.web.responds(to: occlusion) {
-                        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-                        unsafeBitCast(tab.web.method(for: occlusion), to: Setter.self)(tab.web, occlusion, false)
-                    }
-                }
-                browser.appLeft()
-            case "back": browser.appBack()
-            default: break
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 0.3)) {
-                answer(["fullScreen": window.styleMask.contains(.fullScreen), "visible": window.occlusionState.contains(.visible),
-                        "escapes": seam?.escapes ?? 0, "toggles": seam?.toggles ?? 0,
-                        "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
-                        "playing": browser.active?.playingVideo ?? false,
-                        "past": browser.playback.scrollObservations,
-                        "reopens": reopens.map { $0 as Any } ?? NSNull(), "minimized": window.isMiniaturized,
-                        // Every window the app has, as AppKit's Dock click,
-                        // ⌘` and the Window menu judge them.
-                        "windows": NSApp.windows.map { w -> [String: Any] in
-                            ["class": "\(type(of: w))", "visible": w.isVisible, "key": w.canBecomeKey, "main": w.canBecomeMain,
-                             "menu": !w.isExcludedFromWindowsMenu, "behavior": w.collectionBehavior.rawValue,
-                             "level": w.level.rawValue, "mini": w.isMiniaturized, "browser": registry.browser(for: w) != nil,
-                             "frame": [w.frame.minX, w.frame.minY, w.frame.width, w.frame.height], "alpha": w.alphaValue]
-                        }])
-            }
-
+            handleSeam(request, in: browser, windows: registry, channel)
         case "meetpip":
-            // Google Meet's own little window (MeetPiP.swift), in a test run
-            // only, where it is made but never shown. "state": the windows
-            // open and which tabs gave mediaSession Chrome's handler. "eval"
-            // (js, n): in the Nth window's page. "tap" (selector, n): a real
-            // click there. "close" (n): its close button, as a hand's.
-            guard Store.testing else { answer(["error": "meetpip only works on a --test run"]); return }
-            let windows = browser.pageServices.meetPanels.all
-            let n = request["n"] as? Int ?? 0
-            switch request["action"] as? String ?? "state" {
-            case "eval":
-                guard windows.indices.contains(n), let js = request["js"] as? String else { answer(["error": "no window \(n)"]); return }
-                windows[n].web.evaluateJavaScript(js) { value, error in
-                    if let error { answer(["error": error.localizedDescription]); return }
-                    answer(["value": Bench.plain(value)])
-                }
-            case "tap":
-                guard windows.indices.contains(n), let selector = request["selector"] as? String else { answer(["error": "no window \(n)"]); return }
-                let view = windows[n].web
-                view.evaluateJavaScript(Bench.locate(selector)) { value, error in
-                    guard let point = value as? [Double], point.count == 2, view.window != nil else {
-                        answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"]); return
-                    }
-                    PageHands.click(view, at: point)
-                    answer(["ok": true])
-                }
-            case "close":
-                guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
-                windows[n].panel.performClose(nil)
-                answer(["open": browser.pageServices.meetPanels.all.count])
-            case "shot":
-                // A PNG of the Nth window's page, drawn off screen as `shot`
-                // draws a tab's: the panel stays where it is, never shown.
-                guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
-                let path = (request["path"] as? String) ?? NSTemporaryDirectory() + "search-bench-meetpip-\(n).png"
-                shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, channel)
-            default:
-                answer(["on": browser.prefs.meetPiP, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
-                        "armed": (browser.tabs + browser.parkedTabs).filter(\.meetPiPArmed).map(\.id.uuidString),
-                        "visibleOnScreen": windows.contains { $0.panel.isVisible }])
-            }
-
+            handleMeetingPiP(request, in: browser, channel)
         case "cross":
             call.cross(in: browser)
         case "float":
-            // The floating window's gestures, handed to it as a trackpad, a
-            // wheel or a click would, on screens made up far off the real
-            // ones: where a flick, a pull at a side, a dock and a click on
-            // the sliver leave it. Test runs only, with the window off every
-            // screen (after `film float`, or `float` with action `up`), and
-            // nothing shown.
-            guard Store.testing else { answer(["error": "float only works on a --test run"]); return }
-            // Whether the little window is up, and whose video it holds.
-            if request["action"] as? String == "showing" {
-                answer(["showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? ""])
-                return
-            }
-            if request["action"] as? String == "up" {
-                // The window itself, off every screen, with no video to find:
-                // the button and the size are what is under test.
-                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
-                browser.floater.lift(NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 247)))
-                answer(["showing": browser.floater.showing])
-                return
-            }
-            // Over to another tab (`to`), as ⌃Tab goes, with Float the video
-            // on its own deciding whether the active tab's video comes along
-            // (idea 1248). Unlike `film float` via "switch", the page is not
-            // taken for a player's: the real site's own answer is under test.
-            if request["action"] as? String == "leave" {
-                guard let to = Bench.find(["id": request["to"] as Any], in: browser) else { answer(["error": "float leave needs `to`, another tab"]); return }
-                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
-                if let tab = browser.active {
-                    let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-                    if tab.web.responds(to: occlusion) {
-                        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-                        unsafeBitCast(tab.web.method(for: occlusion), to: Setter.self)(tab.web, occlusion, false)
-                    }
-                }
-                let playing = browser.active?.playingVideo ?? false
-                browser.select(to)
-                DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1.5)) {
-                    answer(["showing": browser.floater.showing, "playing": playing,
-                            "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? ""])
-                }
-                return
-            }
-            // The active tab's video out, as ⇧⌘P lifts it, into the little
-            // window off every screen.
-            if request["action"] as? String == "lift" {
-                browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
-                if let tab = browser.active {
-                    let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-                    if tab.web.responds(to: occlusion) {
-                        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-                        unsafeBitCast(tab.web.method(for: occlusion), to: Setter.self)(tab.web, occlusion, false)
-                    }
-                }
-                browser.toggleFloat()
-                DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1)) {
-                    answer(["showing": browser.floater.showing, "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? "",
-                            "window": registry.all.firstIndex { $0 === browser }.map { $0 + 1 } ?? 0])
-                }
-                return
-            }
-            // The return button, pressed (idea 1177): which window it brings
-            // forward, and that it makes none. In a test run nothing is ordered
-            // in; the window it would bring is told instead.
-            if request["action"] as? String == "return" {
-                let owner = registry.all.first { $0.floating != nil }
-                let made = registry.all.count, numbers = Set(NSApp.windows.map(\.windowNumber))
-                // What the button brought forward before the fix: the app's first window.
-                let first = NSApp.windows.first { $0.contentView != nil }
-                let firstKind = first.map { w in registry.browser(for: w) === owner ? "owner" : registry.browser(for: w) != nil ? "other browser" : "\(type(of: w))" } ?? "none"
-                browser.floater.send(.returnToTab)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    let to = browser.floater.returnedTo
-                    answer(["showing": browser.floater.showing, "floating": registry.all.contains { $0.floating != nil },
-                            "owner": owner.flatMap { o in registry.all.firstIndex { $0 === o }.map { $0 + 1 } } ?? 0,
-                            "to": to.flatMap { t in registry.all.firstIndex { $0 === t }.map { $0 + 1 } } ?? 0,
-                            "active": (to ?? owner)?.active.map(Bench.short) ?? "",
-                            "space": (to ?? owner)?.space.name ?? "",
-                            "firstWindow": firstKind,
-                            "browsersMade": registry.all.count - made,
-                            "windowsMade": NSApp.windows.filter { !numbers.contains($0.windowNumber) && $0.isVisible }.count,
-                            "onScreen": NSApp.windows.filter { w in w.isVisible && w.alphaValue > 0 && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }.count])
-                }
-                return
-            }
-            guard browser.floater.benchAway != nil,
-                  let panel = NSApp.windows.first(where: { "\(type(of: $0))" == "Panel" && $0.isVisible }),
-                  let controls = panel.contentView?.subviews.first(where: { "\(type(of: $0))" == "Controls" })
-            else { answer(["error": "float needs the floating window up, off screen (film float first)"]); return }
-            let screen = NSRect(x: -30000, y: -30000, width: 1440, height: 900)
-            if browser.floater.benchScreens == nil { browser.floater.benchScreens = [screen] }
-            func state() -> [String: Any] {
-                let f = panel.frame
-                let first = browser.floater.benchScreens?.first ?? screen
-                let made: [[Int]] = (browser.floater.benchScreens ?? []).map { made in
-                    [Int(made.minX - first.minX), Int(made.minY - first.minY), Int(made.width), Int(made.height)]
-                }
-                let x = Int((f.minX - first.minX).rounded()), y = Int((f.minY - first.minY).rounded())
-                let shown = Int((f.intersection(first).width / f.width * 100).rounded())
-                let buttons = controls.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }.count
-                let time = controls.subviews.compactMap { $0 as? NSTextField }.first { !$0.isHidden }?.stringValue ?? ""
-                return ["x": x, "y": y, "width": Int(f.width), "height": Int(f.height), "screens": made, "shown": shown, "buttons": buttons, "time": time]
-            }
-            // Where it goes on its way, every few milliseconds for a second
-            // and a bit: how far out it swings, and where it comes to rest.
-            func follow() {
-                let first = browser.floater.benchScreens?.first ?? screen
-                var xs: [Int] = []
-                func look(_ left: Int) {
-                    guard channel.pending else { return }
-                    xs.append(Int((panel.frame.minX - first.minX).rounded()))
-                    guard left > 0 else {
-                        var out = state()
-                        out["path"] = xs.enumerated().filter { $0.offset % 4 == 0 }.map(\.element)
-                        out["least"] = xs.min() ?? 0
-                        out["most"] = xs.max() ?? 0
-                        answer(out)
-                        return
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { look(left - 1) }
-                }
-                look(130)
-            }
-            // A scroll event whose fingers went `way` on screen, as the
-            // window reads it, whatever the Mac's scrolling direction.
-            func scroll(_ way: CGVector, phase: Int64, continuous: Bool) -> NSEvent? {
-                func make(_ dx: Double, _ dy: Double) -> NSEvent? {
-                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: continuous ? .pixel : .line, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0)
-                    else { return nil }
-                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: continuous ? 1 : 0)
-                    if continuous {
-                        cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
-                        cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
-                    } else {
-                        cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(dy))
-                        cg.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(dx))
-                    }
-                    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-                    return NSEvent(cgEvent: cg)
-                }
-                guard let probe = make(1, 1) else { return nil }
-                let sign: CGFloat = probe.isDirectionInvertedFromDevice ? 1 : -1
-                let perX = sign * probe.scrollingDeltaX, perY = -sign * probe.scrollingDeltaY
-                guard perX != 0, perY != 0 else { return nil }
-                return make(Double(way.dx / perX), Double(way.dy / perY))
-            }
-            let args = request["args"] as? [Double] ?? []
-            switch request["action"] as? String {
-            case "screens":
-                // One made-up screen, or two side by side.
-                browser.floater.benchScreens = request["two"] as? Bool == true
-                    ? [screen, screen.offsetBy(dx: screen.width, dy: 0)] : [screen]
-                answer(state())
-            case "place":
-                guard args.count == 2 else { answer(["error": "float place X Y"]); return }
-                let first = browser.floater.benchScreens?.first ?? screen
-                panel.setFrameOrigin(NSPoint(x: first.minX + args[0], y: first.minY + args[1]))
-                answer(state())
-            case "swipe":
-                // Fingers down, DX, DY on screen in STEPS moves MS apart, up.
-                guard args.count >= 2 else { answer(["error": "float swipe DX DY [STEPS] [MS]"]); return }
-                let steps = max(1, Int(args.count > 2 ? args[2] : 10))
-                let gap = (args.count > 3 ? args[3] : 16) / 1000
-                let step = CGVector(dx: args[0] / Double(steps), dy: args[1] / Double(steps))
-                if let down = scroll(.zero, phase: 1, continuous: true) { controls.scrollWheel(with: down) }
-                func move(_ n: Int) {
-                    guard n < steps else {
-                        if let up = scroll(.zero, phase: 4, continuous: true) { controls.scrollWheel(with: up) }
-                        follow()
-                        return
-                    }
-                    if let e = scroll(step, phase: 2, continuous: true) { controls.scrollWheel(with: e) }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + gap) { move(n + 1) }
-                }
-                move(0)
-            case "wheel":
-                guard args.count == 2, let e = scroll(CGVector(dx: args[0], dy: args[1]), phase: 0, continuous: false)
-                else { answer(["error": "float wheel DX DY"]); return }
-                controls.scrollWheel(with: e)
-                follow()
-            case "offer":
-                browser.floater.minimizes = request["on"] as? Bool ?? true
-                answer(state())
-            case "minimize":
-                browser.floater.benchTuck()
-                follow()
-            case "click":
-                let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
-                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                    guard let e = NSEvent.mouseEvent(with: type, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                     windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                                                     pressure: type == .leftMouseUp ? 0 : 1) else { continue }
-                    if type == .leftMouseDown { controls.mouseDown(with: e) } else { controls.mouseUp(with: e) }
-                }
-                follow()
-            case "drag":
-                // The pointer over the window, then pressed at X, Y from its
-                // bottom left, pulled DX, DY and let go. `time` is the one
-                // shown just before that.
-                guard args.count == 4 else { answer(["error": "float drag X Y DX DY"]); return }
-                func press(_ type: NSEvent.EventType, _ n: Double) -> NSEvent? {
-                    NSEvent.mouseEvent(with: type, location: NSPoint(x: args[0] + args[2] * n, y: args[1] + args[3] * n), modifierFlags: [],
-                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
-                                       eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
-                }
-                guard let down = press(.leftMouseDown, 0), let half = press(.leftMouseDragged, 0.5),
-                      let whole = press(.leftMouseDragged, 1), let up = press(.leftMouseUp, 1)
-                else { answer(["error": "float drag made no events"]); return }
-                controls.mouseEntered(with: down)
-                // The page has said how long the video is by then.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    controls.mouseDown(with: down)
-                    controls.mouseDragged(with: half)
-                    controls.mouseDragged(with: whole)
-                    let shown = state()["time"] ?? ""
-                    controls.mouseUp(with: up)
-                    answer(state().merging(["time": shown]) { $1 })
-                }
-            default:
-                answer(state())
-            }
-
+            handleFloat(request, in: browser, windows: registry, channel)
         case "rate":
             frameProbe.rate(request, in: browser, reply: channel)
 
@@ -1955,133 +745,7 @@ final class Bench {
         case "fold":
             call.fold(in: browser)
         case "little":
-            // A small window for a link, made without being shown (see
-            // Little.swift); then kept into the row, or closed.
-            switch request["what"] as? String ?? "" {
-            case "keep": registry.littleWindows.all.last?.keep()
-            case "keepIn":
-                // A space picked from the menu beside Open in.
-                guard let text = request["space"] as? String, let id = UUID(uuidString: text) else {
-                    answer(["error": "little keepIn needs a space"]); return
-                }
-                registry.littleWindows.all.last?.keep(in: id)
-            case "spaces":
-                // The list under Open in's chevron, out or put away.
-                if request["open"] as? Bool == false { registry.littleWindows.all.last?.spaces.close() } else { registry.littleWindows.all.last?.spaces.open = true }
-            case "escape":
-                // Escape on the newest one, as its key monitor has it.
-                guard let little = registry.littleWindows.all.last,
-                      let event = NSEvent.keyEvent(
-                        with: .keyDown, location: .zero, modifierFlags: [],
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
-                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-                        isARepeat: false, keyCode: 53)
-                else { answer(["error": "little escape needs a small window"]); return }
-                _ = registry.littleWindows.handle(event)
-            case "picture":
-                // The newest one's window drawn to a PNG at `path`: its line
-                // and the list, if out; the page itself may draw blank.
-                guard let little = registry.littleWindows.all.last, let path = request["path"] as? String,
-                      let view = little.contentView else { answer(["error": "little picture needs a small window and a path"]); return }
-                view.layoutSubtreeIfNeeded()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { answer(["error": "nothing drawn"]); return }
-                    view.cacheDisplay(in: view.bounds, to: picture)
-                    do {
-                        try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                        answer(["saved": path])
-                    } catch { answer(["error": error.localizedDescription]) }
-                }
-                return
-            case "close": registry.littleWindows.all.last?.close()
-            case "state": break
-            case "look": break
-            case "go":
-                guard let text = request["url"] as? String, let url = URL(string: text) else {
-                    answer(["error": "little go needs an address"]); return
-                }
-                registry.littleWindows.all.last?.tab.go(to: url)
-            case "key":
-                // ⌘ and a key on the newest one's page, as the app hands it
-                // on: the small windows' key monitor, then the page. A hidden
-                // window is never key, so a posted press would go elsewhere.
-                // The menu bar is left out: what it would do is not checked.
-                guard let little = registry.littleWindows.all.last, let page = little.tab.built,
-                      let chars = request["chars"] as? String, let code = request["code"] as? Int,
-                      let event = NSEvent.keyEvent(
-                        with: .keyDown, location: .zero, modifierFlags: .command,
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
-                        context: nil, characters: chars, charactersIgnoringModifiers: chars,
-                        isARepeat: false, keyCode: UInt16(code))
-                else { answer(["error": "little key needs a small window, chars and code"]); return }
-                page.window?.makeFirstResponder(page)
-                // One the page leaves unused WebKit sends back through the
-                // app, where the small windows' monitor has it a second time.
-                if let passed = registry.littleWindows.handle(event) { page.keyDown(with: passed) }
-            case "js":
-                // Run in the newest one's page, with that page given the
-                // keyboard, as a click into it would.
-                guard let tab = registry.littleWindows.all.last?.tab, let js = request["js"] as? String else {
-                    answer(["error": "little js needs a small window and js"]); return
-                }
-                tab.web.window?.makeFirstResponder(tab.web)
-                tab.web.evaluateJavaScript(js) { value, error in
-                    if let error { answer(["error": error.localizedDescription]); return }
-                    answer(["value": Bench.plain(value)])
-                }
-                return
-            case "lift":
-                // A tab already in the row, into a small window (see
-                // Browser.openInLittleWindow). `id` is the bench's short id,
-                // looked for in every window, lifted by the window it is in.
-                let found = request["id"] == nil ? browser.active.map { (browser, $0) }
-                    : registry.all.lazy.compactMap { owner in Bench.find(request, in: owner).map { (owner, $0) } }.first
-                guard let (owner, tab) = found else { answer(["error": "no tab to lift"]); return }
-                owner.openInLittleWindow(tab)
-            default:
-                guard let text = request["what"] as? String, let url = URL(string: text) else { answer(["error": "little needs a url, keep or close"]); return }
-                registry.littleWindows.show(url, for: browser, front: false)
-            }
-            // Its own switcher (⌃Tab in a small window): the moons by
-            // address, the planet's tabs as the bench names them.
-            let sw = registry.littleWindows.switcher
-            func address(_ id: Tab.ID?) -> String {
-                guard let id else { return "" }
-                if let little = registry.littleWindows.holding(id) { return little.tab.address?.absoluteString ?? "" }
-                return browser.tabs.first { $0.id == id }.map { Bench.short($0) } ?? ""
-            }
-            answer([
-                "switcher": [
-                    "visible": sw.visible, "selected": address(sw.selectedID),
-                    "candidates": sw.candidates.map { address($0) },
-                    "moons": sw.moons.map { address($0) },
-                ] as [String: Any],
-                "screens": registry.littleWindows.all.map { $0.tab.screens ?? 0 },
-                "activeID": browser.activeID.map { String($0.uuidString.prefix(8)).lowercased() } ?? "",
-                "fronted": address(registry.littleWindows.fronted),
-                // What ⌘P in one printed (#2548).
-                "printed": address(registry.littleWindows.printed),
-                "littles": registry.littleWindows.all.map { $0.tab.address?.absoluteString ?? "" },
-                // Darken pages in each (#2368): darkened, and how its site was seen.
-                "littlesDusked": registry.littleWindows.all.map { $0.tab.dusked },
-                "littlesSeen": registry.littleWindows.all.map { $0.tab.duskNative.map { $0 ? "dark" : "light" } ?? "" },
-                // What each one's view has loaded: a tab only waiting to wake has none.
-                "pages": registry.littleWindows.all.map { $0.tab.built?.url?.absoluteString ?? "" },
-                // Each one's space chosen for it, "" for none (see Links.open).
-                "space": registry.littleWindows.all.map { $0.chosenSpace?.uuidString ?? "" },
-                // What the newest one's Open in says, and the spaces its menu lists.
-                "openIn": registry.littleWindows.all.last.map { $0.spaces.choices(home: $0.home).label } ?? "",
-                "spacesOut": registry.littleWindows.all.last?.spaces.open ?? false,
-                "openInOthers": registry.littleWindows.all.last.map { $0.spaces.choices(home: $0.home).others.map(\.name) } ?? [],
-                "said": registry.littleWindows.all.last?.said ?? "",
-                "zoom": registry.littleWindows.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,
-                "failures": registry.littleWindows.all.map { $0.tab.failure ?? "" },
-                // Private tabs left out of a real run's, as in `tabs`.
-                "tabs": browser.tabs.filter { Store.testing || !$0.shy }
-                    .map { ($0.pin != nil ? "PIN " : "") + ($0.address?.host() ?? "blank") },
-                "active": browser.active.flatMap { Store.testing || !$0.shy ? $0.address?.host() : nil } ?? "",
-            ])
-
+            handleLittleWindow(request, in: browser, windows: registry, channel)
         case "applescript":
             call.appleScript(windows: registry)
         case "launcher":
@@ -2097,50 +761,7 @@ final class Bench {
         case "column":
             call.column(in: browser)
         case "profile":
-            // The profiles (see Profiles.swift), for a test of what one keeps
-            // apart. Test runs only: it makes and deletes profiles and windows.
-            guard Store.testing else { answer(["error": "profile only works on a --test run"]); return }
-            let profiles = browser.directory.profiles
-            let named = (request["name"] as? String).flatMap { name in profiles.list.first { $0.name == name } }
-            switch request["action"] as? String ?? "list" {
-            case "new":
-                let made = profiles.add(named: request["name"] as? String ?? "Test")
-                answer(["id": made.id.uuidString, "home": made.home.uuidString])
-                return
-            case "window":
-                // A window of the profile, made while the app stays hidden.
-                guard let named else { answer(["error": "no such profile"]); return }
-                registry.open(profile: named.id)
-            case "rename":
-                guard let named, let to = request["to"] as? String else { answer(["error": "rename needs name and to"]); return }
-                profiles.rename(named.id, to: to)
-            case "delete":
-                guard let named else { answer(["error": "no such profile"]); return }
-                profiles.delete(named.id)
-            case "history":
-                // This window's profile's history, newest first.
-                answer(["profile": profiles.profile(browser.profileID).name,
-                        "history": browser.history.everything().map { $0.url.absoluteString },
-                        "offers": browser.history.suggestions(for: request["typed"] as? String ?? "").map { $0.url.absoluteString }])
-                return
-            default: break
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                answer([
-                    "profiles": profiles.list.map { profile -> [String: Any] in
-                        ["name": profile.name, "id": profile.id.uuidString, "home": profile.home.uuidString,
-                         "spaces": browser.directory.spaces(of: profile.id).map(\.name),
-                         "store": browser.directory.websites.profile(profile.id).identifier?.uuidString ?? "default"]
-                    },
-                    "window": profiles.profile(browser.profileID).name,
-                    "spaces": browser.spaces.map(\.name),
-                    "badge": profiles.several,
-                    "erasing": browser.defaults.stringArray(forKey: "spaces.erasing") ?? [],
-                    // The space names the dot has shown after a switch, in order.
-                    "namesShown": self.spaceNames,
-                ])
-            }
-
+            handleProfile(request, in: browser, windows: registry, channel)
         case "space":
             call.space(in: browser)
         case "split":
@@ -2158,52 +779,7 @@ final class Bench {
         case "sidepanel":
             call.sidePanel(in: browser)
         case "popups":
-            // The windows a tab's page was refused, as its sign offers them
-            // (BlockedPopups.swift), and the sites allowed. open (newest is
-            // 0), allow and remove do what the sign and Settings › Privacy
-            // do: test runs only, they open tabs and change settings.
-            let action = request["action"] as? String ?? "state"
-            guard Store.testing || ["state", "sites"].contains(action) else {
-                answer(["error": "popups \(action) only works on a --test run"]); return
-            }
-            let sites: () -> [String: Any] = { ["allowed": browser.prefs.popupSites.sorted()] }
-            if action == "sites" { answer(sites()); return }
-            if action == "remove" {
-                guard let site = request["site"] as? String else { answer(["error": "popups remove needs a site"]); return }
-                browser.prefs.popupSites.remove(site)
-                answer(sites()); return
-            }
-            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
-            let state: () -> [String: Any] = {
-                [
-                    "blocked": tab.blockedPopups.map { $0.url?.absoluteString ?? "" },
-                    "openable": tab.blockedPopups.map { BlockedPopups.openable($0.url) != nil },
-                    "sign": !tab.blockedPopups.isEmpty,
-                    "site": BlockedPopups.site(of: tab.pageAddress) ?? "",
-                    "allowed": browser.prefs.popupSites.sorted(),
-                    "tabAllowed": tab.popupSites.sorted(),
-                ]
-            }
-            switch action {
-            case "state": answer(state())
-            case "open":
-                let index = request["index"] as? Int ?? 0
-                let newest = Array(tab.blockedPopups.reversed())
-                guard newest.indices.contains(index) else { answer(["error": "no blocked pop-up \(index)"]); return }
-                let opened = browser.openBlocked(newest[index], from: tab)
-                var reply = state()
-                if let opened {
-                    reply["opened"] = describe(opened)
-                    reply["openedOpener"] = opened.opener?.uuidString ?? ""
-                }
-                answer(reply)
-            case "allow":
-                browser.allowPopups(from: tab)
-                answer(state())
-            default:
-                answer(["error": "popups state|open|allow|remove|sites"])
-            }
-
+            handlePopups(request, in: browser, channel)
         case "sitestyle":
             call.siteStyle(in: browser)
         case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "capture", "capture-stop":
@@ -2236,6 +812,1533 @@ final class Bench {
         }
     }
 
+    private func handleInspectPage(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // bench-mcp's page scripts (PageScripts, shared with coding
+        // agents), run in Search's own world: read the page or outline
+        // it, touch one element of the last read, or check a condition.
+        guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
+        house(tab)
+        func int(_ key: String, _ otherwise: Int) -> Int { (request[key] as? NSNumber)?.intValue ?? otherwise }
+        let key = "__benchMCP"
+        let script: String
+        switch request["script"] as? String {
+        case "read":
+            script = PageScripts.read(key: key, snap: int("snap", 1), most: int("most", 300),
+                                      longest: int("longest", 20000), text: request["text"] as? Bool ?? true)
+        case "touch":
+            script = PageScripts.touch(key: key, snap: int("snap", 0), index: int("index", -1),
+                                       how: request["how"] as? String ?? "", text: request["text"] as? String,
+                                       replace: request["replace"] as? Bool ?? true)
+        case "check":
+            script = PageScripts.check(request["condition"] as? [String: Any] ?? [:])
+        case "outline":
+            script = PageScripts.outline(key: key, snap: int("snap", 1),
+                                         options: request["options"] as? [String: Any] ?? [:])
+        default:
+            answer(["error": "page needs a script: read, touch, check or outline"])
+            return
+        }
+        tab.web.evaluateJavaScript(script, in: nil, in: Web.world) { result in
+            switch result {
+            case .success(let value): answer(["value": Bench.plain(value)])
+            case .failure(let error): answer(["error": error.localizedDescription])
+            }
+        }
+    }
+
+    private func handleEvaluate(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // "little": true, in the newest small window's page.
+        guard let tab = Bench.page(request, in: browser) else { answer(Bench.missing(request)); return }
+        guard let js = request["js"] as? String else { answer(["error": "eval needs js"]); return }
+        house(tab)
+        // Search's own world is where its page scripts live (see Web.world).
+        if request["world"] as? String == "search" {
+            tab.web.evaluateJavaScript(js, in: nil, in: Web.world) { result in
+                switch result {
+                case .success(let value): answer(["value": Bench.plain(value)])
+                case .failure(let error): answer(["error": error.localizedDescription])
+                }
+            }
+            return
+        }
+        tab.web.evaluateJavaScript(js) { value, error in
+            if let error { answer(["error": error.localizedDescription]); return }
+            answer(["value": Bench.plain(value)])
+        }
+    }
+
+    private func handleTap(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // A real click on an element, delivered to the view as mouse
+        // events — trusted, as a hand's is — where `click` only runs
+        // element.click() in the page, which a password manager, for one,
+        // is right to ignore. `text=Sign in` picks a button or link by its
+        // words. "little": true, in the newest small window's page. Only
+        // on a SEARCH_PROBE run.
+        guard Store.testing else { answer(["error": "tap only works on a --test run — it would click in your page"]); return }
+        guard let tab = Bench.page(request, in: browser), let selector = request["selector"] as? String else { answer(Bench.missing(request)); return }
+        house(tab)
+        let view = tab.web
+        view.evaluateJavaScript(Bench.locate(selector)) { value, error in
+            guard let point = value as? [Double], point.count == 2, view.window != nil else {
+                answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"])
+                return
+            }
+            // Held while clicking: "shift", "cmd", "opt".
+            var held: NSEvent.ModifierFlags = []
+            for name in request["mods"] as? [String] ?? [] {
+                if name == "shift" { held.insert(.shift) }
+                if name == "cmd" { held.insert(.command) }
+                if name == "opt" { held.insert(.option) }
+            }
+            // "button": "middle" clicks with the middle button.
+            let middle = request["button"] as? String == "middle"
+            PageHands.click(view, at: point, held: held, middle: middle)
+            answer(["ok": true, "at": point.map { Int($0) }])
+        }
+    }
+
+    private func handleMoveToWindow(_ request: [String: Any], in browser: Browser, windows registry: Browsers, _ channel: AutomationReply) {
+        let answer = channel.send
+        // A tab to another window, as its menu's Move to Window does: to
+        // the Nth, or a new one. Only on a SEARCH_PROBE run.
+        guard Store.testing else { answer(["error": "towindow only works on a --test run"]); return }
+        guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
+        if let at = request["at"] as? [Double], at.count == 2 {
+            // Let go at a point of the screen, as a drag out of the row.
+            let taken = browser.dragOut(tab, at: NSPoint(x: at[0], y: at[1]))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(["taken": taken, "windows": registry.all.count]) }
+            return
+        }
+        let n = request["to"] as? Int
+        let target = n.flatMap { registry.all.indices.contains($0 - 1) ? registry.all[$0 - 1] : nil }
+        if n != nil, target == nil { answer(["error": "no window \(n ?? 0)"]); return }
+        browser.moveToWindow(tab, target)
+        answer(["windows": registry.all.count])
+    }
+
+    private func handleHoldPage(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Holds a tab's page view, as a call still waiting on the page
+        // does, so a test can close or sleep the tab and see whether the
+        // page and its process go anyway (#1806). "release": true lets
+        // go of every one held. Only on a SEARCH_PROBE run.
+        guard Store.testing else { answer(["error": "holdpage only works on a --test run"]); return }
+        if request["release"] as? Bool == true {
+            self.heldPages = []
+            answer(["held": 0])
+            return
+        }
+        if request["id"] != nil {
+            guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(["error": "no page to hold"]); return }
+            self.heldPages.append(web)
+        }
+        answer(["held": self.heldPages.count, "closed": self.heldPages.map { Web.closed($0) }])
+    }
+
+    private func handleMiddleClick(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The middle button pressed and let go at X Y of a tab's page (its
+        // own points from the top left), handed to its view as AppKit
+        // would: the page sees trusted mousedown, mouseup and auxclick.
+        // Only on a SEARCH_PROBE run.
+        guard Store.testing else { answer(["error": "middle only works on a --test run"]); return }
+        guard let tab = Bench.find(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double
+        else { answer(Bench.missing(request)); return }
+        house(tab)
+        let web = tab.web
+        let before = browser.tabs.count
+        let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
+        let point = web.convert(inView, to: nil)
+        for type in [NSEvent.EventType.otherMouseDown, .otherMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: web.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .otherMouseDown ? 1 : 0
+            ) else { continue }
+            // A made event is button 0; the middle is 2, set on its CG form.
+            guard let cg = event.cgEvent else { continue }
+            cg.setIntegerValueField(.mouseEventButtonNumber, value: 2)
+            let middle = NSEvent(cgEvent: cg) ?? event
+            if type == .otherMouseDown { web.otherMouseDown(with: middle) } else { web.otherMouseUp(with: middle) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            answer(["tabsBefore": before, "tabsAfter": browser.tabs.count])
+        }
+    }
+
+    private func handlePictureMenu(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The right-click menu over a picture, as PageView makes it from
+        // WebKit's (PictureMenu.shape), from a menu of WebKit's that is
+        // only described — "items": its items' identifiers, in order —
+        // never shown. "src": the picture's address, "keep": an
+        // extension's right-click items are about. The titles it ends
+        // with, and whether it became this app's. Test runs only.
+        guard Store.testing else { answer(["error": "picturemenu only works on a --test run"]); return }
+        guard let tab = Bench.page(request, in: browser), let ids = request["items"] as? [String] else { answer(Bench.missing(request)); return }
+        house(tab)
+        let menu = NSMenu()
+        for id in ids {
+            let item = NSMenuItem(title: id.replacingOccurrences(of: "WKMenuItemIdentifier", with: ""), action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            menu.addItem(item)
+        }
+        let url = (request["src"] as? String).flatMap(URL.init(string:))
+        let web = tab.web
+        let replaced = PictureMenu.shape(menu, picture: url, keep: request["keep"] as? Bool == true,
+                                         board: tab.services.clipboard.board, items: { web.surfaceOwner?.pagePictureItems(for: $0) ?? [] }, retarget: { $0.representedObject = url })
+        answer(["replaced": replaced, "titles": menu.items.filter { !$0.isSeparatorItem }.map(\.title),
+                "retargeted": menu.items.filter { $0.representedObject != nil }.map(\.title)])
+    }
+
+    private func handleLinkMenu(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // A right-click at X Y of a tab's page (its own points from the
+        // top left), and the item named "pick" chosen from the menu that
+        // comes up; "little": true, in the newest small window's page.
+        // Only on a SEARCH_PROBE run.
+        guard Store.testing else { answer(["error": "linkmenu only works on a --test run"]); return }
+        guard let tab = Bench.page(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double,
+              let pick = request["pick"] as? String
+        else { answer(Bench.missing(request)); return }
+        house(tab)
+        let web = tab.web
+        let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
+        let point = web.convert(inView, to: nil)
+        let probe = PageMenuProbe(choice: pick)
+        web.menuState.probe = probe
+        for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: web.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .rightMouseDown ? 1 : 0
+            ) else { continue }
+            if type == .rightMouseDown { web.rightMouseDown(with: event) } else { web.rightMouseUp(with: event) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            answer([
+                "tabs": browser.tabs.map { Bench.short($0) },
+                "urls": browser.tabs.map { $0.address?.absoluteString ?? "" },
+                "active": browser.activeID.flatMap { id in browser.tabs.first { $0.id == id } }.map { Bench.short($0) } ?? "",
+                "menu": probe.titles,
+            ])
+        }
+    }
+
+    private func handleSnapshot(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Capture… (Snap.swift). start, stop and state work the layer as
+        // the menu does; area X Y W H, element X Y and page choose as a
+        // drag, a click or Whole Page would, the picture going to `path`
+        // and to a pasteboard of the bench's own, never the Mac's.
+        guard Store.testing, let probe = browser.capture.probe else {
+            answer(["error": "snap only works on a --test run"])
+            return
+        }
+        guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
+        let mode = request["mode"] as? String ?? "state"
+        func number(_ key: String) -> Double { (request[key] as? NSNumber)?.doubleValue ?? 0 }
+        switch mode {
+        case "start", "stop", "state":
+            if mode == "start" {
+                probe.last = nil
+                probe.board.clearContents()
+            }
+            if mode == "start", !browser.snapping { browser.toggleSnap() }
+            if mode == "stop" { browser.stopSnapping() }
+            // "taken": what the layer itself last took, from a press
+            // handed to the page (split mouse … to view), and the PNG
+            // on the bench's own pasteboard, never the Mac's.
+            var taken = probe.last?.outcome.report ?? [:]
+            taken["kind"] = probe.last?.kind.rawValue
+            let copied = probe.board.data(forType: .png).flatMap(NSBitmapImageRep.init(data:))
+            let reading = tab.web.evaluation("!!(window.__officeCapture && window.__officeCapture.live())")
+            channel.keep(reading.sink { live in
+                answer(["snapping": browser.snapping, "live": (live as? Bool) ?? false,
+                        "on": browser.prefs.capturesPages, "taken": taken,
+                        "copied": copied.map { [$0.pixelsWide, $0.pixelsHigh] } ?? []])
+            })
+        case "area", "element", "page":
+            house(tab)
+            let path = (request["path"] as? String)
+                ?? NSTemporaryDirectory() + "search-bench-snap-\(Bench.short(tab)).png"
+            let choose = mode == "area" ? "window.__officeCapture.area(x, y, w, h);"
+                : mode == "element" ? "window.__officeCapture.element(x, y);" : "window.__officeCapture.page();"
+            let request = tab.web.callResult(SnapGeometry.script + "\nreturn await new Promise(function (answer) { window.__officeCapture.on(answer); \(choose) });",
+                                             arguments: ["x": number("x"), "y": number("y"), "w": number("w"), "h": number("h")])
+            channel.keep(request.sink { value in
+                guard let choice = SnapGeometry.Choice(value) else { answer(["error": "nothing chosen"]); return }
+                let task = Task {
+                    let outcome = await browser.snap(choice, in: tab, to: URL(fileURLWithPath: path))
+                    answer(outcome.report)
+                }
+                channel.keep(AnyCancellable { task.cancel() })
+            })
+        default:
+            answer(["error": "snap start|stop|state|area|element|page"])
+        }
+    }
+
+    private func handleKey(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Keys pressed on a tab, as real key events handed to its view —
+        // for what the page does with them, and what comes back unused.
+        // Only on a SEARCH_PROBE run: it types into a page.
+        guard Store.testing else { answer(["error": "key only works on a --test run — it would type into your page"]); return }
+        guard let tab = Bench.find(request, in: browser), let text = request["text"] as? String else { answer(Bench.missing(request)); return }
+        house(tab)
+        let view = tab.web
+        // As a click on the page leaves them (PageView.takeFocusAsIfClicked).
+        view.takeFocusAsIfClicked()
+        let before = browser.pageServices.input.quieted
+        // What WebKit sends back through the app because the page didn't
+        // use it: a key press seen here again after it was handed over.
+        var pressed: [NSEvent] = []
+        var resent = 0
+        let watch = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if pressed.contains(where: { PageView.same($0, event) }) { resent += 1 }
+            return event
+        }
+        // "code": one key by its code (51 is ⌫), with "mods" held:
+        // shift, option, command, control.
+        if let code = request["code"] as? Int {
+            var flags: NSEvent.ModifierFlags = []
+            for name in request["mods"] as? [String] ?? [] {
+                switch name {
+                case "shift": flags.insert(.shift)
+                case "option": flags.insert(.option)
+                case "command": flags.insert(.command)
+                case "control": flags.insert(.control)
+                default: break
+                }
+            }
+            _ = PageHands.key(view, code: UInt16(code), characters: text, flags: flags) { pressed.append($0) }
+        } else {
+            PageHands.type(text, into: view) { pressed.append($0) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if let watch { NSEvent.removeMonitor(watch) }
+            answer(["typed": text, "sentBackUnused": resent, "quieted": browser.pageServices.input.quieted - before])
+        }
+    }
+
+    private func handleHoverSweep(_ request: [String: Any], in browser: Browser, using draws: ViewDraws, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The pointer taken down the column's rows and back, one row a
+        // frame, for what each crossing costs: how many rows were built
+        // again, and how long each pass of the main run loop took
+        // meanwhile, from waking to going back to sleep (the event,
+        // SwiftUI's update, layout, Core Animation's commit). A hidden
+        // probe's window gets no pointer, so each step calls the rows'
+        // own hover answers, the one left and then the one entered, as
+        // AppKit hands them over in one pass. Test runs only.
+        guard Store.testing else { answer(["error": "hoversweep is for test runs"]); return }
+        guard let window = browser.window ?? browser.windows.frontWindow, browser.prefs.sidebar else {
+            answer(["error": "hoversweep needs the tabs down the side"])
+            return
+        }
+        let prefs = browser.prefs
+        // The rows on screen, top to bottom.
+        let fit = Int((Double(window.frame.height) - Double(browser.prefs.stripHeight) - 60) / (Double(prefs.sideRow) + 2))
+        let order = browser.displayedTabs.map(\.id).filter { self.hoverRows[$0] != nil }
+        let rows = max(1, min(request["rows"] as? Int ?? fit, fit, order.count))
+        let interval = request["interval"] as? Double ?? 1.0 / 60
+        let ids = Array(order.prefix(rows))
+        let path = ids + ids.reversed().dropFirst()
+        var under: Tab.ID?
+        func send(_ id: Tab.ID?) {
+            if let under, under != id { self.hoverRows[under]?.send(false) }
+            if let id, id != under { self.hoverRows[id]?.send(true) }
+            under = id
+        }
+        let clock = LoopClock()
+        draws.bodies = [:]
+        clock.start()
+        func walk(_ n: Int) {
+            guard n < path.count else {
+                send(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    clock.stop()
+                    let crossings = path.count
+                    answer([
+                        "rows": rows, "crossings": crossings, "tabs": browser.tabs.count,
+                        "bodies": draws.bodies,
+                        "crossingMs": LoopClock.summary(clock.marked),
+                        "otherMs": LoopClock.summary(clock.unmarked),
+                    ])
+                }
+                return
+            }
+            clock.mark()
+            send(path[n])
+            DispatchQueue.main.asyncAfter(deadline: .now() + interval) { walk(n + 1) }
+        }
+        walk(0)
+    }
+
+    private func handleFoldTime(_ request: [String: Any], in browser: Browser, using draws: ViewDraws, _ channel: AutomationReply) {
+        let answer = channel.send
+        // ⌘S, timed: each pass of the main run loop for the next 0.7 s,
+        // from waking to going back to sleep, with when it started after
+        // the press, the page's width at its end, and the rows built in
+        // it. The first pass is the press itself, whatever it costs
+        // before the slide can start. Test runs only.
+        guard Store.testing else { answer(["error": "foldtime is for test runs"]); return }
+        guard let web = browser.active?.built else { answer(["error": "foldtime needs a page on screen"]); return }
+        var passes: [[String: Any]] = []
+        var woke: CFAbsoluteTime = 0
+        var rows = 0
+        // The window's buttons' slide, as Core Animation was given it:
+        // the column's own motion in its terms (see Fold.slide).
+        var lights: [String: Any]?
+        // Where the column's rows are, across the window, as it slides:
+        // the left edge of the views catching a middle click on each
+        // row (MiddleClick), the column's only AppKit views.
+        func columnX() -> Any { FoldFrames.columnX(browser) as Any? ?? NSNull() }
+        func buttonOffset() -> Any {
+            guard let bar = Fold.titlebar(in: browser.window), let layer = bar.layer else { return NSNull() }
+            return layer.value(forKeyPath: "transform.translation.x") as? Double ?? 0
+        }
+        let pressed = CFAbsoluteTimeGetCurrent()
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
+            woke = CFAbsoluteTimeGetCurrent()
+        }
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
+            let now = CFAbsoluteTimeGetCurrent()
+            let start = woke > 0 ? woke : pressed
+            let built = draws.bodies["row", default: 0]
+            passes.append(["at": ((start - pressed) * 1000).rounded(), "ms": ((now - start) * 10000).rounded() / 10,
+                           "page": Double(web.frame.width), "rows": built - rows, "folded": browser.folded,
+                           "away": browser.foldingAway, "peeking": browser.peeking, "column": columnX(), "buttonOffset": buttonOffset(), "held": browser.fadeHeld,
+                           // Covers over what the page has yet to draw (Browser.cover).
+                           "covered": web.subviews.filter { $0 is FoldCover }.count])
+            rows = built
+            woke = 0
+            if lights == nil, let slide = Fold.titlebar(in: browser.windows.frontWindow)?.layer?.animation(forKey: "fold") {
+                lights = ["kind": slide is CASpringAnimation ? "spring" : "eased", "duration": slide.duration,
+                          "path": (slide as? CABasicAnimation)?.keyPath ?? "",
+                          "timing": slide.timingFunction.map { "\($0)" } ?? ""]
+            }
+        }
+        for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        draws.bodies = [:]
+        self.foldCovers = 0
+        // "reduceMotion": the Mac's Reduce Motion as this run should see
+        // it (true, false, or null for the Mac's own), kept afterwards.
+        if request.keys.contains("reduceMotion") { browser.prefs.motion.testReduceMotion = request["reduceMotion"] as? Bool }
+        let before = Double(web.frame.width)
+        browser.toggleFold()
+        // "twice": ⌘S again at once, while the page takes its room.
+        if request["twice"] as? Bool == true { browser.toggleFold() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+            answer(["folded": browser.folded, "pageBefore": before, "passes": passes, "lights": lights ?? NSNull(),
+                    "slides": browser.prefs.slidesColumn, "covers": self.foldCovers,
+                    "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
+        }
+    }
+
+    private func handleTimeCommand(_ request: [String: Any], using draws: ViewDraws, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Another bench command ("inner"), with the main run loop's
+        // passes from just before it for `seconds`: how long the call
+        // held the main thread, and what it set off after. Test runs only.
+        guard Store.testing else { answer(["error": "perftimed is for test runs"]); return }
+        guard let inner = request["inner"] as? [String: Any] else { answer(["error": "perftimed needs inner"]); return }
+        let seconds = min(10, request["seconds"] as? Double ?? 0.8)
+        let cpu0 = PerfLog.cpuMs()
+        let start = CFAbsoluteTimeGetCurrent()
+        let samples = Bench.timePasses(draws: draws, for: seconds, from: start)
+        var reply: [String: Any] = [:]
+        var call = 0.0
+        let nested = AutomationReply()
+        channel.keep(nested.messages.sink { r in
+            reply = r
+            call = ((CFAbsoluteTimeGetCurrent() - start) * 10000).rounded() / 10
+        })
+        channel.keep(AnyCancellable { nested.cancel() })
+        handle(inner, nested)
+        channel.keep(samples.sink { passes in
+            var out = PerfLog.summary(passes)
+            out["callMs"] = call
+            out["cpuMs"] = ((PerfLog.cpuMs() - cpu0) * 10).rounded() / 10
+            out["reply"] = reply
+            answer(out)
+        })
+    }
+
+    private func handleRecording(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The recording pill (RecordingIndicator.swift): lines put up as
+        // ExtensionCapture would, a page lent to it, what it shows, and a
+        // picture of it drawn off every screen. A test run never puts
+        // the pill itself on a screen. Only on a SEARCH_PROBE run.
+        guard Store.testing else { answer(["error": "recording only works on a --test run"]); return }
+        let pill = browser.pageServices.extensions.indicator
+        func state(_ extra: [String: Any] = [:]) -> [String: Any] {
+            var out: [String: Any] = [
+                "lines": pill.lines.map { [$0.id, $0.name, $0.what] },
+                "shown": pill.shown.map(\.id),
+                "recordingTabs": browser.tabs.filter(\.recording).map { Bench.short($0) },
+                "onScreen": NSApp.windows.contains { $0 is NSPanel && $0.isVisible && $0.contentView?.subviews.contains { $0 is NSHostingView<PillView> } == true },
+            ]
+            out.merge(extra) { _, new in new }
+            return out
+        }
+        switch request["action"] as? String ?? "state" {
+        case "show":
+            let names = request["names"] as? [String] ?? ["Loom"]
+            let what = request["what"] as? String ?? "is recording your screen"
+            let page = Bench.find(request, in: browser)?.built
+            let site = request["site"] as? Bool ?? false
+            pill.update(names.map { RecordingLine(id: $0.lowercased(), name: $0, what: what, dismissible: site) }, pages: page.map { [$0] } ?? [])
+            answer(state())
+        case "stop":
+            var stopped = ""
+            let observation = pill.stopRequests.sink { stopped = $0 }
+            defer { observation.cancel() }
+            pill.stop(request["name"] as? String ?? "")
+            answer(state(["stopped": stopped]))
+        case "dismiss":
+            pill.dismiss(request["name"] as? String ?? "")
+            answer(state())
+        case "clear": pill.update([]); answer(state())
+        case "host", "release":
+            guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(Bench.missing(request)); return }
+            // Where the page was before it was lent, to check it comes back there.
+            if request["action"] as? String == "host" {
+                self.lentFrom[ObjectIdentifier(web)] = web.superview.map { WeakView($0) } ?? WeakView(nil)
+                pill.host(web)
+            } else {
+                pill.release(web)
+            }
+            let home = self.lentFrom[ObjectIdentifier(web)]?.view
+            answer(state(["hosted": pill.hosts(web), "backHome": web.superview === home]))
+        case "picture":
+            guard let path = request["path"] as? String, let rep = pill.picture(dark: request["dark"] as? Bool == true),
+                  let data = rep.representation(using: .png, properties: [:]) else { answer(["error": "no picture"]); return }
+            try? data.write(to: URL(fileURLWithPath: path))
+            answer(state(["saved": path]))
+        default: answer(state())
+        }
+    }
+
+    private func handleDropdown(_ request: [String: Any], in browser: Browser, using draws: ViewDraws, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The bookmark button's list, laid out off every screen, never in
+        // a popover: its height as it opens, the list's part of it, and
+        // how tall the tree is with every folder open.
+        // "popover": the list in the controller a popover is given, off
+        // every screen, and the size it asks its popover for (a SwiftUI
+        // popover follows its controller's preferred size); with a
+        // folder's name, that folder opened or closed in it first, as a
+        // click on its row does; "close" lets it go. A hidden probe's
+        // window never puts a real popover up. Only on a SEARCH_PROBE run.
+        if let what = request["popover"] as? String {
+            guard Store.testing else { answer(["error": "dropdown popover only works on a --test run"]); return }
+            switch what {
+            case "open":
+                // How long the list took to be made and laid out, and how
+                // many of its rows were built for it (idea 879).
+                draws.bodies["bookmarkRow"] = 0
+                let start = CACurrentMediaTime()
+                let list = BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks,
+                                             toggles: dropdownToggle.eraseToAnyPublisher())
+                let held = NSHostingController(rootView: list)
+                held.sizingOptions = [.preferredContentSize]
+                _ = held.view
+                held.view.layoutSubtreeIfNeeded()
+                held.view.frame.size = held.preferredContentSize
+                held.view.layoutSubtreeIfNeeded()
+                held.view.displayIfNeeded()
+                self.dropdownMade = ((CACurrentMediaTime() - start) * 1000, draws.bodies["bookmarkRow"] ?? 0)
+                self.dropdownHeld = held
+            case "close": self.dropdownHeld = nil
+            default:
+                if let folder = Bookmarks.folders(browser.bookmarks.roots).first(where: { $0.node.title == what }) {
+                    dropdownToggle.send(folder.node.id)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                self.dropdownHeld?.view.layoutSubtreeIfNeeded()
+                answer(["popover": Double(self.dropdownHeld?.preferredContentSize.height ?? 0),
+                        "madeMs": self.dropdownMade.ms, "rowsBuilt": self.dropdownMade.rows])
+            }
+            return
+        }
+        let dropdown = BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks)
+        let whole = NSHostingView(rootView: dropdown).fittingSize
+        let all = Set(Bookmarks.folders(browser.bookmarks.roots).map(\.node.id))
+        let outline = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
+            .padding(6)
+            .frame(width: 280)
+        // As it opens, folders closed: what the list was once sized by.
+        let closed = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant([]), open: { _ in }, openInNewTab: { _ in })
+            .padding(6)
+            .frame(width: 280)
+        // And as it opens now, with what opens with it.
+        let opening = BookmarksDropdown.opening(browser.bookmarks.roots)
+        let shown = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(opening), open: { _ in }, openInNewTab: { _ in })
+            .padding(6)
+            .frame(width: 280)
+        answer(["height": Double(whole.height), "width": Double(whole.width), "list": Double(dropdown.listHeight),
+                "listAllOpen": Double(BookmarksDropdown.listHeight(browser.bookmarks.roots, open: nil)),
+                "allOpen": Double(NSHostingView(rootView: outline).fittingSize.height),
+                "closed": Double(NSHostingView(rootView: closed).fittingSize.height),
+                "shown": Double(NSHostingView(rootView: shown).fittingSize.height),
+                "opening": opening.count])
+    }
+
+    private func handleCloudPair(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Sync with iCloud between two hidden probes (Tests/icloud_two_macs.py),
+        // over a shared folder rather than CloudKit (ICloudStandIn.swift):
+        // this Mac's real pins, folders and rows, a stand-in iCloud.
+        // "start" FOLDER joins, "sync" puts up what changed here, "fetch"
+        // takes what the other wrote (ONLY: records whose names start
+        // so), "stop". Test runs only.
+        guard Store.testing else { answer(["error": "icloudpair only works on a --test run"]); return }
+        let suite = pairingSuite
+        func state(_ extra: [String: Any] = [:]) -> [String: Any] {
+            var out: [String: Any] = ["joined": self.pair?.sync.joined ?? false,
+                                      "records": (self.pair?.sync.ledger.values.keys.sorted() ?? [])]
+            // The open tabs as History › Tabs on Your Other Devices lists
+            // them (idea 1112): this Mac's record as it stands in the
+            // ledger, and each other device's, by section: its group's
+            // name (null: in none) and its pages' addresses.
+            func sections(_ tabs: DeviceTabs) -> [[String: Any]] {
+                tabs.sections.map { ["group": $0.group?.name ?? NSNull(), "colour": $0.group?.colour ?? NSNull(),
+                                     "pages": $0.pages.map(\.url)] }
+            }
+            if let sync = self.pair?.sync {
+                out["mine"] = sync.ledger.values[sync.ledger.deviceKey]
+                    .flatMap { SyncRecord.decode(DeviceTabs.self, $0) }.map(sections) ?? []
+                out["others"] = sync.devices.map { ["name": ICloudSync.title($0.tabs), "sections": sections($0.tabs)] }
+            }
+            for (key, value) in extra { out[key] = value }
+            return out
+        }
+        switch request["action"] as? String ?? "state" {
+        case "start":
+            guard self.pair == nil, let path = request["folder"] as? String, !path.isEmpty else { answer(["error": "start needs FOLDER, once"]); return }
+            guard let defaults = UserDefaults(suiteName: suite) else { answer(["error": "no defaults"]); return }
+            defaults.removePersistentDomain(forName: suite)
+            let engine = ICloudFolderEngine(folder: URL(fileURLWithPath: path, isDirectory: true))
+            let sync = ICloudSync(local: browser.windows.synchronization.mac, defaults: defaults, file: nil,
+                              available: true, mac: ThisMac.fingerprint,
+                              activity: browser.windows.synchronization.activity, engines: engine)
+        self.pair = (sync, engine)
+            sync.turnOn()
+            Task { @MainActor in
+                await sync.join()
+                answer(state(["sent": engine.flush()]))
+            }
+        case "sync":
+            guard let pair = self.pair else { answer(["error": "not started"]); return }
+            pair.sync.publish()
+            answer(state(["sent": pair.engine.flush()]))
+        case "fetch":
+            guard let pair = self.pair else { answer(["error": "not started"]); return }
+            pair.engine.only = request["only"] as? String
+            Task { @MainActor in
+                try? await pair.engine.fetch()
+                answer(state())
+            }
+        case "stop":
+            self.pair?.sync.turnOff()
+            self.pair = nil
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+            answer(state())
+        default:
+            answer(state())
+        }
+    }
+
+    private func handleAskAI(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The AI add-on's requests against a stand-in on this Mac: "mock"
+        // points every provider at it, "key" keeps a made-up key for the
+        // run (in memory), "ask" sends one question and gives back the
+        // whole answer or the error. Only on a SEARCH_PROBE run, and only
+        // ever to the loopback address.
+        guard Store.testing else { answer(["error": "ai only works on a --test run"]); return }
+        let assistance = browser.windows.assistance
+        switch request["action"] as? String {
+        case "mock":
+            guard let url = (request["url"] as? String).flatMap(URL.init(string:)),
+                  assistance.useTestServer(url)
+            else { answer(["error": "ai mock needs an address on this Mac"]); return }
+            answer(["mock": url.absoluteString])
+        case "key":
+            guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)),
+                  let key = request["key"] as? String
+            else { answer(["error": "ai key PROVIDER KEY"]); return }
+            let saved = assistance.account.keys.save(key, for: provider)
+            answer(["saved": "\(saved)", "hint": assistance.account.keys.hint(for: provider) ?? ""])
+        case "ask":
+            guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)) else {
+                answer(["error": "ai ask PROVIDER MODEL TEXT"]); return
+            }
+            let model = request["model"] as? String ?? provider.defaultModel
+            let stream = assistance.account.client.stream(provider, model: model, system: "You are a test.",
+                                                messages: [AIMessage(role: .user, text: request["text"] as? String ?? "")],
+                                                key: assistance.account.keys.key(for: provider))
+            Task { @MainActor in
+                var text = "", pieces = 0
+                do {
+                    for try await piece in stream { text += piece; pieces += 1 }
+                    answer(["text": text, "pieces": pieces])
+                } catch {
+                    answer(["error": error.localizedDescription, "text": text])
+                }
+            }
+        case "signin":
+            // OpenRouter's sign-in, against the stand-in: the tab it opens,
+            // and a moment later whether a key is kept.
+            assistance.account.signIn.start(in: browser)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                answer(["kept": assistance.account.keys.hint(for: .openRouter) ?? "", "waiting": assistance.account.signIn.waiting, "tabs": browser.tabs.count])
+            }
+        case "engine":
+            let engine = assistance.engine
+            // A test run's engine (engine.sh, signed ad-hoc) and a folder
+            // of models shared between test worlds; then the state.
+            if let path = request["path"] as? String {
+                engine.stop()
+                engine.testEngine = URL(fileURLWithPath: path)
+            }
+            if let models = request["models"] as? String { engine.testModels = URL(fileURLWithPath: models, isDirectory: true) }
+            engine.refreshState()
+            let running = engine.running
+            answer(["state": "\(engine.state)", "available": engine.available,
+                    "trusted": engine.testEngine.map { AIEngine.trusted($0) } ?? false,
+                    "pid": Int(running.pid), "ready": running.ready])
+        case "use":
+            // The add-on on, answered by this provider (and model).
+            guard let provider = (request["provider"] as? String).flatMap(AIProvider.init(rawValue:)) else {
+                answer(["error": "ai use PROVIDER [MODEL]"]); return
+            }
+            browser.prefs.ai = true
+            browser.prefs.aiProvider = provider
+            if let model = request["model"] as? String { browser.prefs.setAIModel(model, for: provider) }
+            answer(["provider": provider.rawValue, "model": browser.prefs.aiModel(for: provider)])
+        case "summarize", "question":
+            // The menu's Summarize Page or Ask About This Page… on a tab,
+            // then — for a question — the question typed and sent.
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
+            browser.select(tab)
+            if request["action"] as? String == "summarize" { browser.summarizePage() } else { browser.askAboutPage() }
+            if let text = request["text"] as? String {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    browser.assisting?.draft = text
+                    browser.assisting?.submit()
+                }
+            }
+            answer(["open": browser.assisting != nil])
+        case "agree":
+            browser.assisting?.agree()
+            answer(["open": browser.assisting != nil])
+        case "state":
+            guard let assistant = browser.assisting else { answer(["open": false]); return }
+            answer([
+                "open": true, "reading": assistant.reading, "notice": assistant.notice ?? "", "trouble": assistant.trouble ?? "",
+                "addressed": assistant.addressed,
+                "place": assistant.place,
+                "turns": assistant.turns.map { ["question": $0.question ?? "", "answer": $0.answer, "done": $0.done,
+                                                 "failed": $0.failed ?? "", "strays": $0.strays] as [String: Any] },
+            ])
+        case "picture":
+            // The panel as it stands, and Settings › AI, drawn off screen
+            // to PNGs — no window.
+            guard let path = request["path"] as? String else { answer(["error": "ai picture PATH"]); return }
+            var made: [String] = []
+            func draw<V: View>(_ view: V, _ file: String) {
+                let renderer = ImageRenderer(content: view.padding(20).background(Palette.wash))
+                renderer.scale = 2
+                guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+                let url = URL(fileURLWithPath: path).appendingPathComponent(file)
+                if (try? png.write(to: url)) != nil { made.append(url.path) }
+            }
+            if let assistant = browser.assisting { draw(AssistantPanel(browser: browser, assistant: assistant, drawn: true), "ai-panel.png") }
+            draw(AISettings(browser: browser, prefs: browser.prefs, drawn: true).frame(width: 440), "ai-settings.png")
+            answer(["made": made])
+        case "read":
+            // What of the page would go to the model, and nothing sent.
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
+            Task { @MainActor in
+                guard let read = await AIPage.read(tab) else { answer(["error": "nothing to read"]); return }
+                self.aiRead = read
+                answer(["title": read.title, "text": read.text, "links": read.links.count, "cut": read.cut])
+            }
+        case "check":
+            // The last page read, and an answer checked against it.
+            guard let read = self.aiRead, let text = request["text"] as? String else {
+                answer(["error": "ai read a page first, then ai check TEXT"]); return
+            }
+            answer(["strays": AIPage.strays(in: text, from: read)])
+        default:
+            answer(["error": "ai mock URL | key PROVIDER KEY | ask PROVIDER MODEL TEXT | read ID | check TEXT"])
+        }
+    }
+
+    private func handleColumnIcons(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The column as icons only (SideIcons.swift): "on" turns it on or
+        // off as Settings' Icons only does; the answer is every tile the
+        // column has drawn — where, in the window from its top-left, and
+        // its tooltip — and the pairs among them. Test runs only.
+        guard let probe = browser.columnProbe?.tiles else { answer(["error": "icons only works on a --test run"]); return }
+        if let on = request["on"] as? Bool { browser.prefs.tabsLayout = on ? .icons : .left }
+        // "opened": the titles over the page, as the pointer on the icons
+        // opens them (Fold.followIcons), held there for the look.
+        if let opened = request["opened"] as? Bool {
+            self.iconsHeld = opened
+            browser.prefs.iconsOpened = opened
+            if !opened { probe.clearTitles() }
+        }
+        let waits = request["on"] != nil || request["opened"] != nil
+        channel.keep(Just(()).delay(for: .milliseconds(waits ? 600 : 0), scheduler: DispatchQueue.main).sink {
+            let named = Dictionary(uniqueKeysWithValues: browser.tabs.map { ($0.id, Bench.short($0)) })
+            let tiles = probe.frames.compactMap { id, frame -> [String: Any]? in
+                guard let short = named[id] else { return nil }
+                return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init),
+                        "tip": probe.tip(for: id) ?? "", "pair": probe.pairs[id].flatMap { named[$0] } ?? ""]
+            }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
+            func titled(_ frames: [Tab.ID: CGRect]) -> [[String: Any]] {
+                frames.compactMap { id, frame in
+                    guard let short = named[id] else { return nil }
+                    return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init)]
+                }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
+            }
+            answer([
+                "on": browser.prefs.iconColumn, "layout": browser.prefs.tabsLayout.rawValue,
+                "opened": browser.prefs.iconsOpened,
+                "columnWidth": Double(browser.prefs.columnWidth), "sideWidth": Double(browser.prefs.sideWidth),
+                "tiles": tiles,
+                "titles": titled(probe.titles), "pinTitles": titled(probe.pinTitles),
+                "lights": (browser.window ?? browser.windows.frontWindow).map(Bench.lights(of:)) ?? [],
+            ])
+        })
+    }
+
+    private func handlePages(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Pages that WebKit will paint, for `picture`, from a probe started
+        // hidden: the app shown again without coming forward, but only
+        // once its windows are all off the screen — the browser's own put
+        // away, the bench's room far off every screen. Anything of the
+        // app's that would show on a screen and the app is hidden again.
+        guard Store.testing, let window = browser.window ?? browser.windows.frontWindow else { answer(["error": "pages only works on a --test run"]); return }
+        func onScreen(_ w: NSWindow) -> Bool { NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
+        if request["on"] as? Bool == true {
+            _ = room ?? makeRoom()
+            window.orderOut(nil)
+            for other in NSApp.windows where other !== room && onScreen(other) { other.orderOut(nil) }
+            screens.pagesShown = true
+            NSApp.unhideWithoutActivation()
+            let showing = NSApp.windows.filter { $0.isVisible && onScreen($0) }
+            if !showing.isEmpty {
+                NSApp.hide(nil)
+                answer(["error": "a window would have shown: \(showing.map { "\(type(of: $0))" })"])
+                return
+            }
+            answer(["pages": true])
+        } else {
+            NSApp.hide(nil)
+            screens.pagesShown = false
+            window.orderFront(nil)
+            answer(["pages": false])
+        }
+    }
+
+    private func handlePicture(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The whole window as a picture — the app's own drawing, with each
+        // page on screen put in as WebKit pictures it — from a probe
+        // started hidden, so nothing shows on anybody's screen. For the
+        // images on the site.
+        guard Store.testing else { answer(["error": "picture only works on a --test run"]); return }
+        guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
+              let path = request["path"] as? String, !path.isEmpty
+        else { answer(["error": "picture needs a path"]); return }
+        func pages(in view: NSView) -> [WKWebView] {
+            if let web = view as? WKWebView { return [web] }
+            return view.subviews.flatMap(pages)
+        }
+        // The page, when WebKit paints (see `pages`): the tab's address
+        // loaded afresh in a view of its own in the bench's room, sized
+        // as the page is, and pictured there.
+        if !NSApp.isHidden, request["page"] as? Bool != false, let tab = browser.active, let address = tab.address,
+           let live = tab.built, live.window === window {
+            let rect = live.convert(live.bounds, to: nil)
+            guard let chrome = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { answer(["error": "nothing drawn"]); return }
+            frame.cacheDisplay(in: frame.bounds, to: chrome)
+            let stand = room ?? makeRoom()
+            // The tab's own page by default — as it is, reader view or
+            // things hidden included — lent to the room for the picture
+            // and handed back; or, with `fresh`, the address loaded anew.
+            let fresh = request["fresh"] as? Bool == true
+            let home = live.superview
+            let homeFrame = live.frame
+            let page = fresh ? WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: browser.pageServices.configuration()) : live
+            if !fresh {
+                live.removeFromSuperview()
+                live.frame = NSRect(origin: .zero, size: rect.size)
+                live.alphaValue = 1
+            }
+            func giveBack() {
+                guard !fresh else { page.removeFromSuperview(); return }
+                live.removeFromSuperview()
+                live.frame = homeFrame
+                home?.addSubview(live)
+            }
+            // A window off every screen counts as covered, and WebKit
+            // paints nothing it thinks nobody sees; this one is told to
+            // paint regardless.
+            let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+            if page.responds(to: occlusion) {
+                typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                unsafeBitCast(page.method(for: occlusion), to: Setter.self)(page, occlusion, false)
+            }
+            stand.contentView?.addSubview(page)
+            if fresh { page.load(URLRequest(url: address)) }
+            let settle = request["settle"] as? Double ?? 3
+            func whenLoaded(_ tries: Int) {
+                guard page.isLoading, tries > 0 else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
+                        page.takeSnapshot(with: nil) { image, _ in
+                            giveBack()
+                            let drawn = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: chrome.pixelsWide, pixelsHigh: chrome.pixelsHigh,
+                                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+                            guard let drawn else { answer(["error": "nothing drawn"]); return }
+                            drawn.size = frame.bounds.size
+                            NSGraphicsContext.saveGraphicsState()
+                            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: drawn)
+                            chrome.draw(in: frame.bounds)
+                            image?.draw(in: rect)
+                            NSGraphicsContext.restoreGraphicsState()
+                            do {
+                                try drawn.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                                answer(["saved": path, "pixels": [drawn.pixelsWide, drawn.pixelsHigh], "page": [Int(rect.minX), Int(frame.bounds.height - rect.maxY), Int(rect.width), Int(rect.height)],
+                                        "points": [Int(frame.bounds.width), Int(frame.bounds.height)], "lights": Bench.lights(of: window)])
+                            } catch { answer(["error": error.localizedDescription]) }
+                        }
+                    }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { whenLoaded(tries - 1) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { whenLoaded(80) }
+            return
+        }
+        let shown = pages(in: frame).filter { !$0.isHidden && $0.alphaValue > 0 && !$0.frame.isEmpty }
+        var taken: [(WKWebView, NSImage)] = []
+        var left = shown.count
+        func draw() {
+            // Each page's picture where the page is, the page itself put
+            // aside for the one drawing.
+            var covers: [NSImageView] = []
+            for (web, image) in taken {
+                let cover = NSImageView(frame: web.frame)
+                cover.image = image
+                cover.imageScaling = .scaleAxesIndependently
+                cover.autoresizingMask = web.autoresizingMask
+                web.superview?.addSubview(cover, positioned: .above, relativeTo: web)
+                web.isHidden = true
+                covers.append(cover)
+            }
+            frame.layoutSubtreeIfNeeded()
+            defer {
+                covers.forEach { $0.removeFromSuperview() }
+                taken.forEach { $0.0.isHidden = false }
+            }
+            guard let picture = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else {
+                answer(["error": "nothing drawn"])
+                return
+            }
+            frame.cacheDisplay(in: frame.bounds, to: picture)
+            do {
+                try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                answer(["saved": path, "pixels": [picture.pixelsWide, picture.pixelsHigh],
+                        "points": [Int(frame.bounds.width), Int(frame.bounds.height)], "lights": Bench.lights(of: window)])
+            } catch { answer(["error": error.localizedDescription]) }
+        }
+        guard left > 0 else { draw(); return }
+        for web in shown {
+            web.takeSnapshot(with: nil) { image, _ in
+                if let image { taken.append((web, image)) }
+                left -= 1
+                if left == 0 { draw() }
+            }
+        }
+    }
+
+    private func handleSeam(_ request: [String: Any], in browser: Browser, windows registry: Browsers, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The browser's window told it is in full screen ("fullScreen")
+        // or in sight ("visible", with the occlusion notification macOS
+        // would post), without AppKit doing either (BenchSeams), and
+        // Search left for another app and come back to ("app": "left" or
+        // "back"), as its notifications say. "real" undoes the telling.
+        // Answers what the window says, the Escapes and full-screen asks
+        // that reached it, and the floating video. Hidden test runs only.
+        guard Store.testing, NSApp.isHidden else { answer(["error": "seam is for hidden test runs"]); return }
+        guard let window = browser.window else { answer(["error": "seam needs the browser's window"]); return }
+        let real = request["real"] as? Bool == true
+        if real { BenchSeams.restore(window) }
+        let simulate = request["fullScreen"] is Bool || request["visible"] is Bool
+            || request["count"] is Bool || request["minimized"] is Bool
+        let seam = simulate ? BenchSeams.fake(window) : BenchSeams.current(window)
+        if !real, let on = request["minimized"] as? Bool { seam?.minimized = on }
+        if let on = request["fullScreen"] as? Bool { seam?.fullScreen = on }
+        if request["count"] as? Bool == true { seam?.escapes = 0; seam?.toggles = 0 }
+        if let on = request["visible"] as? Bool {
+            seam?.visible = on
+            NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
+        if request["drawn"] as? Bool == true, let tab = browser.active {
+            NativePiP.setOcclusionDetection(tab.web, enabled: false)
+        }
+        if let on = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = on }
+        // "reopen": the Dock icon clicked, AppKit saying whether any
+        // window of the app is shown (its value: the floating video's,
+        // a download's): whether a browser window is brought. Only asked:
+        // a hidden probe's windows are never ordered in.
+        var reopens: Bool?
+        if let anyShown = request["reopen"] as? Bool { reopens = registry.reopening(anyShown: anyShown) }
+        switch request["app"] as? String {
+        case "left":
+            // The little window off every screen; the page taken for a
+            // player's, and drawn as if seen, so its video plays on.
+            browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
+            if let tab = browser.active {
+                if let host = tab.address?.host() { browser.floater.benchHosts.insert(host) }
+                let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+                if tab.web.responds(to: occlusion) {
+                    typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                    unsafeBitCast(tab.web.method(for: occlusion), to: Setter.self)(tab.web, occlusion, false)
+                }
+            }
+            browser.appLeft()
+        case "back": browser.appBack()
+        default: break
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 0.3)) {
+            answer(["fullScreen": window.styleMask.contains(.fullScreen), "visible": window.occlusionState.contains(.visible),
+                    "escapes": seam?.escapes ?? 0, "toggles": seam?.toggles ?? 0,
+                    "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
+                    "playing": browser.active?.playingVideo ?? false,
+                    "past": browser.playback.scrollObservations,
+                    "reopens": reopens.map { $0 as Any } ?? NSNull(), "minimized": window.isMiniaturized,
+                    // Every window the app has, as AppKit's Dock click,
+                    // ⌘` and the Window menu judge them.
+                    "windows": NSApp.windows.map { w -> [String: Any] in
+                        ["class": "\(type(of: w))", "visible": w.isVisible, "key": w.canBecomeKey, "main": w.canBecomeMain,
+                         "menu": !w.isExcludedFromWindowsMenu, "behavior": w.collectionBehavior.rawValue,
+                         "level": w.level.rawValue, "mini": w.isMiniaturized, "browser": registry.browser(for: w) != nil,
+                         "frame": [w.frame.minX, w.frame.minY, w.frame.width, w.frame.height], "alpha": w.alphaValue]
+                    }])
+        }
+    }
+
+    private func handleMeetingPiP(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // Google Meet's own little window (MeetPiP.swift), in a test run
+        // only, where it is made but never shown. "state": the windows
+        // open and which tabs gave mediaSession Chrome's handler. "eval"
+        // (js, n): in the Nth window's page. "tap" (selector, n): a real
+        // click there. "close" (n): its close button, as a hand's.
+        guard Store.testing else { answer(["error": "meetpip only works on a --test run"]); return }
+        let windows = browser.pageServices.meetPanels.all
+        let n = request["n"] as? Int ?? 0
+        switch request["action"] as? String ?? "state" {
+        case "eval":
+            guard windows.indices.contains(n), let js = request["js"] as? String else { answer(["error": "no window \(n)"]); return }
+            windows[n].web.evaluateJavaScript(js) { value, error in
+                if let error { answer(["error": error.localizedDescription]); return }
+                answer(["value": Bench.plain(value)])
+            }
+        case "tap":
+            guard windows.indices.contains(n), let selector = request["selector"] as? String else { answer(["error": "no window \(n)"]); return }
+            let view = windows[n].web
+            view.evaluateJavaScript(Bench.locate(selector)) { value, error in
+                guard let point = value as? [Double], point.count == 2, view.window != nil else {
+                    answer(["error": error?.localizedDescription ?? "nothing matches \(selector)"]); return
+                }
+                PageHands.click(view, at: point)
+                answer(["ok": true])
+            }
+        case "close":
+            guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
+            windows[n].panel.performClose(nil)
+            answer(["open": browser.pageServices.meetPanels.all.count])
+        case "shot":
+            // A PNG of the Nth window's page, drawn off screen as `shot`
+            // draws a tab's: the panel stays where it is, never shown.
+            guard windows.indices.contains(n) else { answer(["error": "no window \(n)"]); return }
+            let path = (request["path"] as? String) ?? NSTemporaryDirectory() + "search-bench-meetpip-\(n).png"
+            shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, channel)
+        default:
+            answer(["on": browser.prefs.meetPiP, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
+                    "armed": (browser.tabs + browser.parkedTabs).filter(\.meetPiPArmed).map(\.id.uuidString),
+                    "visibleOnScreen": windows.contains { $0.panel.isVisible }])
+        }
+    }
+
+    private func handleFloat(_ request: [String: Any], in browser: Browser, windows registry: Browsers, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The floating window's gestures, handed to it as a trackpad, a
+        // wheel or a click would, on screens made up far off the real
+        // ones: where a flick, a pull at a side, a dock and a click on
+        // the sliver leave it. Test runs only, with the window off every
+        // screen (after `film float`, or `float` with action `up`), and
+        // nothing shown.
+        guard Store.testing else { answer(["error": "float only works on a --test run"]); return }
+        // Whether the little window is up, and whose video it holds.
+        if request["action"] as? String == "showing" {
+            answer(["showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? ""])
+            return
+        }
+        if request["action"] as? String == "up" {
+            // The window itself, off every screen, with no video to find:
+            // the button and the size are what is under test.
+            browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
+            browser.floater.lift(NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 247)))
+            answer(["showing": browser.floater.showing])
+            return
+        }
+        // Over to another tab (`to`), as ⌃Tab goes, with Float the video
+        // on its own deciding whether the active tab's video comes along
+        // (idea 1248). Unlike `film float` via "switch", the page is not
+        // taken for a player's: the real site's own answer is under test.
+        if request["action"] as? String == "leave" {
+            guard let to = Bench.find(["id": request["to"] as Any], in: browser) else { answer(["error": "float leave needs `to`, another tab"]); return }
+            browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
+            if let tab = browser.active {
+                let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+                if tab.web.responds(to: occlusion) {
+                    typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                    unsafeBitCast(tab.web.method(for: occlusion), to: Setter.self)(tab.web, occlusion, false)
+                }
+            }
+            let playing = browser.active?.playingVideo ?? false
+            browser.select(to)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1.5)) {
+                answer(["showing": browser.floater.showing, "playing": playing,
+                        "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? ""])
+            }
+            return
+        }
+        // The active tab's video out, as ⇧⌘P lifts it, into the little
+        // window off every screen.
+        if request["action"] as? String == "lift" {
+            browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
+            if let tab = browser.active {
+                let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+                if tab.web.responds(to: occlusion) {
+                    typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                    unsafeBitCast(tab.web.method(for: occlusion), to: Setter.self)(tab.web, occlusion, false)
+                }
+            }
+            browser.toggleFloat()
+            DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1)) {
+                answer(["showing": browser.floater.showing, "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? "",
+                        "window": registry.all.firstIndex { $0 === browser }.map { $0 + 1 } ?? 0])
+            }
+            return
+        }
+        // The return button, pressed (idea 1177): which window it brings
+        // forward, and that it makes none. In a test run nothing is ordered
+        // in; the window it would bring is told instead.
+        if request["action"] as? String == "return" {
+            let owner = registry.all.first { $0.floating != nil }
+            let made = registry.all.count, numbers = Set(NSApp.windows.map(\.windowNumber))
+            // What the button brought forward before the fix: the app's first window.
+            let first = NSApp.windows.first { $0.contentView != nil }
+            let firstKind = first.map { w in registry.browser(for: w) === owner ? "owner" : registry.browser(for: w) != nil ? "other browser" : "\(type(of: w))" } ?? "none"
+            browser.floater.send(.returnToTab)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                let to = browser.floater.returnedTo
+                answer(["showing": browser.floater.showing, "floating": registry.all.contains { $0.floating != nil },
+                        "owner": owner.flatMap { o in registry.all.firstIndex { $0 === o }.map { $0 + 1 } } ?? 0,
+                        "to": to.flatMap { t in registry.all.firstIndex { $0 === t }.map { $0 + 1 } } ?? 0,
+                        "active": (to ?? owner)?.active.map(Bench.short) ?? "",
+                        "space": (to ?? owner)?.space.name ?? "",
+                        "firstWindow": firstKind,
+                        "browsersMade": registry.all.count - made,
+                        "windowsMade": NSApp.windows.filter { !numbers.contains($0.windowNumber) && $0.isVisible }.count,
+                        "onScreen": NSApp.windows.filter { w in w.isVisible && w.alphaValue > 0 && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }.count])
+            }
+            return
+        }
+        guard browser.floater.benchAway != nil,
+              let panel = NSApp.windows.first(where: { "\(type(of: $0))" == "Panel" && $0.isVisible }),
+              let controls = panel.contentView?.subviews.first(where: { "\(type(of: $0))" == "Controls" })
+        else { answer(["error": "float needs the floating window up, off screen (film float first)"]); return }
+        let screen = NSRect(x: -30000, y: -30000, width: 1440, height: 900)
+        if browser.floater.benchScreens == nil { browser.floater.benchScreens = [screen] }
+        func state() -> [String: Any] {
+            let f = panel.frame
+            let first = browser.floater.benchScreens?.first ?? screen
+            let made: [[Int]] = (browser.floater.benchScreens ?? []).map { made in
+                [Int(made.minX - first.minX), Int(made.minY - first.minY), Int(made.width), Int(made.height)]
+            }
+            let x = Int((f.minX - first.minX).rounded()), y = Int((f.minY - first.minY).rounded())
+            let shown = Int((f.intersection(first).width / f.width * 100).rounded())
+            let buttons = controls.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }.count
+            let time = controls.subviews.compactMap { $0 as? NSTextField }.first { !$0.isHidden }?.stringValue ?? ""
+            return ["x": x, "y": y, "width": Int(f.width), "height": Int(f.height), "screens": made, "shown": shown, "buttons": buttons, "time": time]
+        }
+        // Where it goes on its way, every few milliseconds for a second
+        // and a bit: how far out it swings, and where it comes to rest.
+        func follow() {
+            let first = browser.floater.benchScreens?.first ?? screen
+            var xs: [Int] = []
+            func look(_ left: Int) {
+                guard channel.pending else { return }
+                xs.append(Int((panel.frame.minX - first.minX).rounded()))
+                guard left > 0 else {
+                    var out = state()
+                    out["path"] = xs.enumerated().filter { $0.offset % 4 == 0 }.map(\.element)
+                    out["least"] = xs.min() ?? 0
+                    out["most"] = xs.max() ?? 0
+                    answer(out)
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { look(left - 1) }
+            }
+            look(130)
+        }
+        // A scroll event whose fingers went `way` on screen, as the
+        // window reads it, whatever the Mac's scrolling direction.
+        func scroll(_ way: CGVector, phase: Int64, continuous: Bool) -> NSEvent? {
+            func make(_ dx: Double, _ dy: Double) -> NSEvent? {
+                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: continuous ? .pixel : .line, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0)
+                else { return nil }
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: continuous ? 1 : 0)
+                if continuous {
+                    cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
+                    cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
+                } else {
+                    cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(dy))
+                    cg.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(dx))
+                }
+                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+                return NSEvent(cgEvent: cg)
+            }
+            guard let probe = make(1, 1) else { return nil }
+            let sign: CGFloat = probe.isDirectionInvertedFromDevice ? 1 : -1
+            let perX = sign * probe.scrollingDeltaX, perY = -sign * probe.scrollingDeltaY
+            guard perX != 0, perY != 0 else { return nil }
+            return make(Double(way.dx / perX), Double(way.dy / perY))
+        }
+        let args = request["args"] as? [Double] ?? []
+        switch request["action"] as? String {
+        case "screens":
+            // One made-up screen, or two side by side.
+            browser.floater.benchScreens = request["two"] as? Bool == true
+                ? [screen, screen.offsetBy(dx: screen.width, dy: 0)] : [screen]
+            answer(state())
+        case "place":
+            guard args.count == 2 else { answer(["error": "float place X Y"]); return }
+            let first = browser.floater.benchScreens?.first ?? screen
+            panel.setFrameOrigin(NSPoint(x: first.minX + args[0], y: first.minY + args[1]))
+            answer(state())
+        case "swipe":
+            // Fingers down, DX, DY on screen in STEPS moves MS apart, up.
+            guard args.count >= 2 else { answer(["error": "float swipe DX DY [STEPS] [MS]"]); return }
+            let steps = max(1, Int(args.count > 2 ? args[2] : 10))
+            let gap = (args.count > 3 ? args[3] : 16) / 1000
+            let step = CGVector(dx: args[0] / Double(steps), dy: args[1] / Double(steps))
+            if let down = scroll(.zero, phase: 1, continuous: true) { controls.scrollWheel(with: down) }
+            func move(_ n: Int) {
+                guard n < steps else {
+                    if let up = scroll(.zero, phase: 4, continuous: true) { controls.scrollWheel(with: up) }
+                    follow()
+                    return
+                }
+                if let e = scroll(step, phase: 2, continuous: true) { controls.scrollWheel(with: e) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + gap) { move(n + 1) }
+            }
+            move(0)
+        case "wheel":
+            guard args.count == 2, let e = scroll(CGVector(dx: args[0], dy: args[1]), phase: 0, continuous: false)
+            else { answer(["error": "float wheel DX DY"]); return }
+            controls.scrollWheel(with: e)
+            follow()
+        case "offer":
+            browser.floater.minimizes = request["on"] as? Bool ?? true
+            answer(state())
+        case "minimize":
+            browser.floater.benchTuck()
+            follow()
+        case "click":
+            let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let e = NSEvent.mouseEvent(with: type, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                                 pressure: type == .leftMouseUp ? 0 : 1) else { continue }
+                if type == .leftMouseDown { controls.mouseDown(with: e) } else { controls.mouseUp(with: e) }
+            }
+            follow()
+        case "drag":
+            // The pointer over the window, then pressed at X, Y from its
+            // bottom left, pulled DX, DY and let go. `time` is the one
+            // shown just before that.
+            guard args.count == 4 else { answer(["error": "float drag X Y DX DY"]); return }
+            func press(_ type: NSEvent.EventType, _ n: Double) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: NSPoint(x: args[0] + args[2] * n, y: args[1] + args[3] * n), modifierFlags: [],
+                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                                   eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+            }
+            guard let down = press(.leftMouseDown, 0), let half = press(.leftMouseDragged, 0.5),
+                  let whole = press(.leftMouseDragged, 1), let up = press(.leftMouseUp, 1)
+            else { answer(["error": "float drag made no events"]); return }
+            controls.mouseEntered(with: down)
+            // The page has said how long the video is by then.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                controls.mouseDown(with: down)
+                controls.mouseDragged(with: half)
+                controls.mouseDragged(with: whole)
+                let shown = state()["time"] ?? ""
+                controls.mouseUp(with: up)
+                answer(state().merging(["time": shown]) { $1 })
+            }
+        default:
+            answer(state())
+        }
+    }
+
+    private func handleLittleWindow(_ request: [String: Any], in browser: Browser, windows registry: Browsers, _ channel: AutomationReply) {
+        let answer = channel.send
+        // A small window for a link, made without being shown (see
+        // Little.swift); then kept into the row, or closed.
+        switch request["what"] as? String ?? "" {
+        case "keep": registry.littleWindows.all.last?.keep()
+        case "keepIn":
+            // A space picked from the menu beside Open in.
+            guard let text = request["space"] as? String, let id = UUID(uuidString: text) else {
+                answer(["error": "little keepIn needs a space"]); return
+            }
+            registry.littleWindows.all.last?.keep(in: id)
+        case "spaces":
+            // The list under Open in's chevron, out or put away.
+            if request["open"] as? Bool == false { registry.littleWindows.all.last?.spaces.close() } else { registry.littleWindows.all.last?.spaces.open = true }
+        case "escape":
+            // Escape on the newest one, as its key monitor has it.
+            guard let little = registry.littleWindows.all.last,
+                  let event = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
+                    context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                    isARepeat: false, keyCode: 53)
+            else { answer(["error": "little escape needs a small window"]); return }
+            _ = registry.littleWindows.handle(event)
+        case "picture":
+            // The newest one's window drawn to a PNG at `path`: its line
+            // and the list, if out; the page itself may draw blank.
+            guard let little = registry.littleWindows.all.last, let path = request["path"] as? String,
+                  let view = little.contentView else { answer(["error": "little picture needs a small window and a path"]); return }
+            view.layoutSubtreeIfNeeded()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { answer(["error": "nothing drawn"]); return }
+                view.cacheDisplay(in: view.bounds, to: picture)
+                do {
+                    try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    answer(["saved": path])
+                } catch { answer(["error": error.localizedDescription]) }
+            }
+            return
+        case "close": registry.littleWindows.all.last?.close()
+        case "state": break
+        case "look": break
+        case "go":
+            guard let text = request["url"] as? String, let url = URL(string: text) else {
+                answer(["error": "little go needs an address"]); return
+            }
+            registry.littleWindows.all.last?.tab.go(to: url)
+        case "key":
+            // ⌘ and a key on the newest one's page, as the app hands it
+            // on: the small windows' key monitor, then the page. A hidden
+            // window is never key, so a posted press would go elsewhere.
+            // The menu bar is left out: what it would do is not checked.
+            guard let little = registry.littleWindows.all.last, let page = little.tab.built,
+                  let chars = request["chars"] as? String, let code = request["code"] as? Int,
+                  let event = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
+                    context: nil, characters: chars, charactersIgnoringModifiers: chars,
+                    isARepeat: false, keyCode: UInt16(code))
+            else { answer(["error": "little key needs a small window, chars and code"]); return }
+            page.window?.makeFirstResponder(page)
+            // One the page leaves unused WebKit sends back through the
+            // app, where the small windows' monitor has it a second time.
+            if let passed = registry.littleWindows.handle(event) { page.keyDown(with: passed) }
+        case "js":
+            // Run in the newest one's page, with that page given the
+            // keyboard, as a click into it would.
+            guard let tab = registry.littleWindows.all.last?.tab, let js = request["js"] as? String else {
+                answer(["error": "little js needs a small window and js"]); return
+            }
+            tab.web.window?.makeFirstResponder(tab.web)
+            tab.web.evaluateJavaScript(js) { value, error in
+                if let error { answer(["error": error.localizedDescription]); return }
+                answer(["value": Bench.plain(value)])
+            }
+            return
+        case "lift":
+            // A tab already in the row, into a small window (see
+            // Browser.openInLittleWindow). `id` is the bench's short id,
+            // looked for in every window, lifted by the window it is in.
+            let found = request["id"] == nil ? browser.active.map { (browser, $0) }
+                : registry.all.lazy.compactMap { owner in Bench.find(request, in: owner).map { (owner, $0) } }.first
+            guard let (owner, tab) = found else { answer(["error": "no tab to lift"]); return }
+            owner.openInLittleWindow(tab)
+        default:
+            guard let text = request["what"] as? String, let url = URL(string: text) else { answer(["error": "little needs a url, keep or close"]); return }
+            registry.littleWindows.show(url, for: browser, front: false)
+        }
+        // Its own switcher (⌃Tab in a small window): the moons by
+        // address, the planet's tabs as the bench names them.
+        let sw = registry.littleWindows.switcher
+        func address(_ id: Tab.ID?) -> String {
+            guard let id else { return "" }
+            if let little = registry.littleWindows.holding(id) { return little.tab.address?.absoluteString ?? "" }
+            return browser.tabs.first { $0.id == id }.map { Bench.short($0) } ?? ""
+        }
+        answer([
+            "switcher": [
+                "visible": sw.visible, "selected": address(sw.selectedID),
+                "candidates": sw.candidates.map { address($0) },
+                "moons": sw.moons.map { address($0) },
+            ] as [String: Any],
+            "screens": registry.littleWindows.all.map { $0.tab.screens ?? 0 },
+            "activeID": browser.activeID.map { String($0.uuidString.prefix(8)).lowercased() } ?? "",
+            "fronted": address(registry.littleWindows.fronted),
+            // What ⌘P in one printed (#2548).
+            "printed": address(registry.littleWindows.printed),
+            "littles": registry.littleWindows.all.map { $0.tab.address?.absoluteString ?? "" },
+            // Darken pages in each (#2368): darkened, and how its site was seen.
+            "littlesDusked": registry.littleWindows.all.map { $0.tab.dusked },
+            "littlesSeen": registry.littleWindows.all.map { $0.tab.duskNative.map { $0 ? "dark" : "light" } ?? "" },
+            // What each one's view has loaded: a tab only waiting to wake has none.
+            "pages": registry.littleWindows.all.map { $0.tab.built?.url?.absoluteString ?? "" },
+            // Each one's space chosen for it, "" for none (see Links.open).
+            "space": registry.littleWindows.all.map { $0.chosenSpace?.uuidString ?? "" },
+            // What the newest one's Open in says, and the spaces its menu lists.
+            "openIn": registry.littleWindows.all.last.map { $0.spaces.choices(home: $0.home).label } ?? "",
+            "spacesOut": registry.littleWindows.all.last?.spaces.open ?? false,
+            "openInOthers": registry.littleWindows.all.last.map { $0.spaces.choices(home: $0.home).others.map(\.name) } ?? [],
+            "said": registry.littleWindows.all.last?.said ?? "",
+            "zoom": registry.littleWindows.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,
+            "failures": registry.littleWindows.all.map { $0.tab.failure ?? "" },
+            // Private tabs left out of a real run's, as in `tabs`.
+            "tabs": browser.tabs.filter { Store.testing || !$0.shy }
+                .map { ($0.pin != nil ? "PIN " : "") + ($0.address?.host() ?? "blank") },
+            "active": browser.active.flatMap { Store.testing || !$0.shy ? $0.address?.host() : nil } ?? "",
+        ])
+    }
+
+    private func handleProfile(_ request: [String: Any], in browser: Browser, windows registry: Browsers, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The profiles (see Profiles.swift), for a test of what one keeps
+        // apart. Test runs only: it makes and deletes profiles and windows.
+        guard Store.testing else { answer(["error": "profile only works on a --test run"]); return }
+        let profiles = browser.directory.profiles
+        let named = (request["name"] as? String).flatMap { name in profiles.list.first { $0.name == name } }
+        switch request["action"] as? String ?? "list" {
+        case "new":
+            let made = profiles.add(named: request["name"] as? String ?? "Test")
+            answer(["id": made.id.uuidString, "home": made.home.uuidString])
+            return
+        case "window":
+            // A window of the profile, made while the app stays hidden.
+            guard let named else { answer(["error": "no such profile"]); return }
+            registry.open(profile: named.id)
+        case "rename":
+            guard let named, let to = request["to"] as? String else { answer(["error": "rename needs name and to"]); return }
+            profiles.rename(named.id, to: to)
+        case "delete":
+            guard let named else { answer(["error": "no such profile"]); return }
+            profiles.delete(named.id)
+        case "history":
+            // This window's profile's history, newest first.
+            answer(["profile": profiles.profile(browser.profileID).name,
+                    "history": browser.history.everything().map { $0.url.absoluteString },
+                    "offers": browser.history.suggestions(for: request["typed"] as? String ?? "").map { $0.url.absoluteString }])
+            return
+        default: break
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            answer([
+                "profiles": profiles.list.map { profile -> [String: Any] in
+                    ["name": profile.name, "id": profile.id.uuidString, "home": profile.home.uuidString,
+                     "spaces": browser.directory.spaces(of: profile.id).map(\.name),
+                     "store": browser.directory.websites.profile(profile.id).identifier?.uuidString ?? "default"]
+                },
+                "window": profiles.profile(browser.profileID).name,
+                "spaces": browser.spaces.map(\.name),
+                "badge": profiles.several,
+                "erasing": browser.defaults.stringArray(forKey: "spaces.erasing") ?? [],
+                // The space names the dot has shown after a switch, in order.
+                "namesShown": self.spaceNames,
+            ])
+        }
+    }
+
+    private func handlePopups(_ request: [String: Any], in browser: Browser, _ channel: AutomationReply) {
+        let answer = channel.send
+        // The windows a tab's page was refused, as its sign offers them
+        // (BlockedPopups.swift), and the sites allowed. open (newest is
+        // 0), allow and remove do what the sign and Settings › Privacy
+        // do: test runs only, they open tabs and change settings.
+        let action = request["action"] as? String ?? "state"
+        guard Store.testing || ["state", "sites"].contains(action) else {
+            answer(["error": "popups \(action) only works on a --test run"]); return
+        }
+        let sites: () -> [String: Any] = { ["allowed": browser.prefs.popupSites.sorted()] }
+        if action == "sites" { answer(sites()); return }
+        if action == "remove" {
+            guard let site = request["site"] as? String else { answer(["error": "popups remove needs a site"]); return }
+            browser.prefs.popupSites.remove(site)
+            answer(sites()); return
+        }
+        guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
+        let state: () -> [String: Any] = {
+            [
+                "blocked": tab.blockedPopups.map { $0.url?.absoluteString ?? "" },
+                "openable": tab.blockedPopups.map { BlockedPopups.openable($0.url) != nil },
+                "sign": !tab.blockedPopups.isEmpty,
+                "site": BlockedPopups.site(of: tab.pageAddress) ?? "",
+                "allowed": browser.prefs.popupSites.sorted(),
+                "tabAllowed": tab.popupSites.sorted(),
+            ]
+        }
+        switch action {
+        case "state": answer(state())
+        case "open":
+            let index = request["index"] as? Int ?? 0
+            let newest = Array(tab.blockedPopups.reversed())
+            guard newest.indices.contains(index) else { answer(["error": "no blocked pop-up \(index)"]); return }
+            let opened = browser.openBlocked(newest[index], from: tab)
+            var reply = state()
+            if let opened {
+                reply["opened"] = describe(opened)
+                reply["openedOpener"] = opened.opener?.uuidString ?? ""
+            }
+            answer(reply)
+        case "allow":
+            browser.allowPopups(from: tab)
+            answer(state())
+        default:
+            answer(["error": "popups state|open|allow|remove|sites"])
+        }
+    }
 
     /// A small model bridge for offline split regressions. The browser model is
     /// the system under test; this command is deliberately unavailable in the
