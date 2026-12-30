@@ -18,7 +18,7 @@ import SwiftUI
 /// corner. Beside a button, that's only while the arrow still points at
 /// the button; further, and the popover hangs above it instead (under it,
 /// at the top of the screen), moved sideways the same way if it has to be.
-enum PopoverSide {
+package enum PopoverSide {
     /// Nearer than this, from the edge of the screen to the arrow, the
     /// arrow meets the corner. Measured with plain NSPopovers on macOS 27,
     /// from the foot of the screen and from its left edge alike: bent at 20
@@ -114,7 +114,7 @@ enum PopoverSide {
     /// its arrow on Similarweb's button. There the popover hangs from the
     /// button as it is, without an arrow: none that is whole can point at
     /// the button, and one that points at another says the wrong thing.
-    @MainActor static func show(_ popover: NSPopover, relativeTo rect: NSRect, of view: NSView, preferredEdge edge: NSRectEdge,
+    @MainActor package static func show(_ popover: NSPopover, relativeTo rect: NSRect, of view: NSView, preferredEdge edge: NSRectEdge,
                      pointed: Bool = false) {
         let place = placement(of: rect, in: view, beside: edge == .minX || edge == .maxX)
         let flipped = view.isFlipped
@@ -163,95 +163,5 @@ enum PopoverSide {
             above = host.superview
         }
         return nil
-    }
-}
-
-extension View {
-    /// `.popover(isPresented:arrowEdge:)`, hung as PopoverSide says. It
-    /// opens once this view is in its window, so there is something to
-    /// measure: a popover asked for with the view, as a group's name is with
-    /// the group, would otherwise be placed before the view had a place.
-    func popover<Content: View>(isPresented: Binding<Bool>, hangingFrom edge: Edge,
-                                @ViewBuilder content: @escaping () -> Content) -> some View {
-        modifier(HangingPopover(isPresented: isPresented, edge: edge, popup: content))
-    }
-}
-
-private struct HangingPopover<Popup: View>: ViewModifier {
-    @Binding var isPresented: Bool
-    let edge: Edge
-    let popup: () -> Popup
-    @State private var spot = Spot()
-    @State private var placed = false
-
-    func body(content: Content) -> some View {
-        let open = isPresented && placed
-        let hang = spot.hang(open: open, asked: edge)
-        return content
-            .background(Holder(spot: spot, placed: $placed))
-            .popover(isPresented: Binding(get: { open }, set: { isPresented = $0 }),
-                     attachmentAnchor: hang.anchor, arrowEdge: hang.edge, content: popup)
-    }
-
-    /// The view measured, and where the popover hangs, chosen as it opened:
-    /// held while it's up, so a window moved under it doesn't send it
-    /// sliding or round to another side.
-    final class Spot {
-        weak var view: NSView?
-        private var held: (anchor: PopoverAttachmentAnchor, edge: Edge)?
-
-        @MainActor func hang(open: Bool, asked: Edge) -> (anchor: PopoverAttachmentAnchor, edge: Edge) {
-            guard open else { held = nil; return (.rect(.bounds), asked) }
-            if let held { return held }
-            var hang: (anchor: PopoverAttachmentAnchor, edge: Edge) = (.rect(.bounds), asked)
-            if let view, view.window != nil, view.bounds.width > 0, view.bounds.height > 0 {
-                let place = PopoverSide.placement(of: view.bounds, in: view, beside: asked == .leading || asked == .trailing)
-                switch place.turn {
-                case .none: break
-                case .above: hang.edge = .top
-                case .under: hang.edge = .bottom
-                }
-                // In screen points, y up; SwiftUI's own are y down. Never
-                // off the view: SwiftUI's popover hung from a rect wholly
-                // outside it shows nothing and lets go of its flag at once
-                // (#1460, the puzzle 26 points wide in the screen's corner,
-                // moved 29).
-                let move = PopoverSide.kept(place.move, on: view.bounds.size)
-                if move != .zero {
-                    hang.anchor = .rect(.rect(CGRect(origin: CGPoint(x: move.dx, y: -move.dy), size: view.bounds.size)))
-                }
-            }
-            held = hang
-            return hang
-        }
-    }
-
-    private struct Holder: NSViewRepresentable {
-        let spot: Spot
-        @Binding var placed: Bool
-
-        func makeNSView(context: Context) -> Watched {
-            let view = Watched()
-            spot.view = view
-            view.moved = { [weak view] in
-                // After this pass, laid out by then: the popover opens on
-                // the next, measured.
-                DispatchQueue.main.async { if let view { placed = view.window != nil } }
-            }
-            return view
-        }
-
-        func updateNSView(_ view: Watched, context: Context) { spot.view = view }
-    }
-
-    final class Watched: NSView {
-        var moved: (() -> Void)?
-        /// Only there to be measured: a click, a right-click above all,
-        /// goes to what it sits behind (a group's name has its menu).
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            moved?()
-        }
     }
 }

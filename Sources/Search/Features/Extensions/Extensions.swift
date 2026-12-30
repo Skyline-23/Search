@@ -3,6 +3,7 @@ import SwiftUI
 import WebKit
 import Combine
 import NativeMessaging
+import PopoverPresentation
 
 // Chrome extensions, on WebKit.
 //

@@ -1,4 +1,5 @@
 import AppKit
+import PopoverPresentation
 import WebKit
 
 // An extension's popup, in a popover of the browser's own.

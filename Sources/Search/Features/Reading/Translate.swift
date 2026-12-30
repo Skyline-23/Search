@@ -1,5 +1,6 @@
 import AppKit
 import EventDelivery
+import PopoverPresentation
 import SwiftUI
 import Translation
 import TranslationRules

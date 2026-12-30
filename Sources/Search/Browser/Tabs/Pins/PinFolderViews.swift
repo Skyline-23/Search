@@ -1,3 +1,4 @@
+import PopoverPresentation
 import SwiftUI
 
 // A pin folder's heading among the pinned rows (see PinFolders.swift): a

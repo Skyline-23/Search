@@ -8,10 +8,10 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     ["RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
+     ["PopoverPresentation", "RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
-     ["LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore"),
+     ["PopoverPresentation", "LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore"),
       .product(name: "ContentRules", package: "SearchCore")]),
     ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
                            "Features/Icons", "Features/SidePanel", "Features/Home"],
@@ -23,7 +23,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      ["RequestPolicies", .product(name: "HistorySearch", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
     ("SearchLibraryTests", ["Features/Bookmarks", "Features/History"],
-     ["EventDelivery", .product(name: "BookmarkFormat", package: "SearchCore"), .product(name: "HistorySearch", package: "SearchCore")]),
+     ["PopoverPresentation", "EventDelivery", .product(name: "BookmarkFormat", package: "SearchCore"), .product(name: "HistorySearch", package: "SearchCore")]),
     ("SearchTransferTests", ["Features/Import", "Features/Export"], ["EventDelivery"]),
     ("SearchDownloadTests", ["Features/Downloads"], ["EventDelivery"]),
     ("SearchSyncTests", ["Features/Sync"],
@@ -33,9 +33,9 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchApplePasswordsTests", ["Features/ApplePasswords"],
      ["EventDelivery", .product(name: "AutofillRules", package: "SearchCore"), .product(name: "URLRules", package: "SearchCore")]),
     ("SearchAgentTests", ["Features/Agents"], []),
-    ("SearchExtensionTests", ["Features/Extensions"], ["ExtensionRelay", "EventDelivery"]),
+    ("SearchExtensionTests", ["Features/Extensions"], ["PopoverPresentation", "ExtensionRelay", "EventDelivery"]),
     ("SearchDocumentTests", ["Features/Reading", "Features/Documents", "Features/Screenshots"],
-     ["LocalDocuments", "EventDelivery", "PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
+     ["PopoverPresentation", "LocalDocuments", "EventDelivery", "PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
     ("SearchMediaTests", ["Features/Media"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
@@ -43,7 +43,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["RequestPolicies", "SearchPluginAPI"]),
     ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
-     ["LocalDocuments", "EventDelivery", .product(name: "WebGeometry", package: "SearchCore"),
+     ["PopoverPresentation", "LocalDocuments", "EventDelivery", .product(name: "WebGeometry", package: "SearchCore"),
       .product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
 ]
 
@@ -87,6 +87,8 @@ let package = Package(
         .testTarget(name: "TransientPreferencesTests", dependencies: ["TransientPreferences"]),
         .target(name: "RequestPolicies", dependencies: [.product(name: "URLRules", package: "SearchCore")]),
         .testTarget(name: "RequestPoliciesTests", dependencies: ["RequestPolicies"]),
+        .target(name: "PopoverPresentation"),
+        .testTarget(name: "PopoverPresentationTests", dependencies: ["PopoverPresentation"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -129,6 +131,7 @@ let package = Package(
                 "SitePermissions",
                 "TransientPreferences",
                 "RequestPolicies",
+                "PopoverPresentation",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

@@ -4,6 +4,7 @@ import AppKit
 import Combine
 import SwiftUI
 import EventDelivery
+import PopoverPresentation
 
 // Bookmarks: folders and sites, kept in a small file.
 //
