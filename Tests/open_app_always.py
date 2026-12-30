@@ -5,8 +5,8 @@ Build first (`./build.sh`), then `python3 Tests/open_app_always.py`.
 
 The Open "app"? question has a box, Always allow <site> to open <app>.
 Ticked, that site opens that app from then on without asking; any other
-site, or another app, is still asked. Here the allowed pair is written
-before launch, as a tick would leave it: 127.0.0.1 may open System
+site, or another app, is still asked. Here launch supplies the allowed
+pair as a tick would leave it: 127.0.0.1 may open System
 Settings (x-apple.systempreferences:, there on every Mac). localhost is the
 same server under another site, and is still asked.
 
@@ -15,7 +15,6 @@ probe's `handedOff`): "allowed" (opened without the question), "asked"
 (the question), "no app" or "ignored". Nothing is clicked on screen: `tap`
 sends the click to the hidden view.
 """
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -23,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("open-app-always")
+sv.fresh_world("open-app-always")
 t = sv.T()
 
 SCHEME = "x-apple.systempreferences"
@@ -64,10 +63,8 @@ def run(url, wait=1.5):
 
 
 try:
-    sv.setup()
-    subprocess.run(["defaults", "write", sv.SUITE, "privacy.appSites", "-dict",
-                    "127.0.0.1", f"<array><string>{APP}</string></array>"], check=True)
-    sv.launch()
+    allowed = f'{{"127.0.0.1" = ("{APP}");}}'
+    sv.launch(arguments=sv.probe_arguments() + ["-privacy.appSites", allowed])
     got = run(f"{sv.BASE}/own")
     t.ok("the allowed site opens the allowed app without asking", got == [f"{SCHEME}: allowed"], got)
     other = f"http://localhost:{sv.srv.server_port}/own"
