@@ -141,7 +141,8 @@ for path in CommandLine.arguments.dropFirst() {
 }
 print(String(decoding: try JSONEncoder().encode(readings), as: UTF8.self))
 """
-    result = subprocess.run(["xcrun", "swift", "-", *(r["saved"] for r in shots.values())],
+    result = subprocess.run(["xcrun", "swift", "-swift-version", "6", "-strict-concurrency=complete",
+                             "-", *(r["saved"] for r in shots.values())],
                             input=swift, capture_output=True, text=True, check=True, timeout=120)
     for name, lines in json.loads(result.stdout).items():
         shots[name]["ocr"] = lines

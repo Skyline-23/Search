@@ -16,7 +16,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 case "$(cd "$(dirname "$1")" 2>/dev/null && pwd)/" in
   "$(dirname "$HERE")"/*) echo "not inside the repo: pick a path outside $(dirname "$HERE")" >&2; exit 1 ;;
 esac
-PUBLIC="$(swift "$HERE/mldsa.swift" keygen "$1")"
+PUBLIC="$(swift -swift-version 6 -strict-concurrency=complete "$HERE/mldsa.swift" keygen "$1")"
 echo "private key: $1 (keep it off the repo, back it up)"
 echo "public key — paste into Updater.postQuantumKey in Sources/Search/App/Updates/Updater.swift:"
 echo "$PUBLIC"

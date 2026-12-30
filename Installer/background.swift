@@ -3,7 +3,7 @@
 // them and one line saying what to do. The Finder draws the two icons and
 // their names on top; this draws everything else.
 //
-// Run by build.sh:  swift Installer/background.swift <folder>
+// Run by build.sh:  swift -swift-version 6 -strict-concurrency=complete Installer/background.swift <folder>
 // It writes background.png and background@2x.png; build.sh folds them into
 // one background.tiff with tiffutil. The places here are the ones in
 // Installer/dmg.py — change one, change the other.

@@ -45,6 +45,29 @@ class CompositionTests(unittest.TestCase):
                                             r"swiftLanguageMode|-swift-version|-strict-concurrency=(minimal|targeted)",
                                             target["name"])
 
+    def test_standalone_tools_use_the_same_language_mode(self):
+        # Direct swift(c) invocations bypass both package manifests. Include
+        # the inline Swift programs passed to xcrun by the Python probes.
+        tools = [ROOT / "test-find", ROOT / "scripts/mldsa-keygen",
+                 *ROOT.glob("*.sh"), *(ROOT / "Tests").rglob("*.sh"), *(ROOT / "Tests").rglob("*.py")]
+        for tool in tools:
+            text = tool.read_text().replace("\\\n", " ")
+            if tool.suffix == ".py":
+                # Only argument lists with swift or xcrun swift as the executable.
+                commands = re.findall(r"""\[\s*(?:["']xcrun["'],\s*)?["']swiftc?["'],\s*([^\]]+)""", text)
+                commands = [re.sub(r"""[,"']""", " ", args) for args in commands]
+            else:
+                commands = re.findall(r"(?:^|[\s(])swiftc?\s+([^\n;|&]+)", text, re.MULTILINE)
+            for args in commands:
+                flags = args.split()
+                if not flags or flags[0] in {"build", "test", "run", "package"}:
+                    continue
+                with self.subTest(tool=tool.relative_to(ROOT), args=args[:80]):
+                    self.assertEqual([version for flag, version in zip(flags, flags[1:]) if flag == "-swift-version"],
+                                     ["6"])
+                    self.assertEqual([flag for flag in flags if flag.startswith("-strict-concurrency=")],
+                                     ["-strict-concurrency=complete"])
+
     def test_isolation_is_checked(self):
         self.check_sources(r"@unchecked\s+Sendable\b|nonisolated\s*\(\s*unsafe\s*\)|"
                            r"@preconcurrency\b|\buncheckedState\s*:")
