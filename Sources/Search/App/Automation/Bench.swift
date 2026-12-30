@@ -1777,7 +1777,7 @@ final class Bench {
             }
             out["dialogs"] = browser.pageDialogs.probe?.asked ?? []
             out["asking"] = browser.asking.map { "\($0.host) \($0.wants)" + ($0.once ? " once" : "") + ($0.keeps ? "" : " unkept") } ?? ""
-            out["locationAnswered"] = Browser.locationAnswered ?? ""
+            out["locationAnswered"] = browser.prompts.probeLocation
             out["passkeyAsks"] = browser.signIn.passkeys.activity.asked
             out["handedOff"] = browser.windows.linkProbe.handedOff
             // Email links: compose pages opened, links handed on (Webmail.swift).
@@ -4206,8 +4206,8 @@ final class Bench {
             case "noscreen": browser.denyShare()
             default: answer(["error": "answer once|always|no|screen|window|noscreen"]); return
             }
-            answer(["asking": browser.asking.map { "\($0.host) \($0.wants)" } ?? "", "locationAnswered": Browser.locationAnswered ?? "",
-                    "displayAnswered": Browser.displayAnswered as Any? ?? NSNull()])
+            answer(["asking": browser.asking.map { "\($0.host) \($0.wants)" } ?? "", "locationAnswered": browser.prompts.probeLocation,
+                    "displayAnswered": browser.prompts.displayAnswered as Any? ?? NSNull()])
 
         case "cards":
             // Saved cards and addresses (Cards.swift), test runs only: their

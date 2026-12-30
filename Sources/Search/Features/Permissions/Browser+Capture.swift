@@ -28,7 +28,6 @@ extension Browser {
     /// yet, so it keeps out only another screen question, not the camera,
     /// location or notifications on the tab you are on.
     var permissionBusy: Bool { prompts.decide != nil || asking?.screen == true }
-    private(set) static var displayAnswered: Int?
 
     func allowCapture() { answerCapture(.grant) }
     func allowCaptureOnce() { answerCapture(.grant, keep: false) }
@@ -63,7 +62,7 @@ extension Browser {
         prompts.displayTab = nil
         if asking?.screen == true { asking = nil }
         // A test records the choice without ever opening the system picker.
-        if Store.testing { Browser.displayAnswered = decision }
+        if Store.testing { prompts.displayAnswered = decision }
         reply.answer(Store.testing ? 0 : decision)
     }
 
@@ -170,9 +169,4 @@ extension Browser {
         webPermissions.notifications.objectWillChange.send()
         announce("Camera, microphone, location and notification choices forgotten")
     }
-
-    /// What was last answered to a page asking where you are, in a test run
-    /// — which never goes on to ask the Mac: that would put macOS's own
-    /// question on the screen of whoever is working beside it.
-    static var locationAnswered: String?
 }

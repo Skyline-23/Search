@@ -4,6 +4,14 @@ import WebKit
 /// Only this window may settle its pending page questions and capture callbacks.
 @MainActor
 final class SitePrompts {
+    /// Probe-only observations of this window's decisions. A test still
+    /// returns denial to WebKit to avoid invoking the macOS pickers.
+    var displayAnswered: Int?
+    var locationAnswered: WKPermissionDecision?
+    var probeLocation: String {
+        locationAnswered.map { $0 == .grant ? "granted" : "denied" } ?? ""
+    }
+
     var decide: PageReply<WKPermissionDecision>?
     /// The tab whose card `decide` answers. Leaving it, or it going away,
     /// refuses the card, as the screen's does: Allow must never reach a page

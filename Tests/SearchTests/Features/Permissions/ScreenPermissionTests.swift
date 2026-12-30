@@ -13,6 +13,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
     func testScreenWindowAndDenialNeverOpenPickerInTests() async throws {
         let (browser, tab, frame) = try await fixture()
         defer { browser.closeAll() }
+        let other = testWindows.makeWindow(record: WindowRecord())
+        defer { other.closeAll() }
         for choice in ["screen", "window", "no"] {
             var replies: [Int] = []
             ask(browser, tab, frame) { replies.append($0) }
@@ -24,7 +26,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
             else { browser.denyShare() }
             browser.denyShare()
             XCTAssertEqual(replies, [0], choice)
-            XCTAssertEqual(Browser.displayAnswered, choice == "screen" ? 1 : choice == "window" ? 2 : 0)
+            XCTAssertEqual(browser.prompts.displayAnswered, choice == "screen" ? 1 : choice == "window" ? 2 : 0)
+            XCTAssertNil(other.prompts.displayAnswered)
             XCTAssertNil(browser.asking)
         }
     }
@@ -49,6 +52,10 @@ final class ScreenPermissionTests: StoredPageTestCase {
         var location: WKPermissionDecision?
         browser.askedForLocation(tab.web, origin: frame.securityOrigin, frame: frame) { location = $0 }
         XCTAssertEqual(location, .deny)
+        XCTAssertEqual(browser.prompts.locationAnswered, .deny)
+        let other = testWindows.makeWindow(record: WindowRecord())
+        defer { other.closeAll() }
+        XCTAssertNil(other.prompts.locationAnswered)
         var notification: Bool?
         browser.askedForNotifications(tab.web, origin: frame.securityOrigin) { notification = $0 }
         XCTAssertEqual(notification, false)
@@ -228,7 +235,7 @@ final class ScreenPermissionTests: StoredPageTestCase {
             try await Task.sleep(nanoseconds: 550_000_000)
             browser.shareWindow()
             XCTAssertEqual(replies, [0])
-            XCTAssertEqual(Browser.displayAnswered, 2)
+            XCTAssertEqual(browser.prompts.displayAnswered, 2)
         }
         XCTAssertEqual(before, testWindows.preferences.store.dictionaryRepresentation().filter { $0.key.hasPrefix("capture.") } as NSDictionary)
         browser.newTab()
@@ -296,7 +303,7 @@ final class ScreenPermissionTests: StoredPageTestCase {
         try await Task.sleep(for: .milliseconds(550))
         browser.shareWindow()
         XCTAssertEqual(replies, [0])
-        XCTAssertEqual(Browser.displayAnswered, 2)
+        XCTAssertEqual(browser.prompts.displayAnswered, 2)
 
         // Put away with its question up: refused, once, and the card goes.
         var later: [Int] = []

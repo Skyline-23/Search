@@ -245,9 +245,9 @@ extension Browser {
     ) {
         if tab(for: webView)?.agent == true { return decisionHandler(.deny) }
         let give = PageReply<WKPermissionDecision>(dismissed: .deny) { answers in
-            answers.sink { decision in
+            answers.sink { [weak prompts] decision in
                 guard Store.testing else { return decisionHandler(decision) }
-                Browser.locationAnswered = decision == .grant ? "granted" : "denied"
+                prompts?.locationAnswered = decision
                 decisionHandler(.deny)
             }
         }
