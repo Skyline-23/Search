@@ -824,7 +824,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
 /// A package's own requests (source maps, robots.txt, a local dev server's
 /// devtools.json): a redirect goes on only to http(s), and never carries the
 /// Authorization header across.
-final class DevToolsRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class DevToolsRedirects: NSObject, URLSessionTaskDelegate, Sendable {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

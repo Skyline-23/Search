@@ -354,18 +354,21 @@ final class CaptivePortal: ObservableObject {
 /// Watches one request: stops at a redirect to another host (when asked to
 /// track them), and notes a certificate that fails (the connection is then
 /// refused by the system's default handling, as for any page).
-private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let lock = NSLock()
+private final class LegWatcher: NSObject, URLSessionTaskDelegate, Sendable {
+    private struct Observation: Sendable {
+        var redirect: URL?
+        var untrusted = false
+    }
+
+    private let observation = OSAllocatedUnfairLock(initialState: Observation())
     private let tracksRedirects: Bool
-    private var _redirect: URL?
-    private var _untrusted = false
 
     init(tracksRedirects: Bool) {
         self.tracksRedirects = tracksRedirects
     }
 
-    var redirect: URL? { lock.withLock { _redirect } }
-    var untrusted: Bool { lock.withLock { _untrusted } }
+    var redirect: URL? { observation.withLock { $0.redirect } }
+    var untrusted: Bool { observation.withLock { $0.untrusted } }
 
     func urlSession(
         _ session: URLSession,
@@ -386,7 +389,7 @@ private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sen
             completionHandler(request)
             return
         }
-        if let to = request.url { lock.withLock { _redirect = to } }
+        if let to = request.url { observation.withLock { $0.redirect = to } }
         completionHandler(nil)
     }
 
@@ -401,7 +404,7 @@ private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sen
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        if !SecTrustEvaluateWithError(trust, nil) { lock.withLock { _untrusted = true } }
+        if !SecTrustEvaluateWithError(trust, nil) { observation.withLock { $0.untrusted = true } }
         // Default handling still refuses it: nothing is ever sent to it.
         completionHandler(.performDefaultHandling, nil)
     }

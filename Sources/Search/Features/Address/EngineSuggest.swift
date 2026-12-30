@@ -167,7 +167,7 @@ enum EngineSuggest {
 
     /// An engine that answers by sending us somewhere else isn't followed
     /// there: the words would go to a host nobody picked.
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)

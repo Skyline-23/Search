@@ -574,7 +574,7 @@ enum AIDownload {
     /// Progress, and only secure addresses followed — a model is fetched
     /// through its host's CDN. What arrives is judged by its hash, not by
     /// where it came from; nothing of yours is sent along.
-    final class Watcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    final class Watcher: NSObject, URLSessionDownloadDelegate, Sendable {
         @MainActor private let changes = PassthroughSubject<Double, Never>()
         @MainActor var progress: AnyPublisher<Double, Never> { changes.eraseToAnyPublisher() }
         let size: Int64

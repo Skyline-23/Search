@@ -1,6 +1,7 @@
 import Combine
 import CryptoKit
 import Foundation
+import os
 import WebKit
 
 @MainActor
@@ -394,11 +395,10 @@ final class CustomFilters: ObservableObject {
         return try Data(contentsOf: file)
     }
 
-    private final class DownloadWatcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-        private let lock = NSLock()
-        private var tooLarge = false
+    private final class DownloadWatcher: NSObject, URLSessionDownloadDelegate, Sendable {
+        private let tooLarge = OSAllocatedUnfairLock(initialState: false)
 
-        var exceededLimit: Bool { lock.withLock { tooLarge } }
+        var exceededLimit: Bool { tooLarge.withLock { $0 } }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -412,7 +412,7 @@ final class CustomFilters: ObservableObject {
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
             if totalBytesWritten > Int64(CustomFilters.sizeLimit) || totalBytesExpectedToWrite > Int64(CustomFilters.sizeLimit) {
-                lock.withLock { tooLarge = true }
+                tooLarge.withLock { $0 = true }
                 downloadTask.cancel()
             }
         }
