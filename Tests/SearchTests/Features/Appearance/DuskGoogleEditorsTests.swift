@@ -1,4 +1,5 @@
 import Combine
+import ContentRules
 import XCTest
 @testable import Search
 

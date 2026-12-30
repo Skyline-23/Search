@@ -18,16 +18,16 @@ import Foundation
 // WebKit has had relative colour syntax since Safari 18 (macOS 15); before
 // that, the filter (Dusk.swift) does the darkening on its own.
 
-enum DuskColours {
+public enum DuskColours {
     /// Where the engine goes in the page script (Dusk.script).
-    static let slot = "/*COLOURS*/"
+    public static let slot = "/*COLOURS*/"
     /// Where the engine learns whether pages are on the glass.
-    static let glassSlot = "/*GLASSPAGES*/false"
+    public static let glassSlot = "/*GLASSPAGES*/false"
 
     /// A function of the page script's, called once per page with the
     /// document and the page script's own sheets, which aren't the page's.
     /// Nil where the browser can't do relative colours.
-    static let engine = #"""
+    public static let engine = #"""
     function (doc, others) {
       // Each curve gives way to the site's own lightness by as much as
       // --office-dusk-keep says: 1 on what is laid over a picture (see the

@@ -1,7 +1,7 @@
 import AppKit
+import ContentRules
 import WebKit
 import XCTest
-@testable import Search
 
 /// A picture opened on its own sits on neutral dark grey, a page with
 /// pictures in it keeps its own background. An unshown web view, no window.

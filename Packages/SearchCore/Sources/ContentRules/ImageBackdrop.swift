@@ -7,11 +7,11 @@ import Foundation
 /// itself an image: a page that has pictures in it is left alone. A
 /// stylesheet added before the document has a body, so the white is never
 /// drawn first.
-enum ImageBackdrop {
+public enum ImageBackdrop {
     /// The grey behind the picture.
-    static let colour = "#1c1c1e"
+    public static let colour = "#1c1c1e"
 
-    static let script = """
+    public static let script = """
     (() => {
       try {
         if (!/^image\\//i.test(document.contentType || "")) return;
