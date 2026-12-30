@@ -16,15 +16,15 @@ import Foundation
 // only http and https addresses come, a password in one is dropped, and a
 // file larger than any real sidebar isn't read at all.
 
-struct ArcSidebar: Equatable {
-    struct Item: Equatable {
+struct ArcSidebar: Equatable, Sendable {
+    struct Item: Equatable, Sendable {
         var title: String
         var url: URL
         var name: String? = nil
     }
-    struct Folder: Equatable { var title: String; var items: [Node]; var color: Int? }
-    indirect enum Node: Equatable { case item(Item), folder(Folder) }
-    struct Space: Equatable {
+    struct Folder: Equatable, Sendable { var title: String; var items: [Node]; var color: Int? }
+    indirect enum Node: Equatable, Sendable { case item(Item), folder(Folder) }
+    struct Space: Equatable, Sendable {
         var name: String
         /// Arc's own, kept for the day it is wanted as it was.
         var emoji: String?
@@ -48,7 +48,7 @@ struct ArcSidebar: Equatable {
         /// a Search spaces file brings these (see SpacesExport).
         var open: [Open] = []
     }
-    struct Open: Equatable { var item: Item; var group: String? }
+    struct Open: Equatable, Sendable { var item: Item; var group: String? }
     /// The icons at the top, shared by every space of their profile.
     var favorites: [Item]
     /// The same, by the profile they belong to ("Default", "Profile 1"),
