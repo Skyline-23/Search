@@ -408,6 +408,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// Chrome's "Exclude folder": the folder and everything in it left out
     /// of the workspace, its files no longer served from it.
     func exclude(_ path: String, in folder: Folder) {
+        guard folders.contains(folder) else { return }
         let path = Self.clean(path)
         guard !path.isEmpty else { return }
         var list = excluded[folder.id] ?? []
@@ -461,6 +462,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// ("" for the folder itself); its path in the folder.
     @discardableResult
     func createFile(in directory: String, of folder: Folder) throws -> String {
+        try requireAttached(folder)
         let directory = Self.clean(directory)
         let base = directory.isEmpty ? folder.url : folder.url.appendingPathComponent(directory, isDirectory: true)
         let names = Set((try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? [])
@@ -473,6 +475,7 @@ final class DeveloperWorkspace: ObservableObject {
     /// Rename…: a file or folder in the folder given a new name; its new path.
     @discardableResult
     func rename(_ path: String, in folder: Folder, to name: String) throws -> String {
+        try requireAttached(folder)
         let path = Self.clean(path)
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty, !name.isEmpty, !name.contains("/"), name != ".", name != ".." else {
@@ -492,6 +495,7 @@ final class DeveloperWorkspace: ObservableObject {
 
     /// Delete: a file or folder in the folder, moved to the Trash.
     func delete(_ path: String, in folder: Folder) throws {
+        try requireAttached(folder)
         let path = Self.clean(path)
         guard !path.isEmpty else { throw DeveloperLocalOverrides.OverrideError("The workspace folder itself can’t be deleted here.") }
         try FileManager.default.trashItem(at: folder.url.appendingPathComponent(path), resultingItemURL: nil)
@@ -557,6 +561,13 @@ final class DeveloperWorkspace: ObservableObject {
     private func changed() {
         matches = [:]
         texts = [:]
+    }
+
+    // A confirmation dialog may outlive its folder in this inspector.
+    private func requireAttached(_ folder: Folder) throws {
+        guard folders.contains(folder) else {
+            throw DeveloperLocalOverrides.OverrideError("This workspace folder is no longer connected.")
+        }
     }
 
     func isIndexing(_ folder: Folder) -> Bool { scans[folder.id] != nil }

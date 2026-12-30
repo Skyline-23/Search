@@ -125,5 +125,13 @@ final class WorkspaceIndexTests: XCTestCase {
         XCTAssertNil(workspace.mapping(for: url, page: nil))
         try await until { !workspace.isIndexing(folder) }
         XCTAssertEqual(workspace.mapping(for: url, page: nil)?.path, "js/file.js")
+        workspace.remove(folder)
+        workspace.exclude("js", in: folder)
+        XCTAssertThrowsError(try workspace.createFile(in: "js", of: folder))
+        XCTAssertThrowsError(try workspace.rename("js/file.js", in: folder, to: "renamed.js"))
+        XCTAssertThrowsError(try workspace.delete("js/file.js", in: folder))
+        XCTAssertFalse(workspace.isIndexing(folder))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("js").path).sorted(),
+                       ["file.js", "skip.map"])
     }
 }
