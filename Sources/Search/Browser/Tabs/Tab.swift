@@ -2168,7 +2168,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// autoplay policy (see Autoplay.apply).
     func playbackChanged() {
         // One not made yet is made with what Settings says then.
-        made?.mediaTypesRequiringUserActionForPlayback = services.playback
+        made?.mediaTypesRequiringUserActionForPlayback = services.configuration.playback
     }
 
     /// A document without hand-edited fields (including a PDF or image) has nothing to ask.

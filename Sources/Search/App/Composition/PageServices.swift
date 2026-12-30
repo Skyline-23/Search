@@ -86,6 +86,7 @@ final class PageServices {
     let translation: PageTranslator.Engine
     let handlers: PageHandlers
     let directory: ProfileDirectory
+    let configuration: PageConfiguration
     let turns: LoadTurns
     let memory: PageMemory
     private(set) lazy var surface = PageSurface(
@@ -135,6 +136,8 @@ final class PageServices {
         connections = inputs.connections
         extensions = ExtensionDirectory(windows: windows, profiles: directory, storage: inputs.extensionStorage,
                                         devices: inputs.extensionDevices, processes: processes, motion: prefs.motion)
+        configuration = PageConfiguration(directory: directory, prefs: prefs, connections: inputs.connections,
+                                          processes: processes, extensions: extensions)
         display.icons.extensionIcons = extensions
         panels = inputs.panels
         if inputs.observeCapture { capture.observe(extensions) }

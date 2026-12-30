@@ -1,11 +1,55 @@
 import WebKit
 
-extension PageServices {
+@MainActor
+protocol PageStores {
+    var current: UUID { get }
+    func store(for space: UUID) -> WKWebsiteDataStore
+    func profile(of space: UUID) -> UUID
+    func profile(of store: WKWebsiteDataStore) -> UUID?
+}
+
+@MainActor
+protocol PageConfigurationSettings {
+    var store: UserDefaults { get }
+    var sendsPrivacySignal: Bool { get }
+    var removesClickIDs: Bool { get }
+    var triesHTTPSFirst: Bool { get }
+    var allowsSystemPiP: Bool { get }
+}
+
+@MainActor
+protocol PagePoolSetup {
+    func configure(_ configuration: WKWebViewConfiguration)
+}
+
+@MainActor
+protocol PageExtensionSetup {
+    @available(macOS 15.4, *)
+    func attach(_ config: WKWebViewConfiguration, profile: UUID, shy: Bool)
+}
+
+extension ProfileDirectory: PageStores {}
+extension Preferences: PageConfigurationSettings {}
+extension PageProcesses: PagePoolSetup {}
+extension ExtensionDirectory: PageExtensionSetup {}
+
+/// Build a configuration without holding a tab, a browser or its credentials.
+/// Read current settings and the destination space only when needed: hundreds
+/// of restored tabs can share one factory without creating web views.
+@MainActor
+struct PageConfiguration {
+    let directory: any PageStores
+    let prefs: any PageConfigurationSettings
+    let connections: any StoreConnections
+    let processes: any PagePoolSetup
+    let extensions: any PageExtensionSetup
+    private var settings: UserDefaults { prefs.store }
+
     /// `space`: the space the tab belongs to, when it is not the one on
     /// screen — a parked row made ahead of time (see Spaces.swift).
     /// `store`: a shy tab's own, for one opened from it — a link followed
     /// out of a private page is still signed in to whatever that page was.
-    func configuration(shy: Bool = false, space: UUID? = nil, store: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
+    func callAsFunction(shy: Bool = false, space: UUID? = nil, store: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         // The real store, not the ephemeral one: staying signed in between
         // launches is the difference between a browser and a preview pane. A

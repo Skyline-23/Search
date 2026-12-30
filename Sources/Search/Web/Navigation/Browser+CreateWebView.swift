@@ -97,7 +97,7 @@ extension Browser: WKUIDelegate {
         configuration.userContentController = WKUserContentController()
         // The opener's copy is what its view was made with, maybe before
         // Settings › Videos wait for a click last moved.
-        configuration.mediaTypesRequiringUserActionForPlayback = pageServices.playback
+        configuration.mediaTypesRequiringUserActionForPlayback = pageServices.configuration.playback
         // A coding agent's page opening another: a tab of the agent's own,
         // at the end of the row and behind, never one of yours or a window
         // in front of what you are looking at.

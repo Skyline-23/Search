@@ -16,14 +16,14 @@ final class AutoplayChoiceTests: WindowTestCase {
     func testDefaultIsStopMediaWithSound() {
         let prefs = reloadedPreferences()
         XCTAssertEqual(prefs.autoplay, .muted)
-        XCTAssertEqual(testWindows.pageServices.playback, .audio)
+        XCTAssertEqual(testWindows.pageServices.configuration.playback, .audio)
     }
 
     func testOldSwitchOnReadsAsNever() {
         testWindows.preferences.store.removeObject(forKey: Preferences.soundKey)
         testWindows.preferences.store.set(true, forKey: Preferences.waitsKey)
         XCTAssertEqual(reloadedPreferences().autoplay, .never)
-        XCTAssertEqual(testWindows.pageServices.playback, .all)
+        XCTAssertEqual(testWindows.pageServices.configuration.playback, .all)
     }
 
     func testEachChoiceIsKeptAndSaysWhatWaits() {
@@ -32,7 +32,7 @@ final class AutoplayChoiceTests: WindowTestCase {
         for (choice, waits) in expected {
             prefs.autoplay = choice
             XCTAssertEqual(reloadedPreferences().autoplay, choice)
-            XCTAssertEqual(testWindows.pageServices.playback, waits, choice.title)
+            XCTAssertEqual(testWindows.pageServices.configuration.playback, waits, choice.title)
             XCTAssertTrue(SettingsIndex.apply("media.click", choice.rawValue, to: prefs))
             XCTAssertEqual(prefs.autoplay, choice)
         }
