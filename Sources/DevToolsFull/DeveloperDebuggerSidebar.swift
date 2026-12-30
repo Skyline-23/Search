@@ -21,6 +21,7 @@ struct DeveloperDebuggerSidebar: View {
     @State private var editingValue: String?
     @State private var editedValue = ""
     @State private var eventFilter = ""
+    @State private var eventToggles = PassthroughSubject<[DeveloperDebugger.EventBreakpoint], Never>()
     @State private var openCategories = Set<String>()
 
     init(session: DeveloperToolsSession) {
@@ -51,7 +52,8 @@ struct DeveloperDebuggerSidebar: View {
                 PaneView(sidebar: self, pane: .csp)
             }
         }
-        .background(DeveloperDebuggerShortcuts(session: session, debugger: debugger))
+        .background(DeveloperDebuggerShortcuts(debugger: debugger))
+        .onReceive(eventToggles) { debugger.toggleEventBreakpoints($0) }
         .onChange(of: debugger.pause != nil) { _, paused in
             // Chrome brings Scope and Call Stack forward on a pause.
             if paused { collapsed.subtract([.scope, .threads, .callStack]) }
@@ -193,10 +195,12 @@ struct DeveloperDebuggerSidebar: View {
         if debugger.watches.isEmpty && !addingWatch { placeholder("No watch expressions") }
         ForEach(debugger.watches) { watch in
             if editingWatch == watch.id {
-                expressionField($editedWatch) {
-                    debugger.editWatch(watch.id, expression: editedWatch)
-                    editingWatch = nil
-                } cancel: { editingWatch = nil }
+                expressionField($editedWatch)
+                    .onSubmit {
+                        debugger.editWatch(watch.id, expression: editedWatch)
+                        editingWatch = nil
+                    }
+                    .onExitCommand { editingWatch = nil }
             } else {
                 let path = "watch:\(watch.id.uuidString)"
                 ForEach(debugger.objectRows(path: path, name: watch.expression, value: watch.value,
@@ -217,25 +221,28 @@ struct DeveloperDebuggerSidebar: View {
                         }
                         .overlay(alignment: .trailing) {
                             if row.depth == 0 {
-                                DeveloperHoverButton(symbol: "xmark", title: "Delete watch expression") {
-                                    debugger.removeWatch(watch.id)
+                                Button { debugger.removeWatch(watch.id) } label: {
+                                    DeveloperPanelIcon(symbol: "xmark", title: "Delete watch expression", size: 16)
                                 }
+                                .buttonStyle(.plain)
+                                .modifier(DeveloperHoverAction())
                             }
                         }
                 }
             }
         }
         if addingWatch {
-            expressionField($newWatch) {
-                debugger.addWatch(newWatch)
-                addingWatch = false
-            } cancel: { addingWatch = false }
+            expressionField($newWatch)
+                .onSubmit {
+                    debugger.addWatch(newWatch)
+                    addingWatch = false
+                }
+                .onExitCommand { addingWatch = false }
         }
     }
 
-    private func expressionField(_ text: Binding<String>, commit: @escaping () -> Void,
-                                 cancel: @escaping () -> Void) -> some View {
-        DeveloperFocusedField(text: text, placeholder: "Expression", commit: commit, cancel: cancel)
+    private func expressionField(_ text: Binding<String>) -> some View {
+        DeveloperFocusedField(text: text, placeholder: "Expression")
             .padding(.leading, DeveloperToolsStyle.gutter + 14).padding(.trailing, DeveloperToolsStyle.gutter)
             .frame(height: DeveloperToolsStyle.rowHeight)
     }
@@ -346,9 +353,7 @@ struct DeveloperDebuggerSidebar: View {
             ForEach(frame.scopes.filter { !$0.empty || $0.kind == .local }) { scope in
                 let path = "scope:\(scope.id)"
                 let open = debugger.expanded.contains(path)
-                disclosureRow(title: scope.title, open: open, depth: 0) {
-                    debugger.toggleExpanded(path, objectID: nil)
-                }
+                disclosureRow(title: scope.title, open: open, path: path)
                 if open {
                     if let items = debugger.properties[path] {
                         if items.isEmpty { placeholder("No variables") }
@@ -371,15 +376,15 @@ struct DeveloperDebuggerSidebar: View {
         }
     }
 
-    private func disclosureRow(title: String, open: Bool, depth: Int, toggle: @escaping () -> Void) -> some View {
-        Button(action: toggle) {
+    private func disclosureRow(title: String, open: Bool, path: String) -> some View {
+        Button { debugger.toggleExpanded(path, objectID: nil) } label: {
             HStack(spacing: 4) {
                 Image(systemName: open ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
                     .font(.system(size: 7)).foregroundStyle(.secondary).frame(width: 10)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, DeveloperToolsStyle.gutter + CGFloat(depth) * 12)
+            .padding(.leading, DeveloperToolsStyle.gutter)
             .frame(height: DeveloperToolsStyle.rowHeight)
             .contentShape(Rectangle())
         }
@@ -397,10 +402,12 @@ struct DeveloperDebuggerSidebar: View {
                 Color.clear.frame(width: 10)
                 (Text(row.name).foregroundColor(.purple) + Text(": ").foregroundColor(.secondary))
                     .font(DeveloperToolsStyle.code).lineLimit(1).fixedSize()
-                DeveloperFocusedField(text: $editedValue, placeholder: "Value", commit: {
-                    debugger.setValue(row, to: editedValue)
-                    editingValue = nil
-                }, cancel: { editingValue = nil })
+                DeveloperFocusedField(text: $editedValue, placeholder: "Value")
+                    .onSubmit {
+                        debugger.setValue(row, to: editedValue)
+                        editingValue = nil
+                    }
+                    .onExitCommand { editingValue = nil }
             }
             .padding(.leading, DeveloperToolsStyle.gutter + CGFloat(row.depth) * 12)
             .padding(.trailing, DeveloperToolsStyle.gutter)
@@ -597,10 +604,12 @@ struct DeveloperDebuggerSidebar: View {
         if addingURL {
             VStack(alignment: .leading, spacing: DeveloperToolsStyle.stackSpacing) {
                 Text("Break when URL contains:").foregroundStyle(.secondary)
-                DeveloperFocusedField(text: $newURL, placeholder: "URL", commit: {
-                    debugger.addURLBreakpoint(newURL)
-                    addingURL = false
-                }, cancel: { addingURL = false })
+                DeveloperFocusedField(text: $newURL, placeholder: "URL")
+                    .onSubmit {
+                        debugger.addURLBreakpoint(newURL)
+                        addingURL = false
+                    }
+                    .onExitCommand { addingURL = false }
             }
             .padding(.leading, DeveloperToolsStyle.paneInset).padding(.trailing, DeveloperToolsStyle.gutter)
             .padding(.vertical, DeveloperToolsStyle.stackSpacing)
@@ -684,10 +693,7 @@ struct DeveloperDebuggerSidebar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(open ? "Collapse \(category.name)" : "Expand \(category.name)")
                 DeveloperMixedCheckbox(title: category.name, state: on == 0 ? .off : on == usable.count ? .on : .mixed,
-                                       enabled: !usable.isEmpty) {
-                    let enable = on != usable.count
-                    for item in usable { debugger.setEventBreakpoint(item, enable) }
-                }
+                                       items: usable, toggles: eventToggles)
                 .help(usable.isEmpty ? "WebKit can’t break on these." : "")
                 Spacer(minLength: 0)
             }
@@ -925,7 +931,9 @@ struct DeveloperBreakpointEditor: View {
                 }
                 .buttonStyle(.plain)
             }
-            DeveloperFocusedField(text: $expression, placeholder: kind.placeholder, commit: save, cancel: { dismissal.send() })
+            DeveloperFocusedField(text: $expression, placeholder: kind.placeholder)
+                .onSubmit(save)
+                .onExitCommand { dismissal.send() }
                 .font(DeveloperToolsStyle.code)
                 .developerToolsField()
         }
@@ -959,22 +967,23 @@ struct DeveloperDeactivateBreakpointsButton: View {
 /// F8 or ⌘\ pause/resume, F10 or ⌘' step over, F11 or ⌘; step into,
 /// ⇧F11 or ⇧⌘; step out, F9 step, ⌘F8 deactivate breakpoints.
 private struct DeveloperDebuggerShortcuts: View {
-    @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var debugger: DeveloperDebugger
 
     var body: some View {
         let paused = debugger.pause != nil
         ZStack {
-            key("\\", .command) { debugger.step(paused ? "resume" : "pause") }
-            key(Self.function(NSF8FunctionKey), []) { debugger.step(paused ? "resume" : "pause") }
-            key("'", .command) { debugger.step("stepOver") }
-            key(Self.function(NSF10FunctionKey), []) { debugger.step("stepOver") }
-            key(";", .command) { debugger.step("stepInto") }
-            key(Self.function(NSF11FunctionKey), []) { debugger.step("stepInto") }
-            key(";", [.command, .shift]) { debugger.step("stepOut") }
-            key(Self.function(NSF11FunctionKey), .shift) { debugger.step("stepOut") }
-            key(Self.function(NSF9FunctionKey), []) { debugger.step("stepNext") }
-            key(Self.function(NSF8FunctionKey), .command) { debugger.setBreakpointsActive(!debugger.breakpointsActive) }
+            step("\\", .command, paused ? "resume" : "pause")
+            step(Self.function(NSF8FunctionKey), [], paused ? "resume" : "pause")
+            step("'", .command, "stepOver")
+            step(Self.function(NSF10FunctionKey), [], "stepOver")
+            step(";", .command, "stepInto")
+            step(Self.function(NSF11FunctionKey), [], "stepInto")
+            step(";", [.command, .shift], "stepOut")
+            step(Self.function(NSF11FunctionKey), .shift, "stepOut")
+            step(Self.function(NSF9FunctionKey), [], "stepNext")
+            Button("") { debugger.setBreakpointsActive(!debugger.breakpointsActive) }
+                .keyboardShortcut(Self.function(NSF8FunctionKey), modifiers: .command)
+                .buttonStyle(.plain)
         }
         .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
@@ -983,22 +992,20 @@ private struct DeveloperDebuggerShortcuts: View {
         KeyEquivalent(Character(UnicodeScalar(UInt16(key)) ?? " "))
     }
 
-    private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers, action: @escaping () -> Void) -> some View {
-        Button("", action: action).keyboardShortcut(key, modifiers: modifiers).buttonStyle(.plain)
+    private func step(_ key: KeyEquivalent, _ modifiers: EventModifiers, _ command: String) -> some View {
+        Button("") { debugger.step(command) }
+            .keyboardShortcut(key, modifiers: modifiers)
+            .buttonStyle(.plain)
     }
 }
 
 
 /// A row action that appears while the pointer is over the row.
-private struct DeveloperHoverButton: View {
-    let symbol: String
-    let title: String
-    let action: () -> Void
+private struct DeveloperHoverAction: ViewModifier {
     @State private var hovering = false
 
-    var body: some View {
-        Button(action: action) { DeveloperPanelIcon(symbol: symbol, title: title, size: 16) }
-            .buttonStyle(.plain)
+    func body(content: Content) -> some View {
+        content
             .opacity(hovering ? 1 : 0.001)
             .onHover { hovering = $0 }
             .padding(.trailing, 4)
@@ -1009,27 +1016,23 @@ private struct DeveloperHoverButton: View {
 private struct DeveloperFocusedField: View {
     @Binding var text: String
     let placeholder: String
-    let commit: () -> Void
-    let cancel: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
         TextField(placeholder, text: $text)
             .textFieldStyle(.plain).font(DeveloperToolsStyle.code)
             .focused($focused)
-            .onSubmit(commit)
-            .onExitCommand(perform: cancel)
             .onAppear { focused = true }
     }
 }
 
 /// A checkbox that can show a mixed state, as a category row does.
-private struct DeveloperMixedCheckbox: NSViewRepresentable {
+struct DeveloperMixedCheckbox: NSViewRepresentable {
     enum State { case on, off, mixed }
     let title: String
     let state: State
-    var enabled = true
-    let action: () -> Void
+    let items: [DeveloperDebugger.EventBreakpoint]
+    let toggles: PassthroughSubject<[DeveloperDebugger.EventBreakpoint], Never>
 
     func makeNSView(context: Context) -> NSButton {
         let button = NSButton(checkboxWithTitle: title, target: context.coordinator, action: #selector(Coordinator.click))
@@ -1039,17 +1042,17 @@ private struct DeveloperMixedCheckbox: NSViewRepresentable {
     }
 
     func updateNSView(_ button: NSButton, context: Context) {
-        context.coordinator.action = action
+        context.coordinator.checkbox = self
         button.title = title
-        button.isEnabled = enabled
+        button.isEnabled = !items.isEmpty
         button.state = state == .on ? .on : state == .off ? .off : .mixed
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject {
-        var action: () -> Void
-        init(action: @escaping () -> Void) { self.action = action }
-        @objc func click() { action() }
+    @MainActor final class Coordinator: NSObject {
+        var checkbox: DeveloperMixedCheckbox
+        init(_ checkbox: DeveloperMixedCheckbox) { self.checkbox = checkbox }
+        @objc func click() { checkbox.toggles.send(checkbox.items) }
     }
 }

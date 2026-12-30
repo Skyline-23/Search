@@ -1352,6 +1352,13 @@ final class DeveloperDebugger: ObservableObject {
 
     // MARK: Event listener breakpoints
 
+    /// A mixed category selects all available entries. Read the current set
+    /// for every click, even when the row hasn't redrawn since the last one.
+    func toggleEventBreakpoints(_ items: [EventBreakpoint]) {
+        let enable = items.contains { $0.available && !eventBreakpoints.contains($0.id) }
+        for item in items { setEventBreakpoint(item, enable) }
+    }
+
     func setEventBreakpoint(_ item: EventBreakpoint, _ on: Bool) {
         guard item.available, eventBreakpoints.contains(item.id) != on else { return }
         if on { eventBreakpoints.insert(item.id) } else { eventBreakpoints.remove(item.id) }
