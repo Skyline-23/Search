@@ -139,7 +139,8 @@ final class ExtensionUpdateTests: WindowTestCase {
         let retry = Task { await extensions.update(item) }
         await fulfillment(of: [retried], timeout: 5)
         XCTAssertEqual(response.count, 2)
-        await retry.value
+        let answered = await retry.value
+        XCTAssertFalse(answered, "The retried request also failed offline")
     }
 }
 
