@@ -92,3 +92,39 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertEqual(retargeted, 0)
     }
 }
+
+@MainActor
+final class PictureMenuLifetimeTests: WindowTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    func testAnOpenMenuDoesNotKeepTheClosedPageOrRetargetANewTab() async throws {
+        _ = NSApplication.shared
+        let windows = isolatedWindows()
+        let browser = windows.makeWindow(record: WindowRecord())
+        defer { browser.closeAll() }
+        let url = try XCTUnwrap(URL(string: "https://example.test/picture.png"))
+        weak var page: Tab?
+        weak var view: PageView?
+        let items: [NSMenuItem]
+        do {
+            let source = Tab(services: windows.pageServices, bench: true)
+            page = source
+            view = source.web
+            items = browser.pictureItems(for: source, at: url)
+            source.close()
+        }
+        for _ in 0..<100 where page != nil || view != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(page)
+        XCTAssertNil(view)
+        let open = try XCTUnwrap(items.first { $0.title == "Open Image in New Tab" })
+        let before = browser.tabs.map(\.id)
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(open.action), to: open.target, from: open))
+        XCTAssertEqual(browser.tabs.map(\.id), before)
+        XCTAssertTrue(items.contains { $0.title == "Download Image" })
+    }
+}

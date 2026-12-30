@@ -209,10 +209,7 @@ enum PictureMenu {
     }
 
     static func copyAddress(_ url: URL, to board: NSPasteboard) -> NSMenuItem {
-        ImageMenuItem("Copy Image Address") {
-            board.clearContents()
-            board.setString(url.absoluteString, forType: .string)
-        }
+        ImageMenuItem("Copy Image Address", .address(url, board))
     }
 }
 
@@ -264,25 +261,18 @@ extension Browser {
     func pictureItems(for tab: Tab, at url: URL) -> [NSMenuItem] {
         guard let webView = tab.built else { return [] }
         let menu = NSMenu()
-        menu.addItem(ImageMenuItem("Open Image in New Tab") { [weak self] in
-            self?.open(url, foreground: true, from: tab)
-        })
+        let picture = MenuPicture(url: url, browser: self, tab: tab, view: webView)
+        menu.addItem(ImageMenuItem("Open Image in New Tab", .open(picture)))
         // As a link's menu has it: the picture beside its page (idea 474).
         // Only from a tab in the row, which a pair can be made with, and
         // only an address a tab can show again.
         if prefs.splitView, !tab.bench, tabs.contains(where: { $0.id == tab.id }),
            ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            menu.addItem(ImageMenuItem("Open Image in Split View") { [weak self] in
-                self?.openLinkBeside(url, from: tab)
-            })
+            menu.addItem(ImageMenuItem("Open Image in Split View", .beside(picture)))
         }
         menu.addItem(.separator())
-        menu.addItem(ImageMenuItem("Copy Image") { [weak self] in
-            self?.copyImage(at: url, in: tab)
-        })
-        menu.addItem(ImageMenuItem("Download Image") { [weak self] in
-            self?.downloadImage(at: url, from: webView)
-        })
+        menu.addItem(ImageMenuItem("Copy Image", .copy(picture)))
+        menu.addItem(ImageMenuItem("Download Image", .download(picture)))
         menu.addItem(.separator())
         menu.addItem(PictureMenu.copyAddress(url, to: pageServices.clipboard.board))
         let items = menu.items
@@ -363,21 +353,49 @@ extension Browser {
     }
 }
 
-/// A menu item that runs a closure. NSMenuItem wants a target and a
-/// selector; being both itself is simpler here than a second object to
-/// keep alive alongside it.
-private final class ImageMenuItem: NSMenuItem {
-    private let act: () -> Void
+/// A menu can outlive the page that opened it. Keep the address, without
+/// extending the life of the window, its tab or WebKit's view.
+private struct MenuPicture {
+    let url: URL
+    weak var browser: Browser?
+    weak var tab: Tab?
+    weak var view: WKWebView?
+}
 
-    init(_ title: String, act: @escaping () -> Void) {
-        self.act = act
+private final class ImageMenuItem: NSMenuItem {
+    enum Command {
+        case address(URL, NSPasteboard)
+        case open(MenuPicture)
+        case beside(MenuPicture)
+        case copy(MenuPicture)
+        case download(MenuPicture)
+    }
+
+    private let command: Command
+
+    init(_ title: String, _ command: Command) {
+        self.command = command
         super.init(title: title, action: #selector(run), keyEquivalent: "")
         target = self
     }
 
     required init(coder: NSCoder) { fatalError() }
 
-    @objc private func run() { act() }
+    @MainActor @objc private func run() {
+        switch command {
+        case .address(let url, let board):
+            board.clearContents()
+            board.setString(url.absoluteString, forType: .string)
+        case .open(let picture):
+            if let tab = picture.tab { picture.browser?.open(picture.url, foreground: true, from: tab) }
+        case .beside(let picture):
+            if let tab = picture.tab { picture.browser?.openLinkBeside(picture.url, from: tab) }
+        case .copy(let picture):
+            if let tab = picture.tab { picture.browser?.copyImage(at: picture.url, in: tab) }
+        case .download(let picture):
+            if let view = picture.view { picture.browser?.downloadImage(at: picture.url, from: view) }
+        }
+    }
 }
 
 /// One picture's bytes, read as they come in and let go of past the limit.
