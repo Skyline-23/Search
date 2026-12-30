@@ -3,6 +3,7 @@ import ContentRules
 import EventDelivery
 import ImageIO
 import LocalDocuments
+import MediaKeyRouting
 import SwiftUI
 import WebKit
 
@@ -714,7 +715,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var mediaFrames: [WKFrameInfo] { media.frames }
     /// Counting down once the page's sound stops, to give the media keys
     /// back (see MediaKeys.swift). One at most.
-    private var quiet: Timer?
+    private var quiet: AnyCancellable?
     /// For the bench.
     var hushing: Bool { quiet != nil }
     private let shop = StoreRelay()
@@ -2802,22 +2803,18 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 built?.setAllMediaPlaybackSuspended(false) {}
             }
         }
-        quiet?.invalidate()
         quiet = nil
         if on { services.handlers.mediaKeys.played(self); fullPace(true) }
         guard was, !on else { return }
         // The tab that kept the keys while Search was in front gives them
         // up: this one is paused last now (see MediaKeys.swift).
         services.handlers.mediaKeys.paused(self)?.handBack()
-        quiet = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hush() }
-        }
+        waitForSilence()
     }
 
     /// The page is going: its count and its frames with it, and what the
     /// player paused on it.
     func leaving() {
-        quiet?.invalidate()
         quiet = nil
         media.forget()
         handPause()
@@ -2905,7 +2902,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         built?.inPictureInPicture = on
         settleAwake()
         if on {
-            quiet?.invalidate()
             quiet = nil
             if suspended {
                 stilled = false
@@ -2924,9 +2920,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// out, where `hush` would not act and nothing else restarts it.
     private func rearmQuiet() {
         guard !noisy, !floating, !inPictureInPicture, built != nil, quiet == nil else { return }
-        quiet = Timer.scheduledTimer(withTimeInterval: MediaKeys.wait, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hush() }
-        }
+        waitForSilence()
+    }
+
+    private func waitForSilence() {
+        quiet = services.handlers.mediaKeys.afterSilence().sink { [weak self] in self?.hush() }
     }
 
     /// Hold this tab's view in its stage briefly after asking WebKit to enter
@@ -3016,7 +3014,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pacing = false
         ears = nil
         noisy = false
-        quiet?.invalidate()
         quiet = nil
         media.forget()
         // What the player paused went with the page: nothing to play again,

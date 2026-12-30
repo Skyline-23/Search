@@ -99,6 +99,12 @@ class SwiftSuitesTests(unittest.TestCase):
             self.assertEqual(self.plan.select([Path(f"Sources/{module}/Example.swift")]),
                              {"DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests", "SearchWebTests"})
 
+    def test_media_keys_can_run_apart_from_webkit(self):
+        self.assertEqual(self.plan.select([Path("Tests/MediaKeyRoutingTests/MediaKeysKeeperTests.swift")]),
+                         {"MediaKeyRoutingTests"})
+        chosen = self.plan.select([Path("Sources/MediaKeyRouting/MediaKeysKeeper.swift")])
+        self.assertTrue({"MediaKeyRoutingTests", "SearchTabTests", "SearchMediaTests", "SearchWindowTests"} <= chosen)
+
     def test_cloud_records_reach_sync_and_restore_without_loading_webkit_for_pure_tests(self):
         chosen = self.plan.select([CORE / "Sources/CloudRecords/BookmarkSync.swift"])
         self.assertTrue({"CloudRecordsTests", "SearchSyncTests", "SearchSettingsTests", "SearchWindowTests"} <= chosen)

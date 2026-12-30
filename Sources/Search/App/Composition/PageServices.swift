@@ -1,5 +1,6 @@
 import AutofillRules
 import Combine
+import MediaKeyRouting
 import WebKit
 
 @MainActor

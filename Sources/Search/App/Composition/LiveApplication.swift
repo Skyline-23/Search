@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import MediaKeyRouting
 import NativeMessaging
 import RequestPolicies
 import SitePermissions
@@ -317,7 +318,7 @@ private extension MediaKeysKeeper {
         let back = center.publisher(for: NSApplication.didResignActiveNotification).map { _ in false }
         let activity = front.merge(with: back).prepend(NSApp?.isActive ?? false)
         return MediaKeysKeeper(activity: activity.eraseToAnyPublisher(),
-                               preference: preferences.$keepsMediaKeys.eraseToAnyPublisher())
+                               preference: preferences.$keepsMediaKeys.eraseToAnyPublisher(), clock: MediaKeyTimer())
     }
 }
 

@@ -1,4 +1,5 @@
 import Combine
+import MediaKeyRouting
 import NativeMessaging
 import SitePermissions
 import TransientPreferences
@@ -95,7 +96,7 @@ extension XCTestCase {
                                         folder: folder, suiteBase: domain, packagePreferences: packagePreferences,
                                         temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
-                                    preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
+                                    preference: prefs.$keepsMediaKeys.eraseToAnyPublisher(), clock: TestMediaKeyClock())
         let apple = ApplePasswords(helper: StandInLink(), policy: prefs)
         addTeardownBlock { @MainActor in
             writer.drain()
@@ -508,4 +509,10 @@ final class TestApplicationRoutes: ApplicationRoutes {
     func open(_ url: URL) { opened.append((url, nil)) }
 
     func open(_ url: URL, with application: URL) { opened.append((url, application)) }
+}
+
+private struct TestMediaKeyClock: MediaKeyClock {
+    func deadline() -> AnyPublisher<Void, Never> {
+        Empty(completeImmediately: false).eraseToAnyPublisher()
+    }
 }
