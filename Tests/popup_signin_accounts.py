@@ -26,8 +26,6 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("popup-signin")
-
 USER = "probe-user@example.test"
 SECRET = "Probe-Only-1107"
 
@@ -163,9 +161,8 @@ def rows(r):
 
 def check(t, popups):
     label = f"small windows {'on' if popups else 'off'}"
-    sv.setup(**{"tabs.popupWindows": popups})
-    sv.launch()
     try:
+        sv.launch(arguments=sv.passkey_arguments(True, **{"tabs.popupWindows": popups}))
         keep_login(t)
         opener = sv.page("opener")
 
@@ -215,17 +212,17 @@ def check(t, popups):
             t.ok(f"{label}: this world's logins forgotten", r.get("kept") == 0, r)
         except Exception as e:
             t.ok(f"{label}: this world's logins forgotten", False, e)
-        sv.quit()
+        sv.finish()
 
 
 def main():
     t = sv.T()
     try:
-        check(t, False)
-        check(t, True)
+        for popups in (False, True):
+            sv.fresh_world("pk-popup")
+            check(t, popups)
     finally:
         t.done()
-        sv.finish()
     sys.exit(1 if t.failed else 0)
 
 

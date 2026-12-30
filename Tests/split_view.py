@@ -14,6 +14,7 @@ hand on a release candidate.
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import socket
@@ -178,6 +179,17 @@ def probe_arguments(**prefs):
     for key, flag in dict(bench=True, welcomed=True, **prefs).items():
         result.extend(["-" + key, "<true/>" if flag else "<false/>"])
     return result
+
+def passkey_arguments(offered, **prefs):
+    """Exercise the intended switch on ad hoc and entitled builds alike.
+    Preferences resets it when the kind of build changes. Only the probe's
+    fake credentials are involved, even on a Mac that supports passkeys."""
+    signed = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", APP],
+                            check=True, capture_output=True).stdout
+    grants = plistlib.loads(signed) if signed else {}
+    kind = grants.get("com.apple.developer.web-browser.public-key-credential") is True
+    return probe_arguments(**prefs, **{"passkeys": offered, "passkeys.for": kind, "passkeys.entitled": kind})
+
 
 def launch(link=None, measure=False, env=None, arguments=()):
     """Started hidden; with `link`, handed it to launch with, where the
