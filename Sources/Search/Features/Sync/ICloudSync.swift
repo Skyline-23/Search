@@ -473,14 +473,14 @@ final class ICloudSync: ObservableObject {
     /// ThisMac.fingerprint, or a stand-in in the tests.
     private let mac: String?
     private var observation: AnyCancellable?
-    private var pending: DispatchWorkItem?
+    private var pending: AnyCancellable?
     private let bookmarkWorker: any BookmarkPreparing
     private var publication: Task<Void, Never>?
     private var joining = false
     private var ticks = 0
     /// The next try after iCloud couldn't be reached, and how many came
     /// before it; one at a time.
-    private var retry: DispatchWorkItem?
+    private var retry: AnyCancellable?
     private(set) var retries = 0
     /// The wait before that try, for the tests and the bench.
     private(set) var retryDelay: TimeInterval?
@@ -710,13 +710,11 @@ final class ICloudSync: ObservableObject {
         cancelPublication()
         observation = nil
         ticks = 0
-        pending?.cancel()
         pending = nil
         bookmarkProblem = nil
         forgetRefusals()
         engine = nil
         joining = false
-        retry?.cancel()
         retry = nil
         retries = 0
         retryDelay = nil
@@ -732,7 +730,6 @@ final class ICloudSync: ObservableObject {
             retryLater()
             return
         }
-        retry?.cancel()
         retry = nil
         retries = 0
         retryDelay = nil
@@ -752,15 +749,9 @@ final class ICloudSync: ObservableObject {
         let delay = ICloudSync.backoff(retries)
         retries += 1
         retryDelay = delay
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.retry = nil
-                self.recheck()
-            }
-        }
-        retry = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay * retryScale, execute: work)
+        retry = Just(())
+            .delay(for: .seconds(delay * retryScale), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.recheck() }
     }
 
     /// iCloud asked again about the account: on CKAccountChanged, back in
@@ -768,22 +759,18 @@ final class ICloudSync: ObservableObject {
     /// reached. Joins when it can.
     func recheck() {
         guard engine != nil else { return }
-        retry?.cancel()
         retry = nil
         request(.recheck)
     }
 
     private func schedule(after delay: TimeInterval = 2) {
         guard engine != nil else { return }
-        pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
+        pending = Just(())
+            .delay(for: .seconds(delay), scheduler: DispatchQueue.main)
+            .sink { [weak self] in
                 self?.pending = nil
                 self?.requestPublication()
             }
-        }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Back in front, or now and then: anything new from the other devices.
@@ -836,7 +823,6 @@ final class ICloudSync: ObservableObject {
         let session = self.session
         joining = true
         defer { if self.session == session { joining = false } }
-        retry?.cancel()
         retry = nil
         // Tests and the local stand-in can also call join() directly.
         let now = await Task.detached { await engine.account() }.value

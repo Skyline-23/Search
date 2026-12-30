@@ -2249,6 +2249,22 @@ final class ICloudSyncTests: XCTestCase {
         sync.turnOff()
     }
 
+    func testPendingAccountCheckCannotWakeAStoppedOwner() async throws {
+        let engine = FakeEngine()
+        engine.state = .unreachable
+        let sync = make(FakeMac(), engine)
+        sync.retryScale = 0.002
+        sync.turnOn()
+        await until { sync.retries == 1 }
+        XCTAssertEqual(sync.retryDelay, 30)
+        sync.turnOff()
+        let asks = engine.accountAsks
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(engine.accountAsks, asks)
+        XCTAssertFalse(sync.isScheduled)
+        XCTAssertEqual(sync.retries, 0)
+    }
+
     func testFailedFirstFetchCannotRestoreAnErrorAfterTurnOff() async {
         let engine = FakeEngine()
         let sync = make(FakeMac(), engine)
