@@ -37,7 +37,7 @@ import FolderSync
 // their letter, name, page and order, and the folder among the pinned rows
 // each is in), each space's pin folders (name, which one holds which, a live
 // folder's feed; whether one is folded and a live folder's posts stay on
-// each Mac), bookmarks, and the settings listed in SyncSettings. What never does: history, passwords, cookies and site data,
+// each Mac), bookmarks, and the settings listed in FolderSetting. What never does: history, passwords, cookies and site data,
 // open tabs that aren't pinned, tab groups (they hold open tabs), private
 // windows, extensions, the downloads folder, window sizes.
 //
@@ -49,98 +49,6 @@ import FolderSync
 // A pass runs a moment after anything synced changes here, when a file in
 // the folder changes, every half minute, and when Search comes forward. It
 // reads a handful of small files and writes this Mac's only if it changed.
-
-enum SyncSettings {
-    struct Setting {
-        let key: String
-        let read: @MainActor (Preferences) -> String?
-        let write: @MainActor (Preferences, String) -> Void
-    }
-
-    /// The settings that follow you: how Search looks and behaves, not what
-    /// belongs to this Mac (folders, window sizes, passwords, extensions).
-    @MainActor static let all: [Setting] = [
-        raw("look", \.look),
-        raw("glyph", \.glyph),
-        raw("search.engine", \.engine),
-        coded("search.custom", \.customEngine),
-        coded("search.customSuggest", \.customSuggest),
-        coded("search.suggest", \.engineSuggests),
-        coded("search.keywords", \.keywords),
-        coded("spaces", \.usesSpaces),
-        coded("pins.list", \.listsPins),
-        // Pins keep their site with no switch since 27 Nov 2026 (Retired):
-        // still sent, as Macs from before read it, but another Mac's old off
-        // no longer turns it off here (a test world still takes it).
-        retired(coded("pins.home", \.pinsGoHome)),
-        raw("tabs.close.after", \.tabLife),
-        raw("tabs.newPlace", \.newTabPlace),
-        coded("tabs.shortcuts", \.showsTabShortcuts),
-        coded("shield", \.shielded),
-        coded("privacy.clickIDs", \.removesClickIDs),
-        coded("privacy.gpc", \.sendsPrivacySignal),
-        coded("bookmarks.bar", \.bookmarksBar),
-        coded("bookmarks.side", \.bookmarksInSidebar),
-        coded("quit.confirm", \.confirmsQuit),
-    ]
-
-    /// Their keys, readable anywhere (SyncItems.understood).
-    static let known: Set<String> = [
-        "look", "glyph", "search.engine", "search.custom", "search.customSuggest", "search.suggest",
-        "search.keywords", "spaces",
-        "pins.list", "pins.home", "tabs.close.after", "tabs.newPlace", "tabs.shortcuts", "shield",
-        "privacy.clickIDs", "privacy.gpc", "bookmarks.bar", "bookmarks.side", "quit.confirm",
-    ]
-
-    /// A setting whose switch was taken out: read and sent as before, never
-    /// taken from another Mac outside a test world.
-    private static func retired(_ setting: Setting) -> Setting {
-        Setting(key: setting.key, read: setting.read, write: { prefs, text in
-            if prefs.acceptsRetiredSync { setting.write(prefs, text) }
-        })
-    }
-
-    @MainActor private static func coded<T: Codable & Equatable>(_ key: String, _ path: ReferenceWritableKeyPath<Preferences, T>) -> Setting {
-        Setting(key: key, read: { SyncMerge.text($0[keyPath: path]) }, write: { prefs, text in
-            guard let value = SyncMerge.value(T.self, text), prefs[keyPath: path] != value else { return }
-            prefs[keyPath: path] = value
-        })
-    }
-
-    @MainActor private static func raw<T: RawRepresentable & Equatable>(_ key: String, _ path: ReferenceWritableKeyPath<Preferences, T>) -> Setting
-        where T.RawValue: Codable {
-        Setting(key: key, read: { SyncMerge.text($0[keyPath: path].rawValue) }, write: { prefs, text in
-            guard let raw = SyncMerge.value(T.RawValue.self, text), let value = T(rawValue: raw),
-                  prefs[keyPath: path] != value else { return }
-            prefs[keyPath: path] = value
-        })
-    }
-
-    /// Settings whose default has changed. On a Mac where one was never
-    /// chosen, the new default is not a choice: it must not be stamped as an
-    /// edit and win over a value another Mac chose. Until chosen here, such a
-    /// setting reads as what the Macs last agreed (`agreed`), and is taken.
-    static let defaultChanged: Set<String> = ["glyph"]
-
-    @MainActor static func items(_ prefs: Preferences, agreed: [String: String] = [:]) -> [String: String] {
-        var out: [String: String] = [:]
-        for setting in all {
-            let key = "set:" + setting.key
-            if defaultChanged.contains(setting.key), prefs.store.object(forKey: setting.key) == nil, let held = agreed[key] {
-                out[key] = held
-            } else {
-                out[key] = setting.read(prefs)
-            }
-        }
-        return out
-    }
-
-    @MainActor static func apply(_ live: [String: String], to prefs: Preferences) {
-        for setting in all {
-            if let text = live["set:" + setting.key] { setting.write(prefs, text) }
-        }
-    }
-}
 
 @MainActor
 final class Sync: ObservableObject {
@@ -401,7 +309,7 @@ final class Sync: ObservableObject {
     /// written. The names of the other Macs read.
     /// `always`: apply the merged items even when they match `current` —
     /// settings, whose `current` may stand in what was agreed for what this
-    /// Mac shows (SyncSettings.defaultChanged); applying writes only what differs.
+    /// Mac shows (FolderSetting.keepsAgreementUntilChosen); applying writes only what differs.
     private func run(scope: String, in root: URL, current: ([String: String]) -> [String: String],
                      apply: ([String: String]) -> Void, always: Bool = false,
                      live: () -> Bool) async -> [String] {
