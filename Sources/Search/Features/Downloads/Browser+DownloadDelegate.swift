@@ -199,7 +199,7 @@ extension Browser: WKDownloadDelegate {
         }
         // Where it came from goes with it only where the list keeps it too:
         // never a private page's, nor one whose history was cleared.
-        Browser.markDownloaded(file, from: listed && entry?.addressForgotten != true ? source : nil)
+        DownloadProvenance.mark(file, from: listed && entry?.addressForgotten != true ? source : nil)
         guard listed else {
             announce("Saved \(file.lastPathComponent)", symbol: "checkmark.circle.fill")
             return
@@ -227,7 +227,7 @@ extension Browser: WKDownloadDelegate {
         guard let data, let file = whereToSave(suggestedFilename ?? "", listed: listed) else { return }
         do {
             try data.write(to: file)
-            Browser.markDownloaded(file)
+            DownloadProvenance.mark(file)
             // A private page's file is named once and listed nowhere, as in
             // `downloadDidFinish`: the list is written to disk and outlives it.
             if listed {

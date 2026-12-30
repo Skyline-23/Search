@@ -131,7 +131,7 @@ extension Browser {
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let wrote = (try? data.write(to: file, options: .atomic)) != nil
-            if wrote, marked { Browser.markDownloaded(file) }
+            if wrote, marked { DownloadProvenance.mark(file) }
             DispatchQueue.main.async {
                 if wrote { self?.announce("Saved \(file.lastPathComponent)", file: file) } else { self?.announce(failed) }
                 finished?(wrote)

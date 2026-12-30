@@ -29,7 +29,7 @@ final class MarkDownloadedTests: XCTestCase {
         let (file, done) = try file("a.pdf")
         defer { done() }
 
-        Browser.markDownloaded(file)
+        DownloadProvenance.mark(file)
 
         let properties = try properties(file)
         XCTAssertEqual(properties[kLSQuarantineTypeKey as String] as? String, kLSQuarantineTypeWebDownload as String)
@@ -50,7 +50,7 @@ final class MarkDownloadedTests: XCTestCase {
         XCTAssertNil(before[kLSQuarantineAgentNameKey as String], "WebKit's mark names no app")
         XCTAssertEqual(before[kLSQuarantineTypeKey as String] as? String, "LSQuarantineTypeSandboxed")
 
-        Browser.markDownloaded(file, from: URL(string: "https://someone:secret@example.com/files/a.dmg?v=2"))
+        DownloadProvenance.mark(file, from: URL(string: "https://someone:secret@example.com/files/a.dmg?v=2"))
 
         let after = try properties(file)
         XCTAssertEqual(after[kLSQuarantineAgentNameKey as String] as? String, "Search")
@@ -65,8 +65,8 @@ final class MarkDownloadedTests: XCTestCase {
         let (file, done) = try file("b.txt")
         defer { done() }
 
-        Browser.markDownloaded(file, from: URL(string: "blob:https://example.com/8c1f2a"))
-        Browser.markDownloaded(file, from: URL(string: "data:text/plain,hello"))
+        DownloadProvenance.mark(file, from: URL(string: "blob:https://example.com/8c1f2a"))
+        DownloadProvenance.mark(file, from: URL(string: "data:text/plain,hello"))
 
         XCTAssertEqual(try properties(file)[kLSQuarantineAgentNameKey as String] as? String, "Search")
         XCTAssertNil(whereFrom(file))
