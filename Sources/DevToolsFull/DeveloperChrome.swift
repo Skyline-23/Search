@@ -46,6 +46,7 @@ struct PillStyle: ButtonStyle {
     }
 
     private struct Capsule_: View {
+        @Environment(\.accessibilityReduceMotion) private var reduced
         let configuration: ButtonStyleConfiguration
         let filled: Bool
         let tint: Color
@@ -65,12 +66,13 @@ struct PillStyle: ButtonStyle {
                 .contentShape(Capsule())
                 .opacity(enabled ? 1 : 0.45)
                 .onHover { hovering = $0 && enabled }
-                .animation(Motion.quick, value: hovering)
+                .animation(reduced ? nil : .easeOut(duration: 0.14), value: hovering)
         }
     }
 }
 
 struct SettingsRailRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let icon: String
     let title: String
     let on: Bool
@@ -122,6 +124,6 @@ struct SettingsRailRow: View {
         .buttonStyle(.plain)
         .help(compact ? title : "")
         .onHover { hovering = $0 }
-        .animation(Motion.quick, value: hovering)
+        .animation(reduced ? nil : .easeOut(duration: 0.14), value: hovering)
     }
 }

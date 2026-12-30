@@ -128,6 +128,7 @@ private struct DeveloperItemSheetModifier<Item: Identifiable, Sheet: View>: View
 /// panel docked down a side is 485 points wide to start with, and Settings
 /// was its own 720 × 520 whatever the room, cut off on both sides (idea 1257).
 struct DeveloperSheetLayer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @ObservedObject var sheets: DeveloperSheets
     @ObservedObject var tools: DeveloperTools
 
@@ -157,6 +158,6 @@ struct DeveloperSheetLayer: View {
             }
             .frame(width: room.size.width, height: room.size.height)
         }
-        .animation(Motion.reduced ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: sheets.front?.id)
+        .animation(reduced ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: sheets.front?.id)
     }
 }

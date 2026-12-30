@@ -67,12 +67,6 @@ enum Palette {
     }
 }
 
-/// Search's quick spring, and the Mac's Reduce Motion.
-enum Motion {
-    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    static var quick: Animation? { reduced ? nil : .easeOut(duration: 0.14) }
-}
-
 /// The arrow over a sheet's dimmed ground (Search's CursorGround).
 struct CursorGround: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Ground() }

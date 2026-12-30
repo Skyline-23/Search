@@ -172,6 +172,7 @@ enum DeveloperToolsShortcuts {
 
 /// Chrome DevTools' Settings, shown over DevTools.
 struct DeveloperSettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var tools: DeveloperTools
     @ObservedObject var shell: DeveloperToolsShell
@@ -204,7 +205,7 @@ struct DeveloperSettingsView: View {
                                         count: nil, chosen: chosen, compact: narrow) { shell.settingsSection = item }
                     }
                 }
-                .animation(Motion.reduced ? nil : .spring(response: 0.45, dampingFraction: 0.72), value: shell.settingsSection)
+                .animation(reduced ? nil : .spring(response: 0.45, dampingFraction: 0.72), value: shell.settingsSection)
                 .padding(8)
             }
             .frame(width: narrow ? 52 : 180, alignment: .leading)
