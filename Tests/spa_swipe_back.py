@@ -106,7 +106,9 @@ def back(id, how):
         sv.cmd({"do": "wheel", "id": id, "dx": 300, "dy": 0, "steps": 10, "ms": 150})
     else:
         sv.cmd({"do": "select", "id": id})
-        sv.cmd({"do": "press", "code": 33, "chars": "[", "mods": ["cmd"]})
+        # A hidden window never becomes key. Use the same route as the
+        # undo probe so WebKit can offer an unused shortcut back to Search.
+        sv.cmd({"do": "keyeq", "code": 33, "chars": "[", "mods": ["cmd"]})
 
 
 VARIANTS = ["plain", "replace", "timeout", "modal", "loadpush", "navigation"]
