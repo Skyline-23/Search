@@ -119,7 +119,7 @@ enum ProxyRoute: Equatable {
 /// What an extension set with chrome.proxy.settings.set, read once when it
 /// is set. Nil for "system" (Search's own settings apply) and for a value
 /// that can't be followed.
-struct ExtensionProxyRules: @unchecked Sendable {
+struct ExtensionProxyRules: Sendable {
     enum Kind {
         case direct
         case fixed(single: ProxyRoute?, http: ProxyRoute?, https: ProxyRoute?, fallback: ProxyRoute?, bypass: [String])
@@ -1098,14 +1098,5 @@ extension NWConnection {
             }
         }
         throw Closed()
-    }
-}
-
-/// Runs its work once, whichever of several callbacks comes first.
-final class Once: @unchecked Sendable {
-    private let lock = NSLock()
-    private var done = false
-    func run(_ work: () -> Void) {
-        if lock.withLock({ defer { done = true }; return !done }) { work() }
     }
 }

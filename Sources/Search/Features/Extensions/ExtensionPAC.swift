@@ -1,6 +1,14 @@
 import Foundation
 import WebKit
 
+protocol PACResolving: Sendable {
+    func address(for host: String) -> String?
+}
+
+struct SystemPACResolver: PACResolving {
+    func address(for host: String) -> String? { PACScript.resolve(host) }
+}
+
 /// A PAC script, run where it can't reach Search: in a web page of its own,
 /// in WebKit's sandboxed web content process, with nothing but the helpers
 /// every PAC script expects. The page has a data store of its own, kept in
@@ -12,16 +20,16 @@ import WebKit
 /// then (a loop, at the top or in FindProxyForURL) has its process ended,
 /// and the next answer starts a fresh page. WebKit's page is the main
 /// thread's, so the relay hops there and back for each answer.
-final class PACScript: @unchecked Sendable {
+final class PACScript: Sendable {
     let source: String
-    /// How dnsResolve looks a name up; a test puts a slow one in.
-    nonisolated(unsafe) var lookUp: @Sendable (String) -> String? = { PACScript.resolve($0) }
+    private let resolver: any PACResolving
     @MainActor private var page: PACPage?
     /// A script whose loading ran out of time: it would only do so again.
     @MainActor private var hopeless = false
 
-    init(_ source: String) {
+    init(_ source: String, resolver: any PACResolving = SystemPACResolver()) {
         self.source = source
+        self.resolver = resolver
     }
 
     /// The longest a script may run for one step, in seconds: loading, or one
@@ -40,7 +48,7 @@ final class PACScript: @unchecked Sendable {
     @MainActor
     func ask(url: String, host: String) async -> Found {
         guard !hopeless else { return .stopped }
-        let page = self.page ?? PACPage(lookUp: lookUp)
+        let page = self.page ?? PACPage(resolver: resolver)
         self.page = page
         switch await page.answer(source: source, url: url, host: host) {
         case .answered(let text):
@@ -70,7 +78,7 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
     private var busy = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var due = DispatchTime.now()
-    private let lookUp: @Sendable (String) -> String?
+    private let resolver: any PACResolving
     /// The page, and its process, go after this long without a question.
     private var idle: DispatchWorkItem?
     static let rest = 120.0
@@ -100,8 +108,8 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         })()
         """
 
-    init(lookUp: @escaping @Sendable (String) -> String?) {
-        self.lookUp = lookUp
+    init(resolver: any PACResolving) {
+        self.resolver = resolver
     }
 
     var process: pid_t? {
@@ -281,19 +289,14 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         case Self.resolveAsk:
             // A little before the step's own deadline, so a script that
             // gives up on a name can still answer.
-            let due = self.due - 0.25, lookUp = self.lookUp, host = defaultText ?? ""
+            let due = self.due - 0.25, resolver = self.resolver, host = defaultText ?? ""
             guard DispatchTime.now() < due, !host.isEmpty else { completionHandler(nil); return }
-            final class Once: @unchecked Sendable {
-                private let lock = NSLock()
-                private var said = false
-                func first() -> Bool { lock.withLock { defer { said = true }; return !said } }
-            }
             let once = Once()
             let answer: @Sendable (String?) -> Void = { address in
                 guard once.first() else { return }
-                DispatchQueue.main.async { MainActor.assumeIsolated { completionHandler(address) } }
+                Task { @MainActor in completionHandler(address) }
             }
-            DispatchQueue.global().async { answer(lookUp(host)) }
+            DispatchQueue.global().async { answer(resolver.address(for: host)) }
             DispatchQueue.global().asyncAfter(deadline: due) { answer(nil) }
         default:
             completionHandler(nil)

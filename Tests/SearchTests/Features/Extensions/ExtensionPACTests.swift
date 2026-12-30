@@ -130,13 +130,18 @@ final class ExtensionPACTests: XCTestCase {
     /// A lookup that hangs is given up on at the answer's deadline, however
     /// often the script asks.
     func testASlowLookupIsGivenUpOn() async throws {
+        struct SlowLookup: PACResolving {
+            func address(for host: String) -> String? {
+                Thread.sleep(forTimeInterval: 10)
+                return "10.0.0.1"
+            }
+        }
         let script = PACScript("""
             function FindProxyForURL(url, host) {
               for (var i = 0; i < 5; i++) { if (dnsResolve("slow.example")) return "PROXY a:1"; }
               return "DIRECT";
             }
-            """)
-        script.lookUp = { _ in Thread.sleep(forTimeInterval: 10); return "10.0.0.1" }
+            """, resolver: SlowLookup())
         let started = Date()
         let answer = await script.ask(url: "https://a/", host: "a")
         XCTAssertEqual(answer, .answer("DIRECT"))
@@ -145,8 +150,10 @@ final class ExtensionPACTests: XCTestCase {
 
     /// dnsResolve still answers, from Search, across the process line.
     func testALookupIsAnsweredFromSearch() async throws {
-        let script = PACScript("function FindProxyForURL(url, host) { return String(dnsResolve(host)); }")
-        script.lookUp = { $0 == "known.example" ? "10.1.2.3" : nil }
+        struct Lookup: PACResolving {
+            func address(for host: String) -> String? { host == "known.example" ? "10.1.2.3" : nil }
+        }
+        let script = PACScript("function FindProxyForURL(url, host) { return String(dnsResolve(host)); }", resolver: Lookup())
         let known = await script.ask(url: "https://known.example/", host: "known.example")
         XCTAssertEqual(known, .answer("10.1.2.3"))
         let unknown = await script.ask(url: "https://nope.example/", host: "nope.example")
