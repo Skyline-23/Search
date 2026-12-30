@@ -2,7 +2,9 @@ import Foundation
 
 // A redirect supplies a block. A redirect-rule only supplies a response
 // for an existing block. Neither lets a list supply code or a destination.
-struct FilterResponses: Codable, Equatable, Sendable {
+public struct FilterResponses: Codable, Equatable, Sendable {
+    public init() {}
+
     private struct Resource: Codable, Equatable, Sendable {
         let mime: String
         let body: String
@@ -200,7 +202,7 @@ struct FilterResponses: Codable, Equatable, Sendable {
         host == domain || host.hasSuffix("." + domain)
     }
 
-    func script(for host: String) -> String? {
+    public func script(for host: String) -> String? {
         guard !targets.isEmpty, FilterRules.validDomain(host[...]) else { return nil }
         var scopes: [String] = []
         var suffix = host[...]

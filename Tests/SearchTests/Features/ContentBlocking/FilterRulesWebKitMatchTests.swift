@@ -1,6 +1,6 @@
+import ContentRules
 import WebKit
 import XCTest
-@testable import Search
 
 /// Runs converted rules through WebKit's own content blocker: a page asks for
 /// subresources on a custom scheme, and the scheme handler records which

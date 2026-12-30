@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import os
 import WebKit
+import ContentRules
 
 @MainActor
 final class CustomFilters: ObservableObject {

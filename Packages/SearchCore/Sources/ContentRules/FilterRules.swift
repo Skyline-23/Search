@@ -1,7 +1,7 @@
 import Foundation
 
-enum FilterRules {
-    typealias Rule = [String: Any]
+public enum FilterRules {
+    public typealias Rule = [String: Any]
     private static let chunkLimit = 150_000
     private static let maxChunks = 8
     private static let selectorsPerRule = 1_000
@@ -22,7 +22,7 @@ enum FilterRules {
         }
     }
 
-    static func convert(_ text: String) -> (chunks: [[Rule]], count: Int, skipped: Int, responses: FilterResponses) {
+    public static func convert(_ text: String) -> (chunks: [[Rule]], count: Int, skipped: Int, responses: FilterResponses) {
         var responses = FilterResponses.Builder()
         let hasResponses = text.contains("redirect=") || text.contains("redirect-rule=")
         var groups = Array(repeating: [Rule](), count: Kind.allCases.count)
