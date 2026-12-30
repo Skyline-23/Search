@@ -39,23 +39,19 @@ enum Stuck {
         // page left behind.
         if #available(macOS 15.4, *), web.surface.belongsToExtension(web) { return }
         guard let pid = WebProcess.id(of: web), let born = started(pid), let start = cpu(pid) else { return }
-        weak let pages = web.surface.views
-        weak let gone = web
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-            MainActor.assumeIsolated {
-                guard let pages, let end = cpu(pid), end >= start,
-                      Double(end - start) / 1e9 >= wait * busy || outOfThreads(pid),
-                      isPage(pid) else { return }
-                // A page a link opened can share its opener's process; that
-                // one is still somebody's.
-                let shared = pages.allObjects.contains { $0 !== gone && WebProcess.id(of: $0) == pid }
-                guard !shared else { return }
-                // The number could have gone to another process since: end
-                // only the one that was there when the view went. Its parent
-                // can't tell, as launchd starts every page process.
-                guard started(pid) == born else { return }
-                kill(pid, SIGKILL)
-            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak pages = web.surface.views, weak gone = web] in
+            guard let pages, let end = cpu(pid), end >= start,
+                  Double(end - start) / 1e9 >= wait * busy || outOfThreads(pid),
+                  isPage(pid) else { return }
+            // A page a link opened can share its opener's process; that
+            // one is still somebody's.
+            let shared = pages.allObjects.contains { $0 !== gone && WebProcess.id(of: $0) == pid }
+            guard !shared else { return }
+            // The number could have gone to another process since: end
+            // only the one that was there when the view went. Its parent
+            // can't tell, as launchd starts every page process.
+            guard started(pid) == born else { return }
+            kill(pid, SIGKILL)
         }
     }
 

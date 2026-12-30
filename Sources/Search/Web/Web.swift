@@ -88,11 +88,8 @@ enum Web {
     /// something still holds the view after `delay` (#1806). The view is
     /// never shown again: a tab builds a new one when it wakes.
     @MainActor static func close(_ web: WKWebView, ifHeldFor delay: TimeInterval) {
-        weak let held = web
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            MainActor.assumeIsolated {
-                if let held { close(held) }
-            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak held = web] in
+            if let held { close(held) }
         }
     }
 
