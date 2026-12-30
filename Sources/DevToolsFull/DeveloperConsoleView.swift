@@ -573,6 +573,7 @@ enum ConsoleRowContent {
 }
 
 private struct ConsoleMessageRow: View {
+    @EnvironmentObject private var fonts: InspectorFonts
     @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var store: DeveloperConsoleStore
@@ -773,7 +774,9 @@ private struct ConsoleMessageRow: View {
         }
         Button("Copy message") { clipboard.copy(ConsoleLayout.searchableText(line).trimmingCharacters(in: .whitespaces)) }
         // The ⌘A selection, or this message, as rich text in its %c styles.
-        Button("Copy visible styled selection") { ConsoleStyledCopy.copy(store.allSelected ? store.layout.rows : [row], to: clipboard) }
+        Button("Copy visible styled selection") {
+            ConsoleStyledCopy(fonts: fonts).copy(store.allSelected ? store.layout.rows : [row], to: clipboard)
+        }
         if let link = locationLink {
             Button("Copy link address") { clipboard.copy(link.url) }
             Button("Hide messages from " + ConsoleFormat.location(link.url, line: nil)) {

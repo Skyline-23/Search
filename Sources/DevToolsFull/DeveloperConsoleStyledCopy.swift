@@ -5,10 +5,11 @@ import SwiftUI
 /// colours, weights and decorations `%c` gave them and the value colours
 /// the console draws, as RTF beside the plain text.
 @MainActor
-enum ConsoleStyledCopy {
-    static let fontSize: CGFloat = 11
+struct ConsoleStyledCopy {
+    let fonts: InspectorFonts
+    private let fontSize: CGFloat = 11
 
-    static func attributed(_ rows: [ConsoleRow]) -> NSAttributedString {
+    func attributed(_ rows: [ConsoleRow]) -> NSAttributedString {
         let output = NSMutableAttributedString()
         for (index, row) in rows.enumerated() {
             if index > 0 { output.append(NSAttributedString(string: "\n", attributes: [.font: font(size: fontSize)])) }
@@ -17,7 +18,7 @@ enum ConsoleStyledCopy {
         return output
     }
 
-    static func attributed(_ line: DeveloperToolsSession.ConsoleLine) -> NSAttributedString {
+    func attributed(_ line: DeveloperToolsSession.ConsoleLine) -> NSAttributedString {
         let output = NSMutableAttributedString()
         let level = levelColor(line.level)
         if line.details?.type == "clear" || line.details?.type == "navigation" {
@@ -43,7 +44,7 @@ enum ConsoleStyledCopy {
 
     /// A `%c` style as AppKit attributes; `color` is what the text has
     /// when the style sets none.
-    static func attributes(_ style: ConsoleStyle, color: NSColor?) -> [NSAttributedString.Key: Any] {
+    func attributes(_ style: ConsoleStyle, color: NSColor?) -> [NSAttributedString.Key: Any] {
         var run: [NSAttributedString.Key: Any] = [
             .font: font(size: CGFloat(style.fontSize ?? Double(fontSize)), bold: style.bold, italic: style.italic,
                         monospaced: style.monospaced),
@@ -55,20 +56,20 @@ enum ConsoleStyledCopy {
         return run
     }
 
-    static func font(size: CGFloat, bold: Bool = false, italic: Bool = false, monospaced: Bool = true) -> NSFont {
+    func font(size: CGFloat, bold: Bool = false, italic: Bool = false, monospaced: Bool = true) -> NSFont {
         let weight: NSFont.Weight = bold ? .bold : .regular
         let base = monospaced ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
         guard italic else { return base }
-        return NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
+        return fonts.italic(base)
     }
 
-    static func nsColor(_ color: ConsoleColor) -> NSColor {
+    func nsColor(_ color: ConsoleColor) -> NSColor {
         NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
     }
 
     /// Errors, warnings and verbose messages keep their colour; other
     /// text takes the destination's own.
-    private static func levelColor(_ level: String) -> NSColor? {
+    private func levelColor(_ level: String) -> NSColor? {
         switch level {
         case "error": return resolved(NSColor(ConsoleTheme.errorText))
         case "warning": return resolved(NSColor(ConsoleTheme.warningText))
@@ -78,7 +79,7 @@ enum ConsoleStyledCopy {
     }
 
     /// A theme colour as it draws now, so RTF carries plain RGB.
-    private static func resolved(_ color: NSColor) -> NSColor {
+    private func resolved(_ color: NSColor) -> NSColor {
         var output = color
         let appearance = NSApp?.effectiveAppearance ?? NSAppearance(named: .aqua)
         appearance?.performAsCurrentDrawingAppearance {
@@ -91,8 +92,8 @@ enum ConsoleStyledCopy {
         text.rtf(from: NSRange(location: 0, length: text.length), documentAttributes: [:])
     }
 
-    static func copy(_ rows: [ConsoleRow], to clipboard: DeveloperClipboard) {
+    func copy(_ rows: [ConsoleRow], to clipboard: DeveloperClipboard) {
         let text = attributed(rows)
-        clipboard.copy(text.string, rtf: rtf(text))
+        clipboard.copy(text.string, rtf: Self.rtf(text))
     }
 }

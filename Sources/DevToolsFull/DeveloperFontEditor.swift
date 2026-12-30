@@ -111,7 +111,7 @@ struct DeveloperFontEditorView: View {
     @State private var families: [String] = []
     @State private var values: [String: String] = [:]
 
-    private static let installed: [String] = NSFontManager.shared.availableFontFamilies.sorted()
+    @EnvironmentObject private var fonts: InspectorFonts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -123,7 +123,7 @@ struct DeveloperFontEditorView: View {
                         .developerToolsField().frame(width: 140).onSubmit(commitFamilies)
                     Menu {
                         Section("Generic") { ForEach(DeveloperFontEditor.generic, id: \.self) { pick($0, at: index) } }
-                        Section("Installed") { ForEach(Self.installed, id: \.self) { pick($0, at: index) } }
+                        Section("Installed") { ForEach(fonts.installed, id: \.self) { pick($0, at: index) } }
                     } label: { Image(systemName: "chevron.down") }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("Choose a family")

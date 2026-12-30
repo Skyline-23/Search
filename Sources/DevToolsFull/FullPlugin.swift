@@ -40,6 +40,7 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
         clipboard: DeveloperClipboard(source: host as? SearchDevToolsPasteboard ?? LegacyPasteboard()))
 
     private lazy var finder = InspectorFinder()
+    private lazy var fonts = InspectorFonts(source: MacInspectorFonts())
     private(set) var host: SearchDevToolsHost?
     private(set) var previewFolder: URL?
     /// Lighthouse, the Recorder and the device toolbar, each tab its own.
@@ -179,6 +180,7 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
         let context = DeveloperToolsContext(session: session, tools: tools, shell: tools.shell)
         let root = AnyView(DeveloperToolsRoot(session: session, tools: tools)
             .environmentObject(finder)
+            .environmentObject(fonts)
             .id(ObjectIdentifier(session)))
         if tools.dockPosition == .window {
             // Keep a host-owned extension view in only one view tree.
