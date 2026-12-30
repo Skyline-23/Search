@@ -18,7 +18,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         defer { other.closeAll() }
         for choice in ["screen", "window", "no"] {
             var replies: [Int] = []
-            ask(browser, tab, frame) { replies.append($0) }
+            browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                       systemAudio: false) { replies.append($0) }
             browser.shareScreen() // Clickjacking guard still applies.
             XCTAssertTrue(replies.isEmpty)
             try await Task.sleep(nanoseconds: 550_000_000)
@@ -42,7 +43,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         XCTAssertEqual(tab.web.url?.host, frame.securityOrigin.host)
         XCTAssertNil(browser.defaults.object(forKey: SiteNotifications.key("https://screen.example")))
         var screen: [Int] = []
-        ask(browser, tab, frame) { screen.append($0) }
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { screen.append($0) }
         for type: WKMediaCaptureType in [.camera, .microphone, .cameraAndMicrophone] {
             var reply: WKPermissionDecision?
             browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
@@ -61,7 +63,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         browser.askedForNotifications(tab.web, origin: frame.securityOrigin) { notification = $0 }
         XCTAssertEqual(notification, false)
         var second: [Int] = []
-        ask(browser, tab, frame) { second.append($0) }
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { second.append($0) }
         XCTAssertEqual(second, [0])
         XCTAssertTrue(screen.isEmpty)
         XCTAssertEqual(browser.asking?.wants, "screen")
@@ -76,7 +79,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         browser.webView(tab.web, requestMediaCapturePermissionFor: frame.securityOrigin,
                         initiatedByFrame: frame, type: .microphone) { _ in }
         var replies: [Int] = []
-        ask(browser, tab, frame) { replies.append($0) }
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { replies.append($0) }
         XCTAssertEqual(replies, [0])
         XCTAssertEqual(browser.asking?.wants, "microphone")
     }
@@ -85,7 +89,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         for event in ["switch", "navigate", "close", "window", "crash", "replace", "discard"] {
             let (browser, tab, frame) = try await fixture()
             var replies: [Int] = []
-            ask(browser, tab, frame) { replies.append($0) }
+            browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                       systemAudio: false) { replies.append($0) }
             switch event {
             case "switch": browser.newTab()
             case "navigate":
@@ -111,7 +116,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
             browser.newTab()
             let other = try XCTUnwrap(browser.active)
             var replies: [Int] = []
-            ask(browser, tab, frame) { replies.append($0) }
+            browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                       systemAudio: false) { replies.append($0) }
             XCTAssertNil(browser.asking)
             switch event {
             case "select": browser.select(tab)
@@ -167,7 +173,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         let other = try XCTUnwrap(browser.active)
         other.web.loadHTMLString("<p>Front</p>", baseURL: URL(string: "https://screen.example/front"))
         var screen: [Int] = []
-        ask(browser, tab, frame) { screen.append($0) }
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { screen.append($0) }
         XCTAssertNil(browser.asking)
         var camera: [WKPermissionDecision] = []
         browser.webView(other.web, requestMediaCapturePermissionFor: frame.securityOrigin,
@@ -185,9 +192,11 @@ final class ScreenPermissionTests: StoredPageTestCase {
         let (browser, tab, frame) = try await fixture()
         defer { browser.closeAll() }
         var first: [Int] = [], next: [Int] = []
-        ask(browser, tab, frame) { decision in
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { decision in
             first.append(decision)
-            self.ask(browser, tab, frame) { next.append($0) }
+            browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                       systemAudio: false) { next.append($0) }
         }
         browser.cancelDisplay()
         XCTAssertEqual(first, [0])
@@ -216,7 +225,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         registerForTest(browser)
         defer { browser.closeAll(); browser.window = nil }
         var replies: [Int] = []
-        ask(browser, tab, frame) { replies.append($0) }
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { replies.append($0) }
         browser.windows.closing(window)
         XCTAssertTrue(browser.shut)
         XCTAssertTrue(browser.tabs.contains { $0 === tab })
@@ -231,7 +241,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         let before = testWindows.preferences.store.dictionaryRepresentation().filter { $0.key.hasPrefix("capture.") } as NSDictionary
         for _ in 0..<2 {
             var replies: [Int] = []
-            ask(browser, tab, frame) { replies.append($0) }
+            browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                       systemAudio: false) { replies.append($0) }
             XCTAssertEqual(browser.asking?.wants, "screen")
             try await Task.sleep(nanoseconds: 550_000_000)
             browser.shareWindow()
@@ -246,7 +257,8 @@ final class ScreenPermissionTests: StoredPageTestCase {
         browser.select(tab)
         XCTAssertNotNil(browser.activeSplit)
         var replies: [Int] = []
-        ask(browser, tab, frame) { replies.append($0) }
+        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
+                                   systemAudio: false) { replies.append($0) }
         browser.focusPane(other)
         XCTAssertEqual(replies, [0])
         XCTAssertNil(browser.asking)
@@ -536,12 +548,6 @@ final class ScreenPermissionTests: StoredPageTestCase {
         browser.select(tab)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(replies, [false])
-    }
-
-    private func ask(_ browser: Browser, _ tab: Tab, _ frame: WKFrameInfo, reply: @escaping (Int) -> Void) {
-        // The local reply keeps even a broken implementation from opening the picker.
-        browser.askedToShareScreen(tab.web, origin: frame.securityOrigin, frame: frame,
-                                  systemAudio: false, decisionHandler: reply)
     }
 
     func testPermissionChangesReachOnlyWindowsInTheSameApplication() {

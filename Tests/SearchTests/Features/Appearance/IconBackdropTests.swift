@@ -111,22 +111,21 @@ final class IconBackdropTests: XCTestCase {
         let edge: [(Double, Double)] = [(0, 0), (0.5, 0), (1, 0), (1, 0.5), (1, 1), (0.5, 1), (0, 1), (0, 0.5)]
         func red(_ c: [Double]) -> Bool { c[0] > c[2] + 0.3 && c[0] > c[1] + 0.3 }
         func blue(_ c: [Double]) -> Bool { c[2] > c[0] + 0.3 }
-        func drawn(width: CGFloat = 32, _ paint: @escaping (NSRect) -> Void) -> NSImage {
-            NSImage(size: NSSize(width: width, height: 32), flipped: false) { rect in paint(rect); return true }
-        }
-
-        let solid = try await border(drawn { NSColor.red.setFill(); $0.fill() })
+        let square = NSSize(width: 32, height: 32)
+        let solid = try await border(NSImage(size: square, flipped: false) { NSColor.red.setFill(); $0.fill(); return true })
         XCTAssertTrue(edge.allSatisfy { red(solid($0.0, $0.1)) && solid($0.0, $0.1)[3] > 0.99 }, "red all round, in full")
 
         // AppKit's y points up, so the first colour is the top half.
-        let across = try await border(drawn { _ in
+        let across = try await border(NSImage(size: square, flipped: false) { _ in
             NSColor.red.setFill(); NSRect(x: 0, y: 16, width: 32, height: 16).fill()
             NSColor.blue.setFill(); NSRect(x: 0, y: 0, width: 32, height: 16).fill()
+            return true
         })
         XCTAssertTrue([0, 0.5, 1].allSatisfy { red(across($0, 0)) && blue(across($0, 1)) }, "red along the top, blue the foot")
-        let sideways = try await border(drawn { _ in
+        let sideways = try await border(NSImage(size: square, flipped: false) { _ in
             NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 16, height: 32).fill()
             NSColor.blue.setFill(); NSRect(x: 16, y: 0, width: 16, height: 32).fill()
+            return true
         })
         // The same icon turned on its side gives the same border turned on its side.
         for x in stride(from: 0.0, through: 1, by: 0.125) {
@@ -136,34 +135,42 @@ final class IconBackdropTests: XCTestCase {
         }
 
         // A thin black cross on clear: its black, not thinned by the clear round it.
-        let thin = try await border(drawn { _ in
+        let thin = try await border(NSImage(size: square, flipped: false) { _ in
             NSColor.black.setFill()
             NSRect(x: 15, y: 0, width: 2, height: 32).fill(); NSRect(x: 0, y: 15, width: 32, height: 2).fill()
+            return true
         })
         XCTAssertTrue(edge.allSatisfy { thin($0.0, $0.1)[3] > 0.99 && thin($0.0, $0.1)[0] < 0.1 }, "black all round")
 
         // The same two colours with clear margins round them: trimmed first,
         // so the same border, its edges not muddied by the colours inside.
-        let full = try await border(drawn { _ in
+        let full = try await border(NSImage(size: square, flipped: false) { _ in
             NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 16, height: 32).fill()
             NSColor.blue.setFill(); NSRect(x: 16, y: 0, width: 16, height: 32).fill()
+            return true
         })
-        let margined = try await border(drawn { _ in
+        let margined = try await border(NSImage(size: square, flipped: false) { _ in
             NSColor.red.setFill(); NSRect(x: 8, y: 8, width: 8, height: 16).fill()
             NSColor.blue.setFill(); NSRect(x: 16, y: 8, width: 8, height: 16).fill()
+            return true
         })
         for (x, y) in edge {
             for channel in 0..<3 { XCTAssertEqual(full(x, y)[channel], margined(x, y)[channel], accuracy: 0.03, "at \(x), \(y)") }
         }
 
         // A wide logo (YouTube's 7:5) on a wide canvas: red all round.
-        let wide = try await border(drawn(width: 48) { _ in NSColor.red.setFill(); NSRect(x: 4, y: 6, width: 40, height: 20).fill() })
+        let wide = try await border(NSImage(size: NSSize(width: 48, height: 32), flipped: false) { _ in
+            NSColor.red.setFill()
+            NSRect(x: 4, y: 6, width: 40, height: 20).fill()
+            return true
+        })
         XCTAssertTrue(edge.allSatisfy { red(wide($0.0, $0.1)) }, "a wide logo's colour all round")
 
         // A black logo on its own white tile, as Apple's: a light grey border.
-        let tile = try await border(drawn { rect in
+        let tile = try await border(NSImage(size: square, flipped: false) { rect in
             NSColor.white.setFill(); rect.fill()
             NSColor.black.setFill(); NSBezierPath(ovalIn: NSRect(x: 10, y: 8, width: 12, height: 16)).fill()
+            return true
         })
         for (x, y) in edge {
             let c = tile(x, y)
@@ -172,11 +179,12 @@ final class IconBackdropTests: XCTestCase {
         }
 
         // Four colours in four corners, as Gemini's: each corner keeps its own.
-        let four = try await border(drawn { _ in
+        let four = try await border(NSImage(size: square, flipped: false) { _ in
             NSColor.red.setFill(); NSRect(x: 0, y: 16, width: 16, height: 16).fill()
             NSColor.blue.setFill(); NSRect(x: 16, y: 16, width: 16, height: 16).fill()
             NSColor.green.setFill(); NSRect(x: 0, y: 0, width: 16, height: 16).fill()
             NSColor.yellow.setFill(); NSRect(x: 16, y: 0, width: 16, height: 16).fill()
+            return true
         })
         XCTAssertTrue(red(four(0, 0)) && blue(four(1, 0)), "red top left, blue top right")
         XCTAssertTrue(four(0, 1)[1] > four(0, 1)[0] + 0.3, "green bottom left")
