@@ -46,7 +46,7 @@ enum PrivacySignal {
 
     private static let setter = NSSelectorFromString("setGlobalPrivacyControlEnabled:")
 
-    private static func set(_ on: Bool, in preferences: WKWebpagePreferences) {
+    @MainActor private static func set(_ on: Bool, in preferences: WKWebpagePreferences) {
         guard preferences.responds(to: setter) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(preferences.method(for: setter), to: Setter.self)(preferences, setter, on)
@@ -58,11 +58,10 @@ enum ClickIDs {
     /// Whether to offer the switch: the flag is there, on a macOS where it
     /// was seen to take the IDs off (27.2). macOS 26 has the flag too, but
     /// whether its WebPrivacy list strips anything there is unchecked.
-    static var possible: Bool {
-        guard flag != nil else { return false }
-        if #available(macOS 27, *) { return true }
-        return false
-    }
+    static let possible: Bool = {
+        guard #available(macOS 27, *) else { return false }
+        return feature() != nil
+    }()
 
     /// Before a page's view is made: in Web.configuration, and again as a
     /// Tab builds its view (a new tab, one opened by a site, one woken from
@@ -75,16 +74,20 @@ enum ClickIDs {
 
     /// Not in the public framework, so each step is asked first. Looked up
     /// once, as FrameRate's is.
-    private static let flag: NSObject? = {
+    // The settings index needs only the availability bit. Keep the object
+    // used to configure pages with its main-actor WebKit preferences.
+    @MainActor private static let flag = feature()
+
+    private static func feature() -> NSObject? {
         let list = NSSelectorFromString("_features")
         let type: AnyObject = WKPreferences.self
         guard type.responds(to: list),
               let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
         else { return nil }
         return all.first { $0.value(forKey: "key") as? String == "FilterLinkDecorationByDefaultEnabled" }
-    }()
+    }
 
-    private static func set(_ on: Bool, in preferences: WKPreferences) {
+    @MainActor private static func set(_ on: Bool, in preferences: WKPreferences) {
         let set = NSSelectorFromString("_setEnabled:forFeature:")
         guard let flag, preferences.responds(to: set) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
@@ -115,13 +118,13 @@ enum HTTPSFirst {
 
     /// Every view's starting policy, from Web.configuration, so pages whose
     /// navigations no Browser decides (the side panel's) get it too.
-    static func apply(to configuration: WKWebViewConfiguration, on: Bool) {
+    @MainActor static func apply(to configuration: WKWebViewConfiguration, on: Bool) {
         guard on, #available(macOS 15.2, *) else { return }
         configuration.defaultWebpagePreferences.preferredHTTPSNavigationPolicy = .automaticFallbackToHTTP
     }
 
     /// For one top-level navigation, from Browser's policy decision.
-    static func apply(to preferences: WKWebpagePreferences, for url: URL, on: Bool) {
+    @MainActor static func apply(to preferences: WKWebpagePreferences, for url: URL, on: Bool) {
         guard #available(macOS 15.2, *) else { return }
         preferences.preferredHTTPSNavigationPolicy = on && !local(url) ? .automaticFallbackToHTTP : .keepAsRequested
     }
