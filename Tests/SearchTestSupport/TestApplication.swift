@@ -73,7 +73,9 @@ extension XCTestCase {
         }
         let sessions = WebsiteSessions(settings: store, directory: directory, folder: folder,
                                         policy: EmptyCookiePolicy(), observeInput: false)
-        addTeardownBlock { @MainActor in sessions.cookies.stop() }
+        // Stop pending cookie work without extending the sharing policy
+        // and its entire profile directory to the end of the test.
+        addTeardownBlock { @MainActor [cookies = sessions.cookies] in cookies.stop() }
         let blocking = PageBlocking(store: nil, settings: store, cache: folder.appendingPathComponent("Filters"),
                                     downloads: OfflineFilters(), sites: .init())
         let processes = PageProcesses.isolated()
