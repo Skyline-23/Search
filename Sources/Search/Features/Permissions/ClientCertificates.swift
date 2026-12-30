@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import EventDelivery
+import SitePermissions
 import WebKit
 
 // A site that asks who you are with a certificate rather than a password: a

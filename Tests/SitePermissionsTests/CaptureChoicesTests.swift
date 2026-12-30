@@ -1,6 +1,6 @@
 import XCTest
 import WebKit
-@testable import Search
+@testable import SitePermissions
 
 @MainActor
 final class CaptureChoicesTests: XCTestCase {

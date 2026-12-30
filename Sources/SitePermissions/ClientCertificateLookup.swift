@@ -4,13 +4,13 @@ import Security
 
 /// The presenter sees public certificate information. SecIdentity stays
 /// on the serial executor that queried the keychain.
-struct ClientIdentity: Sendable {
-    let certificate: Data
+package struct ClientIdentity: Sendable {
+    package let certificate: Data
     let name: String
     let issuer: String
     let expires: Date?
 
-    var label: String {
+    package var label: String {
         var text = name
         if !issuer.isEmpty { text += " — issued by \(issuer)" }
         if let expires { text += ", expires \(expires.formatted(date: .abbreviated, time: .omitted))" }
@@ -18,23 +18,25 @@ struct ClientIdentity: Sendable {
     }
 }
 
-enum ClientCertificateOffer: Sendable {
+package enum ClientCertificateOffer: Sendable {
     case preferred(URLCredential)
     case choices([ClientIdentity])
 }
 
-protocol ClientCertificateQuery: Actor {
+package protocol ClientCertificateQuery: Actor {
     func find(in space: URLProtectionSpace) async -> ClientCertificateOffer
     func credential(for certificate: Data) async -> URLCredential?
 }
 
-protocol ClientCertificateSource: Sendable {
+package protocol ClientCertificateSource: Sendable {
     func query() -> any ClientCertificateQuery
 }
 
-struct KeychainCertificates: ClientCertificateSource {
+package struct KeychainCertificates: ClientCertificateSource {
+    package init() {}
+
     private let queue = DispatchSerialQueue(label: "Search.client-certificates", qos: .userInitiated)
-    func query() -> any ClientCertificateQuery { KeychainQuery(queue: queue) }
+    package func query() -> any ClientCertificateQuery { KeychainQuery(queue: queue) }
 }
 
 /// One challenge group owns its results. Security framework calls may

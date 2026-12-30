@@ -6,7 +6,7 @@ import Security
 
 /// Supply the protection space to the checking queue. The underlying
 /// SecTrust is obtained, evaluated and inspected only on that queue.
-protocol ServerTrustSource: Sendable {
+package protocol ServerTrustSource: Sendable {
     var host: String { get }
     var serverTrust: SecTrust? { get }
 }
@@ -30,23 +30,25 @@ extension URLProtectionSpace: ServerTrustSource {}
 /// is the answer for the whole site for a moment: refusing more never lets
 /// anything through.
 @MainActor
-final class TrustAnswers {
+package final class TrustAnswers {
+    package init() {}
+
     /// The exact site and leaf shown, only for this application lifetime.
-    var excused = Set<String>()
+    package var excused = Set<String>()
 
     private struct Question: Hashable {
         let tab: UUID
         let excuse: String
     }
 
-    struct Rejection: Sendable {
-        let host: String
-        let excuse: String
-        let credential: URLCredential
+    package struct Rejection: Sendable {
+        package let host: String
+        package let excuse: String
+        package let credential: URLCredential
     }
 
-    struct Check: Sendable {
-        let rejection: Rejection?
+    package struct Check: Sendable {
+        package let rejection: Rejection?
         let ranOnMain: Bool
     }
 
@@ -54,7 +56,7 @@ final class TrustAnswers {
     // must still progress in parallel, without blocking a browser window.
     private let checks = DispatchQueue(label: "Search.trust", qos: .userInitiated, attributes: .concurrent)
 
-    func evaluate(_ source: some ServerTrustSource) async -> Check {
+    package func evaluate(_ source: some ServerTrustSource) async -> Check {
         await withCheckedContinuation { continuation in
             checks.async {
                 let rejection: Rejection?
@@ -91,7 +93,7 @@ final class TrustAnswers {
     /// Only the first connection presents a question. Deliver a recent
     /// answer immediately, or keep this connection with the others waiting
     /// for the same leaf in this tab.
-    func join(_ excuse: String, tab: UUID, now: Date = Date(),
+    package func join(_ excuse: String, tab: UUID, now: Date = Date(),
               connect: (AnyPublisher<Bool, Never>) -> AnyCancellable) -> Bool {
         let reply = PageReply(dismissed: false, connect: connect)
         if let at = refused[Self.host(of: excuse)], now.timeIntervalSince(at) < Self.lingers {
@@ -110,7 +112,7 @@ final class TrustAnswers {
     /// The question for `excuse` was answered: everyone waiting on it has
     /// the answer. A no answers the site's other certificates waiting in
     /// that tab too.
-    func answer(_ excuse: String, tab: UUID, ok: Bool, now: Date = Date()) {
+    package func answer(_ excuse: String, tab: UUID, ok: Bool, now: Date = Date()) {
         let host = Self.host(of: excuse)
         var replies = waiting.removeValue(forKey: Question(tab: tab, excuse: excuse)) ?? []
         if ok {

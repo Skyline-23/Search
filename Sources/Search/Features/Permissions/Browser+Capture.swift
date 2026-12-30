@@ -1,3 +1,4 @@
+import SitePermissions
 import WebKit
 
 extension Browser {

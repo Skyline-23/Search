@@ -1,5 +1,6 @@
 import Combine
 import NativeMessaging
+import SitePermissions
 import WebKit
 
 @MainActor

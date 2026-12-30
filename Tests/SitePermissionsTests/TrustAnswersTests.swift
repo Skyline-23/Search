@@ -1,6 +1,6 @@
 import Combine
 import XCTest
-@testable import Search
+@testable import SitePermissions
 
 /// "can't prove who it is" is asked once for all the connections a page
 /// opens at once to its site, not once more after each answer (#2054).

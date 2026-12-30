@@ -1,5 +1,6 @@
 import AppKit
 import Security
+@testable import SitePermissions
 import XCTest
 @testable import Search
 

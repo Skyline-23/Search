@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+@testable import SitePermissions
 import WebKit
 import XCTest
 @testable import Search

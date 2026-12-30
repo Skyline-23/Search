@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Security
+import SitePermissions
 import SwiftUI
 
 // The site card: what a click on the tab you are on shows under its address,

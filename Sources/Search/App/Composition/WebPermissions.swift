@@ -1,4 +1,5 @@
 import Combine
+import SitePermissions
 import WebKit
 
 /// Trust decisions survive a window closing, but never cross applications.

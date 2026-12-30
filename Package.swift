@@ -47,7 +47,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
 ]
 
 // Shared fixtures construct an isolated application for each integration suite.
-let testSupport: [Target.Dependency] = ["NativeMessaging", "Search", "NoWindows"]
+let testSupport: [Target.Dependency] = ["SitePermissions", "NativeMessaging", "Search", "NoWindows"]
 let appTests: [Target] = suites.map { suite in
     let others = suites.filter { $0.name != suite.name }
     let excluded = others.flatMap { $0.folders + ["Fixtures/" + $0.name] }
@@ -80,6 +80,8 @@ let package = Package(
         .testTarget(name: "NativeMessagingTests", dependencies: ["NativeMessaging", "EventDelivery"]),
         .target(name: "LocalDocuments", dependencies: [.product(name: "MarkdownRendering", package: "SearchCore")]),
         .testTarget(name: "LocalDocumentsTests", dependencies: ["LocalDocuments", .product(name: "MarkdownRendering", package: "SearchCore")]),
+        .target(name: "SitePermissions", dependencies: ["EventDelivery"]),
+        .testTarget(name: "SitePermissionsTests", dependencies: ["SitePermissions"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -119,6 +121,7 @@ let package = Package(
                 "ExtensionRelay",
                 "NativeMessaging",
                 "LocalDocuments",
+                "SitePermissions",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

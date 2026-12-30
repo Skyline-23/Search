@@ -5,13 +5,13 @@ import WebKit
 /// The associated object is only for lifetime. Callbacks receive their own
 /// client pointer directly and never look up a service in a registry.
 @MainActor
-final class WebKitProvider<Owner: AnyObject> {
-    private(set) weak var owner: Owner?
-    private(set) weak var pool: WKProcessPool?
+package final class WebKitProvider<Owner: AnyObject> {
+    package private(set) weak var owner: Owner?
+    package private(set) weak var pool: WKProcessPool?
     private let storage: UnsafeMutableRawPointer
-    var table: UnsafeRawPointer { UnsafeRawPointer(storage) }
+    package var table: UnsafeRawPointer { UnsafeRawPointer(storage) }
 
-    init(_ owner: Owner, in pool: WKProcessPool, version: Int32, callbacks: [UnsafeRawPointer]) {
+    package init(_ owner: Owner, in pool: WKProcessPool, version: Int32, callbacks: [UnsafeRawPointer]) {
         self.owner = owner
         self.pool = pool
         let stride = MemoryLayout<UnsafeRawPointer>.stride
@@ -29,7 +29,7 @@ final class WebKitProvider<Owner: AnyObject> {
 
     isolated deinit { storage.deallocate() }
 
-    nonisolated static func client(_ info: UnsafeRawPointer?) -> WebKitProvider? {
+    package nonisolated static func client(_ info: UnsafeRawPointer?) -> WebKitProvider? {
         guard let info else { return nil }
         return Unmanaged<WebKitProvider>.fromOpaque(info).takeUnretainedValue()
     }

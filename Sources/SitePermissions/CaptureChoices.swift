@@ -3,15 +3,15 @@ import WebKit
 
 /// The existing answers, kept separately for each kind of request.
 @MainActor
-final class CaptureChoices {
+package final class CaptureChoices {
     private let settings: UserDefaults
 
-    init(settings: UserDefaults) { self.settings = settings }
+    package init(settings: UserDefaults) { self.settings = settings }
 
-    enum Kind: CaseIterable, Identifiable {
+    package enum Kind: CaseIterable, Identifiable {
         case camera, microphone, cameraAndMicrophone, location, notifications
-        var id: Self { self }
-        var title: String {
+        package var id: Self { self }
+        package var title: String {
             switch self {
             case .camera: return "Camera"
             case .microphone: return "Microphone"
@@ -20,7 +20,7 @@ final class CaptureChoices {
             case .notifications: return "Notifications"
             }
         }
-        var suffix: String {
+        package var suffix: String {
             switch self {
             case .camera: return "\(WKMediaCaptureType.camera.rawValue)"
             case .microphone: return "\(WKMediaCaptureType.microphone.rawValue)"
@@ -29,7 +29,7 @@ final class CaptureChoices {
             case .notifications: return "notifications"
             }
         }
-        var media: Bool { self == .camera || self == .microphone || self == .cameraAndMicrophone }
+        package var media: Bool { self == .camera || self == .microphone || self == .cameraAndMicrophone }
     }
 
     /// Media requests historically used WebKit's port, which can include a
@@ -47,9 +47,9 @@ final class CaptureChoices {
         return ["capture.\(withoutPort)|\(kind.suffix)", "capture.\(withPort)|\(kind.suffix)"]
     }
 
-    enum Choice: Equatable {
+    package enum Choice: Equatable {
         case ask, allow, refuse, different
-        var title: String {
+        package var title: String {
             switch self {
             case .ask: return "Ask"
             case .allow: return "Allow"
@@ -64,22 +64,22 @@ final class CaptureChoices {
     }
 
     /// Default-port spellings name the same origin; a refusal wins conflicts.
-    func mediaDecision(_ kind: Kind, origin: String) -> Bool? {
+    package func mediaDecision(_ kind: Kind, origin: String) -> Bool? {
         let answers = Self.keys(kind, origin: origin).compactMap { settings.object(forKey: $0) as? Bool }
         if answers.contains(false) { return false }
         return answers.contains(true) ? true : nil
     }
 
-    func combinedBlocked(origin: String) -> Bool {
+    package func combinedBlocked(origin: String) -> Bool {
         hasRefusal(.camera, origin: origin) || hasRefusal(.microphone, origin: origin)
     }
 
-    func combinedAllowed(origin: String) -> Bool {
+    package func combinedAllowed(origin: String) -> Bool {
         choice(.camera, origin: origin) == .allow &&
         choice(.microphone, origin: origin) == .allow
     }
 
-    func choice(_ kind: Kind, origin: String) -> Choice {
+    package func choice(_ kind: Kind, origin: String) -> Choice {
         let allKeys = Self.keys(kind, origin: origin)
         let saved = allKeys.compactMap { settings.object(forKey: $0) as? Bool }
         guard !saved.isEmpty else { return .ask }
@@ -87,17 +87,17 @@ final class CaptureChoices {
         return saved[0] ? .allow : .refuse
     }
 
-    static var listedKinds: [Kind] { [.camera, .microphone, .location, .notifications] }
+    package static var listedKinds: [Kind] { [.camera, .microphone, .location, .notifications] }
 
-    struct Saved: Identifiable {
-        let origin: String
-        let kind: Kind
-        let choice: Choice
-        let alternativeSpelling: Bool
-        var id: String { "\(origin)|\(kind.suffix)" }
+    package struct Saved: Identifiable {
+        package let origin: String
+        package let kind: Kind
+        package let choice: Choice
+        package let alternativeSpelling: Bool
+        package var id: String { "\(origin)|\(kind.suffix)" }
     }
 
-    func saved() -> [Saved] {
+    package func saved() -> [Saved] {
         var entries: [String: Saved] = [:]
         for key in settings.dictionaryRepresentation().keys where key.hasPrefix("capture.") {
             guard let split = key.lastIndex(of: "|"),
@@ -127,10 +127,10 @@ final class CaptureChoices {
     // Invalidate a queued question if the user changes its setting before it
     // can be shown. The stored answer format remains unchanged.
     private var revisions: [String: UInt] = [:]
-    func revision(for key: String) -> UInt { revisions[key, default: 0] }
+    package func revision(for key: String) -> UInt { revisions[key, default: 0] }
 
     @discardableResult
-    func set(_ value: Bool?, for kind: Kind, origin: String) -> Set<String> {
+    package func set(_ value: Bool?, for kind: Kind, origin: String) -> Set<String> {
         var changed = Set(Self.keys(kind, origin: origin))
         if kind == .cameraAndMicrophone {
             changed.formUnion(Self.keys(.camera, origin: origin))

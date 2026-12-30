@@ -1,5 +1,6 @@
 import XCTest
 import WebKit
+import SitePermissions
 @testable import Search
 
 /// navigator.permissions.query from an extension's own page hears what was

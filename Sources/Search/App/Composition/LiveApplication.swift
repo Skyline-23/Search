@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import NativeMessaging
+import SitePermissions
 import WebKit
 
 /// The registry retains the source, which constructs one set of adapters

@@ -52,15 +52,17 @@ private struct GeolocationC {
 }
 
 @MainActor
-protocol LocationSource {
+package protocol LocationSource {
     func makeLocator() -> any Locating
 }
 
-struct SystemLocationSource: LocationSource {
-    func makeLocator() -> any Locating { CoreLocator() }
+package struct SystemLocationSource: LocationSource {
+    package init() {}
+
+    package func makeLocator() -> any Locating { CoreLocator() }
 }
 
-enum LocationEvent {
+package enum LocationEvent {
     case authorization
     case found(CLLocation)
     case failed(Error)
@@ -68,7 +70,7 @@ enum LocationEvent {
 
 /// What stands in for CoreLocation: the Mac's, or a test's.
 @MainActor
-protocol Locating: AnyObject {
+package protocol Locating: AnyObject {
     var status: CLAuthorizationStatus { get }
     var precise: Bool { get set }
     /// macOS's own question. Only ever called while a page you allowed is
@@ -109,7 +111,7 @@ final class CoreLocator: NSObject, Locating, @MainActor CLLocationManagerDelegat
 }
 
 @MainActor
-final class SiteLocation {
+package final class SiteLocation {
     private let source: (any LocationSource)?
     private var locator: (any Locating)?
     private var updates: AnyCancellable?
@@ -117,9 +119,9 @@ final class SiteLocation {
     private var precise = false
     private var told = false
     private let refusals = PassthroughSubject<Void, Never>()
-    var refused: AnyPublisher<Void, Never> { refusals.eraseToAnyPublisher() }
+    package var refused: AnyPublisher<Void, Never> { refusals.eraseToAnyPublisher() }
 
-    init(source: (any LocationSource)?) { self.source = source }
+    package init(source: (any LocationSource)?) { self.source = source }
 
     // WebKit owns a geolocation manager per pool. Its client pointer does
     // not retain Swift objects, so let the same pool keep its provider
@@ -127,7 +129,7 @@ final class SiteLocation {
     private weak var provider: WebKitProvider<SiteLocation>?
     private var pool: WKProcessPool? { provider?.pool }
 
-    func provide(_ pool: WKProcessPool) {
+    package func provide(_ pool: WKProcessPool) {
         guard provider == nil, let api = GeolocationC.loaded,
               let manager = api.manager(UnsafeRawPointer(Unmanaged.passUnretained(pool).toOpaque())) else { return }
         // WKGeolocationProviderV1: version, clientInfo and three C callbacks.

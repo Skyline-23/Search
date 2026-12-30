@@ -1,4 +1,5 @@
 import Combine
+import SitePermissions
 import WebKit
 import XCTest
 @testable import Search

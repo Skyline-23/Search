@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import EventDelivery
+import SitePermissions
 import WebKit
 
 extension Browser {

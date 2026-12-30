@@ -3,6 +3,7 @@ import AppKit
 import os
 import WebKit
 import EventDelivery
+import SitePermissions
 
 // The questions a page is allowed to ask, and the answers it gets.
 //

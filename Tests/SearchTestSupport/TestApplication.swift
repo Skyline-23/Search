@@ -1,5 +1,6 @@
 import Combine
 import NativeMessaging
+import SitePermissions
 import UniformTypeIdentifiers
 import WebKit
 import XCTest

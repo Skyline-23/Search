@@ -1,4 +1,5 @@
 import AppKit
+import SitePermissions
 import UserNotifications
 import WebKit
 
