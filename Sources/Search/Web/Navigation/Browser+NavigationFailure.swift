@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 extension Browser {
@@ -75,9 +76,11 @@ extension Browser {
         if prefs.searchesSites, profileID == Profile.personalID, url.scheme == "https", url.path.isEmpty || url.path == "/" {
             let sites = pageServices.learnedSites
             let visit = sites.generation
-            webView.evaluateInSearch(SiteSearch.lookup) { [weak sites] value in
-                guard let text = value as? String, let description = URL(string: text) else { return }
-                Task { @MainActor [weak sites] in await sites?.learn(from: url, description: description, since: visit) }
+            tab.documentReads.observe(webView.evaluation(SiteSearch.lookup)) { result in
+                result.sink { [weak sites] value in
+                    guard let text = value as? String, let description = URL(string: text) else { return }
+                    Task { @MainActor [weak sites] in await sites?.learn(from: url, description: description, since: visit) }
+                }
             }
         }
     }
@@ -144,11 +147,12 @@ extension Browser {
         // with "No connection.", a YouTube page went on playing under it
         // until a reload (several videos opened in new tabs at once).
         if !provisional, let tab, let web = tab.built, web === webView {
-            let document = tab.documentGeneration
             let said = message(for: code)
-            web.evaluateInSearch(CutShort.script) { [weak tab] value in
-                guard let tab, tab.built === web, tab.documentGeneration == document, tab.failure == nil else { return }
-                if !CutShort.keepsPage(value) { tab.failure = said }
+            tab.documentReads.observe(web.evaluation(CutShort.script)) { result in
+                result.sink { [weak tab, weak web] value in
+                    guard let tab, let web, tab.built === web, tab.failure == nil else { return }
+                    if !CutShort.keepsPage(value) { tab.failure = said }
+                }
             }
             return
         }

@@ -225,10 +225,27 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private(set) var documentGeneration: UInt64 = 0
 
-    func didCommit() {
+    // The tab can move between windows while an evaluation is pending.
+    // Only a new document or a discarded view ends these subscriptions.
+    private var documentChecks: OneShotSubscriptions?
+    var documentReads: OneShotSubscriptions {
+        if let documentChecks { return documentChecks }
+        let reads = OneShotSubscriptions()
+        documentChecks = reads
+        return reads
+    }
+
+    private func retireDocument() {
+        documentChecks?.cancelAll()
+        documentChecks = nil
         readerRequest = nil
-        documentGeneration &+= 1
         formFocus = PageFormFocus()
+        clearPullRequestStatus()
+    }
+
+    func didCommit() {
+        retireDocument()
+        documentGeneration &+= 1
         needsTopColor = true
         // The last page's colour stays until this one's is read: from one
         // dark page to the next, the row went white in between (#2729).
@@ -236,7 +253,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         codeFieldID = nil
         built?.clearMessageCodeHint()
         built?.stopSmartZoom()
-        clearPullRequestStatus()
         built?.invalidateNavigationMode()
         lastHeard = nil
         built?.draftFrames.removeAll()
@@ -2973,11 +2989,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
         passingVeils = []
-        clearPullRequestStatus()
+        retireDocument()
         pullRequestPreference = nil
         loadGeneration &+= 1
         typedAddress = nil
-        formFocus = PageFormFocus()
         currentForm?.discard()
         popupGesture.clear()
         if !blockedPopups.isEmpty { blockedPopups = [] }
