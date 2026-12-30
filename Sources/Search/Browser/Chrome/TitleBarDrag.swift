@@ -6,7 +6,7 @@ extension NSWindow {
     /// Keep their bookkeeping on that native window, including a little
     /// window whose page can move between hosts.
     @MainActor var titleBarDrag: TitleBarDrag {
-        let key = Unmanaged.passUnretained(TitleBarDrag.self as AnyObject).toOpaque()
+        let key = associatedObjectKey(TitleBarDrag.self)
         if let state = objc_getAssociatedObject(self, key) as? TitleBarDrag { return state }
         let state = TitleBarDrag(window: self)
         objc_setAssociatedObject(self, key, state, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)

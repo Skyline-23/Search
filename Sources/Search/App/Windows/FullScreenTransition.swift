@@ -18,7 +18,6 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
     /// this one alone and crash. It lives as long as the window, as this does.
     private var inner: NSWindowDelegate?
     private weak var windows: Browsers?
-    nonisolated(unsafe) private static var key: UInt8 = 0
 
     /// Puts a transition in as `window`'s delegate, the one there before
     /// kept behind it. Asked again it leaves the window as it is.
@@ -31,7 +30,7 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
         transition.windows = windows
         transition.inner = window.delegate
         // The window holds its delegate weakly: the window keeps this alive.
-        objc_setAssociatedObject(window, &key, transition, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(window, associatedObjectKey(FullScreenTransition.self), transition, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         window.delegate = transition
     }
 

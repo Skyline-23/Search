@@ -25,7 +25,7 @@ final class BenchSeams {
     /// Asks to leave or enter full screen, kept from AppKit while faked.
     var toggles = 0
     private static var key: UnsafeMutableRawPointer {
-        Unmanaged.passUnretained(BenchSeams.self as AnyObject).toOpaque()
+        associatedObjectKey(BenchSeams.self)
     }
 
     static func current(_ window: NSWindow) -> BenchSeams? {

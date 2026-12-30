@@ -48,7 +48,7 @@ struct WindowTitle: View {
         var update: AnyCancellable?
 
         static var key: UnsafeMutableRawPointer {
-            Unmanaged.passUnretained(Waiting.self as AnyObject).toOpaque()
+            associatedObjectKey(Waiting.self)
         }
     }
 

@@ -75,21 +75,21 @@ final class ScriptTab: NSObject {
 
 // Cocoa invokes the AppleScript selectors directly on the addressed
 // application or window. These endpoints never own the browser or the
-// profile commands. The two bytes provide stable Objective-C keys only.
+// profile commands. Each receiver uses its own typed association.
 @MainActor
 private final class ScriptRecipient<T: AnyObject> {
+    static var key: UnsafeMutableRawPointer { associatedObjectKey(ScriptRecipient<T>.self) }
     weak var target: T?
     init(_ target: T) { self.target = target }
 }
 
 extension NSWindow {
-    @MainActor private static var scriptKey: UInt8 = 0
     @MainActor func receiveScriptCommands(for browser: Browser) {
-        objc_setAssociatedObject(self, &Self.scriptKey, ScriptRecipient(browser), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(self, ScriptRecipient<Browser>.key, ScriptRecipient(browser), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     @MainActor fileprivate var scriptBrowser: Browser? {
-        (objc_getAssociatedObject(self, &Self.scriptKey) as? ScriptRecipient<Browser>)?.target
+        (objc_getAssociatedObject(self, ScriptRecipient<Browser>.key) as? ScriptRecipient<Browser>)?.target
     }
 
     /// Its own browser's tabs, or a small window's one page, private ones
@@ -143,13 +143,12 @@ final class ScriptProfile: NSObject {
 // Cocoa starts its object specifiers at the application. Keep that
 // boundary here and use the receiving app for the entire lookup.
 extension NSApplication {
-    @MainActor private static var scriptKey: UInt8 = 0
     @MainActor func receiveScriptCommands(for profiles: ScriptProfiles) {
-        objc_setAssociatedObject(self, &Self.scriptKey, ScriptRecipient(profiles), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(self, ScriptRecipient<ScriptProfiles>.key, ScriptRecipient(profiles), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     @MainActor private var scripts: ScriptProfiles? {
-        (objc_getAssociatedObject(self, &Self.scriptKey) as? ScriptRecipient<ScriptProfiles>)?.target
+        (objc_getAssociatedObject(self, ScriptRecipient<ScriptProfiles>.key) as? ScriptRecipient<ScriptProfiles>)?.target
     }
 
     @MainActor @objc var scriptProfiles: [ScriptProfile] { scripts?.scriptProfiles ?? [] }

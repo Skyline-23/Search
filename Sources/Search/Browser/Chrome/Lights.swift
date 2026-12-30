@@ -54,12 +54,9 @@ final class Lights: NSObject {
         return frames.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
     }
 
-    // Only an association key. Each NSWindow owns its own placement
-    // observer and frees it without waiting for another window to open.
-    private static var key: UInt8 = 0
-
+    // Each window owns its placement observer and releases it on close.
     private static func attached(to window: NSWindow) -> Lights? {
-        objc_getAssociatedObject(window, &key) as? Lights
+        objc_getAssociatedObject(window, associatedObjectKey(Lights.self)) as? Lights
     }
 
     /// Starts looking after a window's lights, once. `moved` hears each time
@@ -82,7 +79,7 @@ final class Lights: NSObject {
             return
         }
         let lights = Lights(window, position: position, moved: moved)
-        objc_setAssociatedObject(window, &key, lights, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(window, associatedObjectKey(Lights.self), lights, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         lights.place()
     }
 

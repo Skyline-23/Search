@@ -72,7 +72,7 @@ enum FoldFrames {
         guard !shows() else {
             window.orderOut(nil)
             window.canHide = true
-            objc_setAssociatedObject(window, &mark, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            objc_setAssociatedObject(window, mark, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             return false
         }
         window.alphaValue = 1
@@ -90,18 +90,19 @@ enum FoldFrames {
     /// it is put.
     /// The runtime uses the address alone. A boolean on the window dies
     /// with it. A boolean on its class prevents wrapping the method twice.
-    private static var mark: UInt8 = 0
+    private final class StagedWindow {}
+    private static var mark: UnsafeMutableRawPointer { associatedObjectKey(StagedWindow.self) }
 
     private static func isStaged(_ window: NSWindow) -> Bool {
-        objc_getAssociatedObject(window, &mark) != nil
+        objc_getAssociatedObject(window, mark) != nil
     }
 
     private static func unconstrain(_ window: NSWindow) {
-        objc_setAssociatedObject(window, &mark, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(window, mark, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         let pick = #selector(NSWindow.constrainFrameRect(_:to:))
         guard let cls = object_getClass(window), let method = class_getInstanceMethod(cls, pick) else { return }
-        guard objc_getAssociatedObject(cls, &mark) == nil else { return }
-        objc_setAssociatedObject(cls, &mark, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        guard objc_getAssociatedObject(cls, mark) == nil else { return }
+        objc_setAssociatedObject(cls, mark, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         typealias Constrain = @convention(c) (NSWindow, Selector, NSRect, NSScreen?) -> NSRect
         let original = unsafeBitCast(method_getImplementation(method), to: Constrain.self)
         let block: @convention(block) (NSWindow, NSRect, NSScreen?) -> NSRect = { this, rect, screen in

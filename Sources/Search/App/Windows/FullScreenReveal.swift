@@ -44,7 +44,7 @@ final class FullScreenReveal: NSObject {
     /// its title bar accessory. Only the reveal now assigned to a browser
     /// may publish its inset (#2005).
     static func of(_ window: NSWindow, browser: Browser) -> FullScreenReveal {
-        let key = Unmanaged.passUnretained(FullScreenReveal.self as AnyObject).toOpaque()
+        let key = associatedObjectKey(FullScreenReveal.self)
         if let reveal = objc_getAssociatedObject(window, key) as? FullScreenReveal {
             reveal.bind(browser)
             reveal.measure()

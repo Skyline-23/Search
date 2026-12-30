@@ -62,7 +62,7 @@ enum IconBackdrop {
     /// Keep an empty result too. Dropping an image releases its measurement
     /// immediately, even if no more icons are drawn.
     static func shade(of icon: NSImage) -> Shade? {
-        let key = Unmanaged.passUnretained(Measurement.self as AnyObject).toOpaque()
+        let key = associatedObjectKey(Measurement.self)
         if let known = objc_getAssociatedObject(icon, key) as? Measurement { return known.value }
         let result = Measurement(measure(icon))
         objc_setAssociatedObject(icon, key, result, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -89,7 +89,7 @@ enum IconBackdrop {
     }
 
     static func entry(for icon: NSImage) -> Border {
-        let key = Unmanaged.passUnretained(Border.self as AnyObject).toOpaque()
+        let key = associatedObjectKey(Border.self)
         if let known = objc_getAssociatedObject(icon, key) as? Border { return known }
         let entry = Border()
         objc_setAssociatedObject(icon, key, entry, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)

@@ -93,7 +93,7 @@ enum OneWindow {
         let rect: NSRect
         init(_ rect: NSRect) { self.rect = rect }
         static var key: UnsafeMutableRawPointer {
-            Unmanaged.passUnretained(SavedFrame.self as AnyObject).toOpaque()
+            associatedObjectKey(SavedFrame.self)
         }
     }
 
@@ -408,7 +408,7 @@ extension Browsers {
 @MainActor
 private final class FullScreenTurns {
     static func of(_ window: NSWindow) -> OneShotSubscriptions {
-        let key = Unmanaged.passUnretained(FullScreenTurns.self as AnyObject).toOpaque()
+        let key = associatedObjectKey(FullScreenTurns.self)
         if let turns = objc_getAssociatedObject(window, key) as? OneShotSubscriptions { return turns }
         let turns = OneShotSubscriptions()
         objc_setAssociatedObject(window, key, turns, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -489,7 +489,7 @@ final class FrameHold {
     nonisolated static let span: TimeInterval = 0.8
 
     private static var key: UnsafeMutableRawPointer {
-        Unmanaged.passUnretained(FrameHold.self as AnyObject).toOpaque()
+        associatedObjectKey(FrameHold.self)
     }
 
     private let frame: NSRect
