@@ -26,11 +26,13 @@ final class AddressTests: XCTestCase {
     }
 
     func testHomeRelativePath() throws {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path + "/"
-        let file = #filePath
-        try XCTSkipUnless(file.hasPrefix(home), "Checkout is outside the home directory")
-        let url = try XCTUnwrap(Address.file(from: "~/" + file.dropFirst(home.count)))
-        XCTAssertEqual(url.path, file)
+        TestWorld.enter()
+        let file = TestWorld.home.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: file, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let url = try XCTUnwrap(Address.file(from: "~/" + file.lastPathComponent))
+        XCTAssertEqual(url.resolvingSymlinksInPath(), file.resolvingSymlinksInPath())
     }
 
     func testOnlyRegularFilesAreAccepted() throws {
