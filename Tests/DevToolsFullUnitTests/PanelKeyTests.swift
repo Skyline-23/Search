@@ -5,6 +5,40 @@ import XCTest
 
 final class PanelKeyTests: XCTestCase {
     @MainActor
+    func testIdenticalDOMRowsRouteDropsOnlyToTheirOwnInspection() {
+        let first = DeveloperElementsKeys()
+        let second = DeveloperElementsKeys()
+        let counter = DeveloperDOMRowCounter()
+        let node = DeveloperToolsSession.DOMNode(id: 12, parent: nil, type: 1, name: "div", text: "",
+                                                 attributes: [], children: [], count: 0)
+        let row = DeveloperDOMTreeModel.Row(node: node, depth: 0, expanded: false)
+        func plain(_ input: DeveloperDOMRowInput) -> DeveloperDOMPlainRow<EmptyView> {
+            DeveloperDOMPlainRow(rowCounter: counter, row: row, line: AttributedString("div"),
+                                 found: false, hidden: false, layout: nil, badges: [],
+                                 overlayShown: false, dropTarget: false, wraps: false, width: 320,
+                                 input: input, menu: { EmptyView() })
+        }
+
+        let cached = plain(first.rows)
+        XCTAssertEqual(cached, plain(first.rows))
+        XCTAssertNotEqual(cached, plain(second.rows))
+
+        var drops: [Int] = []
+        let active = first.rows.events.sink { request in
+            guard case .drop(let source, let destination, let upper) = request.command,
+                  destination.id == row.id, upper else { return }
+            drops.append(source)
+            request.handled = true
+        }
+        let drop = DeveloperDOMRowCommand.drop(8, on: node, upper: true)
+        XCTAssertTrue(cached.input.send(drop))
+        XCTAssertFalse(second.rows.send(drop))
+        active.cancel()
+        XCTAssertFalse(cached.input.send(drop))
+        XCTAssertEqual(drops, [8])
+    }
+
+    @MainActor
     func testTabLabelsAreValuesAndClosedSheetsDoNotConstructTheirContents() {
         final class Names {
             func title(_ tab: Int) -> String { "Tab \(tab)" }

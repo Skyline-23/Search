@@ -224,6 +224,10 @@ struct DeveloperDOMTreeView: View {
         .onAppear {
             tree.attach(session)
         }
+        .onReceive(rowInput.events) { request in
+            handleRow(request.command)
+            request.handled = true
+        }
         .onReceive(session.panelKeys.elements.shortcuts.events) { request in
             request.handled = handleShortcut(request.command)
         }
@@ -477,6 +481,22 @@ struct DeveloperDOMTreeView: View {
 
     // MARK: Rows
 
+    private var rowInput: DeveloperDOMRowInput { session.panelKeys.elements.rows }
+
+    private func handleRow(_ command: DeveloperDOMRowCommand) {
+        switch command {
+        case .toggle(let node): toggle(node)
+        case .select(let id): clickSelect(id)
+        case .hover(let id): session.highlightNode(id)
+        case .overlay(let id, let on): session.setOverlay(id, on: on)
+        case .pageOverlay(let id, let kind, let on): session.setPageOverlay(id, kind: kind, on: on)
+        case .anchor(let id): session.revealAnchor(of: id)
+        case .issue(let group): issues.reveal(issue: group)
+        case .target(let id, let inside): setDropTarget(id, inside)
+        case .drop(let id, let node, let upper): drop(id, on: node, upper: upper)
+        }
+    }
+
     private func plainRow(_ row: Row, found: Bool) -> DeveloperDOMPlainRow<some View> {
         // A match shows the words it matched, as Chrome marks them; a
         // selector or XPath match, the row.
@@ -491,17 +511,7 @@ struct DeveloperDOMTreeView: View {
             issues: issues.marks[row.id] ?? [],
             overlayShown: elements.containers.contains { $0.id == row.id && $0.showing },
             dropTarget: dropTarget == row.id, wraps: wrapLines, width: viewportWidth,
-            actions: DeveloperDOMRowActions(
-                toggle: { toggle($0) },
-                select: { clickSelect($0) },
-                hover: { session.highlightNode($0) },
-                overlay: { session.setOverlay($0, on: $1) },
-                drop: { drop($0, on: $1, upper: $2) },
-                target: setDropTarget,
-                pageOverlay: { session.setPageOverlay($0, kind: $1, on: $2) },
-                anchor: { session.revealAnchor(of: $0) },
-                issue: { issues.reveal(issue: $0) }
-            ),
+            input: rowInput,
             menu: { menu(for: row.node) }
         )
     }
@@ -553,7 +563,7 @@ struct DeveloperDOMTreeView: View {
             if row.node.type == 1 { session.highlightNode(inside ? row.id : nil) }
         }
         .contextMenu { menu(for: row.node) }
-        .developerDOMRowDrag(row, target: setDropTarget) { drop($0, on: $1, upper: $2) }
+        .developerDOMRowDrag(row, input: rowInput)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.node.display)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -572,7 +582,7 @@ struct DeveloperDOMTreeView: View {
                     .lineLimit(wrapLines ? nil : 1)
                     .developerIssueWaves(wrapLines || editing?.node == row.id ? []
                                          : DeveloperDOMTreeModel.issueSpans(row.node, issues.marks[row.id] ?? []),
-                                         open: { issues.reveal(issue: $0) })
+                                         input: rowInput)
                     .frame(minHeight: Self.rowHeight)
                     .opacity(elements.hidden.contains(row.id) ? 0.5 : 1)
             }
@@ -615,7 +625,7 @@ struct DeveloperDOMTreeView: View {
         if Self.overlayBadges.contains(name) {
             pageOverlayBadge(name, for: row.id).frame(height: Self.rowHeight)
         } else if let anchor = Self.anchorName(name) {
-            DeveloperDOMAnchorBadge(name: anchor) { session.revealAnchor(of: row.id) }
+            DeveloperDOMAnchorBadge(name: anchor, node: row.id, input: rowInput)
                 .frame(height: Self.rowHeight)
         } else {
             DeveloperDOMBadge(name: name).frame(height: Self.rowHeight)
@@ -700,7 +710,7 @@ struct DeveloperDOMTreeView: View {
     /// or hides its overlay, as Chrome's do (plain rows draw the same badge).
     private func pageOverlayBadge(_ kind: String, for id: Int) -> some View {
         let on = elements.pageOverlays.contains(.init(node: id, kind: kind))
-        return DeveloperDOMOverlayBadge(name: kind, on: on) { session.setPageOverlay(id, kind: kind, on: !on) }
+        return DeveloperDOMOverlayBadge(name: kind, on: on, input: rowInput, command: .pageOverlay(id, kind, !on))
     }
 
     /// The overlay kinds shown for one node, for its plain row.
@@ -710,7 +720,7 @@ struct DeveloperDOMTreeView: View {
 
     private func badge(_ kind: String, for id: Int) -> some View {
         let on = elements.containers.first { $0.id == id }?.showing == true
-        return DeveloperDOMOverlayBadge(name: kind, on: on) { session.setOverlay(id, on: !on) }
+        return DeveloperDOMOverlayBadge(name: kind, on: on, input: rowInput, command: .overlay(id, !on))
     }
 
     @ViewBuilder
@@ -723,41 +733,38 @@ struct DeveloperDOMTreeView: View {
             DeveloperTreeLine(wraps: wrapLines) {
                 Text("<").foregroundStyle(DeveloperToolsStyle.tint)
                 if editing == .tag(node.id) {
-                    inlineField(width: 90) { session.setTagName(node.id, draft) }
+                    inlineField(.tag(node.id), width: 90)
                 } else {
                     Text(node.name).foregroundStyle(DeveloperToolsStyle.tint)
-                        .onEditClick(select: { clickSelect(node.id) }) { start(.tag(node.id), node.name) }
+                        .onTapGesture { editClick(.tag(node.id), node.name) }
                 }
                 ForEach(Array(stride(from: 0, to: max(0, node.attributes.count - 1), by: 2).prefix(12)), id: \.self) { index in
                     let name = node.attributes[index], value = node.attributes[index + 1]
                     if editing == .attribute(node.id, name) {
                         Text(" ")
-                        inlineField(width: 180) { session.setAttributeText(node.id, original: name, text: draft) }
+                        inlineField(.attribute(node.id, name), width: 180)
                     } else {
                         (Text(" " + name).foregroundStyle(Color.secondary)
                          + Text("=\"").foregroundStyle(Color.secondary)
                          + Text(value).foregroundStyle(Color.purple)
                          + Text("\"").foregroundStyle(Color.secondary))
-                            .onEditClick(select: { clickSelect(node.id) }) { start(.attribute(node.id, name), "\(name)=\"\(value)\"") }
+                            .onTapGesture { editClick(.attribute(node.id, name), "\(name)=\"\(value)\"") }
                     }
                 }
                 if editing == .newAttribute(node.id) {
                     Text(" ")
-                    inlineField(width: 140) { session.setAttributeText(node.id, original: nil, text: draft) }
+                    inlineField(.newAttribute(node.id), width: 140)
                 }
                 Text(">").foregroundStyle(DeveloperToolsStyle.tint)
-                    .onEditClick(select: { clickSelect(node.id) }) { start(.newAttribute(node.id), "") }
+                    .onTapGesture { editClick(.newAttribute(node.id), "") }
                 if let inline, let child = node.children.first {
                     // Chrome's inline text child: double-click edits the text.
                     if editing == .text(child) {
-                        inlineField(width: 220) { session.setText(child, draft) }
+                        inlineField(.text(child), width: 220)
                     } else {
                         Text(inline).foregroundStyle(Palette.ink)
-                            .onEditClick(select: { clickSelect(node.id) }) {
-                                // The element stays selected; its row edits the text.
-                                draft = session.nodes[child]?.text ?? inline
-                                editing = .text(child)
-                                DispatchQueue.main.async { focus = .editor }
+                            .onTapGesture {
+                                editClick(.text(child), session.nodes[child]?.text ?? inline, inside: node.id)
                             }
                     }
                     Text("</\(node.name)>").foregroundStyle(DeveloperToolsStyle.tint)
@@ -771,10 +778,10 @@ struct DeveloperDOMTreeView: View {
             }
         case 3:
             if editing == .text(node.id) {
-                inlineField(width: 220) { session.setText(node.id, draft) }
+                inlineField(.text(node.id), width: 220)
             } else {
                 Text("\"" + node.display + "\"")
-                    .onEditClick(select: { clickSelect(node.id) }) { start(.text(node.id), node.text) }
+                    .onTapGesture { editClick(.text(node.id), node.text) }
             }
         case 8:
             Text("<!--" + node.text + "-->").foregroundStyle(.green)
@@ -783,7 +790,17 @@ struct DeveloperDOMTreeView: View {
         }
     }
 
-    private func inlineField(width: CGFloat, commit: @escaping () -> Void) -> some View {
+    /// AppKit counts clicks across the change from a plain row to its
+    /// selected version. A double tap on inline text keeps the parent selected.
+    private func editClick(_ edit: Edit, _ text: String, inside parent: Int? = nil) {
+        if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+            start(edit, text, select: parent == nil)
+        } else {
+            clickSelect(parent ?? edit.node)
+        }
+    }
+
+    private func inlineField(_ field: Edit, width: CGFloat) -> some View {
         TextField("", text: $draft)
             .textFieldStyle(.plain)
             .font(DeveloperToolsStyle.code)
@@ -793,23 +810,23 @@ struct DeveloperDOMTreeView: View {
             .background(DeveloperToolsStyle.surface)
             .overlay { Rectangle().strokeBorder(DeveloperToolsStyle.tint.opacity(0.6)) }
             .focused($focus, equals: .editor)
-            .onSubmit { finish(commit) }
-            .onExitCommand { cancel() }
+            .onSubmit { finish(field) }
+            .onExitCommand { if editing == field { cancel() } }
             // Tab: the next attribute (past the last, a new one); ⇧Tab: the
             // one before, back to the tag name, as in Chrome DevTools.
             .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")], phases: .down) { press in
                 let backwards = press.modifiers.contains(.shift) || press.key == KeyEquivalent("\u{19}")
-                return advance(backwards: backwards, commit: commit) ? .handled : .ignored
+                return advance(from: field, backwards: backwards) ? .handled : .ignored
             }
             .onChange(of: focus) { _, now in
-                if now != .editor, editing != nil, !switching { finish(commit) }
+                if now != .editor, !switching { finish(field) }
             }
     }
 
     /// The edit committed and the next field of the element's opening tag
     /// opened; false for an edit Tab doesn't move (text, Edit as HTML).
-    private func advance(backwards: Bool, commit: () -> Void) -> Bool {
-        guard let edit = editing, let node = session.nodes[edit.node] else { return false }
+    private func advance(from edit: Edit, backwards: Bool) -> Bool {
+        guard editing == edit, let node = session.nodes[edit.node] else { return false }
         switch edit {
         case .tag, .attribute, .newAttribute: break
         default: return false
@@ -820,7 +837,7 @@ struct DeveloperDOMTreeView: View {
         let next = renamed ? nil
             : Self.nextEdit(after: edit, in: node, backwards: backwards, typedSomething: !typed.isEmpty)
         editing = nil
-        commit()
+        commit(edit)
         guard let next else {
             focus = .tree
             return true
@@ -879,7 +896,7 @@ struct DeveloperDOMTreeView: View {
                 Text("⌘↩ to save, Esc to cancel").foregroundStyle(.secondary).font(.system(size: 10))
                 Spacer()
                 Button("Cancel") { cancel() }.buttonStyle(.borderless)
-                Button("Save") { finish { session.setOuterHTML(node.id, draft) } }
+                Button("Save") { finish(.html(node.id)) }
                     .buttonStyle(.borderless)
                     .keyboardShortcut(.return, modifiers: .command)
             }
@@ -887,18 +904,29 @@ struct DeveloperDOMTreeView: View {
         .padding(.vertical, 4)
     }
 
-    private func start(_ edit: Edit, _ text: String) {
-        session.selectNode(edit.node)
+    private func start(_ edit: Edit, _ text: String, select: Bool = true) {
+        if select { session.selectNode(edit.node) }
         draft = text
         editing = edit
         DispatchQueue.main.async { focus = .editor }
     }
 
-    private func finish(_ commit: () -> Void) {
-        guard editing != nil else { return }
+    private func finish(_ field: Edit) {
+        // Focus notifications can outlive the field when Tab advances.
+        guard editing == field else { return }
         editing = nil
-        commit()
+        commit(field)
         focus = .tree
+    }
+
+    private func commit(_ field: Edit) {
+        switch field {
+        case .tag(let id): session.setTagName(id, draft)
+        case .attribute(let id, let name): session.setAttributeText(id, original: name, text: draft)
+        case .newAttribute(let id): session.setAttributeText(id, original: nil, text: draft)
+        case .text(let id): session.setText(id, draft)
+        case .html(let id): session.setOuterHTML(id, draft)
+        }
     }
 
     private func cancel() {
@@ -1239,17 +1267,6 @@ struct DeveloperWrapFlow: Layout {
     }
 }
 
-private extension View {
-    /// A double-click that edits, even when the first click landed on the
-    /// plain row this one replaced on selection: AppKit's click count spans
-    /// both views, where SwiftUI's count: 2 gesture would see one tap each.
-    func onEditClick(select: @escaping () -> Void, edit: @escaping () -> Void) -> some View {
-        onTapGesture {
-            if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { edit() } else { select() }
-        }
-    }
-}
-
 /// The Elements panel's ⌘ keys, heard before the window's shortcuts (which
 /// take ⌘F for Find on Page and ⌘G for its next match). As in Chrome
 /// DevTools: anywhere in the panel ⌘F searches the tree, ⌘G and ⇧⌘G step
@@ -1261,6 +1278,7 @@ final class DeveloperElementsKeys {
     enum Clipboard { case copy, cut, paste }
     enum Command { case find, next(Bool), undo, redo, clipboard(Clipboard) }
     let shortcuts = DeveloperPanelInput<Command>()
+    let rows = DeveloperDOMRowInput()
     var treeFocused = false
     weak var region: NSView? {
         didSet { if region !== oldValue { clickedInside = false } }

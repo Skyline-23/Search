@@ -377,23 +377,21 @@ final class DeveloperDOMTreeModel: ObservableObject {
     }
 }
 
-/// What a plain (not selected, not being edited) row does when used; the
-/// tree view supplies these so the row itself holds only values.
-struct DeveloperDOMRowActions {
-    var toggle: (DeveloperToolsSession.DOMNode) -> Void
-    var select: (Int) -> Void
-    var hover: (Int?) -> Void
-    var overlay: (Int, Bool) -> Void
-    var drop: (Int, DeveloperToolsSession.DOMNode, Bool) -> Void
-    var target: (Int, Bool) -> Void
-    /// A container or scroll-snap badge clicked: that overlay on or off.
-    var pageOverlay: (Int, String, Bool) -> Void = { _, _, _ in }
-    /// An anchor-positioned element's anchor badge clicked: its anchor
-    /// is selected.
-    var anchor: (Int) -> Void = { _ in }
-    /// An issue underline's link: the issue opened in Issues.
-    var issue: (String) -> Void = { _ in }
+/// Cached rows keep a single input belonging to the inspection. They don't
+/// retain a different set of action closures for every visible node.
+enum DeveloperDOMRowCommand {
+    case toggle(DeveloperToolsSession.DOMNode)
+    case select(Int)
+    case hover(Int?)
+    case overlay(Int, Bool)
+    case pageOverlay(Int, String, Bool)
+    case anchor(Int)
+    case issue(String)
+    case target(Int, Bool)
+    case drop(Int, on: DeveloperToolsSession.DOMNode, upper: Bool)
 }
+
+typealias DeveloperDOMRowInput = DeveloperPanelInput<DeveloperDOMRowCommand>
 
 /// A row that isn't selected or being edited: its cached text in one Text,
 /// so drawing it is a lookup. `==` compares only what it shows, and the list
@@ -418,7 +416,7 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
     let wraps: Bool
     /// The tree's visible width (DeveloperDOMTreeView.rowFrame).
     let width: CGFloat
-    let actions: DeveloperDOMRowActions
+    let input: DeveloperDOMRowInput
     @ViewBuilder let menu: () -> Menu
     /// Grey under the pointer, as Chrome's rows. (Not private: the tree
     /// view builds the row with its memberwise initializer.)
@@ -432,14 +430,9 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
         return ellipsis + tag
     }
 
-    /// A container or scroll-snap badge's click: its overlay switches,
-    /// as on the selected row.
-    func toggleOverlay(_ kind: String) {
-        actions.pageOverlay(row.id, kind, !pageOverlays.contains(kind))
-    }
-
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.row == rhs.row && lhs.line == rhs.line && lhs.found == rhs.found && lhs.hidden == rhs.hidden
+        lhs.input === rhs.input && lhs.row == rhs.row
+            && lhs.line == rhs.line && lhs.found == rhs.found && lhs.hidden == rhs.hidden
             && lhs.layout == rhs.layout && lhs.badges == rhs.badges && lhs.pageOverlays == rhs.pageOverlays
             && lhs.issues == rhs.issues
             && lhs.overlayShown == rhs.overlayShown
@@ -471,15 +464,15 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
         .contentShape(Rectangle())
         .onTapGesture {
             // A double-click opens or closes the node, as in Chrome.
-            if (NSApp.currentEvent?.clickCount ?? 1) >= 2, row.expandable { actions.toggle(row.node) }
-            else { actions.select(row.id) }
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2, row.expandable { input.send(.toggle(row.node)) }
+            else { input.send(.select(row.id)) }
         }
         .onHover { inside in
             hovering = inside
-            if row.node.type == 1 { actions.hover(inside ? row.id : nil) }
+            if row.node.type == 1 { input.send(.hover(inside ? row.id : nil)) }
         }
         .contextMenu { menu() }
-        .developerDOMRowDrag(row, target: actions.target, drop: actions.drop)
+        .developerDOMRowDrag(row, input: input)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.node.display)
     }
@@ -508,7 +501,7 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
                 .foregroundStyle(.secondary)
                 .frame(width: height, height: height)
                 .contentShape(Rectangle())
-                .onTapGesture { actions.toggle(row.node) }
+                .onTapGesture { input.send(.toggle(row.node)) }
                 .help(row.expanded ? "Collapse node" : "Expand node")
                 .accessibilityLabel(row.expanded ? "Collapse node" : "Expand node")
                 .accessibilityAddTraits(.isButton)
@@ -528,7 +521,7 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
         Text(shown)
             .font(DeveloperToolsStyle.code)
             .lineLimit(wraps ? nil : 1)
-            .developerIssueWaves(issueSpans, open: actions.issue)
+            .developerIssueWaves(issueSpans, input: input)
             .frame(minHeight: height, alignment: .topLeading)
             .opacity(hidden ? 0.5 : 1)
         if !wraps, let closing {
@@ -537,7 +530,7 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
                 .font(DeveloperToolsStyle.code)
                 .frame(height: height)
                 .contentShape(Rectangle())
-                .onTapGesture { actions.toggle(row.node) }
+                .onTapGesture { input.send(.toggle(row.node)) }
                 .help("Expand node")
             Text(closing).foregroundStyle(DeveloperToolsStyle.tint)
                 .font(DeveloperToolsStyle.code)
@@ -551,7 +544,8 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
     @ViewBuilder
     private var layoutBadge: some View {
         if let layout, row.node.type == 1 {
-            DeveloperDOMOverlayBadge(name: layout, on: overlayShown) { actions.overlay(row.id, !overlayShown) }
+            DeveloperDOMOverlayBadge(name: layout, on: overlayShown, input: input,
+                                     command: .overlay(row.id, !overlayShown))
                 .frame(height: height)
         }
     }
@@ -559,10 +553,11 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
     @ViewBuilder
     private func badge(_ name: String) -> some View {
         if DeveloperDOMTreeView.overlayBadges.contains(name) {
-            DeveloperDOMOverlayBadge(name: name, on: pageOverlays.contains(name)) { toggleOverlay(name) }
+            let on = pageOverlays.contains(name)
+            DeveloperDOMOverlayBadge(name: name, on: on, input: input, command: .pageOverlay(row.id, name, !on))
                 .frame(height: height)
         } else if let anchor = DeveloperDOMTreeView.anchorName(name) {
-            DeveloperDOMAnchorBadge(name: anchor) { actions.anchor(row.id) }
+            DeveloperDOMAnchorBadge(name: anchor, node: row.id, input: input)
                 .frame(height: height)
         } else {
             DeveloperDOMBadge(name: name).frame(height: height)
@@ -575,7 +570,7 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
 /// issues' titles, each a link that opens it in Issues.
 struct DeveloperDOMIssueWave: View {
     let marks: [DeveloperIssueMark]
-    let open: (String) -> Void
+    let input: DeveloperDOMRowInput
     @State private var hovering = false
     @State private var shown = false
 
@@ -609,7 +604,11 @@ struct DeveloperDOMIssueWave: View {
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(marks, id: \.self) { mark in
-                        Button(mark.title) { shown = false; open(mark.group) }.buttonStyle(.link)
+                        Button(mark.title) {
+                            shown = false
+                            input.send(.issue(mark.group))
+                        }
+                        .buttonStyle(.link)
                     }
                 }
                 .font(.system(size: 11))
@@ -622,10 +621,10 @@ struct DeveloperDOMIssueWave: View {
 extension View {
     /// Issue underlines over a line of tree text, at their columns.
     func developerIssueWaves(_ spans: [(start: Int, length: Int, marks: [DeveloperIssueMark])],
-                             open: @escaping (String) -> Void) -> some View {
+                             input: DeveloperDOMRowInput) -> some View {
         overlay(alignment: .topLeading) {
             ForEach(spans.indices, id: \.self) { index in
-                DeveloperDOMIssueWave(marks: spans[index].marks, open: open)
+                DeveloperDOMIssueWave(marks: spans[index].marks, input: input)
                     .frame(width: CGFloat(spans[index].length) * DeveloperDOMTreeView.characterWidth,
                            height: DeveloperDOMTreeView.rowHeight - 2)
                     .offset(x: CGFloat(spans[index].start) * DeveloperDOMTreeView.characterWidth)
@@ -651,10 +650,11 @@ struct DeveloperDOMBadge: View {
 /// name its position-anchor gives, as Chrome's: a click selects the anchor.
 struct DeveloperDOMAnchorBadge: View {
     let name: String
-    let action: () -> Void
+    let node: Int
+    let input: DeveloperDOMRowInput
 
     var body: some View {
-        Button(action: action) {
+        Button { input.send(.anchor(node)) } label: {
             Text("\u{2693} " + name)
                 .developerBadgeCapsule(ink: DeveloperToolsStyle.tint, fill: DeveloperToolsStyle.raised)
         }
@@ -669,10 +669,11 @@ struct DeveloperDOMAnchorBadge: View {
 struct DeveloperDOMOverlayBadge: View {
     let name: String
     let on: Bool
-    let action: () -> Void
+    let input: DeveloperDOMRowInput
+    let command: DeveloperDOMRowCommand
 
     var body: some View {
-        Button(action: action) {
+        Button { input.send(command) } label: {
             Text(name).developerBadgeCapsule(on: on)
         }
         .buttonStyle(.plain)
@@ -683,21 +684,18 @@ struct DeveloperDOMOverlayBadge: View {
 }
 
 extension View {
-    /// A tree row dragged by its node, and another row's node dropped on
-    /// it: `drop` gets the node, the row's, and whether it landed on the
-    /// row's upper half; `target` hears the drag enter and leave.
-    func developerDOMRowDrag(_ row: DeveloperDOMTreeModel.Row, target: @escaping (Int, Bool) -> Void,
-                             drop: @escaping (Int, DeveloperToolsSession.DOMNode, Bool) -> Void) -> some View {
+    /// Send hover and drop events to the same inspection. A detached row
+    /// can't accept a drop after its tree has stopped listening.
+    func developerDOMRowDrag(_ row: DeveloperDOMTreeModel.Row, input: DeveloperDOMRowInput) -> some View {
         draggable("search-node:\(row.id)") {
             Text(row.node.display).font(DeveloperToolsStyle.code).padding(4)
         }
         .dropDestination(for: String.self) { items, location in
-            target(row.id, false)
+            input.send(.target(row.id, false))
             guard let item = items.first, item.hasPrefix("search-node:"),
                   let id = Int(item.dropFirst("search-node:".count)) else { return false }
-            drop(id, row.node, location.y < DeveloperDOMTreeView.rowHeight / 2)
-            return true
-        } isTargeted: { target(row.id, $0) }
+            return input.send(.drop(id, on: row.node, upper: location.y < DeveloperDOMTreeView.rowHeight / 2))
+        } isTargeted: { input.send(.target(row.id, $0)) }
     }
 
     /// The capsule every badge in the tree is drawn in.
