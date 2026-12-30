@@ -1,4 +1,5 @@
 import AppKit
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -6,15 +7,8 @@ import XCTest
 /// Settings › Extensions › Runs on (#698): what is kept, how a host and its
 /// subdomains are matched, and what WebKit then injects where.
 final class SiteAccessStorageTests: XCTestCase {
-    private func defaults() -> UserDefaults {
-        let name = "site-access-\(UUID())"
-        let made = UserDefaults(suiteName: name)!
-        addTeardownBlock { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
-        return made
-    }
-
     func testNothingKeptReadsAsEverySite() {
-        let kept = defaults()
+        let kept = MemoryDefaults()
         // Settings written before there was a choice: other keys, none of ours.
         kept.set(true, forKey: "extensions.private.abc")
         kept.set(["tabs"], forKey: "extensions.granted.abc")
@@ -23,7 +17,7 @@ final class SiteAccessStorageTests: XCTestCase {
     }
 
     func testRoundTripAndDefaultLeavesNoKey() {
-        let kept = defaults()
+        let kept = MemoryDefaults()
         let some = SiteAccess(mode: .some, hosts: ["example.com", "news.site.org"])
         some.save("abc", in: kept)
         XCTAssertEqual(SiteAccess.of("abc", in: kept), some)
@@ -37,7 +31,7 @@ final class SiteAccessStorageTests: XCTestCase {
     }
 
     func testOddDataReadsSafely() {
-        let kept = defaults()
+        let kept = MemoryDefaults()
         kept.set(["mode": "sometimes", "hosts": [1, "Example.COM", "", "example.com", "bad host"]], forKey: SiteAccess.key("abc"))
         XCTAssertEqual(SiteAccess.of("abc", in: kept), SiteAccess(mode: .all, hosts: ["example.com"]))
         kept.set("click", forKey: SiteAccess.key("abc"))

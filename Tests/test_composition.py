@@ -102,6 +102,13 @@ class CompositionTests(unittest.TestCase):
         self.check_sources(r"\b[A-Z]\w*\.shared\b|\b(?:UserDefaults\.standard|NSPasteboard\.general)\b",
                            lambda p: p.is_relative_to(APP) and p.parts[2] in {"Browser", "Features", "Web", "Profiles"})
 
+    def test_common_fixtures_do_not_create_or_sweep_persistent_preferences(self):
+        # One settings suite per fixture lets a single sync or window test
+        # create hundreds of domains in the user's preferences service.
+        self.check_sources(r"\bUserDefaults\s*\(\s*suiteName:|\bremovePersistentDomain\s*\(|"
+                           r"\bCFPreferences\w+|Library/Preferences",
+                           lambda path: path.is_relative_to("Tests/SearchTestSupport"))
+
     def test_fixtures_never_copy_the_production_graph_or_touch_the_clipboard(self):
         self.check_sources(r"\bLiveApplication\b|\b(?:AppDependencies|WebServices)\s*\.\s*live\b|"
                            r"\bNSPasteboard\.general\b",

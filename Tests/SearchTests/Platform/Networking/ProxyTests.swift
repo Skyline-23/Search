@@ -1,4 +1,5 @@
 import Network
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import ExtensionRelay
@@ -67,11 +68,6 @@ final class ProxyTests: XCTestCase {
         TestWorld.enter()
     }
 
-    private func settings(_ name: String = #function) throws -> (UserDefaults, String) {
-        let suite = "SearchProxyTests.\(name).\(UUID())"
-        return (try XCTUnwrap(UserDefaults(suiteName: suite)), suite)
-    }
-
     func testAPortInTheHostFieldIsRefusedRatherThanLoadingNothing() {
         // It passed every check before, then resolved to nothing at all, so
         // the browser looked broken with a proxy that was never reached.
@@ -122,8 +118,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testEveryStoreItWasPutOnFollowsASavedChange() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults)
 
         let space = WKWebsiteDataStore(forIdentifier: UUID())
@@ -144,8 +139,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testAStoreMadeAfterwardsIsGivenTheProxyToo() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults)
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "")
 
@@ -155,8 +149,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testASavedSettingComesBackButAnInvalidOneIsRefused() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults)
 
         XCTAssertThrowsError(try proxy.save(ProxySettingsValue(mode: .http, host: "", port: ""), password: ""))
@@ -168,8 +161,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testThePasswordIsKeptOnlyWhileAProxyNamesAUser() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let passwords = Passwords()
         let proxy = makeProxy(defaults, passwords: passwords)
 
@@ -190,8 +182,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testAKeychainThatRefusesLeavesTheProxyAsItWas() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let passwords = Passwords()
         passwords.refusesWrites = true
         let proxy = makeProxy(defaults, passwords: passwords)
@@ -217,12 +208,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testTheSameProxySettingsInTwoAppsKeepSeparateCredentialsAndSessions() throws {
-        let (a, domainA) = try settings()
-        let (b, domainB) = try settings()
-        defer {
-            a.removePersistentDomain(forName: domainA)
-            b.removePersistentDomain(forName: domainB)
-        }
+        let a = MemoryDefaults(), b = MemoryDefaults()
         let first = makeProxy(a)
         let second = makeProxy(b)
         let initial = second.sessions.session
@@ -239,8 +225,7 @@ final class ProxyTests: XCTestCase {
     }
 
     func testSearchsOwnRequestsCarryTheProxyAndOneSessionIsReused() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults)
         defer { try? proxy.save(ProxySettingsValue(mode: .system), password: "") }
 
@@ -274,8 +259,7 @@ final class ProxyTests: XCTestCase {
     /// tab's only once it is let in. Search's own requests (updates, the Web
     /// Store, the AI add-on) never take it: they follow Settings alone.
     func testAnExtensionsProxyIsItsProfilesAndNeverSearchsOwn() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults, separate: true)
         let mine = UUID(), theirs = UUID()
         let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
@@ -317,8 +301,7 @@ final class ProxyTests: XCTestCase {
     /// A profile deleted takes its extension's relay with it; another
     /// profile's is left as it was.
     func testADeletedProfilesRelayStops() throws {
-        let (defaults, suite) = try settings()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults, separate: true)
         let gone = UUID(), kept = UUID()
         let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary

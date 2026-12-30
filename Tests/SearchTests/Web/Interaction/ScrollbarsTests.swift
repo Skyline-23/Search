@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -58,7 +59,7 @@ final class ScrollbarsTests: XCTestCase {
     }
 
     func testOffByDefault() {
-        let store = UserDefaults(suiteName: "scrollbars-\(UUID().uuidString)")!
+        let store = MemoryDefaults()
         XCTAssertFalse(store.bool(forKey: "scrollbars.fade"))
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "scrollbars.fade" })
     }

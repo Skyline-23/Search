@@ -1,4 +1,5 @@
 import Foundation
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -60,7 +61,7 @@ final class ExtensionProxyTests: XCTestCase {
     /// A no is kept, so the extension isn't asked at every launch, until
     /// it is removed.
     func testANoIsKeptUntilTheExtensionIsRemoved() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "proxy-declined-\(UUID().uuidString)"))
+        let defaults = MemoryDefaults()
         XCTAssertFalse(BrowserProxy.declined("a", in: defaults))
         BrowserProxy.decline("a", in: defaults)
         BrowserProxy.decline("a", in: defaults)

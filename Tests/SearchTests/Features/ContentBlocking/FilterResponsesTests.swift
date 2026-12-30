@@ -1,5 +1,6 @@
 import Combine
 import ContentRules
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -75,9 +76,7 @@ final class FilterResponsesTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let suite = "responses-\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { settings.removePersistentDomain(forName: suite) }
+        let settings = MemoryDefaults()
         let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
         let shield = Shield(store: store, settings: settings)
         let filters = CustomFilters(settings: settings, cache: directory, store: store, shield: shield, downloads: OfflineFilters())

@@ -1,4 +1,5 @@
 import AppKit
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -13,19 +14,11 @@ final class ApplePasswordsOfferTests: XCTestCase {
         super.setUp()
     }
 
-    private var suite = ""
-    private var store: UserDefaults!
+    private let store: UserDefaults = MemoryDefaults()
 
     override func setUp() async throws {
         try await super.setUp()
         _ = NSApplication.shared
-        suite = "bld-ai-offer-store-\(UUID().uuidString)"
-        store = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        store.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private let page = URL(string: "https://accounts.example.com/login")!

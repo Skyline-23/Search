@@ -1,5 +1,6 @@
 import Combine
 import CryptoKit
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -19,9 +20,7 @@ final class CustomFiltersTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let suite = "shield-custom-\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { settings.removePersistentDomain(forName: suite) }
+        let settings = MemoryDefaults()
         let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
         let shield = Shield(store: store, settings: settings)
         let cache = directory.appendingPathComponent("filters")
@@ -68,9 +67,7 @@ final class CustomFiltersTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let suite = "shield-custom-\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { settings.removePersistentDomain(forName: suite) }
+        let settings = MemoryDefaults()
         let urls = ["https://example.invalid/one.js", "https://example.invalid/two.js"]
         settings.set(true, forKey: "shield.custom")
         settings.set(urls, forKey: "shield.lists")
@@ -110,9 +107,7 @@ final class CustomFiltersTests: XCTestCase {
         let cache = directory.appendingPathComponent("filters")
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let suite = "shield-manifest-\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { settings.removePersistentDomain(forName: suite) }
+        let settings = MemoryDefaults()
         let url = "https://example.invalid/filters.txt"
         settings.set(true, forKey: "shield.custom")
         settings.set([url], forKey: "shield.lists")

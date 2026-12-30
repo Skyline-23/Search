@@ -1,25 +1,11 @@
+import TransientPreferences
 import XCTest
 @testable import Search
 
 /// Small windows for links are on for a new install and stay off for one
-/// from before (Preferences.settleLittleLinks), each in a settings suite of
-/// its own, removed afterwards.
+/// from before (Preferences.settleLittleLinks), each with its own settings in memory.
 final class LittleLinksDefaultTests: XCTestCase {
-    private var suite = ""
-    private var store: UserDefaults!
-
-    override func setUp() {
-        super.setUp()
-        suite = "com.officecommun.search.test.little-default-\(getpid())-\(UUID().uuidString)"
-        store = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        store.removePersistentDomain(forName: suite)
-        store = nil
-        super.tearDown()
-    }
-
+    private var store: UserDefaults = MemoryDefaults()
     private var little: Bool? { store.object(forKey: Preferences.littleKey) as? Bool }
 
     func testANewInstallGetsSmallWindows() {
@@ -29,7 +15,7 @@ final class LittleLinksDefaultTests: XCTestCase {
 
     func testAnInstallFromBeforeKeepsThemOff() {
         for key in ["welcomed", "glyph", "passkeys.for", "passkeys.entitled"] {
-            store.removePersistentDomain(forName: suite)
+            store = MemoryDefaults()
             store.set(key == "glyph" ? "letters" as Any : true as Any, forKey: key)
             Preferences.settleLittleLinks(in: store)
             XCTAssertEqual(little, false, "an install with \(key) written")
@@ -42,7 +28,7 @@ final class LittleLinksDefaultTests: XCTestCase {
         Preferences.settleLittleLinks(in: store)
         XCTAssertEqual(little, true)
 
-        store.removePersistentDomain(forName: suite)
+        store = MemoryDefaults()
         store.set(false, forKey: Preferences.littleKey)
         Preferences.settleLittleLinks(in: store)
         XCTAssertEqual(little, false)

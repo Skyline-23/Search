@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -79,7 +80,7 @@ final class ToolbarTests: WindowTestCase {
     }
 
     func testSidebarByDefaultAndListed() {
-        let store = UserDefaults(suiteName: "toolbar-\(UUID().uuidString)")!
+        let store = MemoryDefaults()
         XCTAssertNil(store.string(forKey: "address.place").flatMap(AddressPlace.init))
         XCTAssertEqual(AddressPlace(rawValue: "page"), .page)
         XCTAssertNil(AddressPlace(rawValue: "nonsense"), "an unknown value falls back to the column")

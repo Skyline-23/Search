@@ -1,5 +1,6 @@
 import Combine
 import ContentRules
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -153,9 +154,7 @@ final class ShieldTests: XCTestCase {
     }
 
     func testAllowlistNormalizationAndParentMatching() throws {
-        let suite = "shield-allowlist-\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { settings.removePersistentDomain(forName: suite) }
+        let settings = MemoryDefaults()
         let shield = Shield(store: nil, settings: settings)
 
         let site = try XCTUnwrap(Shield.normalizedHost("  HTTPS://WWW.Example.COM.:8443/a?b=1  "))
@@ -184,9 +183,7 @@ final class ShieldTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let suite = "shield-allowlist-\(UUID())"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { settings.removePersistentDomain(forName: suite) }
+        let settings = MemoryDefaults()
         let store = try XCTUnwrap(WKContentRuleListStore(url: folder))
         let shield = Shield(store: store, settings: settings)
         let config = WKWebViewConfiguration()

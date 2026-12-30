@@ -1,3 +1,4 @@
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -89,9 +90,7 @@ final class LocalServersTests: XCTestCase {
     }
 
     func testOffUntilTurnedOnAndOnlyInDeveloperMode() throws {
-        let suite = "localservers.tests.\(UUID().uuidString)"
-        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { store.removePersistentDomain(forName: suite) }
+        let store = MemoryDefaults()
         let prefs = isolatedPreferences(store: store)
         prefs.developerLocal = true
         let mode = DevMode(preferences: prefs)

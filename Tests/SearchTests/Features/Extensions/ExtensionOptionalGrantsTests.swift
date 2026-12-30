@@ -1,3 +1,4 @@
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -25,13 +26,6 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
         return (folder, try await WKWebExtension(resourceBaseURL: folder))
     }
 
-    private func defaults() -> UserDefaults {
-        let name = "optional-grants-\(UUID())"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return defaults
-    }
-
     private func context(_ ext: WKWebExtension) -> WKWebExtensionContext {
         let context = WKWebExtensionContext(for: ext)
         context.uniqueIdentifier = "optionalgrantsfixture"
@@ -43,7 +37,7 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
     func testOnlyOptionalGrantsAreKeptAndComeBack() async throws {
         let (folder, ext) = try await fixture()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = defaults()
+        let store = MemoryDefaults()
         let running = context(ext)
         ExtensionOptionalGrants.changed(running, permissions: ["scripting", "storage", "tabs"],
                                         patterns: [try pattern("https://*/*"), try pattern("*://app.example.com/*"), try pattern("file:///*")],
@@ -62,7 +56,7 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
     func testANarrowerRunsOnKeepsSitesOut() async throws {
         let (folder, ext) = try await fixture()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = defaults()
+        let store = MemoryDefaults()
         ExtensionOptionalGrants.changed(context(ext), permissions: ["scripting"], patterns: [try pattern("https://*/*")], granted: true, in: store)
         let next = context(ext)
         ExtensionOptionalGrants.restore(next, access: SiteAccess(mode: .some, hosts: ["example.org"]), in: store)
@@ -73,7 +67,7 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
     func testGivenBackIsStruckOff() async throws {
         let (folder, ext) = try await fixture()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = defaults()
+        let store = MemoryDefaults()
         let running = context(ext)
         ExtensionOptionalGrants.changed(running, permissions: ["scripting", "cookies"], patterns: [try pattern("https://*/*"), try pattern("http://*/*")], granted: true, in: store)
         ExtensionOptionalGrants.changed(running, permissions: ["cookies"], patterns: [try pattern("http://*/*")], granted: false, in: store)
@@ -87,7 +81,7 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
     func testAPermissionTheManifestNoLongerNamesIsNotGranted() async throws {
         let (folder, ext) = try await fixture()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = defaults()
+        let store = MemoryDefaults()
         ExtensionOptionalGrants.changed(context(ext), permissions: ["scripting"], patterns: [], granted: true, in: store)
         let (newer, updated) = try await fixture(optional: ["cookies"])
         defer { try? FileManager.default.removeItem(at: newer) }
@@ -101,7 +95,7 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
     func testNarrowingRunsOnForgetsSitesEvenWhenNotLoaded() async throws {
         let (folder, ext) = try await fixture()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = defaults()
+        let store = MemoryDefaults()
         let running = context(ext)
         ExtensionOptionalGrants.changed(running, permissions: ["scripting"], patterns: [try pattern("https://*/*")], granted: true, in: store)
         ExtensionOptionalGrants.forgetSites(running.uniqueIdentifier, in: store)

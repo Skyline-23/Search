@@ -1,4 +1,5 @@
 import Combine
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -54,9 +55,7 @@ final class ScreenshotsTests: XCTestCase {
 
     func testLocation() throws {
         let home = URL(fileURLWithPath: "/Users/nobody-here", isDirectory: true)
-        let suite = "screenshots.tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         XCTAssertEqual(ScreenshotDestination.location(defaults, home: home).path, "/Users/nobody-here/Desktop")
         // Moved to a folder that is there.
         let there = FileManager.default.temporaryDirectory.appendingPathComponent("shots-\(UUID().uuidString)")

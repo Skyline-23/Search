@@ -1,3 +1,4 @@
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -48,9 +49,7 @@ final class PageConfigurationTests: XCTestCase {
 
     func testConfigurationReadsItsDestinationAndPlaybackPolicyOnDemand() throws {
         _ = NSApplication.shared
-        let suite = "page-configuration-" + UUID().uuidString
-        let setup = try Setup(store: XCTUnwrap(UserDefaults(suiteName: suite)))
-        defer { setup.store.removePersistentDomain(forName: suite) }
+        let setup = Setup(store: MemoryDefaults())
         let connections = TestPageConnections()
         let make = PageConfiguration(directory: setup, prefs: setup, connections: connections,
                                      processes: setup, extensions: setup)

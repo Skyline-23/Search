@@ -1,6 +1,7 @@
 import XCTest
 import WebKit
 import SitePermissions
+import TransientPreferences
 @testable import Search
 
 /// navigator.permissions.query from an extension's own page hears what was
@@ -8,10 +9,8 @@ import SitePermissions
 @MainActor
 final class ExtensionPermissionQueryTests: XCTestCase {
     func testAnExtensionHearsWhatWasAnsweredForIt() throws {
-        let name = "ExtensionPermissionQueryTests.\(UUID().uuidString)"
-        let settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        let settings = MemoryDefaults()
         let choices = CaptureChoices(settings: settings)
-        defer { settings.removePersistentDomain(forName: name) }
         let id = "jkmiddddcigicjdkjnpbjmjbojfjibmk"
         func asked(_ permission: String, scheme: String = "chrome-extension", host: String = id, persistent: Bool = true) -> WKPermissionDecision {
             Browser.extensionPermission(permission, scheme: scheme, host: host, persistent: persistent, choices: choices)

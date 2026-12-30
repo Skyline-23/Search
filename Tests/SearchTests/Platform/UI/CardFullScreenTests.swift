@@ -1,4 +1,5 @@
 import AppKit
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -75,7 +76,7 @@ final class CardFullScreenTests: WindowTestCase {
     }
 
     func testOffByDefault() {
-        let store = UserDefaults(suiteName: "card-fullscreen-\(UUID().uuidString)")!
+        let store = MemoryDefaults()
         XCTAssertFalse(store.bool(forKey: "layout.cardsFullScreen"))
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "layout.cardsFullScreen" })
     }

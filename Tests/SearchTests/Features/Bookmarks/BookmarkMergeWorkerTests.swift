@@ -1,4 +1,5 @@
 import BookmarkFormat
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -28,16 +29,10 @@ final class BookmarkMergeWorkerTests: XCTestCase {
         }
     }
 
-    private func domain() throws -> UserDefaults {
-        let name = "marks-\(UUID())"
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
-        return try XCTUnwrap(UserDefaults(suiteName: name))
-    }
-
     func testSourceChangedDuringReadIsRevalidatedBeforeWithdrawal() async throws {
         let a = Bookmark.site("One", URL(string: "https://first.example/")!)
         let b = Bookmark.site("Two", URL(string: "https://second.example/")!)
-        let records = ImportRecords(store: try domain())
+        let records = ImportRecords(store: MemoryDefaults())
         let name = "Source"
         records.note(name, bookmarks: [a.id], bookmarks: 1)
         let worker = DuringMerge {
@@ -72,7 +67,7 @@ final class BookmarkMergeWorkerTests: XCTestCase {
     }
 
     func testTopLevelAndSourceRecordsUseTheSuppliedDomain() async throws {
-        let a = try domain(), b = try domain()
+        let a = MemoryDefaults(), b = MemoryDefaults()
         let left = isolatedLibrary(settings: a).bookmarks()
         let right = isolatedLibrary(settings: b).bookmarks()
         defer { left.retire(); right.retire() }

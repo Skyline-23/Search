@@ -1,6 +1,7 @@
 import Combine
 import AppKit
 import XCTest
+import TransientPreferences
 @testable import Search
 
 @MainActor
@@ -551,9 +552,7 @@ final class WindowScopeTests: XCTestCase {
     }
 
     func testFreshLaunchUsesInjectedFilesBeforeConstructingWindows() throws {
-        let suite = "fresh-\(UUID())"
-        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { store.removePersistentDomain(forName: suite) }
+        let store = MemoryDefaults()
         store.set(true, forKey: "tabs.mirror")
         let space = Space(id: UUID(), name: "Fresh", colour: 1, profile: Profile.personalID)
         let twin = UUID()

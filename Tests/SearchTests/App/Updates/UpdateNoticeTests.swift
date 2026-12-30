@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -107,7 +108,7 @@ final class UpdateNoticeTests: WindowTestCase {
         let item = try XCTUnwrap(SettingsIndex.items.first { $0.id == "updates.notice" })
         XCTAssertEqual(item.keys, [UpdateNotice.key])
         XCTAssertEqual(item.page, .about)
-        let fresh = UserDefaults(suiteName: "update-notice-\(getpid())")!
+        let fresh = MemoryDefaults()
         XCTAssertNil(fresh.object(forKey: UpdateNotice.key))
         XCTAssertTrue(fresh.object(forKey: UpdateNotice.key) as? Bool ?? true, "on unless switched off")
     }

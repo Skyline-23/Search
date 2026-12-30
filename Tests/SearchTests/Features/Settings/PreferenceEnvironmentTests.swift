@@ -1,4 +1,5 @@
 import Combine
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -7,13 +8,6 @@ final class PreferenceEnvironmentTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    private func domain() throws -> UserDefaults {
-        let name = "settings-\(UUID())"
-        let store = try XCTUnwrap(UserDefaults(suiteName: name))
-        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
-        return store
     }
 
     func testStandaloneSettingsCannotRemoveAnotherFixturesTheme() async throws {
@@ -37,7 +31,7 @@ final class PreferenceEnvironmentTests: XCTestCase {
         XCTAssertTrue(first.substitutions.isOn(.dashes, in: nil))
         XCTAssertFalse(second.substitutions.isOn(.dashes, in: nil))
 
-        let a = try domain(), b = try domain()
+        let a = MemoryDefaults(), b = MemoryDefaults()
         for defaults in [a, b] {
             defaults.set(false, forKey: Substitution.quotes.key)
             defaults.set(false, forKey: MacTextPreferences.autocorrectKey)
@@ -115,7 +109,7 @@ final class PreferenceEnvironmentTests: XCTestCase {
     }
 
     func testReadingAndChangingSettingsUsesOneApplicationDomain() throws {
-        let first = try domain(), second = try domain()
+        let first = MemoryDefaults(), second = MemoryDefaults()
         first.set(PageLimit.half.rawValue, forKey: PageLimit.key)
         first.set(SleepPace.sooner.rawValue, forKey: SleepPace.key)
         first.set(false, forKey: "privacy.gpc")
@@ -141,7 +135,7 @@ final class PreferenceEnvironmentTests: XCTestCase {
     }
 
     func testAnUnapprovedFileCannotEnableAutomationOrCreateAMark() throws {
-        let store = try domain()
+        let store = MemoryDefaults()
         let keys = ["agents", "bench", "scripting.setURL"]
         for key in keys { store.set(true, forKey: key) }
         var env = PreferenceEnvironment.isolated
@@ -166,7 +160,7 @@ final class PreferenceEnvironmentTests: XCTestCase {
     }
 
     func testOnlyTheApprovedServiceStartsAndChangingItForgetsTrust() throws {
-        let store = try domain()
+        let store = MemoryDefaults()
         store.set(true, forKey: "agents")
         store.set(true, forKey: "bench")
         var env = PreferenceEnvironment.isolated

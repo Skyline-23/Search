@@ -1,4 +1,5 @@
 import AppKit
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -13,19 +14,11 @@ final class AccountListKeysTests: WindowTestCase {
         super.setUp()
     }
 
-    private var suite = ""
-    private var store: UserDefaults!
+    private let store: UserDefaults = MemoryDefaults()
 
     override func setUp() async throws {
         try await super.setUp()
         _ = NSApplication.shared
-        suite = "bld-account-keys-store-\(getpid())"
-        store = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        store.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func browser() -> Browser {

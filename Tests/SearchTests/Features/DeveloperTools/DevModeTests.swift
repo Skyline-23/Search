@@ -1,3 +1,4 @@
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -12,9 +13,7 @@ final class DevModeTests: WindowTestCase {
     }
 
     private func mode(local: Bool = true) -> (DevMode, UserDefaults) {
-        let suite = "devmode.tests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: suite)!
-        addTeardownBlock { store.removePersistentDomain(forName: suite) }
+        let store = MemoryDefaults()
         let preferences = isolatedPreferences(store: store)
         preferences.developerLocal = local
         let mode = DevMode(preferences: preferences)

@@ -1,3 +1,4 @@
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -52,9 +53,7 @@ final class DownloadFlightTests: XCTestCase {
     }
 
     func testItsOffUnlessTurnedOn() {
-        let suite = "DownloadFlightTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: suite)!
-        defer { store.removePersistentDomain(forName: suite) }
+        let store = MemoryDefaults()
         XCTAssertFalse(store.bool(forKey: "motion.downloads"))
     }
 }

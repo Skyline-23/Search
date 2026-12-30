@@ -1,4 +1,5 @@
 import Combine
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -7,19 +8,7 @@ import XCTest
 /// place's press says where it was made. No window, no network.
 @MainActor
 final class IPhoneAskTests: XCTestCase {
-    private var store: UserDefaults!
-    private let suite = "com.officecommun.search.iphoneask-tests-\(UUID().uuidString)"
-
-    override func setUp() async throws {
-        try await super.setUp()
-        store = UserDefaults(suiteName: suite)
-        store.removePersistentDomain(forName: suite)
-    }
-
-    override func tearDown() async throws {
-        store.removePersistentDomain(forName: suite)
-        try await super.tearDown()
-    }
+    private var store: UserDefaults = MemoryDefaults()
 
     func testOpenUntilJoinedOrDismissed() {
         XCTAssertTrue(IPhoneAsk.open(store))
@@ -28,7 +17,11 @@ final class IPhoneAskTests: XCTestCase {
         XCTAssertFalse(IPhoneAsk.onNewTab(store))
     }
 
-    func testWatchesOnlyFollowTheirOwnEnrollment() async {
+    func testWatchesOnlyFollowTheirOwnEnrollment() async throws {
+        // This case needs the actual Foundation change notification.
+        let suite = "com.officecommun.search.iphoneask-tests-\(UUID().uuidString)"
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
         let other = isolatedSettings()
         let first = IPhoneAskWatch(store: store, notifications: .default)
         let second = IPhoneAskWatch(store: other, notifications: .default)
@@ -52,7 +45,7 @@ final class IPhoneAskTests: XCTestCase {
         XCTAssertTrue(IPhoneAsk.open(store), "the Mac news list alone: still offered")
         OptIn.remember(.news(iPhoneBeta: true), in: store)
         XCTAssertFalse(IPhoneAsk.open(store), "the card with the iPhone box ticked")
-        store.removePersistentDomain(forName: suite)
+        store = MemoryDefaults()
         OptIn.remember(.iPhoneBeta, in: store)
         XCTAssertFalse(IPhoneAsk.open(store), "asked for the beta from any place")
     }

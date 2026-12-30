@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import TransientPreferences
 @testable import Search
 
 /// The calm card after an update and Settings › What's New: each release's
@@ -126,9 +127,7 @@ final class WhatsNewTests: XCTestCase {
     /// Settings; on unless turned off, and then not shown even for a new
     /// version, while Settings › What's New keeps its dot.
     func testNoteAfterUpdatesCanBeTurnedOff() throws {
-        let suite = "whatsnew-note-\(UUID().uuidString)"
-        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { store.removePersistentDomain(forName: suite) }
+        let store = MemoryDefaults()
         let prefs = isolatedPreferences(store: store)
         let release = WhatsNew.Release(version: "9.9.9")
         // Default: on, with nothing stored.
