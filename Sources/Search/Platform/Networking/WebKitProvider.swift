@@ -27,7 +27,7 @@ final class WebKitProvider<Owner: AnyObject> {
         objc_setAssociatedObject(pool, info, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
-    deinit { storage.deallocate() }
+    isolated deinit { storage.deallocate() }
 
     nonisolated static func client(_ info: UnsafeRawPointer?) -> WebKitProvider? {
         guard let info else { return nil }

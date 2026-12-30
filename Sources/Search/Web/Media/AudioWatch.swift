@@ -6,8 +6,9 @@ import WebKit
 /// WebKit knows, but only says so through a name that isn't part of the public
 /// framework — so it is asked whether it answers to that name at all before
 /// anyone listens, and the tab simply goes without the indicator if it doesn't.
+@MainActor
 final class AudioWatch: NSObject {
-    private static let key = "_isPlayingAudio"
+    nonisolated private static let key = "_isPlayingAudio"
 
     private weak var web: WKWebView?
     private let events = PassthroughSubject<Bool, Never>()
@@ -20,9 +21,9 @@ final class AudioWatch: NSObject {
         web.addObserver(self, forKeyPath: AudioWatch.key, options: [.new], context: nil)
     }
 
-    deinit { web?.removeObserver(self, forKeyPath: AudioWatch.key) }
+    isolated deinit { web?.removeObserver(self, forKeyPath: AudioWatch.key) }
 
-    override func observeValue(
+    nonisolated override func observeValue(
         forKeyPath path: String?,
         of object: Any?,
         change: [NSKeyValueChangeKey: Any]?,

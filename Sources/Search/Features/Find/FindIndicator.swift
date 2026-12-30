@@ -9,7 +9,7 @@ final class FindIndicator {
     private var input: Any?
     private weak var bubble: Bubble?
 
-    deinit {
+    isolated deinit {
         presentation?.cancel()
         if let input { NSEvent.removeMonitor(input) }
     }

@@ -39,18 +39,13 @@ final class HotKey: LauncherShortcut {
     private let events = Events()
     var pressed: AnyPublisher<Void, Never> { events.presses.eraseToAnyPublisher() }
 
-    deinit {
+    isolated deinit {
         guard let handler else { return }
-        let cleanup = { @MainActor [registered, events] in
-            events.active = nil
-            if let registered { UnregisterEventHotKey(registered) }
-            RemoveEventHandler(handler)
-        }
-        if Thread.isMainThread { MainActor.assumeIsolated { cleanup() } }
-        else { DispatchQueue.main.async { cleanup() } }
+        events.active = nil
+        if let registered { UnregisterEventHotKey(registered) }
+        RemoveEventHandler(handler)
     }
 
-    /// Carbon's modifier flags for a key Settings recorded.
     nonisolated static func modifiers(of combo: KeyCombo) -> UInt32 {
         var flags: UInt32 = 0
         if combo.command { flags |= UInt32(cmdKey) }

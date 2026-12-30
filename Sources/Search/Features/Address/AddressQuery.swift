@@ -19,10 +19,7 @@ final class AddressQuery {
 
     private var pending: Pending?
 
-    deinit {
-        pending?.task.cancel()
-        pending?.answers.send(completion: .finished)
-    }
+    isolated deinit { cancel() }
 
     func cancel() {
         guard let previous = pending else { return }

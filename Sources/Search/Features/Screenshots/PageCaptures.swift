@@ -27,7 +27,7 @@ final class CaptureProbe {
 
     init(folder: URL) { self.folder = folder }
 
-    deinit { board.releaseGlobally() }
+    isolated deinit { board.releaseGlobally() }
 }
 
 @MainActor

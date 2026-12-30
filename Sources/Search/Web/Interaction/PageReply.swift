@@ -22,7 +22,7 @@ final class PageReply<Value> {
         channel.send(completion: .finished)
     }
 
-    deinit {
+    isolated deinit {
         if pending {
             channel.send(dismissed)
             channel.send(completion: .finished)

@@ -19,11 +19,9 @@ final class SlotFittingProbe {
         typealias Fit = @convention(c) (AnyObject, Selector, NSSize, Swift.Float, Swift.Float) -> NSSize
         let original = unsafeBitCast(method_getImplementation(method), to: Fit.self)
         let block: @convention(block) (AnyObject, NSSize, Swift.Float, Swift.Float) -> NSSize = { view, size, wide, tall in
-            if Thread.isMainThread {
+            if Thread.isMainThread, let view = view as? NSView {
                 MainActor.assumeIsolated {
-                    if let view = view as? NSView {
-                        for case let slot as WindowSlot in view.subviews { slot.fittingProbe?.count += 1 }
-                    }
+                    for case let slot as WindowSlot in view.subviews { slot.fittingProbe?.count += 1 }
                 }
             }
             return original(view, pick, size, wide, tall)

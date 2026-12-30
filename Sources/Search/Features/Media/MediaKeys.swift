@@ -76,7 +76,7 @@ final class MediaKeysKeeper {
         }.store(in: &observations)
     }
 
-    deinit { grace?.invalidate() }
+    isolated deinit { grace?.invalidate() }
 
     private func cancelGrace() {
         grace?.invalidate()

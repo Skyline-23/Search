@@ -336,7 +336,7 @@ final class PaneStage: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    deinit {
+    isolated deinit {
         if let monitor { NSEvent.removeMonitor(monitor) }
     }
 
@@ -1323,7 +1323,7 @@ extension PaneStage {
             }
         }
         let ticket = generation
-        let done = { [weak self] in
+        let done: @MainActor @Sendable () -> Void = { [weak self] in
             for (view, _) in moving { view.removeFromSuperview() }
             cover?.removeFromSuperview()
             guard let self else { return }
