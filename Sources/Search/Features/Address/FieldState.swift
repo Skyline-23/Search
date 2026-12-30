@@ -5,6 +5,13 @@ import Combine
 /// the field and its list watch it, and nothing else has to.
 @MainActor
 final class FieldState: ObservableObject {
+    /// The address field hands the keyboard to the first or last home tile
+    /// in this window. A later new tab must not replay an earlier request.
+    enum TileEdge { case first, last }
+    private let tileRequests = PassthroughSubject<TileEdge, Never>()
+    var tileFocus: AnyPublisher<TileEdge, Never> { tileRequests.eraseToAnyPublisher() }
+    func focusTile(_ edge: TileEdge) { tileRequests.send(edge) }
+
     @Published var typed = ""
     @Published var offers: [Suggestion] = []
     @Published var ending: String?

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import Search
@@ -11,6 +12,24 @@ final class HomeTilesTests: WindowTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testAddressFieldHandsOffOnlyToTilesInItsOwnWindow() {
+        let first = testWindows.makeWindow(record: WindowRecord())
+        let second = testWindows.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); second.closeAll() }
+        first.typing.focusTile(.last)
+        var a: [FieldState.TileEdge] = []
+        var b: [FieldState.TileEdge] = []
+        let one = first.typing.tileFocus.sink { a.append($0) }
+        let two = second.typing.tileFocus.sink { b.append($0) }
+        first.typing.focusTile(.first)
+        second.typing.focusTile(.last)
+        one.cancel()
+        first.typing.focusTile(.last)
+        two.cancel()
+        XCTAssertEqual(a, [.first])
+        XCTAssertEqual(b, [.last])
     }
 
     private func refused(_ typed: String, file: StaticString = #filePath, line: UInt = #line) -> TileAddress.Problem? {

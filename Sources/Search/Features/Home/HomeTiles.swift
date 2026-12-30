@@ -278,12 +278,6 @@ struct HomeTiles: View {
     static let labelWidth: CGFloat = 140
     static let fontSize: CGFloat = 12
 
-    /// Asked through the field: Tab or ↓ from an empty field (or off the
-    /// bottom of recent places) goes to the first tile; ⇧Tab or ↑ goes to
-    /// the last tile (Omnibox).
-    static let focusFirst = Notification.Name("SearchHomeTilesFocusFirst")
-    static let focusLast = Notification.Name("SearchHomeTilesFocusLast")
-
     let browser: Browser
     @ObservedObject private var typing: FieldState
     @ObservedObject private var prefs: Preferences
@@ -415,15 +409,16 @@ struct HomeTiles: View {
     private func tiles(width: CGFloat) -> some View {
         content(width: width)
             .frame(width: width)
-            .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusFirst)) { note in
-                guard (note.object as? Browser) === browser, editing == nil else { return }
-                focus = browser.bookmarks.tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusLast)) { note in
-                guard (note.object as? Browser) === browser, editing == nil else { return }
+            .onReceive(typing.tileFocus) { edge in
+                guard editing == nil else { return }
                 let tiles = browser.bookmarks.tiles
-                if browser.tilesEditable, tiles.count < HomeTiles.most { focus = .add }
-                else { focus = tiles.last.map { .tile($0.id) } }
+                switch edge {
+                case .first:
+                    focus = tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
+                case .last:
+                    if browser.tilesEditable, tiles.count < HomeTiles.most { focus = .add }
+                    else { focus = tiles.last.map { .tile($0.id) } }
+                }
             }
             .onAppear { if let editorForTest { begin(editorForTest) } }
             .onChange(of: focus) { _, now in browser.tilesHaveFocus = now != nil || editing != nil }

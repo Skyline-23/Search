@@ -1077,7 +1077,7 @@ struct AddressField: NSViewRepresentable {
                    browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
                     browser.picked = nil
                     (control as? Field)?.handedOff = true
-                    NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
+                    browser.typing.focusTile(.first)
                 } else {
                     browser.walk(1)
                 }
@@ -1087,7 +1087,7 @@ struct AddressField: NSViewRepresentable {
                    defaultOrNoPick {
                     browser.picked = nil
                     (control as? Field)?.handedOff = true
-                    NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
+                    browser.typing.focusTile(.last)
                 } else {
                     browser.walk(-1)
                 }
@@ -1096,13 +1096,13 @@ struct AddressField: NSViewRepresentable {
                 && defaultOrNoPick && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
                 browser.picked = nil
                 (control as? Field)?.handedOff = true
-                NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
+                browser.typing.focusTile(.first)
                 return true
             case #selector(NSResponder.moveLeft(_:)) where textView.string.isEmpty && browser.typed.isEmpty
                 && defaultOrNoPick && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
                 browser.picked = nil
                 (control as? Field)?.handedOff = true
-                NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
+                browser.typing.focusTile(.last)
                 return true
             case #selector(NSResponder.insertTab(_:)) where browser.typed.isEmpty && HomeTiles.showing(browser)
                 && HomeTiles.count(browser) > 0:
@@ -1110,13 +1110,13 @@ struct AddressField: NSViewRepresentable {
                 // places): to its first site tile (HomeTiles.swift).
                 browser.picked = nil
                 (control as? Field)?.handedOff = true
-                NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
+                browser.typing.focusTile(.first)
                 return true
             case #selector(NSResponder.insertBacktab(_:)) where browser.typed.isEmpty && HomeTiles.showing(browser)
                 && HomeTiles.count(browser) > 0:
                 browser.picked = nil
                 (control as? Field)?.handedOff = true
-                NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
+                browser.typing.focusTile(.last)
                 return true
             case #selector(NSResponder.deleteWordBackward(_:)),
                  #selector(NSResponder.deleteToBeginningOfLine(_:)):
