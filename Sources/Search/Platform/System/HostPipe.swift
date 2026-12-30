@@ -14,20 +14,34 @@ final class NativeHosts: Sendable {
         init(_ pipe: HostPipe) { self.pipe = pipe }
     }
 
-    private let running = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: Entry]())
+    private struct Registry: Sendable {
+        var closing = false
+        var running: [ObjectIdentifier: Entry] = [:]
+    }
 
-    fileprivate func add(_ pipe: HostPipe) {
-        running.withLock { $0[ObjectIdentifier(pipe)] = Entry(pipe) }
+    private let registry = OSAllocatedUnfairLock(initialState: Registry())
+
+    fileprivate var closing: Bool { registry.withLock { $0.closing } }
+
+    /// A launch may have been in progress while the app drained its hosts.
+    /// In that case the launching thread owns shutdown of that last process.
+    fileprivate func add(_ pipe: HostPipe) -> Bool {
+        registry.withLock {
+            guard !$0.closing else { return false }
+            $0.running[ObjectIdentifier(pipe)] = Entry(pipe)
+            return true
+        }
     }
 
     fileprivate func remove(_ pipe: HostPipe) {
-        running.withLock { $0[ObjectIdentifier(pipe)] = nil }
+        registry.withLock { $0.running[ObjectIdentifier(pipe)] = nil }
     }
 
     func stopAll(within grace: TimeInterval = 0.3) {
-        let pipes = running.withLock { running in
-            defer { running.removeAll() }
-            return running.values.compactMap(\.pipe)
+        let pipes = registry.withLock { registry in
+            registry.closing = true
+            defer { registry.running.removeAll() }
+            return registry.running.values.compactMap(\.pipe)
         }
         HostPipe.stop(pipes, within: grace)
     }
@@ -85,6 +99,8 @@ final class HostPipe: Sendable {
         var buffer = Data()
         var waiters: [(id: Int, continuation: Reply)] = []
         var nextWaiter = 0
+        enum Launch: Sendable { case ready, starting, done }
+        var launch = Launch.ready
         var stopped = false
         var outputClosed = false
         var finished = false
@@ -169,6 +185,18 @@ final class HostPipe: Sendable {
         guard input.made, output.made else {
             throw Refused(why: "Native host could not start: Search has no file descriptors left.")
         }
+        guard !hosts.closing, state.withLock({ state in
+            guard state.launch == .ready, !state.stopped else { return false }
+            state.launch = .starting
+            return true
+        }) else { throw Self.exited }
+        defer {
+            let stopped = state.withLock { state in
+                state.launch = .done
+                return state.stopped
+            }
+            if stopped { stop() }
+        }
         // Read with a source of our own rather than a FileHandle's
         // readabilityHandler: cancelling it closes our end once no read is
         // under way, so the descriptor goes with the host, never later.
@@ -243,7 +271,12 @@ final class HostPipe: Sendable {
             $0.ours = known
             if let started { $0.began = started }
         }
-        hosts.add(self)
+        guard hosts.add(self) else {
+            Self.stop([self], within: 0)
+            finish()
+            throw Self.exited
+        }
+        if state.withLock({ $0.stopped }) { throw Self.exited }
     }
 
     private func closeChildEnds() {
@@ -421,7 +454,13 @@ final class HostPipe: Sendable {
     }
 
     func stop() {
-        state.withLock { $0.stopped = true }
+        // Never touch the child's handles while Process is copying them.
+        // If it is starting, the launcher will complete this stop instead.
+        let starting = state.withLock { state in
+            state.stopped = true
+            return state.launch == .starting
+        }
+        guard !starting else { return }
         // Nothing more is heard (see take); the reader itself goes in end,
         // once what holds the host's ends has been looked for.
         // Ended too when the host itself has already exited: what it left

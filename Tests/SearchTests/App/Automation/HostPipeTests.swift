@@ -569,6 +569,29 @@ final class HostPipeTests: XCTestCase {
 
     // (j) idea 1549: Search quitting stops every host at once, one that
     // ignores SIGTERM and its input's end included, and what a host left.
+    func testStoppedPipeAndClosedApplicationRejectALateLaunch() throws {
+        let (script, pidFile) = try host("time.sleep(60)")
+        let stopped = pipe(script, exits: Counter())
+        stopped.stop()
+        XCTAssertThrowsError(try stopped.start())
+        let waiting = pipe(script, exits: Counter())
+        hosts.stopAll()
+        XCTAssertThrowsError(try waiting.start())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pidFile.path))
+    }
+
+    func testRepeatedStartCannotReplaceTheRunningChild() throws {
+        let (script, pidFile) = try host("time.sleep(60)")
+        let running = pipe(script, exits: Counter())
+        try running.start()
+        defer { running.stop() }
+        XCTAssertTrue(settle { self.alive(pidFile) })
+        let first = try XCTUnwrap(pid(pidFile))
+        XCTAssertThrowsError(try running.start())
+        XCTAssertEqual(pid(pidFile), first)
+        XCTAssertTrue(alive(pidFile))
+    }
+
     func testStoppingOneApplicationLeavesTheOtherHostRunning() throws {
         let (one, firstPID) = try host("while read() is not None: pass")
         let (two, otherPID) = try host("while read() is not None: pass")
