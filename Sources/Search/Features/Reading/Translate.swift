@@ -86,7 +86,7 @@ final class PageTranslator {
     private var frames: [WKFrameInfo] = []
     /// One per source language; nil where a language can't be done.
     private var sessions: [String: (any TextTranslating)?] = [:]
-    private var leases: [AnyObject] = []
+    private var leases: [TranslationLease] = []
     private let worker = TranslationWorker()
     /// What the last run measured, for the bench.
     private(set) var report: [String: Any] = [:]
@@ -128,7 +128,7 @@ final class PageTranslator {
         task?.cancel()
         jobs?.finish()
         jobs = nil
-        for lease in leases { (lease as? Closable)?.close() }
+        for lease in leases { lease.close() }
         leases = []
         if let tab, tab.translator === self {
             tab.translator = nil
@@ -159,6 +159,10 @@ final class PageTranslator {
 
     // MARK: - the run
 
+    private func documentLanguage(in web: WKWebView) async -> String? {
+        try? await web.callAsyncJavaScript("return document.documentElement.lang || ''", contentWorld: Web.world) as? String
+    }
+
     private func run(_ stream: AsyncStream<WKFrameInfo?>) async {
         guard !Task.isCancelled, let web, let tab else { finish(); return }
         let start = Date()
@@ -166,7 +170,7 @@ final class PageTranslator {
         report = ["target": TranslationLanguage.code(target), "units": 0, "parts": 0, "requests": 0, "sent": 0,
                   "cached": 0, "applied": 0, "kept": 0, "chars": 0, "frames": 0, "rounds": 0, "languages": [String: Int]()]
         do {
-            async let hint = try? web.callAsyncJavaScript("return document.documentElement.lang || ''", contentWorld: Web.world) as? String
+            async let hint = documentLanguage(in: web)
             let first = try await collect(nil, injecting: true)
             report["collectMs"] = ms()
             guard let from = try await worker.source(of: first, hint: hint) else {
@@ -361,46 +365,19 @@ final class PageTranslator {
             }
             return nil
         case .installed:
-            #if compiler(>=6.3)
-            if #available(macOS 26.4, *) {
-                let session = TranslationSession(installedSource: from, target: target,
-                                                 preferredStrategy: fast ? .lowLatency : .highFidelity)
-                return NativeSession(session)
-            }
-            #endif
             if #available(macOS 26, *) {
-                let session = TranslationSession(installedSource: from, target: target)
-                return NativeSession(session)
+                let lease = TranslationLease.installed(from: from, to: target, fast: fast)
+                leases.append(lease)
+                return lease.queue
             }
         default:
-            // To download: only for the page's own language, which you asked for.
+            // Only the page's own language may prompt for a download.
             if !main { return nil }
         }
         guard let content = web?.window?.contentView else { throw Failure("Translate Page needs the tab in a window") }
-        let lease = try await SessionLease.open(from: from, to: target, fast: fast, in: content)
-        guard !Task.isCancelled else {
-            lease.close()
-            throw CancellationError()
-        }
+        let lease = TranslationLease.presented(from: from, to: target, fast: fast, in: content)
         leases.append(lease)
-        return NativeSession(lease.session)
-    }
-
-    @available(macOS 15, *)
-    @MainActor
-    private final class NativeSession: TextTranslating {
-        let session: TranslationSession
-
-        init(_ session: TranslationSession) { self.session = session }
-
-        func translate(_ strings: [String]) async throws -> [String] {
-            let requests = strings.enumerated().map { TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset)) }
-            var out = strings
-            for response in try await session.translations(from: requests) {
-                if let index = response.clientIdentifier.flatMap(Int.init), out.indices.contains(index) { out[index] = response.targetText }
-            }
-            return out
-        }
+        return lease.queue
     }
 
     /// What went wrong, said quietly in the sign's menu.
@@ -684,72 +661,6 @@ final class PageTranslator {
     static let announce = """
     if (window !== window.top) try { webkit.messageHandlers.officeTranslate.postMessage({ frame: 1 }); } catch (e) {}
     """
-}
-
-// MARK: - the session's view, before macOS 26 or for a download
-
-@MainActor
-private protocol Closable: AnyObject { func close() }
-
-/// A 1×1 clear view in the tab's window whose translationTask hands out a
-/// session, and holds it open until closed.
-@available(macOS 15, *)
-@MainActor
-private final class SessionLease: Closable {
-    private(set) var session: TranslationSession!
-    private var host: NSView?
-    private var hold: CheckedContinuation<Void, Never>?
-    private var closed = false
-
-    static func open(from: Locale.Language, to: Locale.Language, fast: Bool, in content: NSView) async throws -> SessionLease {
-        let lease = SessionLease()
-        let configuration: TranslationSession.Configuration
-        #if compiler(>=6.3)
-        if #available(macOS 26.4, *) {
-            configuration = .init(source: from, target: to, preferredStrategy: fast ? .lowLatency : .highFidelity)
-        } else {
-            configuration = .init(source: from, target: to)
-        }
-        #else
-        configuration = .init(source: from, target: to)
-        #endif
-        let session: TranslationSession = await withCheckedContinuation { got in
-            var given = false
-            let view = NSHostingView(rootView: SessionHost(configuration: configuration) { session in
-                guard !given else { return }
-                given = true
-                got.resume(returning: session)
-                await withCheckedContinuation { (hold: CheckedContinuation<Void, Never>) in
-                    if lease.closed { hold.resume() } else { lease.hold = hold }
-                }
-            })
-            view.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
-            view.alphaValue = 0.01
-            content.addSubview(view)
-            lease.host = view
-        }
-        lease.session = session
-        return lease
-    }
-
-    func close() {
-        closed = true
-        hold?.resume()
-        hold = nil
-        host?.removeFromSuperview()
-        host = nil
-    }
-}
-
-@available(macOS 15, *)
-private struct SessionHost: View {
-    let configuration: TranslationSession.Configuration
-    let work: (TranslationSession) async -> Void
-
-    var body: some View {
-        Color.clear.frame(width: 1, height: 1)
-            .translationTask(configuration) { session in await work(session) }
-    }
 }
 
 // MARK: - the frames and the page's changes
