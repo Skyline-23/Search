@@ -334,6 +334,7 @@ final class Bench {
             }
         }
 
+        let call = Invocation(request: request, channel: channel)
         switch verb {
         case "layouts":
             // Test runs only: every frame the pages on screen take, looked at
@@ -348,7 +349,7 @@ final class Bench {
             let record = LayoutRecord(browser: browser)
             record.look()
             if let on = request["immerse"] as? Bool {
-                guard let tab = request["id"] == nil ? browser.active : find(request, in: browser) else { answer(missing(request)); return }
+                guard let tab = request["id"] == nil ? browser.active : Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
                 tab.immersed = on
             }
             record.start()
@@ -358,24 +359,9 @@ final class Bench {
             }
 
         case "pointerlock":
-            // WebKit's question whether a page may have the pointer, asked as
-            // WebKit asks it (PointerLock): a hidden probe's page is never
-            // focused, so WebKit refuses it before Search is asked at all.
-            // The page's own click, and so the gesture, are real (tap).
-            guard Store.testing else { answer(["error": "pointerlock is for test runs"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            browser.askedForPointerLock(tab.web) { given in
-                answer(["given": given, "answered": browser.pageServices.input.pointer.answered])
-            }
-
+            call.pointerLock(in: browser)
         case "copyaddress":
-            // Copy Address (⇧⌘C) on the tab in front, onto a pasteboard of
-            // the bench's own, never the Mac's; what it holds then.
-            let board = NSPasteboard(name: NSPasteboard.Name("search.bench.address"))
-            board.clearContents()
-            browser.copyAddress(to: board)
-            answer(["copied": board.string(forType: .string) ?? ""])
-
+            call.copyAddress(in: browser)
         case "tabs":
             // A private tab is nobody's business but yours: a test run has none
             // of yours, so there every tab is listed.
@@ -396,21 +382,9 @@ final class Bench {
             answer(describe(tab))
 
         case "cookies":
-            // A test run's own store: each cookie's name, where it goes and
-            // how it was set — never its value, only how long it is.
-            guard Store.testing else { answer(["error": "cookies is for test runs"]); return }
-            let store = browser.tabs.first?.web.configuration.websiteDataStore ?? browser.directory.websites.profile(Profile.personalID)
-            Task { @MainActor in
-                let all = await store.httpCookieStore.allCookies()
-                answer(["cookies": all.map { c -> [String: Any] in
-                    ["name": c.name, "domain": c.domain, "path": c.path, "secure": c.isSecure,
-                     "httpOnly": c.isHTTPOnly, "session": c.isSessionOnly, "sameSite": c.sameSitePolicy?.rawValue ?? "",
-                     "expires": c.expiresDate?.timeIntervalSince1970 ?? 0, "length": c.value.count]
-                }])
-            }
-
+            call.cookies(in: browser)
         case "go":
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             guard let url = (request["url"] as? String).flatMap(Address.url(from:)) else {
                 answer(["error": "go needs a url"])
                 return
@@ -419,22 +393,9 @@ final class Bench {
             answer(describe(tab))
 
         case "close":
-            if (request["id"] as? String) == "all" {
-                let mine = browser.tabs.filter { $0.bench && !$0.agent }
-                mine.forEach { browser.close($0) }
-                answer(["closed": mine.count])
-                return
-            }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            guard tab.bench else {
-                answer(["error": "not a bench tab — only tabs the bench opened can be closed from here"])
-                return
-            }
-            browser.close(tab)
-            answer(["closed": 1])
-
+            call.closeTab(in: browser)
         case "wait":
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             let limit = Date().addingTimeInterval(request["seconds"] as? Double ?? 20)
             wait(for: tab, until: limit, channel)
 
@@ -445,7 +406,7 @@ final class Bench {
             // jumped or glided (WheelGlide). "smooth" sets the switch first.
             // Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "notches only works on a --test run"]); return }
-            guard let tab = find(request, in: browser), let web = tab.built else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(Bench.missing(request)); return }
             if let on = request["smooth"] as? Bool { browser.prefs.wheelGlides = on }
             let notches = request["notches"] as? Int ?? 3
             let gap = (request["gap"] as? Double ?? 250) / 1000
@@ -490,7 +451,7 @@ final class Bench {
             // chosen (CaptureSign.swift): "device" camera or microphone,
             // "paused" true or false. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "pause-capture only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             let paused = request["paused"] as? Bool ?? true
             switch request["device"] as? String {
             case "camera": tab.pauseCamera(paused)
@@ -500,98 +461,15 @@ final class Bench {
             answer(["ok": true])
 
         case "mute":
-            // The tab's speaker turned off, as its button would: for probes,
-            // whose media must never be heard. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "mute only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            if !tab.muted { tab.toggleMute() }
-            answer(["muted": tab.muted])
-
+            call.setMuted(in: browser)
         case "sleep":
-            // Now rather than after half an hour, but past every other check
-            // a tab has to clear — the answer says which one kept it awake.
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            // With "hand", as Put to Sleep asks: a pin on screen's space too (#1900).
-            channel.keep(browser.sleep(tab, byHand: request["hand"] as? Bool == true).sink { said in
-                answer(["said": said, "asleep": tab.asleep])
-            })
-
+            call.sleepTab(in: browser)
         case "reload":
-            // Every tab the bench opened, reloaded at once, as a run of ⌘R
-            // over many tabs would. Test runs only.
-            guard Store.testing else { answer(["error": "reload is for test runs"]); return }
-            let mine = browser.tabs.filter(\.bench)
-            mine.forEach { $0.reload() }
-            answer(["reloaded": mine.count])
-
+            call.reloadPage(in: browser)
         case "turns":
-            // Pages out of sight loading in their turn, and waiting for one
-            // (LoadTurns), beside the tabs whose pages say they are loading.
-            answer(["at": browser.pageServices.turns.at, "inTurn": browser.pageServices.turns.loadingCount, "waiting": browser.pageServices.turns.waitingCount,
-                    "loading": browser.tabs.filter(\.loading).count,
-                    "webLoading": browser.tabs.filter { $0.built?.isLoading == true }.count])
-
+            call.loadTurns(in: browser)
         case "passes":
-            // Each pass of the main run loop for "seconds", with the column's
-            // rows, the column and the window drawn again in it, and how many
-            // times the window (Browser) and its tabs said they changed: what
-            // pages loading in the tabs cost the window. "swipe": DX points
-            // over the column, a frame apart, "after" seconds in. Test runs only.
-            guard Store.testing else { answer(["error": "passes is for test runs"]); return }
-            let seconds = request["seconds"] as? Double ?? 3
-            let start = CFAbsoluteTimeGetCurrent()
-            var told: [Double] = []
-            var tabsTold = 0
-            var watching: [AnyCancellable] = [browser.objectWillChange.sink { _ in
-                told.append(((CFAbsoluteTimeGetCurrent() - start) * 1000).rounded())
-            }]
-            for tab in browser.tabs { watching.append(tab.objectWillChange.sink { _ in tabsTold += 1 }) }
-            draws.bodies = [:]
-            var drawn: [String: Int] = [:]
-            var woke: CFAbsoluteTime = 0
-            // The main thread's own time on a processor in each pass: far
-            // under the pass's length, it was ready but kept waiting.
-            var wokeCPU: UInt64 = 0
-            var passes: [[String: Any]] = []
-            let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
-                woke = CFAbsoluteTimeGetCurrent()
-                wokeCPU = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            }
-            let rest = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-                let now = CFAbsoluteTimeGetCurrent()
-                let began = woke > 0 ? woke : start
-                let cpu = wokeCPU > 0 ? Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - wokeCPU) / 1e6 : 0
-                wokeCPU = 0
-                var pass: [String: Any] = ["at": ((began - start) * 1000).rounded(), "ms": ((now - began) * 10000).rounded() / 10,
-                                           "cpu": (cpu * 10).rounded() / 10]
-                for (name, n) in draws.bodies where n != drawn[name, default: 0] {
-                    pass[name] = n - drawn[name, default: 0]
-                }
-                drawn = draws.bodies
-                passes.append(pass)
-                woke = 0
-            }
-            let observers = [wake, rest].compactMap { $0 }
-            for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
-            if let dx = request["swipe"] as? Double {
-                func step(_ n: Int) {
-                    if n == 0 {
-                        browser.windows.swipes.start(for: browser)
-                        browser.windows.swipes.began()
-                    }
-                    guard n < 12 else { browser.windows.swipes.ended(); return }
-                    browser.windows.swipes.moved(along: dx / 12)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 120) { step(n + 1) }
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + (request["after"] as? Double ?? 0.5)) { step(0) }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-                for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-                watching.removeAll()
-                answer(["passes": passes, "browserTold": told, "tabsTold": tabsTold,
-                        "loading": browser.tabs.filter(\.loading).count, "turns": browser.pageServices.turns.at])
-            }
-
+            call.loadingPasses(in: browser, using: draws)
         case "tiles":
             // A new tab's site tiles (HomeTiles.swift), through what the
             // tiles themselves call: list, add, edit, move, remove, open,
@@ -610,7 +488,7 @@ final class Bench {
             var said: [String: Any] = [:]
             switch request["action"] as? String ?? "list" {
             case "add":
-                if let tab = find(request, in: browser), request["page"] as? Bool == true {
+                if let tab = Bench.find(request, in: browser), request["page"] as? Bool == true {
                     said["problem"] = browser.addTile(from: tab).map { "\($0)" } ?? ""
                 } else {
                     said["problem"] = browser.addTile(name: request["name"] as? String ?? "", typed: request["url"] as? String ?? "").map { "\($0)" } ?? ""
@@ -661,7 +539,7 @@ final class Bench {
         case "pin":
             // Pin a tab, or unpin it with "off". Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "pin only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             // "listed": pinned as a row, or an existing pin made a row
             // (true) or a square (false).
             // "at": let go there, as the column's drag lets go (PinDrop):
@@ -698,20 +576,7 @@ final class Bench {
                     "icon": browser.columnProbe?.homes.centre(of: tab.id).map { $0 as Any } ?? NSNull()])
 
         case "dnsfail":
-            // Test run: the next TIMES loads of HOST fail as if its name
-            // couldn't be looked up, or with "code" (DNSRetry); "network": true, as if the
-            // Mac's network had just changed. What is left to fail.
-            let retries = browser.pageServices.retries
-            guard Store.testing, let probe = retries.probe else {
-                answer(["error": "dnsfail only works on a --test run"])
-                return
-            }
-            if let host = (request["host"] as? String)?.lowercased() {
-                probe.fail(host, times: request["times"] as? Int ?? 1,
-                           code: request["code"] as? Int ?? NSURLErrorCannotFindHost)
-            }
-            if request["network"] as? Bool == true { retries.networkChanged() }
-            answer(["left": probe.remaining])
+            call.failDNS(in: browser)
         case "select":
             // Picking a tab takes the window over, which the bench never does
             // to someone using it: only on a SEARCH_PROBE run.
@@ -719,12 +584,12 @@ final class Bench {
                 answer(["error": "select only works on a --test run — it would take your window over"])
                 return
             }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             browser.select(tab, taking: true)
             answer(describe(tab))
 
         case "text":
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             house(tab)
             tab.web.evaluateJavaScript("document.body ? document.body.innerText : ''") { value, error in
                 if let error { answer(["error": error.localizedDescription]); return }
@@ -735,47 +600,14 @@ final class Bench {
             }
 
         case "nowplaying":
-            // Whether this app is the Mac's Now Playing app, the one the media
-            // keys and AirPods taps go to, as WebKit has it for the tab's
-            // page (#512). WebKit's own tests ask the same way; a test run
-            // only, since it is WebKit's private side.
-            guard Store.testing else { answer(["error": "nowplaying only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            let ask = NSSelectorFromString("_requestActiveNowPlayingSessionInfo:")
-            guard tab.web.responds(to: ask), let imp = tab.web.method(for: ask) else {
-                answer(["error": "this WebKit has no Now Playing info"]); return
-            }
-            typealias Reply = @convention(block) (ObjCBool, ObjCBool, NSString?, Double, Double, Int) -> Void
-            typealias Ask = @convention(c) (AnyObject, Selector, Reply) -> Void
-            let reply: Reply = { active, registered, title, _, _, _ in
-                MainActor.assumeIsolated {
-                    answer(["active": active.boolValue, "registered": registered.boolValue, "title": (title as String?) ?? "",
-                            "hushing": tab.hushing, "pacing": tab.pacing])
-                }
-            }
-            unsafeBitCast(imp, to: Ask.self)(tab.web, ask, reply)
-
+            call.nowPlaying(in: browser)
         case "imageData":
-            // What Copy Image fetches, timed, without touching the pasteboard:
-            // a test run must never take the person's clipboard.
-            guard let tab = find(request, in: browser),
-                  let url = (request["url"] as? String).flatMap(URL.init(string:))
-            else { answer(["error": "imageData needs id and url"]); return }
-            let started = CACurrentMediaTime()
-            Task { @MainActor in
-                let data = await browser.imageData(at: url, in: tab)
-                answer([
-                    "bytes": data?.count ?? -1,
-                    "ms": Int((CACurrentMediaTime() - started) * 1000),
-                    "reasonable": await Browser.reasonable(data),
-                ])
-            }
-
+            call.imageData(in: browser)
         case "page":
             // bench-mcp's page scripts (PageScripts, shared with coding
             // agents), run in Search's own world: read the page or outline
             // it, touch one element of the last read, or check a condition.
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             house(tab)
             func int(_ key: String, _ otherwise: Int) -> Int { (request[key] as? NSNumber)?.intValue ?? otherwise }
             let key = "__benchMCP"
@@ -884,7 +716,7 @@ final class Bench {
             // it is set back with none. Only on a SEARCH_PROBE run: a page
             // answers to it.
             guard Store.testing else { answer(["error": "agent only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             tab.web.customUserAgent = request["ua"] as? String
             answer(["ua": tab.web.customUserAgent ?? ""])
 
@@ -921,25 +753,7 @@ final class Bench {
             ])
 
         case "devmode":
-            // Developer Mode (DevMode.swift) for a tab's site, as its site
-            // card's switch and ⇧⌥⌘I set it: "set" true/false, "cache"
-            // true/false for its cache off, "reload" true reloads as ⌘R
-            // does. Test runs only.
-            guard Store.testing else { answer(["error": "devmode only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            let mode = tab.services.loading.dev
-            if let on = request["set"] as? Bool { mode.set(on, for: tab.pageAddress, shy: tab.shy) }
-            if request["toggle"] as? Bool == true {
-                browser.select(tab)
-                browser.toggleDeveloperMode()
-            }
-            if let off = request["cache"] as? Bool { mode.setSkipsCache(off, for: tab.pageAddress) }
-            if let on = request["reach"] as? Bool { mode.setReachesLocal(on, for: tab) }
-            if request["reload"] as? Bool == true { tab.reload() }
-            answer(["on": mode.isOn(tab), "local": mode.local, "reach": mode.reachesLocal(tab.pageAddress, shy: tab.shy), "cacheOff": mode.skipsCache(tab.pageAddress),
-                    "sites": mode.sites, "address": tab.pageAddress?.absoluteString ?? "",
-                    "command": Command.named("view.developerMode") != nil])
-
+            call.developerMode(in: browser)
         case "screenshots":
             // Screenshots in Downloads (Screenshots.swift): what is watched,
             // whether it was refused. Test runs only, on a folder of the
@@ -956,7 +770,7 @@ final class Bench {
             // the picture it would show — fetched as the card fetches it,
             // and the pin's sleep after. Test runs only.
             guard Store.testing else { answer(["error": "pinpreview only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             if request["hover"] as? Bool == true { browser.popovers.pinPreview.hover(true, tab: tab, in: browser) }
             var out: [String: Any] = ["refusal": PinPreview.refusal(tab, in: browser) ?? "", "unread": PinPreview.glance(tab) ?? "",
                                       "title": tab.title, "asleep": tab.asleep, "built": tab.built != nil,
@@ -970,45 +784,12 @@ final class Bench {
             })
 
         case "kept":
-            // A sleeping tab's picture, as kept for its waking, written to a
-            // file: its size in pixels, what NSImage makes of it, and the
-            // page's own size. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "kept only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            var out: [String: Any] = ["asleep": tab.asleep, "page": tab.built.map { NSStringFromSize($0.bounds.size) } ?? "none"]
-            if let data = tab.keptPicture {
-                if let path = request["path"] as? String { try? data.write(to: URL(fileURLWithPath: path)) }
-                if let rep = NSBitmapImageRep(data: data) { out["pixels"] = "\(rep.pixelsWide)x\(rep.pixelsHigh)" }
-                if let image = NSImage(data: data) { out["image"] = NSStringFromSize(image.size) }
-            }
-            if let cover = tab.cover { out["cover"] = NSStringFromSize(cover.size) }
-            answer(out)
-
+            call.keptFiles(in: browser)
         case "player":
-            // What plays in another tab, at the foot of the sidebar
-            // (Player.swift): the tab it is for, and whether it was paused
-            // from there. With "act", what its buttons do first — still,
-            // play or away — or "go", a click on it, which takes the window
-            // over: a test run only, as select is.
-            if let act = request["act"] as? String {
-                guard Store.testing else { answer(["error": "player's act only works on a --test run"]); return }
-                guard let tab = browser.player else { answer(["error": "nothing plays out of sight"]); return }
-                switch act {
-                case "still": tab.still()
-                case "play": tab.playAgain()
-                case "away": tab.handPause()
-                case "go": browser.goToPlayer(tab)
-                default: answer(["error": "act is still, play, away or go"]); return
-                }
-            }
-            let tab = browser.player
-            answer(["tab": tab.map { Bench.short($0) } ?? "", "tabs": browser.players.map { Bench.short($0) },
-                    "stilled": tab?.stilled ?? false,
-                    "noisy": tab?.noisy ?? false, "sounding": browser.sounding.count])
-
+            call.player(in: browser)
         case "eval":
             // "little": true, in the newest small window's page.
-            guard let tab = page(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.page(request, in: browser) else { answer(Bench.missing(request)); return }
             guard let js = request["js"] as? String else { answer(["error": "eval needs js"]); return }
             house(tab)
             // Search's own world is where its page scripts live (see Web.world).
@@ -1034,7 +815,7 @@ final class Bench {
             // words. "little": true, in the newest small window's page. Only
             // on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "tap only works on a --test run — it would click in your page"]); return }
-            guard let tab = page(request, in: browser), let selector = request["selector"] as? String else { answer(missing(request)); return }
+            guard let tab = Bench.page(request, in: browser), let selector = request["selector"] as? String else { answer(Bench.missing(request)); return }
             house(tab)
             let view = tab.web
             view.evaluateJavaScript(Bench.locate(selector)) { value, error in
@@ -1056,7 +837,7 @@ final class Bench {
             }
 
         case "click", "type", "submit":
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             guard let selector = request["selector"] as? String else {
                 answer(["error": "\(verb) needs a selector"])
                 return
@@ -1073,7 +854,7 @@ final class Bench {
             // A tab to another window, as its menu's Move to Window does: to
             // the Nth, or a new one. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "towindow only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             if let at = request["at"] as? [Double], at.count == 2 {
                 // Let go at a point of the screen, as a drag out of the row.
                 let taken = browser.dragOut(tab, at: NSPoint(x: at[0], y: at[1]))
@@ -1279,7 +1060,7 @@ final class Bench {
                 return
             }
             if request["id"] != nil {
-                guard let tab = find(request, in: browser), let web = tab.built else { answer(["error": "no page to hold"]); return }
+                guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(["error": "no page to hold"]); return }
                 self.heldPages.append(web)
             }
             answer(["held": self.heldPages.count, "closed": self.heldPages.map { Web.closed($0) }])
@@ -1346,8 +1127,8 @@ final class Bench {
             // would: the page sees trusted mousedown, mouseup and auxclick.
             // Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "middle only works on a --test run"]); return }
-            guard let tab = find(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double
-            else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double
+            else { answer(Bench.missing(request)); return }
             house(tab)
             let web = tab.web
             let before = browser.tabs.count
@@ -1447,7 +1228,7 @@ final class Bench {
             // extension's right-click items are about. The titles it ends
             // with, and whether it became this app's. Test runs only.
             guard Store.testing else { answer(["error": "picturemenu only works on a --test run"]); return }
-            guard let tab = page(request, in: browser), let ids = request["items"] as? [String] else { answer(missing(request)); return }
+            guard let tab = Bench.page(request, in: browser), let ids = request["items"] as? [String] else { answer(Bench.missing(request)); return }
             house(tab)
             let menu = NSMenu()
             for id in ids {
@@ -1468,9 +1249,9 @@ final class Bench {
             // comes up; "little": true, in the newest small window's page.
             // Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "linkmenu only works on a --test run"]); return }
-            guard let tab = page(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double,
+            guard let tab = Bench.page(request, in: browser), let x = request["x"] as? Double, let y = request["y"] as? Double,
                   let pick = request["pick"] as? String
-            else { answer(missing(request)); return }
+            else { answer(Bench.missing(request)); return }
             house(tab)
             let web = tab.web
             let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
@@ -1495,7 +1276,7 @@ final class Bench {
             }
 
         case "shot":
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             house(tab)
             let path = (request["path"] as? String)
                 ?? NSTemporaryDirectory() + "search-bench-\(Bench.short(tab)).png"
@@ -1511,7 +1292,7 @@ final class Bench {
                 answer(["error": "snap only works on a --test run"])
                 return
             }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             let mode = request["mode"] as? String ?? "state"
             func number(_ key: String) -> Double { (request[key] as? NSNumber)?.doubleValue ?? 0 }
             switch mode {
@@ -1830,7 +1611,7 @@ final class Bench {
             // for what the page does with them, and what comes back unused.
             // Only on a SEARCH_PROBE run: it types into a page.
             guard Store.testing else { answer(["error": "key only works on a --test run — it would type into your page"]); return }
-            guard let tab = find(request, in: browser), let text = request["text"] as? String else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser), let text = request["text"] as? String else { answer(Bench.missing(request)); return }
             house(tab)
             let view = tab.web
             // As a click on the page leaves them (PageView.takeFocusAsIfClicked).
@@ -2613,36 +2394,9 @@ final class Bench {
             edit(0)
 
         case "mail":
-            // Search's own Send Feedback, as its button sends it, and what
-            // email links did (Webmail.swift). Only on a SEARCH_PROBE run:
-            // with no webmail chosen it would open the Mac's mail app.
-            guard Store.testing else { answer(["error": "mail only works on a --test run"]); return }
-            if request["action"] as? String == "feedback" { Links.writeFeedback(in: browser.windows) }
-            answer(["seen": browser.windows.linkProbe.mail, "webmail": browser.prefs.webmail.rawValue])
-
+            call.mail(in: browser)
         case "keeppage":
-            // The page on screen kept, or let go ("keep": false), on the
-            // bookmarks alone, as the Bookmarks panel does it: nothing else
-            // of the browser changes. Then the Bookmarks menu's items as it
-            // would open, a moment later, and how many times the bookmarks
-            // bar was built meanwhile. Test runs only: it writes the world's
-            // bookmarks.
-            guard Store.testing else { answer(["error": "keeppage is for test runs"]); return }
-            guard let tab = browser.active, let url = tab.address else { answer(["error": "no page on screen"]); return }
-            draws.bodies = [:]
-            if request["keep"] as? Bool == false {
-                if let kept = browser.bookmarks.bookmark(for: url) { browser.bookmarks.remove(kept.id) }
-            } else {
-                _ = browser.bookmarks.add(url, title: tab.title)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                let menu = NSApp.mainMenu?.items.first { $0.title == "Bookmarks" }?.submenu
-                if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
-                answer(["kept": browser.pageKept,
-                        "items": menu?.items.prefix(2).map(\.title) ?? [],
-                        "bar": draws.bodies["bar"] ?? 0])
-            }
-
+            call.keepPage(in: browser, using: draws)
         case "pointer":
             // What a page's own tracking areas hand their owners as the
             // pointer goes over it — a move, or the pointer coming in — and a
@@ -2651,7 +2405,7 @@ final class Bench {
             // covered). The window never sees them, the probe being hidden.
             // Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "pointer only works on a --test run"]); return }
-            guard let tab = find(request, in: browser), let web = tab.built, let window = web.window,
+            guard let tab = Bench.find(request, in: browser), let web = tab.built, let window = web.window,
                   let x = request["x"] as? Double, let y = request["y"] as? Double
             else { answer(["error": "pointer needs a tab's id, an x and a y"]); return }
             let point = NSPoint(x: x, y: Double(window.frame.height) - y)
@@ -2938,7 +2692,7 @@ final class Bench {
             case "show":
                 let names = request["names"] as? [String] ?? ["Loom"]
                 let what = request["what"] as? String ?? "is recording your screen"
-                let page = find(request, in: browser)?.built
+                let page = Bench.find(request, in: browser)?.built
                 let site = request["site"] as? Bool ?? false
                 pill.update(names.map { RecordingLine(id: $0.lowercased(), name: $0, what: what, dismissible: site) }, pages: page.map { [$0] } ?? [])
                 answer(state())
@@ -2953,7 +2707,7 @@ final class Bench {
                 answer(state())
             case "clear": pill.update([]); answer(state())
             case "host", "release":
-                guard let tab = find(request, in: browser), let web = tab.built else { answer(missing(request)); return }
+                guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(Bench.missing(request)); return }
                 // Where the page was before it was lent, to check it comes back there.
                 if request["action"] as? String == "host" {
                     self.lentFrom[ObjectIdentifier(web)] = web.superview.map { WeakView($0) } ?? WeakView(nil)
@@ -2972,144 +2726,11 @@ final class Bench {
             }
 
         case "suggest":
-            // The engine's suggestions under the field (EngineSuggest.swift):
-            // the rows, how many questions went out, were let go of or were
-            // too slow, and a row taken as a click takes it. Only on a
-            // SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "suggest only works on a --test run"]); return }
-            func kind(_ offer: Suggestion) -> String {
-                switch offer.kind {
-                case .suggested: "suggested"
-                case .searched: "searched"
-                case .search: "search"
-                case .open: "open"
-                case .visited: "visited"
-                case .bookmark: "bookmark"
-                case .known: "known"
-                case .elsewhere: "elsewhere"
-                case .command: "command"
-                }
-            }
-            func state(_ extra: [String: Any] = [:]) -> [String: Any] {
-                var out: [String: Any] = [
-                    "typed": browser.typed, "editing": browser.editing,
-                    "offers": browser.offers.map { [$0.key, kind($0), $0.url.absoluteString] },
-                    // The grey rest of an address the field would finish to.
-                    "ending": browser.ending ?? "",
-                    // ⌘K's line when it has no page to offer.
-                    "note": browser.switcherNote ?? "",
-                    "asked": browser.typing.suggester.asked, "cancelled": browser.typing.suggester.cancelled,
-                    "tooSlow": browser.typing.suggester.tooSlow,
-                    "on": browser.prefs.engineSuggests, "shy": browser.active?.shy ?? false,
-                    "address": browser.active?.address?.absoluteString ?? "",
-                    "pending": browser.active?.pending?.absoluteString ?? "",
-                    // The row Return takes, or -1 for what was typed.
-                    "picked": browser.picked ?? -1,
-                    // What the field shows: what was typed and its grey ending,
-                    // or the row walked to.
-                    "completed": browser.completed,
-                ]
-                out.merge(extra) { _, new in new }
-                return out
-            }
-            if let on = request["on"] as? Bool { browser.prefs.engineSuggests = on }
-            switch request["action"] as? String ?? "state" {
-            case "edit":
-                browser.edit(floating: request["floating"] as? Bool ?? false)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    let field = Bench.addressField(in: browser.window?.contentView)?.stringValue
-                    let copied = field.flatMap { text in
-                        browser.copiedFieldAddress(text, selection: NSRange(location: 0, length: text.utf16.count))
-                    }
-                    answer(state(["field": field as Any? ?? NSNull(), "copied": copied as Any? ?? NSNull()]))
-                }
-            case "take":
-                let index = request["index"] as? Int ?? 0
-                guard browser.offers.indices.contains(index) else { answer(state(["error": "no row \(index)"])); return }
-                browser.take(browser.offers[index])
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(state()) }
-            case "walk":
-                browser.walk(request["step"] as? Int ?? 1)
-                answer(state(["picked": browser.picked ?? -1, "completed": browser.completed]))
-            case "go":
-                browser.submit()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(state()) }
-            case "esc": browser.dismiss(); answer(state())
-            case "sendable":
-                answer(["sendable": EngineSuggest.sendable(request["text"] as? String ?? "")])
-            default: answer(state())
-            }
-
+            call.suggest(in: browser)
         case "sitesearch":
-            // Search a site from the address field (SiteSearch.swift): what
-            // it offers and holds, Tab, ⌫ in an empty field, Esc, Return,
-            // and the sites it has learned. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "sitesearch only works on a --test run"]); return }
-            func state(_ extra: [String: Any] = [:]) -> [String: Any] {
-                var out: [String: Any] = [
-                    "offer": browser.siteOffer?.name ?? "", "chip": browser.siteChip?.name ?? "",
-                    "typed": browser.typed, "offers": browser.offers.map { [$0.key, $0.url.absoluteString] },
-                    "editing": browser.editing, "learned": browser.pageServices.learnedSites.learned.map { [$0.name, $0.host, $0.template] },
-                    "address": browser.active?.address?.absoluteString ?? "",
-                ]
-                out.merge(extra) { _, new in new }
-                return out
-            }
-            switch request["action"] as? String ?? "state" {
-            case "tab": answer(state(["took": browser.lockSiteOffer()]))
-            case "delete":
-                guard let field = Bench.addressField(in: (browser.window ?? browser.windows.frontWindow)?.contentView),
-                      let editor = field.currentEditor() as? NSTextView else { answer(["error": "no field editor"]); return }
-                editor.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
-                answer(state())
-            case "esc": browser.dismiss(); answer(state())
-            case "go":
-                browser.submit()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { answer(state(["pending": browser.active?.pending?.absoluteString ?? ""])) }
-            case "learn":
-                guard let page = (request["page"] as? String).flatMap(URL.init(string:)),
-                      let description = (request["description"] as? String).flatMap(URL.init(string:)) else {
-                    answer(["error": "sitesearch learn needs page and description"]); return
-                }
-                let sites = browser.pageServices.learnedSites
-                let visit = sites.generation
-                Task { @MainActor in
-                    await sites.learn(from: page, description: description, since: visit)
-                    answer(state())
-                }
-            case "adopt":
-                // A learned site kept as learn keeps one, past the fetch: the
-                // name a description gives itself is never read.
-                browser.pageServices.learnedSites.adopt(host: request["host"] as? String ?? "", template: request["template"] as? String ?? "")
-                answer(state())
-            case "forget": browser.pageServices.learnedSites.forget(); answer(state())
-            default: answer(state())
-            }
-
+            call.siteSearch(in: browser)
         case "bookmark":
-            // A bookmark picked from the button's list, through the same
-            // call the list makes: how long until WebKit is loading it, and
-            // until the run loop rests. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "bookmark only works on a --test run — it would load a page in your tab"]); return }
-            guard let url = (request["url"] as? String).flatMap(Address.url(from:)) else { answer(["error": "bookmark needs a url"]); return }
-            // "new": into a new tab, whose page has yet to be built.
-            if request["new"] as? Bool == true { browser.newTab() }
-            guard let tab = browser.active else { answer(["error": "no tab to open it in"]); return }
-            browser.bookmarksOpen = true
-            let built = tab.built != nil
-            var loading: Double?
-            let start = CACurrentMediaTime()
-            let watch = tab.nav.$loading.first(where: { $0 }).sink { _ in loading = (CACurrentMediaTime() - start) * 1000 }
-            browser.pickBookmark(url)
-            let returned = (CACurrentMediaTime() - start) * 1000
-            channel.keep(Bench.whenResting(since: start).sink { rested in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    watch.cancel()
-                    answer(["returned": returned, "loading": loading ?? -1, "rested": rested,
-                            "viewWasBuilt": built, "listStillOpen": browser.bookmarksOpen, "sameTab": browser.active?.id == tab.id])
-                }
-            })
-
+            call.bookmark(in: browser)
         case "dropdown":
             // The bookmark button's list, laid out off every screen, never in
             // a popover: its height as it opens, the list's part of it, and
@@ -3175,462 +2796,37 @@ final class Bench {
                     "opening": opening.count])
 
         case "bar":
-            // The bookmarks bar as laid out in this window, off every screen:
-            // its top level, which of them its » holds, and that menu, every
-            // folder in it opened. "width": the window that wide first (a
-            // hidden probe's, on no screen). "pick": the »'s item of that
-            // title chosen, as a click on it would. "iconsOnly": Settings'
-            // Show icons only switched first; the answer has each one's
-            // tooltip ("tips"). "path": a PNG of the bar as drawn there.
-            guard Store.testing else { answer(["error": "bar only works on a --test run — it would size your window"]); return }
-            guard let window = browser.window else { answer(["error": "no window"]); return }
-            if let on = request["iconsOnly"] as? Bool { browser.prefs.bookmarksIconsOnly = on }
-            if let on = request["newTabOnly"] as? Bool { browser.prefs.bookmarksNewTabOnly = on }
-            if let width = request["width"] as? Double {
-                var frame = window.frame
-                frame.size.width = width
-                window.setFrame(frame, display: false)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                window.contentView?.layoutSubtreeIfNeeded()
-                let hiddenIDs = browser.barProbe?.hidden ?? []
-                let roots = browser.bookmarks.roots
-                let hidden = roots.filter { hiddenIDs.contains($0.id) }
-                let menu = browser.windows.bookmarkMenu.overflow(hidden, title: "More Bookmarks")
-                @MainActor func lines(_ items: [NSMenuItem], _ depth: Int) -> [[String: Any]] {
-                    items.flatMap { item -> [[String: Any]] in
-                        var out: [[String: Any]] = [["depth": depth, "title": item.title, "folder": item.submenu != nil]]
-                        if let sub = item.submenu {
-                            browser.windows.bookmarkMenu.menuNeedsUpdate(sub)
-                            // A folder's Open All at its foot left out, as `marks` does.
-                            out += lines(sub.items.filter { !$0.isSeparatorItem && $0.tag != 0x5EAD }, depth + 1)
-                        }
-                        return out
-                    }
-                }
-                let before = browser.tabs.count
-                if let pick = request["pick"] as? String, let index = menu.items.firstIndex(where: { $0.title == pick }) {
-                    menu.performActionForItem(at: index)
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    let frames = roots.map { node -> [Double] in
-                        let f = browser.barProbe?.frames[node.id] ?? .zero
-                        return [Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)]
-                    }
-                    let iconsOnly = browser.prefs.bookmarksIconsOnly
-                    var saved = ""
-                    if let path = request["path"] as? String, let view = window.contentView {
-                        let laid = roots.compactMap { browser.barProbe?.frames[$0.id] }.filter { $0.height > 0 }
-                        let top = (laid.map(\.minY).min() ?? 0) - 4
-                        let strip = NSRect(x: 0, y: view.isFlipped ? top : view.bounds.height - top - BookmarksBar.height,
-                                           width: view.bounds.width, height: BookmarksBar.height)
-                        if let picture = view.bitmapImageRepForCachingDisplay(in: strip) {
-                            view.cacheDisplay(in: strip, to: picture)
-                            if (try? picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))) != nil { saved = path }
-                        }
-                    }
-                    answer(["width": Double(window.frame.width), "roots": roots.map(\.label), "frames": frames,
-                            "iconsOnly": iconsOnly, "saved": saved,
-                            "tips": roots.map { BookmarksBar.Item.tip($0, iconsOnly: iconsOnly) },
-                            "bare": roots.map { BookmarksBar.Item.bare($0, iconsOnly: iconsOnly) },
-                            "hidden": hidden.map(\.label), "menu": lines(menu.items, 0),
-                            "tabsBefore": before, "tabsAfter": browser.tabs.count,
-                            "active": browser.active?.address?.absoluteString ?? "",
-                            // How far down the window the page on screen starts:
-                            // the bar's height more while the bar is up.
-                            "pageTop": browser.active?.built.flatMap { web -> Double? in
-                                guard web.window === window, let content = window.contentView else { return nil }
-                                let r = web.convert(web.bounds, to: nil)
-                                return Double(content.bounds.height - r.maxY)
-                            } ?? -1,
-                            "barForTab": browser.bookmarksBarForTab])
-                }
-            }
-
+            call.addressBar(in: browser)
         case "marks":
-            // Each bookmark wherever it is shown, nothing drawn on a screen:
-            // the bar's buttons laid out off every screen, with their size;
-            // each of the bar's folders as the menu it opens, and the menu
-            // bar's Bookmarks menu, every folder in them opened; and the
-            // button's list, row by row — each with what it reads and
-            // whether it wears the site's icon or a letter in its place.
-            guard Store.testing else { answer(["error": "marks only works on a --test run"]); return }
-            // Exercise the row's Rename… sheet. A hidden sheet doesn't get
-            // the keyboard, so fill its name field and return its answer.
-            if let id = (request["askRename"] as? String).flatMap(UUID.init), let name = request["name"] as? String {
-                guard let node = browser.bookmarks.bookmark(id), let window = browser.window, browser.windows.frontWindow === window
-                else { answer(["error": "no bookmark or window for Rename"]); return }
-                browser.bookmarkCommands(for: browser.bookmarks).rename(node)
-                guard let sheet = window.attachedSheet, let field = sheet.initialFirstResponder as? NSTextField
-                else { answer(["error": "no Rename field"]); return }
-                let initial = field.stringValue
-                field.stringValue = name
-                window.endSheet(sheet, returnCode: request["cancel"] as? Bool == true ? .alertSecondButtonReturn : .alertFirstButtonReturn)
-                answer(["initial": initial])
-                return
-            }
-            // "rename": [url, name] — typed into the ⇧⌘B card's Name field.
-            if let pair = request["rename"] as? [String], pair.count == 2,
-               let url = URL(string: pair[0]), let kept = browser.bookmarks.bookmark(for: url) {
-                BookmarkCard.rename(kept.id, pair[1], in: browser.bookmarks)
-            }
-            func line(_ depth: Int, _ item: NSMenuItem) -> [String: Any] {
-                ["depth": depth, "title": item.title, "folder": item.submenu != nil, "image": item.drawsImage]
-            }
-            let bar = browser.bookmarks.roots.map { node -> [String: Any] in
-                let size = NSHostingView(rootView: BookmarksBar.Item(icons: browser.pageServices.display.icons, node: node, act: {})).fittingSize
-                return ["label": node.label, "title": node.title, "unnamed": node.unnamed,
-                        "width": Double(size.width), "height": Double(size.height)]
-            }
-            let folders = browser.bookmarks.roots.filter(\.isFolder).map { folder -> [String: Any] in
-                ["folder": folder.title, "items": browser.windows.bookmarkMenu.walk(folder).map { line($0.depth, $0.item) }]
-            }
-            var menu: [[String: Any]] = []
-            if let bar = NSApp.mainMenu, let main = bar.items.first(where: { $0.title == "Bookmarks" })?.submenu {
-                // The bookmarks go in only while the menu bar is in use
-                // (#1137): told it is, as a click on it would, and let go
-                // of after.
-                NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: bar)
-                defer { NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: bar) }
-                main.delegate?.menuNeedsUpdate?(main)
-                func down(_ items: [NSMenuItem], _ depth: Int) {
-                    for item in items where item.tag == 0x5EAC && !item.isSeparatorItem {
-                        menu.append(line(depth, item))
-                        if let sub = item.submenu {
-                            sub.delegate?.menuNeedsUpdate?(sub)
-                            down(sub.items, depth + 1)
-                        }
-                    }
-                }
-                down(main.items, 0)
-            }
-            func rows(_ nodes: [Bookmark], _ depth: Int) -> [[String: Any]] {
-                nodes.flatMap { node -> [[String: Any]] in
-                    [["depth": depth, "label": node.label, "folder": node.isFolder,
-                      "icon": !node.isFolder && browser.pageServices.display.icons.cached(for: node.address) != nil]] + rows(node.children ?? [], depth + 1)
-                }
-            }
-            // "path": the button's list drawn there, every folder open, in
-            // the light, off every screen.
-            if let path = request["path"] as? String {
-                let all = Set(Bookmarks.folders(browser.bookmarks.roots).map(\.node.id))
-                let host = NSHostingView(rootView: BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
-                    .padding(6)
-                    .frame(width: 280)
-                    .background(Palette.ground))
-                host.appearance = NSAppearance(named: .aqua)
-                host.frame = NSRect(origin: .zero, size: host.fittingSize)
-                host.layoutSubtreeIfNeeded()
-                if let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-                    host.cacheDisplay(in: host.bounds, to: picture)
-                    try? picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                }
-            }
-            answer(["bar": bar, "folders": folders, "menu": menu, "list": rows(browser.bookmarks.roots, 0)])
-
+            call.marks(in: browser)
         case "import":
-            // Another browser's passwords, bookmarks and history, brought in
-            // through the same calls the Welcome and the panels make. Only on
-            // a SEARCH_PROBE run, which reads made-up profiles from its own
-            // folder's Import/, never a real browser.
-            guard Store.testing else { answer(["error": "import only works on a --test run"]); return }
-            Task { @MainActor in
-                let catalog = await browser.fileTransfers.browsers.discover()
-                let found = catalog.sources
-                guard let source = found.first(where: { $0.name == request["from"] as? String }) else {
-                    answer(["found": found.map(\.name)])
-                    return
-                }
-                // The profile used most recently unless another is named, by its
-                // folder or the name the browser gives it; "all" for every one.
-                let profile: String?
-                switch request["profile"] as? String {
-                case nil: profile = catalog.usual[source.id]
-                case "all": profile = nil
-                case let name?:
-                    guard let match = (catalog.profiles[source.id] ?? []).first(where: { $0.id == name || $0.name == name }) else {
-                        answer(["error": "no profile “\(name)” in \(source.name)", "profiles": (catalog.profiles[source.id] ?? []).map(\.id)])
-                        return
-                    }
-                    profile = match.id
-                }
-                let what = request["what"] as? [String] ?? []
-                var out: [String: Any] = ["found": found.map(\.name), "profiles": (catalog.profiles[source.id] ?? []).map(\.id),
-                                          "profile": profile ?? "all"]
-                if what.contains("bookmarks") {
-                    let (added, already, kept) = await browser.takeBookmarks(from: source, profile: profile, replacing: request["replace"] as? Bool == true)
-                    out["bookmarks"] = ["added": added, "already": already, "kept": kept, "total": browser.bookmarks.count,
-                                        "top": browser.bookmarks.roots.map(\.title)]
-                }
-                if what.contains("history") {
-                    out["places"] = await browser.takePlaces(from: source, profile: profile)
-                }
-                if what.contains("spaces") {
-                    if let sidebar = await browser.fileTransfers.browsers.sidebar(source, profile: profile) {
-                        let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
-                        browser.importRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
-                        out["arc"] = ["spaces": spaces, "pins": pins, "tabs": tabs,
-                                      "names": browser.spaces.map(\.name), "usesSpaces": browser.prefs.usesSpaces,
-                                      "colours": browser.spaces.map(\.colour), "icons": browser.spaces.map(\.symbol),
-                                      "gradients": browser.spaces.map { $0.gradient?.colours ?? [] }]
-                    } else {
-                        out["arc"] = "no Arc sidebar"
-                    }
-                }
-                if what.contains("tabs") {
-                    // Its open tabs and groups, read as the sheet counts them,
-                    // then brought in as Bring them in does.
-                    let session = await browser.fileTransfers.browsers.count(source, profile: profile).preview.session
-                    let got = browser.takeSession(session, from: source, profile: profile)
-                    out["tabs"] = ["found": session.found, "read": session.tabs, "groups": session.groups.count,
-                                   "added": got.tabs, "pins": got.pins, "newGroups": got.groups,
-                                   "groupNames": browser.tabGroups.map(\.name)]
-                }
-                @MainActor func respond(_ result: [String: Any]) {
-                    var result = result
-                    if let record = browser.importRecords.of(source.name) {
-                        result["record"] = ["bookmarks": record.bookmarks, "places": record.places, "passwords": record.passwords,
-                                            "ids": record.bookmarkIDs.count]
-                    }
-                    answer(result)
-                }
-                guard what.contains("passwords") else { respond(out); return }
-                let outcome = await browser.takePasswords(from: source, profile: profile)
-                switch outcome {
-                case .success(let receipt):
-                    out["read"] = receipt.read
-                    out["skipped"] = receipt.skipped
-                    out["undecrypted"] = receipt.undecrypted
-                case .failure(let error):
-                    out["error"] = "\(error)"
-                }
-                browser.took(outcome, from: source.name)
-                out["saved"] = await browser.passwordList.inventoryCount()
-                respond(out)
-            }
-
+            call.importData(in: browser)
         case "import-preview":
-            // What the sheet counts as it opens, for every browser found:
-            // its profiles, the one used most recently, and what that one
-            // and all of them hold — through the same call the sheet makes,
-            // which never asks for a key. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "import-preview only works on a --test run"]); return }
-            let imports = browser.fileTransfers.browsers
-            Task { @MainActor in
-                let asked = imports.locations.requests?.count ?? 0
-                func counts(_ preview: ImportSource.Preview) -> [String: Any] {
-                    ["bookmarks": preview.bookmarks, "places": preview.places, "passwords": preview.passwords,
-                     "extensions": preview.extensions]
-                }
-                let catalog = await imports.discover()
-                var found = [[String: Any]]()
-                for source in catalog.sources {
-                    let usual = catalog.usual[source.id]
-                    let current = await imports.count(source, profile: usual).preview
-                    let all = await imports.count(source, profile: nil).preview
-                    found.append(["name": source.name, "can": source.canBring,
-                                  "profiles": (catalog.profiles[source.id] ?? []).map { ["id": $0.id, "name": $0.name] },
-                                  "default": usual ?? "", "counts": counts(current), "all": counts(all)])
-                }
-                let total = imports.locations.requests?.count ?? 0
-                answer(["browsers": found, "safari": catalog.safari,
-                        "keyAsked": total - asked, "keyAskedEver": total])
-            }
-
+            call.previewImport(in: browser)
         case "import-file":
-            // A file another browser exported, through the same call the
-            // File… buttons make after their chooser. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "import-file only works on a --test run"]); return }
-            guard let path = request["path"] as? String else { answer(["error": "import-file needs a path"]); return }
-            Task { @MainActor in
-                let took = await browser.takeFile(URL(fileURLWithPath: path))
-                let count = await browser.passwordList.inventoryCount()
-                answer(["said": took.said, "bookmarks": took.bookmarks, "already": took.already, "places": took.places,
-                        "kept": took.kept, "skipped": took.skipped, "cancelled": took.cancelled,
-                        "total": browser.bookmarks.count, "top": browser.bookmarks.roots.map(\.title), "saved": count])
-            }
-
+            call.importFile(in: browser)
         case "export-spaces":
-            // File › Export Spaces… without its panel: the file is .json or
-            // a bookmarks page by its name. With no path, only the spaces as
-            // they would be written. Only on a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "export-spaces only works on a --test run"]); return }
-            let bundle = SpacesExport.gather(in: browser.windows)
-            func respond(_ said: String? = nil) {
-                var out: [String: Any] = [:]
-                out["said"] = said
-                out["spaces"] = (try? JSONSerialization.jsonObject(with: SpacesExport.json(bundle))) ?? [:]
-                answer(out)
-            }
-            if let path = request["path"] as? String {
-                let saved = browser.fileTransfers.exports.save(.spaces(bundle), to: URL(fileURLWithPath: path))
-                Task { @MainActor in respond(await saved.value) }
-            } else {
-                respond()
-            }
-
+            call.exportSpaces(in: browser)
         case "import-spaces-file":
-            // Bring Things Over › File… given a Search spaces file.
-            guard Store.testing else { answer(["error": "import-spaces-file only works on a --test run"]); return }
-            guard let path = request["path"] as? String else { answer(["error": "import-spaces-file needs a path"]); return }
-            Task { @MainActor in
-                let archive = try? await browser.readArchive(URL(fileURLWithPath: path), selecting: .spaces)
-                let said: String
-                if case .spaces(let sidebar) = archive { said = browser.importSpaces(sidebar) }
-                else { said = "not a spaces file" }
-                answer(["said": said, "names": browser.spaces.map(\.name), "usesSpaces": browser.prefs.usesSpaces])
-            }
-
+            call.importSpaces(in: browser)
         case "remove-folder":
-            // The bookmarks list's Remove on a top-level folder, question and
-            // all: the real sheet, which `press` with "sheet" answers. Only on
-            // a SEARCH_PROBE run.
-            guard Store.testing else { answer(["error": "remove-folder only works on a --test run"]); return }
-            guard let title = request["title"] as? String,
-                  let folder = browser.bookmarks.roots.first(where: { $0.isFolder && $0.title == title })
-            else { answer(["error": "no top-level folder by that title"]); return }
-            browser.bookmarkCommands(for: browser.bookmarks).remove(folder)
-            answer(["asked": title])
+            call.removeFolder(in: browser)
         case "passwords":
-            // The passwords panel's list, narrowed as its search box would
-            // narrow it, and with "remove" its Remove All… / Remove N…, which
-            // `ui confirm` answers. Only on a SEARCH_PROBE run: it takes
-            // passwords out of the keychain (the test world's own, by label).
-            guard Store.testing else { answer(["error": "passwords only works on a --test run"]); return }
-            let list = browser.passwordList
-            if let filter = request["filter"] as? String { list.hunting = filter }
-            Task { @MainActor in
-                // "shown" only waits for work the page itself started.
-                let probe = request["shown"] as? Bool == true ? nil : UUID()
-                if let probe { list.appear(probe) }
-                defer { if let probe { list.disappear(probe) } }
-                await list.settle()
-                if request["remove"] as? Bool == true { browser.forgetShown() }
-                while list.forgetting { try? await Task.sleep(nanoseconds: 50_000_000) }
-                await list.settle()
-                answer(["count": list.count, "shown": list.sites.reduce(0) { $0 + $1.logins.count },
-                        "announced": browser.announcement ?? ""])
-            }
-
+            call.passwords(in: browser)
         case "history":
-            // History on a --test run: "take" puts an address in as an import
-            // would, since a bench tab's visits never enter it; "forget" drops
-            // one as the panel's cross does; "clear" is Clear… with "all" or a
-            // space's id chosen, and "scopes" what it offers to choose from.
-            // Answers with every address kept.
-            guard Store.testing else { answer(["error": "history only works on a --test run"]); return }
-            if let clear = request["clear"] as? String {
-                guard clear == "all" || UUID(uuidString: clear) != nil else { answer(["error": "clear takes all or a space's id"]); return }
-                browser.clearHistory(in: UUID(uuidString: clear))
-            }
-            if request["scopes"] as? Bool == true {
-                answer(["scopes": browser.historyScopes.map { ["space": $0.space.uuidString, "name": $0.name] }])
-                return
-            }
-            if let text = request["take"] as? String, let url = Address.url(from: text) {
-                browser.history.take(url, title: text, count: request["count"] as? Int ?? 1, last: Date())
-                browser.history.settle()
-            }
-            if let text = request["forget"] as? String, let url = Address.url(from: text) {
-                browser.history.forget(History.identity(for: url))
-            }
-            answer(["history": browser.history.everything().map(\.url.absoluteString)])
-
+            call.history(in: browser)
         case "import-file-start":
-            guard Store.testing else { answer(["error": "import-file only works on a --test run"]); return }
-            guard let path = request["path"] as? String else { answer(["error": "import-file needs a path"]); return }
-            guard browser.fileImport == nil else { answer(["error": "import already running"]); return }
-            Task { @MainActor in _ = await browser.takeFile(URL(fileURLWithPath: path)) }
-            answer(["started": true])
-
+            call.startImport(in: browser)
         case "import-file-status":
-            guard Store.testing else { answer(["error": "import-file only works on a --test run"]); return }
-            if let job = browser.fileImport {
-                answer(["running": true, "filename": job.filename, "message": job.message,
-                        "completed": job.completed, "total": job.total ?? -1, "cancelling": job.cancelling])
-            } else { answer(["running": false]) }
-
+            call.importStatus(in: browser)
         case "import-file-cancel":
-            guard Store.testing else { answer(["error": "import-file only works on a --test run"]); return }
-            browser.cancelFileImport()
-            answer(["cancelling": browser.fileImport?.cancelling ?? false])
-
+            call.cancelImport(in: browser)
         case "caret":
-            // The field being typed in (the window's first responder): where
-            // the caret and the last character are, in window points, against
-            // what of the field is in sight — the field's own visible part,
-            // within the clip its editor scrolls in (idea 736). Reads only.
-            guard Store.testing else { answer(["error": "caret only works on a --test run"]); return }
-            guard let window = browser.window ?? browser.windows.frontWindow, let editor = window.firstResponder as? NSTextView,
-                  let field = editor.delegate as? NSTextField
-            else { answer(["error": "no field is being typed in"]); return }
-            answer(Bench.caret(editor, in: field))
-
+            call.caret(in: browser)
         case "fieldscroll":
-            // Two fingers over the middle of the field being typed in: DX
-            // sideways, DY up or down, in STEPS moves, each sent to the view
-            // under them there as AppKit sends a scroll. Back: the field's
-            // geometry after, as "caret" tells it, and the view that was
-            // under them. Test runs only.
-            guard Store.testing else { answer(["error": "fieldscroll only works on a --test run"]); return }
-            guard let window = browser.window ?? browser.windows.frontWindow, let editor = window.firstResponder as? NSTextView,
-                  let field = editor.delegate as? NSTextField, let frame = window.contentView?.superview
-            else { answer(["error": "no field is being typed in"]); return }
-            let dx = request["dx"] as? Double ?? 0, dy = request["dy"] as? Double ?? 0
-            let steps = max(1, request["steps"] as? Int ?? 5)
-            let box = field.convert(field.bounds, to: nil)
-            let under = frame.hitTest(frame.convert(NSPoint(x: box.midX, y: box.midY), from: nil))
-            // Began, changed for each move after, and ended with no move.
-            for n in 0...steps {
-                let x = n < steps ? dx / Double(steps) : 0, y = n < steps ? dy / Double(steps) : 0
-                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(y), wheel2: Int32(x), wheel3: 0)
-                else { continue }
-                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: n == 0 ? 1 : n < steps ? 2 : 4)
-                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: y)
-                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: x)
-                if let event = NSEvent(cgEvent: cg) { under?.scrollWheel(with: event) }
-            }
-            var out = Bench.caret(editor, in: field)
-            out["under"] = under.map { String(describing: type(of: $0)) } ?? ""
-            answer(out)
-
+            call.fieldScroll(in: browser)
         case "tab-type":
-            // The field in the tab, on the tab in front: the edit begun as a
-            // click on it does, what is given typed into it key by key as the
-            // keyboard would, then "keys" (down, up, return, delete) pressed.
-            // What the field and its list are left showing. Test runs only.
-            guard Store.testing else { answer(["error": "tab-type only works on a --test run"]); return }
-            guard let tab = browser.active else { answer(["error": "no tab"]); return }
-            if browser.editingTab != tab.id { browser.beginTabEdit(tab) }
-            let text = request["text"] as? String ?? ""
-            let keys = request["keys"] as? [String] ?? []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                guard let editor = browser.window?.firstResponder as? NSTextView,
-                      let field = editor.delegate as? NSTextField else { answer(["error": "the field isn't focused"]); return }
-                if request["clear"] as? Bool == true { editor.selectAll(nil); editor.deleteBackward(nil) }
-                for ch in text { editor.insertText(String(ch), replacementRange: editor.selectedRange()) }
-                for key in keys {
-                    switch key {
-                    case "down": editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
-                    case "up": editor.doCommand(by: #selector(NSResponder.moveUp(_:)))
-                    case "return": editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-                    case "delete": editor.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
-                    default: break
-                    }
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    let selected = editor.selectedRange()
-                    var shot = ""
-                    if let path = request["picture"] as? String, browser.popovers.tabOffers.picture(to: path, in: browser) { shot = path }
-                    answer(["field": field.stringValue, "selected": [selected.location, selected.length],
-                            "offers": browser.tabOffers.map { "\($0.key) | \($0.url.absoluteString)" },
-                            "picked": browser.tabPicked ?? -1, "listShown": browser.popovers.tabOffers.isShown(in: browser),
-                            "editing": browser.editingTab != nil, "draft": browser.tabDraft,
-                            "active": browser.active?.address?.absoluteString ?? "", "picture": shot])
-                }
-            }
-
+            call.typeInTab(in: browser)
         case "settings":
             // Settings as SettingsIndex has it (Tests/settings_layout.py):
             // every row with its section, group and keys; what Find a
@@ -3653,49 +2849,7 @@ final class Bench {
             answer(reply)
 
         case "icloud":
-            // Sync with iCloud as it stands (Tests/icloud_sync_off.py): on
-            // or not, whether this build could, and whether anything is
-            // running, waiting or listening. "on": asks the switch to turn
-            // on, which a test run always refuses: CloudKit is never
-            // reached from one. Test runs only.
-            //
-            // The default for a new install (SyncDefault.swift): "new", where
-            // the welcome's switches start, Handoff, and "leave": true
-            // leaves the welcome as Skip or Start browsing does, with its
-            // switches as they start unless "sync" or "handoff" say otherwise.
-            guard Store.testing else { answer(["error": "icloud only works on a --test run"]); return }
-            let icloud = browser.windows.synchronization.cloud
-            if request["turn"] as? String == "on" { icloud.turnOn() }
-            let starts = SyncDefault.startsNow(prefs: browser.prefs, cloud: icloud)
-            if request["leave"] as? Bool == true, browser.welcoming {
-                SyncDefault.welcomeLeft(sync: request["sync"] as? Bool ?? starts.sync,
-                                        handoff: request["handoff"] as? Bool ?? starts.handoff,
-                                        prefs: browser.prefs, icloud: icloud)
-                browser.prefs.welcomed = true
-                browser.welcoming = false
-            }
-            // "entitled": the signature carries the container and CloudKit,
-            // read from the process alone; nothing asks CloudKit.
-            // The open tabs as this Mac's device record would carry them,
-            // groups and all (idea 1093), whether or not sync is on.
-            let side = browser.windows.synchronization.mac
-            let pages = side.openTabs()
-            let record = DeviceTabs(name: "probe", platform: "macos", at: Date(timeIntervalSinceReferenceDate: 0),
-                                    tabs: pages, groups: side.openGroups(for: pages))
-            let published = ICloudMerge.outgoing(record, over: nil, shape: .device).map { String(decoding: $0, as: UTF8.self) } ?? ""
-            answer(["published": published,
-                    "on": icloud.on, "available": icloud.available, "entitled": ICloudSync.entitled,
-                    "scheduled": icloud.isScheduled,
-                    "engine": icloud.engine != nil, "joined": icloud.joined, "folderSync": browser.windows.synchronization.folder.on,
-                    "stored": browser.defaults.object(forKey: ICloudSync.onKey) != nil,
-                    "file": FileManager.default.fileExists(atPath: browser.windows.journals.backups.root.appendingPathComponent("icloud.json").path),
-                    "summary": icloud.summary(otherwise: "off"),
-                    "new": SyncDefault.isNew(browser.defaults), "welcoming": browser.welcoming,
-                    "starts": { let now = SyncDefault.startsNow(prefs: browser.prefs, cloud: icloud); return ["sync": now.sync, "handoff": now.handoff] }(),
-                    "handoff": browser.prefs.handoff,
-                    "handoffStored": browser.defaults.object(forKey: "handoff") != nil,
-                    "offered": browser.window?.userActivity != nil])
-
+            call.cloud(in: browser)
         case "icloudpair":
             // Sync with iCloud between two hidden probes (Tests/icloud_two_macs.py),
             // over a shared folder rather than CloudKit (ICloudStandIn.swift):
@@ -3798,7 +2952,7 @@ final class Bench {
             // the real Search's, for a probe of the real app — so only in a
             // copy under a bundle id of its own (Tests/text_replacement.py).
             guard Store.testing else { answer(["error": "textcheck only works on a --test run"]); return }
-            let web = find(request, in: browser)?.built ?? browser.active?.built
+            let web = Bench.find(request, in: browser)?.built ?? browser.active?.built
             if let name = request["toggle"] as? String {
                 guard Store.ownContainer else {
                     answer(["error": "textcheck toggle only works in a copy under its own bundle id — it would switch the real Search's setting"])
@@ -3966,91 +3120,11 @@ final class Bench {
             }
 
         case "find":
-            // Find on Page as typed into its bar, then Next or Previous
-            // pressed, and what the bar says once the page has answered.
-            guard Store.testing else { answer(["error": "find only works on a --test run"]); return }
-            let start = Date()
-            browser.finding = true
-            browser.matchCase = request["case"] as? Bool ?? false
-            browser.wholeWords = request["words"] as? Bool ?? false
-            // The same words again would count as Next, as they do in the bar.
-            let text = request["text"] as? String ?? ""
-            if browser.needle != text { browser.needle = text }
-            for _ in 0..<(request["next"] as? Int ?? 0) { browser.look(forward: true) }
-            for _ in 0..<(request["back"] as? Int ?? 0) { browser.look(forward: false) }
-            func settled(_ tries: Int) {
-                let status = browser.findStatus
-                if (status != nil && !browser.findBusy) || tries > 200 {
-                    answer(["status": status ?? "", "ms": Int(Date().timeIntervalSince(start) * 1000)])
-                    return
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { settled(tries + 1) }
-            }
-            settled(0)
+            call.findText(in: browser)
         case "translate":
-            // Translate Page on a tab, as its menu does, answered once the
-            // first pass is in (what it measured); original puts it back;
-            // state is the tab's sign, its frames, the last page menu and
-            // the languages always translated; always/never LANG are the
-            // sign's Always Translate. Changing anything: test runs only.
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            let action = request["action"] as? String ?? "start"
-            guard Store.testing || ["state", "start", "original"].contains(action) else {
-                answer(["error": "translate \(action) only works on a --test run"]); return
-            }
-            let state: () -> [String: Any] = {
-                var mark: [String: Any] = [:]
-                if let m = tab.translation {
-                    mark = ["from": m.from ?? "", "to": m.to]
-                    switch m.phase {
-                    case .working: mark["phase"] = "working"
-                    case .done: mark["phase"] = "done"
-                    case .failed(let message): mark["phase"] = "failed"; mark["message"] = message
-                    }
-                }
-                return [
-                    "enabled": PageTranslator.enabled, "available": PageTranslator.available,
-                    "mark": mark, "running": tab.translator != nil, "frames": tab.translateFrames.count,
-                    "report": tab.translator?.report ?? [:], "menu": tab.built?.translateItem()?.title ?? "",
-                    "always": browser.prefs.translateAlways.sorted(), "tabAlways": tab.translateLanguages.sorted(),
-                    "wake": tab.translateOnWake?.to ?? "", "shy": tab.shy,
-                ]
-            }
-            switch action {
-            case "original":
-                tab.translator?.end(restore: true)
-                answer(state())
-            case "state":
-                answer(state())
-            case "toggle":
-                // What choosing the page menu's item does.
-                guard let item = tab.built?.translateItem() else { answer(["error": "no Translate Page item"]); return }
-                tab.built?.perform(item.action, with: item)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { answer(state()) }
-            case "always", "never":
-                guard let code = request["lang"] as? String else { answer(["error": "translate always|never LANG"]); return }
-                tab.setAlwaysTranslates(code, action == "always")
-                answer(state())
-            default:
-                let target = (request["lang"] as? String).map(Locale.Language.init(identifier:))
-                let reply = PageReply<[String: Any]>(dismissed: ["error": "page closed"]) { reports in
-                    reports.sink { report in
-                        var result = state()
-                        result["report"] = report
-                        answer(result)
-                    }
-                }
-                PageTranslator.start(tab, to: target, reply: reply)
-            }
-
+            call.translate(in: browser)
         case "visible":
-            // Refused: it lent the tab to a window of its own, off every
-            // screen, so that WebKit would count the page as seen. No bench
-            // verb makes a window for now, off screen or not, after windows
-            // reached a screen during test runs; what needs a page to be
-            // seen is checked on a release candidate instead.
-            answer(["error": "visible is switched off: it made a window, and no bench verb makes one for now — check this on a release candidate"])
-
+            call.visible(verb)
         case "ai":
             // The AI add-on's requests against a stand-in on this Mac: "mock"
             // points every provider at it, "key" keeps a made-up key for the
@@ -4121,7 +3195,7 @@ final class Bench {
             case "summarize", "question":
                 // The menu's Summarize Page or Ask About This Page… on a tab,
                 // then — for a question — the question typed and sent.
-                guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+                guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
                 browser.select(tab)
                 if request["action"] as? String == "summarize" { browser.summarizePage() } else { browser.askAboutPage() }
                 if let text = request["text"] as? String {
@@ -4161,7 +3235,7 @@ final class Bench {
                 answer(["made": made])
             case "read":
                 // What of the page would go to the model, and nothing sent.
-                guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+                guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
                 Task { @MainActor in
                     guard let read = await AIPage.read(tab) else { answer(["error": "nothing to read"]); return }
                     self.aiRead = read
@@ -4178,204 +3252,13 @@ final class Bench {
             }
 
         case "notifications":
-            // What a test run would have posted, and every site's answer.
-            guard Store.testing else { answer(["error": "notifications only works on a --test run"]); return }
-            let sites = browser.webPermissions.notifications
-            answer(["recorded": sites.recorded, "choices": sites.choices,
-                    "asking": browser.asking.map { "\($0.host) \($0.wants)" } ?? ""])
-
+            call.notifications(in: browser)
         case "answer":
-            guard Store.testing else { answer(["error": "answer only works on a --test run"]); return }
-            switch request["with"] as? String {
-            case "once": browser.allowCaptureOnce()
-            case "always": browser.allowCapture()
-            case "no": browser.denyCapture()
-            case "screen": browser.shareScreen()
-            case "window": browser.shareWindow()
-            case "noscreen": browser.denyShare()
-            default: answer(["error": "answer once|always|no|screen|window|noscreen"]); return
-            }
-            answer(["asking": browser.asking.map { "\($0.host) \($0.wants)" } ?? "", "locationAnswered": browser.prompts.probeLocation,
-                    "displayAnswered": browser.prompts.displayAnswered as Any? ?? NSNull()])
-
+            call.answerPrompt(in: browser)
         case "cards":
-            // Saved cards and addresses (Cards.swift), test runs only: their
-            // shelf is the run's memory, never a keychain. "on": the switch.
-            // "add": a made-up card {number, exp, holder}; "address": one
-            // {name, street, city, postalCode, country}. "paymentOrigin": an
-            // origin to count as a payment service's (a local frame standing
-            // in for Stripe's). "forget": every card, address and yes gone.
-            // "proofAge": the last yes that many seconds old. "pick": the
-            // list's card row by number. "keep"/"drop"/"never": the save
-            // question's buttons. The answer: the cards (titles only), the
-            // list's card and address rows, the question's card, and how
-            // many times a fill asked for Touch ID (answered as `ui confirm`
-            // says).
-            guard Store.testing else { answer(["error": "cards only works on a --test run"]); return }
-            if let on = request["on"] as? Bool { browser.prefs.fillsCards = on }
-            if let origin = request["paymentOrigin"] as? String { browser.pageServices.handlers.paymentFrames?.origins.insert(origin) }
-            if request["forget"] as? Bool == true {
-                browser.signIn.cards.shelf.cards().forEach { browser.signIn.cards.shelf.remove(card: $0.id) }
-                browser.signIn.cards.shelf.addresses().forEach { browser.signIn.cards.shelf.remove(address: $0.id) }
-                browser.signIn.cards.never = []
-                browser.signIn.cards.proof.forget()
-                browser.pageServices.handlers.paymentFrames?.origins = []
-                browser.dropCardOffer()
-            }
-            if let age = request["proofAge"] as? Double { age == 0 ? browser.signIn.cards.proof.forget() : browser.signIn.cards.proof.age(age) }
-            if let add = request["add"] as? [String: String] {
-                guard let number = add["number"].flatMap(CardNumber.clean), let expiry = add["exp"].flatMap(CardExpiry.parse),
-                      browser.signIn.cards.shelf.keep(CardSecret(number: number, holder: add["holder"] ?? "", expiry: expiry),
-                                            nickname: add["nickname"] ?? "", replacing: nil) != nil
-                else { answer(["error": "not a card"]); return }
-            }
-            if let add = request["address"] as? [String: String] {
-                let place = SavedAddress(name: add["name"] ?? "", street: add["street"] ?? "", city: add["city"] ?? "",
-                                         postalCode: add["postalCode"] ?? "", country: add["country"] ?? "",
-                                         countryName: SavedAddress.countryName(add["country"] ?? ""), email: add["email"] ?? "")
-                browser.signIn.cards.shelf.keep(place)
-            }
-            if request["keep"] as? Bool == true { browser.keepCardOffer() }
-            if request["drop"] as? Bool == true { browser.dropCardOffer() }
-            if request["never"] as? Bool == true { browser.neverCardOffer() }
-            if let pick = request["pick"] as? Int {
-                guard let list = browser.suggesting, list.cards.indices.contains(pick) else { answer(["error": "no card row \(pick)"]); return }
-                browser.choose(list.cards[pick])
-            }
-            let list = browser.suggesting
-            answer([
-                "on": browser.prefs.fillsCards,
-                "cards": browser.signIn.cards.shelf.cards().map(\.title),
-                "addresses": browser.signIn.cards.shelf.addresses().count,
-                "shown": list != nil,
-                "rows": list?.cards.map(\.title) ?? [],
-                "contacts": list?.contacts.map(\.title) ?? [],
-                "framed": list?.frame != nil,
-                "offer": browser.cardOffering?.title ?? "",
-                "never": browser.signIn.cards.never.sorted(),
-                "proofs": browser.signIn.cards.proof.asked,
-                "asking": browser.signIn.cards.proof.asking,
-            ])
-
+            call.cards(in: browser)
         case "accounts":
-            // The list under the sign-in box the caret is in — passkeys, then
-            // passwords — and, with "pick", a click on its row by number,
-            // counted from 0. Only on a SEARCH_PROBE run: it would sign in.
-            // Also the name the save question would keep ("offer"), and,
-            // with "forget", every login this test world kept — its own
-            // label's, never another world's or the real one's. "keep" is
-            // the save question's Save.
-            // "prove": Settings › Passwords › Ask for Touch ID before
-            // filling, switched; "proofAge": the last yes made that many
-            // seconds old (0 forgets it). Every answer says how many times
-            // a fill has asked ("proofs") — answered as `ui confirm`
-            // says, never by the Mac's own question.
-            guard Store.testing else { answer(["error": "accounts only works on a --test run"]); return }
-            if let on = request["prove"] as? Bool { browser.prefs.asksBeforeFilling = on }
-            if let age = request["proofAge"] as? Double { age == 0 ? browser.windows.passwordProtection.forget() : browser.windows.passwordProtection.age(age) }
-            // "proveError": the Mac says it can't ask, for this reason
-            // ("passcodeNotSet", "invalidContext"; "" for the real answer).
-            if let reason = request["proveError"] as? String {
-                browser.windows.passwordProtection.probe?.unavailable = ["passcodeNotSet": .passcodeNotSet, "invalidContext": .invalidContext][reason]
-            }
-            if request["keep"] as? Bool == true { browser.keepOffer() }
-            // "fillOn": a made-up password ("fillWith") into the tab in front,
-            // for that page only, as a pick hands it over (Tab.fill), and
-            // whether the page took it.
-            if let on = request["fillOn"] as? String, let page = URL(string: on) {
-                guard let tab = browser.active else { answer(["error": "no tab"]); return }
-                let result = tab.fill(user: "", password: request["fillWith"] as? String ?? "", onlyOn: page)
-                channel.keep(result.sink { answer(["filled": $0]) })
-                return
-            }
-            if request["forget"] as? Bool == true {
-                Vault.all().forEach { Vault.forget(host: $0.host, user: $0.user) }
-                browser.dropOffer()
-            } else if let user = request["forget"] as? String {
-                // One account's, as Settings › Passwords forgets it: "" is
-                // the login kept under no name.
-                Vault.all().filter { $0.user == user }.forEach { Vault.forget(host: $0.host, user: $0.user) }
-            }
-            let offer: [String: Any] = browser.offering.map { ["user": $0.login.user, "host": $0.login.host, "changed": $0.changed] } ?? [:]
-            // Every account this world keeps, by name, without a secret.
-            let users = Vault.all().map(\.user)
-            let proofs: [String: Any] = ["proofs": browser.windows.passwordProtection.asked, "asking": browser.windows.passwordProtection.asking,
-                                         "fresh": browser.windows.passwordProtection.fresh(), "prove": browser.prefs.asksBeforeFilling]
-            guard let list = browser.suggesting else {
-                answer(["shown": false, "offer": offer, "kept": users.count, "users": users].merging(proofs) { a, _ in a }); return
-            }
-            // A pick in a probe must address the same account as the drawn row.
-            let choices = list.choices
-            let rows = choices.compactMap { choice -> [String: String]? in
-                switch choice {
-                case .passkey(let key): ["passkey": key.label]
-                case .login(let login): ["login": login.user]
-                case .apple(let login): ["apple": login.user]
-                default: nil
-                }
-            }
-            if let press = request["press"] as? [Double], press.count == 2 {
-                // A press and a release at a point of the window, from its
-                // top-left, handed to whatever the window says is there — the
-                // way a click on a row reaches the list, without the pointer.
-                guard let window = browser.window, let frame = window.contentView?.superview else {
-                    answer(["error": "no window"]); return
-                }
-                let point = NSPoint(x: press[0], y: Double(window.frame.height) - press[1])
-                guard let target = frame.hitTest(frame.convert(point, from: nil)) else { answer(["error": "nothing there"]); return }
-                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                    guard let event = NSEvent.mouseEvent(
-                        with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-                    else { continue }
-                    if type == .leftMouseDown { target.mouseDown(with: event) } else { target.mouseUp(with: event) }
-                }
-                // What it reached and who has the keys after: a hidden
-                // probe's SwiftUI button never fires, so the pick itself is
-                // `pick`'s to check.
-                answer(["pressed": "\(type(of: target))", "responder": window.firstResponder.map { "\(type(of: $0))" } ?? ""])
-                return
-            }
-            // "lit": ↓ that many times and Return, as App.take hands the
-            // keys to the list under the box.
-            if let lit = request["lit"] as? Int {
-                for _ in 0..<lit { _ = browser.moveChoice(by: 1) }
-                _ = browser.takeLitChoice()
-            }
-            if let pick = request["pick"] as? Int {
-                guard rows.indices.contains(pick) else { answer(["error": "no row \(pick)"]); return }
-                switch choices[pick] {
-                case .passkey(let key): browser.choose(key)
-                case .login(let login): browser.choose(login)
-                case .apple(let login): browser.choose(login)
-                default: break
-                }
-            }
-            var out: [String: Any] = ["shown": true, "rows": rows, "nameOnly": list.nameOnly, "wide": list.wide, "offer": offer, "kept": users.count,
-                                      "users": users, "spot": [list.spot.minX, list.spot.minY, list.spot.width, list.spot.height]]
-            out.merge(proofs) { a, _ in a }
-            // What the name box said it holds, and the rows that leaves drawn
-            // (none: the list stepped aside), Search's own and Apple's by
-            // name, for the narrowing as you type.
-            out["typed"] = list.typed
-            // Put away with Escape, the caret still in the box.
-            out["away"] = browser.accountsAway?.tab == list.tab
-            out["drawn"] = (browser.suggestionShown?.choices ?? []).compactMap { choice -> String? in
-                switch choice {
-                case .login(let login): login.user
-                case .apple(let login): login.user
-                default: nil
-                }
-            }
-            // With Split View's stage, the card as drawn, in the window from
-            // its top-left, and the page-sized box it hangs in.
-            if let drawn = PaneStage.accountCard(in: browser, for: list.tab) {
-                func box(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height].map { Double($0) } }
-                out["card"] = box(drawn.card)
-                out["host"] = box(drawn.host)
-            }
-            answer(out)
-
+            call.accounts(in: browser)
         case "icons":
             // The column as icons only (SideIcons.swift): "on" turns it on or
             // off as Settings' Icons only does; the answer is every tile the
@@ -4446,88 +3329,9 @@ final class Bench {
         #endif
 
         case "appleoffer":
-            // The rows about Apple Passwords under a sign-in box. First,
-            // "Use your Apple passwords?" (ApplePasswordsOffer),
-            // which a test run never shows unless asked here. "asks": offer as a
-            // person would see it, with a stand-in for Apple's helper that
-            // only counts its starts (Apple's own is never run from a test).
-            // "helper": false, as on a Mac without it. "show"/"drop": the row
-            // up under the tab in front, or the list taken down. "use",
-            // "never": its row or its ✕ clicked. "forget": never offered.
-            guard Store.testing else { answer(["error": "appleoffer only works on a --test run"]); return }
-            guard let helper = browser.applePasswords.helper as? StandInLink else {
-                answer(["error": "no simulated helper"])
-                return
-            }
-            if let on = request["asks"] as? Bool { helper.offers.asks = on }
-            if let on = request["helper"] as? Bool { helper.offers.available = on }
-            if request["forget"] as? Bool == true { browser.credentials.appleOffer.forget(); browser.prefs.applePasswords = false }
-            if let site = request["show"] as? String, let tab = browser.activeID {
-                browser.testOffer(on: tab, site: site, age: request["age"] as? Double ?? 1)
-            }
-            // "open": "Open Passwords App" up under a box of the tab in front,
-            // for that host, as lookUpApple puts it once a paired helper has
-            // answered: alone, or under made-up accounts kept for the host
-            // ("names"). "spot": the box, [x, y, w, h] in the page's points.
-            // A test run never pairs with Apple's helper, so the list is put up
-            // as the answer would put it. "pick": its row clicked.
-            if let host = request["open"] as? String, let tab = browser.activeID {
-                let at = request["spot"] as? [Double] ?? [40, 120, 280, 30]
-                guard at.count == 4 else { answer(["error": "spot is [x, y, w, h]"]); return }
-                let names = request["names"] as? [String] ?? []
-                var list = Browser.Suggesting(tab: tab, spot: CGRect(x: at[0], y: at[1], width: at[2], height: at[3]), logins: [],
-                                              host: host, clear: false, apple: names.map { AppleLogin(user: $0, sites: [host]) },
-                                              appleHost: host, appleOpen: true)
-                list.shown = Date().addingTimeInterval(-(request["age"] as? Double ?? 1))
-                browser.testSuggest(list)
-            }
-            if request["pick"] as? Bool == true { browser.openApplePasswordsApp() }
-            if request["drop"] as? Bool == true { browser.testOffer(on: nil) }
-            if request["use"] as? Bool == true { browser.useApplePasswords() }
-            if request["never"] as? Bool == true { browser.neverOfferApplePasswords() }
-            let offer = browser.credentials.appleOffer
-            answer([
-                "open": browser.suggesting?.appleOpen ?? false,
-                "asks": helper.offers.asks,
-                "offered": offer.offered.sorted(),
-                "unanswered": offer.store.integer(forKey: ApplePasswordsOffer.unansweredKey),
-                "never": offer.store.bool(forKey: ApplePasswordsOffer.neverKey),
-                "retired": offer.retired,
-                "row": browser.suggesting?.appleOffer ?? "",
-                "shown": browser.suggesting != nil,
-                "on": browser.prefs.applePasswords,
-                "pairing": browser.applePairing != nil,
-                "state": "\(browser.applePasswords.state)",
-                "standInStarts": helper.starts,
-            ])
-
+            call.appleOffer(in: browser)
         case "fill":
-            // What the window spends on the page scrolling: the page's report
-            // of where it is, STEPS times, 8 ms apart, each timed until the
-            // run loop rests again — SwiftUI's update and Core Animation's
-            // commit included. For the reading fill and what watches the tab.
-            guard Store.testing else { answer(["error": "fill only works on a --test run"]); return }
-            guard let tab = browser.active else { answer(["error": "no tab"]); return }
-            let steps = request["steps"] as? Int ?? 200
-            var times: [Double] = []
-            @MainActor func step(_ n: Int) {
-                guard n < steps else {
-                    let sorted = times.sorted()
-                    answer(["steps": steps, "median": sorted[sorted.count / 2], "p90": sorted[sorted.count * 9 / 10],
-                            "total": times.reduce(0, +), "reading": tab.reading])
-                    return
-                }
-                let start = CACurrentMediaTime()
-                // Down and back, half a percent at a time.
-                let at = Double(n % 200 < 100 ? n % 100 : 100 - n % 100) / 100
-                tab.scrolled(to: at * 4000, of: 4000)
-                channel.keep(Bench.whenResting(since: start).sink { ms in
-                    times.append(ms)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { step(n + 1) }
-                })
-            }
-            step(0)
-
+            call.fill(in: browser)
         case "peek":
             // A link's page in the peek panel over the tab in front, as a
             // shift-click on it would open it (see Peek.swift); "close" puts
@@ -4649,7 +3453,7 @@ final class Bench {
             // around a point (in the view, from its top left), or read back
             // with no scale given. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "magnify only works on a --test run"]); return }
-            guard let tab = find(request, in: browser), let web = tab.built else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(Bench.missing(request)); return }
             // ⌘+ and ⌘−'s kind: the page's own zoom, as View › Zoom In sets it.
             if let zoom = request["zoom"] as? Double { tab.magnify(to: CGFloat(zoom)) }
             // `by`: ⌘+ (1.1) and ⌘− as they step; `reset`: ⌘0.
@@ -4670,7 +3474,7 @@ final class Bench {
             // points in STEPS events over MS milliseconds, with a trackpad's
             // phases and, if asked, a glide after. Only on a SEARCH_PROBE run.
             guard Store.testing else { answer(["error": "wheel only works on a --test run"]); return }
-            guard let tab = find(request, in: browser), let web = tab.built else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser), let web = tab.built else { answer(Bench.missing(request)); return }
             let dx = request["dx"] as? Double ?? 0, dy = request["dy"] as? Double ?? 0
             let steps = max(2, request["steps"] as? Int ?? 10)
             let ms = max(1, request["ms"] as? Double ?? 200)
@@ -5304,7 +4108,7 @@ final class Bench {
             // as though it were. Which tabs were on screen meanwhile comes
             // back, and whether a video floated.
             guard Store.testing else { answer(["error": "cross only works on a --test run"]); return }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             guard let window = browser.window, let root = window.contentView?.superview else { answer(["error": "no window"]); return }
             root.layoutSubtreeIfNeeded()
             func cross(in view: NSView) -> CloseClick.Cross? {
@@ -5383,7 +4187,7 @@ final class Bench {
             // (idea 1248). Unlike `film float` via "switch", the page is not
             // taken for a player's: the real site's own answer is under test.
             if request["action"] as? String == "leave" {
-                guard let to = find(["id": request["to"] as Any], in: browser) else { answer(["error": "float leave needs `to`, another tab"]); return }
+                guard let to = Bench.find(["id": request["to"] as Any], in: browser) else { answer(["error": "float leave needs `to`, another tab"]); return }
                 browser.floater.benchAway = NSPoint(x: -20000, y: -20000)
                 if let tab = browser.active {
                     let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
@@ -5722,8 +4526,8 @@ final class Bench {
             guard let window = browser.window ?? browser.windows.frontWindow, let frame = window.contentView?.superview,
                   let path = request["path"] as? String, !path.isEmpty
             else { answer(["error": "film needs something to do and a path"]); return }
-            if request["action"] as? String == "select", find(request, in: browser) == nil {
-                answer(missing(request)); return
+            if request["action"] as? String == "select", Bench.find(request, in: browser) == nil {
+                answer(Bench.missing(request)); return
             }
             let count = min(60, max(1, request["frames"] as? Int ?? 14))
             let every = min(0.5, max(0.01, request["every"] as? Double ?? 0.03))
@@ -5871,7 +4675,7 @@ final class Bench {
                 }
             // The column let go at a width, as its edge is (sidebar.doorsUp).
             case "width": browser.prefs.sideWidth = CGFloat(request["width"] as? Double ?? Double(Metrics.side))
-            case "select": if let tab = find(request, in: browser) { browser.select(tab, taking: true) }
+            case "select": if let tab = Bench.find(request, in: browser) { browser.select(tab, taking: true) }
             case "swipe":
                 // Two fingers along the column, a step every frame for the
                 // first eight, then let go: the next space coming in, as a
@@ -6039,20 +4843,7 @@ final class Bench {
             answer(["before": before, "after": approval.given])
 
         case "clientcert":
-            // A site's certificate question in a test run (ClientCertificates):
-            // "answer" sets what the next pickers choose — the identity at
-            // `index`, or none (cancelled); "forget" drops this launch's
-            // choices. Always the pickers so far and the sites remembered.
-            guard Store.testing else { answer(["error": "clientcert only works on a --test run"]); return }
-            let certificates = browser.webPermissions.certificates
-            switch request["action"] as? String {
-            case "answer": certificates.answerInTest = request["index"] as? Int
-            case "forget": certificates.chosen.removeAll()
-            default: break
-            }
-            answer(["asked": certificates.askedInTest, "chosen": certificates.chosen.keys.map { String($0.split(separator: " ").last ?? "") }.sorted(),
-                    "open": browser.prompts.certificateAsks.filter(\.open).count])
-
+            call.clientCertificate(in: browser)
         case "fold":
             // The strip or the column as it comes out over the page once
             // folded (see Fold.swift), drawn off screen over red: whatever of
@@ -6163,7 +4954,7 @@ final class Bench {
                 // Browser.openInLittleWindow). `id` is the bench's short id,
                 // looked for in every window, lifted by the window it is in.
                 let found = request["id"] == nil ? browser.active.map { (browser, $0) }
-                    : registry.all.lazy.compactMap { owner in self.find(request, in: owner).map { (owner, $0) } }.first
+                    : registry.all.lazy.compactMap { owner in Bench.find(request, in: owner).map { (owner, $0) } }.first
                 guard let (owner, tab) = found else { answer(["error": "no tab to lift"]); return }
                 owner.openInLittleWindow(tab)
             default:
@@ -6492,20 +5283,20 @@ final class Bench {
                 browser.prefs.pinFolders = false
             case "pin":
                 // A tab pinned as a row, ready for a folder.
-                guard let tab = pinned("id") else { answer(missing(request)); return }
+                guard let tab = pinned("id") else { answer(Bench.missing(request)); return }
                 if tab.pin == nil { browser.pin(tab, listed: true) } else if !tab.listed { browser.setListed(tab, true) }
             case "new":
                 // New Folder, holding a pin (its menu's) or inside a folder
                 // (a folder's menu's New Folder Inside).
                 let tab = pinned("id")
-                if request["id"] != nil, tab == nil { answer(missing(request)); return }
+                if request["id"] != nil, tab == nil { answer(Bench.missing(request)); return }
                 guard let made = browser.newPinFolder(named: request["name"] as? String ?? "New Folder",
                                                       in: named("in")?.id, holding: tab, rename: false)
                 else { answer(["error": "no folder can be made there"]); return }
                 answer(state(["made": made.uuidString])); return
             case "move":
                 // Move to Folder, or with "anchor" where a drag lets it go.
-                guard let tab = pinned("id") else { answer(missing(request)); return }
+                guard let tab = pinned("id") else { answer(Bench.missing(request)); return }
                 let into: UUID?
                 if request["folder"] as? String == "none" { into = nil }
                 else if let folder = named("folder") { into = folder.id }
@@ -7235,7 +6026,7 @@ final class Bench {
                 browser.prefs.popupSites.remove(site)
                 answer(sites()); return
             }
-            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let tab = Bench.find(request, in: browser) else { answer(Bench.missing(request)); return }
             let state: () -> [String: Any] = {
                 [
                     "blocked": tab.blockedPopups.map { $0.url?.absoluteString ?? "" },
@@ -7302,6 +6093,21 @@ final class Bench {
         }
     }
 
+    /// Constructed only after authorization, target selection and the
+    /// visible-window checks. Commands receive the selected window or
+    /// instruments separately. They have no access to the listening socket.
+    @MainActor
+    struct Invocation {
+        let request: [String: Any]
+        let channel: AutomationReply
+
+        fileprivate init(request: [String: Any], channel: AutomationReply) {
+            self.request = request
+            self.channel = channel
+        }
+    }
+
+
     /// A small model bridge for offline split regressions. The browser model is
     /// the system under test; this command is deliberately unavailable in the
     /// browser somebody is using because its actions move and close tabs.
@@ -7331,7 +6137,7 @@ final class Bench {
         }
         func tab(_ field: String = "id") -> Tab? {
             guard let id = request[field] as? String else { return nil }
-            return find(["id": id], in: browser)
+            return Bench.find(["id": id], in: browser)
         }
 
         switch request["action"] as? String ?? "state" {
@@ -7718,7 +6524,7 @@ final class Bench {
         case "pick":
             // ⌘-clicks in the column on exactly these tabs, from no selection.
             guard let ids = request["ids"] as? [String] else { answer(["error": "split pick needs ids"]); return }
-            let picked = ids.compactMap { find(["id": $0], in: browser) }
+            let picked = ids.compactMap { Bench.find(["id": $0], in: browser) }
             browser.clearTabSelection()
             for page in picked { browser.extendTabSelection(to: page, modifiers: .command) }
             // The first ⌘-click picks the page in front too, as in the column.
@@ -8096,7 +6902,7 @@ final class Bench {
     /// SEARCH_PROBE run has nobody's tabs in it, so there any tab answers,
     /// as for `tap` and `select`: a popup a bench page opened with
     /// `window.open` carries no flask and would be out of reach otherwise.
-    private func find(_ request: [String: Any], in browser: Browser) -> Tab? {
+    static func find(_ request: [String: Any], in browser: Browser) -> Tab? {
         guard let ref = (request["id"] as? String)?.lowercased(), !ref.isEmpty else { return nil }
         // A coding agent's tab is the agent's, and yours: never a script's.
         return browser.tabs.first { (Store.testing || $0.bench) && !$0.agent && $0.id.uuidString.lowercased().hasPrefix(ref) }
@@ -8104,11 +6910,11 @@ final class Bench {
 
     /// The tab a request names, or with "little": true the newest small
     /// window's, which is in no row.
-    private func page(_ request: [String: Any], in browser: Browser) -> Tab? {
-        request["little"] as? Bool == true ? browser.windows.littleWindows.all.last?.tab : find(request, in: browser)
+    static func page(_ request: [String: Any], in browser: Browser) -> Tab? {
+        request["little"] as? Bool == true ? browser.windows.littleWindows.all.last?.tab : Bench.find(request, in: browser)
     }
 
-    private func missing(_ request: [String: Any]) -> [String: Any] {
+    static func missing(_ request: [String: Any]) -> [String: Any] {
         ["error": "no tab “\(request["id"] as? String ?? "")” — see tabs"]
     }
 
@@ -8298,7 +7104,7 @@ final class Bench {
     // MARK: - page-side helpers
 
     /// A JavaScript value the way JSON can carry it.
-    private static func plain(_ value: Any?) -> Any {
+    static func plain(_ value: Any?) -> Any {
         guard let value else { return NSNull() }
         if JSONSerialization.isValidJSONObject(["v": value]) { return value }
         return String(describing: value)
