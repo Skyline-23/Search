@@ -377,31 +377,34 @@ struct SideBar: View, RowPlacementSource {
                 >= SideFoot.keptWidth(prefs, spaces: spaces, dot: dot)
     }
 
-    var body: some View {
+    // Observe a test drag on the fixed background. Branching around the
+    // whole sidebar duplicates every row and page in its SwiftUI type.
+    @ViewBuilder private var columnSurface: some View {
+        // Not under the card for a new space: it isn't made of views that
+        // would take the click first.
+        // A right-click anywhere in the column with nothing of its own
+        // there — under the tabs, between groups, the band at the top,
+        // round the foot's buttons — brings up the column's menu.
+        let strip = DragStrip(titleBar: browser.prefs.titleBar, reserved: 0,
+                              below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, tabRow: browser,
+                              menu: browser.makingSpace ? nil : columnMenu, moves: !browser.prefs.columnStill)
         if let probe = browser.columnProbe {
             // Bench "edgetime" follows the same drag state as the pointer.
-            columnContent.onReceive(probe.edgeWidths) { width in
+            strip.onReceive(probe.edgeWidths) { width in
                 live = width
                 grabbed = live == nil ? nil : grabbed ?? prefs.columnWidth
                 arcDetent = nil
                 updateWidth(live)
             }
         } else {
-            columnContent
+            strip
         }
     }
 
-    @ViewBuilder private var columnContent: some View {
+    var body: some View {
         let _ = browser.draws.count("sidebar")
         ZStack(alignment: .top) {
-            // Not under the card for a new space: it isn't made of views that
-            // would take the click first.
-            // A right-click anywhere in the column with nothing of its own
-            // there — under the tabs, between groups, the band at the top,
-            // round the foot's buttons — brings up the column's menu.
-            DragStrip(titleBar: browser.prefs.titleBar, reserved: 0,
-                      below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, tabRow: browser,
-                      menu: browser.makingSpace ? nil : columnMenu, moves: !browser.prefs.columnStill)
+            columnSurface
 
             // The band the lights sit in is this mode's title bar: the window
             // is dragged by it and a double-click fills the screen with it,
@@ -538,9 +541,7 @@ struct SideBar: View, RowPlacementSource {
             // and of what plays in another tab, over the foot.
             // The rows' end with the foot, as it rises and goes: this inset
             // alone animated, not the rows under it, which only take it.
-            .animation(doorsFoot ? footIn : doorsOut) {
-                $0.modifier(EndInset(bottom: footHeight))
-            }
+            .modifier(FootClearance(bottom: footHeight, animation: doorsFoot ? footIn : doorsOut))
             .padding(.bottom, CGFloat(browser.players.count) * (rowHeight + SideBar.playerGap)
                      + (spotifyHere ? SpotifyRow.height(prefs: prefs) + SideBar.playerGap : 0)
                      + (!icons ? agentCards : 0)
@@ -912,6 +913,21 @@ struct SideBar: View, RowPlacementSource {
         browser.makingSpace ? browser.spaces.count : (browser.spaces.firstIndex { $0.id == browser.spaceID } ?? 0)
     }
 
+    // Only the modifier changes. Keep the page's type out of both
+    // branches, including the full list of rows and the scrolling path.
+    private struct PageMotion: ViewModifier {
+        let card: Bool
+        let motion: SpaceTransition
+
+        func body(content: Content) -> some View {
+            if card {
+                content.modifier(SwipeShift(offset: motion.offset, across: true))
+            } else {
+                content.modifier(SwipeHides(side: motion.swipeSide))
+            }
+        }
+    }
+
     private var pages: some View {
         ZStack(alignment: .topLeading) {
             // Standing still, out of sight while a swipe moves this space's
@@ -919,13 +935,8 @@ struct SideBar: View, RowPlacementSource {
             // space moved a frame at a time, all its views were placed
             // again at each, and the rows lagged the fingers.
             // The card for a new space moves itself: there is none in the map.
-            if browser.makingSpace {
-                page(spaceAt, pill: pill)
-                    .modifier(SwipeShift(offset: browser.spaceMotion.offset, across: true))
-            } else {
-                page(spaceAt, pill: pill)
-                    .modifier(SwipeHides(side: browser.spaceMotion.swipeSide))
-            }
+            page(spaceAt, pill: pill)
+                .modifier(PageMotion(card: browser.makingSpace, motion: browser.spaceMotion))
             // Apart from this space's own rows: those, made again as the
             // swipe set off and as it ended, held the rows back from the
             // fingers for up to a tenth of a second.
@@ -4598,6 +4609,18 @@ struct PinCarried: ViewModifier {
         let point = CGPoint(x: start.midX + travel.width, y: start.midY + travel.height)
         func distance(_ cell: CGRect) -> CGFloat { hypot(cell.midX - point.x, cell.midY - point.y) }
         return cells.indices.min { distance(cells[$0]) < distance(cells[$1]) } ?? from
+    }
+}
+
+/// Apply the transaction to a modifier's content placeholder. Scoping
+/// the animation directly around the entire list repeats the list's type
+/// in SwiftUI's transaction and inflates its startup metadata.
+private struct FootClearance: ViewModifier {
+    let bottom: CGFloat
+    let animation: Animation?
+
+    func body(content: Content) -> some View {
+        content.animation(animation) { $0.modifier(EndInset(bottom: bottom)) }
     }
 }
 
