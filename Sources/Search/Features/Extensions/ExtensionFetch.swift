@@ -1,4 +1,5 @@
 import Combine
+import ExtensionEvents
 import ExtensionRelay
 import Foundation
 import WebKit
@@ -62,7 +63,7 @@ final class ExtensionFetch {
     func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext,
                  connections: ExtensionConnections, matcher: ExtensionRuleMatcher) {
         let exchange = Exchange(port: port, context: context, fetch: self, matcher: matcher)
-        connections.keep(exchange, until: exchange.closed)
+        connections.open(exchange)
     }
 
     /// The extension's own grant for this address, as Chrome's same-site
@@ -572,7 +573,7 @@ final class ExtensionFetch {
     }
 
     @MainActor
-    final class Exchange: NSObject, URLSessionDataDelegate {
+    final class Exchange: NSObject, URLSessionDataDelegate, ExtensionConnection {
         private let port: WKWebExtension.MessagePort
         private weak var context: WKWebExtensionContext?
         private let origin: String
@@ -596,7 +597,8 @@ final class ExtensionFetch {
         private var stopped = false
         private var incoming: AnyCancellable?
         private var ended = false
-        let closed = PassthroughSubject<Void, Never>()
+        private let close = PassthroughSubject<Void, Never>()
+        var closed: AnyPublisher<Void, Never> { close.eraseToAnyPublisher() }
 
         private let fetch: ExtensionFetch
         private let matcher: ExtensionRuleMatcher
@@ -608,6 +610,12 @@ final class ExtensionFetch {
             self.context = context
             self.origin = "\(Extensions.scheme)://\(context.uniqueIdentifier)"
             super.init()
+        }
+
+        func disconnect() { end(tellingPort: true) }
+
+        func listen() {
+            guard !ended, !port.isDisconnected else { end(tellingPort: false); return }
             incoming = port.incomingMessages().sink(
                 receiveCompletion: { [weak self] _ in self?.end(tellingPort: false) },
                 receiveValue: { [weak self] message in self?.take(message) }
@@ -869,7 +877,7 @@ final class ExtensionFetch {
             session?.invalidateAndCancel()
             session = nil
             if tellingPort, !port.isDisconnected { port.disconnect() }
-            closed.send()
+            close.send()
         }
     }
 }

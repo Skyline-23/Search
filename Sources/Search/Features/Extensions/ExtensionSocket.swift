@@ -1,4 +1,5 @@
 import Combine
+import ExtensionEvents
 import Foundation
 import WebKit
 
@@ -48,17 +49,18 @@ enum ExtensionSocket {
     static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, profile: UUID, proxy: BrowserProxy,
                         connections: ExtensionConnections) {
         let connection = Connection(port: port, origin: "\(Extensions.scheme)://\(extensionID)", profile: profile, proxy: proxy)
-        connections.keep(connection, until: connection.closed)
+        connections.open(connection)
     }
 
     @MainActor
-    final class Connection: NSObject, URLSessionWebSocketDelegate {
+    final class Connection: NSObject, URLSessionWebSocketDelegate, ExtensionConnection {
         private let port: WKWebExtension.MessagePort
         private let origin: String
         private var task: URLSessionWebSocketTask?
         private var incoming: AnyCancellable?
         private var ended = false
-        let closed = PassthroughSubject<Void, Never>()
+        private let close = PassthroughSubject<Void, Never>()
+        var closed: AnyPublisher<Void, Never> { close.eraseToAnyPublisher() }
 
         private let profile: UUID
         private let proxy: BrowserProxy
@@ -69,6 +71,12 @@ enum ExtensionSocket {
             self.profile = profile
             self.proxy = proxy
             super.init()
+        }
+
+        func disconnect() { end(tellingPort: true) }
+
+        func listen() {
+            guard !ended, !port.isDisconnected else { end(tellingPort: false); return }
             incoming = port.incomingMessages().sink(
                 receiveCompletion: { [weak self] _ in self?.end(tellingPort: false) },
                 receiveValue: { [weak self] message in self?.take(message) }
@@ -158,7 +166,7 @@ enum ExtensionSocket {
             incoming = nil
             task?.cancel(with: .goingAway, reason: nil)
             if tellingPort, !port.isDisconnected { port.disconnect() }
-            closed.send()
+            close.send()
         }
 
         nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol chosen: String?) {

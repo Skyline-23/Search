@@ -62,31 +62,6 @@ final class ExtensionDirectoryTests: WindowTestCase {
         XCTAssertEqual(releases, ["first", "other"])
     }
 
-    func testConnectionsRetainOnlyTheirOwnPortsUntilClosed() {
-        let first = ExtensionConnections()
-        var second: ExtensionConnections? = ExtensionConnections()
-        let closeA = PassthroughSubject<Void, Never>()
-        let closeB = PassthroughSubject<Void, Never>()
-        weak var a: NSObject?
-        weak var b: NSObject?
-        do {
-            let left = NSObject(), right = NSObject()
-            a = left
-            b = right
-            first.keep(left, until: closeA)
-            second?.keep(right, until: closeB)
-        }
-        XCTAssertNotNil(a)
-        XCTAssertNotNil(b)
-        closeA.send()
-        XCTAssertNil(a)
-        XCTAssertNotNil(b)
-        second = nil
-        XCTAssertNil(b)
-        closeB.send()
-        withExtendedLifetime(first) {}
-    }
-
     func testBackgroundTabCannotBorrowAnExtensionIconFromTheFrontProfile() throws {
         final class MenuIcons: ExtensionIconSource {
             let image = NSImage(size: NSSize(width: 16, height: 16))
