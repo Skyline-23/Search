@@ -1,4 +1,5 @@
 import Foundation
+import InspectorCommands
 
 /// The state behind the Sources panel's debugger sidebar, as Chrome DevTools
 /// keeps it: the pause (call frames, scopes and why it stopped), watch
@@ -162,13 +163,7 @@ final class DeveloperDebugger: ObservableObject {
     /// The session connected to a page: Search's settings win over the hidden
     /// frontend's own.
     func connected() {
-        run { debugger in
-            await debugger.enableAsyncStackTraces()
-            try await debugger.applyExceptionState()
-            if !debugger.breakpointsActive {
-                _ = try await debugger.command("Debugger.setBreakpointsActive", ["active": false])
-            }
-        }
+        run(.connect)
         syncWorkerBreakpoints()
         // Settings › Ignore list: the rules, and maps' ignore lists.
         applyIgnoreList()
@@ -305,12 +300,7 @@ final class DeveloperDebugger: ObservableObject {
             breakpoints[index].resolved = false
         }
         guard !moved.isEmpty else { return }
-        run { debugger in
-            for item in moved {
-                if let old = item.old { _ = try? await debugger.command("Debugger.removeBreakpoint", ["breakpointId": old]) }
-                try await debugger.install(item.id)
-            }
-        }
+        run(.remap(moved: moved))
     }
 
     /// The selected frame's compiled place, for the call stack's "Show
@@ -484,10 +474,7 @@ final class DeveloperDebugger: ObservableObject {
             applyMapIgnoreLists()
             return
         }
-        run { debugger in
-            _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                           ["url": url, "shouldBlackbox": ignored, "caseSensitive": true, "isRegex": false])
-        }
+        run(.blackbox(url: url, enabled: ignored, pattern: false))
     }
 
     // MARK: Exclusion rules
@@ -546,10 +533,7 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     private func sendPattern(_ pattern: String, _ on: Bool) {
-        run { debugger in
-            _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                           ["url": pattern, "shouldBlackbox": on, "caseSensitive": true, "isRegex": true])
-        }
+        run(.blackbox(url: pattern, enabled: on, pattern: true))
     }
 
     /// Every enabled rule and mapped script's ignore list, sent again (a
@@ -607,24 +591,29 @@ final class DeveloperDebugger: ObservableObject {
         let previous = mapBlackboxes[key]
         guard previous != wanted else { return }
         mapBlackboxes[key] = wanted
-        let sending = wanted
-        run { debugger in
-            // An address added by hand keeps its own blackboxing.
-            if previous != nil, !debugger.isListed(url) {
-                _ = try? await debugger.command("Debugger.setShouldBlackboxURL",
-                                                ["url": url, "shouldBlackbox": false, "caseSensitive": true, "isRegex": false])
-            }
-            switch sending {
-            case .whole?:
-                _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                               ["url": url, "shouldBlackbox": true, "caseSensitive": true, "isRegex": false])
-            case let .ranges(ranges)?:
-                _ = try? await debugger.command("Debugger.setShouldBlackboxURL",
-                                                ["url": url, "shouldBlackbox": true, "caseSensitive": true, "isRegex": false,
-                                                 "sourceRanges": ranges])
-            case nil:
-                break
-            }
+        run(.mapRules(url: url, replacing: previous != nil, rules: wanted))
+    }
+
+    private func blackbox(_ url: String, enabled: Bool, pattern: Bool = false, ranges: [Int]? = nil) async throws {
+        var parameters: [String: Any] = [
+            "url": url, "shouldBlackbox": enabled, "caseSensitive": true, "isRegex": pattern,
+        ]
+        if let ranges { parameters["sourceRanges"] = ranges }
+        _ = try await command("Debugger.setShouldBlackboxURL", parameters)
+    }
+
+    private func applyMapRules(url: String, replacing: Bool, rules: MapBlackbox?) async throws {
+        // An address added by hand keeps its own blackboxing.
+        if replacing, !isListed(url) {
+            try? await blackbox(url, enabled: false)
+        }
+        switch rules {
+        case .whole?:
+            try await blackbox(url, enabled: true)
+        case let .ranges(ranges)?:
+            try? await blackbox(url, enabled: true, ranges: ranges)
+        case nil:
+            break
         }
     }
 
@@ -637,12 +626,7 @@ final class DeveloperDebugger: ObservableObject {
         thirdPartySources = []
         anonymousScripts = []
         guard !sent.isEmpty else { return }
-        run { debugger in
-            for url in sent {
-                _ = try? await debugger.command("Debugger.setShouldBlackboxURL",
-                                                ["url": url, "shouldBlackbox": false, "caseSensitive": true, "isRegex": false])
-            }
-        }
+        run(.clearRules(urls: sent))
     }
 
     /// A pause in an ignore-listed script (by rule, by hand, by its source
@@ -653,9 +637,7 @@ final class DeveloperDebugger: ObservableObject {
     private func skipsIgnoredPause(_ frames: [CallFrame], targetID: String?) -> Bool {
         guard let top = frames.first, isIgnored(top) else { return false }
         let method = stepping ? "Debugger.stepOut" : "Debugger.resume"
-        run { debugger in
-            _ = try await debugger.command(method, targetID: targetID)
-        }
+        run(.skip(method: method, targetID: targetID))
         return true
     }
 
@@ -703,25 +685,25 @@ final class DeveloperDebugger: ObservableObject {
     func step(_ name: String) {
         guard pause != nil || name == "pause" else { return }
         stepping = ["stepInto", "stepOver", "stepNext", "stepOut"].contains(name)
-        run { debugger in
-            _ = try await debugger.command("Debugger.\(name)", targetID: debugger.pause?.targetID)
-        }
+        run(.step(name: name))
     }
 
     /// "Continue to here": resume, then pause again at a line.
     func continueToHere(url: String, line: Int) {
         guard let pause, line > 0 else { return }
-        run { debugger in
-            guard let session = debugger.session else { return }
-            // In an authored file, the line's place in the compiled script.
-            let generated = session.sourceMaps.generated(url: url, line: line - 1)
-            guard var location = try await session.scriptLocation(url: generated?.url ?? url, line: generated?.line ?? line - 1,
-                                                                  targetID: pause.targetID) else {
-                throw DebuggerError("This line isn’t in a loaded script.")
-            }
-            if let generated { location["columnNumber"] = generated.column }
-            _ = try await debugger.command("Debugger.continueToLocation", ["location": location], targetID: pause.targetID)
+        run(.continueHere(url: url, line: line, targetID: pause.targetID))
+    }
+
+    private func continueAtLocation(url: String, line: Int, targetID: String?) async throws {
+        guard let session else { return }
+        // In an authored file, the line's place in the compiled script.
+        let generated = session.sourceMaps.generated(url: url, line: line - 1)
+        guard var location = try await session.scriptLocation(url: generated?.url ?? url, line: generated?.line ?? line - 1,
+                                                              targetID: targetID) else {
+            throw DebuggerError("This line isn’t in a loaded script.")
         }
+        if let generated { location["columnNumber"] = generated.column }
+        _ = try await command("Debugger.continueToLocation", ["location": location], targetID: targetID)
     }
 
     // MARK: Scope and object trees
@@ -811,30 +793,27 @@ final class DeveloperDebugger: ObservableObject {
         let key = "scope:\(index)"
         let scope = frame.scopes[index]
         guard properties[key] == nil, loading.insert(key).inserted else { return }
-        let frameID = frame.id
-        run { debugger in
-            var items: [Property] = []
-            if scope.kind == .local, let this = frame.this { items.append(Property(name: "this", value: this)) }
-            var seen = Set<String>()
-            for object in scope.objects {
-                guard let id = object.objectID else { continue }
-                for property in try await debugger.loadProperties(id, scope: true) where seen.insert(property.name).inserted {
-                    items.append(property)
-                }
+        run(.scope(scope: scope, key: key, frameID: frame.id, receiver: frame.this))
+    }
+
+    private func readScope(scope: Scope, key: String, frameID: String, receiver: RemoteValue?) async throws {
+        var items: [Property] = []
+        if scope.kind == .local, let this = receiver { items.append(Property(name: "this", value: this)) }
+        var seen = Set<String>()
+        for object in scope.objects {
+            guard let id = object.objectID else { continue }
+            for property in try await loadProperties(id, scope: true) where seen.insert(property.name).inserted {
+                items.append(property)
             }
-            guard debugger.frame?.id == frameID else { return }
-            debugger.loading.remove(key)
-            debugger.properties[key] = Self.sorted(items, keepingFirst: scope.kind == .local ? 1 : 0)
         }
+        guard frame?.id == frameID else { return }
+        loading.remove(key)
+        properties[key] = Self.sorted(items, keepingFirst: scope.kind == .local ? 1 : 0)
     }
 
     private func loadObject(_ objectID: String) {
         guard properties[objectID] == nil, loading.insert(objectID).inserted else { return }
-        run { debugger in
-            let items = try await debugger.loadProperties(objectID, scope: false)
-            debugger.loading.remove(objectID)
-            debugger.properties[objectID] = items
-        }
+        run(.properties(objectID: objectID))
     }
 
     private func loadProperties(_ objectID: String, scope: Bool) async throws -> [Property] {
@@ -911,53 +890,58 @@ final class DeveloperDebugger: ObservableObject {
         guard !text.isEmpty, let name = row.names.last else { return }
         let callFrame = frame?.id
         let targetID = pause?.targetID
-        run { debugger in
-            if let parent = row.parentObjectID {
-                let value = try await debugger.evaluateRaw(text, callFrame: callFrame, targetID: targetID)
-                let result = try await debugger.command("Runtime.callFunctionOn", [
-                    "objectId": parent, "functionDeclaration": "function(name, value) { this[name] = value; }",
-                    "arguments": [["value": name], Self.callArgument(value)], "returnByValue": true,
-                ], targetID: targetID)
-                try Self.checkThrown(result)
-            } else if case .scope = row.root, row.names.count == 1 {
-                guard let callFrame else { throw DebuggerError("Values can be changed only while paused.") }
-                guard Self.isIdentifier(name), name != "this" else { throw DebuggerError("“\(name)” can’t be assigned.") }
-                let result = try await debugger.command("Debugger.evaluateOnCallFrame", [
-                    "callFrameId": callFrame, "expression": "\(name) = (\(text))", "objectGroup": "scope-edit",
-                    "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
-                ], targetID: targetID)
-                try Self.checkThrown(result)
-            } else {
-                return
-            }
-            debugger.refreshValues()
+        run(.setValue(row: row, name: name, text: text, callFrame: callFrame, targetID: targetID))
+    }
+
+    private func writeValue(row: ObjectRow, name: String, text: String,
+                            callFrame: String?, targetID: String?) async throws {
+        if let parent = row.parentObjectID {
+            let value = try await evaluateRaw(text, callFrame: callFrame, targetID: targetID)
+            let result = try await command("Runtime.callFunctionOn", [
+                "objectId": parent, "functionDeclaration": "function(name, value) { this[name] = value; }",
+                "arguments": [["value": name], Self.callArgument(value)], "returnByValue": true,
+            ], targetID: targetID)
+            try Self.checkThrown(result)
+        } else if case .scope = row.root, row.names.count == 1 {
+            guard let callFrame else { throw DebuggerError("Values can be changed only while paused.") }
+            guard Self.isIdentifier(name), name != "this" else { throw DebuggerError("“\(name)” can’t be assigned.") }
+            let result = try await command("Debugger.evaluateOnCallFrame", [
+                "callFrameId": callFrame, "expression": "\(name) = (\(text))", "objectGroup": "scope-edit",
+                "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
+            ], targetID: targetID)
+            try Self.checkThrown(result)
+        } else {
+            return
         }
+        refreshValues()
     }
 
     /// Chrome's "Store as global variable": the value as `temp1` (or the
     /// next free number) on the page's global object, shown in the Console.
     func storeAsGlobal(_ value: RemoteValue) {
         let targetID = pause?.targetID
+        run(.storeGlobal(value: value, targetID: targetID))
+    }
+
+    private func saveAsGlobal(value: RemoteValue, targetID: String?) async throws {
         let pick = "let i = 1; while ((\"temp\" + i) in globalThis) i++; const name = \"temp\" + i;"
-        run { debugger in
-            let result: [String: Any]
-            if let id = value.objectID {
-                result = try await debugger.command("Runtime.callFunctionOn", [
-                    "objectId": id, "functionDeclaration": "function() { \(pick) globalThis[name] = this; return name; }",
-                    "returnByValue": true,
-                ], targetID: targetID)
-            } else if let literal = Self.literal(value) {
-                result = try await debugger.command("Runtime.evaluate", [
-                    "expression": "(() => { \(pick) globalThis[name] = \(literal); return name; })()",
-                    "returnByValue": true, "doNotPauseOnExceptionsAndMuteConsole": true, "includeCommandLineAPI": false,
-                ], targetID: targetID)
-            } else {
-                throw DebuggerError("This value can’t be stored.")
-            }
-            try Self.checkThrown(result)
-            guard let name = (result["result"] as? [String: Any])?["value"] as? String else { return }
-            debugger.session?.evaluate(name)
+        let result: [String: Any]
+        if let id = value.objectID {
+            result = try await command("Runtime.callFunctionOn", [
+                "objectId": id, "functionDeclaration": "function() { \(pick) globalThis[name] = this; return name; }",
+                "returnByValue": true,
+            ], targetID: targetID)
+        } else if let literal = Self.literal(value) {
+            result = try await command("Runtime.evaluate", [
+                "expression": "(() => { \(pick) globalThis[name] = \(literal); return name; })()",
+                "returnByValue": true, "doNotPauseOnExceptionsAndMuteConsole": true, "includeCommandLineAPI": false,
+            ], targetID: targetID)
+        } else {
+            throw DebuggerError("This value can’t be stored.")
         }
+        try Self.checkThrown(result)
+        guard let name = (result["result"] as? [String: Any])?["value"] as? String else { return }
+        session?.evaluate(name)
     }
 
     /// The editor's hover popover: an expression evaluated on the selected
@@ -1107,31 +1091,34 @@ final class DeveloperDebugger: ObservableObject {
         let targetID = pause?.targetID
         let expressions = watches.map { ($0.id, $0.expression) }
         expanded = expanded.filter { !$0.hasPrefix("watch:") }
-        run { debugger in
-            for (id, expression) in expressions {
-                var result: [String: Any]
-                do {
-                    if let callFrame {
-                        result = try await debugger.command("Debugger.evaluateOnCallFrame", [
-                            "callFrameId": callFrame, "expression": expression, "objectGroup": "watch-group",
-                            "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true,
-                            "returnByValue": false, "generatePreview": false,
-                        ], targetID: targetID)
-                    } else {
-                        result = try await debugger.command("Runtime.evaluate", [
-                            "expression": expression, "objectGroup": "watch-group", "includeCommandLineAPI": false,
-                            "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
-                        ])
-                    }
-                } catch {
-                    result = ["wasThrown": true]
+        run(.watches(expressions: expressions, generation: generation, callFrame: callFrame, targetID: targetID))
+    }
+
+    private func evaluateWatches(expressions: [(Watch.ID, String)], generation: Int,
+                                 callFrame: String?, targetID: String?) async {
+        for (id, expression) in expressions {
+            var result: [String: Any]
+            do {
+                if let callFrame {
+                    result = try await command("Debugger.evaluateOnCallFrame", [
+                        "callFrameId": callFrame, "expression": expression, "objectGroup": "watch-group",
+                        "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true,
+                        "returnByValue": false, "generatePreview": false,
+                    ], targetID: targetID)
+                } else {
+                    result = try await command("Runtime.evaluate", [
+                        "expression": expression, "objectGroup": "watch-group", "includeCommandLineAPI": false,
+                        "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
+                    ])
                 }
-                guard generation == debugger.watchGeneration,
-                      let index = debugger.watches.firstIndex(where: { $0.id == id }) else { return }
-                let thrown = result["wasThrown"] as? Bool == true
-                debugger.watches[index].value = thrown ? nil : (result["result"] as? [String: Any]).map(RemoteValue.init)
-                debugger.watches[index].evaluated = true
+            } catch {
+                result = ["wasThrown": true]
             }
+            guard generation == watchGeneration,
+                  let index = watches.firstIndex(where: { $0.id == id }) else { return }
+            let thrown = result["wasThrown"] as? Bool == true
+            watches[index].value = thrown ? nil : (result["result"] as? [String: Any]).map(RemoteValue.init)
+            watches[index].evaluated = true
         }
     }
 
@@ -1166,11 +1153,7 @@ final class DeveloperDebugger: ObservableObject {
         // Setting a breakpoint turns breakpoints back on, as in Chrome.
         let activate = !breakpointsActive
         breakpointsActive = true
-        run { debugger in
-            if let old { _ = try? await debugger.command("Debugger.removeBreakpoint", ["breakpointId": old]) }
-            if activate { _ = try await debugger.command("Debugger.setBreakpointsActive", ["active": true]) }
-            try await debugger.install(id)
-        }
+        run(.install(id: id, old: old, activate: activate))
         syncWorkerBreakpoints()
     }
 
@@ -1180,10 +1163,7 @@ final class DeveloperDebugger: ObservableObject {
         let old = breakpoints[index].protocolID
         breakpoints[index].protocolID = nil
         breakpoints[index].resolved = false
-        run { debugger in
-            if let old { _ = try await debugger.command("Debugger.removeBreakpoint", ["breakpointId": old]) }
-            if enabled { try await debugger.install(id) }
-        }
+        run(.toggle(id: id, old: old, enabled: enabled))
         if !enabled { syncWorkerBreakpoints() }
     }
 
@@ -1196,7 +1176,7 @@ final class DeveloperDebugger: ObservableObject {
         let old = breakpoints.remove(at: index).protocolID
         changed()
         guard let old else { return }
-        run { debugger in _ = try await debugger.command("Debugger.removeBreakpoint", ["breakpointId": old]) }
+        run(.remove(old: old))
     }
 
     func removeBreakpoints(in url: String? = nil, except kept: Breakpoint.ID? = nil) {
@@ -1206,7 +1186,7 @@ final class DeveloperDebugger: ObservableObject {
     /// Chrome's "Deactivate breakpoints": they stay listed but don't pause.
     func setBreakpointsActive(_ active: Bool) {
         breakpointsActive = active
-        run { debugger in _ = try await debugger.command("Debugger.setBreakpointsActive", ["active": active]) }
+        run(.breakpoints(active: active))
         syncWorkerBreakpoints()
     }
 
@@ -1229,12 +1209,7 @@ final class DeveloperDebugger: ObservableObject {
     /// started later: the bridge keeps the list, sets it in each worker
     /// there now and in each new one before its first line runs.
     private func syncWorkerBreakpoints() {
-        run { debugger in
-            guard let session = debugger.session else { return }
-            let list = debugger.breakpoints.filter(\.enabled).map { debugger.installParameters($0) }
-            _ = try await session.bridge("return searchInspector.setWorkerBreakpoints?.(list, active) ?? false;",
-                                         ["list": list, "active": debugger.breakpointsActive])
-        }
+        run(.syncWorkers)
     }
 
     private func install(_ id: Breakpoint.ID) async throws {
@@ -1262,7 +1237,7 @@ final class DeveloperDebugger: ObservableObject {
     func setPauseOnExceptions(uncaught: Bool, caught: Bool) {
         pauseOnUncaught = uncaught
         pauseOnCaught = caught
-        run { debugger in try await debugger.applyExceptionState() }
+        run(.exceptions)
     }
 
     /// WebKit has no caught-only state: caught exceptions pause on all.
@@ -1281,26 +1256,21 @@ final class DeveloperDebugger: ObservableObject {
     func addURLBreakpoint(_ text: String) {
         guard !urlBreakpoints.contains(where: { $0.url == text }) else { return }
         urlBreakpoints.append(URLBreakpoint(url: text))
-        run { debugger in _ = try await debugger.command("DOMDebugger.setURLBreakpoint", ["url": text, "isRegex": false]) }
+        run(.url(url: text, enabled: true))
     }
 
     func setURLBreakpointEnabled(_ id: URLBreakpoint.ID, _ enabled: Bool) {
         guard let index = urlBreakpoints.firstIndex(where: { $0.id == id }), urlBreakpoints[index].enabled != enabled else { return }
         urlBreakpoints[index].enabled = enabled
         let url = urlBreakpoints[index].url
-        run { debugger in
-            _ = try await debugger.command(enabled ? "DOMDebugger.setURLBreakpoint" : "DOMDebugger.removeURLBreakpoint",
-                                           ["url": url, "isRegex": false])
-        }
+        run(.url(url: url, enabled: enabled))
     }
 
     func removeURLBreakpoint(_ id: URLBreakpoint.ID) {
         guard let index = urlBreakpoints.firstIndex(where: { $0.id == id }) else { return }
         let item = urlBreakpoints.remove(at: index)
         guard item.enabled else { return }
-        run { debugger in
-            _ = try await debugger.command("DOMDebugger.removeURLBreakpoint", ["url": item.url, "isRegex": false])
-        }
+        run(.url(url: item.url, enabled: false))
     }
 
     // MARK: DOM breakpoints
@@ -1313,28 +1283,21 @@ final class DeveloperDebugger: ObservableObject {
         }
         let label = session?.nodes[node].map(Self.nodeLabel) ?? "node"
         domBreakpoints.append(DOMBreakpoint(node: node, type: type, label: label))
-        run { debugger in
-            _ = try await debugger.command("DOMDebugger.setDOMBreakpoint", ["nodeId": node, "type": type.rawValue])
-        }
+        run(.dom(node: node, type: type, enabled: true))
     }
 
     func setDOMBreakpointEnabled(_ id: DOMBreakpoint.ID, _ enabled: Bool) {
         guard let index = domBreakpoints.firstIndex(where: { $0.id == id }), domBreakpoints[index].enabled != enabled else { return }
         domBreakpoints[index].enabled = enabled
         let item = domBreakpoints[index]
-        run { debugger in
-            _ = try await debugger.command(enabled ? "DOMDebugger.setDOMBreakpoint" : "DOMDebugger.removeDOMBreakpoint",
-                                           ["nodeId": item.node, "type": item.type.rawValue])
-        }
+        run(.dom(node: item.node, type: item.type, enabled: enabled))
     }
 
     func removeDOMBreakpoint(_ id: DOMBreakpoint.ID) {
         guard let index = domBreakpoints.firstIndex(where: { $0.id == id }) else { return }
         let item = domBreakpoints.remove(at: index)
         guard item.enabled else { return }
-        run { debugger in
-            _ = try await debugger.command("DOMDebugger.removeDOMBreakpoint", ["nodeId": item.node, "type": item.type.rawValue])
-        }
+        run(.dom(node: item.node, type: item.type, enabled: false))
     }
 
     static func nodeLabel(_ node: DeveloperToolsSession.DOMNode) -> String {
@@ -1362,10 +1325,7 @@ final class DeveloperDebugger: ObservableObject {
     func setEventBreakpoint(_ item: EventBreakpoint, _ on: Bool) {
         guard item.available, eventBreakpoints.contains(item.id) != on else { return }
         if on { eventBreakpoints.insert(item.id) } else { eventBreakpoints.remove(item.id) }
-        run { debugger in
-            _ = try await debugger.command(on ? "DOMDebugger.setEventBreakpoint" : "DOMDebugger.removeEventBreakpoint",
-                                           item.parameters)
-        }
+        run(.event(item: item, on: on))
     }
 
     // MARK: Plumbing
@@ -1380,7 +1340,7 @@ final class DeveloperDebugger: ObservableObject {
 
     /// The setting changed: the page's debugger records async stacks, or stops.
     func asyncStackTracesSettingChanged() {
-        run { debugger in await debugger.enableAsyncStackTraces() }
+        run(.asyncStacks)
     }
 
     /// Puts every breakpoint back after the page moved to a new process.
@@ -1394,22 +1354,24 @@ final class DeveloperDebugger: ObservableObject {
         let events = EventBreakpoint.categories.flatMap(\.items).filter { eventBreakpoints.contains($0.id) }
         domBreakpoints.removeAll()
         let ignored = ignoredScripts
-        run { debugger in
-            await debugger.enableAsyncStackTraces()
-            try await debugger.applyExceptionState()
-            _ = try await debugger.command("Debugger.setBreakpointsActive", ["active": debugger.breakpointsActive])
-            for id in lines { try await debugger.install(id) }
-            for url in urls { _ = try await debugger.command("DOMDebugger.setURLBreakpoint", ["url": url, "isRegex": false]) }
-            var done = Set<String>()
-            for item in events where done.insert(item.id).inserted {
-                _ = try await debugger.command("DOMDebugger.setEventBreakpoint", item.parameters)
-            }
-            for url in ignored where debugger.session?.sourceMaps.isAuthored(url) != true {
-                _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                               ["url": url, "shouldBlackbox": true, "caseSensitive": true, "isRegex": false])
-            }
-        }
+        run(.restore(lines: lines, urls: urls, events: events, ignored: ignored))
         applyIgnoreList()
+    }
+
+    private func restoreBreakpoints(lines: [Breakpoint.ID], urls: [String],
+                                    events: [EventBreakpoint], ignored: Set<String>) async throws {
+        await enableAsyncStackTraces()
+        try await applyExceptionState()
+        _ = try await command("Debugger.setBreakpointsActive", ["active": breakpointsActive])
+        for id in lines { try await install(id) }
+        for url in urls { _ = try await command("DOMDebugger.setURLBreakpoint", ["url": url, "isRegex": false]) }
+        var done = Set<String>()
+        for item in events where done.insert(item.id).inserted {
+            _ = try await command("DOMDebugger.setEventBreakpoint", item.parameters)
+        }
+        for url in ignored where session?.sourceMaps.isAuthored(url) != true {
+            try await blackbox(url, enabled: true)
+        }
     }
 
     private func command(_ method: String, _ params: [String: Any] = [:], targetID: String? = nil) async throws -> [String: Any] {
@@ -1417,27 +1379,130 @@ final class DeveloperDebugger: ObservableObject {
         return try await session.command(method, params, targetID: targetID)
     }
 
-    private var queue: Task<Void, Never>?
+    private lazy var queue = OrderedCommands<Operation>(self)
 
     /// Returns once every queued command has reached the page.
     func settled() async {
         while let pending = pendingIgnoreLists.values.first { await pending.value }
-        while let current = queue {
-            await current.value
-            if queue == current { return }
+        await queue.settled()
+    }
+
+    func disconnect() {
+        stopIgnoreLists()
+        queue.cancel()
+    }
+
+    private func run(_ operation: Operation) {
+        guard session?.ready == true else { return }
+        queue.send(operation)
+    }
+
+    /// Snapshot the command's inputs, without retaining its debugger or a
+    /// whole paused stack while another request completes.
+    private enum Operation: InspectionCommand {
+        case connect
+        case remap(moved: [(id: Breakpoint.ID, old: String?)])
+        case blackbox(url: String, enabled: Bool, pattern: Bool)
+        case mapRules(url: String, replacing: Bool, rules: MapBlackbox?)
+        case clearRules(urls: [String])
+        case skip(method: String, targetID: String?)
+        case step(name: String)
+        case continueHere(url: String, line: Int, targetID: String?)
+        indirect case scope(scope: Scope, key: String, frameID: String, receiver: RemoteValue?)
+        case properties(objectID: String)
+        indirect case setValue(row: ObjectRow, name: String, text: String, callFrame: String?, targetID: String?)
+        indirect case storeGlobal(value: RemoteValue, targetID: String?)
+        case watches(expressions: [(Watch.ID, String)], generation: Int, callFrame: String?, targetID: String?)
+        case install(id: Breakpoint.ID, old: String?, activate: Bool)
+        case toggle(id: Breakpoint.ID, old: String?, enabled: Bool)
+        case remove(old: String)
+        case breakpoints(active: Bool)
+        case syncWorkers
+        case exceptions
+        case url(url: String, enabled: Bool)
+        case dom(node: Int, type: DOMBreakpoint.Kind, enabled: Bool)
+        case event(item: EventBreakpoint, on: Bool)
+        case asyncStacks
+        case restore(lines: [Breakpoint.ID], urls: [String], events: [EventBreakpoint], ignored: Set<String>)
+
+        func deliver(to debugger: DeveloperDebugger) async {
+            guard debugger.session?.ready == true else { return }
+            do { try await debugger.perform(self) }
+            catch is CancellationError {}
+            catch { if debugger.session?.ready == true { debugger.session?.message = error.localizedDescription } }
         }
     }
 
-    /// Commands run in order, so a quick toggle can't overtake itself.
-    private func run(_ action: @escaping @MainActor (DeveloperDebugger) async throws -> Void) {
-        guard session?.ready == true else { return }
-        let previous = queue
-        queue = Task { [weak self] in
-            await previous?.value
-            guard let self, self.session?.ready == true, !Task.isCancelled else { return }
-            do { try await action(self) }
-            catch is CancellationError {}
-            catch { if self.session?.ready == true { self.session?.message = error.localizedDescription } }
+    private func perform(_ operation: Operation) async throws {
+        switch operation {
+        case .connect:
+            await enableAsyncStackTraces()
+            try await applyExceptionState()
+            if !breakpointsActive {
+                _ = try await command("Debugger.setBreakpointsActive", ["active": false])
+            }
+        case .remap(let moved):
+            for item in moved {
+                if let old = item.old { _ = try? await command("Debugger.removeBreakpoint", ["breakpointId": old]) }
+                try await install(item.id)
+            }
+        case .blackbox(let url, let enabled, let pattern):
+            try await blackbox(url, enabled: enabled, pattern: pattern)
+        case .mapRules(let url, let replacing, let rules):
+            try await applyMapRules(url: url, replacing: replacing, rules: rules)
+        case .clearRules(let urls):
+            for url in urls {
+                try? await blackbox(url, enabled: false)
+            }
+        case .skip(let method, let targetID):
+            _ = try await command(method, targetID: targetID)
+        case .step(let name):
+            _ = try await command("Debugger.\(name)", targetID: pause?.targetID)
+        case .continueHere(let url, let line, let targetID):
+            try await continueAtLocation(url: url, line: line, targetID: targetID)
+        case .scope(let scope, let key, let frameID, let receiver):
+            try await readScope(scope: scope, key: key, frameID: frameID, receiver: receiver)
+        case .properties(let objectID):
+            let items = try await loadProperties(objectID, scope: false)
+            loading.remove(objectID)
+            properties[objectID] = items
+        case .setValue(let row, let name, let text, let callFrame, let targetID):
+            try await writeValue(row: row, name: name, text: text, callFrame: callFrame, targetID: targetID)
+        case .storeGlobal(let value, let targetID):
+            try await saveAsGlobal(value: value, targetID: targetID)
+        case .watches(let expressions, let generation, let callFrame, let targetID):
+            await evaluateWatches(expressions: expressions, generation: generation, callFrame: callFrame, targetID: targetID)
+        case .install(let id, let old, let activate):
+            if let old { _ = try? await command("Debugger.removeBreakpoint", ["breakpointId": old]) }
+            if activate { _ = try await command("Debugger.setBreakpointsActive", ["active": true]) }
+            try await install(id)
+        case .toggle(let id, let old, let enabled):
+            if let old { _ = try await command("Debugger.removeBreakpoint", ["breakpointId": old]) }
+            if enabled { try await install(id) }
+        case .remove(let old):
+            _ = try await command("Debugger.removeBreakpoint", ["breakpointId": old])
+        case .breakpoints(let active):
+            _ = try await command("Debugger.setBreakpointsActive", ["active": active])
+        case .syncWorkers:
+            guard let session else { return }
+            let list = breakpoints.filter(\.enabled).map(installParameters)
+            _ = try await session.bridge("return searchInspector.setWorkerBreakpoints?.(list, active) ?? false;",
+                                         ["list": list, "active": breakpointsActive])
+        case .exceptions:
+            try await applyExceptionState()
+        case .url(let url, let enabled):
+            _ = try await command(enabled ? "DOMDebugger.setURLBreakpoint" : "DOMDebugger.removeURLBreakpoint",
+                                  ["url": url, "isRegex": false])
+        case .dom(let node, let type, let enabled):
+            _ = try await command(enabled ? "DOMDebugger.setDOMBreakpoint" : "DOMDebugger.removeDOMBreakpoint",
+                                  ["nodeId": node, "type": type.rawValue])
+        case .event(let item, let on):
+            _ = try await command(on ? "DOMDebugger.setEventBreakpoint" : "DOMDebugger.removeEventBreakpoint",
+                                  item.parameters)
+        case .asyncStacks:
+            await enableAsyncStackTraces()
+        case .restore(let lines, let urls, let events, let ignored):
+            try await restoreBreakpoints(lines: lines, urls: urls, events: events, ignored: ignored)
         }
     }
 

@@ -347,7 +347,7 @@ final class DeveloperToolsSession: ObservableObject {
         previews?.close()
         elements.colors.end()
         models.close()
-        debugger.stopIgnoreLists()
+        debugger.disconnect()
         sourceMaps.stop()  // no map parses for tools that have closed
         stopPicking(clearHighlight: false)
         pump?.cancel()
