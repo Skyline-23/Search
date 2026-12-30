@@ -21,6 +21,12 @@ final class LiveApplication: ApplicationSource {
                                applications: [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")])
     }
 
+    private lazy var sleepingPictures: SleepingPictures = {
+        let name = "com.officecommun.search.sleeping" + (Store.world.map { "." + $0 } ?? "")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
+        return SleepingPictures(root: root)
+    }()
+
     private let settings: UserDefaults
     private let folder: URL
     private let writer: FileWriter
@@ -153,6 +159,7 @@ final class LiveApplication: ApplicationSource {
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
             input: PageInput(physical: !Store.testing, motion: preferences.motion), processes: processes,
+            pictures: sleepingPictures,
             retries: PageRetries(paths: Store.testing ? Empty().eraseToAnyPublisher() : NetworkPathState.system(),
                                  probe: Store.testing ? .init() : nil),
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,

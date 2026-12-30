@@ -9,6 +9,7 @@ struct SleepRequest {
     private weak var browser: Browser?
     private weak var tab: Tab?
     private weak var page: PageView?
+    private let delegate: ObjectIdentifier?
     private let document: UInt64
     private let touched: Date
     private let byHand: Bool
@@ -19,6 +20,9 @@ struct SleepRequest {
         self.browser = browser
         self.tab = tab
         page = tab.built
+        // A detached view can still sleep. Invalidate the work if the
+        // same page is handed to another window during the write.
+        delegate = tab.delegate.map(ObjectIdentifier.init)
         document = tab.documentGeneration
         touched = tab.touched
         self.byHand = byHand
@@ -39,7 +43,8 @@ struct SleepRequest {
 
     private func refusal(edited: Bool) -> String? {
         guard let browser, !browser.retired, let tab else { return "gone" }
-        if tab.built !== page || tab.documentGeneration != document || tab.touched != touched { return "page changed" }
+        guard tab.delegate.map(ObjectIdentifier.init) == delegate, tab.built === page, tab.documentGeneration == document,
+              tab.touched == touched else { return "page changed" }
         if edited, !typedOK, !browser.savesByItself(tab) { return Browser.typedReason }
         return browser.awake(because: tab, byHand: byHand)
     }
@@ -53,12 +58,17 @@ struct SleepRequest {
         return tab.snapshot()
             .flatMap { picture -> AnyPublisher<String, Never> in
                 if let reason = refusal(edited: false) { return Self.reason(reason) }
-                return preserve(picture: picture)
+                return tab.preparePicture(picture)
+                    .flatMap { kept -> AnyPublisher<String, Never> in
+                        if let reason = refusal(edited: false) { return Self.reason(reason) }
+                        return preserve(picture: kept)
+                    }
+                    .eraseToAnyPublisher()
             }
             .eraseToAnyPublisher()
     }
 
-    private func preserve(picture: Data?) -> AnyPublisher<String, Never> {
+    private func preserve(picture: KeptPicture?) -> AnyPublisher<String, Never> {
         guard let tab else { return Self.reason("gone") }
         // A new draft may appear while WebKit takes the picture or reads
         // storage. Only commit the snapshot after the last draft check.
@@ -76,5 +86,22 @@ struct SleepRequest {
                 }
             }
             .eraseToAnyPublisher()
+    }
+}
+
+protocol SleepingPictureStorage: Sendable {
+    func keep(_ jpeg: Data) async -> KeptPicture
+}
+
+extension Tab {
+    /// Private image data never reaches the file service. Capture only the
+    /// writer while the snapshot is in flight, not the tab or its window.
+    func preparePicture(_ jpeg: Data?) -> Future<KeptPicture?, Never> {
+        let writer = services.pictures
+        return Future { [shy] reply in
+            guard let jpeg else { return reply(.success(nil)) }
+            guard !shy else { return reply(.success(KeptPicture(memory: jpeg))) }
+            Task { reply(.success(await writer.keep(jpeg))) }
+        }
     }
 }

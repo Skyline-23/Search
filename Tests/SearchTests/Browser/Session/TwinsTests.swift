@@ -186,14 +186,14 @@ final class TwinsTests: WindowTestCase {
     /// A tab left behind, its page in another window (Twins.takeLivePage),
     /// moved to a space with sign-ins of its own: asleep, with no view, it
     /// still lets go of the old page's picture and of saying it is elsewhere.
-    func testATabLeftBehindMovedToOtherSignInsKeepsNoPictureOrAway() {
+    func testATabLeftBehindMovedToOtherSignInsKeepsNoPictureOrAway() async {
         _ = NSApplication.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let tab = Tab(services: testWindows.pageServices, configuration: configuration)
         tab.setAddressOptimistically(URL(string: "https://mail.example/")!)
         _ = tab.web
-        tab.sleep(picture: Data([1, 2, 3]))
+        tab.sleep(picture: await tab.preparePicture(Data([1, 2, 3])).presentedValue)
         tab.cover(with: NSImage(size: NSSize(width: 1, height: 1)))
         tab.away = true
         XCTAssertNil(tab.built)

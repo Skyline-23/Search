@@ -65,26 +65,29 @@ final class WakeLatencyTests: WindowTestCase {
         window.contentView?.addSubview(page)
     }
 
-    /// The run loop turned over by hand, at least once, until `done` or the time is up.
-    /// Not `await`ed: a test's async body runs on the main queue, and the
-    /// blocks this waits for would queue behind it.
-    private func spin(for seconds: TimeInterval, until done: () -> Bool) {
-        let end = Date().addingTimeInterval(seconds)
-        repeat {
-            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.001))
-        } while !done() && Date() < end
+    /// WebKit and the deferred wake both need the main queue. A nested
+    /// run loop inside an async test cannot drain that queue.
+    private func wait(for seconds: TimeInterval, until done: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while !done(), ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
 
     /// A tab that has been somewhere and is put to sleep with a picture, as
     /// the browser does after half an hour.
-    private func asleep() throws -> Tab {
+    private func asleep() async throws -> Tab {
         let tab = browser.benchOpen(server.url("/page"))
         attach(tab)
-        spin(for: 10) { tab.built?.isLoading == false && tab.built?.url?.path == "/page" }
+        try await wait(for: 10) { tab.built?.isLoading == false && tab.built?.url?.path == "/page" }
+        XCTAssertEqual(tab.built?.url?.path, "/page")
+        XCTAssertEqual(tab.built?.isLoading, false)
+        XCTAssertEqual(server.requests.filter { $0 == "/page" }.count, 1)
         let rep = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 30, bitsPerSample: 8, samplesPerPixel: 4,
             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        tab.sleep(picture: rep.representation(using: .jpeg, properties: [:]))
+        let jpeg = try XCTUnwrap(rep.representation(using: .jpeg, properties: [:]))
+        tab.sleep(picture: await tab.preparePicture(jpeg).presentedValue)
         XCTAssertTrue(tab.asleep)
         return tab
     }
@@ -94,7 +97,7 @@ final class WakeLatencyTests: WindowTestCase {
     /// the timer's next tick, 20 ms after the wake, however soon the stage
     /// had the view in place.
     func testAWokenPageLoadsAsSoonAsItsViewIsInAWindow() async throws {
-        let tab = try asleep()
+        let tab = try await asleep()
         tab.wake()
         attach(tab)
         XCTAssertFalse(tab.web.isLoading, "not in the very step the view lands (see PageView.viewDidMoveToWindow)")
@@ -109,13 +112,13 @@ final class WakeLatencyTests: WindowTestCase {
 
     /// A view nobody puts in a window still loads, once the second the wait
     /// is bounded at is up.
-    func testAWokenPageWithNoStageLoadsAfterAboutASecond() throws {
-        let tab = try asleep()
+    func testAWokenPageWithNoStageLoadsAfterAboutASecond() async throws {
+        let tab = try await asleep()
         let before = server.requests.filter({ $0 == "/page" }).count
         tab.wake()
-        spin(for: 0.4) { false }
+        try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(server.requests.filter({ $0 == "/page" }).count, before, "It waits for a window first")
-        spin(for: 4) { server.requests.filter({ $0 == "/page" }).count > before }
+        try await wait(for: 4) { server.requests.filter({ $0 == "/page" }).count > before }
         XCTAssertGreaterThan(server.requests.filter({ $0 == "/page" }).count, before, "It loads all the same, with no window to wait for")
     }
 
@@ -123,8 +126,8 @@ final class WakeLatencyTests: WindowTestCase {
     /// where it stayed until half a second after the page arrived whatever
     /// the page had done by then. The load here never finishes, so nothing
     /// else takes the picture off before the half second does.
-    func testTheWakePictureComesOffOnceThePageHasDrawn() throws {
-        let tab = try asleep()
+    func testTheWakePictureComesOffOnceThePageHasDrawn() async throws {
+        let tab = try await asleep()
         var drawn: CFTimeInterval?
         var off: CFTimeInterval?
         tab.$painted.dropFirst().sink { if $0, drawn == nil { drawn = CACurrentMediaTime() } }.store(in: &watching)
@@ -133,7 +136,7 @@ final class WakeLatencyTests: WindowTestCase {
         tab.wake()
         XCTAssertNotNil(tab.cover, "The picture covers the page while it comes back")
         attach(tab)
-        spin(for: 6) { off != nil }
+        try await wait(for: 6) { off != nil }
 
         let first = try XCTUnwrap(drawn, "The page never drew")
         let gone = try XCTUnwrap(off, "The picture never came off")

@@ -2117,12 +2117,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// view built to wake it opens the same page, at the same place, with
     /// Back still going back. What was typed and not sent is the one thing
     /// that can't come back, which is why the browser asks `unsaved` first.
-    func sleep(picture: Data?, showingConfirmation: Bool = false) {
+    func sleep(picture: KeptPicture?, showingConfirmation: Bool = false) {
         guard markdown == nil else { return }
         guard let url = address, let built else { return }
         memory = built.interactionState
-        // A private tab's stays in memory: nothing of one is written down.
-        self.picture = picture.map { KeptPicture($0, inMemory: shy) }
+        self.picture = picture
         pending = url
         restored = false
         stale = false

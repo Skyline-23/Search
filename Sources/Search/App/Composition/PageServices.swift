@@ -37,6 +37,7 @@ final class PageInput {
 struct PageDependencies {
     let input: PageInput
     let processes: PageProcesses
+    var pictures: any SleepingPictureStorage
     var retries: PageRetries
     let learnedSites: LearnedSites
     let clipboard: any ClipboardSource
@@ -60,6 +61,7 @@ final class PageServices {
     weak var windows: Browsers?
     let input: PageInput
     let processes: PageProcesses
+    let pictures: any SleepingPictureStorage
     let retries: PageRetries
     let prefs: Preferences
     let swipe: SwipeSettings
@@ -114,6 +116,7 @@ final class PageServices {
         self.windows = windows
         input = inputs.input
         processes = inputs.processes
+        pictures = inputs.pictures
         retries = inputs.retries
         self.directory = directory
         self.prefs = prefs
