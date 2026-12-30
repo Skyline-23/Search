@@ -41,15 +41,11 @@ private struct PreferenceApprovals {
 /// Resolve services only when a setting uses them. The first window may
 /// still be starting and reading its preferences here.
 extension PreferenceEnvironment {
-    static func application(folder: URL, directory: ProfileDirectory, agents: AgentAccess,
-                            bench: any SwitchApproval, windows: Browsers?) -> Self {
+    static func application(folder: URL, directory: ProfileDirectory, motion: Motion.System,
+                            agents: AgentAccess, bench: any SwitchApproval, windows: Browsers?) -> Self {
         let approvals = PreferenceApprovals(bench: bench)
         var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
-                         motion: .init(reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
-                                       conservePower: {
-                                           let system = ProcessInfo.processInfo
-                                           return system.isLowPowerModeEnabled || system.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-                                       }),
+                         motion: motion,
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
                          permitted: approvals.permitted, authorize: approvals.authorize,
                          forgetAgents: { agents.trust.forgetAll() },

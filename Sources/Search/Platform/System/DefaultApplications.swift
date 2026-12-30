@@ -24,7 +24,7 @@ extension DefaultApplications {
 
 @MainActor
 struct WorkspaceApplications: DefaultApplications {
-    let workspace: NSWorkspace
+    let workspace = NSWorkspace.shared
 
     private var mailApp: URL? {
         workspace.urlForApplication(toOpen: URL(string: "mailto:someone@example.com")!)

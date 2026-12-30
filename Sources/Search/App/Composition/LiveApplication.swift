@@ -7,7 +7,7 @@ import WebKit
 /// lazy so menu creation cannot start page or download services.
 @MainActor
 final class LiveApplication: ApplicationSource {
-    private lazy var applications = WorkspaceApplications(workspace: .shared)
+    private lazy var applications = WorkspaceApplications()
     var desktop: any DesktopActivity { applications }
 
     private var importLocations: ImportLocations {
@@ -79,7 +79,8 @@ final class LiveApplication: ApplicationSource {
     private(set) lazy var preferences: Preferences = {
         let preferences = Preferences(
             store: settings, environment: .application(folder: folder, directory: directory,
-                                                        agents: agentAccess, bench: benchApproval, windows: registry))
+                                                        motion: applications.motionSystem, agents: agentAccess,
+                                                        bench: benchApproval, windows: registry))
         scrollbars.follow(preferences.$scrollbarsFade)
         network.follow(preferences.$keepsSignIns.eraseToAnyPublisher())
         return preferences
@@ -127,7 +128,7 @@ final class LiveApplication: ApplicationSource {
         }
         let processes = PageProcesses(location: location, hosts: NativeHosts(), health: WebKitResponsiveness())
         trim = Trim(
-            background: NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+            background: desktop.appEvents.publisher(for: NSApplication.didResignActiveNotification)
                 .map { _ in () }.eraseToAnyPublisher(),
             rulesBuilt: processes.rulesBuilt.eraseToAnyPublisher(), heap: MacHeap())
         let fetches = Fetches(lists: DownloadDirectory(folder: folder, writer: writer), picker: DownloadPicker(),
@@ -175,13 +176,13 @@ final class LiveApplication: ApplicationSource {
                                  titleModel: OnDeviceTitles(), titleDelay: .seconds(1), power: SystemPagePower(),
                                  mediaActivity: ProcessActivity(source: MacActivity(
                                     options: .userInitiatedAllowingIdleSystemSleep, reason: "Picture in Picture")),
-                                 contrast: DisplayContrast.changes()),
+                                 contrast: applications.contrastChanges()),
             panels: SidePanelPages(preferences: preferences),
             observeCapture: true,
             translation: Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil
                 ? .markers : .system,
             handlers: PageHandlers(drafts: PageDrafts(), ambient: YouTubeAmbient(hosts: blocking.shield.sites.youtubeHosts),
-                                   mediaKeys: .application(preferences),
+                                   mediaKeys: .application(preferences, center: desktop.appEvents),
                                    dialogs: PageDialogs(probe: Store.testing ? .init() : nil),
                                    paymentFrames: Store.testing ? TestPaymentFrames() : nil)
         )
@@ -298,8 +299,7 @@ final class FirstWindow {
 }
 
 private extension MediaKeysKeeper {
-    static func application(_ preferences: Preferences) -> MediaKeysKeeper {
-        let center = NotificationCenter.default
+    static func application(_ preferences: Preferences, center: NotificationCenter) -> MediaKeysKeeper {
         let front = center.publisher(for: NSApplication.didBecomeActiveNotification).map { _ in true }
         let back = center.publisher(for: NSApplication.didResignActiveNotification).map { _ in false }
         let activity = front.merge(with: back).prepend(NSApp?.isActive ?? false)
