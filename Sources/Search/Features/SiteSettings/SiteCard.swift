@@ -303,12 +303,12 @@ struct SiteCard: View {
         .fixedSize()
         .transition(.opacity)
         .animation(prefs.motion.quick, value: deeper)
-        .onAppear(perform: certify)
+        .task(id: tab.documentGeneration) { await certify() }
     }
 
     /// The host as a person says it, without the www. A page with no host —
     /// a file, about:blank — is named by what it is.
-    static func site(_ url: URL) -> String {
+    nonisolated static func site(_ url: URL) -> String {
         if let host = url.host(), !host.isEmpty {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
@@ -821,12 +821,18 @@ struct SiteCard: View {
 
     /// Asks whether this Mac trusts the certificate, the way it would for
     /// any app. Off the main thread: the answer can need a revocation check.
-    private func certify() {
-        guard certified == nil, let trust = tab.built?.serverTrust else { return }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let ok = SecTrustEvaluateWithError(trust, nil)
-            DispatchQueue.main.async { certified = ok }
+    private func certify() async {
+        certified = nil
+        guard let trust = tab.built?.serverTrust else { return }
+        let valid: Bool = await withCheckedContinuation { answer in
+            // Security requires the caller and its callback to use the
+            // same queue. On a start error no callback will be delivered.
+            let status = SecTrustEvaluateAsyncWithError(trust, .main) { _, ok, _ in
+                answer.resume(returning: ok)
+            }
+            if status != errSecSuccess { answer.resume(returning: false) }
         }
+        if !Task.isCancelled { certified = valid }
     }
 
     private enum Action {

@@ -47,8 +47,13 @@ struct WorkspaceApplications: DefaultApplications {
         guard !Store.testing else { return Just(false).eraseToAnyPublisher() }
         return Deferred {
             Future { reply in
-                workspace.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme.rawValue) {
-                    reply(.success($0 == nil))
+                Task { @MainActor in
+                    do {
+                        try await workspace.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme.rawValue)
+                        reply(.success(true))
+                    } catch {
+                        reply(.success(false))
+                    }
                 }
             }
         }

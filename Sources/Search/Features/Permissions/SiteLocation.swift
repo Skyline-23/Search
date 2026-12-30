@@ -81,7 +81,7 @@ protocol Locating: AnyObject {
 
 /// CoreLocation itself, made the first time a page you allowed wants a position.
 @MainActor
-final class CoreLocator: NSObject, Locating, @preconcurrency CLLocationManagerDelegate {
+final class CoreLocator: NSObject, Locating, @MainActor CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private let updates = PassthroughSubject<LocationEvent, Never>()
     var events: AnyPublisher<LocationEvent, Never> { updates.eraseToAnyPublisher() }
