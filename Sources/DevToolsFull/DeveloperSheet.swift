@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// DevTools' sheets, drawn the way the browser draws a panel over a page
@@ -15,8 +16,8 @@ final class DeveloperSheets: ObservableObject {
 
     struct Front {
         let id: UUID
+        let presentation = UUID()
         let content: AnyView
-        let close: () -> Void
     }
 
     @Published private(set) var front: Front?
@@ -24,8 +25,11 @@ final class DeveloperSheets: ObservableObject {
     /// (FullAutomation "settings"). Not published: nothing redraws for it.
     var drawn: (card: CGSize, room: CGSize)?
 
-    func present(id: UUID, content: AnyView, close: @escaping () -> Void) {
-        front = Front(id: id, content: content, close: close)
+    private let dismissal = PassthroughSubject<UUID, Never>()
+    var dismissals: AnyPublisher<UUID, Never> { dismissal.eraseToAnyPublisher() }
+
+    func present(id: UUID, content: AnyView) {
+        front = Front(id: id, content: content)
     }
 
     /// Takes down the sheet `id` asked for, if it is still the one up.
@@ -35,14 +39,22 @@ final class DeveloperSheets: ObservableObject {
 
     /// Esc, a click on the dimmed ground, the card's own cross.
     func closeFront() {
-        front?.close()
+        if let front { close(front.presentation) }
+    }
+
+    func close(_ presentation: UUID) {
+        if let front, front.presentation == presentation { dismissal.send(front.id) }
     }
 }
 
 /// What a DevTools sheet's content calls to close itself.
-struct DeveloperDismissAction {
-    var close: () -> Void = {}
-    func callAsFunction() { close() }
+struct DeveloperDismissAction: Sendable {
+    weak var sheets: DeveloperSheets?
+    var id: UUID?
+
+    @MainActor func callAsFunction() {
+        if let id { sheets?.close(id) }
+    }
 }
 
 private struct DeveloperDismissKey: EnvironmentKey {
@@ -79,12 +91,13 @@ private struct DeveloperSheetModifier<Sheet: View>: ViewModifier {
         content
             .onChange(of: isPresented, initial: true) { was, shown in
                 if shown {
-                    sheets.present(id: id, content: AnyView(sheet())) { isPresented = false }
+                    sheets.present(id: id, content: AnyView(sheet()))
                 } else {
                     sheets.withdraw(id)
                     if was { onDismiss?() }
                 }
             }
+            .onReceive(sheets.dismissals) { if $0 == id { isPresented = false } }
             .onDisappear { sheets.withdraw(id) }
     }
 }
@@ -99,11 +112,12 @@ private struct DeveloperItemSheetModifier<Item: Identifiable, Sheet: View>: View
         content
             .onChange(of: item?.id, initial: true) { _, _ in
                 if let item {
-                    sheets.present(id: id, content: AnyView(sheet(item))) { self.item = nil }
+                    sheets.present(id: id, content: AnyView(sheet(item)))
                 } else {
                     sheets.withdraw(id)
                 }
             }
+            .onReceive(sheets.dismissals) { if $0 == id { item = nil } }
             .onDisappear { sheets.withdraw(id) }
     }
 }
@@ -124,9 +138,9 @@ struct DeveloperSheetLayer: View {
             let margin: CGFloat = min(room.size.width, room.size.height) < 480 ? 8 : 24
             ZStack {
                 if let front = sheets.front, here {
-                    PanelSheet(close: front.close) {
+                    PanelSheet(close: { sheets.close(front.presentation) }) {
                         front.content
-                            .environment(\.developerDismiss, DeveloperDismissAction(close: front.close))
+                            .environment(\.developerDismiss, DeveloperDismissAction(sheets: sheets, id: front.presentation))
                             .tint(DeveloperToolsStyle.tint)
                             .toggleStyle(.developerCheckbox)
                             .buttonStyle(PillStyle())

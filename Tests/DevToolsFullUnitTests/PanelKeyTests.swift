@@ -1,8 +1,29 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import DevToolsFull
 
 final class PanelKeyTests: XCTestCase {
+    @MainActor
+    func testStaleDismissalsCannotCloseAReplacementSheet() throws {
+        let sheets = DeveloperSheets()
+        let owner = UUID()
+        var closed: [UUID] = []
+        let token = sheets.dismissals.sink { closed.append($0) }
+        defer { token.cancel() }
+
+        sheets.present(id: owner, content: AnyView(EmptyView()))
+        let old = DeveloperDismissAction(sheets: sheets, id: try XCTUnwrap(sheets.front?.presentation))
+        sheets.present(id: owner, content: AnyView(EmptyView()))
+        old()
+        XCTAssertTrue(closed.isEmpty)
+        sheets.closeFront()
+        XCTAssertEqual(closed, [owner])
+        sheets.withdraw(owner)
+        sheets.closeFront()
+        XCTAssertEqual(closed, [owner])
+    }
+
     @MainActor
     func testOnlyTheCurrentPanelCanConsumeAnEventBeforeItReturnsToAppKit() {
         let left = DeveloperPanelKeys()
