@@ -107,7 +107,7 @@ final class BookmarkStormTests: XCTestCase {
     final class MacDevice: Device, ICloudEngine {
         let activity = ICloudActivity(notifications: NotificationCenter(),
                                      edits: Empty().eraseToAnyPublisher(),
-                                     ticks: Empty().eraseToAnyPublisher())
+                                     ticks: Empty().eraseToAnyPublisher(), flushes: Empty().eraseToAnyPublisher())
 
         // The simulated Mac owns its sync session even when switched off.
         // Only a running session should hold its engine alive.
@@ -384,7 +384,7 @@ final class BookmarkStormTests: XCTestCase {
             updated.token = old.token
             let defaults = MemoryDefaults()
             defaults.set(true, forKey: ICloudSync.onKey)
-            updated.sync = ICloudSync(local: updated.mac, defaults: defaults, file: file, available: true, mac: "fixture",
+            updated.sync = ICloudSync(local: updated.mac, defaults: defaults, file: .fixture(file), available: true, mac: "fixture",
                                     activity: updated.activity, engines: MacDevice.Engines(device: updated))
             updated.sync.start()
             XCTAssertEqual(updated.sync.ledger.bookmarks?.unsure, waiting ? true : nil)

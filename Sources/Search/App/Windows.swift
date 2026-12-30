@@ -363,6 +363,8 @@ final class Browsers {
     private let source: any ApplicationSource
     private lazy var application = source.makeDependencies(in: self)
     private(set) lazy var synchronization = source.makeSync(in: self)
+    private let flushRequests = PassthroughSubject<Void, Never>()
+    var willFlush: AnyPublisher<Void, Never> { flushRequests.eraseToAnyPublisher() }
     var preferences: Preferences { source.preferences }
     var passwordProtection: PasswordProtection { application.signIn.protection }
     var cardKeeper: CardKeeper { application.signIn.cards }
@@ -1329,6 +1331,8 @@ final class Browsers {
     /// Quitting: every window written, now.
     func flush() {
         for browser in all { browser.flushSession() }
+        // Submit delayed saves before the writer drains, without starting unused services.
+        flushRequests.send()
         save(now: true)
         // A visit or an icon from the last second or so, still waiting to be
         // written.

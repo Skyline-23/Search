@@ -30,10 +30,12 @@ private struct LocalBookmarkCopies: SyncBookmarkCopies {
 }
 
 extension SyncEnvironment {
-    static func application(backups: Backups) -> Self {
+    static func application(backups: Backups, writer: FileWriter) -> Self {
         Self(root: backups.root, computer: ThisComputer(), copies: LocalBookmarkCopies(backups: backups), notifications: .default,
              ticks: Timer.publish(every: 30, tolerance: 5, on: .main, in: .default)
                 .autoconnect().map { _ in () }.eraseToAnyPublisher(),
-             folderWorker: FolderWorker(), cloudAvailable: !Store.testing && ICloudSync.entitled, engines: CloudKitEngines())
+             folderWorker: FolderWorker(),
+             ledgerFile: CloudLedgerFile(url: backups.root.appendingPathComponent("icloud.json"), writer: writer),
+             cloudAvailable: !Store.testing && ICloudSync.entitled, engines: CloudKitEngines())
     }
 }

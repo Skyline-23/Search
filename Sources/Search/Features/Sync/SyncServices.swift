@@ -20,6 +20,7 @@ struct SyncEnvironment {
     let notifications: NotificationCenter
     let ticks: AnyPublisher<Void, Never>
     let folderWorker: any FolderPreparing
+    let ledgerFile: CloudLedgerFile?
     let cloudAvailable: Bool
     let engines: any ICloudEngineFactory
 }
@@ -43,7 +44,7 @@ final class SyncServices: DeviceSuggestions {
                                         notifications: environment.notifications, ticks: environment.ticks)
 
     private(set) lazy var cloud = ICloudSync(
-        local: mac, defaults: library.preferences.store, file: environment.root.appendingPathComponent("icloud.json"),
+        local: mac, defaults: library.preferences.store, file: environment.ledgerFile,
         available: environment.cloudAvailable, mac: environment.computer.fingerprint,
         activity: activity, engines: environment.engines
     )
@@ -51,7 +52,7 @@ final class SyncServices: DeviceSuggestions {
     var activity: ICloudActivity {
         ICloudActivity(notifications: environment.notifications,
                        edits: library.edits,
-                       ticks: environment.ticks)
+                       ticks: environment.ticks, flushes: library.willFlush)
     }
 
     func offers(for typed: String) -> [Suggestion] { cloud.offers(for: typed) }

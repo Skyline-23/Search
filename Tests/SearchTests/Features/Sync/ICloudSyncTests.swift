@@ -9,6 +9,12 @@ import TransientPreferences
 import CloudRecords
 @testable import Search
 
+extension CloudLedgerFile {
+    static func fixture(_ url: URL) -> Self {
+        Self(url: url, writer: FileWriter(backups: nil))
+    }
+}
+
 /// Sync with iCloud (ICloudSync.swift), against SYNC.md in Search-iOS: the
 /// JSON both apps read, latest wins, joining merges, no echo, what never
 /// goes up. CloudKit itself never runs here: the engine is a stand-in that
@@ -37,7 +43,7 @@ final class ICloudSyncTests: XCTestCase {
         let ticks = PassthroughSubject<Void, Never>()
         var activity: ICloudActivity {
             ICloudActivity(notifications: center, edits: edits.eraseToAnyPublisher(),
-                           ticks: ticks.eraseToAnyPublisher())
+                           ticks: ticks.eraseToAnyPublisher(), flushes: Empty().eraseToAnyPublisher())
         }
 
         func makeEngine(for owner: ICloudSync, state: Data?) -> any ICloudEngine {
@@ -820,7 +826,7 @@ final class ICloudSyncTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("prep-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         func made(_ engine: FakeEngine) -> ICloudSync {
-            ICloudSync(local: mac, defaults: self.defaults, file: file, available: true, mac: "fixture",
+            ICloudSync(local: mac, defaults: self.defaults, file: .fixture(file), available: true, mac: "fixture",
                                 activity: engine.activity, engines: engine)
         }
         let sync = await joined(mac, engine)
@@ -873,7 +879,7 @@ final class ICloudSyncTests: XCTestCase {
             for (key, data) in bad { ledger.values[key] = data }
             try JSONEncoder().encode(ledger).write(to: file)
             let next = FakeEngine()
-            let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "fixture",
+            let sync = ICloudSync(local: mac, defaults: defaults, file: .fixture(file), available: true, mac: "fixture",
                                 activity: next.activity, engines: next)
             sync.start()
             sync.arrived("bookmarks", data: json([mine[0], new]), at: .now, fields: nil)
@@ -2089,7 +2095,7 @@ final class ICloudSyncTests: XCTestCase {
         let mac = FakeMac(), engine = FakeEngine()
         mac.folderList[first] = [PinFolder(id: mine, name: "Mine")]
         defaults.set(true, forKey: ICloudSync.onKey)
-        let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "fixture",
+        let sync = ICloudSync(local: mac, defaults: defaults, file: .fixture(file), available: true, mac: "fixture",
                                 activity: engine.activity, engines: engine)
         sync.start()
         await until { sync.ledger.folders == true }
@@ -2141,7 +2147,7 @@ final class ICloudSyncTests: XCTestCase {
         let mac = FakeMac(), engine = FakeEngine()
         mac.pinList[first] = [pin("n", "https://notes.example/", id: other)]
         defaults.set(true, forKey: ICloudSync.onKey)
-        let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true, mac: "mac-b",
+        let sync = ICloudSync(local: mac, defaults: defaults, file: .fixture(file), available: true, mac: "mac-b",
                                 activity: engine.activity, engines: engine)
         sync.start()
         XCTAssertNotEqual(sync.ledger.device, old.device)
@@ -2160,7 +2166,7 @@ final class ICloudSyncTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fileA) }
         try JSONEncoder().encode(old).write(to: fileA)
         defaults.set(true, forKey: ICloudSync.onKey)
-        let a = ICloudSync(local: FakeMac(), defaults: defaults, file: fileA, available: true, mac: "mac-a",
+        let a = ICloudSync(local: FakeMac(), defaults: defaults, file: .fixture(fileA), available: true, mac: "mac-a",
                                 activity: engine.activity, engines: engine)
         a.start()
         XCTAssertEqual(a.ledger.device, old.device)
@@ -2247,6 +2253,31 @@ final class ICloudSyncTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(engine.accountAsks, asks, "no more tries once joined")
         sync.turnOff()
+    }
+
+    func testQuitDrainsOnlyThisOwnersLatestPendingLedger() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("icloud.json")
+        let first = isolatedWindows(), other = isolatedWindows()
+        let writer = first.journals.writer
+        let storage = CloudLedgerFile(url: file, writer: writer)
+        let sync = ICloudSync(local: FakeMac(), defaults: defaults, file: storage, available: true, mac: "fixture",
+                              activity: first.synchronization.activity, engines: FakeEngine())
+        sync.turnOn()
+        sync.turnOff()
+        other.flush()
+        writer.drain()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+
+        // Quit before the ordinary half-second save. The reset and its
+        // device identity must win even after the engine stopped.
+        first.flush()
+        writer.drain()
+        let saved = try XCTUnwrap(storage.load(), "A quit within the first half second lost the pending ledger")
+        XCTAssertEqual(saved, sync.ledger)
+        XCTAssertFalse(saved.joined)
+        XCTAssertEqual(writer.pendingFileCount, 0)
     }
 
     func testPendingAccountCheckCannotWakeAStoppedOwner() async throws {

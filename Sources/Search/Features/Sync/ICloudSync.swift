@@ -467,7 +467,7 @@ final class ICloudSync: ObservableObject {
     private(set) var engine: ICloudEngine?
     private let local: ICloudLocal
     private let defaults: UserDefaults
-    private let file: URL?
+    private let file: CloudLedgerFile?
     private let engines: any ICloudEngineFactory
     private let activity: ICloudActivity
     /// ThisMac.fingerprint, or a stand-in in the tests.
@@ -487,7 +487,7 @@ final class ICloudSync: ObservableObject {
     /// Shrinks the waits in the tests.
     var retryScale: TimeInterval = 1
 
-    init(local: ICloudLocal, defaults: UserDefaults, file: URL?, available: Bool,
+    init(local: ICloudLocal, defaults: UserDefaults, file: CloudLedgerFile?, available: Bool,
          mac: String?, activity: ICloudActivity,
          bookmarkWorker: any BookmarkPreparing = BookmarkWorker(),
          engines: any ICloudEngineFactory) {
@@ -1464,25 +1464,25 @@ final class ICloudSync: ObservableObject {
 
     // MARK: kept on disk
 
-    private var saving = false
+    private var saving: AnyCancellable?
 
     private func save() {
-        guard let file, !saving else { return }
-        saving = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            MainActor.assumeIsolated {
+        guard let file, saving == nil else { return }
+        // Keep the first change's deadline and sample the latest state once.
+        // Quit can release it early, including a reset after sync stopped.
+        saving = Just(())
+            .delay(for: .milliseconds(500), scheduler: DispatchQueue.main)
+            .merge(with: activity.flushes)
+            .first()
+            .sink { [weak self] in
                 guard let self else { return }
-                self.saving = false
-                guard let data = try? JSONEncoder().encode(self.ledger) else { return }
-                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: file, options: .atomic)
+                self.saving = nil
+                file.save(self.ledger)
             }
-        }
     }
 
     private func load() -> ICloudLedger? {
-        guard let file, let data = try? Data(contentsOf: file),
-              let saved = try? JSONDecoder().decode(ICloudLedger.self, from: data) else { return nil }
+        guard let saved = file?.load() else { return nil }
         // Copied from another Mac: its tabs are that Mac's, not this one's.
         let own = saved.claimed(by: mac).deviceKey
         for (key, value) in saved.values where key.hasPrefix("device.") && key != own {

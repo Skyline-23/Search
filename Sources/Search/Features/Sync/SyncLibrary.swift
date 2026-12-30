@@ -8,6 +8,7 @@ struct SyncLibrary {
     let preferences: Preferences
     let directory: ProfileDirectory
     let pins: PinLibrary
+    let willFlush: AnyPublisher<Void, Never>
     private let sessions: any SessionRows
     private let twins: Twins
     private weak var windows: Browsers?
@@ -17,6 +18,7 @@ struct SyncLibrary {
         self.preferences = preferences
         self.directory = directory
         pins = windows.pins
+        willFlush = windows.willFlush
         sessions = windows.sessions
         twins = windows.twins
     }

@@ -102,7 +102,7 @@ final class LiveApplication: ApplicationSource {
         let backups = Backups(root: folder)
         self.backups = backups
         writer = FileWriter(backups: backups)
-        sync = .application(backups: backups)
+        sync = .application(backups: backups, writer: writer)
     }
 
     func makeWindows() -> Browsers {
