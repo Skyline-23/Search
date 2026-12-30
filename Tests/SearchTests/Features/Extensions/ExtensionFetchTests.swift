@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import XCTest
 @testable import Search
 
@@ -8,13 +9,11 @@ import XCTest
 final class ExtensionFetchTests: XCTestCase {
     private let matcher = ExtensionRuleMatcher()
 
-    private final class Trial: ExtensionRuleJob, @unchecked Sendable {
+    private final class Trial: ExtensionRuleJob {
         private let delay: TimeInterval
         private let value: Int
-        private let lock = NSLock()
-        private var running = 0
-        private var most = 0
-        var peak: Int { lock.withLock { most } }
+        private let counts = Mutex((running: 0, most: 0))
+        var peak: Int { counts.withLock { $0.most } }
 
         init(_ delay: TimeInterval, _ value: Int) {
             self.delay = delay
@@ -22,11 +21,11 @@ final class ExtensionFetchTests: XCTestCase {
         }
 
         func evaluate() -> Int {
-            lock.withLock {
-                running += 1
-                most = max(most, running)
+            counts.withLock { counts in
+                counts.running += 1
+                counts.most = max(counts.most, counts.running)
             }
-            defer { lock.withLock { running -= 1 } }
+            defer { counts.withLock { $0.running -= 1 } }
             Thread.sleep(forTimeInterval: delay)
             return value
         }
@@ -304,6 +303,17 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertFalse(m("example.com^", "https://example.community/"))
         XCTAssertTrue(m("/api/*/x|", "https://a.b/api/v1/x"))
         XCTAssertFalse(m("/api/*/x|", "https://a.b/api/v1/xy"))
+    }
+
+    func testTheWorkerBoundsAndValidatesTheHeaderSnapshot() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.test/"))
+        let action = #"{"action":{"type":"modifyHeaders","requestHeaders":[{"header":"X-Test","operation":"set","value":"kept"}]}}"#
+        func read(_ text: String) -> [ExtensionFetch.HeaderChange]? {
+            ExtensionHeaderJob(matcher: matcher, rules: text, url: url, method: "GET", deadline: .distantFuture).evaluate()
+        }
+        XCTAssertEqual(read("[\(action)]")?.first?.value, "kept")
+        XCTAssertEqual(read("broken"), [])
+        XCTAssertEqual(read("[" + String(repeating: "{},", count: 500) + action + "]"), [])
     }
 
     /// An extension's own header rules: what matches, by priority, and

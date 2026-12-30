@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// One bounded work item. A late result must never modify a request that
 /// has already proceeded without its headers.
@@ -7,27 +8,27 @@ protocol ExtensionRuleJob: Sendable {
     func evaluate() -> Output
 }
 
-/// The extension message contains WebKit's immutable JSON values only.
-/// Keep its value snapshot off the main actor, without carrying a view,
-/// port or request into the matching queue.
+/// Keep decoding and matching on the extension's bounded queue. The job
+/// owns a string snapshot and never holds a message, port or WebKit view.
 @available(macOS 15.4, *)
-struct ExtensionHeaderJob: ExtensionRuleJob, @unchecked Sendable {
+struct ExtensionHeaderJob: ExtensionRuleJob {
     let matcher: ExtensionRuleMatcher
-    let rules: [[String: Any]]
+    let rules: String
     let url: URL
     let method: String
     let deadline: Date
 
     func evaluate() -> [ExtensionFetch.HeaderChange]? {
-        matcher.headerChanges(rules, url: url, method: method, deadline: deadline)
+        guard Date() < deadline else { return nil }
+        guard let entries = (try? JSONSerialization.jsonObject(with: Data(rules.utf8))) as? [[String: Any]] else { return [] }
+        return matcher.headerChanges(Array(entries.prefix(500)), url: url, method: method, deadline: deadline)
     }
 }
 
-/// One profile's budgets and compiled rules. The slow-pattern set and
-/// lane table have separate locks. NSCache synchronizes its own access.
-/// Evaluation and waiting always happen outside those locks.
+/// One profile's budgets and compiled rules. Keep compilation, evaluation
+/// and waiting outside the locks protecting those small stores.
 @available(macOS 15.4, *)
-final class ExtensionRuleMatcher: @unchecked Sendable {
+final class ExtensionRuleMatcher: Sendable {
     /// What the rules that match this request do to its headers, as Chrome
     /// orders them: the highest priority first; an allow rule at the same
     /// or a higher priority than a header rule cancels it; for each header
@@ -121,32 +122,24 @@ final class ExtensionRuleMatcher: @unchecked Sendable {
     /// 60 characters ran 0.6 s past a 50 ms deadline). So a request waits
     /// for matching no longer than its budget
     /// (see `within`), and a slow pattern isn't given a second go.
-    private var slow = Set<String>()
-    private let slowLock = NSLock()
-    func tooSlow(_ source: String) -> Bool { slowLock.withLock { slow.contains(source) } }
-    func markTooSlow(_ source: String) { _ = slowLock.withLock { slow.insert(source) } }
+    private let slow = Mutex(Set<String>())
+    func tooSlow(_ source: String) -> Bool { slow.withLock { $0.contains(source) } }
+    func markTooSlow(_ source: String) { _ = slow.withLock { $0.insert(source) } }
 
     /// Compiled once, kept for the next request.
-    private let regexCache: NSCache<NSString, NSRegularExpression> = {
+    private let regexCache = Mutex<NSCache<NSString, NSRegularExpression>>({
         let cache = NSCache<NSString, NSRegularExpression>()
         cache.countLimit = 1000
         return cache
-    }()
+    }())
 
     private func compiled(_ source: String, caseSensitive: Bool) -> NSRegularExpression? {
         guard ExtensionFetch.regexAllowed(source) else { return nil }
-        let key = ((caseSensitive ? "1" : "0") + source) as NSString
-        if let regex = regexCache.object(forKey: key) { return regex }
+        let key = ((caseSensitive ? "1" : "0") + source)
+        if let regex = regexCache.withLock({ $0.object(forKey: key as NSString) }) { return regex }
         guard let regex = try? NSRegularExpression(pattern: source, options: caseSensitive ? [] : [.caseInsensitive]) else { return nil }
-        regexCache.setObject(regex, forKey: key)
+        regexCache.withLock { $0.setObject(regex, forKey: key as NSString) }
         return regex
-    }
-
-    /// Whichever comes first, once.
-    private final class Once: @unchecked Sendable {
-        private let lock = NSLock()
-        private var done = false
-        func first() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
     }
 
     /// `work` off the main actor; nil if it hasn't finished within `seconds`
@@ -154,25 +147,35 @@ final class ExtensionRuleMatcher: @unchecked Sendable {
     /// Each extension's matching, on a queue of its own: work given up on
     /// keeps one thread at most, never one per request. Past a few waiting,
     /// a new one isn't queued at all (nil, as if late).
-    private final class Lane: @unchecked Sendable {
+    private final class Lane: Sendable {
         let queue: DispatchQueue
-        private let lock = NSLock()
-        private var waiting = 0
+        private let waiting = Mutex(0)
+
         init(_ id: String) { queue = DispatchQueue(label: "search.extension-fetch.rules." + id, qos: .userInitiated) }
-        func enter() -> Bool { lock.lock(); defer { lock.unlock() }; guard waiting < 4 else { return false }; waiting += 1; return true }
-        func leave() { lock.lock(); waiting -= 1; lock.unlock() }
-        var count: Int { lock.lock(); defer { lock.unlock() }; return waiting }
+
+        func enter() -> Bool {
+            waiting.withLock { count in
+                guard count < 4 else { return false }
+                count += 1
+                return true
+            }
+        }
+
+        func leave() { waiting.withLock { $0 -= 1 } }
+        var count: Int { waiting.withLock { $0 } }
     }
-    private var lanes: [String: Lane] = [:]
-    private let lanesLock = NSLock()
+
+    private let lanes = Mutex([String: Lane]())
+
     private func lane(_ id: String) -> Lane {
-        lanesLock.lock(); defer { lanesLock.unlock() }
-        if let lane = lanes[id] { return lane }
-        let lane = Lane(id)
-        lanes[id] = lane
-        return lane
+        lanes.withLock { entries in
+            if let lane = entries[id] { return lane }
+            let lane = Lane(id)
+            entries[id] = lane
+            return lane
+        }
     }
-    /// Test runs: how many of an extension's matchings are queued or running.
+
     func waiting(for id: String) -> Int { lane(id).count }
 
     func within<Job: ExtensionRuleJob>(_ seconds: TimeInterval, lane id: String,

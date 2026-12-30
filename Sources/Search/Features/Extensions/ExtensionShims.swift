@@ -1715,7 +1715,7 @@ enum ExtensionShims {
             const number = ++sequence, id = number + "-" + Math.random().toString(36).slice(2);
             const hello = { fetch: id, url: request.url, method: request.method, headers: [...request.headers], body,
                             redirect: request.redirect, userAgent: navigator.userAgent, credentials, popup: popupPage, xhr: forXHR,
-                            headerRules: headerRules.size ? [...headerRules.values()] : undefined, tell: ownTell() };
+                            headerRules: headerRules.size ? JSON.stringify([...headerRules.values()]) : undefined, tell: ownTell() };
             return await new Promise((resolve, reject) => {
               let port;
               try { port = connect("search.fetch"); } catch (e) { resolve(fallback()); return; }

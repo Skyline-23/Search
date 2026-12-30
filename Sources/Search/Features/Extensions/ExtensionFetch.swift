@@ -582,7 +582,7 @@ final class ExtensionFetch {
         private var mode = "follow"
         private var xhr = false
         private var xhrAuthorization: String?
-        private var headerRules: [[String: Any]] = []
+        private var headerRules: String?
         /// What the shim asked to be told of the request as it goes out,
         /// for the extension's own webRequest listeners: "sent", "headers",
         /// or "extra", the Cookie header with them. Nil: nothing.
@@ -660,8 +660,8 @@ final class ExtensionFetch {
             if let agent = message["userAgent"] as? String { request.setValue(agent, forHTTPHeaderField: "User-Agent") }
             if xhr && request.value(forHTTPHeaderField: "Authorization")?.isEmpty != false { return pass() }
             if let body = message["body"] as? String { request.httpBody = Data(base64Encoded: body) }
-            if ExtensionFetch.mayUseHeaderRules(context), let rules = message["headerRules"] as? [[String: Any]] {
-                headerRules = Array(rules.prefix(500))
+            if ExtensionFetch.mayUseHeaderRules(context) {
+                headerRules = message["headerRules"] as? String
             }
             if context.hasPermission(.webRequest), let tell = message["tell"] as? String, ["sent", "headers", "extra"].contains(tell) {
                 self.tell = tell
@@ -702,7 +702,7 @@ final class ExtensionFetch {
         /// The extension's header rules that match, worked out off the main
         /// actor and given a deadline; past it, none are applied.
         private func applyHeaderRules(to request: inout URLRequest) async {
-            guard !headerRules.isEmpty, let url = request.url else { return }
+            guard let headerRules, let url = request.url else { return }
             let job = ExtensionHeaderJob(matcher: matcher, rules: headerRules, url: url,
                                          method: request.httpMethod ?? "GET", deadline: Date().addingTimeInterval(0.05))
             let changes = await matcher.within(0.1, lane: context?.uniqueIdentifier ?? "", job) ?? nil
