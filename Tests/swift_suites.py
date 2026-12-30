@@ -64,6 +64,14 @@ class TestPlan:
         self.core = {t["name"]: t for t in core}
         self.pure = {n for n, t in self.core.items() if t["type"] == "test"}
         self.all = set(self.targets) | self.pure
+        # Follow SwiftPM dependencies through independently buildable Mac
+        # libraries too. The Search target is handled by feature below.
+        libraries = {t["name"]: t for t in app if t["type"] == "regular"
+                     and t["name"] not in {"Search", "NoWindows"}}
+        self.modules = self.core | libraries
+        self.inputs = {Path(t.get("path") or f"Sources/{name}"): name for name, t in libraries.items()}
+        self.test_inputs = {Path(t.get("path") or f"Tests/{name}"): name for name, t in self.targets.items()
+                            if t.get("path") != str(TESTS)}
         self.folders = {}
         for name, target in self.targets.items():
             if target.get("path") != str(TESTS):
@@ -110,27 +118,27 @@ class TestPlan:
         # The adapter can import a module even if its tests only import
         # Search. A missing edge would quietly skip those integration tests.
         for relative, suite in self.folders.items():
-            modules = dependencies(self.targets[suite]) & self.core.keys()
+            modules = dependencies(self.targets[suite]) & self.modules.keys()
             reachable = set(modules)
             while modules:
-                modules = set().union(*(dependencies(self.core[m]) for m in modules))
-                modules = (modules & self.core.keys()) - reachable
+                modules = set().union(*(dependencies(self.modules[m]) for m in modules))
+                modules = (modules & self.modules.keys()) - reachable
                 reachable.update(modules)
             for root, folder in ((APP, ADAPTERS.get(relative, relative)), (TESTS, relative)):
                 for source in (ROOT / root / folder).rglob("*.swift"):
                     if self.owner(source.relative_to(ROOT / root), root) != suite:
                         continue
-                    imported = self.core.keys() & IMPORT.findall(source.read_text())
+                    imported = self.modules.keys() & IMPORT.findall(source.read_text())
                     if imported - reachable:
                         missing = sorted(imported - reachable)
                         raise ValueError(f"Declare {missing} on {suite} for {source.name} in Package.swift")
 
-    def affected_core(self, source):
+    def affected_module(self, source):
         # Walk reverse edges. A URL rule, for instance, is used both by
         # history search and by autofill, including their platform adapters.
         reached = {source}
         while True:
-            next_modules = {n for n, t in self.core.items() if dependencies(t) & reached} - reached
+            next_modules = {n for n, t in self.modules.items() if dependencies(t) & reached} - reached
             if not next_modules:
                 break
             reached.update(next_modules)
@@ -138,6 +146,10 @@ class TestPlan:
         for name, target in self.targets.items():
             if dependencies(target) & reached:
                 chosen.update(self.integration(name))
+        # These packages are loaded at runtime. The host test target
+        # cannot link either package without invalidating the test.
+        if reached & {"DevToolsFull", "DevToolsLite"}:
+            chosen.update(self.integration("SearchDeveloperTests"))
         return chosen or self.all
 
     def integration(self, name):
@@ -150,7 +162,7 @@ class TestPlan:
             if CORE in file.parents:
                 parts = file.relative_to(CORE).parts
                 if len(parts) >= 3 and parts[0] in ("Sources", "Tests") and parts[1] in self.core:
-                    chosen.update(self.affected_core(parts[1]))
+                    chosen.update(self.affected_module(parts[1]))
                     continue
                 return self.all
             if TESTS in file.parents or APP in file.parents:
@@ -166,8 +178,15 @@ class TestPlan:
                 else:
                     return self.all
                 continue
-            if Path("Tests/DevToolsFullUnitTests") in file.parents:
-                chosen.add("DevToolsFullUnitTests")
+            source = next((self.inputs[p] for p in file.parents if p in self.inputs), None)
+            test = next((self.test_inputs[p] for p in file.parents if p in self.test_inputs), None)
+            if source:
+                chosen.update(self.affected_module(source))
+            elif test:
+                chosen.add(test)
+            elif Path("Sources/DevToolsShared") in file.parents:
+                chosen.update(self.affected_module("DevToolsFull"))
+                chosen.update(self.affected_module("DevToolsLite"))
             elif any(d in file.parents for d in (FIXTURES, Path("Tests/NoWindows"))):
                 chosen.update(self.folders.values())
             else:

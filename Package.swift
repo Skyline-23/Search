@@ -34,7 +34,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchAgentTests", ["Features/Agents"], []),
     ("SearchExtensionTests", ["Features/Extensions"], []),
     ("SearchDocumentTests", ["Features/Reading", "Features/Documents", "Features/Screenshots"],
-     [.product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
+     ["PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
     ("SearchMediaTests", ["Features/Media"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
@@ -70,6 +70,12 @@ let package = Package(
     ],
     dependencies: [.package(path: "Packages/SearchCore")],
     targets: [
+        // Mac bitmap work shared by Search and the optional inspector.
+        .target(
+            name: "PageRendering",
+            dependencies: [.product(name: "WebGeometry", package: "SearchCore")]
+        ),
+        .testTarget(name: "PageRenderingTests", dependencies: ["PageRendering"]),
         // What Search and a developer tools package say to each other.
         .target(
             name: "SearchPluginAPI",
@@ -100,6 +106,7 @@ let package = Package(
             name: "Search",
             dependencies: [
                 "SearchPluginAPI",
+                "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),
                 .product(name: "WebFeeds", package: "SearchCore"),
                 .product(name: "WebGeometry", package: "SearchCore"),

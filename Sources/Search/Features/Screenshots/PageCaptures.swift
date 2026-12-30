@@ -1,4 +1,5 @@
 import Combine
+import PageRendering
 import WebKit
 
 /// Rendering and file naming are serialized per application. The current
