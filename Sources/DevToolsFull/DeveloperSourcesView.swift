@@ -541,9 +541,7 @@ struct DeveloperSourcePane: View {
         }
         let type = session.sourceResource?.type
         if type == "Script" || type == "Stylesheet" {
-            let sourceMaps = session.sourceMaps
-            let css = type == "Stylesheet"
-            actions.addSourceMap = { address in sourceMaps.addSourceMap(address, to: url, css: css) }
+            actions.sourceMap = session.sourceMaps.destination(for: url, css: type == "Stylesheet")
         }
         if canSetBreakpoints, !url.isEmpty {
             let ignoring = debugger
@@ -819,7 +817,7 @@ final class SourceEditorActions {
     /// "Reveal in sidebar": the file in the navigator.
     var revealInSidebar: (() -> Void)?
     /// "Add source map…", for a compiled script or stylesheet: the map's address.
-    var addSourceMap: ((String) -> Void)?
+    var sourceMap: DeveloperSourceMaps.Destination?
     /// The file's place on the ignore list: added by hand, by a rule or a
     /// map (removed in Settings), or not on it; nil where it can't be.
     enum IgnoreState { case listed, byRule, notIgnored }
@@ -1729,11 +1727,11 @@ final class SourceTextView: NSTextView {
             if let save = actions?.save {
                 menu.addItem(item("Save", save))
             }
-            if let actions, actions.addSourceMap != nil || actions.ignoreState != nil {
+            if let actions, actions.sourceMap != nil || actions.ignoreState != nil {
                 menu.addItem(.separator())
             }
-            if let add = actions?.addSourceMap {
-                menu.addItem(item("Add source map…") { [weak self] in self?.askSourceMapURL(add) })
+            if let destination = actions?.sourceMap {
+                menu.addItem(item("Add source map…") { [weak self] in self?.askSourceMapURL(destination) })
             }
             if let actions, let state = actions.ignoreState {
                 switch state {
@@ -1754,7 +1752,9 @@ final class SourceTextView: NSTextView {
     }
 
     /// Add source map…: Chrome's prompt for the map's address.
-    private func askSourceMapURL(_ add: @escaping (String) -> Void) {
+    private func askSourceMapURL(_ destination: DeveloperSourceMaps.Destination) {
+        let choices = PassthroughSubject<String, Never>()
+        destination.accept(choices.eraseToAnyPublisher())
         let alert = NSAlert()
         alert.messageText = "Add source map"
         alert.informativeText = "Source map URL:"
@@ -1766,7 +1766,8 @@ final class SourceTextView: NSTextView {
         alert.window.initialFirstResponder = field
         let done = { (response: NSApplication.ModalResponse) in
             let address = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if response == .alertFirstButtonReturn, !address.isEmpty { add(address) }
+            if response == .alertFirstButtonReturn, !address.isEmpty { choices.send(address) }
+            choices.send(completion: .finished)
         }
         if let window {
             alert.beginSheetModal(for: window, completionHandler: done)

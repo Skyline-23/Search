@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -548,6 +549,29 @@ final class DeveloperSourceMaps {
     private var retainedExportBytes = 0
     /// Bumped when the page navigates, so a map read for the old page is dropped.
     private var generation = 0
+    private var addressChoice: AnyCancellable?
+
+    /// The prompt can outlive the original document. Capture its identity
+    /// when building the editor, before the menu or sheet can be delayed.
+    @MainActor
+    struct Destination {
+        fileprivate weak var maps: DeveloperSourceMaps?
+        fileprivate let generation: Int
+        let url: String
+        let css: Bool
+
+        func accept(_ choices: AnyPublisher<String, Never>) {
+            guard let maps, maps.generation == generation, maps.session?.isClosed == false else { return }
+            maps.addressChoice = choices.prefix(1).sink { [weak maps] reference in
+                guard let maps, maps.generation == generation, maps.session?.isClosed == false else { return }
+                maps.addSourceMap(reference, to: url, css: css)
+            }
+        }
+    }
+
+    func destination(for url: String, css: Bool) -> Destination {
+        Destination(maps: self, generation: generation, url: url, css: css)
+    }
     /// The page's map reads, cancelled when it navigates or the tools
     /// close: the queue then skips their maps instead of parsing them ahead
     /// of the new page's, or for no one.
@@ -577,6 +601,7 @@ final class DeveloperSourceMaps {
     /// The page navigated or the tools closed: the reads under way are
     /// cancelled, and what they bring back is dropped.
     func stop() {
+        addressChoice = nil
         generation += 1
         reads.forEach { $0.cancel() }
         reads = []
