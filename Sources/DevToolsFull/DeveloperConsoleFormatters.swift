@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -230,7 +231,7 @@ enum ConsoleCustomPreviewState: Equatable {
 
 enum ConsoleCustomFormatting {
     /// Longest a formatter may take before the usual preview is shown.
-    static let timeout: Duration = .milliseconds(1_500)
+    static let timeoutMilliseconds = 1_500
 
     static func key(_ object: ConsoleRemoteObject, config: ConsoleRemoteObject?) -> String {
         (object.objectId ?? "") + "|" + (config.map { $0.objectId ?? ($0.type + ":" + ($0.value?.string ?? "")) } ?? "")
@@ -336,42 +337,105 @@ enum ConsoleCustomFormatting {
     }
 }
 
-extension DeveloperToolsSession {
-    /// Offers a logged object to the page's formatters, once per object and config.
-    func loadConsoleCustomHeader(_ object: ConsoleRemoteObject, config: ConsoleRemoteObject? = nil, targetID: String?) {
-        guard consoleStore.settings.customFormatters, object.objectId != nil else { return }
-        let key = ConsoleCustomFormatting.key(object, config: config)
-        guard consoleStore.customHeaders[key] == nil else { return }
-        consoleStore.customHeaders[key] = .loading
-        Task { [weak self] in
-            guard let self else { return }
-            let found: ConsoleCustomFormatting.Reply? = await Self.withinTimeout {
-                await self.consoleCustomFormat(object, mode: "header", formatter: 0, config: config, targetID: targetID)
-            }
-            guard self.consoleStore.customHeaders[key] == .loading else { return }
-            if let found, let header = ConsoleJsonML.parse(json: found.json) {
-                self.consoleStore.customHeaders[key] = .header(ConsoleCustomPreview(
-                    object: object, config: config, formatter: found.formatter, header: header,
-                    hasBody: found.hasBody, objects: found.objects))
-            } else {
-                self.consoleStore.customHeaders[key] = ConsoleCustomPreviewState.none
-            }
+/// A reply and its deadline compete once. A reset revokes the subscription
+/// even when a WebKit command is already in flight and cannot be interrupted.
+@MainActor
+final class ConsoleFormatterRequest {
+    enum Part: String { case header, body }
+    struct Key: Hashable {
+        let part: Part
+        let object: String
+    }
+
+    private let reply = PassthroughSubject<ConsoleCustomFormatting.Reply?, Never>()
+    fileprivate var observation: AnyCancellable?
+    var command: Task<Void, Never>?
+
+    fileprivate func response(within deadline: DispatchQueue.SchedulerTimeType.Stride)
+        -> AnyPublisher<ConsoleCustomFormatting.Reply?, Never> {
+        let timeout = Just<ConsoleCustomFormatting.Reply?>(nil).delay(for: deadline, scheduler: DispatchQueue.main)
+        return reply.merge(with: timeout).prefix(1).eraseToAnyPublisher()
+    }
+
+    func finish(_ value: ConsoleCustomFormatting.Reply?) { reply.send(value) }
+
+    func cancel() {
+        observation?.cancel()
+        observation = nil
+        command?.cancel()
+        command = nil
+    }
+
+    isolated deinit { cancel() }
+}
+
+extension DeveloperConsoleStore {
+    func cancelFormatting() {
+        let pending = formatRequests
+        formatRequests.removeAll()
+        for (key, request) in pending {
+            request.cancel()
+            if key.part == .header, customHeaders[key.object] == .loading { customHeaders[key.object] = nil }
         }
     }
 
-    /// The body a formatter's header opens to.
-    func loadConsoleCustomBody(_ preview: ConsoleCustomPreview, targetID: String?) {
-        let key = ConsoleCustomFormatting.key(preview.object, config: preview.config)
-        guard consoleStore.customBodies[key] == nil, consoleStore.loading.insert("custom:" + key).inserted else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            let found: ConsoleCustomFormatting.Reply? = await Self.withinTimeout {
-                await self.consoleCustomFormat(preview.object, mode: "body", formatter: preview.formatter,
-                                               config: preview.config, targetID: targetID)
+    func beginFormatting(_ part: ConsoleFormatterRequest.Part, object: ConsoleRemoteObject,
+                         config: ConsoleRemoteObject?,
+                         within deadline: DispatchQueue.SchedulerTimeType.Stride =
+                            .milliseconds(ConsoleCustomFormatting.timeoutMilliseconds))
+        -> ConsoleFormatterRequest? {
+        let key = ConsoleCustomFormatting.key(object, config: config)
+        let id = ConsoleFormatterRequest.Key(part: part, object: key)
+        guard formatRequests[id] == nil else { return nil }
+        switch part {
+        case .header:
+            guard customHeaders[key] == nil else { return nil }
+            customHeaders[key] = .loading
+        case .body:
+            guard customBodies[key] == nil else { return nil }
+        }
+        let request = ConsoleFormatterRequest()
+        formatRequests[id] = request
+        request.observation = request.response(within: deadline).sink { [weak self, weak request] found in
+            guard let self, let request, self.formatRequests[id] === request else { return }
+            self.formatRequests[id] = nil
+            request.cancel()
+            let content = found.flatMap { ConsoleJsonML.parse(json: $0.json) }
+            switch part {
+            case .header:
+                if let found, let content {
+                    self.customHeaders[key] = .header(ConsoleCustomPreview(
+                        object: object, config: config, formatter: found.formatter, header: content,
+                        hasBody: found.hasBody, objects: found.objects))
+                } else {
+                    self.customHeaders[key] = ConsoleCustomPreviewState.none
+                }
+            case .body:
+                self.customBodies[key] = ConsoleCustomBody(body: content ?? .text(""), objects: found?.objects ?? [:])
             }
-            self.consoleStore.loading.remove("custom:" + key)
-            let body = found.flatMap { ConsoleJsonML.parse(json: $0.json) } ?? .text("")
-            self.consoleStore.customBodies[key] = ConsoleCustomBody(body: body, objects: found?.objects ?? [:])
+        }
+        return request
+    }
+}
+
+extension DeveloperToolsSession {
+    func loadConsoleCustomHeader(_ object: ConsoleRemoteObject, config: ConsoleRemoteObject? = nil, targetID: String?) {
+        guard consoleStore.settings.customFormatters, object.objectId != nil else { return }
+        requestFormat(.header, object: object, formatter: 0, config: config, targetID: targetID)
+    }
+
+    func loadConsoleCustomBody(_ preview: ConsoleCustomPreview, targetID: String?) {
+        requestFormat(.body, object: preview.object, formatter: preview.formatter, config: preview.config, targetID: targetID)
+    }
+
+    private func requestFormat(_ part: ConsoleFormatterRequest.Part, object: ConsoleRemoteObject, formatter: Int,
+                               config: ConsoleRemoteObject?, targetID: String?) {
+        guard !isClosed, let request = consoleStore.beginFormatting(part, object: object, config: config) else { return }
+        request.command = Task { [weak self, weak request] in
+            guard !Task.isCancelled, let self, !self.isClosed else { return }
+            let value = await self.consoleCustomFormat(object, mode: part.rawValue, formatter: formatter,
+                                                       config: config, targetID: targetID)
+            if !Task.isCancelled { request?.finish(value) }
         }
     }
 
@@ -388,34 +452,12 @@ extension DeveloperToolsSession {
             "returnByValue": false,
             "doNotPauseOnExceptionsAndMuteConsole": true,
         ], targetID: targetID),
-              called["wasThrown"] as? Bool != true,
+              !Task.isCancelled, !isClosed, called["wasThrown"] as? Bool != true,
               let result = called["result"] as? [String: Any],
               let replyID = result["objectId"] as? String else { return nil }
         guard let listed = try? await command("Runtime.getProperties", [
             "objectId": replyID, "ownProperties": true, "generatePreview": true,
-        ], targetID: targetID) else { return nil }
+        ], targetID: targetID), !Task.isCancelled, !isClosed else { return nil }
         return ConsoleCustomFormatting.reply(listed["properties"] as? [[String: Any]] ?? [])
     }
-
-    /// The work's answer, or nil once the formatter has taken too long; a
-    /// late answer is dropped.
-    static func withinTimeout<T>(_ work: @escaping @MainActor () async -> T?) async -> T? {
-        let box = ConsoleCustomFormattingBox<T>()
-        Task { @MainActor in
-            box.value = await work()
-            box.done = true
-        }
-        let deadline = ContinuousClock.now + ConsoleCustomFormatting.timeout
-        while !box.done, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return box.done ? box.value : nil
-    }
-}
-
-/// What withinTimeout's work answered, once it has.
-@MainActor
-private final class ConsoleCustomFormattingBox<T> {
-    var done = false
-    var value: T?
 }

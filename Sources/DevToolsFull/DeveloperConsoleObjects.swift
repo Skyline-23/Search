@@ -1024,7 +1024,10 @@ final class DeveloperConsoleStore: ObservableObject {
         settings = ConsoleSettings.saved(in: defaults)
     }
 
-    func disconnect() { commands = nil }
+    func disconnect() {
+        cancelFormatting()
+        commands = nil
+    }
 
     /// The JavaScript context chosen in the selector; nil is `top`.
     @Published var context: ConsoleExecutionContext?
@@ -1037,6 +1040,7 @@ final class DeveloperConsoleStore: ObservableObject {
     /// Custom formatter headers and opened bodies, by object and config
     /// (ConsoleCustomFormatting.key).
     @Published var customHeaders: [String: ConsoleCustomPreviewState] = [:]
+    var formatRequests: [ConsoleFormatterRequest.Key: ConsoleFormatterRequest] = [:]
     @Published var customBodies: [String: ConsoleCustomBody] = [:]
     /// Keys opened with ⌥-click and how many levels below them still open.
     var deepExpansion: [String: Int] = [:]
@@ -1144,6 +1148,7 @@ final class DeveloperConsoleStore: ObservableObject {
 
 
     func reset() {
+        cancelFormatting()
         inspectedNodes = []
         expanded = []
         properties = [:]
