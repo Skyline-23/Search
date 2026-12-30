@@ -7,10 +7,8 @@ import WebKit
 import XCTest
 @testable import Search
 
-/// Saved cards and addresses (#2013, idea 487): where a
-/// card may be offered, Touch ID's minute, the test run's shelf, and the
-/// form script's card boxes. Made-up test numbers only (the card networks'
-/// published test numbers), no keychain, no window, no network.
+/// Test the saved-card adapters (#2013) with the in-memory shelf, simulated
+/// owner authentication and the card networks' published test numbers.
 @MainActor
 final class SavedCardsTests: XCTestCase {
     private var holding: [NSObject] = []
@@ -78,54 +76,6 @@ final class SavedCardsTests: XCTestCase {
         XCTAssertTrue(SavedAddress().isEmpty)
     }
 
-    // MARK: - where a card may go
-
-    private func offers(_ page: String, privateTab: Bool = false, agent: Bool = false, frame: String? = nil,
-                        extra: Set<String> = []) -> Bool {
-        let gate = frame.flatMap(URL.init(string:)).map {
-            CardGate.Frame(scheme: $0.scheme ?? "", host: $0.host() ?? "", port: $0.port ?? 0)
-        }
-        return CardGate.offers(page: URL(string: page), privateTab: privateTab, agent: agent, frame: gate, extra: extra,
-                               site: { Vault.registrable($0) })
-    }
-
-    func testWhereCardsAreOffered() {
-        XCTAssertTrue(offers("https://shop.example.com/checkout"))
-        XCTAssertFalse(offers("https://shop.example.com/checkout", privateTab: true), "never in a private tab")
-        XCTAssertFalse(offers("https://shop.example.com/checkout", agent: true), "never in an agent's tab")
-        XCTAssertFalse(offers("http://shop.example.com/checkout"), "never over plain http")
-        XCTAssertTrue(offers("http://127.0.0.1:8840/checkout"), "a test run's loopback shop")
-        XCTAssertFalse(CardGate.secure(scheme: "http", host: "127.0.0.1", testing: false), "never in a release")
-        XCTAssertFalse(CardGate.secure(scheme: "http", host: "shop.localhost", testing: false))
-        XCTAssertTrue(CardGate.secure(scheme: "https", host: "shop.example.com", testing: false))
-        XCTAssertTrue(offers("http://shop.localhost:8840/"))
-        XCTAssertFalse(offers("file:///Users/me/checkout.html"))
-        XCTAssertFalse(offers("webkit-extension://abc/popup.html"))
-    }
-
-    func testWhichFramesMayTakeACard() {
-        let shop = "https://shop.example.com/checkout"
-        XCTAssertTrue(offers(shop, frame: "https://shop.example.com/pay"), "the page's own origin")
-        XCTAssertTrue(offers(shop, frame: "https://pay.example.com/"), "a frame of the same site")
-        XCTAssertTrue(offers(shop, frame: "https://js.stripe.com/v3/elements-inner-card.html"), "Stripe's frame")
-        XCTAssertTrue(offers(shop, frame: "https://assets.braintreegateway.com/web/hosted-fields"), "Braintree's")
-        XCTAssertFalse(offers(shop, frame: "https://ads.example.net/"), "any other site's frame: never")
-        XCTAssertFalse(offers(shop, frame: "https://js.stripe.com.evil.test/"), "a look-alike host")
-        XCTAssertFalse(offers(shop, frame: "https://notstripe.com/"), "a look-alike name")
-        XCTAssertTrue(offers(shop, frame: "https://checkoutshopper-live.adyen.com/checkoutshopper/securedfields/"), "Adyen's")
-        XCTAssertTrue(offers(shop, frame: "https://checkoutshopper-live-us.adyen.com/"), "Adyen's regional host")
-        for host in ["https://paypal.com/", "https://checkout.com/", "https://chargebee.com/", "https://recurly.com/",
-                     "https://braintreegateway.com/", "https://evil.adyen.com/", "https://checkoutshopper-live.adyen.com.evil.test/",
-                     "https://stripe.com/", "https://www.paypal.com.evil.test/"] {
-            XCTAssertFalse(offers(shop, frame: host), "not a payment frame's own host: \(host)")
-        }
-        XCTAssertFalse(offers(shop, frame: "http://js.stripe.com/"), "a plain http frame in an https page")
-        XCTAssertFalse(offers(shop, privateTab: true, frame: "https://js.stripe.com/"), "a private tab's frame neither")
-        XCTAssertFalse(offers("http://127.0.0.1:8840/", frame: "http://localhost:8841/"), "another loopback origin isn't a payment service")
-        XCTAssertTrue(offers("http://127.0.0.1:8840/", frame: "http://localhost:8841/", extra: ["http://localhost:8841"]),
-                      "unless a test run names it one")
-    }
-
     // MARK: - Touch ID's minute
 
     func testEveryFillAsksAndAYesHoldsAMinuteForItsSite() {
@@ -177,7 +127,24 @@ final class SavedCardsTests: XCTestCase {
         XCTAssertFalse(other.known(secret))
         XCTAssertFalse(other.isNever("example.com"))
         let frames = try XCTUnwrap(window.pageServices.handlers.paymentFrames)
+        let checkout = URL(string: "http://127.0.0.1:8840")
+        let frame = CardGate.Frame(scheme: "http", host: "localhost", port: 8841)
+        func allowed(_ handlers: PageHandlers) -> Bool {
+            handlers.cardGate.offers(page: checkout, privateTab: false, agent: false, frame: frame, site: PublicSuffix.domain)
+        }
+        XCTAssertFalse(allowed(window.pageServices.handlers))
         frames.origins.insert("http://localhost:8841")
+        XCTAssertTrue(allowed(peer.pageServices.handlers))
+        XCTAssertFalse(allowed(second.pageServices.handlers))
+        var production = first.pageServices.handlers
+        production.paymentFrames = nil
+        XCTAssertFalse(production.cardGate.secure(scheme: "http", host: "localhost"))
+        let shop = URL(string: "https://store.example.com")
+        for (host, allowed) in [("pay.example.com", true), ("ads.example.net", false)] {
+            let payment = CardGate.Frame(scheme: "https", host: host, port: 443)
+            XCTAssertEqual(production.cardGate.offers(page: shop, privateTab: false, agent: false,
+                                                      frame: payment, site: PublicSuffix.domain), allowed)
+        }
         XCTAssertTrue(peer.pageServices.handlers.paymentFrames === frames)
         XCTAssertEqual(second.pageServices.handlers.paymentFrames?.origins, [])
         let owner = try XCTUnwrap(first.passwordProtection.probe)

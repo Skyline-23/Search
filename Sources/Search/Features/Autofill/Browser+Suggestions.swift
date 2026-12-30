@@ -164,9 +164,10 @@ extension Browser {
         let frame = tab.fieldFrame
         let cards: [SavedCard] = {
             guard case .card = fill, prefs.fillsCards, prefs.canKeepCards,
-                  CardGate.offers(page: tab.pageAddress, privateTab: tab.shy, agent: tab.agent,
-                                  frame: Self.gateFrame(frame), extra: pageServices.handlers.paymentFrames?.origins ?? [],
-                                  site: Vault.registrable)
+                  pageServices.handlers.cardGate.offers(
+                      page: tab.pageAddress, privateTab: tab.shy, agent: tab.agent,
+                      frame: Self.gateFrame(frame), site: PublicSuffix.domain
+                  )
             else { return [] }
             return signIn.cards.shelf.cards().filter { !$0.expiry.expired() }
         }()

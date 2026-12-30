@@ -1,3 +1,4 @@
+import AutofillRules
 import Combine
 import URLRules
 import WebKit
@@ -144,8 +145,10 @@ extension Tab {
         let origin = frame.securityOrigin
         let gate = CardGate.Frame(scheme: origin.protocol, host: origin.host, port: origin.port)
         guard services.prefs.fillsCards,
-              CardGate.offers(page: pageAddress, privateTab: shy, agent: agent, frame: gate,
-                              extra: services.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
+              services.handlers.cardGate.offers(
+                  page: pageAddress, privateTab: shy, agent: agent,
+                  frame: gate, site: PublicSuffix.domain
+              )
         else { return }
         guard let inner = body["rect"] as? [String: Double], let kind = body["card"] as? String,
               let x = inner["x"], let y = inner["y"], let w = inner["w"], let h = inner["h"]

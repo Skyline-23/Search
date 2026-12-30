@@ -1,3 +1,4 @@
+import AutofillRules
 import Combine
 import WebKit
 
@@ -46,8 +47,10 @@ extension Browser {
         let frame = list.frame
         guard prefs.fillsCards, let page = list.page, let pageOrigin = Tab.origin(of: page),
               Tab.origin(of: tab.pageAddress) == pageOrigin, let host = page.host()?.lowercased(),
-              CardGate.offers(page: page, privateTab: tab.shy, agent: tab.agent, frame: Self.gateFrame(frame),
-                              extra: pageServices.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
+              pageServices.handlers.cardGate.offers(
+                  page: page, privateTab: tab.shy, agent: tab.agent,
+                  frame: Self.gateFrame(frame), site: PublicSuffix.domain
+              )
         else { return }
         let origin = Self.gateFrame(frame)?.origin ?? pageOrigin
         credentials.pickedInto = tab.id
@@ -64,8 +67,10 @@ extension Browser {
         let fill = boxes.flatMap { [weak self] context, kinds -> AnyPublisher<Int, Never> in
             guard let self, prefs.fillsCards, activeID == tab.id, tabs.contains(where: { $0 === tab }),
                   Tab.origin(of: tab.pageAddress) == pageOrigin, signIn.cards.proof.fresh(site) === context,
-                  CardGate.offers(page: tab.pageAddress, privateTab: tab.shy, agent: tab.agent, frame: Self.gateFrame(frame),
-                                  extra: pageServices.handlers.paymentFrames?.origins ?? [], site: Vault.registrable)
+                  pageServices.handlers.cardGate.offers(
+                      page: tab.pageAddress, privateTab: tab.shy, agent: tab.agent,
+                      frame: Self.gateFrame(frame), site: PublicSuffix.domain
+                  )
             else { return Empty().eraseToAnyPublisher() }
             guard !kinds.isEmpty else { return Just(0).eraseToAnyPublisher() }
             guard let secret = signIn.cards.shelf.secret(of: card.id, context: context) else {

@@ -40,7 +40,7 @@ extension Browser {
     func cardSent(from tab: Tab, site host: String, _ fields: [String: String]) {
         guard prefs.fillsCards, prefs.canKeepCards, !tab.shy, !tab.agent,
               tab.address.flatMap(Browser.extensionHost(of:)) == nil,
-              CardGate.secure(scheme: tab.pageAddress?.scheme, host: tab.pageAddress?.host()),
+              pageServices.handlers.cardGate.secure(scheme: tab.pageAddress?.scheme, host: tab.pageAddress?.host()),
               !signIn.cards.isNever(host),
               let number = fields["number"].flatMap(CardNumber.clean), CardNumber.valid(number)
         else { return }

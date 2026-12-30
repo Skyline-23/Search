@@ -1,3 +1,4 @@
+import AutofillRules
 import Combine
 import WebKit
 
@@ -9,6 +10,13 @@ struct PageHandlers {
     let dialogs: PageDialogs
     /// Only test compositions accept local stand-ins for payment frames.
     var paymentFrames: TestPaymentFrames?
+
+    /// Take a fresh snapshot on each decision. Only the probe composition
+    /// injects a frame list, even when the list is empty.
+    var cardGate: CardGate {
+        guard let paymentFrames else { return CardGate() }
+        return CardGate(testOrigins: paymentFrames.origins)
+    }
 }
 
 @MainActor
