@@ -7,14 +7,8 @@ import WebKit
 /// seconds, for what it asked to be read.
 @MainActor
 enum FullAutomation {
-    static func perform(_ command: String, _ arguments: [String: Any], _ web: WKWebView?, plugin: FullPlugin,
-                        completion: @escaping ([String: Any]) -> Void) {
-        guard let web else { return completion(["error": "no page"]) }
-        Task { @MainActor in completion(await run(command, arguments, web, plugin: plugin)) }
-    }
-
-    private static func run(_ command: String, _ arguments: [String: Any], _ web: WKWebView,
-                            plugin: FullPlugin) async -> [String: Any] {
+    static func run(_ command: String, _ arguments: [String: Any], _ web: WKWebView,
+                    plugin: FullPlugin) async -> [String: Any] {
         let tools = plugin.tools
         func session() -> DeveloperToolsSession? { tools.session?.web === web ? tools.session : nil }
         switch command {

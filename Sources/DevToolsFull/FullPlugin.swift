@@ -249,7 +249,10 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
 
     public func perform(_ command: String, arguments: [String: Any], webView: WKWebView?,
                         completion: @escaping ([String: Any]) -> Void) {
-        FullAutomation.perform(command, arguments, webView, plugin: self, completion: completion)
+        guard let webView else { return completion(["error": "no page"]) }
+        Task { @MainActor in
+            completion(await FullAutomation.run(command, arguments, webView, plugin: self))
+        }
     }
 }
 

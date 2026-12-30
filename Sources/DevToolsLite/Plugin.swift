@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SearchPluginAPI
 import SwiftUI
 import WebKit
@@ -150,28 +151,18 @@ public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         host?.invalidate()
     }
 
+    /// Keep the package reply at the Objective-C boundary. Commands that
+    /// finish asynchronously publish their final state to the caller.
     public func perform(_ command: String, arguments: [String: Any], webView: WKWebView?,
                         completion: @escaping ([String: Any]) -> Void) {
-        Automation.perform(command, arguments, webView, plugin: self, completion: completion)
-    }
-}
-
-// MARK: - Automation
-
-/// The tools driven by name (SearchDevToolsPlugin.perform): what tests and
-/// the bench use. Every answer is a property list.
-@MainActor
-enum Automation {
-    static func perform(_ command: String, _ arguments: [String: Any], _ web: WKWebView?, plugin: LitePlugin,
-                        completion: @escaping ([String: Any]) -> Void) {
-        guard let web else { return completion(["error": "no page"]) }
-        func session() -> DevToolsSession? { plugin.session(web) }
+        guard let web = webView else { return completion(["error": "no page"]) }
+        func session() -> DevToolsSession? { self.session(web) }
         switch command {
         case "open":
-            plugin.open(arguments["item"] as? String ?? "", webView: web)
-            completion(["open": plugin.isOpen(webView: web)])
+            open(arguments["item"] as? String ?? "", webView: web)
+            completion(["open": isOpen(webView: web)])
         case "close":
-            plugin.close(webView: web)
+            close(webView: web)
             completion([:])
         case "lighthouse.run":
             guard let model = session()?.lighthouse else { return completion(["error": "Lighthouse isn't open"]) }
@@ -180,9 +171,10 @@ enum Automation {
             if let wanted = arguments["categories"] as? [String] { model.categories = Set(wanted.compactMap(LighthouseCategory.init)) }
             model.run()
             Task { @MainActor in
-                while model.running { try? await Task.sleep(nanoseconds: 50_000_000) }
-                guard let report = model.report else { return completion(["error": model.notice ?? "no report"]) }
-                completion(["report": LighthouseJSON.object(report)])
+                for await running in model.$running.values where !running {
+                    guard let report = model.report else { return completion(["error": model.notice ?? "no report"]) }
+                    return completion(["report": LighthouseJSON.object(report)])
+                }
             }
         case "recorder.record":
             session()?.recorder.record()
@@ -201,11 +193,13 @@ enum Automation {
             guard let recorder = session()?.recorder else { return completion(["error": "Recorder isn't open"]) }
             recorder.play()
             Task { @MainActor in
-                while recorder.busy { try? await Task.sleep(nanoseconds: 50_000_000) }
-                switch recorder.state {
-                case .played: completion(["state": "played"])
-                case .failed(let index, let why): completion(["state": "failed", "step": index, "error": why])
-                default: completion(["state": "stopped"])
+                for await state in recorder.$state.values {
+                    switch state {
+                    case .recording, .playing: continue
+                    case .played: return completion(["state": "played"])
+                    case .failed(let index, let why): return completion(["state": "failed", "step": index, "error": why])
+                    case .idle: return completion(["state": "stopped"])
+                    }
                 }
             }
         case "device.set":
@@ -213,7 +207,7 @@ enum Automation {
             device.set(arguments)
             completion(["on": device.on, "width": device.size.width, "height": device.size.height])
         case "state":
-            completion(["open": plugin.isOpen(webView: web), "scripts": plugin.scripts(webView: web).count,
+            completion(["open": isOpen(webView: web), "scripts": scripts(webView: web).count,
                         "panel": session()?.panel?.rawValue ?? "", "device": session()?.device.on ?? false])
         default:
             completion(["error": "unknown command"])
