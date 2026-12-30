@@ -749,7 +749,7 @@ final class ExtensionFetch {
 
         nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            nonisolated(unsafe) let handler = completionHandler
+            let handler = completionHandler
             Task { @MainActor in
                 if let store = self.store { await self.fetch.keep(response, in: store, for: self.context) }
                 // "manual" and "error" stop here: the redirect itself is the
@@ -805,7 +805,7 @@ final class ExtensionFetch {
 
         nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
-            nonisolated(unsafe) let handler = completionHandler
+            let handler = completionHandler
             Task { @MainActor in
                 guard !self.stopped else { return handler(.cancel) }
                 guard let http = response as? HTTPURLResponse else { self.fail(); return handler(.cancel) }
