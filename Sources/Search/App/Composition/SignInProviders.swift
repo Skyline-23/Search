@@ -1,4 +1,18 @@
-import Foundation
+import AppKit
+import Combine
+
+enum AppleConnectionEvent {
+    case sleep, wake, quit
+
+    @MainActor
+    static func events(for desktop: any DesktopActivity) -> AnyPublisher<Self, Never> {
+        Publishers.Merge3(
+            desktop.appEvents.publisher(for: NSApplication.willTerminateNotification).map { _ in Self.quit },
+            desktop.workspaceEvents.publisher(for: NSWorkspace.willSleepNotification).map { _ in Self.sleep },
+            desktop.workspaceEvents.publisher(for: NSWorkspace.didWakeNotification).map { _ in Self.wake }
+        ).eraseToAnyPublisher()
+    }
+}
 
 /// A script can supply a different helper to every window. Launch still
 /// resumes the one kept pairing for this installation, when requested.

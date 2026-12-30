@@ -758,6 +758,24 @@ final class ApplePasswordsTests: XCTestCase {
 
     // MARK: - keeping the helper running (#1122)
 
+    func testTerminationOnlyStopsThisApplicationsHelper() async {
+        let mine = TestDesktopActivity()
+        let other = TestDesktopActivity()
+        let helper = FakeHelper(code: "135790")
+        let apple = ApplePasswords(helper: TestAppleHelper { helper }, events: AppleConnectionEvent.events(for: mine))
+        await apple.connect()
+        await apple.enter(helper.code)
+        XCTAssertEqual(apple.state, .paired)
+
+        other.appEvents.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertEqual(apple.state, .paired)
+        XCTAssertFalse(helper.stopped)
+        mine.appEvents.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertEqual(apple.state, .idle)
+        XCTAssertEqual(apple.lastEnd?.why, "Search quit")
+        XCTAssertTrue(helper.stopped)
+    }
+
     private func paired(_ fake: FakeHelper, keepAliveEvery: TimeInterval = 3600, made: (() -> Void)? = nil) async -> ApplePasswords {
         let apple = ApplePasswords(helper: TestAppleHelper { made?(); return fake }, keepAliveEvery: keepAliveEvery)
         await apple.connect()

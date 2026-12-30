@@ -284,6 +284,7 @@ final class ApplePasswords: ObservableObject {
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
          entitled: Bool = false,
+         events: AnyPublisher<AppleConnectionEvent, Never> = Empty().eraseToAnyPublisher(),
          preparation: any PairingPreparing = PairingWorker()) {
         self.preparation = preparation
         self.keepAliveEvery = keepAliveEvery
@@ -308,16 +309,15 @@ final class ApplePasswords: ObservableObject {
         prefs?.$appleStaysConnected.dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.keepChanged() } }
             .store(in: &bag)
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.quitting() } }
-            .store(in: &bag)
-        let workspace = NSWorkspace.shared.notificationCenter
-        workspace.publisher(for: NSWorkspace.willSleepNotification)
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.lastSleep = Date() } }
-            .store(in: &bag)
-        workspace.publisher(for: NSWorkspace.didWakeNotification)
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.woke() } }
-            .store(in: &bag)
+        // Termination needs to release or detach the current helper before
+        // the notification returns. All three sources are main-thread events.
+        events.sink { [weak self] event in
+            switch event {
+            case .quit: self?.quitting()
+            case .sleep: self?.lastSleep = Date()
+            case .wake: self?.woke()
+            }
+        }.store(in: &bag)
     }
 
     // MARK: - pairing

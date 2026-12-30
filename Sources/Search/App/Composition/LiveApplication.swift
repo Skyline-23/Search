@@ -198,6 +198,7 @@ final class LiveApplication: ApplicationSource {
             protection: protection, cards: cards, passwords: passwords, library: passwords, importer: PasswordImport(),
             apple: ApplicationAppleConnections(preferences: preferences, pairings: pairings, hosts: processes.hosts,
                                                socket: keeper.socket,
+                                               events: AppleConnectionEvent.events(for: desktop),
                                                probe: Store.testing ? ProbeAppleConnections() : nil),
             passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
         )
@@ -339,12 +340,14 @@ private final class ApplicationAppleConnections: AppleConnections {
     private let pairings: any PairingStore
     private let hosts: NativeHosts
     private let probe: ProbeAppleConnections?
+    private let events: AnyPublisher<AppleConnectionEvent, Never>
 
     private let socket: URL
     var keeperSocket: URL? { socket }
 
     init(preferences: Preferences, pairings: any PairingStore, hosts: NativeHosts, socket: URL,
-         probe: ProbeAppleConnections?) {
+         events: AnyPublisher<AppleConnectionEvent, Never>, probe: ProbeAppleConnections?) {
+        self.events = events
         self.socket = socket
         self.hosts = hosts
         self.preferences = preferences
@@ -361,7 +364,7 @@ private final class ApplicationAppleConnections: AppleConnections {
         guard #available(macOS 15.4, *) else { return nil }
         let link = KeeperLink(socket: socket, launch: nil)
         return (try? await link.start()) == nil ? nil : link
-    }, entitled: ApplePasswords.holdsBrowserEntitlement)
+    }, entitled: ApplePasswords.holdsBrowserEntitlement, events: events)
 
     func forWindow() -> ApplePasswords { probe?.forWindow() ?? keeper }
 }
