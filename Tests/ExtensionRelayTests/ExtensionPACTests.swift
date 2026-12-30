@@ -148,6 +148,31 @@ final class ExtensionPACTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), PACScript.limit + 1)
     }
 
+    func testDialogsCannotSupplyInputToAScript() async {
+        let script = PACScript("""
+            function FindProxyForURL(url, host) {
+              alert("test");
+              if (confirm("proceed") || prompt("other", "fallback") !== null) return "unexpected";
+              return "DIRECT";
+            }
+            """)
+        let answer = await script.ask(url: "https://a/", host: "a")
+        XCTAssertEqual(answer, .answer("DIRECT"))
+    }
+
+    func testExpiredAndEmptyLookupsNeverReachTheResolver() async {
+        struct Unused: PACResolving {
+            func address(for host: String) -> String? {
+                XCTFail("A lookup without a host or a remaining budget reached the resolver")
+                return "127.0.0.1"
+            }
+        }
+        let expired = await PACScript.lookup("a.example", with: Unused(), by: .now())
+        let missing = await PACScript.lookup("", with: Unused(), by: .now() + 1)
+        XCTAssertNil(expired)
+        XCTAssertNil(missing)
+    }
+
     /// dnsResolve still answers, from Search, across the process line.
     func testALookupIsAnsweredFromSearch() async throws {
         struct Lookup: PACResolving {

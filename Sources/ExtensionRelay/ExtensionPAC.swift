@@ -269,10 +269,9 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
     }
 
     /// The blank page it starts on, and nothing after.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         let loading = webView === web && opening != nil && opening?.value == nil
-        decisionHandler(loading && navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+        return loading && navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -285,41 +284,44 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
-        completionHandler()
-    }
+                 initiatedByFrame frame: WKFrameInfo) async {}
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
-        completionHandler(false)
-    }
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool { false }
 
-    /// dnsResolve and myIpAddress. A lookup waits no longer than the step's
-    /// deadline; one still going then is left to finish on its own.
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (String?) -> Void) {
+                 initiatedByFrame frame: WKFrameInfo) async -> String? {
         switch prompt {
         case Self.addressAsk:
-            completionHandler(PACScript.myAddress())
-        case Self.resolveAsk:
-            // A little before the step's own deadline, so a script that
-            // gives up on a name can still answer.
-            let due = self.due - 0.25, resolver = self.resolver, host = defaultText ?? ""
-            guard DispatchTime.now() < due, !host.isEmpty else { completionHandler(nil); return }
-            let once = Once()
-            let answer: @Sendable (String?) -> Void = { address in
-                guard once.first() else { return }
-                Task { @MainActor in completionHandler(address) }
+            return await withCheckedContinuation { reply in
+                DispatchQueue.global().async { reply.resume(returning: PACScript.myAddress()) }
             }
-            DispatchQueue.global().async { answer(resolver.address(for: host)) }
-            DispatchQueue.global().asyncAfter(deadline: due) { answer(nil) }
+        case Self.resolveAsk:
+            // Leave the script time to answer after a lookup times out.
+            return await PACScript.lookup(defaultText ?? "", with: resolver, by: due - 0.25)
         default:
-            completionHandler(nil)
+            return nil
         }
     }
 }
 
 extension PACScript {
+    /// A blocking resolver can outlive the script. Only the first result
+    /// resumes WebKit. Neither worker needs a reference to its page.
+    static func lookup(_ host: String, with resolver: any PACResolving, by deadline: DispatchTime) async -> String? {
+        guard !host.isEmpty, DispatchTime.now() < deadline else { return nil }
+        return await withCheckedContinuation { reply in
+            let once = Once()
+            DispatchQueue.global().async {
+                let address = resolver.address(for: host)
+                once.run { reply.resume(returning: address) }
+            }
+            DispatchQueue.global().asyncAfter(deadline: deadline) {
+                once.run { reply.resume(returning: nil) }
+            }
+        }
+    }
+
     static func resolve(_ host: String) -> String? {
         if ExtensionProxyRules.CIDR.address(host)?.count == 4 { return host }
         var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_STREAM, ai_protocol: 0,
