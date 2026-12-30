@@ -69,32 +69,30 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func developerSheet<Sheet: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
-                                     @ViewBuilder content: @escaping () -> Sheet) -> some View {
-        modifier(DeveloperSheetModifier(isPresented: isPresented, onDismiss: onDismiss, sheet: content))
+    func developerSheet<Sheet: View>(isPresented: Binding<Bool>,
+                                     @ViewBuilder content: () -> Sheet) -> some View {
+        modifier(DeveloperSheetModifier(isPresented: isPresented, sheet: isPresented.wrappedValue ? content() : nil))
     }
 
     func developerSheet<Item: Identifiable, Sheet: View>(item: Binding<Item?>,
-                                                         @ViewBuilder content: @escaping (Item) -> Sheet) -> some View {
-        modifier(DeveloperItemSheetModifier(item: item, sheet: content))
+                                                         @ViewBuilder content: (Item) -> Sheet) -> some View {
+        modifier(DeveloperItemSheetModifier(item: item, sheet: item.wrappedValue.map(content)))
     }
 }
 
 private struct DeveloperSheetModifier<Sheet: View>: ViewModifier {
     @Binding var isPresented: Bool
-    let onDismiss: (() -> Void)?
-    let sheet: () -> Sheet
+    let sheet: Sheet?
     @EnvironmentObject private var sheets: DeveloperSheets
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: isPresented, initial: true) { was, shown in
-                if shown {
-                    sheets.present(id: id, content: AnyView(sheet()))
+            .onChange(of: isPresented, initial: true) { _, shown in
+                if shown, let sheet {
+                    sheets.present(id: id, content: AnyView(sheet))
                 } else {
                     sheets.withdraw(id)
-                    if was { onDismiss?() }
                 }
             }
             .onReceive(sheets.dismissals) { if $0 == id { isPresented = false } }
@@ -104,15 +102,15 @@ private struct DeveloperSheetModifier<Sheet: View>: ViewModifier {
 
 private struct DeveloperItemSheetModifier<Item: Identifiable, Sheet: View>: ViewModifier {
     @Binding var item: Item?
-    let sheet: (Item) -> Sheet
+    let sheet: Sheet?
     @EnvironmentObject private var sheets: DeveloperSheets
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
             .onChange(of: item?.id, initial: true) { _, _ in
-                if let item {
-                    sheets.present(id: id, content: AnyView(sheet(item)))
+                if let sheet {
+                    sheets.present(id: id, content: AnyView(sheet))
                 } else {
                     sheets.withdraw(id)
                 }

@@ -41,24 +41,25 @@ private struct DeveloperTabLook: ViewModifier {
 /// tabs (a close button, a pane's own controls) goes in `leading` and
 /// `trailing`.
 struct DeveloperTabBar<Item: Hashable, Leading: View, Trailing: View>: View {
-    let items: [Item]
+    private struct Tab: Identifiable {
+        let id: Item
+        let title: String
+        let identifier: String
+    }
+    private let tabs: [Tab]
     @Binding var selection: Item
-    let title: (Item) -> String
-    var identifier: ((Item) -> String)?
     /// False where the tabs share a toolbar with controls that should give
     /// way first (a filter field): the tabs then keep their width.
     var scrolls = true
     let leading: Leading
     let trailing: Trailing
 
-    init(_ items: [Item], selection: Binding<Item>, title: @escaping (Item) -> String,
-         identifier: ((Item) -> String)? = nil, scrolls: Bool = true,
+    init(_ items: [Item], selection: Binding<Item>, title: (Item) -> String,
+         identifier: (Item) -> String = { _ in "" }, scrolls: Bool = true,
          @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         self.scrolls = scrolls
-        self.items = items
+        tabs = items.map { Tab(id: $0, title: title($0), identifier: identifier($0)) }
         _selection = selection
-        self.title = title
-        self.identifier = identifier
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -67,12 +68,12 @@ struct DeveloperTabBar<Item: Hashable, Leading: View, Trailing: View>: View {
         HStack(spacing: 0) {
             leading
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                ForEach(items, id: \.self) { item in
-                    Button { selection = item } label: {
-                        Text(title(item)).developerTab(selected: selection == item)
+                ForEach(tabs) { tab in
+                    Button { selection = tab.id } label: {
+                        Text(tab.title).developerTab(selected: selection == tab.id)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier(identifier?(item) ?? "")
+                    .accessibilityIdentifier(tab.identifier)
                 }
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter)
@@ -99,16 +100,16 @@ private struct Strip: ViewModifier {
 }
 
 extension DeveloperTabBar where Leading == EmptyView {
-    init(_ items: [Item], selection: Binding<Item>, title: @escaping (Item) -> String,
-         identifier: ((Item) -> String)? = nil, scrolls: Bool = true, @ViewBuilder trailing: () -> Trailing) {
+    init(_ items: [Item], selection: Binding<Item>, title: (Item) -> String,
+         identifier: (Item) -> String = { _ in "" }, scrolls: Bool = true, @ViewBuilder trailing: () -> Trailing) {
         self.init(items, selection: selection, title: title, identifier: identifier, scrolls: scrolls,
                   leading: { EmptyView() }, trailing: trailing)
     }
 }
 
 extension DeveloperTabBar where Leading == EmptyView, Trailing == EmptyView {
-    init(_ items: [Item], selection: Binding<Item>, title: @escaping (Item) -> String,
-         identifier: ((Item) -> String)? = nil, scrolls: Bool = true) {
+    init(_ items: [Item], selection: Binding<Item>, title: (Item) -> String,
+         identifier: (Item) -> String = { _ in "" }, scrolls: Bool = true) {
         self.init(items, selection: selection, title: title, identifier: identifier, scrolls: scrolls,
                   leading: { EmptyView() }, trailing: { EmptyView() })
     }

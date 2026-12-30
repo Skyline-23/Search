@@ -5,6 +5,67 @@ import XCTest
 
 final class PanelKeyTests: XCTestCase {
     @MainActor
+    func testTabLabelsAreValuesAndClosedSheetsDoNotConstructTheirContents() {
+        final class Names {
+            func title(_ tab: Int) -> String { "Tab \(tab)" }
+        }
+        weak var names: Names?
+        var constructions = 0
+        func content() -> Text {
+            constructions += 1
+            return Text("Contents")
+        }
+        let built: AnyView
+        do {
+            let owner = Names()
+            names = owner
+            let tabs = DeveloperTabBar([1, 2], selection: .constant(1), title: owner.title, identifier: owner.title)
+            built = AnyView(tabs.developerSheet(isPresented: .constant(false)) { content() })
+        }
+        withExtendedLifetime(built) {
+            XCTAssertNil(names)
+            XCTAssertEqual(constructions, 0)
+        }
+    }
+
+    @MainActor
+    func testBothSheetBindingsPresentReplaceAndDismiss() async throws {
+        _ = NSApplication.shared
+        let state = SheetState()
+        let sheets = DeveloperSheets()
+        let host = NSHostingView(rootView: SheetHost(state: state).environmentObject(sheets))
+        let frame = NSRect(x: -20_000, y: -20_000, width: 260, height: 160)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        window.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        state.shown = true
+        for _ in 0..<100 where sheets.front == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let first = try XCTUnwrap(sheets.front?.presentation)
+        sheets.closeFront()
+        for _ in 0..<100 where sheets.front != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(state.shown)
+        XCTAssertNil(sheets.front)
+
+        state.item = SheetState.Item()
+        for _ in 0..<100 where sheets.front == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let second = try XCTUnwrap(sheets.front?.presentation)
+        XCTAssertNotEqual(first, second)
+        state.item = SheetState.Item()
+        for _ in 0..<100 where sheets.front?.presentation == second { try await Task.sleep(for: .milliseconds(20)) }
+        let third = try XCTUnwrap(sheets.front?.presentation)
+        XCTAssertNotEqual(second, third)
+        sheets.close(second)
+        XCTAssertNotNil(state.item)
+        sheets.close(third)
+        for _ in 0..<100 where sheets.front != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(state.item)
+        XCTAssertNil(sheets.front)
+    }
+
+    @MainActor
     func testStaleDismissalsCannotCloseAReplacementSheet() throws {
         let sheets = DeveloperSheets()
         let owner = UUID()
@@ -41,5 +102,24 @@ final class PanelKeyTests: XCTestCase {
         receipt.cancel()
         XCTAssertFalse(left.network.send(.find))
         XCTAssertEqual(seen, [.find, .detailsOpen, .closeDetails])
+    }
+}
+
+@MainActor
+private final class SheetState: ObservableObject {
+    struct Item: Identifiable {
+        let id = UUID()
+    }
+    @Published var shown = false
+    @Published var item: Item?
+}
+
+private struct SheetHost: View {
+    @ObservedObject var state: SheetState
+
+    var body: some View {
+        Color.clear
+            .developerSheet(isPresented: $state.shown) { Text("Settings") }
+            .developerSheet(item: $state.item) { Text($0.id.uuidString) }
     }
 }

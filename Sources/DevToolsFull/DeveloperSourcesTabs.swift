@@ -164,14 +164,14 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
     @ObservedObject private var tabs: DeveloperSourceTabs
     @ObservedObject private var overrides: DeveloperLocalOverrides
     @ObservedObject private var workspace: DeveloperWorkspace
-    private let placeholder: (String) -> Placeholder
+    private let placeholder: Placeholder
 
-    init(session: DeveloperToolsSession, @ViewBuilder placeholder: @escaping (String) -> Placeholder) {
+    init(session: DeveloperToolsSession, @ViewBuilder placeholder: (String) -> Placeholder) {
         self.session = session
         tabs = session.sourceTabs
         overrides = session.files.overrides
         workspace = session.files.workspace
-        self.placeholder = placeholder
+        self.placeholder = placeholder("Loading source")
     }
 
     var body: some View {
@@ -210,7 +210,7 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
                 .id(ObjectIdentifier(document))
         } else {
             Group {
-                if session.sourceResource == nil { Self.shortcuts } else { placeholder("Loading source") }
+                if session.sourceResource == nil { Self.shortcuts } else { placeholder }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())

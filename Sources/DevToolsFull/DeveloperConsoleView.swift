@@ -1589,9 +1589,10 @@ extension View {
     /// row's selectable text, which answers a right-click with macOS's
     /// text menu (Cut, Copy, Paste…); the anchor lets the list's monitor
     /// show the row's own menu there instead, as Chrome does.
-    fileprivate func consoleMenu<Items: View>(@ViewBuilder _ items: @escaping () -> Items) -> some View {
-        contextMenu(menuItems: items)
-            .background(ConsoleMenuAnchor(items: AnyView(items())))
+    fileprivate func consoleMenu<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+        let menu = items()
+        return contextMenu { menu }
+            .background(ConsoleMenuAnchor(items: AnyView(menu)))
     }
 }
 
