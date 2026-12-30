@@ -173,7 +173,8 @@ final class DefaultsOnTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: webKitDomain) }
         func reload(followsSystem: Bool) -> Preferences {
             var environment = PreferenceEnvironment.isolated
-            environment.system = TestPreferenceSystem(root: TestWorld.home, inlinePredictions: followsSystem)
+            environment.system = TestPreferenceSystem(root: TestWorld.home.appendingPathComponent(UUID().uuidString),
+                                                      inlinePredictions: followsSystem)
             environment.delivery = environment.effects.sink { effect in
                 if case .predictions(let value) = effect {
                     Preferences.tellWebKit(inlinePredictions: value, in: defaults)
@@ -284,7 +285,8 @@ final class DefaultsOnTests: XCTestCase {
     /// made here isn't overwritten.
     func testRetiredLinesDontComeFromAnotherMac() {
         let store = isolatedSettings()
-        let environment = PreferenceEnvironment.isolated(in: TestWorld.home, testing: false)
+        let environment = PreferenceEnvironment.isolated(in: TestWorld.home.appendingPathComponent(UUID().uuidString),
+                                                         testing: false)
         let prefs = isolatedPreferences(store: store, environment: environment)
         let peer = isolatedPreferences()
         // Keep both policies alive at once. Neither may configure the other.

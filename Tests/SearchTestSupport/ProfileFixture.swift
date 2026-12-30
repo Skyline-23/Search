@@ -157,7 +157,10 @@ final class TestPermissions: PreferencePermissions {
     }
 }
 
-extension Profiles: ProfileCounting {}
+private struct TestProfileCount: ProfileCounting {
+    let profiles: Profiles
+    var several: Bool { profiles.several }
+}
 
 struct TestPreferenceSystem: PreferenceSystem {
     let root: URL
@@ -174,13 +177,15 @@ struct TestPreferenceSystem: PreferenceSystem {
 
 extension PreferenceEnvironment {
     /// No changes to AppKit, the Keychain or a running application's pages.
-    static var isolated: Self { isolated(in: TestWorld.home) }
+    static var isolated: Self {
+        isolated(in: TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true))
+    }
 
     static func isolated(in folder: URL, profiles: Profiles? = nil, testing: Bool = true) -> Self {
         Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
              motion: Motion.Fixed(reduceMotion: false, conservePower: false),
              testing: testing, ranBefore: false, permissions: TestPermissions(),
-             system: TestPreferenceSystem(root: folder), profiles: profiles)
+             system: TestPreferenceSystem(root: folder), profiles: profiles.map(TestProfileCount.init))
     }
 }
 

@@ -16,6 +16,20 @@ final class PreferenceEnvironmentTests: XCTestCase {
         return store
     }
 
+    func testStandaloneSettingsCannotRemoveAnotherFixturesTheme() async throws {
+        let first = isolatedPreferences(environment: .isolated)
+        let second = isolatedPreferences(environment: .isolated)
+        XCTAssertNotEqual(first.downloads, second.downloads)
+        let source = TestWorld.home.appendingPathComponent(UUID().uuidString).appendingPathExtension("png")
+        try Data([1, 2, 3]).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let copy = await first.homeImages.keep(source)
+        let path = try XCTUnwrap(copy)
+        defer { first.homeImages.forget(path) }
+        second.homeImages.forget(path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+    }
+
     func testPinRowsAndFoldersSurviveReconstructionOnlyInTheSameDomain() {
         let store = isolatedSettings()
         let old = isolatedPreferences(store: store)
