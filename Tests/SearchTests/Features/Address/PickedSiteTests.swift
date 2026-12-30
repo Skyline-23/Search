@@ -9,7 +9,7 @@ import XCTest
 final class PickedSiteTests: WindowTestCase {
     private let page = URL(string: "http://127.0.0.1:9/page")!
     private let site = SearchSite(name: "Site", host: "site.example", template: "http://127.0.0.1:9/site?q=%s")
-    private var undo: [() -> Void] = []
+    private var previousPolicy: NSApplication.ActivationPolicy?
     private var browser: Browser!
     private var tab: Search.Tab!
 
@@ -19,10 +19,10 @@ final class PickedSiteTests: WindowTestCase {
     }
 
     override func setUp() async throws {
+        try await super.setUp()
         _ = NSApplication.shared
-        let policy = NSApp.activationPolicy()
+        previousPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
-        undo.append { NSApp.setActivationPolicy(policy) }
         set(\.searchesSites, true)
         set(\.engineSuggests, false)
         set(\.returnTakesTop, false)
@@ -43,11 +43,11 @@ final class PickedSiteTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        browser.closeAll()
+        browser?.closeAll()
         browser = nil
         tab = nil
-        undo.reversed().forEach { $0() }
-        undo = []
+        if let previousPolicy { NSApp.setActivationPolicy(previousPolicy) }
+        try await super.tearDown()
     }
 
     /// What each field should make of what it is given, the site aside.
@@ -77,25 +77,25 @@ final class PickedSiteTests: WindowTestCase {
     }
 
     func testPasteAndGoPassesOverTheSite() {
-        keepClipboard()
+        XCTAssertNotEqual(browser.pageServices.clipboard.board.name, NSPasteboard.Name.general)
         for (words, place) in usual {
             browser.edit()
             browser.siteChip = site
-            copy(words)
+            browser.pageServices.clipboard.copy(words)
             browser.pasteAndGo()
             XCTAssertEqual(tab.address?.absoluteString, place)
         }
     }
 
     func testPasteAndGoInASmallWindowPassesOverTheSite() throws {
-        keepClipboard()
+        XCTAssertNotEqual(browser.pageServices.clipboard.board.name, NSPasteboard.Name.general)
         let aside = Search.Tab(services: testWindows.pageServices)
         aside.restore(url: page, title: "Aside")
         testWindows.littleWindows.show(aside, for: browser, front: false)
         let little = try XCTUnwrap(testWindows.littleWindows.holding(aside.id))
         defer { little.close() }
         for (words, place) in usual {
-            copy(words)
+            browser.pageServices.clipboard.copy(words)
             little.run("tabs.pasteAndGo")
             XCTAssertEqual(aside.address?.absoluteString, place)
         }
@@ -132,25 +132,5 @@ final class PickedSiteTests: WindowTestCase {
     /// A preference for this test alone.
     private func set<Value>(_ path: ReferenceWritableKeyPath<Preferences, Value>, _ value: Value) {
         testWindows.preferences[keyPath: path] = value
-    }
-
-    /// The clipboard is the person's own: all of it comes back, not its text alone.
-    private func keepClipboard() {
-        let saved = (NSPasteboard.general.pasteboardItems ?? []).map { item in
-            let copy = NSPasteboardItem()
-            for type in item.types {
-                if let data = item.data(forType: type) { copy.setData(data, forType: type) }
-            }
-            return copy
-        }
-        undo.append {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.writeObjects(saved)
-        }
-    }
-
-    private func copy(_ words: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(words, forType: .string)
     }
 }

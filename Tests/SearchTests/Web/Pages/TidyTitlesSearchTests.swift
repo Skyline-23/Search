@@ -80,13 +80,10 @@ final class TidyTitlesSearchTests: TitleTestCase {
         XCTAssertNotEqual(browser.bookmarks.tiles.first?.title, TileName.clean(tab.label))
 
         browser.select(tab)
-        let savedClip = NSPasteboard.general.string(forType: .string)
-        defer {
-            NSPasteboard.general.clearContents()
-            if let savedClip { NSPasteboard.general.setString(savedClip, forType: .string) }
-        }
+        let clipboard = browser.pageServices.clipboard.board
+        XCTAssertNotEqual(clipboard.name, NSPasteboard.Name.general)
         browser.copyMarkdownLink()
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), Browser.markdownLink(raw, pageURL))
+        XCTAssertEqual(clipboard.string(forType: .string), Browser.markdownLink(raw, pageURL))
 
         tab.name = "My PR"
         XCTAssertEqual(Browser.ownTitle(of: tab), "My PR")
