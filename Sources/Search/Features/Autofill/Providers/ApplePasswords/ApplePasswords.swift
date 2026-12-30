@@ -96,9 +96,9 @@ final class HelperLink: AppleLink {
         }
     }
 
-    func start() throws {
+    @MainActor func start() throws {
         let started = Date()
-        pipe.diagnostics = pipe.terminations.sink { note in
+        pipe.diagnostics = pipe.terminations.sink { @Sendable note in
             let lived = Int(Date().timeIntervalSince(started))
             ApplePasswords.log.notice("Helper process ended: \(note, privacy: .public), after \(lived, privacy: .public)s")
         }

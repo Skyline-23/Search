@@ -17,7 +17,7 @@ import WebKit
 // refuse one they don't know; that is theirs to decide.
 
 @available(macOS 15.4, *)
-final class ExtensionNative {
+final class ExtensionNative: Sendable {
     private let hosts: NativeHosts
     private let folders: [URL]
 
@@ -88,7 +88,7 @@ final class ExtensionNative {
     }
 
     /// `runtime.sendNativeMessage`: run, send one, read one, stop.
-    func send(_ message: Any, to name: String, from extensionID: String) async throws -> Any? {
+    func send(_ message: any Sendable, to name: String, from extensionID: String) async throws -> any Sendable {
         let program = try host(name, for: extensionID)
         // By its pid only, as in Chrome: a one-shot host is often there to
         // start a program for the user (a player, an editor), which must
@@ -115,11 +115,10 @@ final class ExtensionNative {
         // A new port is often a worker starting over; the one before may
         // have left its host behind.
         stopOrphans()
-        let pipe = HostPipe(hosts: hosts, program: program, origin: "chrome-extension://\(extensionID)/")
-        pipe.name = name
+        let pipe = HostPipe(hosts: hosts, program: program, origin: "chrome-extension://\(extensionID)/", name: name)
         let started = Date()
         Self.log.notice("Host \(name, privacy: .public) started for a port")
-        pipe.diagnostics = pipe.terminations.sink { note in
+        pipe.diagnostics = pipe.terminations.sink { @Sendable note in
             Self.log.notice("Host \(name, privacy: .public) ended: \(note, privacy: .public), \(Self.since(started), privacy: .public) after it started")
         }
         // Listened to before it runs: a host may answer at once. One that

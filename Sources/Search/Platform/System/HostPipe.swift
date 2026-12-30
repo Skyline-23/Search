@@ -2,30 +2,30 @@ import Combine
 import Darwin
 import Foundation
 import OSLog
+import os
 
 /// Native extension hosts and the direct Passwords helper quit with their
 /// application. A separately launched keeper owns a different registry.
 /// Pipes finish on their I/O queues, so only membership needs a lock.
 /// Process inspection, signals and waits always happen after releasing it.
-final class NativeHosts: @unchecked Sendable {
-    private final class Entry {
+final class NativeHosts: Sendable {
+    private struct Entry: Sendable {
         weak var pipe: HostPipe?
         init(_ pipe: HostPipe) { self.pipe = pipe }
     }
 
-    private let lock = NSLock()
-    private var running: [ObjectIdentifier: Entry] = [:]
+    private let running = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: Entry]())
 
     fileprivate func add(_ pipe: HostPipe) {
-        lock.withLock { running[ObjectIdentifier(pipe)] = Entry(pipe) }
+        running.withLock { $0[ObjectIdentifier(pipe)] = Entry(pipe) }
     }
 
     fileprivate func remove(_ pipe: HostPipe) {
-        lock.withLock { running[ObjectIdentifier(pipe)] = nil }
+        running.withLock { $0[ObjectIdentifier(pipe)] = nil }
     }
 
     func stopAll(within grace: TimeInterval = 0.3) {
-        let pipes = lock.withLock {
+        let pipes = running.withLock { running in
             defer { running.removeAll() }
             return running.values.compactMap(\.pipe)
         }
@@ -34,7 +34,7 @@ final class NativeHosts: @unchecked Sendable {
 }
 
 /// One host program and the framing Chrome uses to talk to it.
-final class HostPipe: @unchecked Sendable {
+final class HostPipe: Sendable {
     /// Why an app's connection ended (#1122: iCloud Passwords' helper went
     /// after a couple of minutes): the host's name and how, never a message.
     /// `log show --predicate 'subsystem == "com.officecommun.search" AND
@@ -61,45 +61,49 @@ final class HostPipe: @unchecked Sendable {
     private let process = Process()
     private let input = Ends()
     private let output = Ends()
-    private var buffer = Data()
-    private let lock = NSLock()
-    /// Held around each use of the input handle, so it is never written once closed.
-    private let writing = NSLock()
-    /// The host's name, for the log only.
-    var name = ""
-    enum Event { case message(Any), closed }
-    private let outputEvents = PassthroughSubject<Event, Never>()
-    var events: AnyPublisher<Event, Never> { outputEvents.eraseToAnyPublisher() }
+    /// Only the output queue advances the frame decoder. It also delivers
+    /// the close event after any messages already accepted by the reader.
+    private let outputQueue = DispatchQueue(label: "HostPipe.output")
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    /// A stuck write must never hold the connection's state lock.
+    private let inputClosed: OSAllocatedUnfairLock<Bool>
+    private let name: String
+    private let wholeGroup: Bool
+
+    enum Event: Sendable { case message(any Sendable), closed }
+    private let outputEvents = WorkerEvents<Event>()
+    var events: AnyPublisher<Event, Never> { outputEvents.publisher }
 
     // The executable may exit before a child closes the pipe or after
     // the port is gone. Keep its log subscription for the process lifetime.
-    private let termination = PassthroughSubject<String, Never>()
-    var terminations: AnyPublisher<String, Never> { termination.eraseToAnyPublisher() }
-    var diagnostics: AnyCancellable?
-    private var waiters: [(id: Int, continuation: CheckedContinuation<Any?, Error>)] = []
-    private var nextWaiter = 0
-    private var stopped = false
-    private var outputClosed = false
-    private var finished = false
-    private var inputClosed = false
-    private var ending = false
-    /// The host's process group, once it runs: Foundation starts each child
-    /// as the leader of a group of its own, and whatever the host starts
-    /// without leaving that group is in it. 0 if it couldn't be confirmed.
-    private var group: pid_t = 0
-    /// Whether the host's whole group is stopped with it, or the host alone.
-    private let wholeGroup: Bool
-    /// Reads the host's output; cancelled, it closes our end of it.
-    private var reader: DispatchSourceRead?
-    /// For a connected host: the kernel's names for our ends of its pipes,
-    /// and when it started, to know what holds the other ends once it has
-    /// gone (see strays).
-    private var ours: Set<UInt64> = []
-    private var began: UInt64 = 0
+    private let termination = WorkerEvents<String>()
+    var terminations: AnyPublisher<String, Never> { termination.publisher }
+    @MainActor var diagnostics: AnyCancellable?
+
+    private typealias Reply = CheckedContinuation<any Sendable, Error>
+    private struct State: Sendable {
+        var buffer = Data()
+        var waiters: [(id: Int, continuation: Reply)] = []
+        var nextWaiter = 0
+        var stopped = false
+        var outputClosed = false
+        var finished = false
+        var ending = false
+        /// Foundation starts a new process group for the host. Zero
+        /// means its leadership couldn't be confirmed.
+        var group: pid_t = 0
+        var reader: DispatchSourceRead?
+        /// Kernel names and start time identify holders of our pipe ends.
+        var ours: Set<UInt64> = []
+        var began: UInt64 = 0
+    }
+
 
     private static var exited: Error { Refused(why: "Native host has exited.") }
 
-    init(hosts: NativeHosts, program: URL, origin: String, wholeGroup: Bool = true) {
+    init(hosts: NativeHosts, program: URL, origin: String, wholeGroup: Bool = true, name: String = "") {
+        self.name = name
+        inputClosed = OSAllocatedUnfairLock(initialState: !input.made)
         self.hosts = hosts
         self.wholeGroup = wholeGroup
         process.executableURL = program
@@ -111,8 +115,6 @@ final class HostPipe: @unchecked Sendable {
         // started — would take the browser with it: writing to its closed
         // pipe raises SIGPIPE. Refused, the write only fails.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        // Never made: nothing to close, and nothing is written to it.
-        if !input.made { inputClosed = true }
     }
 
     /// A pipe made here rather than with Foundation's `Pipe`, which, with
@@ -123,12 +125,11 @@ final class HostPipe: @unchecked Sendable {
     /// child's as soon as the child has its own copy, ours when the host is
     /// stopped — never left to whoever last holds the connection (a port
     /// WebKit keeps, with its handlers, kept the pipes open with it).
-    final class Ends: @unchecked Sendable {
+    final class Ends: Sendable {
         let fileHandleForReading: FileHandle
         let fileHandleForWriting: FileHandle
         let made: Bool
-        private let lock = NSLock()
-        private var fds: [Int32] = [-1, -1]
+        private let fds: OSAllocatedUnfairLock<[Int32]>
 
         init() {
             var fds: [Int32] = [-1, -1]
@@ -136,33 +137,32 @@ final class HostPipe: @unchecked Sendable {
                 // Kept out of every other program Search starts meanwhile.
                 fds.forEach { _ = fcntl($0, F_SETFD, FD_CLOEXEC) }
                 made = true
-                self.fds = fds
             } else {
                 made = false
             }
+            self.fds = OSAllocatedUnfairLock(initialState: fds)
             fileHandleForReading = FileHandle(fileDescriptor: fds[0], closeOnDealloc: false)
             fileHandleForWriting = FileHandle(fileDescriptor: fds[1], closeOnDealloc: false)
         }
 
-        var reading: Int32 { lock.lock(); defer { lock.unlock() }; return fds[0] }
-        var writing: Int32 { lock.lock(); defer { lock.unlock() }; return fds[1] }
+        var reading: Int32 { fds.withLock { $0[0] } }
+        var writing: Int32 { fds.withLock { $0[1] } }
         func closeReading() { close(0) }
         func closeWriting() { close(1) }
         /// Runs `body` with the ends as they are, none closing meanwhile.
-        func whileOpen<T>(_ body: (_ reading: Int32, _ writing: Int32) -> T) -> T {
-            lock.lock(); defer { lock.unlock() }
-            return body(fds[0], fds[1])
+        func whileOpen<T: Sendable>(_ body: @Sendable (_ reading: Int32, _ writing: Int32) -> T) -> T {
+            fds.withLock { body($0[0], $0[1]) }
         }
 
         private func close(_ end: Int) {
-            lock.lock()
-            let fd = fds[end]
-            fds[end] = -1
-            lock.unlock()
+            let fd = fds.withLock { ends in
+                defer { ends[end] = -1 }
+                return ends[end]
+            }
             if fd >= 0 { _ = Darwin.close(fd) }
         }
 
-        deinit { fds.forEach { if $0 >= 0 { _ = Darwin.close($0) } } }
+        deinit { fds.withLock { $0 }.forEach { if $0 >= 0 { _ = Darwin.close($0) } } }
     }
 
     func start() throws {
@@ -174,7 +174,7 @@ final class HostPipe: @unchecked Sendable {
         // under way, so the descriptor goes with the host, never later.
         let fd = output.reading
         let ends = output
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: DispatchQueue(label: "HostPipe.output"))
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: outputQueue)
         source.setEventHandler { [weak self] in
             var bytes = [UInt8](repeating: 0, count: 65_536)
             let count = Darwin.read(fd, &bytes, bytes.count)
@@ -183,18 +183,14 @@ final class HostPipe: @unchecked Sendable {
             if count < 0, errno == EAGAIN || errno == EINTR { return }
             // Its end of the input still tells strays apart (see end).
             self.stopReading()
-            self.lock.lock()
-            self.outputClosed = true
-            self.lock.unlock()
+            self.state.withLock { $0.outputClosed = true }
             self.finish()
             // As in Chrome, a host whose output has closed is done with,
             // even if it runs on.
             self.end()
         }
         source.setCancelHandler { ends.closeReading() }
-        lock.lock()
-        reader = source
-        lock.unlock()
+        state.withLock { $0.reader = source }
         source.resume()
         // A host may exit the moment its last reply is written, before that
         // reply has been read: the end is when its output closes, as in
@@ -202,10 +198,9 @@ final class HostPipe: @unchecked Sendable {
         // after, so an exit ends things after a grace in any case.
         process.terminationHandler = { [weak self] process in
             guard let self else { return }
-            self.lock.lock()
-            let now = self.stopped || self.outputClosed
-            let first = self.stopped ? "stopped by the browser" : self.outputClosed ? "its output closed first" : "exited on its own"
-            self.lock.unlock()
+            let (stopped, outputClosed) = self.state.withLock { ($0.stopped, $0.outputClosed) }
+            let now = stopped || outputClosed
+            let first = stopped ? "stopped by the browser" : outputClosed ? "its output closed first" : "exited on its own"
             let how = process.terminationReason == .uncaughtSignal
                 ? "signal \(process.terminationStatus)" : "status \(process.terminationStatus)"
             // A connected host that handed its work to a child of its own
@@ -231,10 +226,7 @@ final class HostPipe: @unchecked Sendable {
             // Every end let go, so nothing keeps a descriptor.
             stopReading()
             closeChildEnds()
-            writing.lock()
-            inputClosed = true
-            input.closeWriting()
-            writing.unlock()
+            closeInput()
             throw error
         }
         let pid = process.processIdentifier
@@ -245,11 +237,12 @@ final class HostPipe: @unchecked Sendable {
         // The child has its own copies now. Ours held on, its input would
         // never end and its output never close (Foundation's Pipe did this).
         closeChildEnds()
-        lock.lock()
-        if wholeGroup, pid > 0, getpgid(pid) == pid { group = pid }
-        ours = known
-        if let started { began = started }
-        lock.unlock()
+        let group = wholeGroup && pid > 0 && getpgid(pid) == pid ? pid : 0
+        state.withLock {
+            $0.group = group
+            $0.ours = known
+            if let started { $0.began = started }
+        }
         hosts.add(self)
     }
 
@@ -259,13 +252,18 @@ final class HostPipe: @unchecked Sendable {
     }
 
     private func stopReading() {
-        lock.lock()
-        let reader = self.reader
-        lock.unlock()
-        reader?.cancel()
+        state.withLock { $0.reader }?.cancel()
     }
 
-    deinit { reader?.cancel() }
+    deinit { stopReading() }
+
+    private func closeInput() {
+        inputClosed.withLock { closed in
+            guard !closed else { return }
+            closed = true
+            input.closeWriting()
+        }
+    }
 
     /// A connected host's processes that left its group yet still hold the
     /// other end of its pipes: a host may start a child that makes a session
@@ -278,9 +276,7 @@ final class HostPipe: @unchecked Sendable {
     /// but what the host started (or handed it to). Never for a one-shot
     /// message, whose host is stopped by its pid only.
     private func strays() -> [(pid: pid_t, began: UInt64)] {
-        lock.lock()
-        let ours = self.ours, began = self.began
-        lock.unlock()
+        let (ours, began) = state.withLock { ($0.ours, $0.began) }
         guard wholeGroup, !ours.isEmpty, began > 0 else { return [] }
         // Only through an end of ours still open, and held open for the
         // whole look: once both ends of a pipe have gone the kernel frees
@@ -365,9 +361,7 @@ final class HostPipe: @unchecked Sendable {
     /// id isn't given to another process meanwhile, so it is signalled even
     /// after the host itself has gone.
     private func signal(_ signal: Int32) {
-        lock.lock()
-        let group = self.group
-        lock.unlock()
+        let group = state.withLock { $0.group }
         if group > 0 {
             // Once the host itself has been reaped, a process with the
             // group's id is a newcomer that was given it again: its group
@@ -387,19 +381,17 @@ final class HostPipe: @unchecked Sendable {
         // Found while our ends are open (see strays).
         let strays = pipes.flatMap { $0.strays() }
         for pipe in pipes {
-            pipe.lock.lock()
-            pipe.stopped = true
-            pipe.ending = true
-            pipe.lock.unlock()
+            pipe.state.withLock {
+                $0.stopped = true
+                $0.ending = true
+            }
             pipe.stopReading()
             // Never waited on: a write stuck on a host that doesn't read
-            // holds `writing` until the signals free it (see end).
-            if pipe.writing.try() {
-                if !pipe.inputClosed {
-                    pipe.inputClosed = true
-                    pipe.input.closeWriting()
-                }
-                pipe.writing.unlock()
+            // holds the input lock until the signals free it (see end).
+            pipe.inputClosed.withLockIfAvailable { closed in
+                guard !closed else { return }
+                closed = true
+                pipe.input.closeWriting()
             }
             pipe.signal(SIGTERM)
         }
@@ -415,9 +407,7 @@ final class HostPipe: @unchecked Sendable {
     /// (`wholeGroup`, which is stopped with its group), never for a one-shot
     /// message, whose answer the host itself gives.
     private var handedOver: Bool {
-        lock.lock()
-        let group = self.group
-        lock.unlock()
+        let group = state.withLock { $0.group }
         guard wholeGroup, !process.isRunning else { return false }
         if group > 0, kill(-group, 0) == 0 { return true }
         // Or to one that left the group and holds the connection (see strays).
@@ -426,16 +416,12 @@ final class HostPipe: @unchecked Sendable {
 
     /// Whether the host, or anything left in its group, still runs.
     private var groupRuns: Bool {
-        lock.lock()
-        let group = self.group
-        lock.unlock()
+        let group = state.withLock { $0.group }
         return group > 0 ? kill(-group, 0) == 0 : process.isRunning
     }
 
     func stop() {
-        lock.lock()
-        stopped = true
-        lock.unlock()
+        state.withLock { $0.stopped = true }
         // Nothing more is heard (see take); the reader itself goes in end,
         // once what holds the host's ends has been looked for.
         // Ended too when the host itself has already exited: what it left
@@ -449,13 +435,14 @@ final class HostPipe: @unchecked Sendable {
         var length = UInt32(json.count).littleEndian
         var frame = Data(bytes: &length, count: 4)
         frame.append(json)
-        writing.lock()
-        defer { writing.unlock() }
-        guard !inputClosed else { throw Self.exited }
-        try input.fileHandleForWriting.write(contentsOf: frame)
+        let bytes = frame
+        try inputClosed.withLock { closed in
+            guard !closed else { throw Self.exited }
+            try input.fileHandleForWriting.write(contentsOf: bytes)
+        }
     }
 
-    func readOne() async throws -> Any? {
+    func readOne() async throws -> any Sendable {
         try await withCheckedThrowingContinuation { continuation in
             if wait(continuation) == nil { continuation.resume(throwing: Self.exited) }
         }
@@ -463,65 +450,81 @@ final class HostPipe: @unchecked Sendable {
 
     /// Writes `message` and reads the reply. The reply's waiter is in place
     /// before the message goes, so a host quick to answer isn't missed.
-    func request(_ message: Any) async throws -> Any? {
+    func request(_ message: any Sendable) async throws -> any Sendable {
         try await withCheckedThrowingContinuation { continuation in
             guard let id = wait(continuation) else { return continuation.resume(throwing: Self.exited) }
             do {
                 try write(message)
             } catch {
                 // Unless a reply or the end got to it first.
-                lock.lock()
-                let index = waiters.firstIndex { $0.id == id }
-                if let index { waiters.remove(at: index) }
-                lock.unlock()
-                if index != nil { continuation.resume(throwing: error) }
+                let pending = state.withLock { state in
+                    guard let index = state.waiters.firstIndex(where: { $0.id == id }) else { return false }
+                    state.waiters.remove(at: index)
+                    return true
+                }
+                if pending { continuation.resume(throwing: error) }
             }
         }
     }
 
     /// Adds a waiter for the next message, or nil once the connection has ended.
-    private func wait(_ continuation: CheckedContinuation<Any?, Error>) -> Int? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !finished else { return nil }
-        nextWaiter += 1
-        waiters.append((nextWaiter, continuation))
-        return nextWaiter
+    private func wait(_ continuation: Reply) -> Int? {
+        state.withLock { state in
+            guard !state.finished else { return nil }
+            state.nextWaiter += 1
+            state.waiters.append((state.nextWaiter, continuation))
+            return state.nextWaiter
+        }
+    }
+
+    private struct Frames: Sendable {
+        var messages: [any Sendable] = []
+        var dropped = 0
+        var overlong = false
+
+        init(buffer: inout Data) {
+            while buffer.count >= 4 {
+                let length = Int(buffer.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian })
+                if length > HostPipe.frameCap { overlong = true; buffer = Data(); break }
+                guard buffer.count >= 4 + length else { break }
+                let body = buffer.subdata(in: 4..<(4 + length))
+                buffer.removeSubrange(0..<(4 + length))
+                if let message = try? NativeJSON.decode(body) {
+                    messages.append(message)
+                } else {
+                    dropped += 1
+                }
+            }
+        }
     }
 
     private func take(_ chunk: Data) {
-        lock.lock()
-        guard !finished, !stopped else { return lock.unlock() }
+        // Do not hold the state lock across parsing, continuations or sinks.
+        // Only this reader adds bytes, even while a large frame is decoded.
+        guard var buffer = state.withLock({ state -> Data? in
+            guard !state.finished, !state.stopped else { return nil }
+            defer { state.buffer = Data() }
+            return state.buffer
+        }) else { return }
         buffer.append(chunk)
-        var messages: [Any] = []
-        var overlong = false
-        var dropped = 0
-        while buffer.count >= 4 {
-            let length = Int(buffer.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian })
-            if length > Self.frameCap { overlong = true; buffer = Data(); break }
-            guard buffer.count >= 4 + length else { break }
-            let body = buffer.subdata(in: 4..<(4 + length))
-            buffer.removeSubrange(0..<(4 + length))
-            if let message = try? JSONSerialization.jsonObject(with: body, options: [.fragmentsAllowed]) {
-                messages.append(message)
-            } else {
-                dropped += 1
-            }
-        }
-        var handed: [(CheckedContinuation<Any?, Error>, Any)] = []
-        for message in messages where !waiters.isEmpty {
-            handed.append((waiters.removeFirst().continuation, message))
-        }
-        let rest = messages.dropFirst(handed.count)
-        lock.unlock()
-        handed.forEach { $0.0.resume(returning: $0.1) }
-        rest.forEach { outputEvents.send(.message($0)) }
+        let frames = Frames(buffer: &buffer)
+        let remainder = buffer
+        guard let waiting = state.withLock({ state -> [Reply]? in
+            guard !state.finished, !state.stopped else { return nil }
+            state.buffer = remainder
+            let count = min(frames.messages.count, state.waiters.count)
+            let replies = state.waiters.prefix(count).map(\.continuation)
+            state.waiters.removeFirst(count)
+            return replies
+        }) else { return }
+        for (reply, message) in zip(waiting, frames.messages) { reply.resume(returning: message) }
+        for message in frames.messages.dropFirst(waiting.count) { outputEvents.send(.message(message)) }
         // As in Chrome, a host claiming a message past the cap is done with;
         // what it sent before that in the same read is still heard.
-        if dropped > 0 {
-            Self.log.notice("Host \(self.name, privacy: .public) sent \(dropped, privacy: .public) message(s) that aren't JSON: not passed on")
+        if frames.dropped > 0 {
+            Self.log.notice("Host \(self.name, privacy: .public) sent \(frames.dropped, privacy: .public) message(s) that aren't JSON: not passed on")
         }
-        if overlong {
+        if frames.overlong {
             Self.log.notice("Host \(self.name, privacy: .public) announced a message over 1 MB: the connection ends, as in Chrome")
             finish(); end()
         }
@@ -530,13 +533,13 @@ final class HostPipe: @unchecked Sendable {
     /// Stops the host as Chrome does: its input closed and SIGTERM, then
     /// SIGKILL if it is still running after a grace.
     private func end() {
-        lock.lock()
-        let first = !ending
-        ending = true
-        lock.unlock()
+        let first = state.withLock { state in
+            defer { state.ending = true }
+            return !state.ending
+        }
         guard first else { return }
         // Off the caller's thread: looking for strays takes a moment, and a
-        // write stuck on a host that doesn't read holds `writing` until the
+        // write stuck on a host that doesn't read holds the input lock until the
         // signals free it. Strays are looked for before our ends close: the
         // kernel forgets which pipe was whose once one end has gone.
         DispatchQueue.global().async {
@@ -547,12 +550,7 @@ final class HostPipe: @unchecked Sendable {
                 DispatchQueue.global().asyncAfter(deadline: .now() + Self.killGrace) { Self.signal(strays, SIGKILL) }
             }
             self.stopReading()
-            self.writing.lock()
-            if !self.inputClosed {
-                self.inputClosed = true
-                self.input.closeWriting()
-            }
-            self.writing.unlock()
+            self.closeInput()
         }
         // The host and its group, even once the host itself has exited:
         // what it left in the group goes with it (see signal).
@@ -564,14 +562,16 @@ final class HostPipe: @unchecked Sendable {
     }
 
     private func finish() {
-        lock.lock()
-        guard !finished else { return lock.unlock() }
-        finished = true
-        let pending = waiters
-        waiters = []
-        lock.unlock()
-        pending.forEach { $0.continuation.resume(throwing: Self.exited) }
-        outputEvents.send(.closed)
-        outputEvents.send(completion: .finished)
+        guard let pending = state.withLock({ state -> [Reply]? in
+            guard !state.finished else { return nil }
+            state.finished = true
+            defer { state.waiters.removeAll() }
+            return state.waiters.map(\.continuation)
+        }) else { return }
+        pending.forEach { $0.resume(throwing: Self.exited) }
+        outputQueue.async { [outputEvents] in
+            outputEvents.send(.closed)
+            outputEvents.finish()
+        }
     }
 }

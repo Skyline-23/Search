@@ -2,6 +2,7 @@ import Combine
 import Darwin
 import Foundation
 import XCTest
+import os
 @testable import Search
 
 @available(macOS 15.4, *)
@@ -66,15 +67,14 @@ final class HostPipeTests: XCTestCase {
         return until()
     }
 
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = 0
-        private var items: [Any] = []
-        func bump() { lock.lock(); value += 1; lock.unlock() }
-        func first() -> Bool { lock.lock(); defer { lock.unlock() }; value += 1; return value == 1 }
-        var count: Int { lock.lock(); defer { lock.unlock() }; return value }
-        func add(_ item: Any) { lock.lock(); items.append(item); lock.unlock() }
-        var all: [Any] { lock.lock(); defer { lock.unlock() }; return items }
+    private final class Counter: Sendable {
+        private let value = OSAllocatedUnfairLock(initialState: 0)
+        private let items = OSAllocatedUnfairLock(initialState: [any Sendable]())
+
+        func bump() { value.withLock { $0 += 1 } }
+        var count: Int { value.withLock { $0 } }
+        func add(_ item: any Sendable) { items.withLock { $0.append(item) } }
+        var all: [any Sendable] { items.withLock { $0 } }
     }
 
     private func pipe(_ script: URL, exits: Counter, messages: Counter? = nil) -> HostPipe {
@@ -88,22 +88,53 @@ final class HostPipeTests: XCTestCase {
         return pipe
     }
 
-    private func waiting(_ pipe: HostPipe) async throws -> Task<Any?, Error> {
+    private func waiting(_ pipe: HostPipe) async throws -> Task<any Sendable, Error> {
         let task = Task { try await pipe.readOne() }
         try await Task.sleep(nanoseconds: 100_000_000)
         return task
     }
 
-    private func result(_ task: Task<Any?, Error>, within seconds: Double = 10) async -> Result<Any?, Error> {
+    private func result(_ task: Task<any Sendable, Error>, within seconds: Double = 10) async -> Result<any Sendable, Error> {
         struct TimedOut: Error {}
-        let once = Counter()
-        return await withCheckedContinuation { (done: CheckedContinuation<Result<Any?, Error>, Never>) in
-            let finish: @Sendable (Result<Any?, Error>) -> Void = { outcome in
+        let once = Once()
+        return await withCheckedContinuation { (done: CheckedContinuation<Result<any Sendable, Error>, Never>) in
+            let finish: @Sendable (Result<any Sendable, Error>) -> Void = { outcome in
                 if once.first() { done.resume(returning: outcome) }
             }
             Task { finish(await task.result) }
             Task { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)); finish(.failure(TimedOut())) }
         }
+    }
+
+    func testNativeMessagesKeepNestedJSONTypesAndRejectOtherObjects() throws {
+        let json = #"[null,true,false,"3",{"a":[-5,0.7,9007199254740993]}]"#
+        let value = try NativeJSON.decode(Data(json.utf8))
+        let encoded = try JSONSerialization.data(withJSONObject: value)
+        // Foundation can spell the same Double differently on output.
+        let baseline = try JSONSerialization.jsonObject(with: Data(json.utf8))
+        XCTAssertEqual(encoded, try JSONSerialization.data(withJSONObject: baseline))
+        let root = try XCTUnwrap(value as? [Any])
+        let numbers = try XCTUnwrap((root.last as? [String: Any])?["a"] as? [NSNumber])
+        XCTAssertEqual(numbers.map(\.stringValue).last, "9007199254740993")
+        XCTAssertEqual(numbers[1].doubleValue, 0.7)
+        XCTAssertThrowsError(try NativeJSON.snapshot(["bad": URL(fileURLWithPath: "/")]))
+        XCTAssertThrowsError(try NativeJSON.decode(Data("[".utf8)))
+    }
+
+    func testOutputDeliversTheLastMessageBeforeClosingAndCompletesOnce() throws {
+        let (script, _) = try host("send('last')")
+        let pipe = HostPipe(hosts: hosts, program: script, origin: "chrome-extension://test/")
+        let steps = Counter()
+        pipe.events.sink(receiveCompletion: { _ in steps.add("finished") }, receiveValue: { event in
+            switch event {
+            case let .message(value): steps.add(value)
+            case .closed: steps.add("closed")
+            }
+        }).store(in: &subscriptions)
+        try pipe.start()
+        XCTAssertTrue(settle { steps.all.count == 3 })
+        pipe.stop()
+        XCTAssertEqual(steps.all as? [String], ["last", "closed", "finished"])
     }
 
     // (a)
@@ -141,13 +172,13 @@ final class HostPipeTests: XCTestCase {
         pipe.events.sink { [unowned pipe] event in
             guard case .message = event else { return }
             Task {
-                do { reply.add(Result<Any?, Error>.success(try await pipe.readOne())) } catch { reply.add(Result<Any?, Error>.failure(error)) }
+                do { reply.add(Result<any Sendable, Error>.success(try await pipe.readOne())) } catch { reply.add(Result<any Sendable, Error>.failure(error)) }
             }
             Thread.sleep(forTimeInterval: 0.5)
         }.store(in: &subscriptions)
         try pipe.start()
         XCTAssertTrue(settle { reply.all.count == 1 })
-        let outcome = try XCTUnwrap(reply.all.first as? Result<Any?, Error>)
+        let outcome = try XCTUnwrap(reply.all.first as? Result<any Sendable, Error>)
         XCTAssertEqual(((try? outcome.get()) as? [String: Any])?["blob"].flatMap { ($0 as? String)?.count }, 30_000)
         XCTAssertTrue(settle { exits.count == 1 })
     }
@@ -193,11 +224,10 @@ final class HostPipeTests: XCTestCase {
     /// How a host ended, for the log (#1122): its status, or the signal
     /// it was stopped with.
     func testTerminationSaysHowTheHostEnded() throws {
-        final class Note: @unchecked Sendable {
-            private let lock = NSLock()
-            private var text: String?
-            var value: String? { lock.lock(); defer { lock.unlock() }; return text }
-            func set(_ new: String) { lock.lock(); text = new; lock.unlock() }
+        final class Note: Sendable {
+            private let text = OSAllocatedUnfairLock<String?>(initialState: nil)
+            var value: String? { text.withLock { $0 } }
+            func set(_ new: String) { text.withLock { $0 = new } }
         }
         let (quitting, _) = try host("sys.exit(3)")
         let quit = Note()
