@@ -111,9 +111,7 @@ extension WKWebView {
 
     /// As `evaluateInSearch`, for a function body: `arguments` arrive as
     /// its named parameters, so what they hold is never part of the source.
-    func callInSearch(_ body: String, arguments: [String: Any], in frame: WKFrameInfo? = nil, then: ((Any?) -> Void)? = nil) {
-        callAsyncJavaScript(body, arguments: arguments, in: frame, in: Web.world) { result in
-            then?(try? result.get())
-        }
+    func callInSearch(_ body: String, arguments: [String: Any], in frame: WKFrameInfo? = nil) {
+        callAsyncJavaScript(body, arguments: arguments, in: frame, in: Web.world, completionHandler: nil)
     }
 }

@@ -155,7 +155,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// the site and port. The path is read when that tab needs its icon.
     private(set) var iconSite: String?
     @Published private(set) var pullRequestStatus: PullRequestStatus?
-    private var pullRequestRead: UUID?
+    private var pullRequestRead: AnyCancellable?
     private var pullRequestPreference: AnyCancellable?
 
     func clearPullRequestStatus() {
@@ -170,14 +170,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard enabled, failure == nil, let view = built, let url = view.url,
               address == url, committed == url, let path = PullRequestStatus.path(for: url) else { return }
         clearPullRequestStatus()
-        let read = UUID()
-        pullRequestRead = read
-        view.callInSearch(PullRequestStatus.inspect, arguments: [
+        // A URL can be reused by Back or a reload. Clearing the previous
+        // subscription above cancels its reply even at the same address.
+        pullRequestRead = view.callResult(PullRequestStatus.inspect, arguments: [
             "address": url.absoluteString, "path": path,
-        ]) { [weak self, weak view] value in
-            // The URL alone isn't enough: Back, reload or off/on can bring
-            // the very same address back while a result is on its way.
-            guard let self, pullRequestRead == read else { return }
+        ]).sink { [weak self, weak view] value in
+            guard let self else { return }
             pullRequestRead = nil
             guard let view, built === view, view.url == url, address == url, failure == nil,
                   let name = value as? String, let state = PullRequestStatus(rawValue: name) else { return }
