@@ -210,7 +210,7 @@ struct SearchApp: App {
                 // As in Safari: each follows the Mac until switched here
                 // (see Substitutions.swift).
                 Menu("Substitutions") {
-                    Button("Show Substitutions") { Substitution.showPanel() }
+                    Button("Show Substitutions") { browser.prefs.substitutions.showPanel() }
                     Divider()
                     ForEach(Substitution.allCases, id: \.self) { kind in
                         Toggle(kind.title, isOn: Binding(
@@ -220,7 +220,7 @@ struct SearchApp: App {
                     }
                 }
                 // Moved here from Settings, as Safari has it: every page,
-                // open or to come (Preferences.switchWebKit).
+                // open or to come (MacTextPreferences.switchAutocorrect).
                 Menu("Spelling and Grammar") {
                     Toggle("Correct Spelling Automatically", isOn: Binding(
                         get: { browser.prefs.autocorrect },

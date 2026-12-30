@@ -162,7 +162,19 @@ private struct TestProfileCount: ProfileCounting {
     var several: Bool { profiles.several }
 }
 
+@MainActor
+private final class TestSubstitutions: TextSubstituting {
+    private var enabled: Set<Substitution> = []
+
+    func isOn(_ kind: Substitution, in web: WKWebView?) -> Bool { enabled.contains(kind) }
+    func toggle(_ kind: Substitution, in web: WKWebView?) {
+        if !enabled.insert(kind).inserted { enabled.remove(kind) }
+    }
+    func showPanel() { XCTFail("A settings test must not open the Mac spelling panel") }
+}
+
 struct TestPreferenceSystem: PreferenceSystem {
+    let substitutions: any TextSubstituting = TestSubstitutions()
     let root: URL
     var darkAppearance = false
     var canKeepCards = true

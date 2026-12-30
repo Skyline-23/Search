@@ -54,40 +54,11 @@ enum Substitution: String, CaseIterable {
     /// Where each starts when nothing was chosen in the menu: text
     /// replacement as the Mac has it, smart quotes and dashes off.
     var start: Bool { self == .replacement ? mac : false }
+}
 
-    /// Before the first web view: where each starts, as what WebKit reads
-    /// when nothing was chosen here. Registered, so kept in memory only and
-    /// never written: a choice made in the menu stays the one that counts,
-    /// and the Mac's setting is read afresh at each launch. Smart quotes and
-    /// dashes used to be written off at every launch, which undid the menu;
-    /// what was written then is off too, and is left as it is.
-    static func register() {
-        var start: [String: Any] = [:]
-        for kind in allCases { start[kind.key] = kind.start }
-        UserDefaults.standard.register(defaults: start)
-    }
-
-    /// Whether it's on in pages, asked of WebKit the way it is asked for a
-    /// menu's tick. Without a web view yet, what WebKit will read.
-    @MainActor func isOn(in web: WKWebView?) -> Bool {
-        guard let web, web.responds(to: action) else { return UserDefaults.standard.bool(forKey: key) }
-        let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
-        _ = web.validateUserInterfaceItem(item)
-        return item.state == .on
-    }
-
-    /// Flipped for every page, through WebKit's own action; without a web
-    /// view yet, written where WebKit will read it.
-    @MainActor func toggle(in web: WKWebView?) {
-        if let web, web.responds(to: action) {
-            web.perform(action, with: nil)
-        } else {
-            UserDefaults.standard.set(!isOn(in: nil), forKey: key)
-        }
-    }
-
-    /// The Mac's own panel of them, as Show Substitutions opens it in Safari.
-    @MainActor static func showPanel() {
-        NSSpellChecker.shared.substitutionsPanel.orderFront(nil)
-    }
+@MainActor
+protocol TextSubstituting {
+    func isOn(_ kind: Substitution, in web: WKWebView?) -> Bool
+    func toggle(_ kind: Substitution, in web: WKWebView?)
+    func showPanel()
 }

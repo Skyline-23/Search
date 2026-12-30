@@ -177,21 +177,21 @@ final class DefaultsOnTests: XCTestCase {
                                                       inlinePredictions: followsSystem)
             environment.delivery = environment.effects.sink { effect in
                 if case .predictions(let value) = effect {
-                    Preferences.tellWebKit(inlinePredictions: value, in: defaults)
+                    MacTextPreferences(defaults: defaults).setPredictions(value)
                 }
             }
             return isolatedPreferences(store: store, environment: environment)
         }
         // An earlier build's false, written with no choice made, goes.
-        defaults.set(false, forKey: Preferences.inlinePredictionsKey)
+        defaults.set(false, forKey: MacTextPreferences.inlinePredictionsKey)
         XCTAssertTrue(reload(followsSystem: true).inlinePredictions)
         XCTAssertFalse(reload(followsSystem: false).inlinePredictions)
-        XCTAssertNil(defaults.persistentDomain(forName: webKitDomain)?[Preferences.inlinePredictionsKey])
+        XCTAssertNil(defaults.persistentDomain(forName: webKitDomain)?[MacTextPreferences.inlinePredictionsKey])
         XCTAssertNil(store.object(forKey: "inlinePredictions"))
 
         store.set(false, forKey: "inlinePredictions")
         XCTAssertFalse(reload(followsSystem: true).inlinePredictions)
-        XCTAssertEqual(defaults.persistentDomain(forName: webKitDomain)?[Preferences.inlinePredictionsKey] as? Bool, false)
+        XCTAssertEqual(defaults.persistentDomain(forName: webKitDomain)?[MacTextPreferences.inlinePredictionsKey] as? Bool, false)
     }
 
     /// Every retired switch has its row in Your earlier choices, under the

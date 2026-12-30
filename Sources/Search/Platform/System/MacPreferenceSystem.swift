@@ -5,6 +5,8 @@ import Security
 struct MacPreferenceSystem: PreferenceSystem {
     let root: URL
     let testing: Bool
+    let text = MacTextPreferences(defaults: .standard)
+    var substitutions: any TextSubstituting { text }
 
     func downloads(_ saved: String?) -> URL {
         if testing {
@@ -31,5 +33,5 @@ struct MacPreferenceSystem: PreferenceSystem {
     }
 
     var spellingCorrection: Bool { NSSpellChecker.isAutomaticSpellingCorrectionEnabled }
-    var inlinePredictions: Bool { Preferences.macPredicts }
+    var inlinePredictions: Bool { text.macPredicts }
 }

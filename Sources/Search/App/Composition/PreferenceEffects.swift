@@ -48,19 +48,20 @@ extension PreferenceEnvironment {
     static func application(folder: URL, directory: ProfileDirectory, motion: any Motion.System,
                             agents: AgentAccess, bench: any SwitchApproval, windows: Browsers?) -> Self {
         let approvals = PreferenceApprovals(bench: bench)
+        let system = MacPreferenceSystem(root: folder, testing: Store.testing)
         var input = Self(homeImages: HomeImages(folder: folder.appendingPathComponent("Theme", isDirectory: true)),
                          motion: motion,
                          testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: folder),
                          permissions: approvals,
-                         system: MacPreferenceSystem(root: folder, testing: Store.testing),
+                         system: system,
                          profiles: directory)
         input.delivery = input.effects.sink { [weak windows] effect in
-            apply(effect, agents: agents, windows: windows)
+            apply(effect, text: system.text, agents: agents, windows: windows)
         }
         return input
     }
 
-    private static func apply(_ effect: Effect, agents: AgentAccess, windows: Browsers?) {
+    private static func apply(_ effect: Effect, text: MacTextPreferences, agents: AgentAccess, windows: Browsers?) {
         switch effect {
         case .initialAppearance(let value): NSApplication.shared.appearance = value.appearance
         case .appearance(let value): value.apply()
@@ -71,13 +72,13 @@ extension PreferenceEnvironment {
         case .forgetAgents: agents.trust.forgetAll()
         case .forgetPasswords: windows?.passwordProtection.forget()
         case .forgetCards: windows?.cardKeeper.proof.forget()
-        case .autocorrect(let value): Preferences.switchWebKit(autocorrect: value, page: windows?.pageServices.views.allObjects.first)
-        case .initialAutocorrect(let value): Preferences.tellWebKit(autocorrect: value)
-        case .predictions(let value): Preferences.tellWebKit(inlinePredictions: value, in: .standard)
+        case .autocorrect(let value): text.switchAutocorrect(value, page: windows?.pageServices.views.allObjects.first)
+        case .initialAutocorrect(let value): text.setAutocorrect(value)
+        case .predictions(let value): text.setPredictions(value)
         case .inspectors: Browser.coatOpenInspectors(in: windows?.all ?? [])
         case .installUpdates: windows?.updater.install()
         case .unmerge: windows?.unmerge()
-        case .substitutions: Substitution.register()
+        case .substitutions: text.register()
         }
     }
 }

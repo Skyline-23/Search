@@ -16,6 +16,7 @@ protocol PreferenceSystem {
     var canKeepCards: Bool { get }
     var entitledToPasskeys: Bool { get }
     var spellingCorrection: Bool { get }
+    var substitutions: any TextSubstituting { get }
     var inlinePredictions: Bool { get }
 }
 

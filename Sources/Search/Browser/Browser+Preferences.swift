@@ -348,7 +348,7 @@ extension Browser {
             }
             .store(in: &bag)
 
-        // Autocorrect reaches WebKit from Preferences (switchWebKit), for
+        // Autocorrect reaches WebKit from the WebKit text adapter, for
         // every page at once; each window only says so.
         prefs.$autocorrect
             .dropFirst()
@@ -362,14 +362,14 @@ extension Browser {
     /// single answer for every page, so the tab in front's view speaks for
     /// all of them.
     func substitutes(_ kind: Substitution) -> Bool {
-        kind.isOn(in: active?.built)
+        prefs.substitutions.isOn(kind, in: active?.built)
     }
 
     /// Edit › Substitutions: one switched for every page. Sent to the page's
     /// view rather than to whatever has the keyboard, so the address field
     /// having the caret doesn't make it switch only that field.
     func toggleSubstitution(_ kind: Substitution, in web: WKWebView? = nil) {
-        kind.toggle(in: web ?? active?.built ?? (tabs + parkedTabs).lazy.compactMap(\.built).first)
+        prefs.substitutions.toggle(kind, in: web ?? active?.built ?? (tabs + parkedTabs).lazy.compactMap(\.built).first)
         objectWillChange.send()
     }
 

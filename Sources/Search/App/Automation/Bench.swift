@@ -3826,10 +3826,10 @@ final class Bench {
             // The menu bar is drawn again a moment after the browser changes.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 var mac: [String: Bool] = [:], page: [String: Bool] = [:], kept: [String: Any] = [:]
-                let domain = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+                let domain = browser.prefs.store.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
                 for kind in Substitution.allCases {
                     mac[kind.rawValue] = kind.mac
-                    page[kind.rawValue] = kind.isOn(in: web)
+                    page[kind.rawValue] = browser.prefs.substitutions.isOn(kind, in: web)
                     kept[kind.rawValue] = domain[kind.key] ?? NSNull()
                 }
                 var items: [[String: Any]] = []
@@ -3856,7 +3856,7 @@ final class Bench {
                 }
                 let autocorrect: [String: Any] = [
                     "page": field ? correct.state == .on : NSNull(),
-                    "kept": domain[Preferences.autocorrectKey] ?? NSNull(),
+                    "kept": domain[MacTextPreferences.autocorrectKey] ?? NSNull(),
                     "setting": browser.prefs.autocorrect, "menu": tick,
                 ]
                 // Inline predictions: whether the page's view would show one
@@ -3875,7 +3875,7 @@ final class Bench {
                     predictsTick = item.state == .on
                 }
                 let predictions: [String: Any] = [
-                    "page": shows, "kept": domain[Preferences.inlinePredictionsKey] ?? NSNull(),
+                    "page": shows, "kept": domain[MacTextPreferences.inlinePredictionsKey] ?? NSNull(),
                     "setting": browser.prefs.inlinePredictions, "menu": predictsTick,
                 ]
                 answer(["mac": mac, "page": page, "kept": kept, "menu": items, "web": web != nil,

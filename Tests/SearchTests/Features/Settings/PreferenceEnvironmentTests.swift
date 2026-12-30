@@ -30,6 +30,27 @@ final class PreferenceEnvironmentTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
     }
 
+    func testReadingAndChangingTextPreferencesStaysInTheApplication() throws {
+        let first = isolatedPreferences()
+        let second = isolatedPreferences()
+        first.substitutions.toggle(.dashes, in: nil)
+        XCTAssertTrue(first.substitutions.isOn(.dashes, in: nil))
+        XCTAssertFalse(second.substitutions.isOn(.dashes, in: nil))
+
+        let a = try domain(), b = try domain()
+        for defaults in [a, b] {
+            defaults.set(false, forKey: Substitution.quotes.key)
+            defaults.set(false, forKey: MacTextPreferences.autocorrectKey)
+        }
+        let adapter = MacTextPreferences(defaults: a)
+        adapter.setAutocorrect(true)
+        adapter.toggle(.quotes, in: nil)
+        XCTAssertTrue(adapter.isOn(.quotes, in: nil))
+        XCTAssertTrue(a.bool(forKey: MacTextPreferences.autocorrectKey))
+        XCTAssertFalse(b.bool(forKey: Substitution.quotes.key))
+        XCTAssertFalse(b.bool(forKey: MacTextPreferences.autocorrectKey))
+    }
+
     func testPinRowsAndFoldersSurviveReconstructionOnlyInTheSameDomain() {
         let store = isolatedSettings()
         let old = isolatedPreferences(store: store)
