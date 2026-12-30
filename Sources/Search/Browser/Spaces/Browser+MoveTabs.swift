@@ -22,46 +22,25 @@ extension Browser {
     /// The page in front, moved on its own, takes the window with it so it
     /// stays on screen in its new space; a background tab, or one carried
     /// between the panels (SpacesSpread.swift, `.stay`), goes quietly.
-    func move(_ tab: Tab, toSpace id: UUID, arrival: MoveArrival = .followActive, then: (() -> Void)? = nil) {
-        guard prefs.usesSpaces, id != spaceID,
-              spaces.contains(where: { $0.id == id }),
-              tabs.contains(where: { $0.id == tab.id }), !tab.bench,
+    @discardableResult
+    func move(_ tab: Tab, toSpace id: UUID, arrival: MoveArrival = .followActive) -> Future<Bool, Never> {
+        guard prefs.usesSpaces, !privateWindow, id != spaceID,
+              let destination = spaces.first(where: { $0.id == id }),
+              tabs.contains(where: { $0 === tab }), !tab.bench,
               tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
-        else { return }
+        else { return Future { $0(.success(false)) } }
 
-        let complete: () -> Void = { [weak self, weak tab] in
-            guard let self, let tab else { return }
+        let review = reviewedSpaceMove(.tab, [tab], from: spaceID, to: destination)
+        let moving = review.map { [weak self, weak tab] _ -> Bool in
+            guard let self, let tab else { return false }
             // A page of a split stays behind with its partner, as it always
             // has; one on its own is still the page on screen after the move.
             let front = arrival != .stay && self.activeID == tab.id && self.split(for: tab) == nil
-            guard self.finishMove(tab, toSpace: id, front: front) else { return }
+            guard self.finishMove(tab, toSpace: id, front: front) else { return false }
             if front || arrival == .show { self.switchSpace(to: id) }
-            then?()
+            return true
         }
-        guard !tab.shy, tab.store !== directory.store(for: id) else {
-            complete()
-            return
-        }
-        let from = spaceID
-        pageReads.observe(tab.unsaved()) { answer in
-            answer.sink { [weak self, weak tab] unsaved in
-                guard let self, let tab, self.spaceID == from,
-                      self.tabs.contains(where: { $0.id == tab.id }),
-                      let destination = self.spaces.first(where: { $0.id == id })
-                else { return }
-                if unsaved {
-                    let questions = self.windows.questions
-                    let choice = questions.sure(
-                        "Move Tab?",
-                        detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                        confirm: "Move"
-                    )
-                    questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
-                } else {
-                    complete()
-                }
-            }
-        }
+        return pageReads.start(moving, cancelled: false)
     }
 
     /// Group menu › Move Group to Space: every tab of a group, in its order,
@@ -70,40 +49,25 @@ extension Browser {
     /// space with other sign-ins asks first only when a page has unsaved
     /// form entries, once for the group.
     func move(group id: UUID, toSpace target: UUID) {
-        guard prefs.usesSpaces, target != spaceID,
+        guard prefs.usesSpaces, !privateWindow, target != spaceID,
               let destination = spaces.first(where: { $0.id == target }),
               let group = tabGroups.first(where: { $0.id == id })
         else { return }
         let members = tabs.filter { $0.groupID == id && $0.pin == nil && !$0.bench
             && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }
         guard !members.isEmpty else { return }
-        let from = spaceID
-        let complete: () -> Void = { [weak self] in
-            guard let self, self.spaceID == from else { return }
-            self.finishGroupMove(group, members.filter { tab in self.tabs.contains { $0.id == tab.id } }, to: destination)
-        }
-        let store = directory.store(for: target)
-        let checking = members.filter { !$0.shy && $0.store !== store }
-        guard !checking.isEmpty else { return complete() }
-        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
-            answer.sink { unsaved in
-                guard unsaved else { return complete() }
-                let questions = self.windows.questions
-                let choice = questions.sure(
-                    "Move Group?",
-                    detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move"
-                )
-                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
+        let review = reviewedSpaceMove(.group, members, from: spaceID, to: destination)
+        pageReads.observe(review) { approved in
+            approved.sink { [weak self] destination in
+                guard let self else { return }
+                self.finishGroupMove(group, members, to: destination)
             }
         }
     }
 
-    private func finishGroupMove(_ group: TabGroup, _ members: [Tab], to destination: Space) {
-        guard !members.isEmpty else { return }
-        // The tab on screen goes with the group: the one after the group
-        // comes to the front instead, or the one before it, not each of the
-        // group's tabs in turn on the way out.
+    /// Select the nearest tab staying behind only once, before detaching
+    /// any of the departing tabs.
+    private func selectNeighbor(of members: [Tab]) {
         if let activeID, members.contains(where: { $0.id == activeID }) {
             let ids = Set(members.map(\.id))
             let at = tabs.firstIndex { $0.id == activeID } ?? 0
@@ -111,6 +75,11 @@ extension Browser {
             let before = tabs[..<at].last { !ids.contains($0.id) && standsInRow($0) }
             if let next = after ?? before { select(next, floatPrevious: false) }
         }
+    }
+
+    private func finishGroupMove(_ group: TabGroup, _ members: [Tab], to destination: Space) {
+        guard !members.isEmpty else { return }
+        selectNeighbor(of: members)
         for tab in members { finishMove(tab, toSpace: destination.id, group: group, quietly: true) }
         writeSession(now: true)
         if let row = parked[destination.id] { writeSession(now: true, space: destination.id, row: row) }
@@ -133,46 +102,25 @@ extension Browser {
         let members = tabs.filter { $0.pin != nil && $0.pinFolder.map(subtree.contains) == true }
         let movable = members.filter { takesFolder($0) && !$0.bench
             && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }
-        let from = spaceID
-        let complete: () -> Void = { [weak self] in
-            guard let self, self.spaceID == from else { return }
-            // The folders first, so the pins arriving find theirs there.
-            let carried = PinTree.carrying(id, from: self.pinFolders, onto: windows.pins.folders(target))
-            windows.pins.setFolders(target, carried.there, from: self)
-            let going = movable.filter { tab in self.tabs.contains { $0.id == tab.id } }
-            // The tab on screen goes with them: the nearest one staying comes
-            // to the front, not each of the pins in turn on the way out.
-            if let activeID = self.activeID, going.contains(where: { $0.id == activeID }) {
-                let ids = Set(going.map(\.id))
-                let at = self.tabs.firstIndex { $0.id == activeID } ?? 0
-                let after = self.tabs[at...].first { !ids.contains($0.id) && self.standsInRow($0) }
-                let before = self.tabs[..<at].last { !ids.contains($0.id) && self.standsInRow($0) }
-                if let next = after ?? before { self.select(next, floatPrevious: false) }
-            }
-            for tab in going { self.finishMove(tab, toSpace: target, quietly: true, keepingFolder: true) }
-            for tab in members where !going.contains(where: { $0.id == tab.id }) { tab.pinFolder = nil }
-            if let editing = self.editingPinFolder, subtree.contains(editing) { self.editingPinFolder = nil }
-            self.objectWillChange.send()
-            windows.pins.setFolders(self.spaceID, carried.left, from: self)
-            self.arrangePinFolders()
-            self.writeSession(now: true)
-            if let row = self.parked[target] { self.writeSession(now: true, space: target, row: row) }
-            self.announce("Moved \(folder.name) to \(destination.name)")
-            if show { self.switchSpace(to: target) }
-        }
-        let store = directory.store(for: target)
-        let checking = movable.filter { !$0.shy && $0.store !== store }
-        guard !checking.isEmpty else { return complete() }
-        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
-            answer.sink { unsaved in
-                guard unsaved else { return complete() }
-                let questions = self.windows.questions
-                let choice = questions.sure(
-                    "Move Folder?",
-                    detail: "A page in this folder has unsaved form entries. The folder will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move"
-                )
-                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
+        let review = reviewedSpaceMove(.folder, movable, from: spaceID, to: destination)
+        pageReads.observe(review) { approved in
+            approved.sink { [weak self] destination in
+                guard let self, self.pinFolders.contains(where: { $0.id == id }) else { return }
+                // The folders first, so the pins arriving find theirs there.
+                let carried = PinTree.carrying(id, from: self.pinFolders, onto: windows.pins.folders(target))
+                windows.pins.setFolders(target, carried.there, from: self)
+                selectNeighbor(of: movable)
+                for tab in movable { self.finishMove(tab, toSpace: target, quietly: true, keepingFolder: true) }
+                let moved = Set(movable.map(\.id))
+                for tab in members where !moved.contains(tab.id) { tab.pinFolder = nil }
+                if let editing = self.editingPinFolder, subtree.contains(editing) { self.editingPinFolder = nil }
+                self.objectWillChange.send()
+                windows.pins.setFolders(self.spaceID, carried.left, from: self)
+                self.arrangePinFolders()
+                self.writeSession(now: true)
+                if let row = self.parked[target] { self.writeSession(now: true, space: target, row: row) }
+                self.announce("Moved \(folder.name) to \(destination.name)")
+                if show { self.switchSpace(to: target) }
             }
         }
     }
@@ -181,7 +129,7 @@ extension Browser {
     /// takes one, and a space with other sign-ins asks first only when a
     /// page has unsaved form entries, once for all of them.
     func move(_ moving: [Tab], toSpace id: UUID, show: Bool = false) {
-        guard prefs.usesSpaces, id != spaceID,
+        guard prefs.usesSpaces, !privateWindow, id != spaceID,
               let destination = spaces.first(where: { $0.id == id })
         else { return }
         let members = moving.filter { tab in
@@ -189,39 +137,16 @@ extension Browser {
                 && tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
         }
         guard !members.isEmpty else { return }
-        let from = spaceID
-        let complete: () -> Void = { [weak self] in
-            guard let self, self.spaceID == from else { return }
-            let going = members.filter { tab in self.tabs.contains { $0.id == tab.id } }
-            guard !going.isEmpty else { return }
-            // The tab on screen goes too: the nearest one staying comes to
-            // the front, not each of the moving tabs in turn on the way out.
-            if let activeID = self.activeID, going.contains(where: { $0.id == activeID }) {
-                let ids = Set(going.map(\.id))
-                let at = self.tabs.firstIndex { $0.id == activeID } ?? 0
-                let after = self.tabs[at...].first { !ids.contains($0.id) && self.standsInRow($0) }
-                let before = self.tabs[..<at].last { !ids.contains($0.id) && self.standsInRow($0) }
-                if let next = after ?? before { self.select(next, floatPrevious: false) }
-            }
-            for tab in going { self.finishMove(tab, toSpace: id, quietly: true) }
-            self.writeSession(now: true)
-            if let row = self.parked[id] { self.writeSession(now: true, space: id, row: row) }
-            self.announce("Moved \(going.count) tabs to \(destination.name)")
-            if show { self.switchSpace(to: id) }
-        }
-        let store = directory.store(for: id)
-        let checking = members.filter { !$0.shy && $0.store !== store }
-        guard !checking.isEmpty else { return complete() }
-        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
-            answer.sink { unsaved in
-                guard unsaved else { return complete() }
-                let questions = self.windows.questions
-                let choice = questions.sure(
-                    "Move Tabs?",
-                    detail: "A page among these tabs has unsaved form entries. They will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move"
-                )
-                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
+        let review = reviewedSpaceMove(.selection, members, from: spaceID, to: destination)
+        pageReads.observe(review) { approved in
+            approved.sink { [weak self] destination in
+                guard let self else { return }
+                selectNeighbor(of: members)
+                for tab in members { self.finishMove(tab, toSpace: id, quietly: true) }
+                self.writeSession(now: true)
+                if let row = self.parked[id] { self.writeSession(now: true, space: id, row: row) }
+                self.announce("Moved \(members.count) tabs to \(destination.name)")
+                if show { self.switchSpace(to: id) }
             }
         }
     }
@@ -232,32 +157,25 @@ extension Browser {
     /// reopening with the other's sign-ins where they differ, as Move to
     /// Space reopens it, and asking first only when the page has unsaved
     /// form entries. Not a pin: a pin is its space's, in its pins' list.
-    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, arrival: MoveArrival = .followActive, then: (() -> Void)? = nil) {
+    @discardableResult
+    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, arrival: MoveArrival = .followActive)
+        -> Future<Bool, Never> {
         guard prefs.usesSpaces, !privateWindow, source != target, tab.pin == nil, !tab.everywhere, !tab.bench,
-              spaces.contains(where: { $0.id == target }),
+              let destination = spaces.first(where: { $0.id == target }),
               tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
-        else { return }
-        if source == spaceID { return move(tab, toSpace: target, arrival: arrival, then: then) }
-        guard parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true,
-              let destination = spaces.first(where: { $0.id == target }) else { return }
-        let complete: () -> Void = { [weak self, weak tab] in
-            guard let self, let tab, self.parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true else { return }
+        else { return Future { $0(.success(false)) } }
+        if source == spaceID { return move(tab, toSpace: target, arrival: arrival) }
+        guard parked[source]?.tabs.contains(where: { $0 === tab }) == true else {
+            return Future { $0(.success(false)) }
+        }
+
+        let review = reviewedSpaceMove(.tab, [tab], from: source, to: destination)
+        let moving = review.map { [weak self, weak tab] destination -> Bool in
+            guard let self, let tab else { return false }
             self.finishParkedMove(tab, from: source, to: destination)
-            then?()
+            return true
         }
-        guard !tab.shy, tab.store !== directory.store(for: target) else { return complete() }
-        pageReads.observe(tab.unsaved()) { answer in
-            answer.sink { unsaved in
-                guard unsaved else { return complete() }
-                let questions = self.windows.questions
-                let choice = questions.sure(
-                    "Move Tab?",
-                    detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move"
-                )
-                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
-            }
-        }
+        return pageReads.start(moving, cancelled: false)
     }
 
     /// A tab's cross on a space's panel (SpacesSpread.swift): on screen,
@@ -352,32 +270,18 @@ extension Browser {
             && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }
         guard !members.isEmpty else { return moveEmptyGroup(group, from: source, to: target) }
         if source == spaceID { return move(group: id, toSpace: target) }
-        let complete: () -> Void = { [weak self] in
-            guard let self else { return }
-            let going = members.filter { tab in self.parked[source]?.tabs.contains { $0.id == tab.id } == true }
-            guard !going.isEmpty else { return }
-            for tab in going { self.finishParkedMove(tab, from: source, to: destination, group: group, quietly: true) }
-            if let from = self.parked[source] { self.writeSession(now: true, space: source, row: from) }
-            if target == self.spaceID {
-                self.writeSession(now: true)
-            } else if let to = self.parked[target] {
-                self.writeSession(now: true, space: target, row: to)
-            }
-            self.announce("Moved \(group.name) to \(destination.name)")
-        }
-        let store = directory.store(for: target)
-        let checking = members.filter { !$0.shy && $0.store !== store }
-        guard !checking.isEmpty else { return complete() }
-        pageReads.observe(PageDrafts.any(in: checking).receive(on: DispatchQueue.main)) { answer in
-            answer.sink { unsaved in
-                guard unsaved else { return complete() }
-                let questions = self.windows.questions
-                let choice = questions.sure(
-                    "Move Group?",
-                    detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
-                    confirm: "Move"
-                )
-                questions.replies.observe(choice) { $0.sink(receiveValue: complete) }
+        let review = reviewedSpaceMove(.group, members, from: source, to: destination)
+        pageReads.observe(review) { approved in
+            approved.sink { [weak self] destination in
+                guard let self else { return }
+                for tab in members { self.finishParkedMove(tab, from: source, to: destination, group: group, quietly: true) }
+                if let from = self.parked[source] { self.writeSession(now: true, space: source, row: from) }
+                if target == self.spaceID {
+                    self.writeSession(now: true)
+                } else if let to = self.parked[target] {
+                    self.writeSession(now: true, space: target, row: to)
+                }
+                self.announce("Moved \(group.name) to \(destination.name)")
             }
         }
     }

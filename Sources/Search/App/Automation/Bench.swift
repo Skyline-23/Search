@@ -7393,7 +7393,13 @@ final class Bench {
             guard let page = tab(), let id = (request["spaceID"] as? String).flatMap(UUID.init) else {
                 answer(["error": "split moveSpace needs id and spaceID"]); return
             }
-            browser.move(page, toSpace: id) { reply() }
+            channel.keep(browser.move(page, toSpace: id).sink { [weak self, weak channel, weak browser] moved in
+                guard let self, let browser, moved else {
+                    channel?.send(["error": "split moveSpace did not move the tab"])
+                    return
+                }
+                channel?.send(self.splitState(browser))
+            })
 
         case "moveWindow":
             guard let page = tab() else { answer(["error": "split moveWindow needs id"]); return }

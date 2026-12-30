@@ -264,8 +264,11 @@ extension Browser {
         if source != target {
             let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
             guard let tab = row.first(where: { $0.id == id }) else { return }
-            move(tab, from: source, toSpace: target, arrival: .stay) { [weak self] in
-                self?.groupFromSpread(id, from: target, into: group, in: target, before: member)
+            let moved = move(tab, from: source, toSpace: target, arrival: .stay)
+            pageReads.observe(moved) { result in
+                result.filter { $0 }.sink { [weak self] _ in
+                    self?.groupFromSpread(id, from: target, into: group, in: target, before: member)
+                }
             }
             return
         }
