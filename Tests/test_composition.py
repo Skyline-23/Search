@@ -79,6 +79,25 @@ class CompositionTests(unittest.TestCase):
                            lambda p: p.is_relative_to(APP) and not (
                                p.is_relative_to(APP / "App/Composition") or p in {APP / "App/Links.swift", APP / "App/Windows.swift"}))
 
+    def test_static_properties_do_not_construct_application_objects(self):
+        # A renderer held in a property named "dark" is just as global as
+        # one named "shared". Check direct constructors, including actors
+        # and typed initializers. Computed factories may return fresh values.
+        declarations = re.compile(r"\b(?:class|actor)\s+([A-Z]\w*)\s*(?:[:{<]|where\b)")
+        types = {name for source in self.sources.values() for name in declarations.findall(source)}
+        stored = re.compile(
+            r"\b(?:static|class)\s+(?:let|var)\s+\w+\s*(?::\s*([A-Z]\w*)\??\s*)?=\s*"
+            r"([A-Z]\w*|\.init)\s*\("
+        )
+        found = []
+        for path, text in self.sources.items():
+            for match in stored.finditer(text):
+                value = match[1] if match[2] == ".init" else match[2]
+                if value in types:
+                    line = text.count("\n", 0, match.start()) + 1
+                    found.append(f"{path}:{line} {match[0]}")
+        self.assertFalse(found, "\n".join(found))
+
     def test_app_features_do_not_look_up_platform_singletons(self):
         self.check_sources(r"\b[A-Z]\w*\.shared\b|\b(?:UserDefaults\.standard|NSPasteboard\.general)\b",
                            lambda p: p.is_relative_to(APP) and p.parts[2] in {"Browser", "Features", "Web", "Profiles"})
