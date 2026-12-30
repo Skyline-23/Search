@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WebKit
 import XCTest
@@ -169,7 +170,7 @@ final class SharedPinReuseTests: WindowTestCase {
     /// is set here and put back after, whatever the Mac or an earlier test
     /// left it at.
     private func withSharedPlayer(floats: Bool = false, style: FloatStyle = .search,
-                                  _ body: (Scene) async throws -> Void) async throws {
+                                  _ body: @MainActor (Scene) async throws -> Void) async throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         browser.leaveFiles()
         let prefs = browser.prefs
@@ -259,10 +260,10 @@ final class SharedPinReuseTests: WindowTestCase {
         XCTAssertEqual(pin.home, home)
         _ = try await web.evaluateJavaScript("history.pushState({}, '', '/watch'); window.marker = 73; scrollTo(0,180); true")
         var loadedAgain = false
-        let navigation = web.observe(\.isLoading, options: [.new]) { _, change in
-            if change.newValue == true { loadedAgain = true }
-        }
-        defer { navigation.invalidate() }
+        let navigation = web.publisher(for: \.isLoading, options: [.new])
+            .filter { $0 }
+            .sink { _ in loadedAgain = true }
+        defer { navigation.cancel() }
         try await body(Scene(browser: browser, window: window, pin: pin, web: web, first: first, second: second.id,
                              other: other, loadedAgain: { loadedAgain }))
     }
@@ -298,11 +299,7 @@ final class SharedPinReuseTests: WindowTestCase {
 
     /// In Search's own world, where its scripts for the video run.
     private func inPage(_ web: WKWebView, _ script: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Any?, Error>) in
-            web.evaluateJavaScript(script, in: nil, in: Web.world) { result in
-                done.resume(with: result.map { $0 as Any? })
-            }
-        }
+        try await web.evaluateJavaScript(script, contentWorld: Web.world)
     }
 
     /// Heard, then muted by hand, as somebody watching does: a video floats

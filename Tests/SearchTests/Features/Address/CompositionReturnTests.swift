@@ -75,11 +75,8 @@ final class CompositionReturnTests: XCTestCase {
     }
 
     private func call(_ web: WKWebView, _ body: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { (result: Result<Any, Error>) in
-                continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
-            }
-        }
+        let value = try await web.callAsyncJavaScript(body, arguments: [:], contentWorld: .page)
+        return value is NSNull ? nil : value
     }
 
     private final class Loaded: NSObject, WKNavigationDelegate {

@@ -432,11 +432,7 @@ final class GroundedMenuTests: WindowTestCase {
     }
 
     private func inPage(_ tab: Tab, _ script: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Any?, Error>) in
-            tab.web.evaluateJavaScript(script, in: nil, in: Web.world) { result in
-                done.resume(with: result.map { $0 as Any? })
-            }
-        }
+        try await tab.web.evaluateJavaScript(script, contentWorld: Web.world)
     }
 
     private func waitFor(_ condition: () async throws -> Bool) async throws {

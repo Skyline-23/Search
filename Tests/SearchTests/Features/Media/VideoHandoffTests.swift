@@ -10,6 +10,17 @@ final class VideoHandoffTests: WindowTestCase {
         super.setUp()
     }
 
+    private func firstValue<Value>(_ publisher: AnyPublisher<Value, Never>) async -> Value? {
+        var first: Value?
+        var observation: AnyCancellable?
+        defer { observation?.cancel() }
+        await withCheckedContinuation { done in
+            observation = publisher.first().sink(receiveCompletion: { _ in done.resume() },
+                                                 receiveValue: { first = $0 })
+        }
+        return first
+    }
+
     func testTheFirstAcceptedFrameStopsTheRemainingRequests() async throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
@@ -22,7 +33,7 @@ final class VideoHandoffTests: WindowTestCase {
             _ = try await view.evaluateJavaScript("window.probes = 0", in: nil, contentWorld: Web.world)
             let script = "(\(replies))[window.probes++]"
             let selection = NativePiP.select(for: handoff, frames: frames, script: script)
-            let first = await selection.values.first(where: { _ in true })
+            let first = await firstValue(selection)
             let count = try await view.evaluateJavaScript("window.probes", in: nil, contentWorld: Web.world)
             return try (XCTUnwrap(first), XCTUnwrap(count as? Int))
         }
@@ -117,7 +128,7 @@ final class VideoHandoffTests: WindowTestCase {
             let request = VideoLift(handoff: handoff, quietly: false)
             let picture = WKSnapshotConfiguration()
             picture.afterScreenUpdates = false
-            let result = await request.capture(picture).values.first(where: { _ in true })
+            let result = await firstValue(request.capture(picture))
             XCTAssertNotNil(result?.source)
             return request
         }

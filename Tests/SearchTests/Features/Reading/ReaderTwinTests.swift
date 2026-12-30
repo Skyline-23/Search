@@ -246,11 +246,8 @@ final class ReaderTwinTests: XCTestCase {
     private func call(_ web: WKWebView, _ body: String, _ arguments: [String: Any] = [:],
                       world: WKContentWorld? = nil) async throws -> Any? {
         let world = world ?? Web.world
-        return try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: arguments, in: nil, in: world) { (result: Result<Any, Error>) in
-                continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
-            }
-        }
+        let value = try await web.callAsyncJavaScript(body, arguments: arguments, contentWorld: world)
+        return value is NSNull ? nil : value
     }
 
     private final class Loaded: NSObject, WKNavigationDelegate {

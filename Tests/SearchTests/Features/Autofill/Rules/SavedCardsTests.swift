@@ -428,11 +428,8 @@ final class SavedCardsTests: XCTestCase {
     }
 
     private func call(_ web: WKWebView, _ body: String, inPage: Bool = false) async throws -> Any? {
-        try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: inPage ? .page : Web.world) { (result: Result<Any, Error>) in
-                continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
-            }
-        }
+        let value = try await web.callAsyncJavaScript(body, arguments: [:], contentWorld: inPage ? .page : Web.world)
+        return value is NSNull ? nil : value
     }
 
     private final class Quiet: NSObject, WKScriptMessageHandler {

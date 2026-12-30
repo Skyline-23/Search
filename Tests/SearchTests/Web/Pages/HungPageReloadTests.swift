@@ -95,11 +95,7 @@ final class HungPageReloadTests: WindowTestCase {
     }
 
     private func inPage(_ tab: Tab, _ script: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Any?, Error>) in
-            tab.web.evaluateJavaScript(script) { result, error in
-                if let error { done.resume(throwing: error) } else { done.resume(returning: result) }
-            }
-        }
+        try await tab.web.evaluateJavaScript(script)
     }
 
     private func waitFor(_ condition: () async throws -> Bool) async throws {

@@ -144,7 +144,7 @@ final class FloatUnseenTests: WindowTestCase {
         style: FloatStyle,
         audible: Bool = false,
         listed: Bool = true,
-        _ body: (Browser, NSWindow, Tab, @escaping () -> Bool) async throws -> Void
+        _ body: @MainActor (Browser, NSWindow, Tab, @escaping @MainActor () -> Bool) async throws -> Void
     ) async throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         // Leaving the app floats only the front browser's video, and a test
@@ -244,11 +244,7 @@ final class FloatUnseenTests: WindowTestCase {
     }
 
     private func inPage(_ tab: Tab, _ script: String) async throws -> Any? {
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Any?, Error>) in
-            tab.web.evaluateJavaScript(script, in: nil, in: Web.world) { result in
-                done.resume(with: result.map { $0 as Any? })
-            }
-        }
+        try await tab.web.evaluateJavaScript(script, contentWorld: Web.world)
     }
 
     /// Heard, then muted by hand, as somebody watching does: its sound

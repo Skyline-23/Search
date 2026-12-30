@@ -8,11 +8,12 @@ import XCTest
 /// shown: WebKit's items as identifiers, as WebKit hands them over.
 @MainActor
 final class PictureMenuTests: XCTestCase {
-    private lazy var board: NSPasteboard = {
-        let board = NSPasteboard.withUniqueName()
-        addTeardownBlock { @MainActor in board.releaseGlobally() }
-        return board
-    }()
+    private lazy var board = NSPasteboard.withUniqueName()
+
+    override func tearDown() async throws {
+        board.releaseGlobally()
+        try await super.tearDown()
+    }
 
     private let picture = URL(string: "https://example.com/p.png")!
     private let link = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow",

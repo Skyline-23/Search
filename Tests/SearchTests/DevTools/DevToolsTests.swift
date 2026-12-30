@@ -522,9 +522,7 @@ final class DevToolsTests: XCTestCase {
 
     private func perform(_ command: String, _ arguments: [String: Any], _ tab: PageTab) async throws -> [String: Any] {
         let plugin = try XCTUnwrap(packages.plugin("lite"), "the package loads: \(String(describing: packages.states["lite"]))")
-        return await withCheckedContinuation { done in
-            plugin.perform(command, arguments: arguments, webView: tab.web) { done.resume(returning: $0) }
-        }
+        return await plugin.reply(to: command, arguments: arguments, for: tab.web)
     }
 
     private func audit(_ path: String, on origin: LocalPageServer) async throws -> [String: Any] {
@@ -685,5 +683,20 @@ private struct StageProbe: View {
 
     var body: some View {
         WebStage(page: tab.web).modifier(DevToolsStage(browser: browser))
+    }
+}
+
+/// The plugin's property list stays on the same actor as the web view.
+/// Only the completion signal needs to cross the continuation.
+extension SearchDevToolsPlugin {
+    func reply(to command: String, arguments: [String: Any], for web: WKWebView) async -> [String: Any] {
+        var result: [String: Any] = [:]
+        await withCheckedContinuation { done in
+            perform(command, arguments: arguments, webView: web) { reply in
+                result = reply
+                done.resume()
+            }
+        }
+        return result
     }
 }

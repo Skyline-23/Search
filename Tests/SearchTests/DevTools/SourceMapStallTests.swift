@@ -129,9 +129,7 @@ final class SourceMapStallTests: XCTestCase {
 
     private func perform(_ command: String, _ arguments: [String: Any], _ tab: PageTab) async throws -> [String: Any] {
         let plugin = try XCTUnwrap(packages.plugin("full"), "the package loads: \(String(describing: packages.states["full"]))")
-        return await withCheckedContinuation { done in
-            plugin.perform(command, arguments: arguments, webView: tab.web) { done.resume(returning: $0) }
-        }
+        return await plugin.reply(to: command, arguments: arguments, for: tab.web)
     }
 
     private func open(_ path: String) async throws -> PageTab {
