@@ -179,7 +179,13 @@ enum SyncItems {
     /// one this Mac had, else the page's address.
     static func applyPins(_ live: [String: String], spaces: [UUID], local: [UUID: [PinDef]], localShared: [PinDef])
         -> (bySpace: [UUID: [PinDef]], shared: [PinDef]) {
-        let known = (Array(local.values).flatMap { $0 } + localShared)
+        // A pin may have moved between spaces or become shared. Resolve
+        // its Mac-only attributes once by ID, preserving the first local
+        // occurrence even in an old file containing duplicates.
+        var known = Dictionary(local.values.joined().lazy.map { ($0.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        for pin in localShared where known[pin.id] == nil { known[pin.id] = pin }
+
         func defs(_ space: String, fallback: [PinDef]) -> [PinDef] {
             let prefix = "pin:\(space):"
             var found: [String: SyncedPin] = [:]
@@ -191,17 +197,18 @@ enum SyncItems {
             let order = live[pinOrder(space)].flatMap { SyncMerge.value([String].self, $0) } ?? []
             return SyncMerge.ordered(Set(found.keys), order: order, fallback: fallback.map(\.id.uuidString)).compactMap { text in
                 guard let id = UUID(uuidString: text), let pin = found[text] else { return nil }
+                let previous = known[id]
                 let title = live[pinTitle(id)].flatMap { SyncMerge.value(String.self, $0) }
-                    ?? known.first { $0.id == id }?.title ?? pin.home
+                    ?? previous?.title ?? pin.home
                 var def = PinDef(id: id, letter: pin.letter, home: pin.home, title: title, name: pin.name, listed: pin.listed)
-                if space != sharedSpace { def.folder = folder(of: id, live, local: known.first { $0.id == id }) }
+                if space != sharedSpace { def.folder = folder(of: id, live, local: previous) }
                 // Its title the pin's own here, it stays so (see PinDef.titled).
-                def.titled = known.first { $0.id == id }?.titled
+                def.titled = previous?.titled
                 // A pinned Split View never syncs: as this Mac has it, or one
                 // kept in every space would come apart in every space at
                 // each pass (#2663).
-                def.pair = known.first { $0.id == id }?.pair
-                def.shape = known.first { $0.id == id }?.shape
+                def.pair = previous?.pair
+                def.shape = previous?.shape
                 return def
             }
         }

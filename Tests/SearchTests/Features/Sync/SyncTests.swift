@@ -164,6 +164,30 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(back.shared, shared)
     }
 
+    func testAPinMovedElsewhereKeepsTheFirstLocalCopyAndAnUnreadableFolder() {
+        let first = UUID(), next = UUID()
+        var mine = pin("M", "https://mail.example/", title: "First")
+        mine.titled = true
+        mine.folder = UUID()
+        mine.pair = UUID()
+        mine.shape = PairShape(axis: .horizontal, lanes: [1, 1], sizes: [0.7, 0.3], across: [1, 1])
+        var duplicate = mine
+        duplicate.title = "Second"
+        duplicate.titled = false
+        duplicate.pair = nil
+        duplicate.shape = nil
+        duplicate.folder = nil
+
+        var live = SyncItems.pins(bySpace: [next: [duplicate]], shared: [], base: [:])
+        live[SyncItems.pinTitle(mine.id)] = nil
+        live[SyncItems.inFolderKey(mine.id)] = "unreadable"
+        let result = SyncItems.applyPins(live, spaces: [first, next], local: [first: [mine, duplicate]],
+                                         localShared: [duplicate])
+        XCTAssertNil(result.bySpace[first])
+        XCTAssertEqual(result.bySpace[next], [mine])
+        XCTAssertTrue(result.shared.isEmpty)
+    }
+
     func testAPinsPageTitleNeverCountsAsAnEdit() {
         let s = UUID()
         var mail = pin("M", "https://mail.example/", title: "Inbox (3)")
