@@ -512,12 +512,12 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         let jars = keys.compactMap { watched[$0]?.httpCookieStore }
         Task { @MainActor [weak self] in
             await withTaskGroup(of: Void.self) { group in
-                for key in keys { group.addTask { @MainActor in await self?.save(key) } }
+                for key in keys { group.addTask { [weak self] in await self?.save(key) } }
                 // The store's own cookies, those with an expiry, on disk
                 // before the network process goes: a sign-in a site rotated
                 // a moment ago (Google's __Secure-1PSIDTS, SIDCC) isn't
                 // found at the next launch as it was before that (#1953).
-                for jar in jars { group.addTask { @MainActor in await Self.flushToDisk(jar) } }
+                for jar in jars { group.addTask { await Self.flushToDisk(jar) } }
             }
             finished.open()
         }
@@ -714,7 +714,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         defer { endRestore(key) }
         guard let store = watched[key] else { return }
         let jar = store.httpCookieStore
-        let still = { [unowned self] in self.generation[key, default: 0] == asked && self.watched[key] === store }
+        @MainActor func still() -> Bool { generation[key, default: 0] == asked && watched[key] === store }
         guard still() else { return }
         var all = await jar.allCookies()
         guard still() else { return }
@@ -729,12 +729,13 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         // between the read and the last of them, not one per cookie, for
         // a page's response to land in.
         let missing = SavedCookies.missing(back, from: all)
+        @MainActor func restore(_ cookie: HTTPCookie) async {
+            guard still() else { return }
+            await jar.setCookie(cookie)
+        }
         await withTaskGroup(of: Void.self) { group in
             for cookie in missing {
-                group.addTask { @MainActor in
-                    guard still() else { return }
-                    await jar.setCookie(cookie)
-                }
+                group.addTask { await restore(cookie) }
             }
         }
         let now = Self.networkProcess(of: store)
